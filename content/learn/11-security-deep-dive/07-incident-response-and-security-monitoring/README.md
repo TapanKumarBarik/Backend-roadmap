@@ -1,11 +1,32 @@
 # Incident Response and Security Monitoring
 
-> **Prerequisites:** Module 00 (Assume Breach & Repudiation), Module 01 (Defender for Containers Image Scanning), Module 02 (Secret Rotation), Module 06 (NetworkPolicy Isolation), and a local `kind` cluster with an enforcing CNI (plus optional AKS + Log Analytics workspace from Track 07).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers (SREs), Platform Engineers, Incident Commanders.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 8 of 10** · Prerequisites: Module 00 (Assume Breach & Repudiation), Module 01 (Defender for Containers Image Scanning), Module 02 (Secret Rotation), Module 06 (NetworkPolicy Isolation), and a local `kind` cluster with an enforcing CNI (plus optional AKS + Log Analytics workspace from Track 07).
+
+> [!sixty]
+> 1. **You cannot investigate signals you never enabled.** Stream AKS `kube-audit-admin` and Azure Activity Logs to Log Analytics *before* an incident—never during one.
+> 2. **Follow the strict IR order: Snapshot -> Isolate -> Rotate -> Root-Cause.** Never delete a compromised Pod first (destroys evidence) or rotate secrets before cutting network access.
+> 3. **Quarantine Pods in-place without killing them.** Apply a dedicated `quarantine=true` default-deny `NetworkPolicy`, strip Service labels, and `kubectl cordon` the node.
+> 4. **Rotate *every* reachable credential, not just the obvious one.** Treat the Pod's ServiceAccount token, mounted Secrets, and Key Vault identity permissions as compromised.
+> 5. **Turn passive dashboards into 2am alerts with runbooks.** Pair Azure Monitor KQL alerts and Action Groups with pre-written, scenario-specific runbooks.
 
 > [!TIP]
 > **The Golden Rule of Kubernetes Incident Response:** Never delete a compromised Pod first and never rotate credentials before severing network access — execute the strict sequence: **Snapshot** volatile state (logs, describe, YAML, node disk) first, **Isolate** in-place (default-deny `NetworkPolicy`, drop Service labels, `kubectl cordon`), **Rotate** every reachable credential (SA tokens, mounted Secrets, Key Vault values), and only then **Root-Cause** and remediate.
+
+## Roadmap
+
+Every module so far built preventive defenses. Under Module 00's assume-breach mindset, a defense will eventually fail—and panicking out of order destroys forensic evidence or lets an active attacker re-capture rotated secrets. This lesson teaches deterministic Kubernetes incident response and where Azure detection signals live.
+
+After this lesson you will be able to:
+- Separate Kubernetes API audit logs, Azure Activity Logs, Defender for Containers runtime alerts, and Azure Monitor KQL alerts.
+- Execute the strict **Snapshot -> Isolate -> Rotate -> Root-Cause** sequence on a compromised Pod without deleting volatile evidence.
+- Quarantine a Deployment-managed Pod safely using dedicated `quarantine` NetworkPolicies, label mutations, and `kubectl cordon`.
+- Author a repeatable, scenario-specific incident-response runbook before an outage occurs.
+
+> [!key]
+> Instrument audit logs and KQL alerts before a breach, and respond in strict order—**Snapshot** volatile forensics, **Isolate** in-place via NetworkPolicy/cordon, **Rotate** all reachable credentials, then **Root-Cause** and remediate.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -78,6 +99,12 @@ The controls you've built are also your response tools:
 
 #### The Runbook: Decide the Response Before the Incident
 You do not want to be inventing the steps above at 2am. A **runbook** is a written, scenario-specific response plan agreed in advance: for a given scenario ("a container starts connecting to an unknown external IP"), the exact ordered steps, who's responsible, which commands, and how you'll know it's contained. Writing runbooks *before* incidents is what separates teams that recover calmly from teams that make it worse. The capstone requires you to write one for a realistic scenario — this module is where you learn its shape.
+
+> [!model]
+> Think of Kubernetes incident response as **preserving a crime scene before arresting the intruder**: you **Snapshot** the room first (logs, manifest, disk), **Isolate** the doors and windows (default-deny `NetworkPolicy`, cordon node) so nothing escapes, **Rotate** every key on the keyring (SA tokens, Key Vault secrets), and only then **Root-Cause** and clean up.
+
+> [!pitfall]
+> **Deleting a compromised Pod first—or stripping its `app=web` label when the quarantine `NetworkPolicy` also selects `app=web`.** Deleting destroys logs and triggers a ReplicaSet respawn; stripping the shared label lifts the quarantine Policy and lets C2 traffic resume. Use a dedicated `quarantine=true` label.
 
 ---
 
@@ -702,6 +729,92 @@ Write down your answer to each question before expanding it — checking without
 8. A runbook is a written, scenario-specific, pre-agreed response plan: the ordered steps, responsible people, exact commands, and containment check for a given incident type. Writing it before an incident means the response order is decided calmly in advance, so nobody improvises the steps backwards under 2am stress.
 
 </details>
+
+---
+
+> [!cheatsheet] Incident Response & Security Monitoring — Master Cheat Sheet
+> ### 1. Step 1: Snapshot Volatile Evidence
+> - `kubectl describe pod <pod> -n <ns> > ir-describe.txt` — Capture events, node placement, and status
+> - `kubectl logs <pod> -n <ns> --all-containers > ir-logs.txt` — Preserve stdout/stderr before restart
+> - `kubectl get pod <pod> -n <ns> -o yaml > ir-manifest.yaml` — Save exact image, SA, and `securityContext`
+>
+> ### 2. Step 2: Isolate In-Place (Do Not Delete!)
+> - `kubectl label pod <pod> -n <ns> quarantine=true` — Apply dedicated immutable quarantine label
+> - Apply `NetworkPolicy` targeting `quarantine: "true"` with `policyTypes: [Ingress, Egress]` and empty rules
+> - `kubectl label pod <pod> -n <ns> app-` — Drop from Service endpoints *after* `quarantine=true` policy is active
+> - `kubectl cordon <node>` — Prevent new Pods from scheduling onto the suspect node
+>
+> ### 3. Step 3 & 4: Rotate, Audit & Root-Cause
+> - Rotate all reachable secrets (SA bindings, Key Vault versions, Managed Identity access)
+> - Inspect `az security alert list -o table` and Log Analytics `kube-audit-admin`
+> - [ ] Pre-configure AKS Diagnostic Settings (`kube-audit-admin`) and Azure Monitor KQL alerts before any incident
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A developer sees a Pod mining crypto and immediately runs `kubectl delete pod`. Why is that the wrong first move?**  
+> Deleting the Pod destroys volatile logs, process state, and forensic context needed for root-cause analysis—and if the Pod is managed by a Deployment/ReplicaSet, Kubernetes immediately respawns a fresh copy of the same compromised image. Always **Snapshot** first, then **Isolate** in-place via a `quarantine=true` NetworkPolicy.
+
+> [!interview]
+> **Why must you isolate a compromised Pod's network *before* rotating its database or Key Vault credentials?**  
+> If the attacker still has live network access inside the Pod, they can observe or capture the newly rotated credentials—or continue exfiltrating data—as soon as they are issued. Severing ingress/egress first ensures rotation permanently locks them out.
+
+> [!interview]
+> **How do Kubernetes API Audit Logs and the Azure Activity Log differ during a breach investigation?**  
+> Kubernetes API Audit Logs (`kube-audit-admin` in Log Analytics) record who created, modified, or read Kubernetes objects like Pods, Secrets, and ClusterRoleBindings. The Azure Activity Log records control-plane operations on Azure resources like NSGs, Key Vaults, and AKS RBAC credentials.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Incident Response & Security Monitoring Quiz](/practice/quiz/learn-sec-07-incident-response-monitoring/).
+
+<details>
+<summary><strong>1. What is the strict 4-step order for Kubernetes incident response?</strong></summary>
+
+1. **Snapshot** volatile evidence, 2. **Isolate** in-place (NetworkPolicy, drop Service labels, cordon node), 3. **Rotate** all reachable credentials, 4. **Root-cause** and remediate.
+</details>
+
+<details>
+<summary><strong>2. Why does stripping `app=web` from a Pod break quarantine if your quarantine `NetworkPolicy` selects `app: web`?</strong></summary>
+
+Removing `app=web` causes the quarantine `NetworkPolicy` to stop matching the Pod, lifting its network block. Always target quarantine policies on a dedicated `quarantine: "true"` label.
+</details>
+
+<details>
+<summary><strong>3. What happens if you delete a compromised Pod that belongs to a `Deployment`?</strong></summary>
+
+The `ReplicaSet` controller immediately schedules a replacement Pod from the same (potentially vulnerable or backdoored) image.
+</details>
+
+<details>
+<summary><strong>4. Why might `AzureDiagnostics | where Category == "kube-audit"` return zero rows during an incident?</strong></summary>
+
+AKS does not stream Kubernetes API audit logs to Log Analytics by default; diagnostic settings (`kube-audit-admin`) must be enabled *before* the incident.
+</details>
+
+<details>
+<summary><strong>5. What turns a passive Log Analytics KQL query into an active 2am incident page?</strong></summary>
+
+An **Azure Monitor scheduled-query alert rule** paired with an **Action Group** (email, SMS, PagerDuty, or webhook).
+</details>
+
+<details>
+<summary><strong>6. Beyond static image scanning, what does Defender for Containers provide during runtime?</strong></summary>
+
+Runtime threat detection—raising named alerts in Defender for Cloud for suspicious binaries, C2 IP connections, or suspected container escapes.
+</details>
+
+---
+
+## Summary
+
+- **Enable telemetry before you need it:** Stream AKS `kube-audit-admin` and Azure Activity Logs to Log Analytics and wire KQL alerts to Action Groups.
+- **Snapshot -> Isolate -> Rotate -> Root-Cause:** Preserve evidence and cut network traffic in-place before rotating secrets or deleting Pods.
+- **Quarantine cleanly:** Use a dedicated `quarantine=true` NetworkPolicy label, drop Service endpoint labels, and `kubectl cordon` the node.
+- **Write runbooks in advance:** Pre-agreed, scenario-specific steps prevent panicked mistakes at 2am.
 
 ---
 

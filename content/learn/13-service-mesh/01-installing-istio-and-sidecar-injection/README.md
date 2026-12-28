@@ -1,11 +1,32 @@
 # 01 - Installing Istio and Sidecar Injection
 
-> **Prerequisites:** Running local Kubernetes cluster (`kind`) with `kubectl` configured; `istioctl` CLI on `PATH`; Service Mesh mental model (Module 00).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 2 of 10** · Prerequisites: [00 - Service Mesh Concepts](../00-service-mesh-concepts/README.md), Local `kind` cluster + `istioctl`
+
+> [!sixty]
+> 1. **A mutating admission webhook injects sidecars at Pod creation.** `istiod` rewrites the Pod spec on admission to add `istio-init` (sets `iptables`) and `istio-proxy` (Envoy), leaving the stored `Deployment` untouched.
+> 2. **Namespace labels (`istio-injection=enabled`) are silent if missing.** Pods in an unlabelled namespace run cleanly at `READY 1/1` with zero mesh features and zero errors.
+> 3. **Labelling a namespace does not inject running Pods.** Always run `kubectl rollout restart deployment/...` after labelling so new Pods pass through the webhook.
+> 4. **Verify injection with three independent checks.** Confirm `READY 2/2` in `kubectl get pods`, `SYNCED` in `istioctl proxy-status`, and `istio-proxy` + `istio-init` in `kubectl describe pod`.
+> 5. **Never inject `kube-system` or `istio-system`, and expect `<pending>` LoadBalancer IPs on `kind`.** Use `kubectl port-forward` or `NodePort` locally to reach the Istio Ingress Gateway.
 
 > [!TIP]
 > **The Golden Rule of Sidecar Injection:** Namespace labels (`istio-injection=enabled`) are evaluated strictly at Pod creation time by the mutating admission webhook—labeling an existing namespace never injects running Pods, and a missing label fails silently at `1/1`; always verify `READY 2/2`, `istioctl proxy-status`, and `istio-proxy` containers after every rollout.
+
+## Roadmap
+
+The number-one Istio debugging trap is assuming a Pod is in the mesh when it silently isn't: a missing namespace label or an un-restarted Deployment leaves Pods running normally at `1/1`, completely bypassing mTLS, routing, and telemetry.
+
+After this lecture you will be able to:
+- Install Istio with `istioctl install` and choose between `demo`, `default`, and `minimal` profiles.
+- Enable automatic sidecar injection via `istio-injection=enabled` (or `istio.io/rev`) and roll existing Pods.
+- Trace how the mutating admission webhook injects `istio-init` and `istio-proxy` at Pod creation time.
+- Verify mesh membership and xDS sync using `kubectl get pods`, `istioctl proxy-status`, and `kubectl describe pod`.
+
+> [!key]
+> Sidecar injection is a creation-time admission hook driven by namespace labels—so verifying `READY 2/2` and `istioctl proxy-status` after every rollout is mandatory, not optional.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -34,6 +55,12 @@ flowchart TD
     Decision{"Injection Enabled?"} -->|Namespace enabled| Mutate["Inject istio-init + istio-proxy (2/2)"]
     Decision -->|Missing label / opt-out| Bypass["Untouched Pod Spec (1/1)"]
 ```
+
+> [!model]
+> Think of the sidecar injector as a **factory-gate outfitter**: every new Pod entering a labelled namespace gets fitted with `istio-init` and `istio-proxy` at the gate (`READY 2/2`), while Pods already inside the building keep their old `1/1` uniform until restarted.
+
+> [!pitfall]
+> **Labelling a namespace `istio-injection=enabled` and forgetting `kubectl rollout restart`, or missing `sidecar.istio.io/inject: "false"` on a Pod template.** Both leave Pods running silently at `1/1` with no sidecar, causing mTLS and routing rules to have zero effect.
 
 ### Core Concepts
 
@@ -698,6 +725,92 @@ Write down your answer to each question before expanding it — checking without
 - [Istio Installing the Sidecar & Injection Mechanics](https://istio.io/latest/docs/setup/additional-setup/sidecar-injection/)
 - [Istio Installation Profiles](https://istio.io/latest/docs/setup/additional-setup/config-profiles/)
 - [Istio `istioctl` CLI Reference](https://istio.io/latest/docs/reference/commands/istioctl/)
+
+---
+
+> [!cheatsheet] Installing Istio & Sidecar Injection — Master Cheat Sheet
+> ### 1. Installation & Namespace Labeling
+> - `istioctl install --set profile=demo -y` — Install `istiod` + ingress gateway for learning
+> - `kubectl label ns mesh-demo istio-injection=enabled` — Enable automatic webhook injection
+> - `kubectl rollout restart deploy -n mesh-demo` — Recreate existing Pods so injection runs
+>
+> ### 2. Three-Point Injection Verification
+> - `kubectl get pods -n mesh-demo` — Expect `READY 2/2` (`app` + `istio-proxy`)
+> - `istioctl proxy-status` — Confirm every Pod proxy appears as `SYNCED`
+> - `kubectl describe pod <pod> -n mesh-demo` — Confirm `istio-init` init container + `istio-proxy` container
+>
+> ### 3. Injection Safety Checklist
+> - [ ] Never label `kube-system` or `istio-system` with `istio-injection=enabled`
+> - [ ] Check for Pod-level `sidecar.istio.io/inject: "false"` overrides if a Pod stays `1/1`
+> - [ ] Use `kubectl port-forward` for `istio-ingressgateway` on `kind` (`<pending>` External-IP is normal)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Istio inject `istio-proxy` into a Pod without modifying your Deployment YAML in etcd?**  
+> Istio registers a Kubernetes `MutatingWebhookConfiguration` with `kube-apiserver`. When a Pod is created in a namespace labeled `istio-injection=enabled`, the API server calls `istiod`, which mutates the Pod specification in-flight to add `istio-init` (for `iptables` setup) and `istio-proxy` (Envoy).
+
+> [!interview]
+> **You labeled a namespace `istio-injection=enabled`, yet `kubectl get pods` still shows `READY 1/1`. Why, and how do you fix it?**  
+> Injection runs only at Pod creation time. Existing Pods predated the label, or a Pod template carries `sidecar.istio.io/inject: "false"`. Check annotations and run `kubectl rollout restart deployment/<name>` so new Pods are created through the webhook.
+
+> [!interview]
+> **Why is `istioctl proxy-status` essential in addition to `kubectl get pods`?**  
+> `kubectl get pods` only shows container readiness (`2/2`), whereas `istioctl proxy-status` verifies that the Envoy sidecar is actively connected to `istiod` and its xDS configuration is `SYNCED` rather than `STALE` or missing.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Installing Istio & Sidecar Injection Quiz](/practice/quiz/learn-mesh-01-installing-istio-sidecar/).
+
+<details>
+<summary><strong>1. Which Istio installation profile enables all core learning components including the ingress gateway?</strong></summary>
+
+The `demo` profile (`istioctl install --set profile=demo`).
+</details>
+
+<details>
+<summary><strong>2. What does the `istio-init` init container do before the application container starts?</strong></summary>
+
+It programs `iptables` rules in the Pod network namespace so all inbound and outbound traffic is redirected through `istio-proxy`.
+</details>
+
+<details>
+<summary><strong>3. What happens if you forget `istio-injection=enabled` on an application namespace?</strong></summary>
+
+Nothing errors—Pods deploy normally at `READY 1/1` without sidecars, silently bypassing all mesh mTLS, routing, and telemetry.
+</details>
+
+<details>
+<summary><strong>4. Which Pod annotation opts an individual Pod out of sidecar injection even in an `istio-injection=enabled` namespace?</strong></summary>
+
+`sidecar.istio.io/inject: "false"`.
+</details>
+
+<details>
+<summary><strong>5. Why does `istio-ingressgateway` stay in `<pending>` `EXTERNAL-IP` on a local `kind` cluster?</strong></summary>
+
+`kind` has no cloud load-balancer controller to provision an external IP for `type: LoadBalancer` Services; use `kubectl port-forward` or `NodePort`.
+</details>
+
+<details>
+<summary><strong>6. Which namespaces should NEVER be labeled `istio-injection=enabled`?</strong></summary>
+
+Control-plane and system namespaces such as `kube-system` and `istio-system`.
+</details>
+
+---
+
+## Summary
+
+- **Webhook injection:** `istiod` mutates new Pods at admission time to add `istio-init` and `istio-proxy`.
+- **Creation-time trigger:** Always `rollout restart` existing Deployments after labeling a namespace `istio-injection=enabled`.
+- **Three-step verification:** Check `READY 2/2`, `istioctl proxy-status` (`SYNCED`), and `kubectl describe pod`.
+- **Guardrails:** Avoid injecting system namespaces and watch for `sidecar.istio.io/inject: "false"` overrides.
+- **Next:** Move to [02 - Traffic Management Basics](../02-traffic-management-basics/README.md) to steer traffic with `VirtualService` and `DestinationRule`.
 
 ---
 

@@ -1,11 +1,32 @@
 # Pod Security and Admission Control
 
-> **Prerequisites:** Container non-root image building (`02/09`), Kubernetes RBAC and Pod manifests (`03/11`), and Threat Modeling / STRIDE fundamentals (`Module 00`).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Kubernetes Operators, DevOps Engineers, Platform Security Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 4 of 10** · Prerequisites: Container non-root image building (`02/09`), Kubernetes RBAC and Pod manifests (`03/11`), and Threat Modeling / STRIDE fundamentals (`Module 00`).
+
+> [!sixty]
+> 1. **A non-root Dockerfile does not stop a privileged Pod.** Anyone deploying a manifest can override `runAsUser: 0` or `privileged: true` unless admission control blocks it.
+> 2. **Pod Security Admission (PSA) enforces three built-in Standards per namespace.** `privileged`, `baseline`, and `restricted` are configured via namespace labels with `enforce`, `audit`, and `warn` modes.
+> 3. **Linux capabilities split root's power into ~40 pieces.** Drop `["ALL"]` and add back only the minimum needed (e.g., `NET_BIND_SERVICE`—often none at all).
+> 4. **Always pair `readOnlyRootFilesystem: true` with `seccompProfile: RuntimeDefault`.** If an app must write temp files, mount a narrow `emptyDir` instead of making the root filesystem writable.
+> 5. **Roll out `restricted` gradually.** Preview blast radius with `warn`/`audit` and `--dry-run=server` before flipping `enforce=restricted` on live namespaces.
 
 > [!TIP]
 > **The Golden Rule of Pod Security & Admission Control:** Never treat a non-root container image as sufficient—enforce runtime isolation at the namespace admission gate via Pod Security Admission (`restricted`) after previewing blast radius with `warn`/`audit` and `--dry-run=server`, and fix write failures by mounting narrow `emptyDir` volumes rather than disabling `readOnlyRootFilesystem`.
+
+## Roadmap
+
+Building a non-root image (`02/09`) only sets a build-time default—nothing stops a Pod manifest from overriding it with `privileged: true` or `hostPath: /`. This lesson closes that gap at two layers: per-Pod kernel isolation (`securityContext`) and cluster-enforced Pod Security Admission (PSA).
+
+After this lesson you will be able to:
+- Harden Pods with `runAsNonRoot`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `seccompProfile: RuntimeDefault`, and `readOnlyRootFilesystem: true`.
+- Explain why `privileged: true`, host namespaces (`hostNetwork`, `hostPID`, `hostIPC`), and `hostPath` volumes dissolve container isolation.
+- Configure Pod Security Admission (`privileged`, `baseline`, `restricted`) using `enforce`, `audit`, and `warn` namespace labels.
+- Roll out `restricted` safely using `--dry-run=server` and carve narrow `emptyDir` exceptions for writable paths.
+
+> [!key]
+> Layer build-time non-root images with runtime `securityContext` hardening and namespace-level PSA (`enforce=restricted`), rolling out via `warn`/`audit` and `--dry-run=server` before blocking.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -84,6 +105,12 @@ You can set different Standards for different modes on the same namespace — a 
 
 #### PSA vs. the Old PodSecurityPolicy, and Where Gatekeeper Fits
 If you read older material: **PodSecurityPolicy (PSP)** was the previous mechanism and is **removed** (gone in 1.25+). PSA replaced it. PSA is simple and built-in but *rigid* — you get exactly the three Standards, no custom rules. When you need a rule PSA doesn't express ("images must come from *our* ACR", "every Pod must have a `team` label"), you reach for a general policy engine — **OPA/Gatekeeper** (module 04) or Azure Policy's Gatekeeper-based AKS add-on (module 05). PSA handles the common Pod-hardening baseline cheaply; Gatekeeper handles everything custom. Use PSA for what it covers and Gatekeeper for the rest — they layer.
+
+> [!model]
+> Think of **PSA** as the building's fire-code inspector checking every blueprint at the permit desk (`kube-apiserver`) before construction starts, while **`securityContext`** (UID, capabilities, seccomp, read-only root FS) is the physical deadbolts and fire doors inside each room on the node.
+
+> [!pitfall]
+> **Flipping a live namespace directly to `pod-security.kubernetes.io/enforce=restricted` without `warn`/`--dry-run=server`.** Existing Pods aren't evicted immediately, so everything looks fine until the next rollout or restart fails with 403 Forbidden during an outage.
 
 ---
 
@@ -732,6 +759,91 @@ Write down your answer to each question before expanding it — checking without
 8. Existing Pods that don't meet `restricted` are immediately rejected on any recreation/rollout, which can cause an outage. The safe rollout is to first apply `warn`/`audit=restricted` (or use `--dry-run=server`) to enumerate what would break, fix those workloads, then set `enforce=restricted`.
 
 </details>
+
+---
+
+> [!cheatsheet] Pod Security & Admission Control — Master Cheat Sheet
+> ### 1. Pod Security Admission Namespace Labels
+> - `kubectl label ns <ns> pod-security.kubernetes.io/enforce=baseline pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted` — Safe staged rollout
+> - `kubectl label --dry-run=server --overwrite ns <ns> pod-security.kubernetes.io/enforce=restricted` — Preview violations on existing Pods before enforcing
+>
+> ### 2. `restricted`-Compliant `securityContext` Snippet
+> - Pod level: `runAsNonRoot: true`, `seccompProfile: {type: RuntimeDefault}`
+> - Container level: `allowPrivilegeEscalation: false`, `capabilities: {drop: ["ALL"]}`, `readOnlyRootFilesystem: true`
+> - Writable path fix: mount `emptyDir: {}` at `/tmp` or `/var/cache`
+>
+> ### 3. Pod Hardening Checklist
+> - [ ] Every application namespace has PSA labels (`enforce`, `warn`, `audit`)
+> - [ ] No app Pod sets `privileged: true`, `hostNetwork`, `hostPID`, `hostIPC`, or `hostPath`
+> - [ ] `capabilities.drop: ["ALL"]` is set; only `NET_BIND_SERVICE` is added if port `<1024` is unavoidable
+> - [ ] `seccompProfile.type: RuntimeDefault` is explicitly enabled
+
+---
+
+## Interview questions
+
+> [!interview]
+> **If our Dockerfile already sets `USER 10001`, why do we still need `runAsNonRoot: true` and Pod Security Admission?**  
+> A Dockerfile `USER` is only a default. Anyone with deploy access can override `securityContext.runAsUser: 0` or `privileged: true` in a Pod spec. PSA (`enforce=restricted`) enforces isolation at the API admission gate regardless of what the manifest or image requests.
+
+> [!interview]
+> **An app fails with `Read-only file system` after you enable `readOnlyRootFilesystem: true`. How do you fix it properly?**  
+> Keep `readOnlyRootFilesystem: true` and mount a narrow `emptyDir` volume at the exact directory the app needs to write (e.g., `/tmp` or `/var/cache`). Disabling `readOnlyRootFilesystem` throws away a key defense-in-depth control.
+
+> [!interview]
+> **What is the difference between Pod Security Admission (PSA) and OPA/Gatekeeper?**  
+> PSA is built into Kubernetes and enforces three fixed Pod Security Standards (`privileged`, `baseline`, `restricted`) via namespace labels. Gatekeeper is an extensible admission webhook using Rego for custom org rules that PSA cannot express, such as requiring images from a specific ACR or mandatory cost-center labels.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pod Security & Admission Control Quiz](/practice/quiz/learn-sec-03-pod-security-admission/).
+
+<details>
+<summary><strong>1. What are the three Pod Security Standards supported by PSA?</strong></summary>
+
+`privileged` (unrestricted), `baseline` (blocks `privileged`, host namespaces, and `hostPath`), and `restricted` (requires non-root, no privilege escalation, `drop: ["ALL"]`, and seccomp).
+</details>
+
+<details>
+<summary><strong>2. What do PSA's `enforce`, `audit`, and `warn` modes do?</strong></summary>
+
+`enforce` rejects violating Pods; `audit` allows them and logs an audit annotation; `warn` allows them and returns a warning to the user.
+</details>
+
+<details>
+<summary><strong>3. Which single Linux capability is permitted to be added back under the `restricted` standard?</strong></summary>
+
+`NET_BIND_SERVICE` (for binding ports below 1024), after `capabilities.drop: ["ALL"]`.
+</details>
+
+<details>
+<summary><strong>4. Why does `seccompProfile.type: RuntimeDefault` need to be set explicitly?</strong></summary>
+
+By default, Kubernetes runs containers `Unconfined` (no seccomp syscall filter); `RuntimeDefault` must be requested explicitly and is required by `restricted`.
+</details>
+
+<details>
+<summary><strong>5. Does applying `enforce=restricted` to a namespace immediately evict already-running non-compliant Pods?</strong></summary>
+
+No. Admission control only evaluates create/update requests; existing Pods continue running until restarted or rolled out, which is why `--dry-run=server` previewing is essential.
+</details>
+
+<details>
+<summary><strong>6. What replaced the removed `PodSecurityPolicy` (PSP) in Kubernetes 1.25+?</strong></summary>
+
+Built-in Pod Security Admission (PSA) for standard Pod hardening, paired with policy engines like OPA/Gatekeeper for custom rules.
+</details>
+
+---
+
+## Summary
+
+- **Runtime isolation complements image hardening:** Use `securityContext` (`runAsNonRoot`, `allowPrivilegeEscalation: false`, `drop: ["ALL"]`, `RuntimeDefault` seccomp, `readOnlyRootFilesystem`) to constrain the Linux process.
+- **Namespace-level gatekeeping:** PSA enforces `privileged`, `baseline`, or `restricted` at API admission time.
+- **Staged rollout prevents outages:** Preview with `warn`/`audit` and `--dry-run=server` before setting `enforce=restricted`.
+- **Carve narrow exceptions:** Mount `emptyDir` for writable paths instead of weakening `readOnlyRootFilesystem`, and use Gatekeeper (Module 04) for custom org rules.
 
 ---
 

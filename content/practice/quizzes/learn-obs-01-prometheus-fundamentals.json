@@ -1,0 +1,213 @@
+{
+  "title": "Prometheus Fundamentals",
+  "topic": "observability",
+  "difficulty": "beginner",
+  "module": "learn/12-observability-deep-dive/01-prometheus-fundamentals/README.md",
+  "description": "Pull-based scraping, Prometheus Operator ServiceMonitor and PodMonitor CRDs, Counter/Gauge/Histogram/Summary types, TSDB WAL, and scrape troubleshooting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `up == 0` mean for a scrape target in Prometheus?",
+      "options": [
+        { "id": "a", "text": "The target returned zero HTTP 500 errors" },
+        { "id": "b", "text": "Prometheus failed to scrape the target's `/metrics` endpoint (timeout, refused, or non-200)" },
+        { "id": "c", "text": "The target Pod has scaled to 0 replicas and been deleted from EndpointSlices" },
+        { "id": "d", "text": "The TSDB head block has been compacted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus synthesizes `up=1` on a successful scrape and `up=0` when a discovered target fails to respond cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a `ServiceMonitor`, what must `spec.endpoints[].port` match?",
+      "options": [
+        { "id": "a", "text": "The numeric port integer (e.g., `8080`)" },
+        { "id": "b", "text": "The string `name` of the port defined on the Kubernetes `Service` (e.g., `metrics`)" },
+        { "id": "c", "text": "The NodePort allocated on the cluster" },
+        { "id": "d", "text": "The Pod's container image tag" }
+      ],
+      "answer": ["b"],
+      "explanation": "ServiceMonitor `endpoints[].port` references the Kubernetes Service port's string `name`, not a raw integer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Prometheus metric type only increases (or resets to zero on restart) and should be queried with `rate()`?",
+      "options": [
+        { "id": "a", "text": "Gauge" },
+        { "id": "b", "text": "Counter" },
+        { "id": "c", "text": "Histogram" },
+        { "id": "d", "text": "Untyped" }
+      ],
+      "answer": ["b"],
+      "explanation": "Counters represent cumulative totals such as `http_requests_total` and only reset when a process restarts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which metric type is best for tracking current in-memory queue depth or active TCP connections?",
+      "options": [
+        { "id": "a", "text": "Counter" },
+        { "id": "b", "text": "Gauge" },
+        { "id": "c", "text": "Summary" },
+        { "id": "d", "text": "Info" }
+      ],
+      "answer": ["b"],
+      "explanation": "Gauges represent point-in-time values that can both increase and decrease."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why are Histograms preferred over Summaries for measuring HTTP request latency across a multi-pod deployment?",
+      "options": [
+        { "id": "a", "text": "Summaries cannot measure durations in seconds" },
+        { "id": "b", "text": "Histogram `_bucket` counts can be summed across pods with `sum by (le)` before computing quantiles, whereas Summary quantiles cannot be averaged" },
+        { "id": "c", "text": "Histograms require zero configuration of bucket boundaries" },
+        { "id": "d", "text": "Summaries are deprecated in Prometheus 1.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client-computed Summary quantiles are non-additive across replicas; Histogram cumulative buckets aggregate cleanly across all pods."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Prometheus discovers Kubernetes Pod IPs dynamically by watching `EndpointSlices` via the Kubernetes API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Prometheus uses Kubernetes service discovery (`kubernetes_sd_configs`) against Endpoints/EndpointSlices to find ready target IPs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Prometheus Operator CRD scrapes Pods directly without requiring a Kubernetes `Service`?",
+      "options": [
+        { "id": "a", "text": "ServiceMonitor" },
+        { "id": "b", "text": "PodMonitor" },
+        { "id": "c", "text": "PrometheusRule" },
+        { "id": "d", "text": "AlertmanagerConfig" }
+      ],
+      "answer": ["b"],
+      "explanation": "PodMonitor selects Pods directly by label and scrapes their container ports without an intervening Service."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is the Prometheus Pushgateway an appropriate tool?",
+      "options": [
+        { "id": "a", "text": "For all long-running web APIs" },
+        { "id": "b", "text": "For short-lived batch or cron jobs that exit before Prometheus can scrape them" },
+        { "id": "c", "text": "To replace Alertmanager" },
+        { "id": "d", "text": "To store distributed trace spans" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pushgateway caches metrics from ephemeral batch jobs that cannot stay alive long enough for a pull scrape."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What role does the Write-Ahead Log (WAL) play in Prometheus's TSDB?",
+      "options": [
+        { "id": "a", "text": "It forwards logs to Grafana Loki" },
+        { "id": "b", "text": "It persists recent in-memory head-block samples to disk so Prometheus can recover state after a crash" },
+        { "id": "c", "text": "It compresses old 30-day blocks into S3" },
+        { "id": "d", "text": "It validates PromQL syntax" }
+      ],
+      "answer": ["b"],
+      "explanation": "The WAL records incoming samples before compaction so unpersisted head-block data survives restarts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A target shows `up == 0` with `i/o timeout` in Prometheus right after a strict `NetworkPolicy` is applied. What is the cause?",
+      "options": [
+        { "id": "a", "text": "The app's `/metrics` handler is returning JSON instead of text" },
+        { "id": "b", "text": "The `NetworkPolicy` blocks inbound TCP traffic from the `monitoring` namespace to the metrics port" },
+        { "id": "c", "text": "The Prometheus `scrape_interval` is too long" },
+        { "id": "d", "text": "The Pod has no `ServiceMonitor`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A default-deny NetworkPolicy blocks Prometheus's scrape packets unless an ingress rule explicitly allows the `monitoring` namespace."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which three time series does a single Prometheus Histogram metric `http_request_duration_seconds` expose?",
+      "options": [
+        { "id": "a", "text": "`_min`, `_max`, `_avg`" },
+        { "id": "b", "text": "`_bucket{le=\"...\"}`, `_sum`, and `_count`" },
+        { "id": "c", "text": "`_p50`, `_p95`, `_p99`" },
+        { "id": "d", "text": "`_total`, `_rate`, `_gauge`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every Prometheus Histogram emits cumulative `_bucket` series (with `le`), `_sum`, and `_count`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: If a `ServiceMonitor` does not carry the labels expected by the `Prometheus` CR's `serviceMonitorSelector`, Prometheus will ignore it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The Prometheus Operator only reconciles ServiceMonitors matching the `Prometheus` resource's `serviceMonitorSelector` and `serviceMonitorNamespaceSelector`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What format does Prometheus expect from an application's `/metrics` HTTP endpoint?",
+      "options": [
+        { "id": "a", "text": "OpenMetrics / Prometheus text exposition format" },
+        { "id": "b", "text": "GraphQL JSON" },
+        { "id": "c", "text": "Syslog RFC 5424" },
+        { "id": "d", "text": "YAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus scrapes line-oriented OpenMetrics / Prometheus text exposition format over HTTP."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the Prometheus Operator watch to automatically regenerate Prometheus's scrape configuration?",
+      "options": [
+        { "id": "a", "text": "Ingress and HorizontalPodAutoscaler CRDs" },
+        { "id": "b", "text": "`ServiceMonitor`, `PodMonitor`, and `PrometheusRule` CRDs" },
+        { "id": "c", "text": "Loki `ConfigMaps` only" },
+        { "id": "d", "text": "kube-proxy iptables chains" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Prometheus Operator reconciles `ServiceMonitor`, `PodMonitor`, `Probe`, and `PrometheusRule` custom resources into live config."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `kube-prometheus-stack`, which component is responsible for scraping cluster metrics and storing them in TSDB blocks?",
+      "options": [
+        { "id": "a", "text": "Alertmanager" },
+        { "id": "b", "text": "Prometheus Server" },
+        { "id": "c", "text": "Grafana" },
+        { "id": "d", "text": "Promtail" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus Server runs the pull loop and commits samples to its local TSDB."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is a pull-based monitoring architecture advantageous for detecting crashed instances?",
+      "options": [
+        { "id": "a", "text": "Crashed instances actively push a final shutdown packet" },
+        { "id": "b", "text": "Prometheus immediately detects unreachable targets on the next scrape and sets `up == 0`" },
+        { "id": "c", "text": "Prometheus restarts crashed Pods automatically" },
+        { "id": "d", "text": "Pulling bypasses Kubernetes Services" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Prometheus initiates the scrape, any dead or hung process fails to respond and immediately triggers `up == 0`."
+    }
+  ]
+}

@@ -1,10 +1,33 @@
 # Structured Logging and Log Aggregation with Loki
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 5 of 9** · Prerequisites: [03 - Grafana Dashboards](../03-grafana-dashboards/README.md), [10 - Observability: Logging & Metrics](../../03-kubernetes/10-observability-logging-and-metrics/README.md)
+
+> [!sixty]
+> 1. **Loki is "Prometheus, but for logs."** It indexes only low-cardinality stream labels (`namespace`, `app`, `env`), storing compressed raw log chunks cheaply in object storage (S3/GCS).
+> 2. **Never promote high-cardinality fields to Loki labels.** Extracting `user_id`, `order_id`, or `trace_id` as stream labels fragments chunks, exhausts ingester RAM, and triggers query timeouts.
+> 3. **Filter lines *before* parsing JSON.** Put `|= "error"` before `| json` so Loki discards 95% of irrelevant lines via fast byte scan before invoking the JSON parser.
+> 4. **Emit structured JSON to `stdout`.** Container runtimes capture `stdout`/`stderr` into `/var/log/pods/*/*.log`, where Promtail or Grafana Alloy tails and ships them to Loki's Gateway.
+> 5. **Derive metrics and alerts directly from logs.** LogQL's `rate()` and `quantile_over_time()` let Loki Ruler fire Alertmanager alerts on error bursts without custom app exporters.
 
 > [!TIP]
 > **The Golden Rule of Log Aggregation:**
 > **Index labels, never log messages.** In Grafana Loki, high cardinality in labels (such as `user_id`, `order_id`, or `request_id`) destroys index performance and exhausts memory budgets. Keep stream labels low-cardinality (`namespace`, `app`, `env`, `component`, `level`), store the high-cardinality detail inside the raw log payload, and extract it dynamically at query time using LogQL parsers.
+
+## Roadmap
+
+Full-text log search clusters become wildly expensive at scale, yet blind `kubectl logs` across dozens of ephemeral pods is useless during a production outage.
+
+After this lecture you will be able to:
+- Trace how logs flow from Pod `stdout` through Promtail/Alloy, Loki Ingesters, and TSDB/BoltDB indexes into object storage.
+- Design low-cardinality Loki stream labels and avoid chunk-fragmentation outages.
+- Write fast LogQL queries combining stream selectors, line filters (`|=`, `!=`), JSON/logfmt parsers, and metric aggregations.
+- Troubleshoot missing log streams and configure LogQL alerting rules.
+
+> [!key]
+> Loki keeps logging cheap and fast by indexing only bounded stream metadata—meaning your query speed depends on filtering raw lines (`|=`) before running `| json` parsers.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -44,6 +67,12 @@ flowchart TD
     Querier -->|Lookup Stream Chunks| IndexStore[("TSDB / BoltDB Index")]
     Querier -->|Grep / Filter Lines| ChunkStore[("Object Storage (S3/GCS)")]
 ```
+
+> [!model]
+> Think of Loki as a **labeled filing cabinet**: the cabinet drawers are indexed by low-cardinality labels (`namespace`, `app`, `env`), while the documents inside each drawer are compressed JSON pages scanned on demand with `|=`.
+
+> [!pitfall]
+> **Running `{app="billing"} | json | status >= 500` over 7 days without a line filter.** Without an early `|= "500"` or `|= "error"` filter, Loki must decompress and JSON-parse every single healthy log line in that 7-day window.
 
 ### Ingestion vs. Query Lifecycle
 
@@ -110,11 +139,11 @@ LogQL queries consist of two distinct parts:
 1. **Log Stream Selector**: Filters by indexed labels (Mandatory, bounded in `{}`).
 2. **Log Pipeline**: Line filters, parsers, and formatters evaluated sequentially over the matched chunks.
 
-```
-+---------------------------+   +----------------+   +-------------------+   +--------------------+
-|  Stream Selector          |   |  Line Filter   |   |  JSON Parser      |   |  Label Filter      |
-|  {app="order-service"}    |-->|  |= "failed"   |-->|  | json           |-->|  | duration_ms > 500|
-+---------------------------+   +----------------+   +-------------------+   +--------------------+
+```mermaid
+flowchart LR
+    Selector["Stream Selector<br/>{app=&quot;order-service&quot;}"] --> LineFilter["Line Filter<br/>|= &quot;failed&quot;"]
+    LineFilter --> Parser["JSON Parser<br/>| json"]
+    Parser --> LabelFilter["Label Filter<br/>| duration_ms > 500"]
 ```
 
 ### Comprehensive LogQL Operator Reference
@@ -527,6 +556,92 @@ groups:
 
 Loki evaluates this rule on its internal Rule evaluation engine (`loki-ruler`), generates Prometheus-compatible alert notifications, and forwards them directly to Alertmanager.
 </details>
+
+---
+
+> [!cheatsheet] Logging & Loki — Master Cheat Sheet
+> ### 1. LogQL Pipeline Order
+> - `{namespace="prod", app="api"}` — Mandatory indexed stream selector
+> - `|= "error"` / `!= "healthz"` / `|~ "50[0-4]"` — Fast raw line filters (always place *before* parsers)
+> - `| json` / `| logfmt` — Extract structured fields into transient query labels
+> - `| duration_ms > 500` — Filter on parsed numeric/string fields
+>
+> ### 2. Log Metrics & Alerts
+> - `sum by (app) (rate({namespace="prod"} |= "error" [5m]))` — Error log rate per second
+> - `quantile_over_time(0.99, {app="api"} | json | unwrap latency_ms [5m])` — P99 latency from logs
+>
+> ### 3. Loki Operations Checklist
+> - [ ] Emit single-line JSON logs to `stdout` (`level`, `msg`, `trace_id`, `user_id`)
+> - [ ] Restrict Promtail/Alloy stream labels to `namespace`, `app`, `env`, `container`
+> - [ ] Monitor `loki_discarded_samples_total` for rate-limited or out-of-order streams
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Grafana Loki's storage and indexing model differ from Elasticsearch?**  
+> Elasticsearch builds a full-text inverted index over every word in every log message, which requires heavy CPU, RAM, and SSDs. Loki indexes only small stream metadata labels (`app`, `namespace`, `env`) and stores compressed raw log chunks in cheap object storage, trading full-text index overhead for fast label-scoped parallel scans.
+
+> [!interview]
+> **What happens when a team extracts `user_id` or `request_id` as a Loki stream label?**  
+> Every unique `user_id` spawns a separate active log stream and tiny chunk file. That explodes the TSDB/BoltDB index, fragments object storage, consumes ingester RAM, and causes `max chunks per query exceeded` failures.
+
+> [!interview]
+> **How do you speed up a slow 7-day LogQL query that uses `| json`?**  
+> Add a raw substring line filter (`|= "error"` or `|= "500"`) *before* `| json` so Loki skips decompressing/parsing non-matching lines, narrow the stream selector with extra low-cardinality labels, and rely on Query Frontend time-splitting.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Logging & Loki Quiz](/practice/quiz/learn-obs-04-logging-loki/).
+
+<details>
+<summary><strong>1. Where do Kubernetes container logs live on a node before Promtail or Alloy ships them?</strong></summary>
+
+The kubelet writes container `stdout`/`stderr` streams to `/var/log/pods/*/*.log` on the node filesystem.
+</details>
+
+<details>
+<summary><strong>2. Which labels are safe to use as Loki stream labels?</strong></summary>
+
+Low-cardinality infrastructure and service metadata such as `namespace`, `app`, `env`, `cluster`, and `container`.
+</details>
+
+<details>
+<summary><strong>3. Why should `|= "timeout"` appear before `| json` in a LogQL pipeline?</strong></summary>
+
+Line filters run fast byte/regex matching first and discard irrelevant lines before the more expensive JSON parser runs.
+</details>
+
+<details>
+<summary><strong>4. Which LogQL function computes a P99 latency directly from a numeric field inside JSON logs?</strong></summary>
+
+`quantile_over_time(0.99, ... | json | unwrap latency_ms [5m])`.
+</details>
+
+<details>
+<summary><strong>5. Which Loki metric reveals that logs are being dropped due to tenant rate limits or old timestamps?</strong></summary>
+
+`loki_discarded_samples_total` (with `reason="rate_limited"` or `"too_old"`).
+</details>
+
+<details>
+<summary><strong>6. How can you alert on error log spikes when a legacy service has no `/metrics` endpoint?</strong></summary>
+
+Define a LogQL metric alert rule (e.g., `sum(rate({app="auth"} |= "login failed" [1m])) > 5`) evaluated by `loki-ruler` and sent to Alertmanager.
+</details>
+
+---
+
+## Summary
+
+- **Metadata-only indexing:** Loki indexes bounded stream labels and compresses raw log chunks in object storage.
+- **Label discipline:** Keep high-cardinality IDs (`user_id`, `trace_id`) inside the JSON log body, never as stream labels.
+- **Fast LogQL pipelines:** Select `{stream}` → filter raw lines (`|=`) → parse (`| json` / `| logfmt`) → filter/unwrap fields.
+- **Log-based alerting:** Use `rate()` and `loki-ruler` to turn log patterns into Alertmanager notifications.
+- **Next:** Move to [05 - Distributed Tracing & OpenTelemetry](../05-distributed-tracing-and-opentelemetry/README.md) to trace requests across microservice boundaries.
 
 ---
 

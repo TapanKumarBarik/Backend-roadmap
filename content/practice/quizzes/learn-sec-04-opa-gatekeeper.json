@@ -1,0 +1,211 @@
+{
+  "title": "Policy as Code: OPA/Gatekeeper",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/11-security-deep-dive/04-policy-as-code-opa-gatekeeper/README.md",
+  "description": "Validating admission webhooks, Rego ConstraintTemplates vs Constraints, dryrun/warn/deny rollout, audit violations, and label-based exemptions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does OPA/Gatekeeper solve that built-in Pod Security Admission (PSA) cannot?",
+      "options": [
+        { "id": "a", "text": "Encrypting etcd at rest" },
+        { "id": "b", "text": "Enforcing custom organization rules like ACR-only image registries, mandatory `team` labels, or blocking `:latest`" },
+        { "id": "c", "text": "Provisioning Azure Virtual Networks" },
+        { "id": "d", "text": "Replacing kube-scheduler" }
+      ],
+      "answer": ["b"],
+      "explanation": "PSA is limited to three fixed Pod Security Standards; Gatekeeper evaluates custom Rego logic for arbitrary resource rules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Gatekeeper, what is the difference between a `ConstraintTemplate` and a `Constraint`?",
+      "options": [
+        { "id": "a", "text": "A ConstraintTemplate enforces rules immediately; a Constraint is just documentation" },
+        { "id": "b", "text": "A ConstraintTemplate defines reusable Rego logic and parameter schema; a Constraint instantiates it with values and a `match` scope" },
+        { "id": "c", "text": "They are identical aliases" },
+        { "id": "d", "text": "Constraints only apply to Nodes, while ConstraintTemplates apply to Namespaces" }
+      ],
+      "answer": ["b"],
+      "explanation": "Like Role vs RoleBinding, a ConstraintTemplate is inert until a Constraint instance binds parameters and targets."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which `enforcementAction` should you ALWAYS use when deploying a new Gatekeeper Constraint to an active cluster?",
+      "options": [
+        { "id": "a", "text": "deny" },
+        { "id": "b", "text": "dryrun" },
+        { "id": "c", "text": "delete" },
+        { "id": "d", "text": "evict" }
+      ],
+      "answer": ["b"],
+      "explanation": "`dryrun` records violations in `status.violations` without rejecting requests, letting you measure blast radius safely."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Gatekeeper's `gatekeeper-audit` controller provide beyond real-time admission checks?",
+      "options": [
+        { "id": "a", "text": "It periodically scans already-existing cluster objects and writes violations to `status.violations`" },
+        { "id": "b", "text": "It signs container images with Cosign" },
+        { "id": "c", "text": "It rotates Key Vault secrets" },
+        { "id": "d", "text": "It creates NetworkPolicies automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Admission only checks create/update requests; the audit loop continuously surfaces pre-existing non-compliant objects."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Applying a `ConstraintTemplate` immediately begins rejecting non-compliant Pods even before any `Constraint` is created.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A ConstraintTemplate only registers the CRD and Rego logic; enforcement requires creating a Constraint instance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which namespaces should normally be listed in `spec.match.excludedNamespaces` for cluster-wide `deny` Constraints?",
+      "options": [
+        { "id": "a", "text": "`default` and `production`" },
+        { "id": "b", "text": "`kube-system` and `gatekeeper-system`" },
+        { "id": "c", "text": "All application namespaces" },
+        { "id": "d", "text": "None; never exclude any namespace" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blocking system Pods in `kube-system` or `gatekeeper-system` can break core cluster networking or Gatekeeper itself."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A legitimate vendor Pod must pull from `docker.io`, violating your `K8sAllowedRepos` Constraint. What is the safest way to allow it?",
+      "options": [
+        { "id": "a", "text": "Delete the `K8sAllowedRepos` Constraint" },
+        { "id": "b", "text": "Add `docker.io/` to `allowedRegistries` for the whole cluster" },
+        { "id": "c", "text": "Use `match.labelSelector` with `DoesNotExist` on an exemption label and apply that label strictly to the vendor Pod" },
+        { "id": "d", "text": "Uninstall Gatekeeper" }
+      ],
+      "answer": ["c"],
+      "explanation": "A narrow, label-based exemption keeps the policy enforcing for all other workloads while making the exception explicit and auditable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is testing a new Gatekeeper policy with ONLY a compliant Pod dangerous?",
+      "options": [
+        { "id": "a", "text": "Compliant Pods delete the ConstraintTemplate" },
+        { "id": "b", "text": "A typo or bug in Rego can fail open and silently admit everything, including bad Pods" },
+        { "id": "c", "text": "Gatekeeper requires 100 Pods before activating" },
+        { "id": "d", "text": "Compliant Pods bypass `kube-apiserver`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always test both a known-good Pod (admitted) and a known-bad Pod (rejected with your violation message)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What language is used to write policy rules inside a Gatekeeper `ConstraintTemplate`?",
+      "options": [
+        { "id": "a", "text": "Python" },
+        { "id": "b", "text": "Rego" },
+        { "id": "c", "text": "SQL" },
+        { "id": "d", "text": "Bash" }
+      ],
+      "answer": ["b"],
+      "explanation": "OPA (Open Policy Agent) evaluates declarative Rego rules."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `enforcementAction: warn` do when a Pod violates a Constraint?",
+      "options": [
+        { "id": "a", "text": "Rejects the Pod with HTTP 403" },
+        { "id": "b", "text": "Admits the Pod while returning a warning message to the client/applier" },
+        { "id": "c", "text": "Deletes the namespace" },
+        { "id": "d", "text": "Disables the Constraint" }
+      ],
+      "answer": ["b"],
+      "explanation": "`warn` gives developers immediate feedback during `kubectl apply` before you escalate to `deny`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Adopting OPA/Gatekeeper means you no longer need Pod Security Admission (PSA).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "They layer: PSA handles the built-in Pod-hardening baseline cheaply, and Gatekeeper handles custom org rules."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why do `status.violations` on a newly applied Constraint sometimes appear empty for the first few seconds?",
+      "options": [
+        { "id": "a", "text": "Gatekeeper's audit controller runs on a periodic interval rather than instantaneously" },
+        { "id": "b", "text": "Audit only works on Windows nodes" },
+        { "id": "c", "text": "Violations are only stored in Azure Key Vault" },
+        { "id": "d", "text": "`dryrun` disables audit" }
+      ],
+      "answer": ["a"],
+      "explanation": "The audit loop evaluates cluster state periodically (typically every few tens of seconds)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Kubernetes admission flow, what kind of webhook is OPA/Gatekeeper?",
+      "options": [
+        { "id": "a", "text": "A CNI network plugin" },
+        { "id": "b", "text": "A ValidatingAdmissionWebhook" },
+        { "id": "c", "text": "A CSI storage driver" },
+        { "id": "d", "text": "A kubelet static Pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "The API server sends AdmissionReview requests to `validation.gatekeeper.sh` before persisting objects to etcd."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can one `ConstraintTemplate` (e.g., `K8sAllowedRepos`) enforce strict ACR-only rules in `prod` and looser rules in `dev`?",
+      "options": [
+        { "id": "a", "text": "By duplicating the Rego code into two separate templates" },
+        { "id": "b", "text": "By creating two separate `Constraint` instances with different `match.namespaces` and `parameters.repos` values" },
+        { "id": "c", "text": "By disabling Gatekeeper in `dev`" },
+        { "id": "d", "text": "By using PSA labels" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parameterized templates let you write rule logic once and instantiate it per environment."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which image hygiene risk from Module 01 can a Gatekeeper Rego rule catch at deploy time?",
+      "options": [
+        { "id": "a", "text": "Containers using the `:latest` tag or omitting a tag entirely" },
+        { "id": "b", "text": "Zero-day CVEs inside a compiled Go binary" },
+        { "id": "c", "text": "A leaked Key Vault secret in a build log" },
+        { "id": "d", "text": "An unpatched hypervisor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gatekeeper can inspect `container.image` strings at admission and reject `:latest` or untagged images."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Azure Policy for AKS uses OPA/Gatekeeper underneath to enforce Kubernetes policies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The `azure-policy` AKS add-on installs Gatekeeper and syncs Azure policy definitions down as Constraints."
+    }
+  ]
+}

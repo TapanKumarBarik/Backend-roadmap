@@ -1,0 +1,213 @@
+{
+  "title": "Grafana Dashboards & Visualization",
+  "topic": "observability",
+  "difficulty": "intermediate",
+  "module": "learn/12-observability-deep-dive/03-grafana-dashboards/README.md",
+  "description": "RED and USE dashboard methodologies, chained template variables, $__rate_interval, multi-datasource correlation, and GitOps ConfigMap provisioning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do the three letters in the RED dashboard methodology stand for?",
+      "options": [
+        { "id": "a", "text": "Retries, Endpoints, Disk" },
+        { "id": "b", "text": "Rate, Errors, Duration" },
+        { "id": "c", "text": "Requests, Events, Dashboards" },
+        { "id": "d", "text": "Routing, Encryption, DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "RED tracks Request Rate, Error Rate, and Request Duration for customer-facing services."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which methodology is designed for infrastructure resources like CPU, memory, disk I/O, and connection pools?",
+      "options": [
+        { "id": "a", "text": "RED (Rate, Errors, Duration)" },
+        { "id": "b", "text": "USE (Utilization, Saturation, Errors)" },
+        { "id": "c", "text": "CRUD" },
+        { "id": "d", "text": "ACID" }
+      ],
+      "answer": ["b"],
+      "explanation": "Brendan Gregg's USE method (Utilization, Saturation, Errors) measures resource capacity and queueing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should PromQL panels in Grafana use `$__rate_interval` instead of a hardcoded `[5m]`?",
+      "options": [
+        { "id": "a", "text": "`$__rate_interval` automatically scales to at least 4x the scrape interval and adapts to the panel's zoom/step size" },
+        { "id": "b", "text": "Hardcoded `[5m]` is invalid syntax in Grafana" },
+        { "id": "c", "text": "`$__rate_interval` converts Counters into Gauges" },
+        { "id": "d", "text": "`$__rate_interval` queries Loki instead of Prometheus" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed windows break when zooming out to multi-week views; `$__rate_interval` dynamically prevents empty steps and missed spikes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you chain a `$pod` template variable so it only lists pods inside the selected `$namespace`?",
+      "options": [
+        { "id": "a", "text": "`label_values(kube_pod_info, pod)`" },
+        { "id": "b", "text": "`label_values(kube_pod_info{namespace=\"$namespace\"}, pod)` with Refresh set to `On variable value change` (or `On time range change`)" },
+        { "id": "c", "text": "`query_result(up)`" },
+        { "id": "d", "text": "Hardcode pod names in a Custom variable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Filtering the PromQL label_values query by `{namespace=\"$namespace\"}` narrows the dropdown dynamically."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Grafana stores all Prometheus metrics and Loki logs inside its own internal SQLite database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Grafana is a stateless visualization and query-dispatch engine; telemetry stays in Prometheus, Loki, and Tempo."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did manual panel edits saved in the Grafana UI disappear after the Grafana Pod restarted?",
+      "options": [
+        { "id": "a", "text": "Grafana deletes dashboards every midnight" },
+        { "id": "b", "text": "Provisioned dashboards come from Kubernetes `ConfigMaps` / provisioning files that overwrite ephemeral local storage on Pod restart" },
+        { "id": "c", "text": "Prometheus deleted the metrics" },
+        { "id": "d", "text": "The browser cache expired" }
+      ],
+      "answer": ["b"],
+      "explanation": "In GitOps Kubernetes setups, dashboards must be exported to JSON and committed to ConfigMaps or IaC."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which label on a Kubernetes `ConfigMap` typically tells the Grafana Helm chart sidecar to load it as a dashboard?",
+      "options": [
+        { "id": "a", "text": "`prometheus.io/scrape: \"true\"`" },
+        { "id": "b", "text": "`grafana_dashboard: \"1\"`" },
+        { "id": "c", "text": "`istio-injection: enabled`" },
+        { "id": "d", "text": "`loki.io/index: \"true\"`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Grafana sidecar watches ConfigMaps carrying `grafana_dashboard: \"1\"` across configured namespaces."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a well-designed service dashboard, where should RED panels appear relative to USE panels?",
+      "options": [
+        { "id": "a", "text": "RED panels at the top (user impact), USE panels below (underlying resource saturation)" },
+        { "id": "b", "text": "USE panels at the top, RED panels hidden in collapsed rows" },
+        { "id": "c", "text": "Only USE panels are needed for microservices" },
+        { "id": "d", "text": "Alphabetical order by metric name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leading with RED answers 'are users hurting?' in seconds; USE panels below explain whether CPU, memory, or I/O caused it."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does 'Saturation' mean in the USE method?",
+      "options": [
+        { "id": "a", "text": "Percentage of disk space formatted" },
+        { "id": "b", "text": "The degree to which a resource has extra work queued that it cannot service immediately (e.g., CPU throttling, run-queue)" },
+        { "id": "c", "text": "Total HTTP 200 responses per second" },
+        { "id": "d", "text": "Number of Grafana users logged in" }
+      ],
+      "answer": ["b"],
+      "explanation": "Saturation captures queueing or throttling when utilization hits capacity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you export a dashboard you prototyped in the Grafana UI so it can be committed to Git?",
+      "options": [
+        { "id": "a", "text": "Screenshot the panels" },
+        { "id": "b", "text": "Open Dashboard Settings → JSON Model (or Share → Export) and save the JSON" },
+        { "id": "c", "text": "Run `kubectl cp` on Prometheus WAL files" },
+        { "id": "d", "text": "Copy the browser URL only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Grafana's JSON Model / Export produces the declarative artifact used by ConfigMaps and provisioning."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Grafana can query Prometheus, Loki, and Tempo on the same dashboard to correlate metrics, logs, and traces.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each panel or Explore split-view targets a specific datasource, enabling unified cross-pillar investigation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a `$pod` template variable's Refresh setting is left at `Never` or `On Dashboard Load` when `$namespace` changes?",
+      "options": [
+        { "id": "a", "text": "The `$pod` dropdown updates instantaneously" },
+        { "id": "b", "text": "The `$pod` dropdown retains stale pods from the initial load until the entire page is reloaded" },
+        { "id": "c", "text": "Prometheus restarts" },
+        { "id": "d", "text": "Grafana deletes the variable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Chained variables depend on parent variables and should refresh when the time range or parent variable changes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Grafana feature lets engineers click a dot on a latency histogram panel and open the corresponding distributed trace?",
+      "options": [
+        { "id": "a", "text": "Exemplars with a configured Tempo/Jaeger data link" },
+        { "id": "b", "text": "CSV Export" },
+        { "id": "c", "text": "Alertmanager Silence" },
+        { "id": "d", "text": "Row collapse" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus Exemplars carry `traceID` labels that Grafana renders as clickable data links into Tempo."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tool/SDK allows teams to generate Grafana dashboard JSON programmatically in Go or TypeScript?",
+      "options": [
+        { "id": "a", "text": "Grafana Foundation SDK" },
+        { "id": "b", "text": "Promtail" },
+        { "id": "c", "text": "kube-proxy" },
+        { "id": "d", "text": "CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Grafana Foundation SDK provides typed builders in Go and TypeScript for Dashboards-as-Code."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a Kubernetes Pod, which metric best represents CPU saturation (throttling) in the USE method?",
+      "options": [
+        { "id": "a", "text": "`container_cpu_cfs_throttled_periods_total / container_cpu_cfs_periods_total`" },
+        { "id": "b", "text": "`up`" },
+        { "id": "c", "text": "`http_requests_total`" },
+        { "id": "d", "text": "`loki_ingester_chunks_flushed_total`" }
+      ],
+      "answer": ["a"],
+      "explanation": "CFS throttled periods show when a container hit its CPU limit and had to wait for the next quota window."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should operational dashboards avoid packing 50+ ungrouped panels onto a single screen?",
+      "options": [
+        { "id": "a", "text": "It slows down browser rendering, overwhelms Prometheus with concurrent queries, and obscures real signals during an outage" },
+        { "id": "b", "text": "Grafana enforces a hard limit of 10 panels per dashboard" },
+        { "id": "c", "text": "Prometheus refuses more than 5 queries per minute" },
+        { "id": "d", "text": "Loki stops ingesting logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Focused dashboards with collapsed detail rows keep query load low and cognitive load minimal during incidents."
+    }
+  ]
+}

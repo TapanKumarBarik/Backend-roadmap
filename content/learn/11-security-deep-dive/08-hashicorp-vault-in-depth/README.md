@@ -1,11 +1,32 @@
 # HashiCorp Vault in Depth
 
-> **Prerequisites:** Module 02 (Secrets Management & Azure Key Vault), Module 07 (Incident Response Credential Rotation), and local Docker Engine with `psql` or Postgres container runtime access.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security Engineers, Database Reliability Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 9 of 10** · Prerequisites: Module 02 (Secrets Management & Azure Key Vault), Module 07 (Incident Response Credential Rotation), and local Docker Engine with `psql` or Postgres container runtime access.
+
+> [!sixty]
+> 1. **Vault's Database Engine generates brand-new credentials per read.** Unlike KV v2 (which returns stored bytes), every read of `database/creds/<role>` runs `CREATE ROLE` in Postgres on the spot.
+> 2. **Every dynamic credential carries an enforced lease.** When `default_ttl` expires—or you run `vault lease revoke`—Vault executes `DROP ROLE` automatically.
+> 3. **Short TTLs bound lifetime, not permissions.** Pair dynamic roles with least-privilege SQL grants (`SELECT`/`INSERT`/`UPDATE`, never `ALL PRIVILEGES`).
+> 4. **`max_ttl` is a hard ceiling on renewal.** Long-running apps must fetch a fresh credential and swap connection pools before hitting `max_ttl`.
+> 5. **Self-hosting Vault shifts operations onto you.** Production Vault boots **sealed** and requires Shamir keys or cloud KMS auto-unseal—never run dev mode outside local learning.
 
 > [!TIP]
 > **The Golden Rule of Dynamic Secrets:** Dynamic credentials shrink blast radius by bounding *lifetime* via enforced TTLs and leases, not *permissions* — always pair short TTLs with minimal least-privilege SQL grants (`SELECT`/`INSERT`/`UPDATE`, never `ALL PRIVILEGES`), protect Vault's single standing database connection credential, design long-running services to renew or re-fetch leases before expiry, and never run Vault dev mode outside local learning.
+
+## Roadmap
+
+Module 02 introduced HashiCorp Vault as the cloud-agnostic alternative to Azure Key Vault, but stopped at a one-paragraph overview of dynamic secrets. Here you operate Vault hands-on: comparing versioned KV v2 storage against the Database Secrets Engine, generating live Postgres credentials, and proving lease revocation cuts off access immediately.
+
+After this lesson you will be able to:
+- Contrast Vault's static KV v2 secrets engine with dynamic credential synthesis in the Database secrets engine.
+- Configure a Vault database connection and least-privilege role template (`creation_statements`, `default_ttl`, `max_ttl`).
+- Issue, use, and immediately revoke dynamic PostgreSQL credentials (`vault lease revoke`) to contain a breach.
+- Explain production operational responsibilities including sealing/unsealing, KMS auto-unseal, and `max_ttl` pool rotation.
+
+> [!key]
+> Use Vault's Database Secrets Engine to replace standing database passwords with short-lived, least-privilege roles bound by enforced leases—and account for self-hosted sealing, HA, and `max_ttl` renewal in production.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -74,6 +95,12 @@ A static credential (a Key Vault secret, an env var, a value in a `.env` file) g
 
 #### The Operational Cost: You Now Run Vault
 Module 02 flagged this and it's worth restating concretely, now that you stand Vault up yourself: you're responsible for its availability, its **unsealing** (a fresh, non-dev Vault starts **sealed** — unable to decrypt its own storage — until enough unseal keys or auto-unseal KMS permissions are provided; dev mode, used in this module's exercises, skips this entirely and must never be used beyond local learning), its storage backend, and its upgrades. Managed Key Vault trades away dynamic-secrets power for someone else operating all of that. Neither choice is universally correct — it's the same build-vs-buy trade-off that recurs throughout this track.
+
+> [!model]
+> Think of Vault's Database Engine as **a hotel front desk issuing time-limited keycards**: instead of handing every guest a copy of the master physical key (static password), the desk mints a unique keycard (`CREATE ROLE`) that automatically deactivates at checkout (`DROP ROLE` on TTL expiry) or immediately if reported stolen (`vault lease revoke`).
+
+> [!pitfall]
+> **Granting `ALL PRIVILEGES` in `creation_statements` because the TTL is only 5 minutes—or running Vault dev mode in staging/prod.** A short TTL bounds *how long* a leaked credential works, not *what* it can destroy during that window; dev mode is unsealed in memory with a fixed root token.
 
 ---
 
@@ -656,6 +683,93 @@ Write down your answer to each question before expanding it — checking without
 - [HashiCorp Vault: Seal/unseal concepts](https://developer.hashicorp.com/vault/docs/concepts/seal) - what dev mode skips, and what a real production Vault deployment must handle.
 - [HashiCorp: Vault vs. dev mode warnings](https://developer.hashicorp.com/vault/docs/concepts/dev-server) - the official warning against using dev mode beyond local learning, referenced throughout this module.
 - [Secrets Management](../../../backend/09-security-deep-dive/05-secrets-management/README.md) - the tool-agnostic principles Vault implements: secrets out of code, rotation with overlapping validity, and least privilege.
+
+---
+
+> [!cheatsheet] HashiCorp Vault in Depth — Master Cheat Sheet
+> ### 1. KV v2 vs. Database Secrets Engine
+> - `vault kv put secret/<path> key=val` / `vault kv get secret/<path>` — Versioned static secrets
+> - `vault write database/config/<db> ...` — Configure Vault's single standing admin DB connection
+> - `vault write database/roles/<role> creation_statements="..." default_ttl=1m max_ttl=5m` — Define ephemeral role template
+> - `vault read database/creds/<role>` — Synthesize a fresh DB user/password + `lease_id`
+>
+> ### 2. Lease Lifecycle & Revocation
+> - `vault lease renew <lease_id>` — Extend lease up to `max_ttl`
+> - `vault lease revoke <lease_id>` — Immediately execute `DROP ROLE` and kill access
+> - `vault operator unseal` — Unseal production Vault after restart (or configure Azure Key Vault Auto-Unseal)
+>
+> ### 3. Dynamic Secrets Checklist
+> - [ ] Pair short TTLs with least-privilege SQL grants (`SELECT`/`INSERT`/`UPDATE`, never `ALL PRIVILEGES`)
+> - [ ] Include `pg_terminate_backend` in `revocation_statements` so active sockets drop immediately
+> - [ ] Design long-running services to fetch new creds before `max_ttl` rather than relying on infinite renewal
+> - [ ] Never run Vault `-dev` mode outside local learning
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does HashiCorp Vault's Database Secrets Engine differ from reading a secret out of Azure Key Vault or Vault KV v2?**  
+> KV v2 and Key Vault return a stored static secret that stays valid until someone rotates it. Vault's Database Engine executes `CREATE ROLE` on every read to synthesize a brand-new, unique database credential bound by a `lease_id` and `TTL`, automatically running `DROP ROLE` when the lease expires or is revoked.
+
+> [!interview]
+> **A dynamic Postgres role has a 2-minute TTL, so a developer grants `ALL PRIVILEGES` in `creation_statements` for convenience. What is wrong with that?**  
+> Dynamic secrets bound *lifetime*, not *permissions*. Within a 2-minute window, an attacker holding an `ALL PRIVILEGES` role can still drop tables, alter schemas, or dump the entire database. Always combine short TTLs with least-privilege SQL grants.
+
+> [!interview]
+> **Why did a long-running service using `vault lease renew` suddenly lose database access after 4 hours even though renewal ran every 40 minutes?**  
+> Every lease is capped by `max_ttl` (4 hours). Renewals cannot extend a single lease past `max_ttl`. Long-running applications must use Vault Agent or an SDK callback to fetch a *new* credential and rotate their DB connection pool before `max_ttl` is reached.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question HashiCorp Vault in Depth Quiz](/practice/quiz/learn-sec-08-hashicorp-vault/).
+
+<details>
+<summary><strong>1. What happens in PostgreSQL when you run `vault read database/creds/readonly`?</strong></summary>
+
+Vault executes the role's `creation_statements` (`CREATE ROLE ...`) to generate a unique temporary username, password, and `lease_id` on the fly.
+</details>
+
+<details>
+<summary><strong>2. What does `vault lease revoke <lease_id>` do mechanically?</strong></summary>
+
+Vault immediately connects to the database and runs the role's revocation SQL (`DROP ROLE`) so those credentials fail authentication at once.
+</details>
+
+<details>
+<summary><strong>3. What is the one standing, long-lived database credential that still exists when using Vault's Database Engine?</strong></summary>
+
+Vault's own administrative connection credential configured in `database/config/<name>` so Vault can create and drop dynamic roles.
+</details>
+
+<details>
+<summary><strong>4. Why does a production Vault node return `503 Vault is sealed` after a container or VM restart?</strong></summary>
+
+Production Vault encrypts its storage and boots **sealed** without the master key in memory until threshold Shamir keys (`vault operator unseal`) or cloud KMS auto-unseal decrypt it.
+</details>
+
+<details>
+<summary><strong>5. How do you ensure an already-open malicious PostgreSQL TCP connection is severed immediately on `vault lease revoke`?</strong></summary>
+
+Include `pg_terminate_backend(pid)` in the role's custom `revocation_statements` before `DROP ROLE`.
+</details>
+
+<details>
+<summary><strong>6. What is the hard ceiling on how long a single dynamic lease can be renewed?</strong></summary>
+
+`max_ttl`—once total lease age hits `max_ttl`, the client must fetch a new credential rather than renewing.
+</details>
+
+---
+
+## Summary
+
+- **Ephemeral credentials per read:** Vault's Database Engine creates unique DB roles on demand and drops them automatically on TTL expiry or `vault lease revoke`.
+- **Lifetime + scope together:** Pair short `default_ttl`/`max_ttl` values with least-privilege SQL grants (`SELECT`, not `ALL PRIVILEGES`).
+- **Plan for `max_ttl` and active sockets:** Rotate connection pools before `max_ttl` and terminate active backends in `revocation_statements`.
+- **Own the operational trade-off:** Self-hosted Vault delivers dynamic secrets and cloud portability at the cost of managing HA, upgrades, and unsealing.
 
 ---
 

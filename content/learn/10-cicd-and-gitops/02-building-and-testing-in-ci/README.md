@@ -1,13 +1,32 @@
 # 02 - Building and Testing in CI
 
-> **Prerequisites**: [00 - CI/CD Concepts](../00-cicd-concepts-and-pipeline-anatomy/README.md), [01 - GitHub Actions Deep Dive](../01-github-actions-deep-dive/README.md).  
-> **Target Audience**: Backend Engineers, QA Automation Leads, and DevOps Practitioners establishing fast, deterministic, fail-fast continuous integration pipelines.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 3 of 9** · Prerequisites: [00 - CI/CD Concepts](../00-cicd-concepts-and-pipeline-anatomy/README.md), [01 - GitHub Actions Deep Dive](../01-github-actions-deep-dive/README.md)
 
----
+> [!sixty]
+> 1. **Tier tests by speed and cost.** Run 10–30s lint/SAST checks first, fast in-memory unit tests second, and `services:`-backed integration tests third so broken PRs fail in seconds.
+> 2. **Always attach healthchecks to `services:` containers.** Without `--health-cmd` (`pg_isready`, `redis-cli ping`), the test runner races ahead of database startup and fails with `ECONNREFUSED`.
+> 3. **Enable `strict: true` in branch protection.** Requiring branches to be up to date with `main` prevents two independently green PRs from breaking `main` when merged together.
+> 4. **Never let pipes mask test failures.** Run shell steps with `set -euo pipefail` so `pytest | tee test.log` exits non-zero when tests fail.
+> 5. **Quarantine flaky tests instead of hitting re-run.** Re-running until green trains engineers to ignore failures and can let destructive migrations slip into `main`.
 
 > [!TIP]
 > **The Golden Rule of CI Testing Gates**: **A test suite that developers re-run until it passes is not a gate; it is an illusion.** Eliminate flaky tests aggressively. Always configure branch protection with **`strict: true`** (Require branches to be up to date before merging) so integration tests validate the final merged state against `main`. Spin up real ephemeral dependencies using GitHub Actions **`services:`** containers rather than mocking database drivers.
+
+## Roadmap
+
+Fast, trustworthy CI gates catch bugs and schema regressions before merge without slowing engineers down with flaky reruns or stale branch merges.
+
+After this lecture you will be able to:
+- Organize CI verification into fail-fast tiers from lint/SAST and unit tests to database-backed integration suites.
+- Configure ephemeral PostgreSQL and Redis `services:` containers with Docker healthchecks so tests never race DB startup.
+- Enforce branch protection with `strict: true` and required status checks via the GitHub CLI (`gh api`).
+- Prevent silent exit-code masking in CI logs using `set -euo pipefail` and quarantine non-deterministic tests.
+
+> [!key]
+> Pair `services:` healthchecks, `set -euo pipefail`, and `strict: true` branch protection so every merge is tested deterministically against the latest `main`.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -114,6 +133,9 @@ jobs:
           --health-retries 5
 ```
 
+> [!model]
+> Think of CI testing tiers like an **airport security funnel**: a quick boarding-pass check (lint/SAST) and carry-on scan (unit tests) reject obvious issues in seconds before passengers ever reach full secondary screening (ephemeral Postgres/Redis integration containers).
+
 ---
 
 ## 3. Production War Story: The Flaky Test Retry Stampede & Schema Annihilation
@@ -122,6 +144,9 @@ jobs:
 A tier-1 fintech processing platform maintained an automated continuous delivery pipeline requiring a passing test suite before staging promotion. An integration test verifying database transactions suffered from intermittent test race conditions, failing approximately 15% of the time.
 
 Engineers routinely hit "Re-run all jobs" until the run randomly turned green. During a high-stress emergency deployment, a pull request containing a destructive SQL migration (`DROP COLUMN legacy_user_id`) had a broken fallback handler masked by a flaky test pass on retry attempt 6. The PR merged into `main`, and the migration permanently destroyed the legacy foreign key table across production, severing legacy merchant API integrations for 52 minutes.
+
+> [!pitfall]
+> **Disabling `strict: true` or tolerating flaky tests with manual retries.** Without `strict: true`, two PRs can pass CI against an old `main` and break production when merged together; with flaky retries, engineers lose signal and merge real defects on a lucky green run.
 
 ### The Catastrophic Failure Sequence
 
@@ -500,6 +525,22 @@ bash -c "set -euo pipefail; (exit 1) | grep 'something'"
 | `options: --health-cmd` | Verify container readiness before running tests | Prevent `ECONNREFUSED` on database boot |
 | `gh api .../protection/required_status_checks` | Enforce required merge checks programmatically | Automate repository governance |
 
+> [!cheatsheet] Building & Testing in CI — Master Cheat Sheet
+> ### 1. Ephemeral Service Containers
+> - `--health-cmd pg_isready --health-interval 5s --health-retries 5`: Block test steps until Postgres is ready.
+> - `--health-cmd "redis-cli ping"`: Verify Redis readiness before integration tests connect.
+>
+> ### 2. Shell & Branch Protection Hygiene
+> - `set -euo pipefail`: Ensure piped test commands (`pytest | tee test.log`) propagate non-zero exit codes.
+> - `strict: true`: Require PR branches to be up to date with `main` before merging.
+> - `gh pr checks <pr-number>`: Inspect live status checks from the terminal.
+>
+> ### 3. CI Gate Verification Checklist
+> - [ ] Lint/SAST and unit tests run before booting database service containers
+> - [ ] Every `services:` container defines an explicit `--health-cmd`
+> - [ ] `set -euo pipefail` is active in shell steps using pipes
+> - [ ] Branch protection enforces `strict: true` and required status checks on `main`
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -565,6 +606,73 @@ The test script ran with shell output redirection (e.g. `pytest | tee test.log`)
 - [Testcontainers: Multi-Language Integration Testing](https://testcontainers.com/)
 - [Pragmatic Guide to Flaky Test Identification & Quarantine](https://martinfowler.com/articles/non-determinism.html)
 - [Go Test Coverage and Profiling](https://go.dev/blog/cover)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do `services:`-backed integration tests intermittently fail with `ECONNREFUSED 127.0.0.1:5432` if `options:` is omitted?**  
+> GitHub Actions starts the service container in parallel and begins executing job steps as soon as the container process starts, not when PostgreSQL finishes initializing. Adding `--health-cmd pg_isready` forces the runner to wait until the database accepts connections.
+
+> [!interview]
+> **How can two pull requests both have green CI checks yet break `main` immediately after merging?**  
+> If branch protection does not enable `strict: true` (require branches to be up to date before merging), both PRs are tested against an older base commit of `main` and never validated against each other's combined changes.
+
+> [!interview]
+> **Why can `pytest | tee test.log` report a green build even when unit tests fail?**  
+> In Bash without `set -o pipefail`, a pipeline's exit status is the exit status of the last command (`tee`, which succeeds with `0`), masking the non-zero exit code from `pytest`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Building & Testing in CI Quiz](/practice/quiz/learn-cicd-02-building-testing-ci/).
+
+<details>
+<summary><strong>1. In what order should Lint/SAST, Unit Tests, and Integration Tests run in a fail-fast CI pipeline?</strong></summary>
+
+Lint/SAST first (10–30s), followed by in-memory Unit Tests (30–90s), and finally database-backed Integration Tests (2–5m).
+</details>
+
+<details>
+<summary><strong>2. What does `--health-cmd pg_isready` do in a GitHub Actions `services:` block?</strong></summary>
+
+It pauses job step execution until PostgreSQL passes readiness checks, preventing `ECONNREFUSED` race conditions on port 5432.
+</details>
+
+<details>
+<summary><strong>3. What does `strict: true` in GitHub branch protection enforce?</strong></summary>
+
+It requires a pull request branch to be up to date with `main` (rebased or merged and re-tested) before the merge button unlocks.
+</details>
+
+<details>
+<summary><strong>4. Why should CI test scripts enable `set -euo pipefail`?</strong></summary>
+
+It ensures any non-zero exit code inside a piped command (such as `pytest | tee test.log`) fails the step instead of being masked by `tee` returning 0.
+</details>
+
+<details>
+<summary><strong>5. Why is hitting "Re-run all jobs" on a flaky test dangerous in production pipelines?</strong></summary>
+
+It turns the CI gate into noise, allowing real regressions or destructive database migrations to merge on a lucky retry pass.
+</details>
+
+<details>
+<summary><strong>6. What is the advantage of using `services:` containers with `tmpfs` over mocking database drivers for integration tests?</strong></summary>
+
+Real ephemeral containers validate actual SQL migrations, transactions, and queries at near-memory speed, catching dialect and schema bugs that mocks hide.
+</details>
+
+---
+
+## Summary
+
+- **Structure CI in fail-fast tiers:** Run lint/SAST and unit tests before booting heavier integration dependencies.
+- **Healthcheck every service container:** Use `--health-cmd` on Postgres and Redis `services:` to eliminate startup race conditions.
+- **Enforce `strict: true` branch protection:** Ensure PRs are tested against the latest `main` before merge.
+- **Protect signal integrity:** Use `set -euo pipefail` so failures are never swallowed, and quarantine flaky tests instead of retrying blindly.
 
 ---
 

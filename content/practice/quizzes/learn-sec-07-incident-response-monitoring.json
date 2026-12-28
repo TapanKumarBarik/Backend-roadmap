@@ -1,0 +1,213 @@
+{
+  "title": "Incident Response & Security Monitoring",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/11-security-deep-dive/07-incident-response-and-security-monitoring/README.md",
+  "description": "Pre-incident telemetry (K8s audit logs, Activity Log, Defender, KQL alerts), ordered IR (Snapshot -> Isolate -> Rotate -> Root-Cause), and runbooks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct strict sequence for responding to a suspected-compromised Pod in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Delete Pod -> Rotate secrets -> Snapshot logs -> Isolate" },
+        { "id": "b", "text": "Snapshot evidence -> Isolate in-place -> Rotate reachable credentials -> Root-cause and remediate" },
+        { "id": "c", "text": "Rotate secrets -> Delete namespace -> Root-cause" },
+        { "id": "d", "text": "Drain all nodes -> Disable NetworkPolicies -> Inspect" }
+      ],
+      "answer": ["b"],
+      "explanation": "Preserving volatile evidence and severing network access must happen before rotating credentials or deleting the Pod."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is running `kubectl delete pod <suspect>` as your very first action a serious mistake?",
+      "options": [
+        { "id": "a", "text": "It destroys volatile logs and forensic state, and a Deployment/ReplicaSet will immediately respawn a fresh copy" },
+        { "id": "b", "text": "It deletes the Azure subscription" },
+        { "id": "c", "text": "It disables Azure Key Vault" },
+        { "id": "d", "text": "It deletes all NetworkPolicies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting first creates a self-inflicted Repudiation gap and does not fix a compromised Deployment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must you isolate the compromised Pod's network *before* rotating its secrets?",
+      "options": [
+        { "id": "a", "text": "Key Vault refuses rotations while Pods have network access" },
+        { "id": "b", "text": "If the attacker is still connected, they can capture or abuse the newly rotated credentials immediately" },
+        { "id": "c", "text": "NetworkPolicy requires rotated secrets to apply" },
+        { "id": "d", "text": "Rotating secrets restarts CoreDNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cutting ingress/egress first removes the attacker's live foothold so rotation permanently locks them out."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A responder applies a quarantine `NetworkPolicy` matching `app: web`, then strips `app=web` from the suspect Pod to remove it from the Service. Why does C2 traffic resume?",
+      "options": [
+        { "id": "a", "text": "Stripping `app=web` caused the quarantine NetworkPolicy to stop matching the Pod" },
+        { "id": "b", "text": "NetworkPolicies expire after 10 seconds" },
+        { "id": "c", "text": "Services bypass NetworkPolicies" },
+        { "id": "d", "text": "CoreDNS re-enabled egress" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always target quarantine NetworkPolicies on a dedicated immutable label like `quarantine: \"true\"` before removing Service labels."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `kubectl cordon <node>` do during an incident?",
+      "options": [
+        { "id": "a", "text": "Immediately kills all Pods on the node" },
+        { "id": "b", "text": "Marks the node unschedulable so no new Pods land beside the suspect workload while preserving existing Pods for forensics" },
+        { "id": "c", "text": "Deletes the node from Azure" },
+        { "id": "d", "text": "Rotates all node SSH keys" }
+      ],
+      "answer": ["b"],
+      "explanation": "`cordon` prevents new scheduling without evicting the suspect Pod or destroying node forensic state."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: AKS streams Kubernetes API server audit logs (`kube-audit-admin`) to Log Analytics automatically out of the box.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must configure AKS Diagnostic Settings to stream `kube-audit-admin` to Log Analytics *before* an incident occurs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which log source answers 'who created a rogue ClusterRoleBinding or read a Kubernetes Secret at 2am'?",
+      "options": [
+        { "id": "a", "text": "Kubernetes API Audit Logs (`kube-audit` / `kube-audit-admin`)" },
+        { "id": "b", "text": "Trivy SBOM JSON" },
+        { "id": "c", "text": "Dockerfile build cache" },
+        { "id": "d", "text": "Pod `livenessProbe` output" }
+      ],
+      "answer": ["a"],
+      "explanation": "K8s API Audit Logs record every request to `kube-apiserver` (who, what verb, what resource, when)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which log source records Azure control-plane actions such as modifying an NSG, deleting a Key Vault, or calling `listClusterAdminCredential`?",
+      "options": [
+        { "id": "a", "text": "Azure Activity Log" },
+        { "id": "b", "text": "Container stdout" },
+        { "id": "c", "text": "CoreDNS query log" },
+        { "id": "d", "text": "Gatekeeper Constraint status" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Azure Activity Log tracks ARM subscription-level control-plane operations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Beyond static ACR image scanning (Module 01), what does Microsoft Defender for Containers provide?",
+      "options": [
+        { "id": "a", "text": "Runtime threat detection alerts (suspicious binaries, malicious outbound IPs, possible container escapes)" },
+        { "id": "b", "text": "Free unlimited AKS worker nodes" },
+        { "id": "c", "text": "Automatic Rego policy authoring" },
+        { "id": "d", "text": "Git commit signing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defender for Containers monitors runtime cluster/container signals and surfaces security alerts in Defender for Cloud."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What turns a Log Analytics KQL query (such as detecting unexpected Pod egress) into an automated 2am page?",
+      "options": [
+        { "id": "a", "text": "A static portal dashboard" },
+        { "id": "b", "text": "An Azure Monitor scheduled-query alert rule paired with an Action Group" },
+        { "id": "c", "text": "A `kubectl get pods` cronjob on a laptop" },
+        { "id": "d", "text": "A ConfigMap" }
+      ],
+      "answer": ["b"],
+      "explanation": "Alert rules evaluate conditions on a schedule and notify responders via Action Groups."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When building the credential rotation checklist during Step 3 (Rotate), which credentials must be rotated?",
+      "options": [
+        { "id": "a", "text": "Only the database password" },
+        { "id": "b", "text": "Every credential the compromised Pod could reach: its ServiceAccount token/bindings, mounted Secrets, and Key Vault secrets accessible to its identity" },
+        { "id": "c", "text": "Only the cluster's root CA" },
+        { "id": "d", "text": "None if the Pod was isolated" }
+      ],
+      "answer": ["b"],
+      "explanation": "Assume the attacker exfiltrated every credential accessible from that Pod's filesystem, environment, and identity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which three `kubectl` commands form the core volatile snapshot of a suspect Pod?",
+      "options": [
+        { "id": "a", "text": "`kubectl describe pod`, `kubectl logs`, and `kubectl get pod -o yaml`" },
+        { "id": "b", "text": "`kubectl delete`, `kubectl apply`, and `kubectl rollout restart`" },
+        { "id": "c", "text": "`kubectl top nodes`, `kubectl version`, and `kubectl api-resources`" },
+        { "id": "d", "text": "`kubectl exec` to delete `/var/log`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capturing describe, logs, and the full running YAML manifest preserves events, stdout, image digest, SA, and securityContext."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Writing incident-response runbooks *before* an incident prevents responders from executing steps backwards under stress.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pre-agreed runbooks define exact commands, owners, and containment checks ahead of 2am emergencies."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Azure, how can you preserve deep host-level filesystem evidence of a compromised AKS worker node?",
+      "options": [
+        { "id": "a", "text": "Create an Azure managed disk snapshot of the node's OS disk before draining/reimaging" },
+        { "id": "b", "text": "Run `kubectl delete node`" },
+        { "id": "c", "text": "Restart the VMSS instance immediately" },
+        { "id": "d", "text": "Disable Azure Activity Log" }
+      ],
+      "answer": ["a"],
+      "explanation": "A managed disk snapshot preserves host-level forensic artifacts even after the node is replaced."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which STRIDE threat category from Module 00 is directly worsened when teams fail to enable audit logs or delete compromised Pods before snapshotting?",
+      "options": [
+        { "id": "a", "text": "Repudiation" },
+        { "id": "b", "text": "Denial of Service" },
+        { "id": "c", "text": "Tampering" },
+        { "id": "d", "text": "Spoofing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without preserved logs and evidence, you cannot prove who performed an action or how the breach occurred."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a compromised Pod's ServiceAccount was bound to a Role, what is a fast containment step to invalidate its API permissions?",
+      "options": [
+        { "id": "a", "text": "Delete the RoleBinding/ClusterRoleBinding or revoke/rotate the ServiceAccount" },
+        { "id": "b", "text": "Change the Pod's `restartPolicy`" },
+        { "id": "c", "text": "Add a `LimitRange` to the namespace" },
+        { "id": "d", "text": "Disable CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Removing the RBAC binding immediately strips the ServiceAccount's API server permissions."
+    }
+  ]
+}

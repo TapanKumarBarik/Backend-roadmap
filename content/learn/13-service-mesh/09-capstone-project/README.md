@@ -1,11 +1,32 @@
 # 09 - Capstone Project
 
-> **Prerequisites:** Modules 00–08 (`kind` cluster, Istio installed with addons, `kubectl`, `istioctl`, sidecar injection, traffic shifting, `STRICT` mTLS, `AuthorizationPolicy`, observability, and resilience patterns).  
-> **Estimated Reading Time:** 60–90 minutes (hands-on build & verification)  
-> **Target Audience:** Backend Engineers, Platform Engineers, Kubernetes & Service Mesh Operators.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 10 of 10** · Prerequisites: [00 - Service Mesh Concepts](../00-service-mesh-concepts/README.md) – [08 - Multi-Cluster Mesh Federation](../08-multi-cluster-mesh-federation/README.md)
+
+> [!sixty]
+> 1. **Build and verify strictly bottom-up.** Never stack an unverified layer: prove (1) `2/2` injection, (2) L7 routing, (3) `STRICT` mTLS, (4) `AuthorizationPolicy`, (5) bounded resilience, and (6) Kiali telemetry in order.
+> 2. **Unique `ServiceAccount`s unlock zero-trust authz.** Give `storefront`, `orders`, and `catalog` separate `ServiceAccount`s so `AuthorizationPolicy` principals distinguish them cryptographically.
+> 3. **Spoofing `X-Forwarded-Client-Cert` fails under `STRICT` mTLS.** Envoy derives `AuthorizationPolicy` principals from the verified TLS peer certificate SAN, ignoring untrusted HTTP headers.
+> 4. **Use failure signatures to isolate the broken layer fast.** `1/1` = injection, `503` = subset/endpoints, TCP reset = `STRICT` mTLS, `403` = `AuthorizationPolicy`, `504 UT` = timeout/fault.
+> 5. **Strip `fault` blocks after proving resilience.** Verify `istioctl proxy-config route` and `proxy-status` (`SYNCED`) so no test delay lingers in steady-state traffic.
 
 > [!TIP]
 > **The Golden Rule of Mesh Integration:** Build and verify the mesh strictly bottom-up—(1) sidecar injection (`2/2` + `SYNCED`), (2) baseline L7 routing, (3) `STRICT` mTLS, (4) principal-keyed `AuthorizationPolicy`, (5) bounded resilience verified via transient fault injection (then stripped cleanly), and (6) end-to-end telemetry in Kiali/Prometheus—never stack an unverified layer onto another.
+
+## Roadmap
+
+Each of the previous nine modules drilled one mesh capability in isolation. Operating a real service mesh means making all six layers—injection, canary routing, `STRICT` mTLS, `AuthorizationPolicy`, resilience, and observability—hold together simultaneously.
+
+After this capstone you will be able to:
+- Stand up a 3-service meshed topology (`storefront` → `orders` → `catalog-v1`/`v2`) with unique `ServiceAccount`s in `shop`.
+- Layer `VirtualService` canary splits, `STRICT` `PeerAuthentication`, and principal-based `AuthorizationPolicy` without breaking Prometheus scrapes.
+- Verify timeouts, retries, and fault injection empirically, then strip `fault` blocks cleanly.
+- Triage `403`, `503`, `504`, and TCP reset failures to the exact responsible mesh layer.
+
+> [!key]
+> Layered verification—proving each mesh capability before adding the next—turns complex multi-layer debugging into deterministic layer isolation.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     Orders -->|"Scrape :15020"| Prom["Prometheus"]
     Prom --> Kiali["Kiali Graph (Padlocks + Weights)"]
 ```
+
+> [!model]
+> Think of the 6-layer mesh stack as **building a skyscraper floor by floor**: foundation (`2/2` injection), hallways (`VirtualService`/`DestinationRule`), badge readers (`STRICT` mTLS), room permissions (`AuthorizationPolicy`), fire doors (timeouts/retries), and security cameras (Kiali/Prometheus). You never wire room permissions before the foundation is poured.
+
+> [!pitfall]
+> **Applying `STRICT` mTLS, `AuthorizationPolicy`, and `VirtualService` canary weights all at once before verifying `2/2` injection.** When traffic fails, you won't know whether it's a missing sidecar, a subset typo, a plaintext reset, or a `403` RBAC denial.
 
 ### The Project
 
@@ -481,6 +508,95 @@ Run `istioctl proxy-config route deploy/orders -n shop -o json` to verify the `f
 You've now taken a plain-Kubernetes app and given it — without changing a line of application code — encryption and identity on every hop, request-level routing and canaries, identity-based authorization, and provable resilience, all observable in one graph. Just as importantly, you can articulate when this machinery earns its cost and when Ingress + NetworkPolicy + a good client library would have been the wiser, cheaper choice (module 00). That judgement — not the YAML — is what separates "used a mesh once" from "can decide whether to run one."
 
 This track secured and steered *stateless* service-to-service traffic. The next track turns to the harder problem the mesh deliberately doesn't solve: **state**. Databases, persistent volumes, StatefulSets, and knowing when to run your own data store versus reaching for a managed Azure database are the subject of [14-databases-and-stateful-workloads](../../14-databases-and-stateful-workloads/README.md) — where "just reschedule the Pod" stops being a safe answer and durability becomes the whole game.
+
+---
+
+> [!cheatsheet] Service Mesh Capstone — Master Cheat Sheet
+> ### 1. Six-Layer Integration Order
+> - **1. Injection:** `istio-injection=enabled` + unique `ServiceAccount`s → verify `READY 2/2` & `SYNCED`
+> - **2. Routing:** Broad `Service` + `DestinationRule` (`v1`/`v2`) + weighted `VirtualService`
+> - **3. Identity:** `PeerAuthentication` (`STRICT`) → verify with `istioctl authn tls-check` & unmeshed failure
+> - **4. AuthZ:** `AuthorizationPolicy` (`ALLOW` on `principals`) → verify `200` vs `403` + allow Prometheus
+> - **5. Resilience:** `timeout >= attempts * perTryTimeout` → prove via `fault`, then strip `fault`
+> - **6. Observability:** Verify Kiali mTLS padlocks, canary edge weights, and `403` edges
+>
+> ### 2. Instant Failure Triage Map
+> - **TCP Reset / Connection Refused:** `STRICT` mTLS rejecting an unmeshed `1/1` caller
+> - **`503 no healthy upstream`:** Subset label mismatch (`version: v2` missing) or unhealthy Pods
+> - **`403 RBAC Denied`:** `AuthorizationPolicy` `ALLOW` typo or missing principal
+> - **`504 UT`:** Route `timeout` exceeded or lingering `fault.delay` block
+>
+> ### 3. Final Verification Checklist
+> - [ ] All `shop` Pods show `READY 2/2` and `SYNCED` in `istioctl proxy-status`
+> - [ ] `storefront -> catalog` returns `403`, while `orders -> catalog` succeeds (`200`)
+> - [ ] `fault` blocks are removed and confirmed gone via `istioctl proxy-config route`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **During a canary shift to `50/50`, `orders -> catalog` suddenly returns `503` on half of requests while `storefront -> catalog` still gets `403`. Which layer broke?**  
+> The **routing/subset layer** (`DestinationRule` / `catalog-v2` Pod labels or readiness), not `AuthorizationPolicy`. `AuthorizationPolicy` selects `app: catalog` across both versions and continues returning `403` to `storefront`. Run `istioctl analyze -n shop` and `kubectl get pods -n shop --show-labels`.
+
+> [!interview]
+> **If an attacker inside `storefront` spoofs `X-Forwarded-Client-Cert: URI=spiffe://cluster.local/ns/shop/sa/orders`, why does `catalog` still return `403`?**  
+> Under `STRICT` mTLS, `storefront`'s Envoy sidecar presents `storefront`'s real SPIFFE X.509 certificate (`.../sa/storefront`) in the TLS handshake. `catalog`'s Envoy extracts the `AuthorizationPolicy` principal from the verified TLS peer certificate SAN and ignores untrusted HTTP headers.
+
+> [!interview]
+> **After removing `fault.delay` from a `VirtualService`, `orders -> catalog` still fails with `504` on `v2`. How do you diagnose it?**  
+> Run `istioctl proxy-config route deploy/orders -n shop -o json` and `istioctl proxy-status` to confirm the `fault` block was cleared and synced, then check `kubectl get endpoints catalog -n shop` and `kubectl describe pod` for `catalog-v2` readiness/hanging issues.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service Mesh Capstone Quiz](/practice/quiz/learn-mesh-09-capstone-project/).
+
+<details>
+<summary><strong>1. Why must `storefront`, `orders`, and `catalog` each have their own Kubernetes `ServiceAccount`?</strong></summary>
+
+So `istiod` mints distinct SPIFFE identities (`.../sa/storefront`, `.../sa/orders`), allowing `AuthorizationPolicy` to permit `orders -> catalog` while denying `storefront -> catalog`.
+</details>
+
+<details>
+<summary><strong>2. In the recommended bottom-up order, which layer must be verified BEFORE applying principal-based `AuthorizationPolicy`?</strong></summary>
+
+`STRICT` mTLS (`PeerAuthentication`), preceded by `2/2` sidecar injection and baseline routing.
+</details>
+
+<details>
+<summary><strong>3. What does a `503` on the `v2` slice of a canary usually indicate when `v1` returns `200`?</strong></summary>
+
+A `DestinationRule` subset label mismatch (e.g., `catalog-v2` missing `version: v2`) or unhealthy `v2` Pods, not an `AuthorizationPolicy` failure (`403`).
+</details>
+
+<details>
+<summary><strong>4. Why can't a compromised `storefront` container spoof `orders`' identity via HTTP headers under `STRICT` mTLS?</strong></summary>
+
+`catalog`'s sidecar derives the caller's principal strictly from the mTLS peer certificate presented by `storefront`'s Envoy sidecar.
+</details>
+
+<details>
+<summary><strong>5. Which command confirms that a removed `fault` block is no longer active in `orders`' Envoy sidecar?</strong></summary>
+
+`istioctl proxy-config route deploy/orders -n shop -o json` (alongside `istioctl proxy-status` showing `SYNCED`).
+</details>
+
+<details>
+<summary><strong>6. What problem does Track 14 address that a service mesh deliberately does not solve?</strong></summary>
+
+**State**—databases, persistent volumes, `StatefulSet`s, and durability guarantees.
+</details>
+
+---
+
+## Summary
+
+- **Bottom-up integration:** Verify injection → routing → `STRICT` mTLS → `AuthorizationPolicy` → resilience → observability in strict order.
+- **Cryptographic identity:** Separate `ServiceAccount`s + `STRICT` mTLS make principal spoofing impossible.
+- **Layer-specific triage:** Distinguish `1/1` unmeshed, `503` subset/endpoint, TCP reset (`STRICT`), `403` AuthZ, and `504 UT` timeout failures immediately.
+- **Track 13 complete:** You are ready to tackle stateful workloads in [Track 14: Databases & Stateful Workloads](../../14-databases-and-stateful-workloads/README.md).
 
 ## Next
 

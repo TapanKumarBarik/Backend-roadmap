@@ -1,0 +1,213 @@
+{
+  "title": "Remote State & Collaboration",
+  "topic": "terraform",
+  "difficulty": "intermediate",
+  "module": "learn/09-terraform-on-azure/05-remote-state-and-collaboration/README.md",
+  "description": "Local state failure modes, azurerm Storage blob backend, out-of-band bootstrap, automatic blob lease locking, -migrate-state, force-unlock, and terraform_remote_state.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which failure mode occurs when two engineers run terraform apply simultaneously against a shared local state file?",
+      "options": [
+        { "id": "a", "text": "Terraform automatically merges both JSON files" },
+        { "id": "b", "text": "Lack of locking causes one apply to clobber the other's writes, corrupting state" },
+        { "id": "c", "text": "Azure creates a backup blob automatically" },
+        { "id": "d", "text": "Terraform switches to read-only mode" }
+      ],
+      "answer": ["b"],
+      "explanation": "Local state has no concurrency locking; simultaneous writes corrupt the state file."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does the azurerm backend store Terraform state?",
+      "options": [
+        { "id": "a", "text": "In an Azure SQL Database table" },
+        { "id": "b", "text": "As a blob inside an Azure Storage Account container" },
+        { "id": "c", "text": "In Azure Key Vault secrets" },
+        { "id": "d", "text": "In Git commits" }
+      ],
+      "answer": ["b"],
+      "explanation": "The azurerm backend stores state as a blob (named by the key argument) inside a Storage container."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must two different Terraform stacks (e.g., network and aks) sharing one Storage container use different key values?",
+      "options": [
+        { "id": "a", "text": "Azure limits blob names to 8 characters" },
+        { "id": "b", "text": "key identifies the blob path; using the same key causes one stack to overwrite the other's state" },
+        { "id": "c", "text": "Terraform refuses to run init if two directories share a container" },
+        { "id": "d", "text": "key determines the Azure region" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each stack needs a unique key (e.g. network/terraform.tfstate vs aks/terraform.tfstate) so state blobs stay isolated."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you solve the chicken-and-egg problem where the Storage Account holding state cannot be created by the same config that uses it as a backend?",
+      "options": [
+        { "id": "a", "text": "Bootstrap the state Storage Account and container out-of-band with az CLI (or a separate local-state config) first" },
+        { "id": "b", "text": "Pass -create-backend to terraform init" },
+        { "id": "c", "text": "Put the storage account inside a child module" },
+        { "id": "d", "text": "Run terraform apply before terraform init" }
+      ],
+      "answer": ["a"],
+      "explanation": "The backend must exist before terraform init can configure it, so teams bootstrap rg-tfstate out-of-band once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does the azurerm backend implement state locking?",
+      "options": [
+        { "id": "a", "text": "It requires you to deploy a separate Cosmos DB lock table" },
+        { "id": "b", "text": "It automatically acquires an exclusive Azure Storage blob lease on the state blob during state-mutating operations" },
+        { "id": "c", "text": "It creates a .lock file in your Git repository" },
+        { "id": "d", "text": "State locking is disabled by default in azurerm" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blob lease locking is automatic in the azurerm backend and returns HTTP 409 Conflict to concurrent writers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You add a backend \"azurerm\" block to an existing project that already has local state. Which command migrates your local state into Azure Storage?",
+      "options": [
+        { "id": "a", "text": "terraform init -migrate-state" },
+        { "id": "b", "text": "terraform init -reconfigure" },
+        { "id": "c", "text": "terraform state push -force" },
+        { "id": "d", "text": "terraform apply -migrate" }
+      ],
+      "answer": ["a"],
+      "explanation": "-migrate-state copies existing local state up to the remote backend; -reconfigure ignores local state and starts empty."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you forget -migrate-state (or run -reconfigure) when switching to an empty remote backend?",
+      "options": [
+        { "id": "a", "text": "Terraform automatically imports all Azure resources" },
+        { "id": "b", "text": "Remote state starts empty, so Terraform thinks it manages nothing and plans to recreate all resources" },
+        { "id": "c", "text": "Terraform deletes all existing Azure resources immediately" },
+        { "id": "d", "text": "terraform plan reports No changes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without migrating state, the new remote blob is empty, causing Terraform to propose creating duplicates of existing infrastructure."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is it safe to run terraform force-unlock <LOCK_ID>?",
+      "options": [
+        { "id": "a", "text": "Whenever a CI pipeline is taking longer than 2 minutes" },
+        { "id": "b", "text": "Only after you have verified that no other Terraform process or CI job is actively running against that state" },
+        { "id": "c", "text": "Before every terraform apply as a precaution" },
+        { "id": "d", "text": "To bypass RBAC permissions on the Storage Account" }
+      ],
+      "answer": ["b"],
+      "explanation": "Force-unlocking an active apply breaks mutual exclusion and causes split-brain state corruption."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can an AKS Terraform stack read a subnet ID exported by a separate Network stack's remote state?",
+      "options": [
+        { "id": "a", "text": "Using a data \"terraform_remote_state\" block pointing at the Network stack's backend and key" },
+        { "id": "b", "text": "By copying the Network stack's terraform.tfstate into the AKS directory" },
+        { "id": "c", "text": "By referencing module.network.subnet_id across separate root directories" },
+        { "id": "d", "text": "By running terraform state mv across Storage Accounts" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform_remote_state reads outputs from another stack's state blob read-only without taking ownership of its resources."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Can a terraform { backend \"azurerm\" {} } block interpolate variables like var.storage_account_name?",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Backend blocks are evaluated during terraform init before variables are loaded, so they cannot reference var.* or local.* (use -backend-config instead)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure Storage feature should you enable on the tfstate Storage Account to recover from accidental state corruption or deletion?",
+      "options": [
+        { "id": "a", "text": "Blob versioning and soft delete" },
+        { "id": "b", "text": "Anonymous public blob access" },
+        { "id": "c", "text": "Static website hosting" },
+        { "id": "d", "text": "SMB file shares" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blob versioning preserves prior state snapshots on every write so you can roll back corrupted state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What HTTP status code does Azure Storage return when a second Terraform run attempts to acquire an already-held blob lease?",
+      "options": [
+        { "id": "a", "text": "200 OK" },
+        { "id": "b", "text": "404 Not Found" },
+        { "id": "c", "text": "409 Conflict" },
+        { "id": "d", "text": "502 Bad Gateway" }
+      ],
+      "answer": ["c"],
+      "explanation": "Azure Blob Storage returns HTTP 409 Conflict when an exclusive lease is already held on the blob."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which flag lets you inspect a remote state lock without waiting indefinitely if another job holds the lease?",
+      "options": [
+        { "id": "a", "text": "-lock-timeout=10s" },
+        { "id": "b", "text": "-no-lock" },
+        { "id": "c", "text": "-unlock-auto" },
+        { "id": "d", "text": "-force-lease" }
+      ],
+      "answer": ["a"],
+      "explanation": "-lock-timeout instructs Terraform how long to retry acquiring the state lock before failing."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Using terraform_remote_state gives the consuming stack permission to destroy resources in the upstream stack.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "terraform_remote_state is strictly a read-only data source that exposes only declared outputs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should public blob access always be disabled on the tfstate Storage Account?",
+      "options": [
+        { "id": "a", "text": "Terraform state contains resource IDs and potentially plaintext secrets such as kubeconfigs and passwords" },
+        { "id": "b", "text": "Azure charges double for private blobs" },
+        { "id": "c", "text": "Terraform cannot write to private containers" },
+        { "id": "d", "text": "Blob leases only work on public containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "State files can contain plaintext credentials and must be restricted via Entra ID RBAC and private container settings."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do you supply environment-specific backend keys in CI without duplicating backend \"azurerm\" blocks?",
+      "options": [
+        { "id": "a", "text": "Pass -backend-config=\"key=prod/terraform.tfstate\" to terraform init" },
+        { "id": "b", "text": "Use var.env inside the backend block" },
+        { "id": "c", "text": "Put multiple backend blocks in main.tf" },
+        { "id": "d", "text": "Set TF_VAR_backend_key" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partial backend configuration combined with -backend-config flags or .tfbackend files lets CI inject the key at init time."
+    }
+  ]
+}

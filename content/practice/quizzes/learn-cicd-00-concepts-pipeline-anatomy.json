@@ -1,0 +1,213 @@
+{
+  "title": "CI/CD Concepts & Pipeline Anatomy",
+  "topic": "cicd",
+  "difficulty": "beginner",
+  "module": "learn/10-cicd-and-gitops/00-cicd-concepts-and-pipeline-anatomy/README.md",
+  "description": "Continuous Integration vs Delivery vs Deployment, immutable artifact promotion, push CI/CD vs pull GitOps, fail-fast pipeline stages, and OCI digest signing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule of delivery pipelines regarding build artifacts?",
+      "options": [
+        { "id": "a", "text": "Rebuild the container image separately for staging and production to pick up fresh patches" },
+        { "id": "b", "text": "Build the immutable artifact once, verify it, and promote that exact sha256 digest through every environment" },
+        { "id": "c", "text": "Always deploy the :latest tag so nodes automatically pull updates" },
+        { "id": "d", "text": "Skip unit tests in CI and run only end-to-end tests in production" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rebuilding between environments introduces unpinned dependency drift and untested bits; promoting a single immutable sha256 digest guarantees staging and production run identical code."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the primary difference between Continuous Delivery and Continuous Deployment?",
+      "options": [
+        { "id": "a", "text": "Continuous Delivery does not run automated tests" },
+        { "id": "b", "text": "Continuous Delivery requires a manual human approval gate before production, while Continuous Deployment rolls out automatically" },
+        { "id": "c", "text": "Continuous Deployment cannot use Kubernetes" },
+        { "id": "d", "text": "Continuous Delivery only applies to frontend static assets" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both automate testing and staging validation, but Continuous Delivery keeps a human sign-off gate before production while Continuous Deployment automates production promotion via telemetry gates."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a pull-based GitOps architecture (ArgoCD or Flux), how does the cluster receive configuration updates?",
+      "options": [
+        { "id": "a", "text": "An external CI runner opens an inbound firewall port and runs kubectl apply" },
+        { "id": "b", "text": "An in-cluster operator polls or receives webhooks from Git over outbound HTTPS and reconciles drift" },
+        { "id": "c", "text": "Developers SSH directly into worker nodes to edit manifests" },
+        { "id": "d", "text": "GitHub Actions stores cluster-admin kubeconfigs in plaintext" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pull-based GitOps keeps cluster credentials inside the cluster and uses outbound HTTPS from an in-cluster operator, avoiding inbound API firewall exposure."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do production pipelines fail-fast by running Lint and SAST before integration tests?",
+      "options": [
+        { "id": "a", "text": "Lint and SAST require a live production database" },
+        { "id": "b", "text": "Lint and SAST finish in 10-30 seconds with no external dependencies, rejecting broken code before slower stages run" },
+        { "id": "c", "text": "SAST automatically compiles container images" },
+        { "id": "d", "text": "Integration tests cannot run after unit tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fail-fast ordering places the cheapest, fastest checks first so formatting errors, lint violations, and leaked secrets stop the pipeline in seconds."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command retrieves the immutable OCI registry digest of a pushed container image?",
+      "options": [
+        { "id": "a", "text": "docker tag myapp:latest myapp:prod" },
+        { "id": "b", "text": "docker inspect --format='{{index .RepoDigests 0}}' <image>" },
+        { "id": "c", "text": "docker ps --no-trunc" },
+        { "id": "d", "text": "docker logs --tail 10" }
+      ],
+      "answer": ["b"],
+      "explanation": "RepoDigests stores the cryptographic sha256:... digest returned by the OCI registry when the image is pushed."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Pinning a deployment to myapp:v1.4.2 guarantees the tag can never be overwritten with different image layers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Tags in OCI registries are mutable pointers unless registry tag-immutability is enforced; only a sha256:... digest is cryptographically immutable."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which tool generates a Software Bill of Materials (SBOM) in SPDX JSON format for a container image?",
+      "options": [
+        { "id": "a", "text": "cosign" },
+        { "id": "b", "text": "syft" },
+        { "id": "c", "text": "gitleaks" },
+        { "id": "d", "text": "golangci-lint" }
+      ],
+      "answer": ["b"],
+      "explanation": "syft <image> -o spdx-json > sbom.json inventories packages and licenses into a standard SBOM."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which tool cryptographically verifies a container image signature before deployment?",
+      "options": [
+        { "id": "a", "text": "cosign verify --key cosign.pub <image>" },
+        { "id": "b", "text": "sha256sum --verify" },
+        { "id": "c", "text": "trivy sbom" },
+        { "id": "d", "text": "prettier --check" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sigstore cosign signs and verifies OCI image digests so clusters only run trusted, pipeline-built artifacts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What caused the Tag Mutation Production Rollback Disaster in the war story?",
+      "options": [
+        { "id": "a", "text": "ArgoCD deleted the production namespace" },
+        { "id": "b", "text": "The pipeline rebuilt the image for production with unpinned dependencies and overwrote the rollback tag" },
+        { "id": "c", "text": "Developers forgot to install Docker on their laptops" },
+        { "id": "d", "text": "The CI runner ran out of unit test memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rebuilding for production pulled a broken upstream minor version and overwrote the mutable tag, leaving no working rollback artifact."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which stage of the standard five-stage pipeline executes `trivy` vulnerability scanning and `cosign` signing?",
+      "options": [
+        { "id": "a", "text": "Stage 1: Lint & SAST" },
+        { "id": "b", "text": "Stage 2: Unit Testing" },
+        { "id": "c", "text": "Stage 3: Containerization & Supply Chain Signing" },
+        { "id": "d", "text": "Stage 5: Production Canary Verification" }
+      ],
+      "answer": ["c"],
+      "explanation": "Stage 3 packages the multi-stage container image, scans it for CVEs with Trivy/Grype, generates an SBOM, and signs the digest."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should a team handle an intermittent flaky integration test that blocks 25 developers per week?",
+      "options": [
+        { "id": "a", "text": "Tell everyone to merge with --no-verify permanently" },
+        { "id": "b", "text": "Quarantine the flaky test asynchronously while alerting owners, and replace time.Sleep() with condition polling" },
+        { "id": "c", "text": "Delete all unit and integration tests" },
+        { "id": "d", "text": "Run integration tests only once a year" }
+      ],
+      "answer": ["b"],
+      "explanation": "Quarantining preserves PR velocity and CI trust while owners fix non-deterministic timing issues using condition polling."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In push-based CI/CD, external CI runners typically need network access and credentials to push changes to the production Kubernetes API.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Push-based runners execute kubectl or helm apply from outside the cluster, requiring API server reachability and stored credentials."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should sensitive CI secrets never be injected globally as environment variables into third-party build scripts?",
+      "options": [
+        { "id": "a", "text": "Environment variables slow down Go compilation" },
+        { "id": "b", "text": "A build script or dependency that prints env vars can leak credentials into CI logs" },
+        { "id": "c", "text": "GitHub Actions does not support environment variables" },
+        { "id": "d", "text": "Docker cannot read environment variables" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scoping secrets only to the exact step that needs them (and using OIDC short-lived tokens) prevents untrusted build scripts from exposing credentials."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which practice prevents staging-to-production ConfigMap drift like a missing `REDIS_TLS_ENABLED` key?",
+      "options": [
+        { "id": "a", "text": "Manually editing production ConfigMaps over SSH" },
+        { "id": "b", "text": "Using a single base manifest with Kustomize/Helm overlays validated in CI with schema/lint checks" },
+        { "id": "c", "text": "Disabling TLS in production" },
+        { "id": "d", "text": "Running separate Git branches for every environment variable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shared base manifests with parameterized overlays and CI schema validation catch missing environment keys before merge."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which prerequisite is essential before adopting zero-touch Continuous Deployment to production?",
+      "options": [
+        { "id": "a", "text": "Manual spreadsheet sign-offs for every commit" },
+        { "id": "b", "text": "High automated test confidence, canary/SLO telemetry gates, and instant automated rollback" },
+        { "id": "c", "text": "Deploying only on Friday afternoons" },
+        { "id": "d", "text": "Rebuilding images directly on production nodes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without automated canary analysis and rapid rollback, zero-touch production rollouts carry excessive blast radius."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which tool in Stage 1 scans Git history and diffs to stop hardcoded credentials from landing in the repository?",
+      "options": [
+        { "id": "a", "text": "gitleaks" },
+        { "id": "b", "text": "cosign" },
+        { "id": "c", "text": "syft" },
+        { "id": "d", "text": "Pact" }
+      ],
+      "answer": ["a"],
+      "explanation": "Secret scanners such as gitleaks and trufflehog detect API keys and tokens in commits during Stage 1."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "mTLS & Zero-Trust Networking",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/13-service-mesh/04-mtls-and-zero-trust/README.md",
+  "description": "Istio PERMISSIVE vs STRICT mTLS, SPIFFE X.509 identities, SDS certificate rotation, PeerAuthentication precedence, and NetworkPolicy layering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is Istio's default mTLS mode before you create any `PeerAuthentication` resource?",
+      "options": [
+        { "id": "a", "text": "`DISABLE`" },
+        { "id": "b", "text": "`PERMISSIVE` (meshed sidecars use mTLS with each other, while still accepting plaintext from unmeshed callers)" },
+        { "id": "c", "text": "`STRICT`" },
+        { "id": "d", "text": "No TLS is used until configured" }
+      ],
+      "answer": ["b"],
+      "explanation": "Istio enables `PERMISSIVE` mTLS by default, so meshed-to-meshed calls are already encrypted from Module 01."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between `PERMISSIVE` and `STRICT` in `PeerAuthentication`?",
+      "options": [
+        { "id": "a", "text": "`PERMISSIVE` accepts both mTLS and plaintext; `STRICT` accepts only mTLS and rejects plaintext connections" },
+        { "id": "b", "text": "`STRICT` disables encryption for faster throughput" },
+        { "id": "c", "text": "`PERMISSIVE` blocks all traffic" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "`PERMISSIVE` eases incremental migration; `STRICT` enforces zero-trust encryption for every caller."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You flip a namespace to `STRICT` mTLS and an unmeshed batch job immediately fails with TCP connection resets. What is the cause?",
+      "options": [
+        { "id": "a", "text": "The batch job has no sidecar (`1/1`), so it sends plaintext TCP which `STRICT` rejects immediately" },
+        { "id": "b", "text": "CoreDNS stopped resolving Services" },
+        { "id": "c", "text": "The batch job's image expired" },
+        { "id": "d", "text": "Prometheus is scraping too fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unmeshed Pods lack `istio-proxy` and cannot speak mesh mTLS; mesh the job or use a temporary workload-scoped `PERMISSIVE` override."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which component acts as the mesh Certificate Authority, issuing and rotating short-lived SPIFFE certificates?",
+      "options": [
+        { "id": "a", "text": "`istiod` (pushing certs over Envoy SDS)" },
+        { "id": "b", "text": "`kube-proxy`" },
+        { "id": "c", "text": "`Promtail`" },
+        { "id": "d", "text": "`Alertmanager`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istiod` issues 24-hour SPIFFE X.509 certificates and rotates them automatically via Envoy's Secret Discovery Service (SDS)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does a SPIFFE workload identity `spiffe://cluster.local/ns/mesh-demo/sa/frontend` encode?",
+      "options": [
+        { "id": "a", "text": "Trust domain, Kubernetes `Namespace` (`mesh-demo`), and `ServiceAccount` (`frontend`)" },
+        { "id": "b", "text": "The Pod's ephemeral IP address" },
+        { "id": "c", "text": "The Node's hostname" },
+        { "id": "d", "text": "The container's CPU limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPIFFE URIs bind cryptographic identity to the Pod's Namespace and ServiceAccount rather than spoofable IPs."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Enabling `STRICT` mTLS makes Kubernetes `NetworkPolicy` completely redundant and safe to delete.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "mTLS encrypts and authenticates allowed traffic, whereas `NetworkPolicy` is an L3/4 firewall blocking unauthorized Pods from reaching ports at all."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Istio resolve `PeerAuthentication` conflicts across scopes?",
+      "options": [
+        { "id": "a", "text": "Most-specific-wins: Workload (`selector`) > Namespace > Mesh (`istio-system`)" },
+        { "id": "b", "text": "Mesh-wide policy always overrides workload policies" },
+        { "id": "c", "text": "Alphabetical by resource name" },
+        { "id": "d", "text": "`STRICT` always overrides `PERMISSIVE` regardless of scope" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workload-scoped `PeerAuthentication` overrides Namespace, which overrides Mesh-wide (`istio-system`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the risk of leaving a workload-scoped `PERMISSIVE` `PeerAuthentication` inside a `STRICT` namespace?",
+      "options": [
+        { "id": "a", "text": "It silently punches a plaintext-allowed hole for those Pods that is easy to forget after migration" },
+        { "id": "b", "text": "It crashes `istiod`" },
+        { "id": "c", "text": "It disables sidecar injection" },
+        { "id": "d", "text": "It breaks DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audit `kubectl get peerauthentication -A` regularly so temporary `PERMISSIVE` bridges are removed once callers are meshed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `istioctl` command verifies the mTLS status between clients and a destination Pod/Service?",
+      "options": [
+        { "id": "a", "text": "`istioctl authn tls-check <pod>`" },
+        { "id": "b", "text": "`istioctl install`" },
+        { "id": "c", "text": "`kubectl top pods`" },
+        { "id": "d", "text": "`promtool check config`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istioctl authn tls-check` inspects the effective `PeerAuthentication` and client `DestinationRule` TLS status."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What are the two security properties mTLS provides that plain TLS (server-only) does not?",
+      "options": [
+        { "id": "a", "text": "Plain TLS only proves the server's identity; mTLS proves *both* client and server identities cryptographically" },
+        { "id": "b", "text": "mTLS compresses JSON payloads" },
+        { "id": "c", "text": "mTLS eliminates TCP handshakes" },
+        { "id": "d", "text": "mTLS replaces Kubernetes RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mutual TLS requires both client and server sidecars to present valid SPIFFE certificates."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Rotating SPIFFE workload certificates in Istio requires restarting application Pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Envoy receives rotated certificates live over SDS without restarting the Pod or dropping connections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the recommended safe migration sequence to `STRICT` mTLS?",
+      "options": [
+        { "id": "a", "text": "Enable `STRICT` mesh-wide first, then fix broken services" },
+        { "id": "b", "text": "Mesh all workloads under `PERMISSIVE`, verify `2/2` and mTLS traffic, then flip `PeerAuthentication` to `STRICT`" },
+        { "id": "c", "text": "Set `DISABLE` first, then `STRICT`" },
+        { "id": "d", "text": "Delete all `NetworkPolicy` objects first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Incremental meshing under `PERMISSIVE` avoids breaking unmeshed callers before sealing with `STRICT`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where do you apply a mesh-wide `PeerAuthentication` policy in Istio?",
+      "options": [
+        { "id": "a", "text": "In the `istio-system` namespace (with no workload `selector`)" },
+        { "id": "b", "text": "In the `default` namespace" },
+        { "id": "c", "text": "In `kube-system`" },
+        { "id": "d", "text": "Inside a `VirtualService`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `PeerAuthentication` without a `selector` in `istio-system` sets the mesh-wide default."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if an `AuthorizationPolicy` uses `principals: [\"cluster.local/ns/mesh-demo/sa/frontend\"]` while `frontend` is unmeshed (`1/1`)?",
+      "options": [
+        { "id": "a", "text": "`frontend` has no SPIFFE mTLS identity, so the policy cannot verify its principal and denies the call" },
+        { "id": "b", "text": "Istio trusts the `app: frontend` Pod label instead" },
+        { "id": "c", "text": "`frontend` is automatically injected" },
+        { "id": "d", "text": "The call succeeds as guest" }
+      ],
+      "answer": ["a"],
+      "explanation": "Principal-based `AuthorizationPolicy` relies on the cryptographic identity established by mTLS."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which protocol does Envoy use to receive certificates dynamically from `istiod`?",
+      "options": [
+        { "id": "a", "text": "SDS (Secret Discovery Service)" },
+        { "id": "b", "text": "SNMP" },
+        { "id": "c", "text": "OTLP" },
+        { "id": "d", "text": "PromQL" }
+      ],
+      "answer": ["a"],
+      "explanation": "SDS streams keys and certificates directly into Envoy memory without mounting static Kubernetes Secrets."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When debugging a sudden `connection reset` right after enabling `STRICT` mTLS, what is the first thing to check?",
+      "options": [
+        { "id": "a", "text": "Check the caller Pod's `READY` count (`1/1` vs `2/2`) and run `istioctl authn tls-check`" },
+        { "id": "b", "text": "Rewrite the application's HTTP handler" },
+        { "id": "c", "text": "Increase Pod CPU limits" },
+        { "id": "d", "text": "Clear Grafana browser cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "A connection reset immediately after `STRICT` cutover almost always points to an unmeshed `1/1` caller or `DISABLE`/`STRICT` mismatch."
+    }
+  ]
+}

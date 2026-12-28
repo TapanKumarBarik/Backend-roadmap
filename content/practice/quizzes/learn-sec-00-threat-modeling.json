@@ -1,0 +1,211 @@
+{
+  "title": "Security Mental Model & Threat Modeling",
+  "topic": "security",
+  "difficulty": "beginner",
+  "module": "learn/11-security-deep-dive/00-security-mental-model-and-threat-modeling/README.md",
+  "description": "Attack surface, trust boundaries, STRIDE threat modeling, AKS/ACA shared responsibility, assume-breach mindset, and contextual risk prioritization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a trust boundary in a cloud-native data-flow diagram?",
+      "options": [
+        { "id": "a", "text": "The physical perimeter of an Azure datacenter" },
+        { "id": "b", "text": "Any line where data or control crosses from one level of trust to another" },
+        { "id": "c", "text": "A Kubernetes Namespace without ResourceQuotas" },
+        { "id": "d", "text": "The boundary between two containers in the same Pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "Threats cluster at trust boundaries because that is where untrusted input attempts to make a trusted component act on it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which STRIDE category corresponds to an attacker using a stolen ServiceAccount token to impersonate a workload?",
+      "options": [
+        { "id": "a", "text": "Tampering" },
+        { "id": "b", "text": "Repudiation" },
+        { "id": "c", "text": "Spoofing" },
+        { "id": "d", "text": "Denial of Service" }
+      ],
+      "answer": ["c"],
+      "explanation": "Spoofing is pretending to be someone or something you are not, countered by strong authentication such as Entra ID RBAC and Workload Identity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which STRIDE category is primarily countered by Kubernetes API Audit Logs and Azure Activity Logs?",
+      "options": [
+        { "id": "a", "text": "Repudiation" },
+        { "id": "b", "text": "Information Disclosure" },
+        { "id": "c", "text": "Tampering" },
+        { "id": "d", "text": "Elevation of Privilege" }
+      ],
+      "answer": ["a"],
+      "explanation": "Audit logs provide non-repudiation so actors cannot deny deleting a Secret or altering RBAC."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the practical rule of thumb for determining whether a security control on AKS is Azure's responsibility or yours?",
+      "options": [
+        { "id": "a", "text": "If it runs in Azure, Azure secures all layers including Pod specs" },
+        { "id": "b", "text": "If you can break or misconfigure it with `kubectl apply` or `az`, it is your responsibility" },
+        { "id": "c", "text": "Azure owns RBAC and NetworkPolicy while you own etcd encryption" },
+        { "id": "d", "text": "Only applications written in Go or C# fall under customer responsibility" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure secures the managed control plane (API server, etcd, scheduler) and hypervisor; workloads, RBAC, NetworkPolicy, and secrets config are yours."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Because AKS manages the Kubernetes control plane, Azure automatically blocks privileged Pods and `hostPath` mounts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Managed control plane means Azure operates and patches kube-apiserver/etcd, not that it restricts your Pod specs; you must enforce PSA or Gatekeeper."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which formula best captures how security findings should be prioritized?",
+      "options": [
+        { "id": "a", "text": "Risk ≈ CVSS Base Score alone" },
+        { "id": "b", "text": "Risk ≈ Likelihood × Impact in your specific architecture" },
+        { "id": "c", "text": "Risk ≈ Number of containers in the namespace" },
+        { "id": "d", "text": "Risk ≈ Age of the Kubernetes cluster" }
+      ],
+      "answer": ["b"],
+      "explanation": "Severity is only an input; contextual likelihood (reachability/exposure) multiplied by impact determines real risk."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Between a CVSS 9.8 CVE in an isolated internal batch Pod with no egress and a CVSS 5.9 auth-bypass CVE on a public Ingress controller, which should be remediated first?",
+      "options": [
+        { "id": "a", "text": "The CVSS 9.8 internal Pod because 9.8 is always higher priority" },
+        { "id": "b", "text": "The CVSS 5.9 public Ingress CVE because it sits directly on the untrusted Internet boundary" },
+        { "id": "c", "text": "Neither until a monthly patch window" },
+        { "id": "d", "text": "Both have identical risk" }
+      ],
+      "answer": ["b"],
+      "explanation": "The public Ingress controller has high likelihood of exploitation on the Internet -> Ingress trust boundary."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `kubectl auth can-i --list --as=system:serviceaccount:default:default` a high-value attack-surface check?",
+      "options": [
+        { "id": "a", "text": "It restarts all Pods in the default namespace" },
+        { "id": "b", "text": "Every Pod that omits `serviceAccountName` runs as `default` and inherits its permissions" },
+        { "id": "c", "text": "It rotates the cluster's root CA certificate" },
+        { "id": "d", "text": "It lists all public IP addresses in Azure" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the default ServiceAccount is ever over-privileged, any generic Pod silently inherits that power."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In STRIDE, what does Elevation of Privilege mean in a Kubernetes cluster?",
+      "options": [
+        { "id": "a", "text": "A Pod exhausting node CPU because it lacks resource limits" },
+        { "id": "b", "text": "A container escaping to the host node via `privileged: true` or `hostPath: /`" },
+        { "id": "c", "text": "A developer forgetting to tag a Docker image" },
+        { "id": "d", "text": "A Pod failing its readiness probe" }
+      ],
+      "answer": ["b"],
+      "explanation": "Elevation of Privilege is gaining rights you were not granted, such as breaking out of container isolation onto the node."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Using distroless or minimal base images is a form of attack-surface reduction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Removing shells, package managers, and unused binaries shrinks what an attacker can use after gaining code execution."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the 'assume breach' mindset require you to design for?",
+      "options": [
+        { "id": "a", "text": "Relying solely on a strong public firewall so internal traffic needs no controls" },
+        { "id": "b", "text": "Assuming an attacker will get a foothold inside a Pod and limiting what they can do next" },
+        { "id": "c", "text": "Disabling all audit logging to reduce storage costs" },
+        { "id": "d", "text": "Running every workload as root for faster debugging" }
+      ],
+      "answer": ["b"],
+      "explanation": "Assume breach drives network segmentation, least-privilege RBAC, and incident-response readiness."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Azure compute tier shifts the *most* infrastructure and cluster-management security onto Microsoft?",
+      "options": [
+        { "id": "a", "text": "Bare Azure VM (IaaS)" },
+        { "id": "b", "text": "Self-managed Kubernetes on VMs" },
+        { "id": "c", "text": "Azure Kubernetes Service (AKS)" },
+        { "id": "d", "text": "Azure Container Apps (ACA)" }
+      ],
+      "answer": ["d"],
+      "explanation": "ACA manages the cluster, node pools, and ingress plumbing, though you still own image contents, app code, secrets, and auth settings."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `az role assignment list --all --output table` matter during cloud threat modeling?",
+      "options": [
+        { "id": "a", "text": "It shows inherited Owner/Contributor assignments that define subscription-wide blast radius" },
+        { "id": "b", "text": "It scans container images for CVEs" },
+        { "id": "c", "text": "It enforces Pod Security Admission" },
+        { "id": "d", "text": "It creates a NetworkPolicy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Including inherited scope with `--all` reveals every human and service principal with broad subscription privileges."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Defense-in-depth layers are redundant, so running non-root makes admission control unnecessary.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Defense in depth layers independent controls so that if one fails or is misconfigured, another still contains the breach."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In STRIDE, what threat category does a `ResourceQuota` and `LimitRange` primarily counter?",
+      "options": [
+        { "id": "a", "text": "Spoofing" },
+        { "id": "b", "text": "Denial of Service" },
+        { "id": "c", "text": "Repudiation" },
+        { "id": "d", "text": "Tampering" }
+      ],
+      "answer": ["b"],
+      "explanation": "Quotas and limits prevent an unbounded Pod from exhausting node CPU/RAM and starving neighboring workloads."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is working backward from crown-jewel assets better than starting with a generic hardening checklist?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for RBAC" },
+        { "id": "b", "text": "It ensures you identify the actual attack paths reaching critical assets rather than hardening low-value areas" },
+        { "id": "c", "text": "It replaces the need for container scanning" },
+        { "id": "d", "text": "It guarantees zero CVEs in production" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checklists tell you what to do in general, never what you missed; asset-driven threat modeling focuses effort on real risk paths."
+    }
+  ]
+}

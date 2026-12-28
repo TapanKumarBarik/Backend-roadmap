@@ -1,11 +1,32 @@
 # 06 - Mesh Observability
 
-> **Prerequisites:** Module 05 (`mesh-demo` with `STRICT` mTLS and `checkout`/`reporting`/`frontend`/`backend` workloads), Track 12 (Observability concepts), `kubectl`, and `istioctl`.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, SREs, Platform Engineers.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 7 of 10** · Prerequisites: [05 - Authorization Policies](../05-authorization-policies/README.md), Observability Deep Dive (Track 12)
+
+> [!sixty]
+> 1. **Envoy sidecars emit L7 golden signals automatically.** Every meshed hop increments `istio_requests_total` and `istio_request_duration_milliseconds` on `:15020/stats/prometheus` with zero app code changes.
+> 2. **Istio feeds your existing Track 12 Prometheus and Grafana.** You don't deploy a separate monitoring stack—Prometheus scrapes sidecars and Grafana renders Istio's per-subset RED dashboards.
+> 3. **Kiali turns Prometheus metrics into a live topology graph.** You see service edges, canary weight splits, mTLS padlocks, and `403`/`5xx` red edges at a glance.
+> 4. **Distributed tracing still needs app header forwarding.** Sidecars emit per-hop spans automatically, but your code must forward `traceparent` (or `x-b3-*`) from inbound requests to outbound calls.
+> 5. **An empty Kiali graph can mean a blocked scraper (`403`), not zero traffic.** Check `NetworkPolicy` and `AuthorizationPolicy` on `:15020` and tune overhead with `Telemetry` CRDs and trace sampling.
 
 > [!TIP]
 > **The Golden Rule of Mesh Observability:** Envoy sidecars emit golden-signal metrics (`istio_requests_total`, `istio_request_duration_milliseconds`) and per-hop spans for every meshed request automatically, but end-to-end distributed traces break at the app boundary unless your code forwards inbound trace headers (`traceparent`, `x-b3-*`) to outbound calls—and an empty Kiali graph often means your Prometheus scraper is blocked (`403`), not that traffic is zero.
+
+## Roadmap
+
+Instrumenting every microservice in Go, Node, and Python by hand takes weeks; yet without uniform metrics and a live dependency map, debugging canary splits and `403` authz denials turns into guesswork.
+
+After this lecture you will be able to:
+- Explain how Envoy sidecars expose Prometheus golden-signal metrics on `:15020/stats/prometheus` without app changes.
+- Use **Kiali** to visually verify canary traffic weights, `STRICT` mTLS padlocks, and `AuthorizationPolicy` `403` edges.
+- Distinguish what is free (L7 infrastructure metrics, per-hop spans) from what still needs app code (business metrics, `traceparent` header forwarding).
+- Tune trace sampling and access logging using the Istio `Telemetry` API.
+
+> [!key]
+> A service mesh gives you uniform L7 golden signals and Kiali topology for free—while still relying on app-level `traceparent` forwarding for end-to-end traces and open scraper access to `:15020`.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -37,6 +58,12 @@ flowchart TD
     Prom --> Grafana["Grafana Dashboards"]
     Envoy -->|"Client & Server Spans"| Jaeger["Jaeger / OTel Collector"]
 ```
+
+> [!model]
+> Think of Envoy sidecars as **dashcams on every service**: they record speed, errors, and mTLS badges for every trip automatically into Prometheus and Kiali—but if a driver switches cars inside an app process, the app must hand over the `traceparent` ticket so the trip stays one continuous trace.
+
+> [!pitfall]
+> **Assuming an empty Kiali graph means zero traffic, or assuming Envoy automatically links inbound and outbound traces inside your app.** An empty graph often means `AuthorizationPolicy` or `NetworkPolicy` is blocking Prometheus from scraping `:15020`, and Envoy cannot stitch spans across an app process unless your code forwards `traceparent`.
 
 ### Core Concepts
 
@@ -700,6 +727,94 @@ Closed-book. Don't reopen earlier modules while attempting these — mix across 
 ## 8. Further Reading & Sources
 
 - [Track 12: Observability Deep Dive](../../12-observability-deep-dive/README.md) — golden signals, Prometheus/Grafana pipelines, and OpenTelemetry tracing fundamentals.
+
+---
+
+> [!cheatsheet] Mesh Observability — Master Cheat Sheet
+> ### 1. Sidecar Telemetry Endpoints & Metrics
+> - `:15020/stats/prometheus` — Sidecar metrics endpoint scraped by Prometheus
+> - `istio_requests_total` — Request count by `source_workload`, `destination_workload`, `destination_version`, `response_code`
+> - `istio_request_duration_milliseconds` — L7 latency histogram for P50/P95/P99
+>
+> ### 2. Kiali & Distributed Tracing
+> - **Kiali:** Visualizes live service graph, canary edge weights, mTLS padlocks, and `403`/`5xx` error edges
+> - **Header Forwarding:** Apps must copy `traceparent` / `x-b3-*` from inbound requests to outbound calls
+> - `kind: Telemetry` — Tunes trace sampling rate (e.g., `1%`), metrics, and access logs
+>
+> ### 3. Mesh Telemetry Checklist
+> - [ ] Ensure Prometheus can reach `:15020` past `NetworkPolicy` and `AuthorizationPolicy`
+> - [ ] Forward `traceparent` headers in app HTTP/gRPC clients for unified Jaeger/Tempo waterfalls
+> - [ ] Set production trace sampling (`< 5%`) via `Telemetry` CRD to control Collector/storage cost
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What observability does Istio give you for free, and what still requires application code?**  
+> Istio's Envoy sidecars automatically emit uniform L7 golden-signal metrics (`istio_requests_total`, `istio_request_duration_milliseconds`) and per-hop spans for every meshed call. However, **business metrics** (like "orders placed") and **end-to-end trace stitching** (forwarding `traceparent` / `x-b3-*` from inbound to outbound HTTP calls) still require application code.
+
+> [!interview]
+> **Why might Kiali show an empty graph even while `frontend` is actively calling `backend`?**  
+> Kiali builds its graph by querying Prometheus for `istio_requests_total`. If a `NetworkPolicy` or a deny-by-default `AuthorizationPolicy` blocks Prometheus from scraping `:15020/stats/prometheus`, Prometheus gets `403` or timeouts and Kiali renders an empty graph.
+
+> [!interview]
+> **How do you control the CPU and storage cost of mesh tracing in high-QPS production clusters?**  
+> Use Istio's `Telemetry` CRD (`kind: Telemetry`) to set `randomSamplingPercentage` (e.g., `1.0%` instead of `100%`) and disable unneeded access logs mesh-wide or per namespace.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Mesh Observability Quiz](/practice/quiz/learn-mesh-06-mesh-observability/).
+
+<details>
+<summary><strong>1. On which port and path do Istio Envoy sidecars expose Prometheus metrics?</strong></summary>
+
+Port `15020` at `/stats/prometheus`.
+</details>
+
+<details>
+<summary><strong>2. Which two Istio metrics provide request rate, error rate, and latency per destination version?</strong></summary>
+
+`istio_requests_total` and `istio_request_duration_milliseconds`.
+</details>
+
+<details>
+<summary><strong>3. What does a padlock icon on an edge in the Kiali service graph indicate?</strong></summary>
+
+That traffic on that edge is encrypted and authenticated with **mTLS**.
+</details>
+
+<details>
+<summary><strong>4. Why does an end-to-end distributed trace split into separate traces at a service boundary even with Istio installed?</strong></summary>
+
+The application received inbound `traceparent` / `x-b3-*` headers but failed to forward them onto its outbound HTTP/gRPC requests.
+</details>
+
+<details>
+<summary><strong>5. Which Istio CRD lets you tune trace sampling percentage and access logs without editing Envoy configs?</strong></summary>
+
+The `Telemetry` CRD (`kind: Telemetry`).
+</details>
+
+<details>
+<summary><strong>6. True or false: Istio's mesh metrics replace application-level business metrics from Track 12.</strong></summary>
+
+**False** — Istio provides uniform L7 infrastructure signals, while app instrumentation is still needed for domain/business metrics.
+</details>
+
+---
+
+## Summary
+
+- **Zero-code L7 metrics:** Envoy exposes `istio_requests_total` and latency histograms on `:15020/stats/prometheus`.
+- **Same stack:** Your existing Track 12 Prometheus and Grafana scrape and visualize Istio telemetry directly.
+- **Kiali visibility:** Inspect live topology, canary splits, mTLS padlocks, and `403` error edges in one graph.
+- **Trace continuity:** Forward `traceparent` in app code and tune sampling with `Telemetry` CRDs.
+- **Next:** Move to [07 - Resilience Patterns](../07-resilience-patterns/README.md) to configure timeouts, retries, circuit breaking, and fault injection.
+
+---
 
 ## Next
 

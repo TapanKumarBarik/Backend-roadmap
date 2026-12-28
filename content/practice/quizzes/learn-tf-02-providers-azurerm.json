@@ -1,0 +1,211 @@
+{
+  "title": "Providers, Resources & the azurerm Provider",
+  "topic": "terraform",
+  "difficulty": "beginner",
+  "module": "learn/09-terraform-on-azure/02-providers-resources-and-the-azurerm-provider/README.md",
+  "description": "Resource block anatomy, local names vs Azure names, implicit DAG dependencies, explicit depends_on, pessimistic version constraints, and provider aliases.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the block header resource \"azurerm_virtual_network\" \"hub\" { ... }, what is \"hub\"?",
+      "options": [
+        { "id": "a", "text": "The physical name assigned to the VNet in Azure" },
+        { "id": "b", "text": "The local Terraform identifier used to reference this resource elsewhere in HCL and state" },
+        { "id": "c", "text": "The Azure Resource Group name" },
+        { "id": "d", "text": "The provider alias" }
+      ],
+      "answer": ["b"],
+      "explanation": "The second label in a resource header is the local name chosen by you for HCL references and state addresses (azurerm_virtual_network.hub)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What two things does writing resource_group_name = azurerm_resource_group.main.name accomplish simultaneously?",
+      "options": [
+        { "id": "a", "text": "It formats the HCL file and downloads the provider plugin" },
+        { "id": "b", "text": "It passes the resource group's name value and creates an implicit dependency edge in Terraform's DAG" },
+        { "id": "c", "text": "It creates an Azure RBAC role assignment and locks state" },
+        { "id": "d", "text": "It disables parallel execution across all modules" }
+      ],
+      "answer": ["b"],
+      "explanation": "Attribute references both wire the value through and tell Terraform's Directed Acyclic Graph (DAG) to create the referenced resource first."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you hardcode resource_group_name = \"rg-tf-resources\" as a literal string instead of referencing azurerm_resource_group.main.name?",
+      "options": [
+        { "id": "a", "text": "Terraform automatically infers the dependency from the matching string" },
+        { "id": "b", "text": "Terraform loses the DAG ordering edge and may race to create the child resource before the resource group exists" },
+        { "id": "c", "text": "terraform validate immediately rejects literal strings in resource_group_name" },
+        { "id": "d", "text": "Azure creates the resource group automatically if missing" }
+      ],
+      "answer": ["b"],
+      "explanation": "A literal string passes the text value without creating a dependency edge, causing race conditions on a clean apply."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In what order does Terraform execute terraform destroy relative to creation order?",
+      "options": [
+        { "id": "a", "text": "Alphabetical order by resource local name" },
+        { "id": "b", "text": "The exact reverse of the dependency DAG (leaf resources first, root dependencies last)" },
+        { "id": "c", "text": "Random order with 10-second delays" },
+        { "id": "d", "text": "Root dependencies first, leaf resources last" }
+      ],
+      "answer": ["b"],
+      "explanation": "Terraform walks the DAG forward on apply and walks the exact reverse path on destroy so parent resources aren't deleted while children still depend on them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is the explicit depends_on meta-argument genuinely necessary?",
+      "options": [
+        { "id": "a", "text": "Every time a subnet belongs to a VNet" },
+        { "id": "b", "text": "Only when two resources must be ordered but have no natural attribute reference connecting them" },
+        { "id": "c", "text": "Whenever you want to speed up terraform plan" },
+        { "id": "d", "text": "Before every data block" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use depends_on sparingly for hidden dependencies (such as an IAM role assignment needed before a data-plane operation) when no attribute reference exists."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Overusing depends_on across resources that already have attribute references improves graph parallelism.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Overusing depends_on makes the dependency graph artificially rigid and can force unnecessary replacement cascades."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the pessimistic version constraint version = \"~> 4.37.0\" allow?",
+      "options": [
+        { "id": "a", "text": "Any 4.x version up to 4.99.0" },
+        { "id": "b", "text": "Patch updates >= 4.37.0 and < 4.38.0" },
+        { "id": "c", "text": "Only version 4.37.0 exactly" },
+        { "id": "d", "text": "Any version >= 4.37.0 including 5.0.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "~> 4.37.0 pins major and minor versions (4.37) while allowing patch releases (< 4.38.0)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is version = \"~> 4.0\" preferred over version = \">= 4.0.0\" in required_providers?",
+      "options": [
+        { "id": "a", "text": ">= 4.0.0 has no upper bound and can pull breaking 5.0+ major releases during init -upgrade" },
+        { "id": "b", "text": ">= 4.0.0 is invalid HCL syntax" },
+        { "id": "c", "text": "~> 4.0 automatically skips terraform init" },
+        { "id": "d", "text": ">= 4.0.0 disables .terraform.lock.hcl" }
+      ],
+      "answer": ["a"],
+      "explanation": "~> 4.0 caps the major version below 5.0, protecting against breaking major upgrades."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which file records the exact resolved provider version and cryptographic checksums so teammates get byte-identical binaries?",
+      "options": [
+        { "id": "a", "text": "terraform.tfstate" },
+        { "id": "b", "text": ".terraform.lock.hcl" },
+        { "id": "c", "text": "terraform.tfvars" },
+        { "id": "d", "text": "tfplan" }
+      ],
+      "answer": ["b"],
+      "explanation": ".terraform.lock.hcl pins the exact provider version and hashes and should be committed to Git."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you configure a secondary provider block for a disaster-recovery Azure subscription in the same root config?",
+      "options": [
+        { "id": "a", "text": "Add alias = \"dr\" to the second provider \"azurerm\" block and set provider = azurerm.dr on target resources" },
+        { "id": "b", "text": "Put two subscription_id lines inside one provider block" },
+        { "id": "c", "text": "Create a second terraform {} block in the same file" },
+        { "id": "d", "text": "Use depends_on = [provider.azurerm.dr]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Secondary provider blocks use alias = \"...\" and are selected per-resource via provider = azurerm.<alias>."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you rename a resource's local name from \"hub\" to \"core\" in HCL without updating state?",
+      "options": [
+        { "id": "a", "text": "Terraform renames the VNet in-place in Azure" },
+        { "id": "b", "text": "Terraform plans to destroy azurerm_virtual_network.hub and create a new azurerm_virtual_network.core" },
+        { "id": "c", "text": "Nothing happens because Azure ignores local names" },
+        { "id": "d", "text": "terraform validate fails with a syntax error" }
+      ],
+      "answer": ["b"],
+      "explanation": "State tracks resources by <type>.<local_name>. Changing the local name makes Terraform see a deleted resource and a brand-new one unless moved with terraform state mv."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In azurerm_subnet, the CIDR range argument is named address_prefix (singular) rather than address_prefixes (list).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In azurerm_subnet, the modern argument is address_prefixes (a list of strings, e.g. [\"10.0.1.0/24\"])."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you run terraform providers lock with multiple -platform flags when committing .terraform.lock.hcl?",
+      "options": [
+        { "id": "a", "text": "To record checksums for both developer laptops (e.g. darwin_arm64/windows) and Linux CI runners (linux_amd64)" },
+        { "id": "b", "text": "To deploy Azure resources to multiple regions simultaneously" },
+        { "id": "c", "text": "To encrypt terraform.tfstate" },
+        { "id": "d", "text": "To bypass features {} validation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recording hashes for linux_amd64 alongside local OS architectures prevents terraform init from failing in Linux CI pipelines."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Where should you verify exact argument names, required fields, and exported attributes for an azurerm resource?",
+      "options": [
+        { "id": "a", "text": "The Terraform Registry documentation for hashicorp/azurerm" },
+        { "id": "b", "text": "By guessing from az CLI flag names" },
+        { "id": "c", "text": "Inside terraform.tfstate before running init" },
+        { "id": "d", "text": "In .terraform.lock.hcl" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Terraform Registry azurerm docs list exact HCL argument names, types, and exported attributes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command generates a visual DOT representation of Terraform's dependency DAG?",
+      "options": [
+        { "id": "a", "text": "terraform graph" },
+        { "id": "b", "text": "terraform dag" },
+        { "id": "c", "text": "terraform show -graph" },
+        { "id": "d", "text": "terraform providers" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform graph outputs the dependency graph in DOT format for inspection or rendering with Graphviz."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: A resource with provider = azurerm.dr still requires its parent resource group to exist in the same subscription as the aliased provider.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ARM resources live inside a resource group in the target subscription; if deploying to a DR subscription via an alias, the resource group must also use provider = azurerm.dr."
+    }
+  ]
+}

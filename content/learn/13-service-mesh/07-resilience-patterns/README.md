@@ -1,11 +1,32 @@
 # 07 - Resilience Patterns via the Mesh
 
-> **Prerequisites:** Module 06 (`mesh-demo` with `frontend`, `backend` v1/v2 `DestinationRule`, `STRICT` mTLS, and observability stack), `kubectl`, and `istioctl`.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, SREs, Distributed Systems Engineers.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 8 of 10** · Prerequisites: [06 - Mesh Observability](../06-mesh-observability/README.md), `VirtualService` & `DestinationRule` (Modules 02–03)
+
+> [!sixty]
+> 1. **Move timeouts and retries from app code into `VirtualService`.** Envoy enforces consistent route `timeout` and `retries` (`attempts`, `perTryTimeout`, `retryOn`) across every language without redeploying apps.
+> 2. **Respect the budget math: `timeout >= attempts * perTryTimeout`.** If `3 * 1s` exceeds a `2s` route `timeout`, the overall clock kills the request (`504 UT`) before retries can finish.
+> 3. **Only retry idempotent requests, and beware retry storms.** Retrying a non-idempotent `POST` can double-charge a customer, and aggressive retries can overwhelm a struggling backend.
+> 4. **Protect dependencies in `DestinationRule`.** `connectionPool` caps concurrency (fast-failing with `503 UO`), while `outlierDetection` ejects sick Pods from the load-balancing pool.
+> 5. **Prove resilience with `VirtualService` `fault` injection—then remove it.** Scope `fault` blocks to a test header (`x-chaos-test: true`) so you never inject a `5s` delay into 100% of production traffic.
 
 > [!TIP]
 > **The Golden Rule of Mesh Resilience:** Every `VirtualService` timeout and retry budget must obey `timeout >= attempts * perTryTimeout` (plus backoff margin), retries must only target strictly idempotent operations, and every resilience rule should be proven with `VirtualService` fault injection—and stripped of `fault` blocks before shipping to steady-state traffic.
+
+## Roadmap
+
+Hardcoding retry loops and circuit breakers differently in Go, Node, Python, and C# leads to inconsistent timeouts, retry storms, and untested failure handling. Istio moves resilience into Envoy configuration—and lets you *prove* it works with fault injection.
+
+After this lecture you will be able to:
+- Configure bounded route `timeout` and `retries` in `VirtualService` without exceeding latency budgets.
+- Protect downstream Pods using `DestinationRule` `connectionPool` circuit breaking and `outlierDetection` ejection.
+- Explain Envoy panic mode (`healthy_panic_threshold`) and `503 UO` / `504 UT` response flags.
+- Safely test resilience rules using header-scoped `VirtualService` `fault` injection (`delay` / `abort`).
+
+> [!key]
+> Resilience policies are only trustworthy once tested under failure—so pair `VirtualService` timeouts/retries and `DestinationRule` circuit breakers with scoped fault injection to verify behavior empirically.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -47,6 +68,12 @@ flowchart TD
     RetryGate -->|"Yes + Retryable"| Retry["Retry Attempt"]
     RetryGate -->|"Exhausted / Timeout"| FailOut["504 UT or Eject Endpoint"]
 ```
+
+> [!model]
+> Think of Envoy's resilience stack as **airline safety gates**: `timeout` is the hard departure deadline, `retries` are bounded re-boarding attempts inside that clock, `connectionPool` is the cabin capacity limit (`503 UO` if full), and `outlierDetection` grounds any sick aircraft until it recovers.
+
+> [!pitfall]
+> **Setting `attempts: 3, perTryTimeout: 1s` under a `timeout: 2s` route, or applying `fault.delay` without a `match` header.** The first wastes your retry budget on a `504 UT`; the second delays 100% of production traffic and causes an immediate outage.
 
 ### Core Concepts
 
@@ -852,6 +879,93 @@ Write down your answer to each question before expanding it — checking without
 ## 8. Further Reading & Sources
 
 - [Track 22: Disaster Recovery & Chaos Engineering Preview](../../README.md) — cluster- and zone-level chaos testing built on these failure-rehearsal principles.
+
+---
+
+> [!cheatsheet] Resilience Patterns via the Mesh — Master Cheat Sheet
+> ### 1. `VirtualService` Timeouts, Retries & Faults
+> - `timeout: 3s` — Overall route deadline (`504 UT` on breach); must be `>= attempts * perTryTimeout`
+> - `retries: { attempts: 3, perTryTimeout: 800ms, retryOn: "5xx,connect-failure,reset" }`
+> - `fault: { delay / abort }` — Inject synthetic latency or `503`s; always scope with `match:` and remove after testing
+>
+> ### 2. `DestinationRule` Circuit Breaking & Outlier Detection
+> - `connectionPool` (`maxConnections`, `http1MaxPendingRequests`, `http2MaxRequests`) — Sheds excess load (`503 UO`)
+> - `outlierDetection` (`consecutive5xxErrors`, `interval`, `baseEjectionTime`, `maxEjectionPercent`) — Ejects sick Pods
+>
+> ### 3. Resilience Safety Checklist
+> - [ ] Verify `timeout >= attempts * perTryTimeout` + jitter/backoff margin
+> - [ ] Restrict retries to idempotent methods (`GET`, `HEAD`, `PUT` with idempotency keys)
+> - [ ] Strip `fault` blocks from `VirtualService` before promoting to steady-state traffic
+
+---
+
+## Interview questions
+
+> [!interview]
+> **You configure `attempts: 3`, `perTryTimeout: 1s`, and route `timeout: 2s` in a `VirtualService`. What goes wrong?**  
+> `3 × 1s = 3s` exceeds the overall `2s` route `timeout`, so Envoy aborts the request with `504 UT` (upstream timeout) before the third retry can finish. Fix it by widening `timeout` (e.g., `3.5s`) or lowering `perTryTimeout` so all attempts fit comfortably inside the route clock.
+
+> [!interview]
+> **What is the difference between `connectionPool` circuit breaking and `outlierDetection` in Istio `DestinationRule`?**  
+> `connectionPool` caps total concurrent connections and pending requests to protect the service from overload, fast-failing excess requests with `503 UO` (upstream overflow). `outlierDetection` monitors per-Pod errors and temporarily **ejects** unhealthy Pods from the load-balancing pool so traffic goes only to healthy replicas.
+
+> [!interview]
+> **How can an aggressive retry policy defeat a circuit breaker, and why must retries be scoped to idempotent operations?**  
+> Retrying every failed call multiplies request volume against an already overloaded backend, creating a retry storm that trips `connectionPool` limits (`503 UO`). Furthermore, retrying non-idempotent `POST` requests can execute side effects twice (such as duplicate payments).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Resilience Patterns Quiz](/practice/quiz/learn-mesh-07-resilience-patterns/).
+
+<details>
+<summary><strong>1. Which Istio resource configures per-route `timeout`, `retries`, and `fault` injection?</strong></summary>
+
+`VirtualService` (`spec.http[]`).
+</details>
+
+<details>
+<summary><strong>2. Which Istio resource configures `connectionPool` circuit breaking and `outlierDetection`?</strong></summary>
+
+`DestinationRule` (`spec.trafficPolicy` or per-subset `trafficPolicy`).
+</details>
+
+<details>
+<summary><strong>3. What Envoy response flag indicates a connection-pool circuit breaker tripped?</strong></summary>
+
+`503 UO` (Upstream Overflow).
+</details>
+
+<details>
+<summary><strong>4. Why does `outlierDetection` sometimes stop ejecting Pods in a 2-Pod deployment when `maxEjectionPercent: 50`?</strong></summary>
+
+If healthy endpoints drop below Envoy's panic threshold (default `healthy_panic_threshold: 50%`), Envoy enters **panic mode** and routes across all endpoints again rather than overloading a single remaining Pod.
+</details>
+
+<details>
+<summary><strong>5. Why should `fault` injection in a shared environment always include a `match:` block (e.g., `x-chaos-test: true`)?</strong></summary>
+
+Without a `match:` block, the `fault` applies to 100% of production traffic hitting that route, causing an immediate outage.
+</details>
+
+<details>
+<summary><strong>6. What happens if you enable `retries` on a non-idempotent `POST /charge` endpoint?</strong></summary>
+
+If the first attempt succeeded on the server but timed out returning the response, Envoy's retry can double-charge the customer.
+</details>
+
+---
+
+## Summary
+
+- **Uniform config:** `VirtualService` enforces `timeout` and `retries` across all languages without app changes.
+- **Budget discipline:** Always keep `timeout >= attempts * perTryTimeout` and retry only idempotent operations.
+- **Pool & endpoint protection:** Use `DestinationRule` `connectionPool` (`503 UO`) and `outlierDetection` to shed load and eject sick Pods.
+- **Prove with fault injection:** Test resilience empirically with scoped `fault` blocks, then remove them.
+- **Next:** Move to [08 - Multi-Cluster Mesh Federation](../08-multi-cluster-mesh-federation/README.md) to federate Istio across two Kubernetes clusters.
+
+---
 
 ## Next
 

@@ -1,0 +1,213 @@
+{
+  "title": "Terraform on Azure Capstone Project",
+  "topic": "terraform",
+  "difficulty": "advanced",
+  "module": "learn/09-terraform-on-azure/08-capstone-project/README.md",
+  "description": "Multi-module root-to-child composition, out-of-band azurerm remote state, dynamic subnet wiring, AKS-ACR AcrPull verification, and ordered zero-billing teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the multi-module capstone architecture, which module(s) should contain provider \"azurerm\" and backend \"azurerm\" blocks?",
+      "options": [
+        { "id": "a", "text": "All three: root, modules/network, and modules/platform" },
+        { "id": "b", "text": "Strictly the root module (./); child modules declare only required_providers in versions.tf" },
+        { "id": "c", "text": "Only modules/platform" },
+        { "id": "d", "text": "Only modules/network" }
+      ],
+      "answer": ["b"],
+      "explanation": "The root module owns provider configuration and state backend; child modules inherit providers and declare only required_providers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must rg-tfstate and its Storage Account be created with az CLI before running terraform init in the capstone?",
+      "options": [
+        { "id": "a", "text": "Terraform initializes backend \"azurerm\" during init before any resources can be planned or applied" },
+        { "id": "b", "text": "Terraform cannot create Storage Accounts in Azure" },
+        { "id": "c", "text": "az CLI is faster than Terraform for all resources" },
+        { "id": "d", "text": "Child modules require local state first" }
+      ],
+      "answer": ["a"],
+      "explanation": "You cannot store state in a Storage Account that doesn't exist yet when terraform init runs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should module.platform receive module.network.subnet_ids[\"aks\"] instead of a hardcoded subnet resource ID string?",
+      "options": [
+        { "id": "a", "text": "Hardcoded strings fail terraform fmt" },
+        { "id": "b", "text": "The module output reference creates a DAG dependency edge so Terraform creates the subnet before AKS provisions" },
+        { "id": "c", "text": "Azure rejects subnet IDs passed from root outputs" },
+        { "id": "d", "text": "Hardcoded strings disable AcrPull" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without the reference edge, Terraform executes both modules in parallel and AKS fails trying to join a subnet that doesn't exist yet."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After wiring module.network and module.platform in root main.tf, terraform validate fails with 'Module not installed'. What fixes it?",
+      "options": [
+        { "id": "a", "text": "terraform init (or terraform get)" },
+        { "id": "b", "text": "terraform refresh" },
+        { "id": "c", "text": "terraform force-unlock" },
+        { "id": "d", "text": "az aks get-credentials" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform init registers newly added child module directories in .terraform/modules/modules.json."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you delete rg-tfstate BEFORE running terraform destroy on the capstone?",
+      "options": [
+        { "id": "a", "text": "Azure automatically destroys the AKS cluster and ACR too" },
+        { "id": "b", "text": "Terraform loses its remote state ledger, stranding the live AKS cluster, MC_* group, ACR, and VNet so they keep billing until manually deleted" },
+        { "id": "c", "text": "Terraform falls back to local state with all resource IDs intact" },
+        { "id": "d", "text": "Nothing; terraform destroy recreates rg-tfstate automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always run terraform destroy first while state is intact, then delete the out-of-band rg-tfstate last."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After terraform destroy completes, az group list -o table still shows rg-tfstate. Why?",
+      "options": [
+        { "id": "a", "text": "terraform destroy failed silently" },
+        { "id": "b", "text": "rg-tfstate was bootstrapped out-of-band via az CLI and is intentionally outside Terraform's state graph" },
+        { "id": "c", "text": "Azure locks all resource groups for 24 hours" },
+        { "id": "d", "text": "rg-tfstate is part of module.network" }
+      ],
+      "answer": ["b"],
+      "explanation": "Terraform never destroys its own out-of-band backend group; delete it afterward with az group delete -n rg-tfstate --yes --no-wait."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which acceptance command confirms that the capstone state blob is actually persisted in Azure Storage?",
+      "options": [
+        { "id": "a", "text": "az storage blob list --account-name <sa> -c tfstate -o table" },
+        { "id": "b", "text": "terraform fmt -check" },
+        { "id": "c", "text": "kubectl get pods" },
+        { "id": "d", "text": "az account show" }
+      ],
+      "answer": ["a"],
+      "explanation": "Listing blobs in the tfstate container verifies that capstone/terraform.tfstate is stored remotely."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do resources inside modules/platform appear in terraform state list?",
+      "options": [
+        { "id": "a", "text": "azurerm_kubernetes_cluster.aks" },
+        { "id": "b", "text": "module.platform.azurerm_kubernetes_cluster.aks" },
+        { "id": "c", "text": "platform.aks" },
+        { "id": "d", "text": "root.platform.azurerm_kubernetes_cluster.aks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Child module resources are namespaced under module.<call_name>.<type>.<local_name>."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does az role assignment list --scope <acr-id> -o table verify in the capstone acceptance gates?",
+      "options": [
+        { "id": "a", "text": "That AcrPull is assigned to the AKS cluster's kubelet_identity object ID" },
+        { "id": "b", "text": "That the VNet has two subnets" },
+        { "id": "c", "text": "That remote state locking is enabled" },
+        { "id": "d", "text": "That terraform fmt passed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying the AcrPull role assignment on the ACR scope confirms nodes can pull private container images."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, putting provider \"azurerm\" { features {} } inside modules/network is harmless as long as it matches the root module.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Child modules with provider blocks break module for_each/count and cause destroy errors when module calls are removed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command sequence proves zero billable capstone resources remain in your Azure subscription?",
+      "options": [
+        { "id": "a", "text": "az aks list -o table && az group list -o table" },
+        { "id": "b", "text": "terraform validate && terraform plan" },
+        { "id": "c", "text": "terraform output -json" },
+        { "id": "d", "text": "az acr login" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confirming both az aks list and az group list are empty for all capstone groups proves nothing is left billing."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is building and applying modules/network before adding modules/platform recommended during capstone development?",
+      "options": [
+        { "id": "a", "text": "Incremental checkpoints catch wiring or backend issues early instead of debugging a 20-resource plan in one shot" },
+        { "id": "b", "text": "Terraform forbids applying two modules in a single plan" },
+        { "id": "c", "text": "Azure requires a 1-hour delay between VNet and AKS creation" },
+        { "id": "d", "text": "modules/platform cannot read variables until modules/network is destroyed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating the backend and network module first isolates errors before provisioning slower, billable AKS resources."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does the root module expose the AKS kubeconfig and ACR login server after apply?",
+      "options": [
+        { "id": "a", "text": "Root output blocks referencing module.platform.<output_name>, with kube_config marked sensitive = true" },
+        { "id": "b", "text": "By reading modules/platform/terraform.tfstate directly" },
+        { "id": "c", "text": "By printing them inside variables.tf" },
+        { "id": "d", "text": "Through .terraform.lock.hcl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Child module outputs are surfaced to the root caller via module.platform.<name>, and the root re-exports them as root outputs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Running terraform destroy on the capstone automatically removes the AKS-managed MC_* node resource group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Destroying azurerm_kubernetes_cluster cascades to its managed MC_* infrastructure group, leaving only the out-of-band rg-tfstate to delete via az."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command verifies that module.platform.azurerm_kubernetes_cluster.aks is wired to the subnet created by module.network?",
+      "options": [
+        { "id": "a", "text": "terraform state show module.platform.azurerm_kubernetes_cluster.aks" },
+        { "id": "b", "text": "terraform fmt -check" },
+        { "id": "c", "text": "az storage container list" },
+        { "id": "d", "text": "terraform version" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform state show prints default_node_pool[0].vnet_subnet_id so you can verify it matches module.network's subnet ID."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended retention exercise after tearing down the capstone?",
+      "options": [
+        { "id": "a", "text": "Wait a few days, then rebuild the entire multi-module capstone from memory without notes and tear it down again" },
+        { "id": "b", "text": "Commit terraform.tfstate to Git for future reference" },
+        { "id": "c", "text": "Leave the AKS cluster running permanently" },
+        { "id": "d", "text": "Delete .terraform.lock.hcl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rebuilding cold from memory exposes any gaps in backend bootstrapping, module wiring, or AcrPull configuration."
+    }
+  ]
+}

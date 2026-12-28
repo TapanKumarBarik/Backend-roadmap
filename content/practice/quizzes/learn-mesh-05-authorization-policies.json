@@ -1,0 +1,213 @@
+{
+  "title": "Authorization Policies",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/13-service-mesh/05-authorization-policies/README.md",
+  "description": "Istio AuthorizationPolicy L7 RBAC, DENY before ALLOW precedence, deny-by-default flip, SPIFFE principals, AUDIT mode, and Prometheus scraper exclusions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What question does Istio `AuthorizationPolicy` answer that Kubernetes `RBAC` does not?",
+      "options": [
+        { "id": "a", "text": "Who can run `kubectl get pods` against `kube-apiserver`" },
+        { "id": "b", "text": "Whether workload A is permitted to send a specific L7 request to workload B at runtime" },
+        { "id": "c", "text": "Which container image registry a Node trusts" },
+        { "id": "d", "text": "How much RAM an Envoy sidecar may allocate" }
+      ],
+      "answer": ["b"],
+      "explanation": "RBAC protects the Kubernetes API control plane; `AuthorizationPolicy` enforces runtime service-to-service L7 access in the data plane."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens the instant you apply a single `ALLOW` `AuthorizationPolicy` that selects `backend`?",
+      "options": [
+        { "id": "a", "text": "Nothing changes for callers not mentioned in the rule" },
+        { "id": "b", "text": "`backend` flips from open-by-default to deny-by-default; every caller not matching an `ALLOW` rule gets `403`" },
+        { "id": "c", "text": "`backend` Pods restart automatically" },
+        { "id": "d", "text": "mTLS switches from `STRICT` to `PERMISSIVE`" }
+      ],
+      "answer": ["b"],
+      "explanation": "With no `ALLOW` policy, all meshed callers are allowed; the first `ALLOW` policy switches the selected workload to deny-by-default."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In what order does Envoy evaluate Istio `AuthorizationPolicy` actions?",
+      "options": [
+        { "id": "a", "text": "`ALLOW` → `DENY` → `CUSTOM`" },
+        { "id": "b", "text": "`CUSTOM` → `DENY` → `ALLOW` (`DENY` always overrides `ALLOW`)" },
+        { "id": "c", "text": "Alphabetical by policy `metadata.name`" },
+        { "id": "d", "text": "Newest `creationTimestamp` wins" }
+      ],
+      "answer": ["b"],
+      "explanation": "`DENY` policies are evaluated before `ALLOW` policies, so a matching `DENY` always rejects with `403`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You apply an `ALLOW` policy with `principals: [\"cluster.local/ns/mesh-demo/sa/chekout\"]` (misspelled). What happens?",
+      "options": [
+        { "id": "a", "text": "`kubectl apply` rejects the unknown ServiceAccount" },
+        { "id": "b", "text": "The policy applies cleanly, flips `backend` to deny-by-default, matches nobody, and returns `403` to every caller including `checkout`" },
+        { "id": "c", "text": "Istio fails open and allows all traffic" },
+        { "id": "d", "text": "`istiod` auto-corrects the spelling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Principal strings are free-form; an `ALLOW` policy matching no real caller denies everyone it selects."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does principal-based `AuthorizationPolicy` depend on `STRICT` mTLS (Module 04)?",
+      "options": [
+        { "id": "a", "text": "Without mTLS, callers have no verified SPIFFE certificate SAN, so you would be trusting spoofable source IPs" },
+        { "id": "b", "text": "mTLS compresses HTTP headers for `AuthorizationPolicy`" },
+        { "id": "c", "text": "`AuthorizationPolicy` CRDs only install when `PeerAuthentication` is `STRICT`" },
+        { "id": "d", "text": "Envoy disables HTTP routing under `PERMISSIVE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "mTLS establishes the cryptographic identity (`principals`) that `AuthorizationPolicy` checks."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: In `AuthorizationPolicy`, `principals` strings should include the `spiffe://` prefix (e.g. `spiffe://cluster.local/...`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Istio `AuthorizationPolicy` omits `spiffe://` and uses `cluster.local/ns/<namespace>/sa/<service-account>`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You allow `checkout` to call `backend`, and Prometheus immediately stops receiving metrics from `backend`. Why?",
+      "options": [
+        { "id": "a", "text": "The `ALLOW` policy made `backend` deny-by-default and Prometheus's principal/namespace was not allowlisted" },
+        { "id": "b", "text": "`AuthorizationPolicy` disables port `15020` permanently" },
+        { "id": "c", "text": "Prometheus stopped running PromQL" },
+        { "id": "d", "text": "`checkout` deleted the `ServiceMonitor`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Add an `ALLOW` rule permitting Prometheus (e.g., `monitoring` namespace or metrics port/path) alongside `checkout`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is keying `ALLOW` rules on `principals` more robust than keying on `namespaces`?",
+      "options": [
+        { "id": "a", "text": "`principals` binds to the caller's cryptographic `ServiceAccount` identity, whereas `namespaces` allows every Pod in that namespace" },
+        { "id": "b", "text": "`namespaces` is deprecated in Istio" },
+        { "id": "c", "text": "`principals` bypasses mTLS" },
+        { "id": "d", "text": "`namespaces` only works for TCP, not HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-workload `ServiceAccount` principals enforce true least privilege even when multiple services share a namespace."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can you safely test an `AuthorizationPolicy` against a legacy service when you aren't sure of all its callers yet?",
+      "options": [
+        { "id": "a", "text": "Observe live edges in Kiali/`istio_requests_total` and deploy with `action: AUDIT` first before switching to `ALLOW`" },
+        { "id": "b", "text": "Run `istioctl analyze`, which lists all runtime business callers" },
+        { "id": "c", "text": "Apply `ALLOW` immediately in production and wait for tickets" },
+        { "id": "d", "text": "Set `PeerAuthentication` to `DISABLE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`action: AUDIT` logs policy matches without blocking traffic, and `istioctl analyze` only checks static config, not runtime callers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What HTTP status code does Envoy return when a request is rejected by an `AuthorizationPolicy`?",
+      "options": [
+        { "id": "a", "text": "`401 Unauthorized`" },
+        { "id": "b", "text": "`403 Forbidden` (`RBAC: access denied`)" },
+        { "id": "c", "text": "`503 Service Unavailable`" },
+        { "id": "d", "text": "`504 Gateway Timeout`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Envoy's RBAC filter rejects unauthorized requests with `403 RBAC: access denied`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you apply a `DENY` `AuthorizationPolicy` to *every* workload in the `prod` namespace?",
+      "options": [
+        { "id": "a", "text": "Create the policy in `prod` and omit the `spec.selector` field" },
+        { "id": "b", "text": "Set `selector.matchLabels: { app: \"*\" }`" },
+        { "id": "c", "text": "Apply it in `default` namespace" },
+        { "id": "d", "text": "Attach it to a `DestinationRule`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Omitting `selector` makes an `AuthorizationPolicy` namespace-wide for its metadata namespace."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: `AuthorizationPolicy` can restrict a caller by specific HTTP `methods` (`GET`) and `paths` (`/api/v1/*`), not just service identity.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`rules[].to[].operation` matches L7 `methods`, `paths`, `hosts`, and `ports`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if an `AuthorizationPolicy` has `action: ALLOW` and `rules: []` (or no `rules` field) selecting a namespace?",
+      "options": [
+        { "id": "a", "text": "It allows all traffic" },
+        { "id": "b", "text": "It denies all traffic (deny-all posture) because nothing matches an empty allowlist" },
+        { "id": "c", "text": "It disables mTLS" },
+        { "id": "d", "text": "It is ignored by `istiod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "An `ALLOW` policy with no rules creates a default-deny baseline for the selected scope."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should `checkout` and `reporting` each have their own Kubernetes `ServiceAccount` instead of sharing `default`?",
+      "options": [
+        { "id": "a", "text": "If both share `default`, their SPIFFE principals are identical and `AuthorizationPolicy` cannot distinguish `checkout` from `reporting`" },
+        { "id": "b", "text": "Kubernetes forbids two Deployments from using `default`" },
+        { "id": "c", "text": "`default` ServiceAccount disables sidecar injection" },
+        { "id": "d", "text": "Envoy crashes on `default`" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPIFFE principals are derived from `Namespace` + `ServiceAccount`, so distinct services need distinct ServiceAccounts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `AuthorizationPolicy` block specifies *who* is making the request?",
+      "options": [
+        { "id": "a", "text": "`from` (`source.principals`, `source.namespaces`)" },
+        { "id": "b", "text": "`to` (`operation.methods`, `operation.paths`)" },
+        { "id": "c", "text": "`when` (`request.headers`)" },
+        { "id": "d", "text": "`subsets`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`from` matches the caller's identity/source; `to` matches the destination operation; `when` matches additional conditions."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When debugging a `403 RBAC: access denied` error, which command helps compare the policy's `principals` against the caller's actual ServiceAccount?",
+      "options": [
+        { "id": "a", "text": "`kubectl get authorizationpolicy -o yaml` and `kubectl get pod <caller> -o jsonpath='{.spec.serviceAccountName}'`" },
+        { "id": "b", "text": "`istioctl install`" },
+        { "id": "c", "text": "`kubectl top nodes`" },
+        { "id": "d", "text": "`docker ps`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing the caller Pod's `serviceAccountName` and namespace against `from.source.principals` reveals typos or missing allowlist entries."
+    }
+  ]
+}

@@ -1,11 +1,32 @@
 # 03 - Canary and Blue/Green Traffic Splitting
 
-> **Prerequisites:** `VirtualService` and `DestinationRule` fundamentals with `backend-v1`/`backend-v2` subsets deployed in `mesh-demo` (Module 02); Progressive delivery concepts in Argo Rollouts (Track 10) and ACA revisions (Track 06).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Release Engineers, SREs, Platform Architects.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 4 of 10** · Prerequisites: [02 - Traffic Management Basics](../02-traffic-management-basics/README.md), Argo Rollouts (Track 10) & ACA Revisions (Track 06)
+
+> [!sixty]
+> 1. **Istio decouples traffic percentage from Pod count.** A single `v2` Pod can receive an exact `weight: 5` (5% of requests) while ten `v1` Pods share 95%—solving replica-ratio approximation.
+> 2. **Both `v1` and `v2` stay running during canary and blue/green.** Rollback is simply patching `VirtualService` weights back to `100/0`—never `kubectl rollout undo`, which touches Deployments, not mesh weights.
+> 3. **Combine header-pinned dogfooding with weighted rollouts.** Put `match: headers: x-canary: "true"` *above* the weighted default route so internal testers hit `v2` while public traffic stays `100/0`.
+> 4. **Istio provides the weight knob; Argo Rollouts automates the gate.** Without per-subset error/latency telemetry (Module 06), a manual canary is just a slow blind rollout.
+> 5. **Watch for inverted weights and case-sensitive subset labels.** `version: V2` vs `version: v2` or swapping `90/10` weights applies with zero errors and breaks production silently.
 
 > [!TIP]
 > **The Golden Rule of Mesh Progressive Delivery:** Keep both `v1` and `v2` Deployments scaled and healthy for the entire rollout—never use `kubectl rollout undo` to revert an Istio canary; rollback is simply restoring the `VirtualService` weights (`100/0`), and always verify which `subset` holds which `weight` while gating every promotion step on real error-rate and latency telemetry.
+
+## Roadmap
+
+In Track 10 you saw that replica-based canaries can't deliver a true 5% split without 20 Pods. With Istio's `VirtualService` weights, traffic share becomes an exact data-plane config edit with instant rollback.
+
+After this lecture you will be able to:
+- Execute gradual canary schedules (`100/0 → 95/5 → 80/20 → 0/100`) and instant blue/green cutovers (`100/0 → 0/100`).
+- Layer header-matched dogfood overrides (`x-canary: true`) above weighted public traffic splits.
+- Compare Istio weighted routing, Argo Rollouts, and ACA revisions—and explain how Rollouts + Istio compose.
+- Roll back a bad canary in seconds by patching `VirtualService` weights rather than redeploying Pods.
+
+> [!key]
+> Because `v1` and `v2` remain running behind one `Service`, Istio turns canary promotion and emergency rollback into sub-second `VirtualService` weight edits.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -38,6 +59,12 @@ flowchart TD
     Gate -->|Pass| Advance["Advance Weight Schedule"]
     Gate -->|Fail| Rollback["Patch VS to 100/0 (Zero Redeploy)"]
 ```
+
+> [!model]
+> Think of Istio progressive delivery as a **dual-track railroad switch**: both trains (`v1` and `v2`) are already powered and running side by side; `VirtualService` weights simply move the track lever from `100/0` to `95/5` to `0/100`—and flipping the lever back to `100/0` is instant.
+
+> [!pitfall]
+> **Swapping the `v1` and `v2` weights (`90` on `v2`, `10` on `v1`) or running `kubectl rollout undo` during an incident.** Both `VirtualService` mistakes apply cleanly; double-check `subset` + `weight` pairs before applying, and roll back by patching `VirtualService` weights to `100/0`.
 
 ### Core Concepts
 
@@ -663,6 +690,92 @@ Closed-book. Don't reopen earlier modules while attempting these — the point i
 
 - [Istio Traffic Shifting](https://istio.io/latest/docs/tasks/traffic-management/traffic-shifting/)
 - [Argo Rollouts Istio Traffic Management Integration](https://argo-rollouts.readthedocs.io/en/stable/features/traffic-management/istio/)
+
+---
+
+> [!cheatsheet] Canary & Blue/Green Splitting — Master Cheat Sheet
+> ### 1. Rollout Patterns in `VirtualService`
+> - **Canary:** Gradual `weight` steps (`100/0` → `95/5` → `80/20` → `50/50` → `0/100`) gated on error/latency metrics
+> - **Blue/Green:** Instant `100/0` → `0/100` flip with old subset kept warm for instant `100/0` revert
+> - **Dogfood Override:** Place `match: headers: x-canary: exact: "true"` *above* the weighted default route
+>
+> ### 2. Mechanism Comparison
+> - **Plain `Service`:** Coarse replica-ratio approximation only
+> - **Argo Rollouts (standalone):** Automated metric gates, coarse replica ratios
+> - **Istio + Argo Rollouts:** Exact L7 request percentages + automated Prometheus-gated promotion/rollback
+>
+> ### 3. Rollout Safety Checklist
+> - [ ] Keep both `v1` and `v2` Deployments running until canary is 100% promoted and baked
+> - [ ] Verify `subset` names and `weight` numbers aren't inverted before `kubectl apply`
+> - [ ] Roll back via `VirtualService` weight patch (`100/0`), not `kubectl rollout undo`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is Istio weighted routing superior to Kubernetes replica-ratio canaries, and how does it pair with Argo Rollouts?**  
+> Replica-ratio canaries tie traffic percentage to Pod counts, so achieving a 5% canary requires 19 `v1` Pods for 1 `v2` Pod. Istio sets exact request weights in Envoy independent of Pod count. Pairing Istio with Argo Rollouts gives you both: Istio provides the precise weight knob while Rollouts automates progressive steps and metric-gated rollbacks.
+
+> [!interview]
+> **A teammate suggests running `kubectl rollout undo` to revert a failing Istio canary. Why is that wrong?**  
+> `kubectl rollout undo` rolls back a *Deployment's* Pod template, but an Istio canary runs `v1` and `v2` as separate Deployments/subsets untouched by Deployment rollouts. The real rollback is patching the `VirtualService` weights back to `100/0` for `v1`, which takes effect in seconds with zero Pod restarts.
+
+> [!interview]
+> **How do you let QA/internal engineers test `v2` in production while 100% of public traffic still goes to `v1`?**  
+> Add a `VirtualService` route with `match: headers: x-canary: exact: "true"` pointing 100% to `subset: v2` *above* the weighted catch-all route (`100` to `v1`, `0` to `v2`). Because rules are first-match-wins, only requests carrying the header hit `v2`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Canary & Blue/Green Traffic Splitting Quiz](/practice/quiz/learn-mesh-03-canary-traffic-splitting/).
+
+<details>
+<summary><strong>1. How do you roll back a failing Istio weighted canary?</strong></summary>
+
+Patch the `VirtualService` weights back to `100` on `v1` and `0` on `v2`—no image pull or Pod redeploy needed.
+</details>
+
+<details>
+<summary><strong>2. Why is Blue/Green rollback instant in both ACA Revisions and Istio?</strong></summary>
+
+Both keep the previous version (`v1` / old revision) deployed and running, so rollback is just a routing weight flip back to 100%.
+</details>
+
+<details>
+<summary><strong>3. If a `VirtualService` has `weight: 90` on `v2` and `weight: 10` on `v1` when you meant a 10% canary, what happens?</strong></summary>
+
+The YAML applies cleanly with zero errors, but 90% of production traffic immediately hits `v2`.
+</details>
+
+<details>
+<summary><strong>4. Where must a header-based `x-canary: true` rule sit relative to the weighted public split?</strong></summary>
+
+**Above** the weighted default route, because `VirtualService` evaluates rules top-to-bottom (first-match-wins).
+</details>
+
+<details>
+<summary><strong>5. What happens if `v2` Pods are labeled `version: V2` (capital V) while `DestinationRule` selects `version: v2`?</strong></summary>
+
+`v2` matches zero Pods, so any traffic weighted to `subset: v2` fails with `503 no healthy upstream` (caught by `istioctl analyze`).
+</details>
+
+<details>
+<summary><strong>6. What turns a blind weighted rollout into a true canary?</strong></summary>
+
+Gating each weight step on per-subset L7 golden-signal metrics (error rate and latency from Module 06) before advancing.
+</details>
+
+---
+
+## Summary
+
+- **Exact traffic splits:** `VirtualService` weights control request percentages independently of replica counts.
+- **Instant rollback:** Both subsets stay warm, making rollback a sub-second weight restore (`100/0`).
+- **Dogfooding + SLO gates:** Layer header overrides above weighted routes and gate every step on per-subset metrics.
+- **Compose with Rollouts:** Istio supplies the L7 weight knob; Argo Rollouts automates the promotion loop.
+- **Next:** Move to [04 - mTLS & Zero-Trust Networking](../04-mtls-and-zero-trust/README.md) to enforce `STRICT` mTLS across meshed services.
 
 ---
 

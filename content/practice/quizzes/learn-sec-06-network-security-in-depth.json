@@ -1,0 +1,211 @@
+{
+  "title": "Network Security in Depth",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/11-security-deep-dive/06-network-security-in-depth/README.md",
+  "description": "Four-layer network defense in depth, dual default-deny NetworkPolicies, CoreDNS port 53 carve-outs, Azure Firewall FQDN rules, and Service Mesh mTLS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a layered Azure/AKS network stack, which four controls form defense in depth from edge to Pod?",
+      "options": [
+        { "id": "a", "text": "Dockerfiles, ConfigMaps, Secrets, and PVCs" },
+        { "id": "b", "text": "Azure Firewall/NSGs -> Ingress + WAF -> Kubernetes NetworkPolicy -> Service Mesh mTLS" },
+        { "id": "c", "text": "Trivy, Cosign, Helm, and Terraform" },
+        { "id": "d", "text": "CoreDNS, kube-scheduler, etcd, and kubelet" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each layer filters at a different scope (subnet/node, L7 HTTP, Pod labels, cryptographic workload identity)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is controlling Pod `Egress` just as important as controlling `Ingress` under an assume-breach mindset?",
+      "options": [
+        { "id": "a", "text": "Egress rules encrypt container images" },
+        { "id": "b", "text": "A compromised Pod's first move is usually outbound (C2 callback, data exfiltration, payload download)" },
+        { "id": "c", "text": "Ingress rules automatically block all outbound traffic" },
+        { "id": "d", "text": "Egress rules replace Kubernetes RBAC" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default-open egress lets a compromised Pod reach the entire internet; locking egress contains the breach and creates high-signal alerts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the #1 gotcha immediately after applying a `default-deny-egress` NetworkPolicy to a namespace?",
+      "options": [
+        { "id": "a", "text": "Pods cannot mount ConfigMaps" },
+        { "id": "b", "text": "DNS resolution fails because outbound UDP/TCP port 53 to CoreDNS in `kube-system` is blocked" },
+        { "id": "c", "text": "The Kubernetes API server shuts down" },
+        { "id": "d", "text": "Nodes lose their Azure subscription" }
+      ],
+      "answer": ["b"],
+      "explanation": "You must explicitly allow Egress to `kube-system` on UDP/TCP port 53 so Pods can resolve service names."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Under dual default-deny (`Ingress` and `Egress`), you add an `Ingress` rule on `orders-api` allowing `frontend`, and DNS works—yet `frontend -> orders-api` still times out. Why?",
+      "options": [
+        { "id": "a", "text": "`frontend` also needs a matching `Egress` NetworkPolicy rule allowing outbound traffic to `orders-api`'s `containerPort`" },
+        { "id": "b", "text": "NetworkPolicies cannot allow Pod-to-Pod traffic" },
+        { "id": "c", "text": "CoreDNS blocks TCP traffic" },
+        { "id": "d", "text": "The `Service` must use NodePort" }
+      ],
+      "answer": ["a"],
+      "explanation": "When both directions are default-denied, every connection requires both caller Egress and callee Ingress permissions."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: A default `kind` cluster using `kindnetd` enforces Kubernetes `NetworkPolicy` objects automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`kindnetd` does not enforce NetworkPolicies; you must install an enforcing CNI like Calico or Cilium and test negative paths."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can Azure NSGs not replace Kubernetes NetworkPolicies for Pod-to-Pod segmentation?",
+      "options": [
+        { "id": "a", "text": "NSGs filter at the VNet/subnet/node level and cannot see same-node Pod-to-Pod traffic or Kubernetes labels" },
+        { "id": "b", "text": "NSGs only support IPv6" },
+        { "id": "c", "text": "NSGs only filter DNS" },
+        { "id": "d", "text": "NSGs cost $10,000 per rule" }
+      ],
+      "answer": ["a"],
+      "explanation": "NSGs/Firewall govern coarse node/subnet and internet traffic; NetworkPolicy governs fine-grained Pod-to-Pod traffic by label."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does Service Mesh mTLS provide that Kubernetes NetworkPolicy cannot?",
+      "options": [
+        { "id": "a", "text": "L3/L4 IP-based port blocking" },
+        { "id": "b", "text": "In-cluster traffic encryption and mutual cryptographic workload identity authentication" },
+        { "id": "c", "text": "Container image CVE scanning" },
+        { "id": "d", "text": "ARM policy enforcement" }
+      ],
+      "answer": ["b"],
+      "explanation": "NetworkPolicy allows/denies plaintext connections by IP/label; mTLS encrypts traffic and verifies X.509/SPIFFE identities."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which STRIDE categories does Service Mesh mTLS directly mitigate inside the cluster?",
+      "options": [
+        { "id": "a", "text": "Spoofing, Tampering, and Information Disclosure" },
+        { "id": "b", "text": "Only Denial of Service" },
+        { "id": "c", "text": "Only Repudiation" },
+        { "id": "d", "text": "None; mTLS is only for external browsers" }
+      ],
+      "answer": ["a"],
+      "explanation": "mTLS prevents workload impersonation (Spoofing), in-transit modification (Tampering), and plaintext sniffing (Information Disclosure)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Azure service is best suited for enforcing node-level internet egress allowlists by domain name (e.g., `*.azurecr.io`, `mcr.microsoft.com`)?",
+      "options": [
+        { "id": "a", "text": "Azure Firewall (application rules with target FQDNs)" },
+        { "id": "b", "text": "Pod Security Admission" },
+        { "id": "c", "text": "Azure Key Vault" },
+        { "id": "d", "text": "Trivy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall filters outbound subnet traffic by FQDN, complementing Pod-level NetworkPolicies."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: In a NetworkPolicy `Egress` or `Ingress` rule targeting a Pod behind a `Service`, you must specify the Pod's `containerPort` rather than only the Service's external port if they differ.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "NetworkPolicy evaluates packets after Service DNAT, so rules must match the Pod's actual `containerPort` (e.g., 5678, not Service port 80)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does a `NetworkPolicy` with `podSelector: {}` and `policyTypes: [Ingress, Egress]` (and no `ingress`/`egress` rules) do?",
+      "options": [
+        { "id": "a", "text": "Allows all traffic in the namespace" },
+        { "id": "b", "text": "Denies all Ingress and Egress traffic for every Pod in that namespace by default" },
+        { "id": "c", "text": "Deletes all Pods in the namespace" },
+        { "id": "d", "text": "Enables mTLS automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "An empty `podSelector` selects all Pods in the namespace, and omitting allow rules creates a dual default-deny baseline."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What core principle defines a 'Zero Trust' network posture in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Trusting all traffic once it passes the perimeter firewall" },
+        { "id": "b", "text": "Assuming the internal network is already hostile and authenticating, authorizing, segmenting, and encrypting every connection" },
+        { "id": "c", "text": "Disabling all DNS inside the cluster" },
+        { "id": "d", "text": "Running all Pods with `hostNetwork: true`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zero trust applies assume-breach to the wire so one compromised Pod cannot move laterally."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When a locked-down Pod attempts an unauthorized outbound connection (e.g., `wget http://example.com`) and times out, what secondary security benefit does that blocked egress provide?",
+      "options": [
+        { "id": "a", "text": "It upgrades the container image" },
+        { "id": "b", "text": "Blocked unexpected egress events serve as high-signal intrusion alerts for security monitoring" },
+        { "id": "c", "text": "It rotates Key Vault secrets" },
+        { "id": "d", "text": "It deletes the Pod's ServiceAccount" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unexpected outbound connection attempts from an app Pod are strong indicators of compromise."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a three-tier app (`frontend -> backend -> db`) under zero-trust NetworkPolicies, how do you prevent `frontend` from skipping `backend` to hit `db` directly?",
+      "options": [
+        { "id": "a", "text": "Only allow `backend` in `db`'s `Ingress` rule and only allow `backend` in `frontend`'s `Egress` rule" },
+        { "id": "b", "text": "Put all three tiers in `kube-system`" },
+        { "id": "c", "text": "Disable CoreDNS" },
+        { "id": "d", "text": "Use `privileged: true` on `db`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Microsegmentation restricts each tier strictly to its immediate neighbor."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: An Ingress controller + WAF (Layer 2) inspects L7 HTTP payloads, whereas Kubernetes NetworkPolicy (Layer 3) operates at L3/L4 (IPs, labels, ports).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "WAF inspects HTTP headers/paths/payloads at L7, while standard NetworkPolicy filters L3/L4 connections."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you always test a negative probe (e.g., `frontend` curling `db` or `example.com`) after applying NetworkPolicies?",
+      "options": [
+        { "id": "a", "text": "To verify the CNI actually enforces the policy rather than silently ignoring it" },
+        { "id": "b", "text": "To warm up the DNS cache" },
+        { "id": "c", "text": "To trigger Gatekeeper audit" },
+        { "id": "d", "text": "To rotate mTLS certificates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing only the positive path cannot catch an un-enforcing CNI or an overly broad allow rule."
+    }
+  ]
+}

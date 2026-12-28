@@ -1,0 +1,211 @@
+{
+  "title": "Terraform in CI/CD & Testing",
+  "topic": "terraform",
+  "difficulty": "advanced",
+  "module": "learn/09-terraform-on-azure/07-terraform-in-cicd-and-testing/README.md",
+  "description": "Two-phase PR/merge pipelines, saved tfplan artifacts, secretless OIDC workload identity federation, fmt/validate/tflint/checkov gates, and native terraform test.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a canonical Terraform CI/CD pipeline, which actions run on a Pull Request versus on merge to main?",
+      "options": [
+        { "id": "a", "text": "fmt, init, validate, lint/policy, test, and plan -out=tfplan run on PR; apply tfplan runs only on merge" },
+        { "id": "b", "text": "apply runs on PR and plan runs on merge" },
+        { "id": "c", "text": "Only fmt runs on PR; everything else runs on merge" },
+        { "id": "d", "text": "destroy runs on every PR" }
+      ],
+      "answer": ["a"],
+      "explanation": "PRs execute read-only checks and generate a saved plan for human review; only merging to main triggers apply of that saved plan."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must the merge job run terraform apply tfplan using the saved plan file rather than running a fresh terraform apply?",
+      "options": [
+        { "id": "a", "text": "To guarantee the applied diff is byte-for-byte identical to what the reviewer approved on the PR" },
+        { "id": "b", "text": "Because terraform apply without a plan file ignores remote state" },
+        { "id": "c", "text": "Because saved plans skip Azure authentication" },
+        { "id": "d", "text": "To disable blob lease locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applying a saved tfplan prevents race conditions or drift between PR approval time and merge execution."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "PR #41 and PR #42 both save tfplan against state serial 12. PR #41 merges and bumps state to serial 13. What happens when PR #42 merges and runs terraform apply tfplan?",
+      "options": [
+        { "id": "a", "text": "Terraform detects the saved plan's serial (12) is stale and refuses to apply, preventing silent overwrites" },
+        { "id": "b", "text": "Terraform silently overwrites PR #41's resources" },
+        { "id": "c", "text": "Terraform deletes remote state" },
+        { "id": "d", "text": "Azure merges both plans automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saved plan files embed the state lineage and serial; Terraform rejects stale plans so PR #42 must rebase and re-plan."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which environment variable enables passwordless OIDC authentication in the azurerm provider inside GitHub Actions?",
+      "options": [
+        { "id": "a", "text": "ARM_USE_OIDC=true" },
+        { "id": "b", "text": "ARM_SKIP_SECRET=true" },
+        { "id": "c", "text": "TF_OIDC_LOGIN=1" },
+        { "id": "d", "text": "ARM_CLIENT_SECRET=oidc" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARM_USE_OIDC=true alongside ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID, and id-token: write enables federated OIDC login."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A GitHub Actions job with ARM_USE_OIDC=true fails with AADSTS700213: No matching federated identity record found. What is the most likely issue?",
+      "options": [
+        { "id": "a", "text": "Missing permissions: id-token: write or a subject claim mismatch in the Entra ID Federated Credential" },
+        { "id": "b", "text": "terraform fmt was not run" },
+        { "id": "c", "text": "The Storage Account needs public blob access enabled" },
+        { "id": "d", "text": "tflint is missing" }
+      ],
+      "answer": ["a"],
+      "explanation": "AADSTS700213 indicates the GitHub OIDC token's subject/issuer/audience does not match the Entra ID App Registration's Federated Credential."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which gate catches an invalid Azure VM SKU like \"Standard_NonExistent_v99\" offline before terraform apply?",
+      "options": [
+        { "id": "a", "text": "terraform fmt -check" },
+        { "id": "b", "text": "terraform validate" },
+        { "id": "c", "text": "tflint (with tflint-ruleset-azurerm)" },
+        { "id": "d", "text": "git status" }
+      ],
+      "answer": ["c"],
+      "explanation": "terraform validate only checks that vm_size is a string; tflint with the azurerm ruleset validates provider-specific SKUs and regions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which tool flags security and compliance misconfigurations such as an NSG rule opening SSH (port 22) to 0.0.0.0/0?",
+      "options": [
+        { "id": "a", "text": "terraform fmt" },
+        { "id": "b", "text": "checkov (or tfsec)" },
+        { "id": "c", "text": "terraform output" },
+        { "id": "d", "text": "terraform graph" }
+      ],
+      "answer": ["b"],
+      "explanation": "Policy/security scanners like checkov inspect HCL or plan JSON for insecure configurations that terraform validate permits."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Running terraform fmt -check -recursive modifies unformatted .tf files in place.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "-check exits non-zero if formatting differs without modifying files, making it ideal for CI PR gates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the cost difference between command = plan and command = apply in a .tftest.hcl test block?",
+      "options": [
+        { "id": "a", "text": "command = plan is free (creates nothing), whereas command = apply creates and destroys real billable Azure resources" },
+        { "id": "b", "text": "Both are completely free in Azure" },
+        { "id": "c", "text": "command = plan bills per assertion" },
+        { "id": "d", "text": "command = apply mocks Azure APIs offline" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default to command = plan for fast, free logic assertions; reserve command = apply for tests that genuinely need live resources."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is -auto-approve acceptable in the CI merge job when running terraform apply -auto-approve tfplan?",
+      "options": [
+        { "id": "a", "text": "Because a human already reviewed and approved the exact saved tfplan on the PR" },
+        { "id": "b", "text": "Because CI runners ignore all errors when -auto-approve is passed" },
+        { "id": "c", "text": "Because -auto-approve skips state locking" },
+        { "id": "d", "text": "Because OIDC requires -auto-approve" }
+      ],
+      "answer": ["a"],
+      "explanation": "PR approval serves as the human gate, and applying the frozen tfplan guarantees no unreviewed changes execute."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Saved tfplan and plan.json files should be committed to Git so reviewers can inspect them in future commits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Plan files can contain sensitive values and are ephemeral CI artifacts; always add *.tfplan and plan.json to .gitignore."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is OIDC workload identity federation preferred over storing ARM_CLIENT_SECRET in CI?",
+      "options": [
+        { "id": "a", "text": "OIDC issues short-lived federated tokens per workflow run with no long-lived secret stored or rotated" },
+        { "id": "b", "text": "ARM_CLIENT_SECRET does not work with remote state" },
+        { "id": "c", "text": "OIDC bypasses Azure RBAC entirely" },
+        { "id": "d", "text": "OIDC makes terraform init skip provider downloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminating long-lived secrets removes credential rotation overhead and dramatically shrinks blast radius if CI variables are exposed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command converts a binary tfplan file into JSON for automated policy evaluation by checkov or OPA?",
+      "options": [
+        { "id": "a", "text": "terraform show -json tfplan > plan.json" },
+        { "id": "b", "text": "terraform plan -export-json" },
+        { "id": "c", "text": "terraform validate -json tfplan" },
+        { "id": "d", "text": "terraform output -json tfplan" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform show -json tfplan emits the full planned resource graph and resolved variable values as JSON."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What file extension is used for native Terraform 1.6+ test suites?",
+      "options": [
+        { "id": "a", "text": ".tftest.hcl" },
+        { "id": "b", "text": ".tfspec.yaml" },
+        { "id": "c", "text": ".test.tf" },
+        { "id": "d", "text": ".tfcheck.json" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform test discovers and executes *.tftest.hcl files containing run {} and assert {} blocks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What risk arises if a misconfigured GitHub Actions workflow runs terraform apply on pull_request events?",
+      "options": [
+        { "id": "a", "text": "Unreviewed PR commits immediately mutate live infrastructure and can leak billable resources" },
+        { "id": "b", "text": "GitHub Actions refuses to run terraform init" },
+        { "id": "c", "text": "State locking is automatically disabled" },
+        { "id": "d", "text": "terraform fmt fails" }
+      ],
+      "answer": ["a"],
+      "explanation": "PRs must only run plan; apply must be restricted to protected branch merges (e.g., main) with environment approvals."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Passing terraform validate in CI guarantees that terraform apply will not fail on Azure RBAC permissions or invalid region/SKU combinations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "validate runs offline on syntax and schema types only; tflint catches invalid SKUs and plan/apply verify Azure auth and RBAC."
+    }
+  ]
+}

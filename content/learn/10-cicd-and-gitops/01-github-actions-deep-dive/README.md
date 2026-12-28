@@ -1,13 +1,32 @@
 # 01 - GitHub Actions Deep Dive
 
-> **Prerequisites**: [00 - CI/CD Concepts & Pipeline Anatomy](../00-cicd-concepts-and-pipeline-anatomy/README.md), [01 - Linux (Bash Scripting)](../../01-linux/09-bash-scripting/README.md).  
-> **Target Audience**: DevOps Engineers, Platform Engineers, and Backend Systems Developers architecting declarative, secure, multi-job automation pipelines.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 2 of 9** · Prerequisites: [00 - CI/CD Concepts & Pipeline Anatomy](../00-cicd-concepts-and-pipeline-anatomy/README.md), [Linux Bash Scripting](../../01-linux/09-bash-scripting/README.md)
 
----
+> [!sixty]
+> 1. **Jobs do not share a filesystem.** Every job in a GitHub Actions workflow boots on a fresh, isolated VM runner; pass files across jobs with `actions/upload-artifact` and scalar values via `job.outputs`.
+> 2. **Lock down `GITHUB_TOKEN` at the workflow root.** Declare `permissions: {}` at the top level and grant only the minimal scopes (`contents: read`, `packages: write`, `id-token: write`) per job.
+> 3. **Pin third-party actions to full commit SHAs.** Mutable tags like `@v4` can be repointed by a compromised upstream maintainer; pinning the 40-character SHA freezes exact code.
+> 4. **Use OIDC instead of static cloud secrets.** Requesting `id-token: write` lets runners exchange a short-lived signed JWT for temporary cloud STS credentials that expire when the job ends.
+> 5. **Cut wasted runner minutes with `concurrency` and `restore-keys`.** Cancel superseded PR runs automatically and provide prefix `restore-keys` so `actions/cache` falls back cleanly on lockfile changes.
 
 > [!TIP]
 > **The Golden Rule of GitHub Actions Security**: **Always set top-level `permissions: {}` (read-none) by default, and pin third-party actions to full immutable commit SHAs.** Never use mutable tags like `@v4` for external community actions in production pipelines, as a compromised upstream release can exfiltrate your secrets. Pass state between jobs strictly via `actions/upload-artifact` or typed `job.outputs`—never assume filesystem persistence between jobs.
+
+## Roadmap
+
+Understanding the workflow, job, and step hierarchy is only half of GitHub Actions; the other half is securing `GITHUB_TOKEN`, passing state across ephemeral runners, and federating cloud identity without static secrets.
+
+After this lecture you will be able to:
+- Trace how Workflows, Jobs, and Steps isolate filesystems and hand off artifacts and typed `outputs`.
+- Enforce least-privilege `GITHUB_TOKEN` permissions (`permissions: {}`) and immutable SHA pinning for third-party actions.
+- Configure OpenID Connect (OIDC) JWT exchanges so runners authenticate to AWS, Azure, or GCP without static keys.
+- Choose between Composite Actions (`action.yml`) and Reusable Workflows (`workflow_call`) for pipeline standardization.
+
+> [!key]
+> Isolate every job on its own clean runner: set `permissions: {}` at the workflow root, pin third-party actions by commit SHA, and exchange state explicitly via artifacts and `job.outputs`.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -130,6 +149,9 @@ jobs:
 | **File Location** | `.github/actions/<action-name>/action.yml` | `.github/workflows/<workflow-name>.yml` |
 | **Best Used For** | Repeating boilerplate steps (e.g. tool install + login) | Standardizing company-wide multi-stage CI/CD pipelines |
 
+> [!model]
+> Think of GitHub Actions **jobs** like **separate ephemeral shipping containers**, while **steps** are workers inside the same container: steps share `/home/runner/work`, but two jobs never share a disk unless you explicitly ship a crate through `upload-artifact` or pass a note via `job.outputs`.
+
 ---
 
 ## 3. Production War Story: The Blank Runner Disaster & The Poisoned Action
@@ -138,6 +160,9 @@ jobs:
 A financial services platform suffered an emergency outage when a refactored release workflow deployed an empty directory to their staging cluster, wiping out all Ingress configurations. 
 
 During the incident investigation, security analysts discovered that an unpinned community action (`uses: third-party/notify-slack@v1`) had been compromised via a supply-chain credential-stuffing attack on the maintainer's account. The compromised action extracted all environment variables—including production Stripe API keys—and transmitted them to an external command-and-control server.
+
+> [!pitfall]
+> **Assuming job-level filesystem persistence or using mutable `@v1` action tags.** A deploy job that omits `actions/checkout` or `download-artifact` runs against an empty workspace, and an unpinned third-party action tag can silently execute attacker code with full access to your runner's environment.
 
 ### The Catastrophic Failure Sequence
 
@@ -534,6 +559,23 @@ jobs:
 | `actions/upload-artifact@v4` | Persist files beyond job boundary to GitHub storage | Carry build outputs to deploy jobs |
 | `concurrency: group: ${{ github.ref }}` | Cancel obsolete in-flight PR builds automatically | Save billing minutes on rapid git pushes |
 
+> [!cheatsheet] GitHub Actions Deep Dive — Master Cheat Sheet
+> ### 1. Security & Least-Privilege Defaults
+> - `permissions: {}`: Deny all `GITHUB_TOKEN` scopes at workflow root; grant per job.
+> - `uses: org/action@<40-char-sha>`: Pin third-party actions to immutable commit SHAs.
+> - `id-token: write`: Required job permission to mint an OIDC JWT for cloud STS exchange.
+>
+> ### 2. State Handoff & Runner Efficiency
+> - `echo "key=val" >> $GITHUB_OUTPUT`: Export step outputs (and map them in `jobs.<id>.outputs`).
+> - `actions/upload-artifact` / `download-artifact`: Transfer binaries or manifests across isolated job VMs.
+> - `concurrency: { group: ${{ github.ref }}, cancel-in-progress: true }`: Cancel stale PR runs on new pushes.
+>
+> ### 3. Production Workflow Checklist
+> - [ ] Top-level `permissions: {}` declared and job permissions scoped minimally
+> - [ ] All external actions pinned to full 40-character commit SHAs
+> - [ ] `needs:` and `outputs:` wired explicitly for cross-job dependencies
+> - [ ] `restore-keys` configured on `actions/cache` for graceful lockfile cache fallback
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -615,6 +657,73 @@ with:
 - [About Security Hardening with OpenID Connect (OIDC)](https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/about-security-hardening-with-openid-connect)
 - [Creating Composite Actions](https://docs.github.com/en/actions/creating-actions/creating-a-composite-action)
 - [Using Environments for Deployment Protection Rules](https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `${{ needs.build.outputs.digest }}` sometimes evaluate to an empty string even when the step ran `echo "digest=..." >> $GITHUB_OUTPUT`?**  
+> GitHub Actions requires a two-tier output mapping. Writing to `$GITHUB_OUTPUT` only exposes the value to the `steps` context within that same job; the `build` job must also declare `outputs: digest: ${{ steps.<step_id>.outputs.digest }}` before downstream jobs can read it via `needs`.
+
+> [!interview]
+> **When should you choose a Composite Action over a Reusable Workflow (`workflow_call`)?**  
+> Use a Composite Action (`action.yml`) to bundle repeated steps that run inside the caller's existing job and runner VM (such as tool installation and login). Use a Reusable Workflow (`workflow_call`) to standardize an entire multi-job pipeline with its own runner VMs, `secrets`, and `needs` graph.
+
+> [!interview]
+> **Why is pinning `uses: actions/checkout@v4` less secure than pinning a full commit SHA?**  
+> A version tag like `@v4` is mutable and can be force-pushed to a malicious commit if the upstream repository or maintainer account is compromised. Pinning a 40-character commit SHA guarantees that GitHub downloads the exact immutable tree you audited.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GitHub Actions Deep Dive Quiz](/practice/quiz/learn-cicd-01-github-actions/).
+
+<details>
+<summary><strong>1. Do two jobs in the same GitHub Actions workflow share `/home/runner/work`?</strong></summary>
+
+No. Each job runs on its own fresh, isolated VM runner; files must be transferred using `actions/upload-artifact` and `actions/download-artifact`.
+</details>
+
+<details>
+<summary><strong>2. What does setting `permissions: {}` at the top level of a workflow accomplish?</strong></summary>
+
+It strips all default permissions from `GITHUB_TOKEN`, forcing every job to explicitly declare only the scopes it actually needs (e.g., `contents: read`).
+</details>
+
+<details>
+<summary><strong>3. Which permission is mandatory on a job that exchanges a GitHub OIDC JWT for AWS, Azure, or GCP credentials?</strong></summary>
+
+`id-token: write` must be granted on the job (or workflow) so the runner can request a signed OIDC JWT from GitHub's token service.
+</details>
+
+<details>
+<summary><strong>4. Why does `actions/cache` miss on every run if `restore-keys` is omitted when `package-lock.json` changes?</strong></summary>
+
+Without `restore-keys`, `actions/cache` only performs an exact key match; any lockfile hash change causes a full cache miss instead of restoring the closest prefix match.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between `$GITHUB_OUTPUT` and `$GITHUB_ENV`?</strong></summary>
+
+`$GITHUB_OUTPUT` sets structured step outputs referenced via `${{ steps.<id>.outputs.<key> }}` (and exportable via `job.outputs`), while `$GITHUB_ENV` injects environment variables into subsequent steps of the same job.
+</details>
+
+<details>
+<summary><strong>6. Why would an OIDC login fail with a `403` subject mismatch when the job targets `environment: production` in the cloud trust policy?</strong></summary>
+
+If the job YAML omits `environment: production`, the minted JWT carries a branch `sub` claim (such as `refs/heads/main`) instead of `repo:org/repo:environment:production`.
+</details>
+
+---
+
+## Summary
+
+- **Isolate runners and pass state explicitly:** Jobs run on separate VMs, so use `upload-artifact` and two-tier `job.outputs` for handoffs.
+- **Default to zero trust:** Declare `permissions: {}` at the workflow root and pin third-party actions to full 40-character commit SHAs.
+- **Eliminate static cloud credentials:** Use `id-token: write` with OIDC federation so runners receive short-lived cloud tokens.
+- **Optimize runner time:** Combine `concurrency` cancellation with `actions/cache` `restore-keys` and choose Composite Actions vs. Reusable Workflows appropriately.
 
 ---
 

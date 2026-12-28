@@ -1,13 +1,32 @@
 # 02 - PromQL in Depth
 
-> **Prerequisites**: [01 - Prometheus Fundamentals](../01-prometheus-fundamentals/README.md), [10 - Observability: Metrics & Logging](../../03-kubernetes/10-observability-logging-and-metrics/README.md).  
-> **Target Audience**: SREs, DevOps Engineers, and Backend Systems Architects authoring production Grafana dashboards, SLO burn rate alerts, and high-performance PromQL recording rules.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 3 of 9** · Prerequisites: [01 - Prometheus Fundamentals](../01-prometheus-fundamentals/README.md), [10 - Observability: Logging & Metrics](../../03-kubernetes/10-observability-logging-and-metrics/README.md)
 
----
+> [!sixty]
+> 1. **Never alert on raw counter values.** Counters reset on Pod restarts; always wrap them in `rate()` (for per-second alerts) or `increase()` over a window at least 4x your scrape interval.
+> 2. **Use `rate()` for alerts and dashboards, `irate()` only for burst inspection.** `rate()` averages across all samples in the window; `irate()` looks only at the last two samples and produces noisy spikes.
+> 3. **Preserve `le` when computing `histogram_quantile()`.** You must aggregate with `sum by (le)` (or `sum by (le, service)`); dropping `le` yields `NaN` or `+Inf`.
+> 4. **Pre-aggregate expensive queries with Recording Rules.** Heavy `histogram_quantile()` expressions across thousands of pods should be pre-computed on a 15s–30s interval into `job:metric:op` series.
+> 5. **Avoid `absent()` traps in Alertmanager.** Prefer deterministic boolean expressions like `up{job="billing-api"} == 0` so alerts cleanly resolve when the target recovers.
 
 > [!TIP]
 > **The Golden Rule of PromQL Math**: **Never alert on raw counts; always alert on normalized ratios and percentiles.** A counter alone tells you nothing about degradation; wrap it in `rate()` over a window at least \(4\times\) your scrape interval. When computing latencies with **`histogram_quantile`**, **you must retain the bucket boundary label using `sum by (le)`**. Omitting `by (le)` collapses bucket thresholds and causes the quantile function to output `NaN` or `+Inf`.
+
+## Roadmap
+
+Writing a PromQL query that looks plausible on a calm day can silently return `NaN`, miss a counter reset, or time out during an outage if you misuse `irate()`, drop `le`, or scan too many series at once.
+
+After this lecture you will be able to:
+- Distinguish instant vectors, range vectors, and scalars, and choose `rate()` vs. `irate()` vs. `increase()`.
+- Compute accurate P50/P95/P99 latencies from cumulative buckets using `histogram_quantile()` and `sum by (le)`.
+- Join metrics safely with vector matching (`on`, `ignoring`, `group_left`) and compute error-rate ratios.
+- Offload heavy dashboard and SLO queries into Prometheus recording rules.
+
+> [!key]
+> Every PromQL aggregation strips labels unless you keep them with `by (...)`—so `rate()` inside `sum by (le)` is the mandatory pattern for distributed latency quantiles.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -46,6 +65,12 @@ sequenceDiagram
     Note over Engine: Uses ONLY last 2 raw samples<br/>Spiky, reveals bursts, unfit for alerts
     Engine-->>Output: Instant burst slope
 ```
+
+> [!model]
+> Think of PromQL as a **two-stage pipeline**: first `rate(metric[5m])` turns each raw cumulative counter into a smooth per-second speed, and only *then* does `sum by (...)` or `histogram_quantile()` combine those speeds across pods.
+
+> [!pitfall]
+> **Calling `rate(sum(http_requests_total)[5m])` or `sum(http_requests_total)` before `rate()`.** Summing counters *before* `rate()` hides individual pod counter resets and produces false negative spikes when a single pod restarts. Always put `rate()` on the inside and `sum()` on the outside.
 
 ---
 
@@ -495,6 +520,93 @@ This guarantees an active metric transitions deterministically from `0` (firing)
 - [Robust Perception: Understanding histogram_quantile](https://www.robustperception.io/how-does-a-prometheus-histogram-work/)
 - [Google SRE Book: Service Level Objectives & Error Budgets](https://sre.google/sre-book/service-level-objectives/)
 - [Pint: The Prometheus Rule Linter](https://cloudflare.github.io/pint/)
+
+---
+
+> [!cheatsheet] PromQL in Depth — Master Cheat Sheet
+> ### 1. Core Functions & Operators
+> - `rate(counter[5m])` — Per-second average rate over 5m; handles counter resets; use for alerts & graphs
+> - `irate(counter[5m])` — Instantaneous rate from last 2 samples only; use for short burst inspection
+> - `increase(counter[1h])` — Total counter growth over 1h (extrapolated)
+> - `histogram_quantile(0.99, sum by (le) (rate(lat_bucket[5m])))` — Cluster-wide P99 latency
+>
+> ### 2. Aggregation & Vector Matching
+> - `sum by (service) (...)` — Aggregate while keeping only `service` label
+> - `on (pod) group_left (node)` — Many-to-one join enriching pod metrics with node metadata
+> - `rate(err[5m]) / rate(tot[5m])` — Normalized error ratio (never raw `err / tot`)
+>
+> ### 3. Query & Rule Hygiene Checklist
+> - [ ] Wrap counters in `rate()` *before* `sum()`
+> - [ ] Use a range window `>= 4 * scrape_interval` (e.g., `[1m]` or `[5m]` for 15s scrapes)
+> - [ ] Pre-compute expensive `histogram_quantile` queries with Recording Rules (`level:metric:op`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must `rate()` always be applied before `sum()`, rather than `sum()` before `rate()`?**  
+> `rate()` automatically detects and compensates for individual Pod counter resets when a container restarts. If you `sum()` first, a single Pod resetting from 10,000 to 0 looks like a sudden drop in the total sum, producing bogus negative-rate artifacts.
+
+> [!interview]
+> **Why does `histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])))` return `NaN`?**  
+> `sum(...)` without `by (le)` strips every label including the `le` bucket boundary label. `histogram_quantile()` requires the `le` label to interpolate across cumulative buckets; the fix is `sum by (le) (...)`.
+
+> [!interview]
+> **When should you use a Prometheus Recording Rule?**  
+> When a PromQL expression—such as a multi-service `histogram_quantile()` or high-cardinality error-ratio query—is evaluated frequently on shared Grafana dashboards or alerting rules and needs to be pre-computed on a regular scrape interval.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question PromQL in Depth Quiz](/practice/quiz/learn-obs-02-promql-in-depth/).
+
+<details>
+<summary><strong>1. With a 15-second scrape interval, why is `rate(http_requests_total[15s])` unreliable?</strong></summary>
+
+A 15s window often contains only 1 sample (or 0 if a scrape is slightly delayed), causing `rate()` to return empty results. Use at least 4x the scrape interval (`[1m]` or `[5m]`).
+</details>
+
+<details>
+<summary><strong>2. What is the key difference between `rate()` and `irate()`?</strong></summary>
+
+`rate()` computes the average per-second rate across all samples in the range window, whereas `irate()` computes the rate using only the last two data points.
+</details>
+
+<details>
+<summary><strong>3. Which label MUST be preserved when aggregating histogram buckets before `histogram_quantile()`?</strong></summary>
+
+The `le` (less than or equal to) bucket boundary label, e.g., `sum by (le, job) (...)`.
+</details>
+
+<details>
+<summary><strong>4. What does `group_left` do in a PromQL binary operation?</strong></summary>
+
+It performs a many-to-one vector join, allowing the left-hand side to have multiple matching series per right-hand series and optionally copying extra labels from the right-hand side.
+</details>
+
+<details>
+<summary><strong>5. Why is `absent(up{job="api"} == 1)` risky for Alertmanager?</strong></summary>
+
+When the series reappears, `absent()` returns an empty vector rather than `0`, which can delay or complicate alert resolution compared to `up{job="api"} == 0`.
+</details>
+
+<details>
+<summary><strong>6. What is the standard naming convention for Prometheus Recording Rules?</strong></summary>
+
+`level:metric:operations` (for example, `job:http_requests_total:rate5m`).
+</details>
+
+---
+
+## Summary
+
+- **Rates over raw counts:** Always wrap counters in `rate()` (using a `>= 4x` scrape window) before summing across pods.
+- **`rate()` vs. `irate()`:** Use `rate()` for alerts and SLOs; reserve `irate()` for zooming into short-lived spikes.
+- **Histograms:** Keep `le` via `sum by (le)` before passing to `histogram_quantile()`.
+- **Scale queries:** Pre-aggregate heavy dashboard and SLO expressions with Recording Rules.
+- **Next:** Move to [03 - Grafana Dashboards](../03-grafana-dashboards/README.md) to visualize PromQL queries with RED/USE layouts and GitOps provisioning.
 
 ---
 

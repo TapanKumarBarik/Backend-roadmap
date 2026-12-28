@@ -1,13 +1,32 @@
 # 03 - Container Image Pipelines
 
-> **Prerequisites**: [02 - Docker Containerization](../../02-docker/00-setup-docker-desktop-wsl2/README.md), [01 - GitHub Actions Deep Dive](../01-github-actions-deep-dive/README.md).  
-> **Target Audience**: Platform Engineers, SREs, and Release Automation Architects building secure, optimized OCI container delivery pipelines with Buildx and registry caching.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 4 of 9** · Prerequisites: [Docker Containerization](../../02-docker/00-setup-docker-desktop-wsl2/README.md), [01 - GitHub Actions Deep Dive](../01-github-actions-deep-dive/README.md)
 
----
+> [!sixty]
+> 1. **Tags are mutable pointers; digests (`sha256:...`) are cryptographic truth.** Tag images with commit SHAs and semver for humans, but pass the immutable OCI digest to deployments and signing steps.
+> 2. **Multi-stage builds require `mode=max` in Buildx caching.** By default (`mode=min`), BuildKit only exports final-stage layers, discarding your cached dependency/builder stage on every commit.
+> 3. **Order Dockerfile instructions from least-frequently to most-frequently changed.** Placing `COPY . .` before `RUN npm ci` invalidates the dependency cache on every code edit and bloats registry storage.
+> 4. **Gate pushes with `trivy` and sign digests with `cosign`.** Fail the pipeline on `HIGH`/`CRITICAL` CVEs before shipping to production, then sign the pushed digest via OIDC.
+> 5. **Cross-compile instead of emulating ARM64 under QEMU.** Using `FROM --platform=$BUILDPLATFORM` with `GOARCH=$TARGETARCH` avoids 30-minute QEMU CPU emulation timeouts on x86_64 runners.
 
 > [!TIP]
 > **The Golden Rule of Image Tagging**: **Tags are pointers; digests are cryptographic truth.** Never deploy mutable tags like `latest` in production. Always tag images with the short commit SHA (`${{ github.sha }}`) and semantic versions for traceability, but pass the immutable **OCI digest** (`@sha256:...`) to your deployment jobs. Use **Docker Buildx with `type=gha` layer caching** to cut CI build times from minutes to seconds.
+
+## Roadmap
+
+Shipping production containers requires more than `docker build && docker push`: you need deterministic multi-arch layers, fast BuildKit caching, automated CVE gates, and signed OCI digests.
+
+After this lecture you will be able to:
+- Distinguish mutable image tags (`latest`, `v1.4.2`) from immutable OCI manifests and `sha256:` digests.
+- Configure Docker Buildx with `type=gha,mode=max` and `type=registry` cache backends without busting intermediate stage layers.
+- Gate image promotion using Trivy vulnerability scans and sign digests with Sigstore Cosign over OIDC.
+- Optimize multi-architecture (`linux/amd64`, `linux/arm64`) builds using native `$BUILDPLATFORM` cross-compilation.
+
+> [!key]
+> Order Dockerfile layers for cache stability, export intermediate stages with `cache-to: type=gha,mode=max`, gate on Trivy CVEs, and sign the immutable `sha256:` digest with Cosign.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -113,6 +132,9 @@ flowchart TD
 | **Registry Cache (`registry`)** | `cache-from: type=registry,ref=...:cache`<br/>`cache-to: type=registry,ref=...:cache,mode=max` | OCI Registry (ACR/GHCR) | Best for self-hosted runners or multi-repo shared builders; cross-cluster availability |
 | **Local Cache (`local`)** | `cache-from: type=local,src=...`<br/>`cache-to: type=local,dest=...` | Host filesystem | Ideal for bare-metal CI servers with dedicated SSD storage |
 
+> [!model]
+> Think of an OCI tag like a **bookmark** and an OCI digest (`sha256:...`) like a **checksummed book edition**: someone can move the bookmark to a different page at any time, whereas the digest uniquely identifies the exact immutable bytes of the manifest list and its architecture layers.
+
 ---
 
 ## 3. Production War Story: The Silent Cache Invalidation & ACR Outage
@@ -121,6 +143,9 @@ flowchart TD
 A global healthcare platform operated an automated continuous deployment pipeline building a critical telehealth microservice. An engineer refactored the Dockerfile to "clean up" the syntax, inadvertently swapping the ordering of `COPY . .` and `RUN npm ci`. 
 
 Because of the misordered layers, Docker BuildKit invalidated the entire layer cache on every single commit. Build durations surged from 45 seconds to 9 minutes. Simultaneously, thousands of untagged intermediary cache images filled the Azure Container Registry (ACR), exceeding the provisioned 100GB disk quota. When a critical Zero-Day security patch needed to be deployed, ACR rejected all pushes with `429 Disk Quota Exceeded`, leaving the platform vulnerable for over 4 hours.
+
+> [!pitfall]
+> **Omitting `mode=max` or placing `COPY . .` above dependency installation.** Without `mode=max`, multi-stage builder layers are never cached; and copying source code before installing dependencies busts the layer cache on every single commit, inflating CI times and registry storage.
 
 ### The Catastrophic Failure Sequence
 
@@ -468,6 +493,22 @@ Notice that running the build a second time takes **under 0.5 seconds** because 
 | `cosign sign --yes <digest>` | Cryptographically sign OCI digest using GitHub OIDC token | Verify provenance of production image |
 | `docker/metadata-action` | Automatically generate semver, branch, and commit SHA tags | Standardize container tagging syntax |
 
+> [!cheatsheet] Container Image Pipelines — Master Cheat Sheet
+> ### 1. Buildx & Layer Caching
+> - `cache-from: type=gha` / `cache-to: type=gha,mode=max`: Export all intermediate multi-stage layers to GitHub Actions cache.
+> - `FROM --platform=$BUILDPLATFORM`: Run compilers natively on x86_64 while cross-compiling for `TARGETARCH` (e.g., `arm64`).
+> - `docker/metadata-action`: Generate deterministic commit-SHA and semver tags automatically.
+>
+> ### 2. Security Scanning & Signing
+> - `trivy image --exit-code 1 --severity HIGH,CRITICAL <image>`: Fail builds when critical CVEs are present.
+> - `cosign sign --yes <image>@sha256:...`: Sign immutable digests keyless using GitHub OIDC.
+>
+> ### 3. Container Pipeline Checklist
+> - [ ] `COPY package*.json` / `go.mod` precedes `COPY . .` in the Dockerfile
+> - [ ] `cache-to` includes `mode=max` for multi-stage builds
+> - [ ] Registry push grants `packages: write` (GHCR) or `AcrPush` RBAC (ACR)
+> - [ ] Downstream deploy jobs receive the `@sha256:...` digest, never `:latest`
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -549,6 +590,73 @@ This forces BuildKit to export layers for all intermediate multi-stage builds in
 - [Aqua Security: Trivy Container Vulnerability Scanner](https://aquasecurity.github.io/trivy/)
 - [Sigstore Cosign: Container Signing Documentation](https://docs.sigstore.dev/cosign/overview/)
 - [Open Container Initiative (OCI) Image Format Specification](https://github.com/opencontainers/image-spec)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does a multi-stage Dockerfile miss the Buildx cache on every CI run even when `actions/cache` or `type=gha` is enabled?**  
+> By default, BuildKit exports cache layers with `mode=min`, which only saves the final runtime stage. Intermediate builder stages (where `npm ci` or `go mod download` run) are discarded unless you explicitly set `cache-to: type=gha,mode=max`.
+
+> [!interview]
+> **How do you speed up a `linux/amd64,linux/arm64` Go build that times out under QEMU emulation on x86_64 runners?**  
+> Use native cross-compilation with `FROM --platform=$BUILDPLATFORM golang:1.23 AS builder` and pass `ARG TARGETARCH` into `GOARCH=$TARGETARCH go build`, or run the ARM64 leg on native ARM64 runners (`ubuntu-24.04-arm`).
+
+> [!interview]
+> **What is the difference between tagging an image with `sha-a1b2c3d` versus referencing `image@sha256:7f9b84a...`?**  
+> A tag like `sha-a1b2c3d` is still a human-readable pointer in the registry that could theoretically be overwritten, whereas `@sha256:7f9b84a...` is the cryptographic content digest of the OCI manifest list—making it mathematically immutable and verifiable by `cosign`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Container Image Pipelines Quiz](/practice/quiz/learn-cicd-03-container-image-pipelines/).
+
+<details>
+<summary><strong>1. Why must `COPY package*.json` and `RUN npm ci` come before `COPY . .` in a Dockerfile?</strong></summary>
+
+So that application source edits only invalidate the final copy/build layers, preserving the cached dependency layer across commits.
+</details>
+
+<details>
+<summary><strong>2. What does `mode=max` change in `cache-to: type=gha,mode=max`?</strong></summary>
+
+It exports layers from all intermediate stages of a multi-stage build rather than only the final stage (`mode=min`).
+</details>
+
+<details>
+<summary><strong>3. Which two permissions or roles are commonly missing when `docker/build-push-action` fails with `denied: requested access to the resource is denied`?</strong></summary>
+
+`packages: write` in the workflow `permissions:` block for GHCR, or the `AcrPush` RBAC role on the OIDC Service Principal for Azure Container Registry.
+</details>
+
+<details>
+<summary><strong>4. Why does `trivy image --exit-code 1` run before or alongside registry promotion?</strong></summary>
+
+It turns vulnerability scanning into a hard CI gate that blocks images containing `HIGH` or `CRITICAL` CVEs from reaching production.
+</details>
+
+<details>
+<summary><strong>5. What does `FROM --platform=$BUILDPLATFORM` solve in multi-architecture builds?</strong></summary>
+
+It runs the compiler natively on the runner's host CPU architecture instead of slow QEMU emulation, cross-compiling for `$TARGETARCH`.
+</details>
+
+<details>
+<summary><strong>6. What does `cosign sign --yes <digest>` use in GitHub Actions to sign an image without static private keys?</strong></summary>
+
+It uses GitHub's OIDC identity token (`id-token: write`) for keyless Sigstore signing tied to the repository and workflow identity.
+</details>
+
+---
+
+## Summary
+
+- **Pin deployments to OCI digests:** Use commit SHA and semver tags for humans, but promote `@sha256:...` digests across environments.
+- **Keep BuildKit caches hot:** Order Dockerfile layers stably and set `cache-to: type=gha,mode=max` for multi-stage builds.
+- **Gate and sign artifacts:** Block critical CVEs with `trivy` and sign pushed digests keyless with `cosign`.
+- **Avoid QEMU bottlenecks:** Cross-compile via `$BUILDPLATFORM` and `$TARGETARCH` or use native ARM64 runners.
 
 ---
 

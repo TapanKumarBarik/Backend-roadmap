@@ -1,0 +1,213 @@
+{
+  "title": "Resilience Patterns via the Mesh",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/13-service-mesh/07-resilience-patterns/README.md",
+  "description": "VirtualService timeouts, retries, and fault injection; DestinationRule connectionPool circuit breaking and outlierDetection; panic mode and retry storms.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Where are per-route `timeout` and `retries` configured in Istio?",
+      "options": [
+        { "id": "a", "text": "On the `VirtualService` route (`spec.http[]`)" },
+        { "id": "b", "text": "On the `PeerAuthentication` resource" },
+        { "id": "c", "text": "Inside the Kubernetes `Service` annotations" },
+        { "id": "d", "text": "On the `Namespace` label" }
+      ],
+      "answer": ["a"],
+      "explanation": "Route-level timeouts, retries, and fault injection live on `VirtualService`, enforced by the caller's Envoy sidecar."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You configure `attempts: 3`, `perTryTimeout: 1s`, and overall route `timeout: 2s`. What goes wrong?",
+      "options": [
+        { "id": "a", "text": "`3 × 1s = 3s` exceeds the `2s` overall `timeout`, so Envoy aborts the request (`504 UT`) before all retries can finish" },
+        { "id": "b", "text": "Istio automatically extends `timeout` to `5s`" },
+        { "id": "c", "text": "Envoy runs all 3 attempts in parallel" },
+        { "id": "d", "text": "Retries are disabled completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always ensure `timeout >= attempts * perTryTimeout` (plus backoff margin) so the retry budget isn't wasted."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must you be careful enabling automatic retries on `POST /payments` or `PATCH /balance`?",
+      "options": [
+        { "id": "a", "text": "Non-idempotent operations can execute twice if the first attempt succeeded on the server before a timeout, causing double charges" },
+        { "id": "b", "text": "Envoy cannot retry `POST` requests" },
+        { "id": "c", "text": "Retries bypass mTLS" },
+        { "id": "d", "text": "Retries disable `connectionPool`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only retry strictly idempotent operations (or endpoints protected by idempotency keys)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the difference between `connectionPool` circuit breaking and `outlierDetection` in a `DestinationRule`?",
+      "options": [
+        { "id": "a", "text": "`connectionPool` caps concurrent connections/requests (fast-failing overflow with `503 UO`), while `outlierDetection` ejects sick Pods based on error rates" },
+        { "id": "b", "text": "`connectionPool` restarts Pods; `outlierDetection` scales Deployments" },
+        { "id": "c", "text": "Both are configured on `VirtualService`" },
+        { "id": "d", "text": "`outlierDetection` only works for TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "`connectionPool` protects against overload; `outlierDetection` isolates failing endpoints from the load-balancing pool."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Envoy response flag indicates a `connectionPool` circuit breaker tripped?",
+      "options": [
+        { "id": "a", "text": "`503 UO` (Upstream Overflow)" },
+        { "id": "b", "text": "`504 UT` (Upstream Timeout)" },
+        { "id": "c", "text": "`403 RBAC`" },
+        { "id": "d", "text": "`200 OK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`UO` stands for Upstream Overflow when `http1MaxPendingRequests` or `http2MaxRequests` is exceeded."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Aggressive `retries` can trigger a 'retry storm' that trips your `connectionPool` circuit breaker.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Multiplying failed requests against a struggling backend increases concurrency and can trip `503 UO` circuit breaking."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you add `fault: { delay: { fixedDelay: 5s, percentage: { value: 100 } } }` to the default route without a `match:` block?",
+      "options": [
+        { "id": "a", "text": "Every request hitting that `VirtualService` is delayed by 5s, causing an immediate production outage" },
+        { "id": "b", "text": "Only Pods with `x-chaos-test: true` are delayed" },
+        { "id": "c", "text": "`istiod` rejects the `fault` block" },
+        { "id": "d", "text": "Only `v2` Pods are delayed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always scope `fault` injection with a `match` header (e.g., `x-chaos-test: true`) above the clean default route, and remove it after testing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a 2-Pod deployment with `outlierDetection`, why might Envoy stop ejecting a sick Pod even when it returns consecutive 500s?",
+      "options": [
+        { "id": "a", "text": "If healthy endpoints fall below Envoy's panic threshold (`healthy_panic_threshold: 50%`), Envoy enters panic mode and routes to all Pods" },
+        { "id": "b", "text": "Envoy never ejects Pods on HTTP 500" },
+        { "id": "c", "text": "`outlierDetection` only runs once per day" },
+        { "id": "d", "text": "`STRICT` mTLS blocks ejection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envoy's panic threshold prevents overloading a single surviving Pod when >=50% of endpoints appear unhealthy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `outlierDetection` field distinguishes `502`/`504` gateway errors from upstream `500`/`503` errors?",
+      "options": [
+        { "id": "a", "text": "`consecutiveGatewayErrors` vs `consecutive5xxErrors`" },
+        { "id": "b", "text": "`perTryTimeout`" },
+        { "id": "c", "text": "`baseEjectionTime`" },
+        { "id": "d", "text": "`maxConnections`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Configure `consecutive5xxErrors` and/or `consecutiveGatewayErrors` depending on which error classes should trigger ejection."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is putting timeouts and retries in Istio `VirtualService` better than per-app HTTP client libraries?",
+      "options": [
+        { "id": "a", "text": "Policies are uniform across Go, Node, Python, and C# services and can be tuned without redeploying app code" },
+        { "id": "b", "text": "It eliminates TCP sockets" },
+        { "id": "c", "text": "It removes the need for `Service` objects" },
+        { "id": "d", "text": "It makes databases infinitely fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sidecar resilience centralizes timeout, retry, and circuit-breaker config across polyglot services."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: VirtualService `fault` injection requires modifying the backend service to sleep or return errors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The caller's Envoy sidecar injects `delay` or `abort` synthetically without touching backend code."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `504 UT` in Envoy logs or `curl` output mean?",
+      "options": [
+        { "id": "a", "text": "Upstream Request Timeout — the route `timeout` or `perTryTimeout` expired" },
+        { "id": "b", "text": "Unauthorized Tenant" },
+        { "id": "c", "text": "Unmeshed Target" },
+        { "id": "d", "text": "Upstream TLS Reset" }
+      ],
+      "answer": ["a"],
+      "explanation": "`UT` is Envoy's response flag for Upstream Request Timeout."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `VirtualService` `retries.retryOn`, which conditions are commonly retried for transient network/Pod failures?",
+      "options": [
+        { "id": "a", "text": "`5xx,connect-failure,refused-stream,reset`" },
+        { "id": "b", "text": "`200,201`" },
+        { "id": "c", "text": "`400,401,403,404`" },
+        { "id": "d", "text": "`301,302`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrying `4xx` client errors wastes load; retry transient `5xx`, `connect-failure`, and `reset` conditions."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Envoy's resilience evaluation order, when does `fault` injection execute relative to the overall route timeout clock?",
+      "options": [
+        { "id": "a", "text": "Before/at the start of the sidecar pipeline, allowing a `fault.delay` to trigger the route `timeout`" },
+        { "id": "b", "text": "Only after `outlierDetection` ejects all Pods" },
+        { "id": "c", "text": "Inside the database container" },
+        { "id": "d", "text": "Only when `istiod` is down" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting a `delay` longer than `timeout` proves the route timeout fires and returns `504 UT`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you always do after finishing a fault-injection resilience test?",
+      "options": [
+        { "id": "a", "text": "Remove the `fault` block from the `VirtualService` and verify it is cleared in `istioctl proxy-config route`" },
+        { "id": "b", "text": "Leave the `fault` block active at 50%" },
+        { "id": "c", "text": "Delete the `DestinationRule`" },
+        { "id": "d", "text": "Disable mTLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never leave synthetic `fault` rules in steady-state production manifests."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does per-request mesh fault injection compare to Track 22 Chaos Engineering?",
+      "options": [
+        { "id": "a", "text": "Same empirical failure-testing philosophy, smaller scope (per-request/app-scoped vs. whole nodes and availability zones)" },
+        { "id": "b", "text": "They are unrelated" },
+        { "id": "c", "text": "Mesh fault injection destroys worker nodes" },
+        { "id": "d", "text": "Track 22 only tests CSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mesh fault injection is the reversible, request-scoped on-ramp to infrastructure-level chaos engineering."
+    }
+  ]
+}

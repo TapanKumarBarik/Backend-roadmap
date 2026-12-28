@@ -1,13 +1,32 @@
 # 04 - Continuous Deployment Strategies
 
-> **Prerequisites**: [03 - Kubernetes Deployments & ReplicaSets](../../03-kubernetes/03-deployments-and-replicasets/README.md), [04 - Services & Networking](../../03-kubernetes/04-services-and-networking/README.md), [03 - Container Image Pipelines](../03-container-image-pipelines/README.md).  
-> **Target Audience**: SREs, Release Engineers, and Distributed Systems Architects designing zero-downtime, progressive rollout and instant-rollback release pipelines.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 5 of 9** · Prerequisites: [Kubernetes Deployments & ReplicaSets](../../03-kubernetes/03-deployments-and-replicasets/README.md), [Services & Networking](../../03-kubernetes/04-services-and-networking/README.md), [03 - Container Image Pipelines](../03-container-image-pipelines/README.md)
 
----
+> [!sixty]
+> 1. **Application code rolls back in seconds; database schemas do not.** Every rollout creates a mixed-version window where v1 and v2 share the same database—use the Expand and Contract pattern before dropping or renaming columns.
+> 2. **Rolling Updates trade speed for low infrastructure overhead.** Tuning `maxSurge` and `maxUnavailable: 0` protects capacity, but fails if cluster nodes lack headroom for surge pods.
+> 3. **Blue/Green gives instant cutover and instant rollback at 2x peak capacity.** Flipping a Service selector shifts 100% of traffic atomically once Green passes smoke tests, while keeping Blue warm for drain and fallback.
+> 4. **Canary limits blast radius via fine-grained L7 traffic weights.** Shifting 1% -> 5% -> 25% -> 100% validates real production telemetry before full exposure.
+> 5. **Keep `revisionHistoryLimit` non-zero and drain long-lived connections.** Without history, `kubectl rollout undo` fails; without `terminationGracePeriodSeconds` and `SIGTERM` handling, WebSockets drop on cutover.
 
 > [!TIP]
 > **The Golden Rule of Deployment Safety**: **Application code can roll forward or backward instantly, but database state cannot.** Every deployment strategy (Rolling, Blue/Green, Canary) exposes your system to a mixed-version window where old and new code run concurrently against the same database. Always implement the **Expand and Contract (Parallel Run)** pattern: make database schemas backward- and forward-compatible before deploying code changes.
+
+## Roadmap
+
+Replacing running Pods in production balances three competing forces: infrastructure cost, blast radius, and rollback speed—all while keeping live database schemas compatible across versions.
+
+After this lecture you will be able to:
+- Compare Rolling Update, Blue/Green, and Canary strategies across capacity overhead, cutover latency, and rollback speed.
+- Tune Kubernetes `maxSurge` and `maxUnavailable` without deadlocking rollouts on full cluster nodes.
+- Design zero-downtime schema changes using the five-step Expand, Parallel Run, Backfill, Decommission, and Contract pattern.
+- Execute and verify an atomic Blue/Green Service selector cutover with graceful connection draining.
+
+> [!key]
+> Make database schemas backward- and forward-compatible via Expand and Contract before rolling out code, then pick Rolling, Blue/Green, or Canary based on blast radius and capacity budget.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -125,6 +144,9 @@ spec:
 - **`maxSurge: 25%`**: The deployment can provision 13 total Pods during the upgrade.
 - **`maxUnavailable: 0`**: Kubernetes will **never** terminate an old Pod until a replacement Pod has booted, passed its `readinessProbe`, and completed `minReadySeconds`. This guarantees zero capacity degradation.
 
+> [!model]
+> Think of **Expand and Contract** like **building a new bridge lane before demolishing the old one**: first both v1 and v2 cars drive safely across parallel lanes (dual-write + backfill), and only after every car uses the new lane do you tear down the old structure.
+
 ---
 
 ## 3. Production War Story: The Dropped Column & The Mixed-Version Death Loop
@@ -133,6 +155,9 @@ spec:
 A tier-1 streaming entertainment platform deployed a microservice hotfix during a live sporting event. The developer modified the user profile service, renaming the database column `account_status` to `membership_tier`. 
 
 The deployment pipeline executed a standard Kubernetes rolling update. Within 45 seconds of triggering the rollout, error rates exploded to 100% across all 40 production Pods. Upstream API gateways cascaded into connection timeouts, leaving 2.2 million concurrent streaming subscribers locked out.
+
+> [!pitfall]
+> **Renaming or dropping a live database column in the same release as application code.** During a rolling update (and even during a rollback), older Pods still issue queries against the old column name—breaking both forward rollouts and emergency rollbacks.
 
 ### The Catastrophic Failure Sequence
 
@@ -498,6 +523,23 @@ Because the Blue Pods were never terminated, the rollback executed in **under 15
 | `kubectl rollout undo deploy/<name>` | Revert Deployment to immediately preceding ReplicaSet | Rapid rollback of failed container rollout |
 | `kubectl patch svc <name> -p '...'` | Atomically repoint Service selector labels | Instant Blue/Green traffic cutover |
 
+> [!cheatsheet] Continuous Deployment Strategies — Master Cheat Sheet
+> ### 1. Kubernetes Rollout Controls
+> - `kubectl rollout status deploy/<name>`: Block CI until all Pods pass readiness probes.
+> - `kubectl rollout undo deploy/<name>`: Revert to the prior ReplicaSet (requires `revisionHistoryLimit > 0`).
+> - `kubectl patch svc <name> -p '{"spec":{"selector":{"version":"green"}}}'`: Atomic Blue/Green cutover.
+>
+> ### 2. Expand & Contract Schema Sequence
+> - Expand: Add new nullable column while keeping the old column intact.
+> - Parallel Run & Backfill: Deploy v2 with dual-write, backfill old rows, then drop v1.
+> - Contract: Remove the legacy column in a separate later release.
+>
+> ### 3. Zero-Downtime Rollout Checklist
+> - [ ] `revisionHistoryLimit: 10` preserved in Deployment specs
+> - [ ] `maxSurge` / `maxUnavailable` sized to available cluster node headroom
+> - [ ] `terminationGracePeriodSeconds` and `SIGTERM` drain configured for WebSockets/HTTP2
+> - [ ] Database migrations are backward-compatible across both N and N-1 versions
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -565,6 +607,73 @@ When the Blue deployment was scaled down or terminated immediately following the
 - [Evolutionary Database Design: Expand and Contract Pattern](https://martinfowler.com/bliki/ParallelRun.html)
 - [Google Cloud: Deployment Strategies (Canary vs Blue-Green)](https://cloud.google.com/architecture/application-deployment-and-testing-strategies)
 - [Argo Rollouts: Advanced Progressive Delivery](https://argoproj.github.io/argo-rollouts/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is renaming a database column in the same deployment as the application code change so dangerous?**  
+> During a Rolling Update (or even a Blue/Green drain), v1 and v2 Pods run concurrently against the same database. If a migration renames or drops the column immediately, running v1 Pods crash with missing-column SQL errors—and rolling back the app leaves v1 broken against the mutated schema.
+
+> [!interview]
+> **When does `maxSurge: 50%` with `maxUnavailable: 0` cause a Kubernetes Rolling Update to hang indefinitely in `Pending`?**  
+> Because `maxUnavailable: 0` forbids terminating any old Pods until surge Pods become ready, a 10-replica Deployment needs capacity for 15 Pods simultaneously. If worker nodes lack CPU/memory for the 5 surge Pods, they stay `Pending` forever unless Cluster Autoscaler provisions nodes or `maxUnavailable` allows terminating old Pods.
+
+> [!interview]
+> **How do you compare Blue/Green and Canary deployments when advising a team on cost vs. blast radius?**  
+> Blue/Green requires 200% capacity during cutover and flips 100% of traffic atomically (zero mixed-version steady state, instant rollback), whereas Canary runs only 5–10% extra pods and shifts traffic incrementally (1%, 5%, 25%) to bound blast radius using live telemetry.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Continuous Deployment Strategies Quiz](/practice/quiz/learn-cicd-04-cd-strategies/).
+
+<details>
+<summary><strong>1. Which deployment strategy requires 100% duplicate Pod capacity during cutover but provides a sub-second atomic rollback?</strong></summary>
+
+**Blue/Green deployment**—Green runs alongside Blue for smoke testing, then a Service selector flip shifts 100% of traffic atomically.
+</details>
+
+<details>
+<summary><strong>2. What are the five phases of the Expand and Contract pattern?</strong></summary>
+
+1. Expand (add new nullable column), 2. Parallel Run (v2 dual-writes both columns), 3. Backfill historical rows, 4. Decommission v1, 5. Contract (drop legacy column).
+</details>
+
+<details>
+<summary><strong>3. What does `maxUnavailable: 0` guarantee during a Kubernetes Rolling Update?</strong></summary>
+
+Kubernetes will never terminate an existing ready Pod until a replacement Pod is running and passes its `readinessProbe`.
+</details>
+
+<details>
+<summary><strong>4. Why might `kubectl rollout undo` fail with `no rollout history found`?</strong></summary>
+
+Either `revisionHistoryLimit` was set to `0` (deleting old ReplicaSets), or the Deployment was deleted and recreated rather than updated in place.
+</details>
+
+<details>
+<summary><strong>5. Why should the old Blue deployment remain running for 15–30 minutes after a Blue/Green cutover?</strong></summary>
+
+To let active long-lived WebSocket or HTTP/2 connections drain gracefully instead of killing them abruptly with `SIGKILL`.
+</details>
+
+<details>
+<summary><strong>6. Which strategy gives fine-grained traffic percentages (like 1%, 5%, 25%) rather than coarse Pod-count ratios?</strong></summary>
+
+**Canary deployment** backed by an L7 Ingress controller or Service Mesh.
+</details>
+
+---
+
+## Summary
+
+- **Protect database compatibility first:** Use Expand and Contract so N and N-1 app versions coexist safely during rollouts and rollbacks.
+- **Match strategy to risk and budget:** Rolling updates save capacity, Blue/Green gives instant atomic cutover, and Canary minimizes blast radius.
+- **Size surge settings to node capacity:** Combine `maxSurge` and `maxUnavailable` carefully and preserve `revisionHistoryLimit`.
+- **Drain connections gracefully:** Keep Blue warm after cutover and handle `SIGTERM` with adequate `terminationGracePeriodSeconds`.
 
 ---
 

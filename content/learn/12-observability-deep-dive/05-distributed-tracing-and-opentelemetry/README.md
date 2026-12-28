@@ -1,10 +1,33 @@
 # Distributed Tracing and OpenTelemetry
 
-> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 6 of 9** · Prerequisites: [04 - Logging & Log Aggregation (Loki)](../04-logging-and-log-aggregation-loki/README.md), [00 - Observability Concepts & The Three Pillars](../00-observability-concepts-and-three-pillars/README.md)
+
+> [!sixty]
+> 1. **Context propagation is sacred.** If any HTTP client, gRPC proxy, or Kafka consumer drops the W3C `traceparent` header, the causal chain breaks into disconnected orphan spans.
+> 2. **A Trace is a DAG of Spans sharing a 128-bit `trace_id`.** Each Span records a `span_id`, `parent_span_id`, start/end timestamps, status code, and semantic attributes.
+> 3. **Use the OpenTelemetry Collector as your telemetry buffer.** Apps export OTLP over gRPC (`:4317`) or HTTP (`:4318`) to the Collector, which batches, limits memory, samples, and exports to Tempo/Jaeger.
+> 4. **Tail-based sampling preserves 100% of errors and slow outliers.** Head-based sampling (`01` flag) decides at the edge; tail-based sampling buffers completed traces at the Collector before deciding.
+> 5. **Instrument async queues explicitly.** Inject `traceparent` into message headers on produce and extract it on consume so background workers link back to the originating API call.
 
 > [!TIP]
 > **The Golden Rule of Distributed Tracing:**
 > **Context propagation is sacred.** If a single microservice, background queue worker, or proxy drops the W3C `traceparent` header, the causal chain breaks and your distributed trace fragments into isolated orphan spans. Auto-instrument your HTTP clients and server middlewares to pass headers automatically, and inject trace context explicitly into asynchronous message broker headers (Kafka, RabbitMQ, SQS).
+
+## Roadmap
+
+When a single user checkout spans an API Gateway, Order Service, PostgreSQL, Payment Service, and Fraud gRPC call, per-service logs alone can't tell you which hop burned 2.1 seconds of your latency budget.
+
+After this lecture you will be able to:
+- Trace how `trace_id`, `span_id`, `parent_span_id`, and the W3C `traceparent` sampled bit stitch spans into a waterfall.
+- Deploy an OpenTelemetry Collector pipeline with `memory_limiter`, `batch`, and `tail_sampling` processors.
+- Propagate trace context across synchronous HTTP/gRPC calls and asynchronous message queues.
+- Choose head-based vs. tail-based sampling policies without losing error traces or blowing up storage.
+
+> [!key]
+> Distributed tracing only works end-to-end when every network hop—HTTP, gRPC, and async message broker—extracts and injects the same W3C `traceparent` context.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -57,6 +80,12 @@ gantt
     gRPC: Fraud Inspection           :span5, 480, 620
     Stripe API Call (External)       :span6, 630, 810
 ```
+
+> [!model]
+> Think of `traceparent` as a **relay baton stamped with a serial number**: the API Gateway stamps a 128-bit `trace_id` onto the baton, and every downstream service copies that `trace_id` while attaching its own `span_id` as the child of the caller's span.
+
+> [!pitfall]
+> **Creating a fresh `http.Client{}` or `axios` instance without OTel instrumentation middleware.** Uninstrumented outbound clients omit the `traceparent` header, causing Tempo to show two disconnected single-span traces instead of one unified waterfall.
 
 ---
 
@@ -522,6 +551,92 @@ service:
 4. `01`: Trace Flags bitmask.
    - Bit 0 (`01`): **Sampled bit**. Signals to all downstream microservices that the root span was chosen for recording. Downstream services observe this flag and automatically record their own child spans, guaranteeing the entire trace tree remains complete without each service independently rolling dice.
 </details>
+
+---
+
+> [!cheatsheet] Distributed Tracing & OpenTelemetry — Master Cheat Sheet
+> ### 1. W3C Trace Context (`traceparent`)
+> - Format: `00-<32-hex-trace_id>-<16-hex-span_id>-<2-hex-flags>`
+> - `01` flag — **Sampled**: downstream services must record child spans
+> - `00` flag — **Not sampled**: propagate IDs for log correlation without exporting spans
+>
+> ### 2. OTel Collector Pipeline
+> - **Receivers:** `otlp` (gRPC `:4317`, HTTP `:4318`)
+> - **Processors (order matters):** `memory_limiter` → `tail_sampling` → `batch`
+> - **Exporters:** `otlp/tempo`, `jaeger`, `prometheusremotewrite`
+>
+> ### 3. Instrumentation & Sampling Checklist
+> - [ ] Wrap both HTTP servers *and* outbound HTTP/gRPC clients with OTel middleware
+> - [ ] Inject/extract `traceparent` in Kafka/RabbitMQ/SQS message headers
+> - [ ] Configure `memory_limiter` first in Collector pipelines to prevent OOM under bursts
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What are the four fields inside a W3C `traceparent` header, and why does the sampled flag matter?**  
+> `traceparent` contains `version` (`00`), 128-bit `trace_id`, 64-bit `parent_span_id`, and `trace_flags` (`01` = sampled). Because the root service propagates the sampled bit (`01`), every downstream service makes the *same* sampling decision, preventing broken half-recorded traces.
+
+> [!interview]
+> **Why must `memory_limiter` be the first processor in an OpenTelemetry Collector pipeline?**  
+> During traffic bursts or `tail_sampling` buffering, Collector heap usage can spike rapidly. Placing `memory_limiter` first sheds or backpressures incoming spans before OOMKiller terminates the Collector Pod.
+
+> [!interview]
+> **Why do traces break across Kafka or SQS even when HTTP middleware is auto-instrumented?**  
+> HTTP auto-instrumentation only injects headers into synchronous HTTP/gRPC calls. Asynchronous producers and consumers must explicitly inject `traceparent` into message headers via `otel.GetTextMapPropagator().Inject(...)` and extract it on the consumer side.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Distributed Tracing & OpenTelemetry Quiz](/practice/quiz/learn-obs-05-tracing-opentelemetry/).
+
+<details>
+<summary><strong>1. Which OTLP ports does the OpenTelemetry Collector listen on by default for gRPC and HTTP?</strong></summary>
+
+`4317` for OTLP/gRPC and `4318` for OTLP/HTTP.
+</details>
+
+<details>
+<summary><strong>2. What happens when an intermediate service strips the `traceparent` header?</strong></summary>
+
+The downstream service generates a brand-new `trace_id`, splitting one logical request into disconnected orphan traces.
+</details>
+
+<details>
+<summary><strong>3. In `tail_sampling`, why does the Collector wait `decision_wait` (e.g., 10s) before deciding to keep or drop a trace?</strong></summary>
+
+It buffers spans until the trace finishes so it can evaluate final status codes (`ERROR`) and total duration before deciding whether to keep 100% of errors or sample down healthy traffic.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between a Trace and a Span?</strong></summary>
+
+A **Span** represents a single timed operation (e.g., an RPC or SQL query); a **Trace** is the full DAG of parent-child Spans sharing one `trace_id`.
+</details>
+
+<details>
+<summary><strong>5. Why is OpenTelemetry preferred over vendor-specific tracing SDKs?</strong></summary>
+
+OTel provides a vendor-neutral API, SDK, semantic conventions, and OTLP wire protocol so you can switch backends (Tempo, Jaeger, Datadog) via Collector config without rewriting app code.
+</details>
+
+<details>
+<summary><strong>6. What does `01` at the end of `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01` indicate?</strong></summary>
+
+The **Sampled** trace flag, telling downstream services that this trace was selected for recording.
+</details>
+
+---
+
+## Summary
+
+- **End-to-end causality:** `trace_id` + `parent_span_id` link distributed calls into a unified latency waterfall.
+- **Propagation discipline:** Instrument HTTP/gRPC clients and explicitly inject/extract `traceparent` across async queues.
+- **OTel Collector pipeline:** Always place `memory_limiter` before `tail_sampling` and `batch` processors.
+- **Smart sampling:** Keep 100% of error and slow traces via tail-based sampling while sampling healthy 200 OK traffic down.
+- **Next:** Move to [06 - Alerting & On-Call Basics](../06-alerting-and-on-call-basics/README.md) to route, group, and inhibit alerts with Alertmanager.
 
 ---
 

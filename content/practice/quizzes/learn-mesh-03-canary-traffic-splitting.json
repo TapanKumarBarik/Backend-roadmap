@@ -1,0 +1,213 @@
+{
+  "title": "Canary & Blue/Green Traffic Splitting",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/13-service-mesh/03-canary-and-blue-green-traffic-splitting/README.md",
+  "description": "Weighted VirtualService canary schedules, instant blue/green cutovers, header-pinned dogfooding, Argo Rollouts integration, and weight-based rollback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct way to roll back a failing Istio weighted canary?",
+      "options": [
+        { "id": "a", "text": "Run `kubectl rollout undo deployment/backend-v1`" },
+        { "id": "b", "text": "Restore the `VirtualService` weights to `100` on `v1` and `0` on `v2`" },
+        { "id": "c", "text": "Delete the `DestinationRule`" },
+        { "id": "d", "text": "Restart `istiod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both `v1` and `v2` stay deployed; rollback is an instant `VirtualService` weight patch back to `100/0`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is Istio weighted routing more accurate for a 5% canary than Kubernetes replica-ratio splitting?",
+      "options": [
+        { "id": "a", "text": "Istio sets `weight: 5` in Envoy regardless of Pod count (1 `v2` Pod can take 5% while 10 `v1` Pods take 95%)" },
+        { "id": "b", "text": "Kubernetes forbids running more than 2 Pods" },
+        { "id": "c", "text": "Replica-ratio splitting only works for UDP" },
+        { "id": "d", "text": "Istio scales Pods automatically for every 1% change" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling traffic weight from replica count lets you route exact percentages without scaling 19 `v1` Pods."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you let internal testers hit `v2` via `x-canary: true` while 100% of public traffic stays on `v1`?",
+      "options": [
+        { "id": "a", "text": "Put a `match: headers: x-canary: exact: \"true\"` route to `v2` *above* the weighted default route (`100` `v1` / `0` `v2`)" },
+        { "id": "b", "text": "Put the weighted `100/0` route first and the header rule second" },
+        { "id": "c", "text": "Change the Kubernetes `Service` selector" },
+        { "id": "d", "text": "Set `weight: 50` on `v2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `VirtualService` is first-match-wins, placing the header match first intercepts dogfood requests before the default split."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is Blue/Green rollback near-instant in both ACA Revisions and Istio?",
+      "options": [
+        { "id": "a", "text": "Both keep the old version deployed and warm, so rollback is just a routing flip rather than a redeploy or image pull" },
+        { "id": "b", "text": "Both cache container images in the browser" },
+        { "id": "c", "text": "Both delete Pods during cutover" },
+        { "id": "d", "text": "Both bypass DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping both versions live turns rollback into a sub-second traffic-routing change."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do Istio and Argo Rollouts compose together?",
+      "options": [
+        { "id": "a", "text": "They cannot be used together" },
+        { "id": "b", "text": "Istio provides the exact `VirtualService` weight knob, while Argo Rollouts automates step progression and metric-gated rollbacks" },
+        { "id": "c", "text": "Argo Rollouts replaces `istiod` as the SPIFFE CA" },
+        { "id": "d", "text": "Istio deletes Argo Rollouts CRDs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Argo Rollouts acts as the automated progressive-delivery controller driving Istio's `VirtualService` weights."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Advancing canary weights on a fixed timer without checking per-subset error rates or latency is just a slow blind rollout.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The purpose of a canary is the telemetry decision gate at each step before exposing more users."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A `DestinationRule` selects `version: v2`, but `backend-v2` Pods are labeled `version: V2` (capital V). What happens?",
+      "options": [
+        { "id": "a", "text": "`kubectl apply` fails immediately" },
+        { "id": "b", "text": "It applies silently, `v2` has zero matching endpoints, and canary traffic to `v2` fails (`503`) — caught by `istioctl analyze`" },
+        { "id": "c", "text": "Istio ignores case in label selectors" },
+        { "id": "d", "text": "Traffic automatically falls back to `v1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes labels are case-sensitive; schema-valid selector mismatches fail silently until checked."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What common human error turns an intended 10% canary into an immediate 90% rollout to `v2`?",
+      "options": [
+        { "id": "a", "text": "Inverting the `weight` values (`90` on `v2`, `10` on `v1`) in the `VirtualService`" },
+        { "id": "b", "text": "Using `profile=demo`" },
+        { "id": "c", "text": "Running `istioctl proxy-status`" },
+        { "id": "d", "text": "Labelling the namespace `istio-injection=enabled`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always verify which `subset` holds which `weight`, not just that the weights sum to 100."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a typical Istio canary weight progression schedule?",
+      "options": [
+        { "id": "a", "text": "`100/0 → 95/5 → 80/20 → 50/50 → 0/100`, pausing at each step to inspect telemetry" },
+        { "id": "b", "text": "`0/0 → 100/100`" },
+        { "id": "c", "text": "`50/50` permanently" },
+        { "id": "d", "text": "Deleting `v1` before deploying `v2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gradual steps limit blast radius while validating `v2` error rate and latency at each stage."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why might 10 manual `curl` requests against a `90/10` weighted split show 2 or 3 responses from `v2` instead of exactly 1?",
+      "options": [
+        { "id": "a", "text": "Weighted routing is probabilistic per request; small sample sizes exhibit natural variance" },
+        { "id": "b", "text": "Istio ignores weights under 20" },
+        { "id": "c", "text": "`curl` caches responses" },
+        { "id": "d", "text": "Envoy rounds weights to 25%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Send a larger sample (e.g., 100+ requests) to observe convergence toward the configured 90/10 ratio."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: In an Istio Blue/Green cutover, you switch traffic by changing `VirtualService` weights from `100/0` directly to `0/100`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Blue/green flips 100% of traffic between two live subsets in a single step."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which module provides per-subset L7 golden-signal metrics (error rate, latency) to gate a canary without app code changes?",
+      "options": [
+        { "id": "a", "text": "Mesh Observability (Module 06)" },
+        { "id": "b", "text": "Installing Istio (Module 01)" },
+        { "id": "c", "text": "NetworkPolicy (Track 03)" },
+        { "id": "d", "text": "Container Registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sidecars emit per-destination-version metrics automatically, enabling metric-gated canary promotion."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When `istiod` receives a `VirtualService` weight update, how do the sidecars learn about it?",
+      "options": [
+        { "id": "a", "text": "`istiod` watches the CRD and pushes updated Envoy xDS route config to the data-plane sidecars within seconds" },
+        { "id": "b", "text": "Every Pod must be restarted" },
+        { "id": "c", "text": "kube-proxy updates iptables every 10 minutes" },
+        { "id": "d", "text": "CoreDNS flushes its cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istiod` pushes incremental xDS updates asynchronously to connected Envoy proxies."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which three platforms/mechanisms in this curriculum solve weighted traffic splitting at different layers?",
+      "options": [
+        { "id": "a", "text": "ACA Revisions (Track 06), Argo Rollouts (Track 10), and Istio `VirtualService` weights (Track 13)" },
+        { "id": "b", "text": "ConfigMap, Secret, and DaemonSet" },
+        { "id": "c", "text": "Loki, Promtail, and Pushgateway" },
+        { "id": "d", "text": "etcd, CoreDNS, and kubelet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each operates at its own platform layer: managed container ingress, K8s rollout controller, or service mesh data plane."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When debugging why `frontend` sends 0% to `v2` despite a `90/10` `VirtualService`, what should you check first?",
+      "options": [
+        { "id": "a", "text": "Confirm `frontend` is `READY 2/2` and `SYNCED` in `proxy-status`, then run `istioctl proxy-config routes` on `frontend`" },
+        { "id": "b", "text": "Reinstall `kube-apiserver`" },
+        { "id": "c", "text": "Delete `backend-v1`" },
+        { "id": "d", "text": "Change `PeerAuthentication` to `DISABLE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying the caller has a synced sidecar rules out injection issues; `proxy-config routes` reveals the active split."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Once a canary reaches `0/100` on `v2` and bakes cleanly, what is the final cleanup step?",
+      "options": [
+        { "id": "a", "text": "Scale down or decommission the old `v1` Deployment after the bake window" },
+        { "id": "b", "text": "Delete the Kubernetes `Service`" },
+        { "id": "c", "text": "Remove `istio-injection=enabled`" },
+        { "id": "d", "text": "Set `v2` weight to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep `v1` warm during the bake period for instant rollback, then retire it once `v2` is proven stable."
+    }
+  ]
+}

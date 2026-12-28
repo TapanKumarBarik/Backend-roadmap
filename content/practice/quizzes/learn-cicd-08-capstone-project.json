@@ -1,0 +1,213 @@
+{
+  "title": "Capstone: End-to-End GitOps Delivery Platform",
+  "topic": "cicd",
+  "difficulty": "advanced",
+  "module": "learn/10-cicd-and-gitops/08-capstone-project/README.md",
+  "description": "Two-repository GitOps architecture, automated digest promotion bridge, OIDC + ACR + Trivy builds, ArgoCD sync, Argo Rollouts canary gates, and declarative rollbacks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does the Capstone architecture separate application source code (`app-service`) from Kubernetes manifests (`gitops-config`) into two repositories?",
+      "options": [
+        { "id": "a", "text": "GitHub Actions cannot read YAML files" },
+        { "id": "b", "text": "Writing build tags back into the app repo triggers recursive `push: [main]` CI loops and mixes code/config RBAC" },
+        { "id": "c", "text": "ArgoCD requires at least 10 repositories" },
+        { "id": "d", "text": "Kustomize cannot run in the same repo as Go or Python" }
+      ],
+      "answer": ["b"],
+      "explanation": "Committing manifest updates back to the app repo causes cd.yml to re-trigger endlessly; two repos cleanly isolate build CI from declared cluster state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Capstone war story, what caused 480 parallel runners and $14,000 in emergency compute bills within 25 minutes?",
+      "options": [
+        { "id": "a", "text": "A DDoS attack on Prometheus" },
+        { "id": "b", "text": "A monorepo CD workflow committed `deployment.yaml` changes back to `main`, triggering an infinite recursive CI loop" },
+        { "id": "c", "text": "Argo Rollouts scaled canary Pods to 1000" },
+        { "id": "d", "text": "Postgres service container leaked memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each CD commit triggered another push: [main] CI build, which built and committed again in a runaway cascade."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the only bridge between `app-service` and `gitops-config` in the Capstone platform?",
+      "options": [
+        { "id": "a", "text": "CI runs `kubectl apply` directly against production" },
+        { "id": "b", "text": "The CD job commits the new immutable `@sha256:...` image digest into `gitops-config` using a scoped deploy key" },
+        { "id": "c", "text": "Developers copy-paste YAML into Slack" },
+        { "id": "d", "text": "ArgoCD compiles Go binaries" }
+      ],
+      "answer": ["b"],
+      "explanation": "CI stops after committing the immutable digest to gitops-config; ArgoCD handles cluster reconciliation from inside the cluster."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the GitOps bridge step fail with `ERROR: Permission to my-org/gitops-manifests denied to deploy-key`?",
+      "options": [
+        { "id": "a", "text": "GitHub Deploy Keys are read-only by default unless \"Allow write access\" is checked" },
+        { "id": "b", "text": "Deploy keys only work for SVN" },
+        { "id": "c", "text": "Kustomize locks the repo" },
+        { "id": "d", "text": "OIDC disables SSH" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enabling \"Allow write access\" on the deploy key (or using a scoped PAT with contents: write) allows the bridge commit to push."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command validates Kustomize overlay paths locally before ArgoCD hits `ComparisonError: no such file or directory: ../../base`?",
+      "options": [
+        { "id": "a", "text": "kustomize build overlays/production/" },
+        { "id": "b", "text": "docker buildx inspect" },
+        { "id": "c", "text": "trivy fs ." },
+        { "id": "d", "text": "cosign verify" }
+      ],
+      "answer": ["a"],
+      "explanation": "kustomize build renders the full overlay locally and catches broken relative paths before committing to gitops-config."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When an intentional defect causes Argo Rollouts' `AnalysisRun` to abort, what state does the Rollout enter?",
+      "options": [
+        { "id": "a", "text": "Healthy" },
+        { "id": "b", "text": "Degraded (with 100% traffic restored to Stable Pods)" },
+        { "id": "c", "text": "Deleted" },
+        { "id": "d", "text": "Completed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Marking the Rollout Degraded after restoring 100% stable traffic ensures alerts fire so engineers investigate the failed canary."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you execute an instant declarative rollback in the Capstone `gitops-manifests` repository?",
+      "options": [
+        { "id": "a", "text": "git revert HEAD && git push origin main" },
+        { "id": "b", "text": "kubectl delete rollout order-api" },
+        { "id": "c", "text": "Re-run Trivy on the old image" },
+        { "id": "d", "text": "SSH into the node and restart containerd" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverting the digest commit in gitops-manifests lets ArgoCD reconcile the cluster back to the prior revision in seconds."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: In the Capstone `cd.yml` workflow, the GitHub Actions runner holds cluster-admin `kubeconfig` credentials to apply Rollout manifests.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CI has zero cluster credentials; it authenticates to ACR via OIDC (`id-token: write`) and commits to gitops-config, while ArgoCD pulls inside the cluster."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which workflow in `app-service` runs unit and integration tests with an ephemeral PostgreSQL service container on pull requests?",
+      "options": [
+        { "id": "a", "text": "app-service/.github/workflows/ci.yml" },
+        { "id": "b", "text": "gitops-config/apps/app.yaml" },
+        { "id": "c", "text": "gitops-config/manifests/analysis.yaml" },
+        { "id": "d", "text": "gitops-config/manifests/rollout.yaml" }
+      ],
+      "answer": ["a"],
+      "explanation": "ci.yml triggers on pull_request: [main] with minimal contents: read permissions to verify code before merge."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What canary weight progression does the Capstone `Rollout` execute while Prometheus `AnalysisRun` gates each step?",
+      "options": [
+        { "id": "a", "text": "100% immediately" },
+        { "id": "b", "text": "5% -> 20% -> 50% -> 100%" },
+        { "id": "c", "text": "50% -> 0%" },
+        { "id": "d", "text": "1% -> 2% -> 3%" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Rollout progressively shifts 5%, 20%, 50%, and 100% traffic while AnalysisRun checks 5xx error rates (< 0.5%)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command retries a `Degraded` Argo Rollout after resolving a transient infrastructure issue?",
+      "options": [
+        { "id": "a", "text": "kubectl argo rollouts retry rollout order-api -n production" },
+        { "id": "b", "text": "argocd app delete order-api" },
+        { "id": "c", "text": "kustomize build" },
+        { "id": "d", "text": "docker buildx prune" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl argo rollouts retry restarts the canary state machine from a Degraded/Aborted state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `cd.yml`, which permission allows the runner to authenticate to Azure Container Registry without static secrets?",
+      "options": [
+        { "id": "a", "text": "id-token: write" },
+        { "id": "b", "text": "issues: write" },
+        { "id": "c", "text": "checks: write" },
+        { "id": "d", "text": "pull-requests: read" }
+      ],
+      "answer": ["a"],
+      "explanation": "id-token: write enables OIDC federation to Azure Entra ID for ACR push access."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Using `type=gha` Buildx caching alongside Trivy scanning in `cd.yml` speeds up builds while still blocking HIGH/CRITICAL CVEs before ACR push.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "BuildKit layer caching accelerates builds while Trivy enforces the CVE security gate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which component in `gitops-config/manifests/analysis.yaml` acts as the telemetry gate during canary steps?",
+      "options": [
+        { "id": "a", "text": "Prometheus error-rate query (< 0.5% 5xx)" },
+        { "id": "b", "text": "PostgreSQL service container" },
+        { "id": "c", "text": "GitHub Deploy Key" },
+        { "id": "d", "text": "Docker metadata-action" }
+      ],
+      "answer": ["a"],
+      "explanation": "AnalysisTemplate queries Prometheus at each canary step and triggers auto-abort if 5xx error rate exceeds 0.5%."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does the Capstone bridge update `kustomization.yaml` with a `sha256:` digest rather than `:latest`?",
+      "options": [
+        { "id": "a", "text": "ArgoCD cannot detect changes when a mutable `:latest` tag stays identical, and digests guarantee byte-for-byte immutability" },
+        { "id": "b", "text": "Kustomize forbids colons in tags" },
+        { "id": "c", "text": "ACR deletes :latest every hour" },
+        { "id": "d", "text": "Prometheus requires sha256 labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pinning to @sha256:... gives ArgoCD a concrete Git diff on every build and guarantees the cluster runs the exact scanned image."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which in-cluster component detects the `gitops-config` commit and applies the updated `Rollout` manifest?",
+      "options": [
+        { "id": "a", "text": "ArgoCD Application Controller" },
+        { "id": "b", "text": "GitHub Actions runner" },
+        { "id": "c", "text": "Docker Buildx" },
+        { "id": "d", "text": "Gitleaks" }
+      ],
+      "answer": ["a"],
+      "explanation": "ArgoCD pulls from gitops-config via webhook/polling and syncs the updated Rollout spec into the cluster."
+    }
+  ]
+}

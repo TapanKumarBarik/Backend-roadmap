@@ -1,13 +1,32 @@
 # 03 - Grafana: Dashboards and Visualization
 
-> **Prerequisites**: [01 - Prometheus Fundamentals](../01-prometheus-fundamentals/README.md), [02 - PromQL in Depth](../02-promql-in-depth/README.md).  
-> **Target Audience**: SREs, Systems Architects, and DevOps Engineers engineering actionable, high-performance operational dashboards, templated variable chains, and declarative Dashboards-as-Code.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 4 of 9** · Prerequisites: [01 - Prometheus Fundamentals](../01-prometheus-fundamentals/README.md), [02 - PromQL in Depth](../02-promql-in-depth/README.md)
 
----
+> [!sixty]
+> 1. **Design dashboards around RED and USE.** Put **RED** (Rate, Errors, Duration) at the top for user-facing services and **USE** (Utilization, Saturation, Errors) below for nodes, disks, and pools.
+> 2. **Grafana is a stateless query dispatcher.** It stores no telemetry of its own; instead it fans out PromQL, LogQL, and TraceQL queries to Prometheus, Loki, and Tempo on load.
+> 3. **Use `$__rate_interval` instead of hardcoded `[5m]`.** Hardcoded windows break when zooming out to 30 days or zooming in to 5 minutes; `$__rate_interval` adapts to panel step and scrape interval.
+> 4. **Chain template variables cleanly.** Scope `$pod` with `label_values(kube_pod_info{namespace="$namespace"}, pod)` and refresh `On variable value change` so dropdowns never show stale pods.
+> 5. **Provision dashboards as code via GitOps.** UI-clicked edits inside a provisioned Grafana Pod are wiped on restart; export JSON models into `ConfigMaps` or Terraform/Foundation SDK.
 
 > [!TIP]
 > **The Golden Rule of Dashboard Architecture**: **Organize by intent, not by infrastructure.** Structure your operational dashboards around the **RED Method (Rate, Errors, Duration)** at the top for customer-facing services, and the **USE Method (Utilization, Saturation, Errors)** at the bottom for underlying infrastructure. Never click-build permanent production dashboards in the web UI; treat dashboards as version-controlled **JSON artifacts deployed via Kubernetes ConfigMaps and GitOps**.
+
+## Roadmap
+
+A dashboard full of 40 unorganized gauges slows down incident response instead of speeding it up—and if someone built it by clicking in the Grafana UI, a single Pod restart can wipe it out.
+
+After this lecture you will be able to:
+- Structure service and infrastructure dashboards using the RED and USE methodologies.
+- Build chained template variables (`$namespace` -> `$pod`) and dynamic `$__rate_interval` PromQL panels.
+- Combine Prometheus, Loki, and Tempo panels into a unified Grafana investigation view.
+- Provision version-controlled dashboards declaratively using Kubernetes `ConfigMaps` and the Grafana sidecar.
+
+> [!key]
+> Effective dashboards answer "are users hurting?" in 5 seconds at the top (RED) and "which resource is saturated?" below (USE)—while living in Git rather than Grafana's local SQLite state.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -58,6 +77,12 @@ sequenceDiagram
     Tempo-->>Grafana: Return Span DAG
     Grafana-->>SRE: Render unified multi-panel dashboard
 ```
+
+> [!model]
+> Think of Grafana as an **air-traffic control console**: Prometheus radar shows traffic volume and errors (RED), node sensors show runway saturation (USE), and clicking a blip pulls up the flight's trace and log transcript without leaving the screen.
+
+> [!pitfall]
+> **Hardcoding `[1m]` or `[5m]` in `rate()` panels or leaving template variables on `On Dashboard Load`.** Hardcoded intervals either drop data when zoomed out or smear spikes when zoomed in (`$__rate_interval` solves both), and unchained variables leave dead pods in dropdowns.
 
 ---
 
@@ -549,6 +574,91 @@ The dashboard was provisioned via a Kubernetes `ConfigMap`. Grafana treats provi
 - [Grafana Community Dashboard Directory](https://grafana.com/grafana/dashboards/)
 - [Grafana Sidecar Provisioning in Kubernetes](https://github.com/grafana/helm-charts/tree/main/charts/grafana#sidecar-for-dashboards)
 - [Grafana Foundation SDK (Go & TypeScript)](https://github.com/grafana/grafana-foundation-sdk)
+
+---
+
+> [!cheatsheet] Grafana Dashboards — Master Cheat Sheet
+> ### 1. Layout Methodologies
+> - **RED Method (Services)** — **R**ate (RPS), **E**rrors (5xx %), **D**uration (P50/P95/P99 latency)
+> - **USE Method (Resources)** — **U**tilization (% busy), **S**aturation (queue/throttling), **E**rrors (device/NIC errors)
+>
+> ### 2. Variables & Dynamic Intervals
+> - `$__rate_interval` — Auto-calculates safe `rate()` window (`>= 4x scrape_interval` and `>= step`)
+> - `label_values(kube_pod_info{namespace="$namespace"}, pod)` — Chained pod variable scoped by namespace
+> - **Refresh: On variable value change** — Re-evaluates dependent dropdowns immediately
+>
+> ### 3. Dashboards-as-Code Checklist
+> - [ ] Keep top row to 3–4 RED stat/time-series panels for 5-second triage
+> - [ ] Export UI edits via **Dashboard Settings → JSON Model** into Git
+> - [ ] Label provisioned `ConfigMaps` with `grafana_dashboard: "1"` for sidecar auto-discovery
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When should you apply the RED method vs. the USE method on a Grafana dashboard?**  
+> Apply **RED** (Rate, Errors, Duration) to request-driven microservices and APIs to measure user-facing health. Apply **USE** (Utilization, Saturation, Errors) to underlying infrastructure resources—CPU, memory, disk I/O, and thread/connection pools—to find physical bottlenecks.
+
+> [!interview]
+> **Why is `$__rate_interval` preferred over a fixed `[5m]` range in Grafana PromQL panels?**  
+> A fixed `[5m]` window fails if the user zooms out to 30 days (resolution steps exceed 5m, missing data between steps) or if `scrape_interval` is 2m. `$__rate_interval` dynamically guarantees a window at least `4x` the scrape interval and wide enough for the panel's step size.
+
+> [!interview]
+> **How do you prevent UI-edited Grafana dashboards from disappearing when a Kubernetes Pod restarts?**  
+> Disable ad-hoc persistence in ephemeral containers and provision dashboards declaratively via GitOps—storing exported JSON models in Kubernetes `ConfigMaps` (labeled `grafana_dashboard: "1"`) loaded by the Grafana provisioning sidecar.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Grafana Dashboards Quiz](/practice/quiz/learn-obs-03-grafana-dashboards/).
+
+<details>
+<summary><strong>1. What do the letters in the RED method stand for?</strong></summary>
+
+**R**ate (requests per second), **E**rrors (failed requests), and **D**uration (request latency distribution).
+</details>
+
+<details>
+<summary><strong>2. What does the "Saturation" metric in the USE method measure?</strong></summary>
+
+Work queued up because a resource is at capacity—such as CPU run-queue length, CFS throttling, or connection pool wait time.
+</details>
+
+<details>
+<summary><strong>3. Why should a dependent `$pod` variable filter by `{namespace="$namespace"}`?</strong></summary>
+
+So changing `$namespace` immediately narrows `$pod` to pods actually running in that namespace instead of listing every pod in the cluster.
+</details>
+
+<details>
+<summary><strong>4. Which Grafana built-in variable automatically scales the `rate()` window with panel zoom?</strong></summary>
+
+`$__rate_interval`.
+</details>
+
+<details>
+<summary><strong>5. Why do manual dashboard saves vanish on Pod restart in a provisioned Kubernetes Grafana deployment?</strong></summary>
+
+Provisioned dashboards come from mounted `ConfigMaps` or provisioning files that overwrite or bypass ephemeral container SQLite storage on startup.
+</details>
+
+<details>
+<summary><strong>6. How does the Grafana Helm chart's sidecar discover dashboard ConfigMaps?</strong></summary>
+
+It watches Kubernetes `ConfigMaps` carrying a configured label (typically `grafana_dashboard: "1"`) and syncs their JSON payloads into Grafana.
+</details>
+
+---
+
+## Summary
+
+- **Intentional layout:** Lead with RED metrics for user impact, followed by USE metrics for resource bottlenecks.
+- **Dynamic queries:** Use `$__rate_interval` and chained template variables (`On variable value change`) for responsive exploration.
+- **Unified pane of glass:** Query Prometheus, Loki, and Tempo together via `trace_id` links and exemplars.
+- **Dashboards-as-Code:** Store dashboard JSON in Git and deploy via labeled `ConfigMaps` and the Grafana sidecar.
+- **Next:** Move to [04 - Logging and Log Aggregation with Loki](../04-logging-and-log-aggregation-loki/README.md) to ingest and query structured logs with LogQL.
 
 ---
 

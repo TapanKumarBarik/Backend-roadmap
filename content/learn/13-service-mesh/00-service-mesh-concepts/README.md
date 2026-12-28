@@ -1,11 +1,32 @@
 # 00 - Service Mesh Concepts
 
-> **Prerequisites:** Kubernetes Services, Ingress, NetworkPolicy, and RBAC (Track 03); Observability instrumentation basics (Track 12); Progressive delivery concepts (Tracks 06 & 10).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs, Cloud Architects.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 1 of 10** · Prerequisites: Kubernetes Services, Ingress, NetworkPolicy & RBAC (Track 03); Observability Basics (Track 12); Progressive Delivery (Tracks 06 & 10)
+
+> [!sixty]
+> 1. **A service mesh splits data plane from control plane.** Per-Pod Envoy sidecars carry live traffic (data plane); `istiod` watches CRDs and pushes xDS config and SPIFFE certs asynchronously (control plane).
+> 2. **Sidecars lift cross-cutting concerns out of app code.** Transparent `iptables` redirection gives every service mTLS, retries, timeouts, L7 routing, and golden-signal telemetry without language-specific SDKs.
+> 3. **Plain Kubernetes stops at L4 and API RBAC.** `Service` cannot weight 5% canaries, `NetworkPolicy` leaves wire traffic plaintext, and RBAC only governs `kube-apiserver` calls.
+> 4. **Control plane outages don't drop active traffic.** Sidecars keep forwarding on their last pushed xDS snapshot; only new config updates or cert rotations stall until `istiod` recovers.
+> 5. **Don't adopt a mesh for a single feature.** Sidecars add RAM, CPU, and two proxy hops per call—reach for Istio or Linkerd when dozens of services need uniform mTLS, authz, and L7 routing together.
 
 > [!TIP]
 > **The Golden Rule of Service Mesh Adoption:** Never adopt a service mesh just to check a single box like weighted canaries—every injected Envoy sidecar adds memory, CPU, and two extra network hops per call; reach for a mesh only when service count and cross-cutting demands (uniform mTLS, identity-based authorization, and zero-code L7 telemetry) outweigh the operational complexity of running a second distributed system.
+
+## Roadmap
+
+Kubernetes Services, Ingress, NetworkPolicy, and RBAC take you far—until you have dozens of polyglot services all needing mTLS, 5% traffic splitting, runtime service-to-service authorization, and uniform L7 telemetry.
+
+After this lecture you will be able to:
+- Separate the **data plane** (Envoy sidecars on the request path) from the **control plane** (`istiod` off the request path).
+- Trace how `iptables` sidecar interception adds mTLS, routing, retries, and metrics with zero app code changes.
+- Identify the exact gaps a service mesh fills beyond Kubernetes `Service`, `NetworkPolicy`, and `RBAC`.
+- Weigh Istio vs. Linkerd vs. "no mesh yet" for real-world team size and latency constraints.
+
+> [!key]
+> A service mesh is an infrastructure layer of sidecar proxies managed by a control plane—worth its operational weight only when uniform mTLS, L7 routing, and runtime authorization across many services beat per-app libraries.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     ProxyA -->|mTLS, Retries, L7 Metrics| ProxyB["Payments Envoy Sidecar"]
     ProxyB -->|iptables| AppB["Payments App"]
 ```
+
+> [!model]
+> Think of a service mesh like **armored diplomatic couriers attached to every office**: your app still writes plain letters (`http://payments`), and its sidecar courier encrypts, routes, retries, and logs every envelope before handing it off to the recipient's courier.
+
+> [!pitfall]
+> **Treating a service mesh as a free replacement for `Service` or `NetworkPolicy`.** The mesh still relies on Kubernetes `Service` for DNS/endpoints, and mTLS does not replace L3/4 `NetworkPolicy` firewalling—plus every sidecar consumes ~50–120 MB RAM and adds two proxy hops.
 
 ### Core Concepts
 
@@ -536,6 +563,92 @@ Write down your answer to each question before expanding it — checking without
 - [Istio Architecture Overview (Data Plane & Control Plane)](https://istio.io/latest/docs/ops/deployment/architecture/)
 - [Envoy Proxy Architecture & xDS Protocol](https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/arch_overview)
 - [Linkerd Architecture Overview](https://linkerd.io/2-edge/reference/architecture/)
+
+---
+
+> [!cheatsheet] Service Mesh Concepts — Master Cheat Sheet
+> ### 1. Data Plane vs. Control Plane
+> - **Data Plane (Envoy sidecars)** — On the request path; handles mTLS, L7 routing, retries, timeouts, telemetry
+> - **Control Plane (`istiod`)** — Off the request path; watches CRDs, pushes xDS config, acts as SPIFFE CA
+> - **Resilience on `istiod` outage:** Existing traffic keeps flowing on cached xDS config
+>
+> ### 2. Mesh vs. Plain Kubernetes
+> - `Service` → Discovery & even L4 balancing | `VirtualService` → L7 header/weight routing
+> - `NetworkPolicy` → L3/4 Pod allow/deny (plaintext) | `PeerAuthentication` → mTLS encryption + SPIFFE identity
+> - `RBAC` → Authorizes `kube-apiserver` calls | `AuthorizationPolicy` → Authorizes runtime `service → service` calls
+>
+> ### 3. Adoption Decision Checklist
+> - [ ] Confirm multiple cross-cutting needs (mTLS + authz + L7 routing + telemetry), not just canaries
+> - [ ] Budget ~50–120 MB RAM per Envoy sidecar (or ~10–30 MB for Linkerd) and extra proxy latency
+> - [ ] Verify team capacity to operate and upgrade the control plane
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the architectural difference between the service mesh data plane and control plane, and what happens if `istiod` crashes?**  
+> The **data plane** consists of per-Pod Envoy sidecars sitting directly on the request path, enforcing mTLS, routing, and retries. The **control plane** (`istiod`) sits off the request path, watching Kubernetes CRDs and pushing xDS configuration and SPIFFE certificates asynchronously. If `istiod` goes down briefly, existing traffic continues flowing using the proxies' last cached config; only new config changes and new Pod registrations stall.
+
+> [!interview]
+> **How does a service mesh complement `NetworkPolicy` and Kubernetes `RBAC` rather than replacing them?**  
+> `NetworkPolicy` is an L3/4 firewall deciding *if* packets can reach a Pod, leaving traffic plaintext and relying on Pod IPs/labels. Mesh mTLS encrypts that allowed traffic and proves cryptographic SPIFFE identity. Similarly, `RBAC` governs who can call `kube-apiserver`, whereas `AuthorizationPolicy` governs runtime service-to-service L7 calls.
+
+> [!interview]
+> **When is adopting Istio overkill, and when does Linkerd make more sense?**  
+> Adopting any mesh is overkill for 3–5 services where Ingress + `NetworkPolicy` + standard HTTP client libraries suffice, or on ultra-low-latency paths that cannot afford two proxy hops. Between meshes, **Linkerd** uses a lightweight Rust micro-proxy with lower RAM overhead and simpler operations, while **Istio** (Envoy) is better when you need rich L7 routing, EnvoyFilter/Wasm extensibility, or Gateway API features.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Service Mesh Concepts Quiz](/practice/quiz/learn-mesh-00-service-mesh-concepts/).
+
+<details>
+<summary><strong>1. Which plane sits directly on the live HTTP/gRPC request path in Istio?</strong></summary>
+
+The **data plane** (the per-Pod Envoy sidecar proxies).
+</details>
+
+<details>
+<summary><strong>2. How does an application container send traffic through its sidecar without changing application code?</strong></summary>
+
+An init container (`istio-init`) configures `iptables` rules inside the Pod's network namespace to transparently intercept inbound and outbound TCP traffic into the Envoy sidecar.
+</details>
+
+<details>
+<summary><strong>3. Why can't a plain Kubernetes `Service` route 5% of traffic to a canary deployment with 1 Pod while 10 Pods run v1?</strong></summary>
+
+A `Service` load-balances evenly across all matching endpoints (~9.1% per Pod here), with no concept of explicit request weights independent of replica count.
+</details>
+
+<details>
+<summary><strong>4. What is the key trade-off between Istio (Envoy) and Linkerd (linkerd2-proxy)?</strong></summary>
+
+Istio offers deeper L7 traffic management and extensibility at higher memory/complexity cost; Linkerd offers lower overhead (~10–30 MB RAM) and simpler operations with fewer routing knobs.
+</details>
+
+<details>
+<summary><strong>5. If you only need percentage-based canary rollouts and nothing else, what is a simpler alternative to a full service mesh?</strong></summary>
+
+An Ingress controller or **Argo Rollouts** (or ACA revisions) without deploying sidecars into every Pod.
+</details>
+
+<details>
+<summary><strong>6. Which mesh capability governs runtime `checkout → payments` calls, analogous to RBAC for `kubectl`?</strong></summary>
+
+**AuthorizationPolicy**, keyed on the cryptographic SPIFFE identity established by mTLS.
+</details>
+
+---
+
+## Summary
+
+- **Plane separation:** Envoy sidecars (data plane) carry requests; `istiod` (control plane) pushes xDS config and SPIFFE certs.
+- **Zero-code interception:** `iptables` routes traffic through sidecars transparently for mTLS, L7 routing, retries, and metrics.
+- **Layered security:** Compose `NetworkPolicy` (L3/4), mTLS (encryption + identity), and `AuthorizationPolicy` (L7 access).
+- **Pragmatic adoption:** Weigh sidecar RAM/latency and operational complexity against real multi-service needs.
+- **Next:** Move to [01 - Installing Istio & Sidecar Injection](../01-installing-istio-and-sidecar-injection/README.md) to install Istio and verify `2/2` sidecar injection.
 
 ---
 

@@ -1,11 +1,32 @@
 # Secrets Management in Depth
 
-> **Prerequisites:** Container runtime injection basics (`02/09`), Kubernetes `Secret` and RBAC fundamentals (`03/11`), AKS Key Vault CSI setup (`07/07`), and CI OIDC concepts (Track 10).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers, Security Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 3 of 10** · Prerequisites: Container runtime injection basics (`02/09`), Kubernetes `Secret` and RBAC fundamentals (`03/11`), AKS Key Vault CSI setup (`07/07`), and CI OIDC concepts (Track 10).
+
+> [!sixty]
+> 1. **A Kubernetes `Secret` is a delivery format, not a vault.** It is base64-encoded in `etcd`, readable by anyone with `get secrets` RBAC, and lacks rotation or read auditing.
+> 2. **CSI auto-rotation updates mounted files, not frozen env vars.** Enable `--enable-secret-rotation` and have your app re-read the file; synced `Secret` env vars always require a Pod restart.
+> 3. **Key Vault versions make revocation surgical.** Disable a specific leaked version (`--enabled false`) without breaking workloads running the newer version.
+> 4. **Eliminate long-lived CI credentials with OIDC federation.** Per-run ephemeral JWTs mean no static `AZURE_CLIENT_SECRET` exists at rest to leak.
+> 5. **Exposed = compromised = rotate now.** Never "scrub a log and hope"—rotate in Key Vault, roll workloads, disable the leaked version, and investigate blast radius.
 
 > [!TIP]
 > **The Golden Rule of Secrets Management:** Treat a Kubernetes `Secret` strictly as a delivery format rather than a vault, eliminate long-lived CI credentials entirely via OIDC federation, and ensure your application consumption model (hot-reloaded file mount vs. container restart for env vars) actually honors Key Vault rotation and version revocation.
+
+## Roadmap
+
+Earlier modules stopped at "inject secrets at runtime" and "mount from Key Vault at Pod start." Production systems must handle what happens *after* initial delivery: live secret rotation, surgical version revocation, and eliminating standing long-lived credentials from CI pipelines.
+
+After this lesson you will be able to:
+- Contrast plain Kubernetes `Secret` objects, Key Vault CSI file mounts, synced env vars, and HashiCorp Vault dynamic secrets.
+- Configure `--enable-secret-rotation` on AKS and diagnose why cached or env-var secrets stay stale after rotation.
+- Execute a disciplined leak-response runbook (rotate, roll workloads, disable compromised version).
+- Replace static CI service-principal secrets with OIDC workload identity federation.
+
+> [!key]
+> Store the source of truth in an external secret manager, deliver via CSI file mounts (or restart on synced env-var rotation), eliminate standing CI secrets with OIDC federation, and treat any exposed secret as immediately compromised.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -73,6 +94,12 @@ Track 10 already showed the fix: **OIDC / workload identity federation**. Instea
 
 #### Detecting and Responding to a Leaked Secret
 Assume-breach (module 00): secrets *will* occasionally leak — into a log, a commit, an error message. The general discipline (prevent with scanning, respond by rotating first, never "delete the log and hope") is covered in [Secrets Management](../../../backend/09-security-deep-dive/05-secrets-management/README.md). On this platform the tools are concrete: **detection** is secret-scanning in git hooks, GitHub secret scanning, and `trivy fs` from module 01 catching secrets in source and images; **response** is generate a new value, update it in Key Vault, roll the workloads that consume it (remembering the CSI caveats above — a cached or env-var secret needs a restart), then revoke the old value and investigate blast radius. Module 07 turns this into a full runbook; here you practice the rotation reflex.
+
+> [!model]
+> Think of the Key Vault CSI driver as **a courier delivering sealed envelopes to a Pod's mailbox (`/mnt/secrets-store/`)**: `--enable-secret-rotation` makes the courier swap in new envelopes every few minutes, but if the app copied the password onto a sticky note at boot (cached in RAM or injected as an env var), it never looks at the mailbox again until restarted.
+
+> [!pitfall]
+> **Syncing a CSI secret into a Kubernetes `Secret` env var and expecting zero-downtime live rotation.** Linux process environment variables are frozen at container start; rotating Key Vault updates the backing `Secret` object, but the running process keeps the old value until `kubectl rollout restart`.
 
 ---
 
@@ -618,6 +645,93 @@ Closed-book. Don't reopen earlier modules while attempting these — the point i
 10. Use OIDC/workload-identity federation instead of any stored long-lived CI credential. It beats "store but rotate often" because a federated credential never exists at rest to be leaked in the first place, whereas a stored secret is exposed in every window between rotations and depends on someone remembering to rotate it.
 
 </details>
+
+---
+
+> [!cheatsheet] Secrets Management in Depth — Master Cheat Sheet
+> ### 1. Key Vault Rotation & Version Revocation
+> - `az keyvault secret set --vault-name <kv> --name <secret> --value "<new>"` — Create a new active secret version
+> - `az keyvault secret list-versions --vault-name <kv> --name <secret> -o table` — Audit all historical versions
+> - `az keyvault secret set-attributes --id <version-id> --enabled false` — Revoke a specific leaked version without breaking active workloads
+> - `az aks addon update -g <rg> -n <aks> -a azure-keyvault-secrets-provider --enable-secret-rotation --rotation-poll-interval 2m` — Enable CSI auto-rotation
+>
+> ### 2. OIDC Federation & Secret Scanning
+> - `az ad app federated-credential create --id <app-id> --parameters '{...}'` — Replace static CI secrets with OIDC trust
+> - `trivy fs --scanners secret .` — Detect hardcoded credentials in source trees
+> - `kubectl rollout restart deployment/<name>` — Force env-var Pods to pick up a rotated secret
+>
+> ### 3. Production Secrets Checklist
+> - [ ] Source of truth lives in Key Vault / Vault, never plain K8s `Secret` YAML in Git
+> - [ ] CI pipelines authenticate via OIDC federation with zero stored client secrets
+> - [ ] Apps either re-read CSI-mounted files on change or trigger rollout on rotation
+> - [ ] Leaked secrets follow: rotate -> roll workloads -> disable old version -> investigate
+
+---
+
+## Interview questions
+
+> [!interview]
+> **You enabled `--enable-secret-rotation` on AKS and rotated a database password in Key Vault, yet your Pod's `DB_PASSWORD` env var still holds the old value. Why?**  
+> Environment variables are injected once when the container process starts and remain frozen for its lifetime. Even if the CSI driver updates the mounted file and synced Kubernetes `Secret`, the running container needs a `kubectl rollout restart` (or the app must re-read the mounted file directly instead of using an env var).
+
+> [!interview]
+> **Why is OIDC workload identity federation strictly safer than storing a service-principal secret in GitHub Secrets and rotating it weekly?**  
+> A weekly-rotated static secret still sits at rest 24/7 with a 7-day exposure window and breaks silently if rotation fails. OIDC federation stores no secret anywhere—Entra ID mints a short-lived, per-run token scoped to the exact repository and branch.
+
+> [!interview]
+> **A developer accidentally prints a production API key in a CI build log. What is the right incident response?**  
+> Treat exposed as compromised: immediately generate and set a new secret value in Key Vault, roll dependent workloads so they use the new value, disable the leaked secret version (`--enabled false`), and audit access logs for blast radius. Simply deleting the build log is never sufficient.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Secrets Management in Depth Quiz](/practice/quiz/learn-sec-02-secrets-management/).
+
+<details>
+<summary><strong>1. Why is a plain Kubernetes `Secret` not a complete secrets-management solution?</strong></summary>
+
+It is only base64-encoded (not encrypted), readable by anyone with `get secrets` RBAC in that namespace, and has no built-in rotation, version revocation, or read audit trail.
+</details>
+
+<details>
+<summary><strong>2. What does `--enable-secret-rotation` on the AKS Key Vault CSI add-on actually update?</strong></summary>
+
+It periodically polls Key Vault and updates the CSI-mounted files (and optional synced K8s `Secret`) in place—without recreating running Pods.
+</details>
+
+<details>
+<summary><strong>3. When does a CSI-mounted file rotation still fail to reach the application?</strong></summary>
+
+When the application read the secret file once at startup and cached it in memory (or a connection pool), or when it consumes the secret as a container environment variable.
+</details>
+
+<details>
+<summary><strong>4. How do HashiCorp Vault dynamic secrets differ from static Key Vault secrets?</strong></summary>
+
+Vault generates short-lived, per-workload credentials on demand and automatically revokes them when their lease TTL expires, eliminating standing long-lived passwords.
+</details>
+
+<details>
+<summary><strong>5. Why should you disable a leaked Key Vault version (`--enabled false`) instead of deleting the entire secret?</strong></summary>
+
+Disabling the specific compromised version revokes access to that value immediately while keeping the newer active version and full audit history intact.
+</details>
+
+<details>
+<summary><strong>6. What replaces long-lived `AZURE_CLIENT_SECRET` credentials in GitHub Actions or Azure DevOps?</strong></summary>
+
+OIDC / workload identity federation (`az ad app federated-credential create`), which exchanges short-lived per-run JWTs for ephemeral Azure tokens.
+</details>
+
+---
+
+## Summary
+
+- **Delivery vs. management:** Kubernetes `Secret` is a delivery mechanism; keep the source of truth, versioning, and audit trail in Key Vault or Vault.
+- **Know your consumption mode:** CSI `--enable-secret-rotation` updates mounted files live, whereas env vars and startup-cached values require a Pod restart.
+- **Eliminate standing CI secrets:** Use OIDC federation so no long-lived cloud credential exists at rest in your CI system.
+- **Rotate first on leak:** Exposed means compromised—generate a new value, roll workloads, and disable the leaked version.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "HashiCorp Vault in Depth",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/11-security-deep-dive/08-hashicorp-vault-in-depth/README.md",
+  "description": "Vault KV v2 vs Database Secrets Engine, dynamic Postgres role synthesis, lease TTL/max_ttl lifecycle, vault lease revoke, and production seal/unseal.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Vault's Database Secrets Engine respond to `vault read database/creds/readonly` compared to the KV v2 engine?",
+      "options": [
+        { "id": "a", "text": "Both return the same static password stored earlier" },
+        { "id": "b", "text": "KV v2 returns stored data, whereas the Database Engine executes `CREATE ROLE` to synthesize a brand-new temporary DB credential" },
+        { "id": "c", "text": "The Database Engine deletes the database" },
+        { "id": "d", "text": "KV v2 generates PostgreSQL roles automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dynamic secrets create a fresh, unique credential per read rather than returning a shared static secret."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens mechanically in PostgreSQL when a dynamic credential's TTL expires or you run `vault lease revoke <lease_id>`?",
+      "options": [
+        { "id": "a", "text": "Vault only logs a warning message" },
+        { "id": "b", "text": "Vault connects to PostgreSQL and executes revocation SQL (`DROP ROLE`) so that credential fails authentication immediately" },
+        { "id": "c", "text": "Vault rotates the Kubernetes ServiceAccount" },
+        { "id": "d", "text": "PostgreSQL restarts the entire server" }
+      ],
+      "answer": ["b"],
+      "explanation": "Leases are actively enforced by Vault connecting to the target database and dropping the temporary role."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Vault's Database Secrets Engine, what is the one standing, long-lived database credential that still exists?",
+      "options": [
+        { "id": "a", "text": "Every application Pod's read-only user" },
+        { "id": "b", "text": "Vault's own administrative connection credential configured in `database/config/<name>`" },
+        { "id": "c", "text": "The `lease_id` string" },
+        { "id": "d", "text": "None; Vault connects without credentials" }
+      ],
+      "answer": ["b"],
+      "explanation": "Vault needs its own standing admin connection to create and drop dynamic roles on your behalf."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is defining `creation_statements` with `ALL PRIVILEGES` dangerous even when `default_ttl` is only 2 minutes?",
+      "options": [
+        { "id": "a", "text": "Dynamic secrets bound lifetime (TTL), not permissions—an attacker can drop tables or dump data within those 2 minutes" },
+        { "id": "b", "text": "PostgreSQL ignores `TTL` when `ALL PRIVILEGES` is set" },
+        { "id": "c", "text": "`ALL PRIVILEGES` disables Vault leases" },
+        { "id": "d", "text": "It forces Vault into dev mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-lived and least-privilege are independent security properties; you must enforce both."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: HashiCorp Vault dev mode (`vault server -dev`) is safe for staging and production as long as you change the root token.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dev mode stores everything unencrypted in memory, starts unsealed, and must never be used beyond local learning."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After a production Vault container restarts, applications receive `503 Service Unavailable: Vault is sealed`. Why?",
+      "options": [
+        { "id": "a", "text": "Production Vault boots sealed without its decryption key in memory until unsealed via Shamir keys or cloud KMS Auto-Unseal" },
+        { "id": "b", "text": "PostgreSQL rejected the connection" },
+        { "id": "c", "text": "All leases expired simultaneously" },
+        { "id": "d", "text": "`max_ttl` was set too high" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sealing protects encrypted storage at rest; production deployments use Azure Key Vault KMS Auto-Unseal or `vault operator unseal`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A service renews its dynamic DB lease every 40 minutes (`default_ttl=1h`, `max_ttl=4h`), then loses DB access at hour 4. Why?",
+      "options": [
+        { "id": "a", "text": "`max_ttl` is a hard ceiling on cumulative lease lifetime; the app must fetch a brand-new credential and swap its pool before `max_ttl`" },
+        { "id": "b", "text": "Vault deletes the `database/roles/` definition after 4 hours" },
+        { "id": "c", "text": "PostgreSQL passwords cannot last more than 4 hours" },
+        { "id": "d", "text": "`vault lease renew` only works in dev mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Renewals extend a lease only up to `max_ttl`; long-running apps need Vault Agent or SDK rotation to fetch a fresh role."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you ensure an already-open malicious PostgreSQL TCP session is terminated immediately when `vault lease revoke` runs?",
+      "options": [
+        { "id": "a", "text": "Include `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = '{{name}}';` in `revocation_statements`" },
+        { "id": "b", "text": "Set `default_ttl=0`" },
+        { "id": "c", "text": "Use KV v2 instead of the Database Engine" },
+        { "id": "d", "text": "Restart Kubernetes CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping a role blocks new logins, whereas `pg_terminate_backend` kills active open sockets immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which type of workload benefits MOST from short-TTL dynamic database credentials without needing complex pool renewal?",
+      "options": [
+        { "id": "a", "text": "A nightly batch migration job that runs briefly and exits" },
+        { "id": "b", "text": "A third-party SaaS webhook API key" },
+        { "id": "c", "text": "A static HTML file" },
+        { "id": "d", "text": "A Kubernetes Namespace label" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-lived batch/migration jobs request credentials right before running and let them auto-expire right after."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you use in Vault for a third-party SaaS API key that cannot be dynamically generated?",
+      "options": [
+        { "id": "a", "text": "The KV v2 secrets engine (versioned static secret)" },
+        { "id": "b", "text": "The PostgreSQL database engine" },
+        { "id": "c", "text": "A Dockerfile `ENV` instruction" },
+        { "id": "d", "text": "A Kubernetes ConfigMap" }
+      ],
+      "answer": ["a"],
+      "explanation": "External static API keys belong in KV v2 (or Key Vault), since Vault cannot synthesize credentials inside a third-party SaaS."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What are the two pieces of configuration required to enable Vault's Database Secrets Engine for PostgreSQL?",
+      "options": [
+        { "id": "a", "text": "A database connection (`database/config/<name>`) and a role SQL template (`database/roles/<role>`)" },
+        { "id": "b", "text": "A ConstraintTemplate and a Constraint" },
+        { "id": "c", "text": "A NetworkPolicy and a Service" },
+        { "id": "d", "text": "An SBOM and a Cosign signature" }
+      ],
+      "answer": ["a"],
+      "explanation": "The connection gives Vault admin access; the role defines `creation_statements`, `default_ttl`, and `max_ttl`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Self-hosting HashiCorp Vault shifts operational responsibility for availability, upgrades, storage, and unsealing back onto your team compared to managed Azure Key Vault.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dynamic secrets and cross-cloud portability come with the shared-responsibility cost of operating Vault itself."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a Vault database role, what does `default_ttl` control?",
+      "options": [
+        { "id": "a", "text": "The initial lease lifetime granted when the caller does not request a shorter TTL" },
+        { "id": "b", "text": "The maximum number of tables in PostgreSQL" },
+        { "id": "c", "text": "The Vault server port" },
+        { "id": "d", "text": "The size of the Docker image" }
+      ],
+      "answer": ["a"],
+      "explanation": "`default_ttl` sets the standard lease duration, bounded by `max_ttl`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is `vault lease revoke` especially valuable during incident response (Module 07)?",
+      "options": [
+        { "id": "a", "text": "It immediately drops the suspect workload's temporary database role without waiting for `default_ttl` to expire" },
+        { "id": "b", "text": "It deletes the compromised Pod" },
+        { "id": "c", "text": "It applies a NetworkPolicy" },
+        { "id": "d", "text": "It scans the container image" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit revocation cuts off database access on demand without disrupting other workloads."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which SQL placeholders does Vault substitute inside `creation_statements` when synthesizing a PostgreSQL role?",
+      "options": [
+        { "id": "a", "text": "`{{name}}`, `{{password}}`, and `{{expiration}}`" },
+        { "id": "b", "text": "`{{pod_ip}}` and `{{namespace}}`" },
+        { "id": "c", "text": "`{{subscription_id}}`" },
+        { "id": "d", "text": "`{{rego_rule}}`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Vault generates a unique role `{{name}}`, random `{{password}}`, and `VALID UNTIL '{{expiration}}'`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What SQL error confirms that `vault lease revoke` successfully destroyed a dynamic PostgreSQL credential?",
+      "options": [
+        { "id": "a", "text": "`FATAL: password authentication failed for user \"v-root-readonly-...\"`" },
+        { "id": "b", "text": "`ImagePullBackOff`" },
+        { "id": "c", "text": "`403 RequestDisallowedByPolicy`" },
+        { "id": "d", "text": "`Read-only file system`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Vault ran `DROP ROLE`, subsequent `psql` connections with that exact username and password are rejected."
+    }
+  ]
+}

@@ -1,11 +1,32 @@
 # Modules & Code Organization
 
-> **Prerequisites:** Variables, locals, outputs, data sources, and the core Terraform workflow (Modules 00–03).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Infrastructure Architects.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 5 of 9** · Prerequisites: Variables, locals, outputs, data sources, and the core Terraform workflow (Lessons 1–4)
+
+> [!sixty]
+> 1. **A module is any directory of `.tf` files.** The directory where you run `terraform` is the root module; any directory invoked via a `module` block is a child module.
+> 2. **Configure `provider` blocks only in the root module.** Child modules declare `required_providers` in `versions.tf` and inherit provider settings implicitly—putting `provider` blocks inside a child breaks `for_each`/`count` on modules.
+> 3. **Callers can only see a child module's declared `output`s.** Internal resources (`module.network.azurerm_subnet.this`) are encapsulated and inaccessible unless explicitly exported.
+> 4. **Prefer `for_each` over `count` for resources with distinct identities.** Removing a middle element from a `count` list shifts every subsequent index and triggers destructive replacements; `for_each` keys by stable map/set identifiers.
+> 5. **Adding or changing a `module` source requires `terraform init`.** Local `./` modules are versioned with your Git repo, registry modules use `version = "~> ..."`, and Git modules pin with `?ref=<tag>`.
 
 > [!TIP]
 > **The Golden Rule of Terraform Modules:** Configure `provider "azurerm"` blocks strictly in the root module while keeping only `required_providers` inside child modules, prefer `for_each` over `count` for resources with distinct identities so removals do not renumber active infrastructure, and always inspect `Plan: N to add` before confirming module loops.
+
+## Roadmap
+
+Copy-pasting VNet, subnet, and NSG blocks across dev, staging, and prod creates configuration drift and turns every security rule update into a multi-file scavenger hunt.
+
+After this lesson you will be able to:
+- Structure reusable child modules (`main.tf`, `variables.tf`, `outputs.tf`, `versions.tf`) with clean input/output contracts.
+- Separate root-module provider configuration from child-module `required_providers` declarations.
+- Choose between `count` (numeric index) and `for_each` (stable keys) to avoid index-shift replacement outages.
+- Pin module sources safely across local paths, Terraform registries (`version`), and Git repositories (`?ref=`).
+
+> [!key]
+> Treat a child module like a pure function: inputs in via `variables.tf`, outputs out via `outputs.tf`, and provider configuration owned solely by the root caller.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -107,6 +128,12 @@ module "other" {
 ```
 
 The `version` argument works only for **registry** sources; for Git sources you pin with a `?ref=<tag>` in the URL. Either way the rule matches provider pinning (module 02): pin so upgrades are deliberate, not accidental.
+
+> [!model]
+> Think of a child module as an **encapsulated function with its own state namespace (`module.<name>.*`)**: callers pass arguments in via `variables.tf`, receive values back via `module.<name>.<output>`, and never reach directly into internal resources.
+
+> [!pitfall]
+> **Using `count` over a list for distinct resources like subnets.** Deleting an item from the middle of the list shifts every later index (`[2]` becomes `[1]`), causing Terraform to destroy and recreate healthy production subnets unless migrated with `terraform state mv`.
 
 ---
 
@@ -600,31 +627,91 @@ Switch from positional `count` over a list to `for_each` over a stable map (e.g.
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Modules & Code Organization — Master Cheat Sheet
+> ### 1. Standard Module File Layout
+> - `main.tf` — Core resources and locals
+> - `variables.tf` — Input contract (`type`, `description`, `validation`)
+> - `outputs.tf` — Public return values (`module.<name>.<output>`)
+> - `versions.tf` — `required_version` and `required_providers` (never `provider {}` in child modules)
+>
+> ### 2. Loops & Module Lifecycle Commands
+> - `for_each = var.subnets` — Stable map/set iteration (`each.key`, `each.value`)
+> - `terraform init` (or `terraform get`) — Install newly added or updated `module` blocks
+> - `terraform state mv 'module.net.azurerm_subnet.s[1]' 'module.net.azurerm_subnet.s["app"]'` — Refactor `count` to `for_each` without destroying resources
+>
+> ### 3. Module Design Checklist
+> - [ ] Keep `provider "azurerm"` exclusively in the root module
+> - [ ] Use `for_each` instead of `count` for resources with independent identities
+> - [ ] Pin registry modules with `version = "~> X.Y"` and Git modules with `?ref=vX.Y.Z`
+> - [ ] Always inspect `Plan: N to add` before approving loops or module calls
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What, physically, *is* a Terraform module?
-2. What are the three parts of a module's "interface," and which two can a caller see and use?
-3. Why should a child module declare `required_providers` but not configure a `provider` block?
-4. How do you read a value back out of a module you called `network`?
-5. What's the difference between `count` and `for_each`, and when is `for_each` the safer choice?
-6. Why can't you put `version = "~> 2.1"` on a module whose `source` is `./modules/network`?
-7. You add a `module` block and run `terraform plan`, getting a "module not installed" error. What did you forget?
-8. In one sentence: why is `for_each`/`count` on a module the biggest cost footgun, and what's the one habit that defends against it?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why should a child module declare `required_providers` but never configure a `provider` block?**  
+> Child modules inherit provider configurations implicitly from the root module. Defining a `provider` block inside a child module breaks `for_each`, `count`, and `depends_on` on the `module` block and causes errors when removing the module call later.
 
-1. A directory containing `.tf` files. The directory you run Terraform in is the root module; any other directory of `.tf` files you call is a child module.
-2. Inputs (`variable` blocks), outputs (`output` blocks), and internals (resources/locals/data). The caller sees and uses inputs and outputs; internals are hidden.
-3. Provider *configuration* (features, subscription, auth) belongs at the root and is passed down implicitly; a provider config inside a child module breaks module `for_each`/`count` and complicates destroy. The child only declares which providers it *requires*.
-4. `module.network.<output_name>` — e.g. `module.network.vnet_id` — and only outputs the module explicitly declares are accessible.
-5. `count` makes N copies addressed by numeric index; `for_each` makes one per element addressed by a stable key. `for_each` is safer when the items have distinct identities, because removing one doesn't renumber (and needlessly recreate) the others.
-6. The `version` argument only works for registry sources; a local `./` source has no registry to resolve a version against — its "version" is just whatever's on disk (pin via Git).
-7. `terraform init` (or `terraform get`) — modules are installed/linked at init time, and a newly added `module` block needs another init.
-8. A single `count`/`for_each` wired to the wrong or larger-than-expected collection can create many billable resources in one apply; the defense is reading the plan's `N to add` summary before confirming.
+> [!interview]
+> **When should you choose `for_each` over `count`, and how do you safely migrate an existing `count` resource to `for_each`?**  
+> Use `for_each` whenever resources have distinct identities (such as named subnets or storage containers), because removing one element won't shift indices and recreate downstream resources. To migrate live resources without downtime, update the HCL to `for_each` and run `terraform state mv` for each `[index]` address to its new `["key"]` address before applying.
 
+> [!interview]
+> **How do you pin versions for local, registry, and Git-sourced modules?**  
+> Local `./` modules have no `version` argument—they are versioned with the surrounding Git repo. Registry modules use `version = "~> X.Y"`, while Git sources pin a tag or commit SHA using `?ref=vX.Y.Z` in the `source` URL.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Modules & Code Organization Quiz](/practice/quiz/learn-tf-04-modules-organization/).
+
+<details>
+<summary><strong>1. What, physically, is a Terraform module?</strong></summary>
+
+A directory containing `.tf` files. The directory where you run `terraform` is the root module; any directory invoked via a `module` block is a child module.
 </details>
+
+<details>
+<summary><strong>2. Why should a child module declare <code>required_providers</code> but not configure a <code>provider</code> block?</strong></summary>
+
+Provider configuration (`features {}`, auth, subscription) belongs in the root module and is passed down implicitly; a `provider` block inside a child module breaks module `for_each`/`count` and complicates `destroy`.
+</details>
+
+<details>
+<summary><strong>3. How do you read a value back out of a module called <code>network</code>?</strong></summary>
+
+Reference `module.network.<output_name>` (e.g., `module.network.vnet_id`), using an `output` explicitly declared in the child module's `outputs.tf`.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between <code>count</code> and <code>for_each</code>, and when is <code>for_each</code> safer?</strong></summary>
+
+`count` indexes copies numerically (`[0]`, `[1]`), while `for_each` keys copies by stable map/set identifiers (`["web"]`). `for_each` is safer for distinct resources because removing one item does not renumber or recreate the others.
+</details>
+
+<details>
+<summary><strong>5. Why can't you put <code>version = "~> 2.1"</code> on a module whose <code>source</code> is <code>./modules/network</code>?</strong></summary>
+
+The `version` argument only applies to registry sources; local `./` modules are versioned by disk/Git state, and Git URLs are pinned via `?ref=<tag>`.
+</details>
+
+<details>
+<summary><strong>6. You add a new <code>module</code> block and run <code>terraform plan</code>, getting "Module not installed." What did you forget?</strong></summary>
+
+Running `terraform init` (or `terraform get`) to register and download the newly added module into `.terraform/modules/`.
+</details>
+
+---
+
+## Summary
+
+- **Encapsulated directories:** Child modules expose inputs (`variables.tf`), outputs (`outputs.tf`), and provider requirements (`versions.tf`) while hiding internal resources.
+- **Root-owned providers:** Always configure `provider "azurerm"` in the root module only so child modules support `for_each`, `count`, and clean teardown.
+- **Stable iteration with `for_each`:** Prefer `for_each` over `count` for distinct resources to prevent index-shift replacements, and always check `Plan: N to add`.
+- **Reproducible module pinning:** Pin registry modules with `version` and Git modules with `?ref=`, and rerun `terraform init` whenever `module` blocks change.
+- **Next:** Move to [05 — Remote State & Collaboration](../05-remote-state-and-collaboration/README.md) to store state in an Azure Storage backend with blob lease locking.
 
 ---
 

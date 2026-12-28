@@ -1,0 +1,213 @@
+{
+  "title": "Service Mesh Concepts",
+  "topic": "kubernetes",
+  "difficulty": "beginner",
+  "module": "learn/13-service-mesh/00-service-mesh-concepts/README.md",
+  "description": "Data plane vs control plane, Envoy sidecar proxy pattern, iptables interception, Istio vs Linkerd tradeoffs, and when a service mesh is overkill.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which component of a service mesh sits directly on the live request path?",
+      "options": [
+        { "id": "a", "text": "The control plane (`istiod`)" },
+        { "id": "b", "text": "The data plane (per-Pod Envoy sidecar proxies)" },
+        { "id": "c", "text": "The Kubernetes etcd store" },
+        { "id": "d", "text": "The Helm CLI" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sidecar proxies intercept and forward every inbound/outbound call; `istiod` sits off the request path."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens to existing Pod-to-Pod traffic if `istiod` (the control plane) crashes for 2 minutes?",
+      "options": [
+        { "id": "a", "text": "All in-mesh HTTP traffic drops immediately" },
+        { "id": "b", "text": "Existing traffic keeps flowing using the sidecars' last cached xDS configuration; only new config updates stall" },
+        { "id": "c", "text": "Kubernetes deletes all Envoy sidecars" },
+        { "id": "d", "text": "All mTLS connections downgrade to HTTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because `istiod` is off the request path, Envoy sidecars continue running on their last pushed xDS config."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a meshed application container send traffic through its Envoy sidecar without changing app code?",
+      "options": [
+        { "id": "a", "text": "The app must import an Istio SDK" },
+        { "id": "b", "text": "Pod `iptables` rules transparently redirect inbound and outbound TCP traffic through the sidecar" },
+        { "id": "c", "text": "CoreDNS rewrites every IP to `127.0.0.1`" },
+        { "id": "d", "text": "kube-apiserver proxies every HTTP call" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transparent `iptables` redirection inside the Pod network namespace intercepts traffic before it leaves or enters the app container."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which capability does a service mesh add that Kubernetes `NetworkPolicy` fundamentally cannot provide?",
+      "options": [
+        { "id": "a", "text": "L3/L4 IP-based Pod allow/deny" },
+        { "id": "b", "text": "Mutual TLS encryption in transit, cryptographic SPIFFE identity, and L7 header/weight routing" },
+        { "id": "c", "text": "DNS resolution for Services" },
+        { "id": "d", "text": "Container image pulling" }
+      ],
+      "answer": ["b"],
+      "explanation": "NetworkPolicy is an L3/L4 firewall over plaintext traffic; a mesh adds mTLS encryption, cryptographic identity, and L7 routing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can't a plain Kubernetes `Service` send exactly 5% of traffic to a canary version when v1 has 10 Pods and v2 has 1 Pod?",
+      "options": [
+        { "id": "a", "text": "A `Service` load-balances evenly across all matching endpoints (~9.1% per Pod) with no concept of percentage weights" },
+        { "id": "b", "text": "Kubernetes Services only support UDP" },
+        { "id": "c", "text": "Services cannot route to Pods with `version` labels" },
+        { "id": "d", "text": "kube-proxy blocks canary Pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Service` distributes connections evenly across endpoints; explicit percentage weights require an L7 mesh or ingress provider."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Adopting a service mesh removes the need for Kubernetes `Service` objects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The mesh layers routing, mTLS, and policy on top of Kubernetes `Service` discovery and DNS."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Linkerd differ from Istio in proxy architecture and trade-offs?",
+      "options": [
+        { "id": "a", "text": "Linkerd uses Envoy and has more CRDs than Istio" },
+        { "id": "b", "text": "Linkerd uses a purpose-built Rust micro-proxy with lower RAM/complexity, whereas Istio uses Envoy for richer L7 routing and extensibility" },
+        { "id": "c", "text": "Linkerd does not support mTLS" },
+        { "id": "d", "text": "Istio has zero sidecar memory overhead" }
+      ],
+      "answer": ["b"],
+      "explanation": "Istio trades higher complexity and Envoy RAM (~50–120 MB) for deep flexibility; Linkerd trades fewer knobs for simplicity and lower overhead (~10–30 MB)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which mesh resource is analogous to Kubernetes RBAC, but governs runtime `checkout -> payments` calls instead of `kubectl` API calls?",
+      "options": [
+        { "id": "a", "text": "ServiceMonitor" },
+        { "id": "b", "text": "AuthorizationPolicy" },
+        { "id": "c", "text": "ConfigMap" },
+        { "id": "d", "text": "HorizontalPodAutoscaler" }
+      ],
+      "answer": ["b"],
+      "explanation": "`AuthorizationPolicy` enforces least-privilege access control between services at runtime using mTLS SPIFFE identities."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is adopting a full service mesh likely overkill?",
+      "options": [
+        { "id": "a", "text": "When you have 40+ polyglot services needing uniform mTLS, authz, and L7 telemetry" },
+        { "id": "b", "text": "When you run 3 services behind one Ingress and only want percentage canaries" },
+        { "id": "c", "text": "When compliance requires zero-trust mTLS across all internal calls" },
+        { "id": "d", "text": "When you need header-based routing across 20 microservices" }
+      ],
+      "answer": ["b"],
+      "explanation": "For a small 3-service app, Ingress + NetworkPolicy + Argo Rollouts avoids the fixed RAM, latency, and operational cost of a mesh."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What extra runtime cost does every sidecar-based service mesh add to each Pod-to-Pod RPC?",
+      "options": [
+        { "id": "a", "text": "Per-Pod sidecar CPU/RAM plus two extra proxy network hops (caller sidecar + callee sidecar)" },
+        { "id": "b", "text": "A mandatory database migration" },
+        { "id": "c", "text": "Double the number of Kubernetes Worker Nodes" },
+        { "id": "d", "text": "Public internet egress charges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each call traverses both the caller's and callee's Envoy proxies, adding memory overhead and small per-hop latency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What protocol does `istiod` use to push routing, endpoint, and certificate updates to Envoy sidecars?",
+      "options": [
+        { "id": "a", "text": "xDS (Envoy discovery APIs)" },
+        { "id": "b", "text": "SMTP" },
+        { "id": "c", "text": "SNMP" },
+        { "id": "d", "text": "FTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Istio's control plane compiles CRDs into Envoy xDS APIs (LDS, RDS, CDS, EDS, SDS)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Even in Istio's newer sidecarless 'ambient' mode, the data-plane/control-plane split and mTLS identity concepts remain the same.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Ambient mode changes where proxies are scheduled (ztunnel/waypoints) while preserving the same control-plane, mTLS, and L7 concepts."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which observability benefit does a service mesh provide with zero application code changes?",
+      "options": [
+        { "id": "a", "text": "Uniform L7 golden-signal metrics (rate, errors, duration) and service dependency graphs from the sidecars" },
+        { "id": "b", "text": "Automatic SQL query optimization" },
+        { "id": "c", "text": "Heap flamegraphs of Python/Go functions" },
+        { "id": "d", "text": "Browser DOM rendering metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Envoy sees every L7 request and response, it emits consistent metrics and trace headers for every meshed service."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does `istiod` manage Pod-to-Pod TLS certificates?",
+      "options": [
+        { "id": "a", "text": "Engineers manually paste PEM files into every Pod" },
+        { "id": "b", "text": "`istiod` acts as a Certificate Authority, issuing and rotating short-lived SPIFFE certificates automatically" },
+        { "id": "c", "text": "Let's Encrypt issues public certs for ClusterIPs" },
+        { "id": "d", "text": "Certs never expire" }
+      ],
+      "answer": ["b"],
+      "explanation": "`istiod` automates SPIFFE X.509 issuance and rotation across all meshed sidecars."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does a mesh help polyglot teams (Go, Node.js, Python, C#) with resilience patterns?",
+      "options": [
+        { "id": "a", "text": "It standardizes retries, timeouts, and circuit breaking in Envoy config instead of duplicating divergent client libraries per language" },
+        { "id": "b", "text": "It transpiles all services into Go" },
+        { "id": "c", "text": "It disables HTTP timeouts" },
+        { "id": "d", "text": "It removes the need for databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-cutting resilience lives in the sidecar proxy rather than separate per-language client libraries."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which reconciliation pattern does `istiod` follow when you apply a `VirtualService` or `PeerAuthentication` CRD?",
+      "options": [
+        { "id": "a", "text": "Declared-desired-state controller reconciliation loop" },
+        { "id": "b", "text": "One-off imperative SSH execution" },
+        { "id": "c", "text": "Manual proxy restart required per Pod" },
+        { "id": "d", "text": "Cronjob polling every 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Like Kubernetes Deployment controllers, `istiod` watches CRDs and reconciles Envoy xDS config continuously."
+    }
+  ]
+}

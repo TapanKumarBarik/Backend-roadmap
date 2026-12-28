@@ -1,0 +1,213 @@
+{
+  "title": "GitOps & ArgoCD",
+  "topic": "cicd",
+  "difficulty": "intermediate",
+  "module": "learn/10-cicd-and-gitops/05-gitops-and-argocd/README.md",
+  "description": "Pull-based GitOps reconciliation, ArgoCD Application specs, selfHeal vs prune, App-of-Apps multi-cluster topology, HPA ignoreDifferences, and webhook syncs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when an engineer runs `kubectl scale deploy/api --replicas=99` in a cluster managed by ArgoCD with `selfHeal: true`?",
+      "options": [
+        { "id": "a", "text": "ArgoCD commits replicas=99 back to Git automatically" },
+        { "id": "b", "text": "ArgoCD detects drift against Git and overwrites the live Deployment back to Git's declared replica count within seconds" },
+        { "id": "c", "text": "ArgoCD deletes the entire namespace" },
+        { "id": "d", "text": "Nothing happens until the next manual sync" }
+      ],
+      "answer": ["b"],
+      "explanation": "With selfHeal: true, ArgoCD continuously reconciles live cluster state back to the authoritative Git state, reverting out-of-band kubectl edits."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does pull-based GitOps eliminate the need to open inbound port 6443 on the Kubernetes API server to external CI runners?",
+      "options": [
+        { "id": "a", "text": "ArgoCD runs inside the cluster and polls Git over outbound HTTPS" },
+        { "id": "b", "text": "GitOps disables TLS on the API server" },
+        { "id": "c", "text": "Developers apply YAML over SSH" },
+        { "id": "d", "text": "GitHub hosts the Kubernetes control plane" }
+      ],
+      "answer": ["a"],
+      "explanation": "The in-cluster ArgoCD operator initiates outbound connections to Git and applies manifests internally using an in-cluster ServiceAccount."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the difference between `prune: true` and `selfHeal: true` in an ArgoCD `Application` syncPolicy?",
+      "options": [
+        { "id": "a", "text": "prune: true deletes cluster resources removed from Git; selfHeal: true reverts manual live cluster mutations" },
+        { "id": "b", "text": "prune: true reverts manual edits; selfHeal: true deletes namespaces" },
+        { "id": "c", "text": "They are identical aliases" },
+        { "id": "d", "text": "prune: true cleans up Git branches" }
+      ],
+      "answer": ["a"],
+      "explanation": "prune handles resources that no longer exist in Git, whereas selfHeal corrects live drift on resources still defined in Git."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do ArgoCD and HorizontalPodAutoscaler (HPA) sometimes enter an infinite `OutOfSync` flapping loop?",
+      "options": [
+        { "id": "a", "text": "HPA deletes ConfigMaps" },
+        { "id": "b", "text": "Git declares a static `spec.replicas` value that ArgoCD enforces while HPA dynamically scales replicas up or down" },
+        { "id": "c", "text": "ArgoCD does not support Deployments" },
+        { "id": "d", "text": "Webhooks are disabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both controllers fight over /spec/replicas unless spec.replicas is omitted or excluded via ignoreDifferences."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `Application` spec field tells ArgoCD to stop fighting HPA over `spec.replicas`?",
+      "options": [
+        { "id": "a", "text": "ignoreDifferences with jsonPointers: [/spec/replicas]" },
+        { "id": "b", "text": "prune: false" },
+        { "id": "c", "text": "CreateNamespace=true" },
+        { "id": "d", "text": "ApplyOutOfSyncOnly=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "ignoreDifferences instructs ArgoCD to exclude /spec/replicas when comparing live state against Git."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why might ArgoCD take up to 3 minutes to notice a new commit pushed to GitHub?",
+      "options": [
+        { "id": "a", "text": "GitHub caches commits for 3 minutes" },
+        { "id": "b", "text": "ArgoCD's default polling interval (timeout.reconciliation) is 180s when no Git webhook is configured" },
+        { "id": "c", "text": "Kustomize takes 3 minutes to parse YAML" },
+        { "id": "d", "text": "selfHeal: true slows down polling" }
+      ],
+      "answer": ["b"],
+      "explanation": "Configuring a Git push webhook to https://<argocd-server>/api/webhook reduces detection latency from 180s to under a second."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the finalizer `resources-finalizer.argocd.argoproj.io` do when added to an ArgoCD `Application`?",
+      "options": [
+        { "id": "a", "text": "Prevents the Application from ever syncing" },
+        { "id": "b", "text": "Cascades deletion to the managed Kubernetes resources when the Application CR is deleted" },
+        { "id": "c", "text": "Automatically creates a GitHub webhook" },
+        { "id": "d", "text": "Pins container images to sha256 digests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without the finalizer, deleting an ArgoCD Application leaves its underlying cluster Deployments and Services behind."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which ArgoCD CLI command shows a colorized diff between the live cluster state and Git before triggering a sync?",
+      "options": [
+        { "id": "a", "text": "argocd app diff <app>" },
+        { "id": "b", "text": "argocd app history <app>" },
+        { "id": "c", "text": "argocd app list" },
+        { "id": "d", "text": "argocd app set <app> --self-heal=false" }
+      ],
+      "answer": ["a"],
+      "explanation": "argocd app diff compares live manifests against the target Git revision."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: In a GitOps cluster, deleting `redis-deployment.yaml` from Git automatically deletes the live Redis Deployment even if `prune` is omitted (`false`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ArgoCD leaves deleted manifests orphaned unless automated.prune: true (or manual prune) is enabled."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the \"App of Apps\" pattern in ArgoCD?",
+      "options": [
+        { "id": "a", "text": "Running two ArgoCD servers in one namespace" },
+        { "id": "b", "text": "A root Application pointing to a Git directory of child Application manifests to bootstrap multi-cluster/multi-env workloads declaratively" },
+        { "id": "c", "text": "Replacing Helm with bash scripts" },
+        { "id": "d", "text": "Storing application source code and manifests in the same Dockerfile" }
+      ],
+      "answer": ["b"],
+      "explanation": "A root Application reconciles child Application CRs, allowing a hub ArgoCD plane to manage dev, staging, and prod clusters."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `syncOptions` setting ensures obsolete resources are deleted only after newly created resources become healthy?",
+      "options": [
+        { "id": "a", "text": "CreateNamespace=true" },
+        { "id": "b", "text": "PruneLast=true" },
+        { "id": "c", "text": "Replace=true" },
+        { "id": "d", "text": "ServerSideApply=false" }
+      ],
+      "answer": ["b"],
+      "explanation": "PruneLast=true delays pruning removed resources until the rest of the sync wave succeeds and is healthy."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What should an SRE run during a break-glass incident if they must temporarily test a live `kubectl` change without ArgoCD reverting it?",
+      "options": [
+        { "id": "a", "text": "argocd app set <app> --self-heal=false" },
+        { "id": "b", "text": "argocd app delete <app>" },
+        { "id": "c", "text": "kubectl delete ns argocd" },
+        { "id": "d", "text": "git push --force" }
+      ],
+      "answer": ["a"],
+      "explanation": "Temporarily disabling self-heal pauses automatic drift overwrite during triage, after which the fix must be committed to Git and self-heal re-enabled."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How are rollbacks executed in a declarative GitOps workflow?",
+      "options": [
+        { "id": "a", "text": "SSH into nodes and restart kubelet" },
+        { "id": "b", "text": "Commit a `git revert` to the GitOps repo so ArgoCD reconciles the cluster back to the prior state" },
+        { "id": "c", "text": "Edit the Deployment in-place with kubectl edit" },
+        { "id": "d", "text": "Delete the ArgoCD Pod" }
+      ],
+      "answer": ["b"],
+      "explanation": "git revert preserves auditability and ensures ArgoCD's desired state matches the rolled-back cluster state."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Pull-based GitOps provides an immutable Git audit log of who changed cluster configuration and when.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every cluster state change corresponds to a Git commit (often with PR approvals and signed commits) rather than scattered CI logs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which ArgoCD CLI command lists all deployment revisions and their corresponding Git commit SHAs for an application?",
+      "options": [
+        { "id": "a", "text": "argocd app history <app>" },
+        { "id": "b", "text": "argocd app sync <app>" },
+        { "id": "c", "text": "argocd cluster list" },
+        { "id": "d", "text": "argocd repo add" }
+      ],
+      "answer": ["a"],
+      "explanation": "argocd app history displays revision IDs, timestamps, and Git commit SHAs deployed to the cluster."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `syncOptions` flag tells ArgoCD to apply only resources that currently differ from Git rather than all manifests?",
+      "options": [
+        { "id": "a", "text": "ApplyOutOfSyncOnly=true" },
+        { "id": "b", "text": "Force=true" },
+        { "id": "c", "text": "Validate=false" },
+        { "id": "d", "text": "SkipDryRunOnMissingResource=true" }
+      ],
+      "answer": ["a"],
+      "explanation": "ApplyOutOfSyncOnly=true reduces API server load on large applications by patching only OutOfSync objects."
+    }
+  ]
+}

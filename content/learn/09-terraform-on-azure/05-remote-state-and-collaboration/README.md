@@ -1,11 +1,32 @@
 # Remote State & Collaboration
 
-> **Prerequisites:** Completed Modules 00–04 (Terraform workflow, resource lifecycles, variables/outputs, `data` sources, and modules), Azure CLI installed and authenticated (`az login`), and `ARM_SUBSCRIPTION_ID` exported.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevOps & Cloud Infrastructure Engineers.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 6 of 9** · Prerequisites: Completed Lessons 1–5 (Terraform workflow, resource lifecycles, variables/outputs, `data` sources, and modules), Azure CLI authenticated (`az login`), and `ARM_SUBSCRIPTION_ID` exported
+
+> [!sixty]
+> 1. **Local state fails the moment a second engineer or CI runner joins.** It offers no sharing, no concurrency locking, a single point of loss, and plaintext secret exposure.
+> 2. **The `azurerm` backend stores state as an Azure Storage blob.** Each independent stack or environment uses a unique `key` (such as `network/terraform.tfstate`) so state files never collide.
+> 3. **Bootstrap backend storage out-of-band first.** Terraform cannot create its own state storage account during `init`; provision `rg-tfstate` and the Storage Account with `az` CLI before configuring `backend "azurerm"`.
+> 4. **State locking via Azure Blob leases is automatic.** Any state-mutating command acquires an exclusive lease; never run `terraform force-unlock <LOCK_ID>` until you have proven no other `apply` is running.
+> 5. **Always pass `terraform init -migrate-state` when moving local state to remote.** Skipping migration starts with an empty remote state and tricks Terraform into recreating existing Azure resources.
 
 > [!TIP]
 > **The Golden Rule of Terraform Remote State:** Never store shared infrastructure state on a local laptop or commit `terraform.tfstate` to Git—always bootstrap a dedicated Azure Storage account out-of-band, configure the `azurerm` backend with a unique `key` per stack, verify `-migrate-state` when transitioning from local state, and never run `terraform force-unlock` until you have proven no other apply is alive.
+
+## Roadmap
+
+Keeping `terraform.tfstate` on a laptop makes team collaboration impossible: two concurrent applies overwrite each other's state, and a lost disk wipes out Terraform's memory of production.
+
+After this lesson you will be able to:
+- Bootstrap an Azure Storage backend out-of-band and configure `backend "azurerm"` with isolated `key` paths per stack.
+- Explain how Azure Storage blob leases automatically lock state during `apply` and `destroy`, and when `force-unlock` is safe.
+- Migrate existing local state safely to Azure Storage using `terraform init -migrate-state` without orphaned or duplicated resources.
+- Share outputs across independent stacks read-only using `terraform_remote_state`.
+
+> [!key]
+> Separate ephemeral compute (your laptop or CI runner) from durable, lease-locked state in Azure Blob Storage.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -84,6 +105,12 @@ Answer `yes` and your local `terraform.tfstate` contents are uploaded to the blo
 
 #### Reading another config's state
 Teams often split infrastructure across configs (a "network" config, an "AKS" config). The AKS config can read the network config's outputs via a `terraform_remote_state` data source pointing at the network config's state blob — a read-only way to consume another team's outputs without managing their resources. It's the cross-config sibling of the `data`-source pattern from module 03; you'll see the direction of it here and can lean on it in the capstone.
+
+> [!model]
+> Think of the `azurerm` backend as a **distributed mutex + ledger**: the Azure Storage blob holds the JSON ledger, and an exclusive Azure Blob Lease acts as the mutex so only one `apply` can mutate state at a time.
+
+> [!pitfall]
+> **Running `terraform force-unlock` while a teammate's `apply` or CI job is still executing.** Breaking an active blob lease lets two Terraform processes write state simultaneously, causing silent split-brain corruption and orphaned Azure resources.
 
 ---
 
@@ -617,34 +644,93 @@ Then reference `data.terraform_remote_state.network.outputs.<name>` — which me
 
 ---
 
-## 9. Checkpoint Quiz & Cumulative Review
+> [!cheatsheet] Remote State & Collaboration — Master Cheat Sheet
+> ### 1. Backend Bootstrap & Migration
+> - `az storage account create ... --allow-blob-public-access false` — Provision private state storage out-of-band
+> - `terraform init -migrate-state` — Upload existing local `terraform.tfstate` into a newly configured remote backend
+> - `terraform init -reconfigure` — Switch backend configuration without migrating local state
+>
+> ### 2. Locking & Cross-Stack Reads
+> - `terraform force-unlock <LOCK_ID>` — Release a stale blob lease ONLY after confirming no process is running
+> - `data "terraform_remote_state" "net" { backend = "azurerm" ... }` — Read outputs from another stack's state blob
+>
+> ### 3. Remote State Hygiene Checklist
+> - [ ] Bootstrap `rg-tfstate` out-of-band with `az` CLI before `terraform init`
+> - [ ] Assign a unique `key` per environment and stack (e.g., `prod/network.tfstate`)
+> - [ ] Enable Storage Account blob versioning/soft-delete for state recovery
+> - [ ] Never run `force-unlock` without verifying active CI jobs and Azure blob lease status
 
-### Checkpoint quiz
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name three distinct ways local state breaks the moment a second person joins the project.
-2. What is a "backend," and what does the `azurerm` backend use to store state?
-3. What does the `key` field in an `azurerm` backend block identify, and why must two different configs use different keys?
-4. Why can't the storage account that holds your state be created by the same config that uses it as a backend? What do you do instead?
-5. How does the `azurerm` backend implement state locking, and is it automatic or something you configure?
-6. You added a backend block to an already-applied config. What flag do you pass to `init`, and what happens if you forget it?
-7. Terraform reports the state is locked, but you're sure no apply is running. What command releases it, and what's the one condition you must verify first?
-8. How can an "AKS" config read an output from a separate "network" config's remote state without managing the network's resources?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why can't Terraform create its own `azurerm` backend Storage Account inside the same configuration that uses it?**  
+> `terraform init` configures the backend before any resources are planned or applied. If the Storage Account does not already exist when `init` runs, Terraform cannot initialize state storage—so the backend must be bootstrapped out-of-band via `az` CLI or a separate local-state bootstrap config.
 
-1. Any three of: no sharing (teammates' state is empty and they recreate duplicates); no locking (concurrent applies corrupt the file); single point of loss (one laptop holds it); secret exposure (plaintext state on a laptop/Git).
-2. A backend determines where Terraform stores and reads state. The `azurerm` backend stores it as a blob in an Azure Storage container.
-3. `key` is the blob name — the identity/path of *this* config's state. Different configs need different keys so their state blobs don't overwrite each other in the same container.
-4. The backend must exist before `terraform init` can configure it (chicken-and-egg). Bootstrap the storage account/container first with `az` (or a small separate local-state config), then point the backend at it.
-5. It takes a blob lease on the state blob for the duration of state-modifying operations, so a concurrent run blocks/fails instead of corrupting state. It's automatic — no extra configuration.
-6. `terraform init -migrate-state` (and answer `yes` to copy state up). If you forget, the remote state starts empty and Terraform thinks it manages nothing, so the next apply tries to recreate everything.
-7. `terraform force-unlock <LOCK_ID>` (using the ID from the error). First verify that no other Terraform process is genuinely operating on that state — unlocking a real in-progress apply reintroduces corruption.
-8. With a `terraform_remote_state` data source pointing at the network config's backend/key, then referencing `data.terraform_remote_state.network.outputs.<name>` — read-only, no management of the other config's resources.
+> [!interview]
+> **How does the `azurerm` backend prevent two engineers from corrupting state simultaneously?**  
+> Before any state-mutating operation (`apply`, `destroy`, `state mv`), Terraform acquires an exclusive Azure Storage **blob lease** on the state blob. Any concurrent run receives an HTTP `409 Conflict` lock error and aborts without touching state.
 
+> [!interview]
+> **You added a `backend "azurerm"` block to an existing project, ran `terraform init -reconfigure`, and now `terraform plan` wants to recreate every resource. What happened?**  
+> `-reconfigure` tells Terraform to ignore local state and start fresh against the empty remote blob. You should have run `terraform init -migrate-state` to copy the existing local `terraform.tfstate` up to Azure Storage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Remote State & Collaboration Quiz](/practice/quiz/learn-tf-05-remote-state-collaboration/).
+
+<details>
+<summary><strong>1. Name three distinct ways local state breaks the moment a second person joins the project.</strong></summary>
+
+No sharing (teammates have empty local state and try to recreate everything), no concurrency locking (simultaneous applies corrupt state), single point of loss on one laptop, and plaintext secret exposure.
 </details>
 
-### Cumulative review
+<details>
+<summary><strong>2. What does the <code>key</code> field in an <code>azurerm</code> backend block identify, and why must different configs use different keys?</strong></summary>
+
+`key` is the blob path/name inside the Storage container; different stacks or environments must use distinct keys so their state files do not overwrite each other.
+</details>
+
+<details>
+<summary><strong>3. Why can't the state storage account be created by the same config that uses it as a backend?</strong></summary>
+
+The backend must exist before `terraform init` can initialize it (chicken-and-egg). Bootstrap the storage account and container first with `az` CLI or a separate bootstrap config.
+</details>
+
+<details>
+<summary><strong>4. How does the <code>azurerm</code> backend implement state locking, and is it automatic?</strong></summary>
+
+It automatically acquires an exclusive Azure Storage blob lease on the state blob for the duration of state-mutating operations—no extra lock table or configuration is required.
+</details>
+
+<details>
+<summary><strong>5. You added a <code>backend</code> block to an already-applied config. What flag do you pass to <code>init</code>, and what happens if you forget it?</strong></summary>
+
+`terraform init -migrate-state` (confirming `yes` to upload local state). Without it, remote state starts empty and Terraform tries to recreate existing infrastructure.
+</details>
+
+<details>
+<summary><strong>6. How can an AKS config read an output from a separate network config's remote state without managing network resources?</strong></summary>
+
+Use a `terraform_remote_state` data source pointing at the network stack's backend/key and reference `data.terraform_remote_state.network.outputs.<name>` read-only.
+</details>
+
+---
+
+## Summary
+
+- **Shared, durable remote state:** Moving `terraform.tfstate` to an `azurerm` Storage blob eliminates single-laptop risk and enables team + CI/CD collaboration.
+- **Out-of-band bootstrap:** Provision the state Storage Account and container with `az` CLI first, and assign unique `key` paths per stack.
+- **Automatic blob lease locking:** Azure Storage leases block concurrent writes; only use `terraform force-unlock` after proving no apply is active.
+- **Safe migration & cross-stack reads:** Use `terraform init -migrate-state` to upload existing local state, and `terraform_remote_state` to consume another stack's outputs read-only.
+- **Next:** Move to [06 — Provisioning Real Azure Infrastructure](../06-provisioning-azure-infrastructure/README.md) to declare VNet, NSG, AKS, and ACR resources with real Azure spend awareness.
+
+---
+
+## 9. Cumulative Review
 Closed-book. Cover the answers and write each out first — this mixes everything from modules 00-05, the halfway mark of the track.
 
 1. Give the imperative-vs-declarative distinction in one sentence, and name the file that makes Terraform's declarative reconciliation possible.

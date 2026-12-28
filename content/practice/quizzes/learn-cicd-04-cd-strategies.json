@@ -1,0 +1,213 @@
+{
+  "title": "Continuous Deployment Strategies",
+  "topic": "cicd",
+  "difficulty": "intermediate",
+  "module": "learn/10-cicd-and-gitops/04-continuous-deployment-strategies/README.md",
+  "description": "Rolling Updates (maxSurge/maxUnavailable), Blue/Green atomic cutovers, Canary traffic slicing, Expand & Contract database migrations, and graceful connection draining.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why did renaming `account_status` to `membership_tier` in the same release as the code change cause a 100% outage in the war story?",
+      "options": [
+        { "id": "a", "text": "Kubernetes does not support Rolling Updates" },
+        { "id": "b", "text": "During the mixed-version window, running v1 Pods queried the dropped/renamed column and crashed immediately" },
+        { "id": "c", "text": "Blue/Green deployments cannot connect to databases" },
+        { "id": "d", "text": "Docker images cannot store SQL schemas" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rolling updates run old and new Pods concurrently; destructive schema changes break the older Pods and prevent clean rollbacks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Expand and Contract (Parallel Run) pattern, what happens during the Expand and Parallel Run phases?",
+      "options": [
+        { "id": "a", "text": "The old column is dropped before v2 deploys" },
+        { "id": "b", "text": "A new nullable column is added while keeping the old column, and v2 dual-writes both so v1 and v2 coexist safely" },
+        { "id": "c", "text": "Traffic is stopped for 2 hours during migration" },
+        { "id": "d", "text": "All old rows are deleted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adding the new column non-destructively and dual-writing in v2 ensures both v1 and v2 remain functional during rollout and rollback."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which deployment strategy requires 200% capacity (100% duplicate Pods) during cutover but provides sub-second atomic cutover and rollback?",
+      "options": [
+        { "id": "a", "text": "Rolling Update" },
+        { "id": "b", "text": "Blue/Green Deployment" },
+        { "id": "c", "text": "Recreate Deployment" },
+        { "id": "d", "text": "Canary Deployment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blue/Green runs a full duplicate Green environment alongside Blue and flips traffic atomically via a Service selector or router change."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a Kubernetes RollingUpdate with 10 replicas, `maxSurge: 25%`, and `maxUnavailable: 0`, what is the maximum total Pod count during the rollout?",
+      "options": [
+        { "id": "a", "text": "10 Pods" },
+        { "id": "b", "text": "13 Pods (ceiling of 10 * 0.25 = 3 surge Pods)" },
+        { "id": "c", "text": "20 Pods" },
+        { "id": "d", "text": "8 Pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Kubernetes rounds maxSurge up (ceil(2.5) = 3), allowing up to 13 total Pods while keeping all 10 existing Pods available."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why can a Rolling Update with `maxSurge: 50%` and `maxUnavailable: 0` stall indefinitely in `Pending`?",
+      "options": [
+        { "id": "a", "text": "Cluster nodes lack sufficient CPU/memory to schedule the extra surge Pods, and maxUnavailable: 0 forbids terminating old Pods" },
+        { "id": "b", "text": "kubectl rollout status times out after 1 second" },
+        { "id": "c", "text": "Services cannot route to surge Pods" },
+        { "id": "d", "text": "readinessProbes only run on Green deployments" }
+      ],
+      "answer": ["a"],
+      "explanation": "If nodes have no room for surge Pods and maxUnavailable is 0, no old Pods can be evicted to make space, deadlocking the rollout."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `kubectl rollout undo deployment/order-api` fail with `no rollout history found`?",
+      "options": [
+        { "id": "a", "text": "The Deployment has `revisionHistoryLimit: 0` (or was deleted and recreated instead of updated in place)" },
+        { "id": "b", "text": "Kubernetes only stores history for StatefulSets" },
+        { "id": "c", "text": "Canary deployments disabled kubectl" },
+        { "id": "d", "text": "The Service selector was patched" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes relies on retained ReplicaSets (controlled by revisionHistoryLimit) to roll back; setting it to 0 deletes rollback history."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should the old Blue deployment remain running for 15-30 minutes after a Blue/Green cutover?",
+      "options": [
+        { "id": "a", "text": "To double billing intentionally" },
+        { "id": "b", "text": "To let long-lived WebSocket and HTTP/2 connections drain gracefully instead of dropping them with SIGKILL" },
+        { "id": "c", "text": "Because Kubernetes cannot delete Deployments" },
+        { "id": "d", "text": "To run unit tests inside Blue Pods" }
+      ],
+      "answer": ["b"],
+      "explanation": "New requests go to Green immediately, while existing streaming connections finish cleanly on Blue when paired with SIGTERM handling and terminationGracePeriodSeconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command blocks a CI pipeline until a Kubernetes Rolling Update finishes or fails?",
+      "options": [
+        { "id": "a", "text": "kubectl rollout status deploy/<name>" },
+        { "id": "b", "text": "kubectl get events" },
+        { "id": "c", "text": "kubectl describe svc" },
+        { "id": "d", "text": "kubectl rollout pause deploy/<name>" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl rollout status waits until all new Pods are ready and old Pods are terminated, returning non-zero on deadline failure."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: A Blue/Green cutover performed by patching a Kubernetes Service selector requires an L7 Ingress controller to work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Blue/Green can be performed at L4 by atomically patching a standard Kubernetes Service selector (e.g., version: blue -> green)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which deployment strategy provides fine-grained traffic ratios such as 1%, 5%, and 25% independent of Pod replica counts?",
+      "options": [
+        { "id": "a", "text": "Rolling Update" },
+        { "id": "b", "text": "Blue/Green Deployment" },
+        { "id": "c", "text": "Canary Deployment with L7 Ingress or Service Mesh" },
+        { "id": "d", "text": "Recreate Deployment" }
+      ],
+      "answer": ["c"],
+      "explanation": "L7 traffic routers allow precise percentage weights (1%, 5%, 25%) without needing 100 Pods to achieve a 1% slice."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When is the Contract phase (dropping the legacy database column) safe to execute?",
+      "options": [
+        { "id": "a", "text": "Before deploying v2" },
+        { "id": "b", "text": "Only after historical rows are backfilled, v1 is completely decommissioned, and 100% of traffic runs on v2" },
+        { "id": "c", "text": "Simultaneously with the Expand migration" },
+        { "id": "d", "text": "During a Rolling Update at 50% progress" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dropping the old column only after v1 is retired ensures no running Pod or rollback target still references it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `kubectl patch svc api-service -p '{\"spec\":{\"selector\":{\"version\":\"green\"}}}'` accomplish?",
+      "options": [
+        { "id": "a", "text": "Scales Green to 0 replicas" },
+        { "id": "b", "text": "Atomically flips 100% of Service endpoints from Blue Pods to Green Pods" },
+        { "id": "c", "text": "Deletes the Blue Deployment" },
+        { "id": "d", "text": "Restarts kube-proxy" }
+      ],
+      "answer": ["b"],
+      "explanation": "Updating the Service selector immediately repoints Service endpoints to the Green Pod labels."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: In a GitOps-managed cluster, emergency rollbacks should be performed with `git revert` rather than leaving imperative `kubectl rollout undo` state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Imperative kubectl rollout undo creates drift against Git; git revert keeps desired state and live state synchronized."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `kubectl` command lets an engineer freeze an in-flight Kubernetes Rolling Update for manual inspection and later continue it?",
+      "options": [
+        { "id": "a", "text": "kubectl rollout pause / kubectl rollout resume" },
+        { "id": "b", "text": "kubectl cordon / kubectl drain" },
+        { "id": "c", "text": "kubectl delete / kubectl apply" },
+        { "id": "d", "text": "kubectl taint / kubectl label" }
+      ],
+      "answer": ["a"],
+      "explanation": "rollout pause halts further ReplicaSet scaling mid-update until rollout resume is issued."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main operational disadvantage of Blue/Green deployments compared to Rolling Updates?",
+      "options": [
+        { "id": "a", "text": "Slow rollback" },
+        { "id": "b", "text": "High infrastructure overhead (100% duplicate Pod capacity during cutover)" },
+        { "id": "c", "text": "Inability to smoke-test Green before cutover" },
+        { "id": "d", "text": "Long mixed-version steady state" }
+      ],
+      "answer": ["b"],
+      "explanation": "Running full-scale Blue and Green stacks simultaneously doubles compute requirements during the release window."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Kubernetes Pod spec field prevents active requests from being killed immediately after `SIGTERM` during rollout termination?",
+      "options": [
+        { "id": "a", "text": "revisionHistoryLimit" },
+        { "id": "b", "text": "terminationGracePeriodSeconds" },
+        { "id": "c", "text": "minReadySeconds" },
+        { "id": "d", "text": "progressDeadlineSeconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "terminationGracePeriodSeconds gives the application process time after SIGTERM to finish in-flight requests before SIGKILL."
+    }
+  ]
+}

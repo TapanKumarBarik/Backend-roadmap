@@ -1,13 +1,32 @@
 # 08 - Capstone Project: End-to-End GitOps Delivery Platform
 
-> **Prerequisites**: Modules [00 - Pipeline Concepts](../00-cicd-concepts-and-pipeline-anatomy/README.md) through [07 - Pipeline Security & Secrets](../07-pipeline-security-and-secrets/README.md).  
-> **Target Audience**: SREs, Lead DevOps Architects, and Principal Systems Engineers building an autonomous, zero-standing-credential, two-repository GitOps delivery platform.  
-> **Estimated Deep-Dive Time**: 60 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 9 of 9** · Prerequisites: [00 - CI/CD Concepts](../00-cicd-concepts-and-pipeline-anatomy/README.md) through [07 - Pipeline Security & Secrets](../07-pipeline-security-and-secrets/README.md)
 
----
+> [!sixty]
+> 1. **Separate `app-service` and `gitops-config` into two repositories.** Writing image digests back to the application repository triggers recursive CI build loops; the two-repo boundary cleanly separates build from desired cluster state.
+> 2. **Bridge CI to GitOps with an immutable `@sha256:...` digest commit.** The CD job authenticates to ACR via OIDC, scans with Trivy, and commits only the verified digest into `kustomization.yaml` using a scoped deploy key.
+> 3. **Keep zero cluster credentials in GitHub Actions.** CI finishes at the GitOps commit; ArgoCD pulls manifests from inside the cluster and hands off to Argo Rollouts.
+> 4. **Automate progressive verification end to end.** Argo Rollouts shifts 5% -> 20% -> 50% -> 100% traffic while Prometheus `AnalysisRun` checks 5xx error rates, auto-aborting to `Degraded` on regression.
+> 5. **Validate overlays locally before committing.** Running `kustomize build overlays/production/` catches broken relative `../../base` paths before ArgoCD reports `ComparisonError`.
 
 > [!TIP]
 > **The Golden Rule of Enterprise GitOps Architecture**: **Separate application source code from deployment configuration into two distinct repositories.** Never write build tags back to the application repository, as this creates recursive CI build loops. The **App Repo** handles compilation, testing, and OCI image publication; the **GitOps Config Repo** tracks the declared cluster state. The only bridge between them is an automated commit updating the image digest in the Config Repo.
+
+## Roadmap
+
+In this capstone, you will assemble every discipline from Lessons 00–07—ephemeral `services:` testing, Buildx + Trivy + OIDC publishing, two-repo GitOps promotion, ArgoCD sync, and Prometheus-gated Argo Rollouts—into one production delivery platform.
+
+After this lecture you will be able to:
+- Architect a two-repository (`app-service` + `gitops-config`) delivery platform that prevents recursive CI loops.
+- Wire an automated GitOps promotion bridge that commits immutable `@sha256:` image digests via scoped deploy keys.
+- Reconcile Kustomize overlays with ArgoCD and drive 5% -> 20% -> 50% -> 100% canary rollouts gated by Prometheus `AnalysisRun` checks.
+- Diagnose deploy-key permission errors, Kustomize `ComparisonError` paths, and `Degraded` rollouts, and execute `git revert` rollbacks.
+
+> [!key]
+> Split app code from cluster manifests across two repositories, bridge them only by committing an immutable `@sha256:` digest, and let ArgoCD + Argo Rollouts handle sync and canary verification.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -115,6 +134,9 @@ sequenceDiagram
 | **Progressive Rollout**| `gitops-config/manifests/rollout.yaml`| Triggered by ArgoCD sync | In-cluster Rollouts controller | 5% -> 20% -> 50% -> 100% weight progression with AnalysisRun |
 | **Telemetry Gate** | `gitops-config/manifests/analysis.yaml`| Per canary step | Prometheus API | Automated abort & instant rollback if error rate > 0.5% |
 
+> [!model]
+> Think of the two-repository architecture like a **factory and a warehouse ledger**: the factory (`app-service`) builds and seals pallets (`@sha256:`), then writes the new pallet ID into the warehouse ledger (`gitops-config`)—never onto its own work order—so the warehouse manager (ArgoCD) stocks the shelves without re-triggering the factory line.
+
 ---
 
 ## 3. Production War Story: The Recursive GitOps Sync Loop & CI Meltdown
@@ -125,6 +147,9 @@ A fintech unicorn migrated from push-based Jenkins to GitOps with GitHub Actions
 The CD workflow was configured to build the image on `push: [main]`, update `deployment.yaml` with the new tag, and commit the file using `git commit -am "chore: update image tag" && git push`. 
 
 Within 3 minutes of the first merge, the repository triggered an infinite recursive execution cascade: the GitOps commit triggered another CI run, which built another image, committed again, and triggered a third run. Within 25 minutes, 480 parallel runners saturated GitHub Actions concurrency limits, crashed the internal registry with bandwidth limits, and racked up $14,000 in emergency cloud compute bills.
+
+> [!pitfall]
+> **Committing updated image tags back into the same application repository without path/branch isolation.** Every CD commit triggers a new `push: [main]` CI build in an infinite loop, exhausting runner concurrency and registry quotas.
 
 ### The Catastrophic Failure Sequence
 
@@ -684,6 +709,24 @@ Ensure that all relative paths resolve cleanly within the repository root.
 
 ---
 
+> [!cheatsheet] End-to-End GitOps Delivery Platform — Master Cheat Sheet
+> ### 1. Two-Repo & Promotion Bridge
+> - `app-service` (`ci.yml`, `cd.yml`): Tests with Postgres, builds multi-stage OCI image, scans with Trivy, pushes via OIDC.
+> - `gitops-config` (`kustomization.yaml`, `rollout.yaml`, `analysis.yaml`): Stores declared cluster state updated by deploy-key digest commit.
+>
+> ### 2. Reconciliation, Validation & Rollback
+> - `kustomize build overlays/production/`: Validate overlay paths locally before committing to `gitops-config`.
+> - `kubectl argo rollouts retry rollout order-api -n production`: Re-run a `Degraded` rollout after fixing transient issues.
+> - `git revert HEAD && git push origin main`: Declarative rollback in `gitops-config` reconciled by ArgoCD in seconds.
+>
+> ### 3. Capstone Readiness Checklist
+> - [ ] `app-service` and `gitops-config` live in separate repositories
+> - [ ] Deploy key on `gitops-config` has **"Allow write access"** enabled
+> - [ ] CD authenticates to ACR/GHCR via OIDC with zero stored cluster credentials
+> - [ ] Argo Rollouts `AnalysisTemplate` gates 5% -> 20% -> 50% -> 100% progression on Prometheus 5xx rate
+
+---
+
 ## 7. Further Reading & Production References
 
 - [OpenGitOps Standards & Best Practices](https://opengitops.net/)
@@ -691,6 +734,73 @@ Ensure that all relative paths resolve cleanly within the repository root.
 - [GitHub Actions Security Best Practices](https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions)
 - [The Twelve-Factor App: Config & Disposability](https://12factor.net/)
 - [Google Cloud: Modern Architecture with GitOps](https://cloud.google.com/architecture/gitops-continuous-delivery-with-cloud-build)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does enterprise GitOps separate application source code and Kubernetes manifests into two repositories?**  
+> Keeping manifests in the same repo as `cd.yml` causes the pipeline's automated image-tag commit to trigger another `push: [main]` CI run, creating a recursive build loop. Two repositories cleanly separate build/CI from desired-state configuration and allow independent RBAC and audit histories.
+
+> [!interview]
+> **In the two-repo architecture, why does the CD pipeline in `app-service` never run `kubectl` or `helm`?**  
+> CI only compiles, tests, scans, and pushes the immutable OCI digest, then commits that digest to `gitops-config`. An in-cluster ArgoCD operator pulls the change over outbound HTTPS, eliminating external cluster credentials and inbound API firewall exposure.
+
+> [!interview]
+> **How do you recover when an Argo Rollout aborts into `Degraded` after an `AnalysisRun` detects > 0.5% 5xx errors?**  
+> Traffic is already automatically shifted 100% back to Stable Pods. Either fix the application bug and merge a new commit to `app-service` (which promotes a new digest), `git revert` the digest commit in `gitops-config`, or run `kubectl argo rollouts retry` if the failure was a transient infrastructure blip.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone GitOps Delivery Platform Quiz](/practice/quiz/learn-cicd-08-capstone-project/).
+
+<details>
+<summary><strong>1. What caused the $14,000 CI meltdown in the Capstone war story?</strong></summary>
+
+Application code and deployment manifests lived in one repository, so `cd.yml` committing an updated image tag triggered an infinite recursive `push: [main]` CI loop.
+</details>
+
+<details>
+<summary><strong>2. Why does a GitHub Deploy Key fail with `Permission to gitops-manifests denied` during the promotion bridge step?</strong></summary>
+
+GitHub Deploy Keys default to read-only; **"Allow write access"** must be enabled (or a fine-grained PAT with `contents: write` scoped to `gitops-manifests` must be used).
+</details>
+
+<details>
+<summary><strong>3. Which tool validates Kustomize overlay paths locally before ArgoCD hits `ComparisonError: no such file or directory: ../../base`?</strong></summary>
+
+`kustomize build overlays/production/`
+</details>
+
+<details>
+<summary><strong>4. Why does Argo Rollouts mark a Rollout `Degraded` after an `AnalysisRun` fails and traffic returns to 100% stable?</strong></summary>
+
+`Degraded` intentionally signals monitoring and alerting systems that the attempted release failed its telemetry gate and requires investigation.
+</details>
+
+<details>
+<summary><strong>5. How is an instant declarative rollback performed in the two-repo capstone platform?</strong></summary>
+
+Run `git revert HEAD && git push origin main` in the `gitops-config` repository so ArgoCD reconciles the previous image digest.
+</details>
+
+<details>
+<summary><strong>6. What is the only artifact handed from `app-service` to `gitops-config` across the GitOps bridge?</strong></summary>
+
+An automated commit updating the immutable `@sha256:...` OCI image digest in the manifest (`kustomization.yaml`).
+</details>
+
+---
+
+## Summary
+
+- **Isolate build from desired state:** Use separate `app-service` and `gitops-config` repositories to eliminate recursive CI loops.
+- **Keep cluster credentials out of CI:** Authenticate image pushes via OIDC, commit the `@sha256:` digest with a write-enabled deploy key, and let ArgoCD pull changes inside the cluster.
+- **Gate rollouts on live telemetry:** Argo Rollouts + Prometheus `AnalysisTemplate` automatically promote healthy builds (5% -> 20% -> 50% -> 100%) and abort regressions.
+- **Verify and roll back cleanly:** Validate overlays with `kustomize build` and revert bad releases declaratively with `git revert` in `gitops-config`.
 
 ---
 

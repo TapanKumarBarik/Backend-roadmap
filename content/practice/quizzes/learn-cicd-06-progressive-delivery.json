@@ -1,0 +1,213 @@
+{
+  "title": "Progressive Delivery: Canary & Blue/Green with Argo Rollouts",
+  "topic": "cicd",
+  "difficulty": "advanced",
+  "module": "learn/10-cicd-and-gitops/06-progressive-delivery-canary-and-blue-green/README.md",
+  "description": "Argo Rollouts CRD hierarchy, AnalysisTemplate & AnalysisRun PromQL gates, NGINX/Istio/ALB traffic routing, pause durations, and automated canary aborts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when an Argo `Rollout` reaches a step defined as `pause: {}` without a `duration` key?",
+      "options": [
+        { "id": "a", "text": "It waits 60 seconds and auto-promotes" },
+        { "id": "b", "text": "It stays PAUSED indefinitely until an operator runs `kubectl argo rollouts promote`" },
+        { "id": "c", "text": "It immediately aborts and rolls back" },
+        { "id": "d", "text": "It deletes the AnalysisTemplate" }
+      ],
+      "answer": ["b"],
+      "explanation": "An empty pause: {} creates an indefinite manual gate; automated bake windows require an explicit duration such as pause: {duration: 60s}."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `AnalysisRun` fail with `dial tcp: lookup prometheus on 10.96.0.10:53: no such host` when configured with `http://prometheus:9090`?",
+      "options": [
+        { "id": "a", "text": "Prometheus only listens on UDP" },
+        { "id": "b", "text": "Prometheus is in another namespace (e.g., monitoring), so CoreDNS requires the FQDN `prometheus-k8s.monitoring.svc.cluster.local:9090`" },
+        { "id": "c", "text": "Argo Rollouts blocks HTTP" },
+        { "id": "d", "text": "Port 9090 is reserved by kube-proxy" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short service names only resolve within the same namespace; cross-namespace Prometheus queries must use the full cluster DNS name."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do `Rollout`, `AnalysisTemplate`, and `AnalysisRun` relate to each other in Argo Rollouts?",
+      "options": [
+        { "id": "a", "text": "Rollout defines canary steps and instantiates an AnalysisRun from a reusable AnalysisTemplate to evaluate metrics" },
+        { "id": "b", "text": "AnalysisRun replaces Kubernetes Services" },
+        { "id": "c", "text": "AnalysisTemplate stores Docker images" },
+        { "id": "d", "text": "Rollout only runs after AnalysisTemplate is deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "AnalysisTemplate is the reusable metric definition; Rollout creates an AnalysisRun instance during canary progression to decide promote vs. abort."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In an `AnalysisTemplate`, what does `failureLimit: 2` mean?",
+      "options": [
+        { "id": "a", "text": "Only 2 Pods can be created" },
+        { "id": "b", "text": "The metric check can fail twice, and on the 3rd failure the AnalysisRun fails and aborts the rollout" },
+        { "id": "c", "text": "Prometheus is queried only 2 times total" },
+        { "id": "d", "text": "Canary weight cannot exceed 2%" }
+      ],
+      "answer": ["b"],
+      "explanation": "failureLimit tolerates transient blips up to the configured count before triggering an automatic rollout abort."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When using Ingress NGINX with Argo Rollouts, what resource does the controller create to route canary traffic?",
+      "options": [
+        { "id": "a", "text": "A DaemonSet named nginx-canary" },
+        { "id": "b", "text": "A child Ingress `<rollout>-<stable-ingress>-canary` with `nginx.ingress.kubernetes.io/canary: \"true\"` and `canary-weight` annotations" },
+        { "id": "c", "text": "An AWS TargetGroup" },
+        { "id": "d", "text": "A Istio Gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "Argo Rollouts manages a secondary canary Ingress pointing to the canary Service with weighted canary annotations."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which traffic provider supports sub-percent (e.g., 0.1%) granularity and advanced L7 regex header routing?",
+      "options": [
+        { "id": "a", "text": "Replica-Based (Faux) Canary" },
+        { "id": "b", "text": "Istio Service Mesh (Envoy Sidecars)" },
+        { "id": "c", "text": "Plain Kubernetes NodePort" },
+        { "id": "d", "text": "Headless Service DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Istio's Envoy sidecars provide fine-grained sub-percent traffic splitting and rich L7 header/cookie matching."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which CLI command streams a live terminal visualization of canary step progression and `AnalysisRun` status?",
+      "options": [
+        { "id": "a", "text": "kubectl argo rollouts get rollout <name> -w" },
+        { "id": "b", "text": "kubectl top pods" },
+        { "id": "c", "text": "argocd app diff" },
+        { "id": "d", "text": "helm status" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl argo rollouts get rollout <name> -w renders a live ASCII tree of stable/canary ReplicaSets, traffic weights, and AnalysisRuns."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Replica-based canary routing (without an L7 Ingress or Service Mesh) can route exactly 1% of traffic when a service runs only 5 Pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Replica-based routing splits traffic strictly by Pod count ratio (1 canary Pod out of 5 = 20%); fine-grained weights require an L7 router."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens automatically when an `AnalysisRun` exceeds its `failureLimit` during a canary rollout?",
+      "options": [
+        { "id": "a", "text": "Argo Rollouts shifts 100% of traffic back to Stable v1, scales Canary Pods to 0, and marks the Rollout Degraded" },
+        { "id": "b", "text": "Argo Rollouts promotes Canary to 100%" },
+        { "id": "c", "text": "Prometheus restarts" },
+        { "id": "d", "text": "The namespace is deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated abort restores 100% stable traffic within seconds and scales down the defective canary ReplicaSet."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `kubectl argo rollouts` subcommand immediately halts an active canary and restores 100% traffic to the stable version?",
+      "options": [
+        { "id": "a", "text": "kubectl argo rollouts abort <name>" },
+        { "id": "b", "text": "kubectl argo rollouts promote <name>" },
+        { "id": "c", "text": "kubectl argo rollouts pause <name>" },
+        { "id": "d", "text": "kubectl argo rollouts lint <name>" }
+      ],
+      "answer": ["a"],
+      "explanation": "abort immediately terminates the rollout progression and shifts all traffic back to the stable ReplicaSet."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the `AnalysisTemplate` example, what `successCondition` requires at least 99.5% non-5xx responses?",
+      "options": [
+        { "id": "a", "text": "result[0] >= 0.995" },
+        { "id": "b", "text": "result[0] < 0.005" },
+        { "id": "c", "text": "result[0] == 100" },
+        { "id": "d", "text": "result[0] != 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dividing non-5xx requests by total requests yields the success ratio, so result[0] >= 0.995 enforces >= 99.5% success."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command re-runs a previously aborted Rollout after an engineer fixes a transient infrastructure issue?",
+      "options": [
+        { "id": "a", "text": "kubectl argo rollouts retry <name>" },
+        { "id": "b", "text": "kubectl argo rollouts abort <name>" },
+        { "id": "c", "text": "kubectl delete rollout <name>" },
+        { "id": "d", "text": "kubectl rollout history" }
+      ],
+      "answer": ["a"],
+      "explanation": "retry resets an aborted/Degraded Rollout so it restarts the canary progression."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: A canary rollout without automated metric analysis still protects against bad releases automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without automated telemetry gates (AnalysisTemplate), a canary is just a slower rollout that relies on human vigilance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you verify if `setWeight: 20` runs in Argo Rollouts with NGINX Ingress, yet zero traffic hits canary Pods?",
+      "options": [
+        { "id": "a", "text": "Check `kubectl get ingress` for the generated `<rollout>-<stable-ingress>-canary` child Ingress and verify `stableIngress` matches an Ingress in the same namespace" },
+        { "id": "b", "text": "Delete kube-dns" },
+        { "id": "c", "text": "Set replicas to 0" },
+        { "id": "d", "text": "Disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the child canary Ingress is missing or misnamed, NGINX never splits traffic to the canary Service."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command reverts an Argo Rollout to its previous stable revision?",
+      "options": [
+        { "id": "a", "text": "kubectl argo rollouts undo <name>" },
+        { "id": "b", "text": "kubectl argo rollouts promote <name>" },
+        { "id": "c", "text": "kubectl argo rollouts pause <name>" },
+        { "id": "d", "text": "kubectl argo rollouts status <name>" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl argo rollouts undo rolls the Rollout spec back to the prior revision."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which traffic routing provider uses weighted AWS Target Groups managed by the AWS Load Balancer Controller?",
+      "options": [
+        { "id": "a", "text": "AWS ALB / TargetGroup" },
+        { "id": "b", "text": "Replica-Based" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "Flagger" }
+      ],
+      "answer": ["a"],
+      "explanation": "Argo Rollouts integrates with the AWS Load Balancer Controller to adjust ALB TargetGroup weights directly."
+    }
+  ]
+}

@@ -1,11 +1,32 @@
 # Capstone Project: A Defensible Deployment, End to End
 
-> **Prerequisites:** Modules 00–08 of Track 11 (Threat Modeling, Image Scanning, Secrets Management, Pod Security Admission, Gatekeeper, Azure Policy, Network Security in Depth, Incident Response), plus an AKS cluster (`rg-aks-learn` / `aks-learn` from Track 07) and optional local `kind` cluster for rapid iteration.  
-> **Estimated Reading Time:** 45 minutes (2–4 hours hands-on build & verification)  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevSecOps Engineers, Cloud Security Practitioners.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 10 of 10** · Prerequisites: Modules 00–08 of Track 11 (Threat Modeling, Image Scanning, Secrets Management, Pod Security Admission, Gatekeeper, Azure Policy, Network Security in Depth, Incident Response), plus an AKS cluster (`rg-aks-learn` / `aks-learn` from Track 07) and optional local `kind` cluster for rapid iteration.
+
+> [!sixty]
+> 1. **Defense in depth stacks five independent pillars.** Hardened/scanned image -> Gatekeeper `deny` -> PSA `restricted` -> Azure Policy `Deny` -> Incident-response runbook + telemetry.
+> 2. **Verify the negative path for every control.** "My good Pod runs" proves nothing—force a vulnerable image, a privileged Pod, a `:latest` tag, and a non-compliant ARM write to be rejected.
+> 3. **Roll out every enforcing boundary audit-first.** Use Trivy reports, PSA `warn`/`--dry-run=server`, Gatekeeper `dryrun`, and Azure Policy `Audit` before enabling hard blocks.
+> 4. **Avoid colliding Gatekeeper installations on AKS.** Use either the managed `azure-policy` AKS add-on or self-managed Gatekeeper—never both on the same cluster.
+> 5. **Prove containment and clean up billable resources.** Rehearse Snapshot -> Isolate -> Rotate -> Root-Cause, then tear down AKS/Defender/Firewall resources when verified.
 
 > [!TIP]
 > **The Golden Rule of Defense-in-Depth Capstones:** A security control you have only seen admit good workloads is unverified — prove every pillar by forcing a known-bad artifact, Pod spec, or ARM deployment to fail, roll out every enforcing boundary audit-first before promoting to hard denial, and verify billable Azure teardown once every acceptance item is demonstrably proven.
+
+## Roadmap
+
+Every module in this track built one security layer in isolation. Real production security is all five pillars stacked together—and verified by forcing bad artifacts, bad Pods, and bad cloud writes to fail, backed by a written incident-response runbook for the day a defense is breached anyway.
+
+After this capstone you will be able to:
+- Assemble a 5-pillar defense-in-depth deployment spanning CI build gates, Kubernetes admission control, Azure Policy, and runtime IR.
+- Prove fail-closed enforcement by testing negative paths (`trivy --exit-code 1`, PSA `restricted`, Gatekeeper `deny`, Azure Policy `Deny`).
+- Prevent common integration failures such as Gatekeeper vs. `azure-policy` add-on collisions and `readOnlyRootFilesystem` crashes.
+- Author and execute a complete Snapshot -> Isolate -> Rotate -> Root-Cause runbook mapped to your Module 00 threat model.
+
+> [!key]
+> Stack five verified defense-in-depth pillars—scanned non-root image, Gatekeeper `deny`, PSA `restricted`, Azure Policy `Deny`, and a tested IR runbook—proving each by rejecting a known-bad input.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -70,6 +91,12 @@ Take a small containerized web application (reuse one from the Docker or Kuberne
 | **Docker build, Trivy scan, non-root check** | Local Workstation / WSL2 | Local + Push to ACR | Free |
 | **PSA `restricted` & custom Gatekeeper** | Local `kind` Cluster | Reproduce on AKS | `kind` is free |
 | **Azure Policy & Defender / Monitor signals** | Azure Portal / CLI (`rg-sec-lab`) | AKS Cluster (`aks-learn`) | Delete AKS/Defender/FW immediately after proof |
+
+> [!model]
+> Think of the five-pillar capstone as **Swiss cheese defense in depth**: each slice (Trivy, PSA, Gatekeeper, Azure Policy, IR Runbook) guards a different trust boundary, so a hole in one slice (like a zero-day CVE or a label typo) is caught by the next slice in the stack.
+
+> [!pitfall]
+> **Installing upstream Gatekeeper on an AKS cluster that already has the `azure-policy` add-on enabled—or checking off a pillar after only testing a valid Pod.** Duplicate Gatekeeper installations collide on webhooks and CRDs, and testing only valid Pods hides fail-open typos.
 
 ---
 
@@ -458,6 +485,89 @@ Free
 **Diagnosis & Remediation:** First, deleting the Pod on Step 2 destroys live container logs and runtime forensics before investigation and triggers ReplicaSet replacement immediately — you must **snapshot** volatile state and **isolate** in-place via default-deny `NetworkPolicy` + label detachment before deleting anything. Second, rotating *only* the DB password ignores the Pod's ServiceAccount token, any other mounted K8s Secrets, and any Azure Key Vault / Managed Identity scope reachable from that workload (module 00 blast radius).
 
 </details>
+
+---
+
+> [!cheatsheet] Capstone Defense-in-Depth — Master Cheat Sheet
+> ### 1. Negative-Path Verification Probes
+> - `trivy image --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed <img:tag>` — Prove CI blocks vulnerable images
+> - `kubectl apply -n <ns> --dry-run=server -f bad-priv-pod.yaml` — Prove PSA `restricted` rejects `privileged: true`
+> - `kubectl apply -n <ns> --dry-run=server -f bad-latest-pod.yaml` — Prove Gatekeeper `deny` rejects `:latest` / unapproved registries
+> - `az policy state summarize --resource-group rg-sec-lab -o table` — Verify Azure Policy compliance
+>
+> ### 2. Five-Pillar Sign-Off Checklist
+> - [ ] Pillar 1: Minimal non-root image, zero baked secrets in `docker history`, passing Trivy gate
+> - [ ] Pillar 2: Gatekeeper `dryrun -> deny` with narrow label exemption and verified rejection of bad Pods
+> - [ ] Pillar 3: PSA `enforce=restricted` active; app running with `readOnlyRootFilesystem: true` + `emptyDir`
+> - [ ] Pillar 4: Azure Policy assigned (`Audit -> Deny`) covering target scope
+> - [ ] Pillar 5: Written IR runbook (Snapshot -> Isolate -> Rotate -> Root-Cause) + alert signal + Azure teardown
+
+---
+
+## Interview questions
+
+> [!interview]
+> **If your CI pipeline already runs Trivy with `--exit-code 1`, why do you still need Pod Security Admission and Gatekeeper in the cluster?**  
+> Trivy only inspects package contents for known CVEs before push. It cannot stop someone from deploying a clean image with `privileged: true` or `hostPath: /` (PSA's job), nor can it stop an unapproved registry or `:latest` tag deployed directly via `kubectl` (Gatekeeper's job).
+
+> [!interview]
+> **Why did enabling the `azure-policy` AKS add-on break a cluster that already had self-managed OPA/Gatekeeper installed?**  
+> The `azure-policy` add-on installs Microsoft's managed OPA/Gatekeeper into `gatekeeper-system`. Running both upstream Gatekeeper and the `azure-policy` add-on creates duplicate validating webhooks and CRD ownership conflicts. Choose one per cluster.
+
+> [!interview]
+> **How do you verify that your capstone's security controls actually work rather than failing open?**  
+> Test the **negative path** for every pillar: confirm Trivy exits `1` on an outdated base, PSA `restricted` rejects a `privileged: true` Pod, Gatekeeper `deny` rejects a `:latest`/off-registry Pod, and Azure Policy `Deny` returns `RequestDisallowedByPolicy` on a non-compliant ARM write.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Defense-in-Depth Quiz](/practice/quiz/learn-sec-09-capstone-project/).
+
+<details>
+<summary><strong>1. What are the five required pillars of the Track 11 capstone deployment?</strong></summary>
+
+1. Scanned & hardened non-root image, 2. Gatekeeper `deny` policy with narrow exemption, 3. PSA `enforce=restricted` namespace & `securityContext`, 4. Azure Policy guardrail (`Audit -> Deny`), and 5. A written, ordered Incident Response runbook.
+</details>
+
+<details>
+<summary><strong>2. Why is testing only a valid, compliant Pod insufficient to verify Gatekeeper or PSA?</strong></summary>
+
+A misspelled PSA label (`enfore`) or a fail-open Rego bug admits valid Pods cleanly while also admitting dangerous ones; only a rejected known-bad Pod proves enforcement.
+</details>
+
+<details>
+<summary><strong>3. How do you keep an app running under `readOnlyRootFilesystem: true` if it needs to write `/tmp/app.pid`?</strong></summary>
+
+Keep `readOnlyRootFilesystem: true` and mount a scoped `emptyDir` volume at `/tmp`.
+</details>
+
+<details>
+<summary><strong>4. Why should you avoid installing upstream Gatekeeper alongside the `azure-policy` AKS add-on?</strong></summary>
+
+The `azure-policy` add-on already runs managed Gatekeeper in `gatekeeper-system`, so installing upstream Gatekeeper causes webhook and CRD collisions.
+</details>
+
+<details>
+<summary><strong>5. In Pillar 5's IR runbook, what two steps must strictly precede credential rotation and Pod deletion?</strong></summary>
+
+**Snapshot** volatile forensics (logs, describe, YAML) and **Isolate** in-place (dedicated `quarantine=true` NetworkPolicy, drop Service labels, `cordon` node).
+</details>
+
+<details>
+<summary><strong>6. Which cost-control step is required at the end of the capstone on Azure?</strong></summary>
+
+Verify Defender pricing is back to `Free` and delete temporary lab resource groups/AKS/Firewall resources (`az group delete`).
+</details>
+
+---
+
+## Summary
+
+- **Five stacked pillars:** Combine build-time Trivy gates, Gatekeeper `deny`, PSA `restricted`, Azure Policy `Deny`, and a pre-written IR runbook.
+- **Prove every negative path:** Never mark a control complete until you have watched it reject a known-bad image, Pod, or ARM write.
+- **Audit before enforce:** Use `warn`, `dryrun`, and `Audit` to measure blast radius before flipping to hard blocks.
+- **Clean up cloud resources:** Develop Kubernetes layers on `kind` first, verify Azure Policy on AKS, and tear down billable resources afterward.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Alerting & On-Call Basics",
+  "topic": "observability",
+  "difficulty": "intermediate",
+  "module": "learn/12-observability-deep-dive/06-alerting-and-on-call-basics/README.md",
+  "description": "Symptom vs cause alerting, PrometheusRule lifecycle (Inactive/Pending/Firing), Alertmanager grouping timings, inhibition rules, and silences.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Golden Rule of actionable on-call alerting?",
+      "options": [
+        { "id": "a", "text": "Alert on CPU and disk IOPS spikes immediately" },
+        { "id": "b", "text": "Alert on user-visible symptoms and SLO degradation, not low-level resource causes" },
+        { "id": "c", "text": "Page on every single Pod restart" },
+        { "id": "d", "text": "Send all warnings to PagerDuty SMS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Paging on symptoms (5xx rate, P99 latency, queue backlog) ensures humans only wake up when users or SLOs are actually impacted."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three Prometheus alert states before an alert resolves?",
+      "options": [
+        { "id": "a", "text": "Open → Half-Open → Closed" },
+        { "id": "b", "text": "Inactive → Pending → Firing" },
+        { "id": "c", "text": "Init → Running → Terminated" },
+        { "id": "d", "text": "Draft → Published → Archived" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus moves an alert to `Pending` when the expression first becomes true and to `Firing` only after the `for:` duration elapses."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if an alert with `for: 5m` breaches its threshold for 90 seconds and then returns to normal?",
+      "options": [
+        { "id": "a", "text": "It pages PagerDuty immediately" },
+        { "id": "b", "text": "It transitions from `Pending` back to `Inactive` without firing" },
+        { "id": "c", "text": "Alertmanager silences it for 4 hours" },
+        { "id": "d", "text": "Prometheus restarts the rule evaluator" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `for:` clause suppresses brief flapping spikes by requiring a sustained breach."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A node crashed taking down 30 pods, and Slack received 30 separate messages in 10 seconds. Which Alertmanager settings fix this?",
+      "options": [
+        { "id": "a", "text": "Set `group_by: ['alertname', 'namespace', 'service']` and `group_wait: 30s`" },
+        { "id": "b", "text": "Set `group_wait: 0s`" },
+        { "id": "c", "text": "Remove `for:` from all PrometheusRules" },
+        { "id": "d", "text": "Set `repeat_interval: 10s`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`group_by` clusters sibling alerts and `group_wait: 30s` buffers the first alert so all 30 arrive in one summary notification."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `group_interval: 5m` control in Alertmanager?",
+      "options": [
+        { "id": "a", "text": "How long to wait before sending the very first alert" },
+        { "id": "b", "text": "The minimum wait before sending an updated notification if new alerts join or resolve in an existing firing group" },
+        { "id": "c", "text": "How often Prometheus scrapes targets" },
+        { "id": "d", "text": "How long Silences remain active" }
+      ],
+      "answer": ["b"],
+      "explanation": "`group_interval` rate-limits update notifications for an already-firing alert group."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `repeat_interval: 4h` control in Alertmanager?",
+      "options": [
+        { "id": "a", "text": "How long Alertmanager waits before re-sending a reminder if an unchanged alert group is still firing" },
+        { "id": "b", "text": "How often PromQL rules are evaluated" },
+        { "id": "c", "text": "The `for:` duration in Prometheus" },
+        { "id": "d", "text": "How long Loki keeps chunks" }
+      ],
+      "answer": ["a"],
+      "explanation": "`repeat_interval` sets the reminder cooldown when an alert remains firing with no new state changes."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: Alertmanager Inhibition Rules permanently delete target alerts from Prometheus TSDB.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Inhibition only suppresses *notifications* while the higher-severity source alert is firing; if the source resolves and a target is still broken, it uninhibits."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In an Alertmanager `inhibit_rules` entry, what does `equal: ['rack']` do?",
+      "options": [
+        { "id": "a", "text": "Ensures the source alert only suppresses target alerts that share the exact same `rack` label value" },
+        { "id": "b", "text": "Silences all racks globally" },
+        { "id": "c", "text": "Copies the `rack` label into Loki" },
+        { "id": "d", "text": "Forces Prometheus to evaluate rules in parallel" }
+      ],
+      "answer": ["a"],
+      "explanation": "`equal` scopes inhibition so `RackSwitchDown{rack=\"R10\"}` only suppresses `NodeUnreachable{rack=\"R10\"}`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Alertmanager feature temporarily mutes matching alerts during a planned maintenance window?",
+      "options": [
+        { "id": "a", "text": "Silences" },
+        { "id": "b", "text": "Exemplars" },
+        { "id": "c", "text": "Recording Rules" },
+        { "id": "d", "text": "ServiceMonitors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silences match alert labels for a bounded start/end time window during planned maintenance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which component evaluates `PrometheusRule` PromQL expressions every 15s–30s?",
+      "options": [
+        { "id": "a", "text": "Alertmanager" },
+        { "id": "b", "text": "Prometheus Rule Evaluator (or Thanos/Loki Ruler)" },
+        { "id": "c", "text": "Grafana" },
+        { "id": "d", "text": "Promtail" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus evaluates alerting rules and POSTs firing alerts to Alertmanager's `/api/v2/alerts` endpoint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should Alertmanager route `severity: page` vs. `severity: ticket` vs. `severity: warn`?",
+      "options": [
+        { "id": "a", "text": "Send all three to PagerDuty SMS" },
+        { "id": "b", "text": "Use a routing tree matching `severity` labels to dispatch `page` to PagerDuty, `ticket` to Jira/Linear, and `warn` to Slack" },
+        { "id": "c", "text": "Drop `ticket` and `warn` alerts in Prometheus" },
+        { "id": "d", "text": "Route based on Pod IP address" }
+      ],
+      "answer": ["b"],
+      "explanation": "Alertmanager's routing tree matches alert labels to send urgent pages to on-call and non-urgent signals to tickets or chat."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: When a firing alert's PromQL condition drops back below threshold, Alertmanager can send a `Resolved` notification.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Transitioning from `Firing` back to `Inactive` triggers Alertmanager's resolved notification (when `send_resolved: true`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should every paging `PrometheusRule` include `runbook_url` and `summary` annotations?",
+      "options": [
+        { "id": "a", "text": "Prometheus refuses to load rules without `runbook_url`" },
+        { "id": "b", "text": "It gives the on-call engineer immediate diagnostic context and mitigation steps inside the page" },
+        { "id": "c", "text": "It automatically restarts failing Pods" },
+        { "id": "d", "text": "It lowers TSDB cardinality" }
+      ],
+      "answer": ["b"],
+      "explanation": "Actionable annotations cut MTTR by linking directly to runbooks and Grafana dashboards."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Alertmanager port serves the ingestion API (`/api/v2/alerts`) and web UI by default?",
+      "options": [
+        { "id": "a", "text": "9090" },
+        { "id": "b", "text": "9093" },
+        { "id": "c", "text": "3100" },
+        { "id": "d", "text": "4317" }
+      ],
+      "answer": ["b"],
+      "explanation": "Alertmanager listens on TCP port `9093` by default."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is alerting on `CPU usage > 85%` usually an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "High CPU alone does not prove users are experiencing errors or latency; autoscalers should handle capacity while alerts watch SLOs" },
+        { "id": "b", "text": "Prometheus cannot measure CPU" },
+        { "id": "c", "text": "85% CPU means the kernel has panicked" },
+        { "id": "d", "text": "Alertmanager rejects percentage thresholds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A healthy batch worker or efficiently utilized pod can sit at 85% CPU with zero user-facing impact."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a `route:` block, what does `continue: true` do?",
+      "options": [
+        { "id": "a", "text": "Allows an alert to continue matching subsequent sibling routes in addition to the current route" },
+        { "id": "b", "text": "Forces `group_wait` to 0s" },
+        { "id": "c", "text": "Disables Silences" },
+        { "id": "d", "text": "Restarts Alertmanager" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default Alertmanager stops at the first matching child route; `continue: true` evaluates remaining sibling routes too."
+    }
+  ]
+}

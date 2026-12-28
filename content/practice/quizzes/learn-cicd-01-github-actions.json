@@ -1,0 +1,213 @@
+{
+  "title": "GitHub Actions Deep Dive",
+  "topic": "cicd",
+  "difficulty": "beginner",
+  "module": "learn/10-cicd-and-gitops/01-github-actions-deep-dive/README.md",
+  "description": "Workflow/job/step isolation, artifact and job.outputs handoffs, least-privilege GITHUB_TOKEN permissions, SHA pinning, OIDC JWT federation, and caching.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "True or false: Two jobs in the same GitHub Actions workflow automatically share the same `/home/runner/work` disk.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each job boots on a fresh, isolated VM runner; steps within a single job share the workspace, while jobs must use upload-artifact/download-artifact or job.outputs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does placing `permissions: {}` at the root of a GitHub Actions workflow YAML do?",
+      "options": [
+        { "id": "a", "text": "Grants admin access to all jobs" },
+        { "id": "b", "text": "Sets zero default permissions on GITHUB_TOKEN so each job must explicitly declare only what it needs" },
+        { "id": "c", "text": "Disables GitHub Actions for the repository" },
+        { "id": "d", "text": "Automatically signs all commits with GPG" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting permissions: {} enforces least privilege at the workflow root, preventing accidental write scopes on GITHUB_TOKEN."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should third-party actions in production workflows be pinned to a full 40-character commit SHA instead of `@v4`?",
+      "options": [
+        { "id": "a", "text": "Tags like @v4 are mutable and can be repointed to malicious code if the upstream maintainer is compromised" },
+        { "id": "b", "text": "GitHub Actions does not support version tags" },
+        { "id": "c", "text": "Commit SHAs make Docker builds 10x faster" },
+        { "id": "d", "text": "SHA pinning automatically grants OIDC permissions" }
+      ],
+      "answer": ["a"],
+      "explanation": "A mutable tag can be force-pushed to poisoned code; a full commit SHA cryptographically pins the exact audited tree."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which `permissions` scope is required for a job to request a signed JWT from GitHub's OIDC token service?",
+      "options": [
+        { "id": "a", "text": "contents: write" },
+        { "id": "b", "text": "id-token: write" },
+        { "id": "c", "text": "packages: read" },
+        { "id": "d", "text": "pull-requests: read" }
+      ],
+      "answer": ["b"],
+      "explanation": "id-token: write allows the runner to request an OIDC JWT for passwordless cloud STS authentication."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `${{ needs.build.outputs.image_digest }}` evaluate to an empty string if a step only ran `echo \"digest=sha256:abc\" >> $GITHUB_OUTPUT`?",
+      "options": [
+        { "id": "a", "text": "GITHUB_OUTPUT is only for environment variables" },
+        { "id": "b", "text": "The build job must also explicitly map the step output under `jobs.build.outputs`" },
+        { "id": "c", "text": "needs cannot read outputs from completed jobs" },
+        { "id": "d", "text": "Outputs only work on Windows runners" }
+      ],
+      "answer": ["b"],
+      "explanation": "Job outputs require a two-tier declaration: step -> $GITHUB_OUTPUT, then jobs.<id>.outputs -> ${{ steps.<step_id>.outputs.<key> }}."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which mechanism transfers compiled binaries or manifests from one job's runner VM to a downstream job's runner VM?",
+      "options": [
+        { "id": "a", "text": "GITHUB_ENV" },
+        { "id": "b", "text": "actions/upload-artifact and actions/download-artifact" },
+        { "id": "c", "text": "matrix strategy" },
+        { "id": "d", "text": "concurrency group" }
+      ],
+      "answer": ["b"],
+      "explanation": "upload-artifact persists files to GitHub artifact storage so downstream jobs with needs: can download them on fresh runners."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a Reusable Workflow (`workflow_call`) preferred over a Composite Action (`action.yml`)?",
+      "options": [
+        { "id": "a", "text": "When you want to bundle a few repeated CLI setup steps inside a caller's existing job" },
+        { "id": "b", "text": "When you want to standardize an entire multi-job pipeline with its own runner VMs and job dependency graph" },
+        { "id": "c", "text": "When you need to bypass permissions: {}" },
+        { "id": "d", "text": "When running commands only on local developer laptops" }
+      ],
+      "answer": ["b"],
+      "explanation": "Composite Actions encapsulate steps inside the caller's VM, whereas Reusable Workflows encapsulate full job graphs with their own VMs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens when `concurrency: { group: ${{ github.ref }}, cancel-in-progress: true }` is configured on a PR workflow?",
+      "options": [
+        { "id": "a", "text": "All PRs are blocked until main finishes" },
+        { "id": "b", "text": "A new push to the same branch automatically cancels obsolete in-flight runs for that branch" },
+        { "id": "c", "text": "Jobs run without runners" },
+        { "id": "d", "text": "Secrets are deleted after each run" }
+      ],
+      "answer": ["b"],
+      "explanation": "Canceling obsolete in-progress PR runs saves runner minutes and avoids stale check results."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does an OIDC cloud login fail with `403 Subject does not match` when the cloud trust policy expects `repo:org/repo:environment:production`?",
+      "options": [
+        { "id": "a", "text": "The job YAML omitted `environment: production`, so the JWT sub claim carried the branch ref instead" },
+        { "id": "b", "text": "OIDC tokens never expire" },
+        { "id": "c", "text": "The workflow used actions/checkout@v4" },
+        { "id": "d", "text": "GITHUB_ENV was not set" }
+      ],
+      "answer": ["a"],
+      "explanation": "Declaring environment: production on the job injects the matching environment claim into the minted OIDC JWT."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent `actions/cache` from suffering a 100% miss whenever `package-lock.json` changes slightly?",
+      "options": [
+        { "id": "a", "text": "Delete package-lock.json" },
+        { "id": "b", "text": "Configure `restore-keys` with a broader OS/toolchain prefix" },
+        { "id": "c", "text": "Set permissions: write-all" },
+        { "id": "d", "text": "Move all steps into separate workflows" }
+      ],
+      "answer": ["b"],
+      "explanation": "restore-keys let actions/cache fall back to the most recent prefix-matched cache when the exact lockfile hash misses."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which GitHub Actions context holds metadata about the triggering event, commit SHA, and actor?",
+      "options": [
+        { "id": "a", "text": "runner" },
+        { "id": "b", "text": "github" },
+        { "id": "c", "text": "needs" },
+        { "id": "d", "text": "matrix" }
+      ],
+      "answer": ["b"],
+      "explanation": "The github context exposes ${{ github.sha }}, ${{ github.event_name }}, ${{ github.actor }}, and ref metadata."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you expose an environment variable `KEY=VAL` to all subsequent steps within the same job?",
+      "options": [
+        { "id": "a", "text": "echo \"KEY=VAL\" >> $GITHUB_ENV" },
+        { "id": "b", "text": "echo \"KEY=VAL\" >> $GITHUB_OUTPUT" },
+        { "id": "c", "text": "export KEY=VAL in a single step without GITHUB_ENV" },
+        { "id": "d", "text": "Add it to needs.KEY" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing KEY=VAL to $GITHUB_ENV persists the variable for subsequent steps in the same job, whereas plain shell export only lasts for that step's shell."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: A feature branch in GitHub Actions can read caches created by other isolated sibling feature branches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "GitHub Actions cache scoping allows feature branches to read caches from their own branch or the default (main) branch, not sibling feature branches."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which permission scope is needed for a job to push container images to GitHub Container Registry (`ghcr.io`)?",
+      "options": [
+        { "id": "a", "text": "packages: write" },
+        { "id": "b", "text": "issues: write" },
+        { "id": "c", "text": "deployments: read" },
+        { "id": "d", "text": "checks: read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pushing OCI images to ghcr.io using GITHUB_TOKEN requires packages: write."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What advantage do OIDC STS tokens have over static cloud IAM access keys stored in GitHub Secrets?",
+      "options": [
+        { "id": "a", "text": "OIDC tokens are valid forever" },
+        { "id": "b", "text": "OIDC tokens are short-lived (e.g. 15 minutes), scoped to repo/environment claims, and require no stored secret rotation" },
+        { "id": "c", "text": "OIDC tokens work without cloud IAM trust policies" },
+        { "id": "d", "text": "OIDC tokens bypass GitHub permissions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short-lived federated tokens expire automatically after the job and eliminate standing secret sprawl."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where are Composite Actions conventionally stored inside a repository?",
+      "options": [
+        { "id": "a", "text": ".github/workflows/<name>.yml" },
+        { "id": "b", "text": ".github/actions/<action-name>/action.yml" },
+        { "id": "c", "text": ".github/cache/action.json" },
+        { "id": "d", "text": "scripts/actions/workflow.yaml" }
+      ],
+      "answer": ["b"],
+      "explanation": "Composite Actions live in .github/actions/<action-name>/action.yml, whereas Reusable Workflows live in .github/workflows/."
+    }
+  ]
+}

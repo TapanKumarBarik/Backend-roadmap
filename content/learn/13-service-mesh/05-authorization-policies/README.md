@@ -1,11 +1,32 @@
 # 05 - Authorization Policies
 
-> **Prerequisites:** Module 04 (`STRICT` mTLS active in `mesh-demo`), distinct workload `ServiceAccount`s, `kubectl`, and `istioctl`.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Security & Kubernetes Operators.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 6 of 10** · Prerequisites: [04 - mTLS & Zero-Trust Networking](../04-mtls-and-zero-trust/README.md), Distinct workload `ServiceAccount`s, `kubectl`, `istioctl`
+
+> [!sixty]
+> 1. **An `AuthorizationPolicy` is only trustworthy over `STRICT` mTLS.** Without `STRICT` mTLS verifying the caller's SPIFFE certificate, principals cannot be trusted and unmeshed callers lack cryptographic identity.
+> 2. **Adding one `ALLOW` policy flips a workload to deny-by-default.** Every unlisted caller—including Prometheus scrapers, ingress gateways, and health probes—immediately gets `403 RBAC Denied`.
+> 3. **Evaluation order: `CUSTOM` → `DENY` → `ALLOW`.** A matching `DENY` rule always overrides any `ALLOW` rule, making `DENY` your hard-block guardrail.
+> 4. **Key rules on `principals`, not just `namespaces`.** A principal (`cluster.local/ns/<ns>/sa/<sa>`) authenticates the exact `ServiceAccount` cryptographically—and a 1-character typo (`chekout`) locks out everyone silently.
+> 5. **Audit with Kiali or `action: AUDIT` before enforcing `ALLOW`.** `istioctl analyze` only checks static YAML references; it cannot know which runtime callers you forgot to allowlist.
 
 > [!TIP]
 > **The Golden Rule of Mesh Authorization:** An `AuthorizationPolicy` keyed on mTLS principals is only as trustworthy as the `STRICT` mTLS layer beneath it—and the instant a single `ALLOW` policy selects a workload, that workload flips from open-by-default to deny-by-default, silently blocking every unlisted caller (including Prometheus scrapers and health checks) or locking out everyone if a principal string has a one-character typo.
+
+## Roadmap
+
+Proving *who* a caller is with mTLS doesn't stop `frontend` from calling `payments-admin` if nothing checks permissions. `AuthorizationPolicy` enforces least-privilege L7 access control at runtime—with one notorious sharp edge: the instant you add an `ALLOW` rule, everything else is denied.
+
+After this lecture you will be able to:
+- Distinguish Kubernetes `RBAC` (API server control plane) from Istio `AuthorizationPolicy` (runtime service-to-service data plane).
+- Predict Istio's `DENY`-before-`ALLOW` evaluation order and the open-to-deny-by-default flip.
+- Write principal-based `ALLOW` and `DENY` policies scoped to specific HTTP methods and paths.
+- Safely audit callers (via Kiali / `AUDIT` mode) and remember to allowlist Prometheus scrapers.
+
+> [!key]
+> `AuthorizationPolicy` turns cryptographic SPIFFE identities into runtime least-privilege rules—where `DENY` always wins over `ALLOW`, and any `ALLOW` policy makes the selected workload deny-by-default.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -44,6 +65,12 @@ flowchart TD
     AllowCheck{"3. Any ALLOW Policy?"} -->|"No (Open Default)"| App["Backend App (:8080)"]
     AllowCheck -->|"Yes (Deny-by-Default)"| Eval["4. Match ALLOW: App / 403"]
 ```
+
+> [!model]
+> Think of `AuthorizationPolicy` as a **club VIP list**: with no `ALLOW` list on the door, anyone with a valid mTLS badge enters; the second you hand the bouncer an `ALLOW` list, anyone not on it (even Prometheus checking the meters) gets `403`, and anyone on the `DENY` list is always turned away first.
+
+> [!pitfall]
+> **Misspelling a SPIFFE principal (`chekout` instead of `checkout`) or forgetting to allowlist Prometheus in an `ALLOW` policy.** The YAML applies with zero errors, yet Envoy flips the workload to deny-by-default and returns `403` to legitimate callers and metric scrapers alike.
 
 ### Core Concepts
 
@@ -876,6 +903,94 @@ Write down your answer to each question before expanding it — checking without
 ## 8. Further Reading & Sources
 
 - [Track 03 Module 11: Kubernetes RBAC and Network Policies](../../03-kubernetes/11-security-rbac-and-network-policies/README.md) — control-plane RBAC and L3/L4 NetworkPolicy deny-by-default mechanics.
+
+---
+
+> [!cheatsheet] Authorization Policies — Master Cheat Sheet
+> ### 1. Evaluation & Default Posture
+> - **No `AuthorizationPolicy` selecting workload:** Open by default (subject to mTLS)
+> - **First `ALLOW` policy applied:** Flips to **deny-by-default**; unlisted callers get `403 RBAC Denied`
+> - **Evaluation precedence:** `CUSTOM` → `DENY` → `ALLOW` (`DENY` always wins)
+>
+> ### 2. Principal Format & Scopes
+> - `principals: ["cluster.local/ns/<namespace>/sa/<service-account>"]` (note: no `spiffe://` prefix in `AuthorizationPolicy`)
+> - `action: AUDIT` — Logs policy matches without blocking traffic during migration
+> - **Workload vs. Namespace:** Omit `selector` to apply to every workload in the namespace
+>
+> ### 3. Zero-Trust AuthZ Checklist
+> - [ ] Enforce `STRICT` mTLS and assign unique `ServiceAccount`s per service first
+> - [ ] Audit live edges in Kiali / `istio_requests_total` before applying `ALLOW`
+> - [ ] Explicitly allow Prometheus (`monitoring` namespace / port `15020`) if scraping meshed targets
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Istio `AuthorizationPolicy` differ from Kubernetes `RBAC`, and why does it depend on mTLS?**  
+> Kubernetes `RBAC` authorizes who can call `kube-apiserver` (`kubectl`, controllers). `AuthorizationPolicy` authorizes runtime service-to-service L7 requests inside Envoy. It depends on `STRICT` mTLS because `principals` are extracted from the verified SPIFFE SAN of the caller's client certificate.
+
+> [!interview]
+> **What happens the moment you apply a single `ALLOW` `AuthorizationPolicy` to `backend`—and what if its `principals` string has a typo?**  
+> `backend` immediately flips from open-by-default to deny-by-default. If `principals` has a typo (`chekout`), no real caller matches the allowlist, so *every* caller—including `checkout` and Prometheus—receives `403 RBAC Denied`.
+
+> [!interview]
+> **If a request matches both an `ALLOW` policy and a `DENY` policy, which one wins?**  
+> `DENY` always wins. Envoy evaluates `CUSTOM` policies first, then `DENY` policies, and finally `ALLOW` policies.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Authorization Policies Quiz](/practice/quiz/learn-mesh-05-authorization-policies/).
+
+<details>
+<summary><strong>1. What HTTP status code does Envoy return when an `AuthorizationPolicy` rejects a request?</strong></summary>
+
+`403 Forbidden` (`RBAC: access denied`).
+</details>
+
+<details>
+<summary><strong>2. In what order does Istio evaluate `ALLOW` and `DENY` policies?</strong></summary>
+
+`CUSTOM` first, then `DENY`, then `ALLOW`—so `DENY` overrides any `ALLOW` match.
+</details>
+
+<details>
+<summary><strong>3. Why should you prefer `principals` over `namespaces` in `AuthorizationPolicy` `from.source` rules?</strong></summary>
+
+`principals` binds to the cryptographic SPIFFE `ServiceAccount` identity from mTLS, whereas `namespaces` is coarser and allows any Pod in that namespace.
+</details>
+
+<details>
+<summary><strong>4. Why might Prometheus scraping break right after you apply an `ALLOW` `AuthorizationPolicy`?</strong></summary>
+
+The workload flipped to deny-by-default, and Prometheus's principal/namespace wasn't included in the `ALLOW` rules.
+</details>
+
+<details>
+<summary><strong>5. How can you test a new `AuthorizationPolicy` in production without breaking undiscovered legacy callers?</strong></summary>
+
+Inspect live traffic edges in Kiali/`istio_requests_total` and deploy with `action: AUDIT` first to observe matches in logs before switching to `ALLOW`.
+</details>
+
+<details>
+<summary><strong>6. Does an `AuthorizationPolicy` principal string include the `spiffe://` scheme prefix?</strong></summary>
+
+No—Istio `AuthorizationPolicy` expects `cluster.local/ns/<ns>/sa/<sa>` without `spiffe://`.
+</details>
+
+---
+
+## Summary
+
+- **Runtime L7 authz:** `AuthorizationPolicy` enforces least-privilege service-to-service access inside Envoy.
+- **Deny-by-default flip:** The first `ALLOW` policy blocks all unlisted callers, including scrapers if omitted.
+- **Precedence:** `DENY` always beats `ALLOW`; `AUDIT` lets you dry-run safely.
+- **Verify principals:** Match exact `ServiceAccount` SPIFFE identities over `STRICT` mTLS.
+- **Next:** Move to [06 - Mesh Observability](../06-mesh-observability/README.md) to visualize mTLS padlocks, canary splits, and `403` edges in Kiali and Prometheus.
+
+---
 
 ## Next
 

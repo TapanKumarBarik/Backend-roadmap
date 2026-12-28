@@ -1,13 +1,32 @@
 # 05 - GitOps & ArgoCD
 
-> **Prerequisites**: [03 - Kubernetes Deployments & Services](../../03-kubernetes/03-deployments-and-replicasets/README.md), [00 - CI/CD Concepts](../00-cicd-concepts-and-pipeline-anatomy/README.md), [04 - Continuous Deployment Strategies](../04-continuous-deployment-strategies/README.md).  
-> **Target Audience**: Cloud Architects, SREs, and Platform Engineers shifting from push-based pipelines to pull-based declarative reconciliation, self-healing clusters, and audited Git-driven operations.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 6 of 9** · Prerequisites: [Kubernetes Deployments & Services](../../03-kubernetes/03-deployments-and-replicasets/README.md), [00 - CI/CD Concepts](../00-cicd-concepts-and-pipeline-anatomy/README.md), [04 - Continuous Deployment Strategies](../04-continuous-deployment-strategies/README.md)
 
----
+> [!sixty]
+> 1. **Git is the source of truth; the cluster is a projection.** Never run manual `kubectl edit` or `kubectl apply` in a GitOps cluster—ArgoCD with `selfHeal: true` overwrites out-of-band changes within seconds.
+> 2. **Pull-based GitOps removes external cluster-admin credentials.** An in-cluster ArgoCD operator polls Git over outbound HTTPS, eliminating inbound port 6443 firewall holes and kubeconfig secrets in CI.
+> 3. **Know `prune: true` vs. `selfHeal: true`.** `prune: true` deletes cluster resources removed from Git; `selfHeal: true` reverts manual live cluster mutations back to Git's declared state.
+> 4. **Prevent ArgoCD-vs-HPA sync flapping with `ignoreDifferences`.** Omit `spec.replicas` or ignore `/spec/replicas` in the `Application` spec so HorizontalPodAutoscaler can scale without fighting ArgoCD.
+> 5. **Use webhooks for sub-second sync and App-of-Apps for multi-cluster scale.** Polling defaults to 180 seconds; webhooks trigger immediate reconciliation, and a root Application bootstraps entire cluster fleets.
 
 > [!TIP]
 > **The Golden Rule of GitOps**: **Git is the single, authoritative source of truth; the cluster is an active projection.** Never run manual `kubectl edit` or `kubectl apply` commands in a GitOps-managed cluster. If a manual mutation occurs, an active GitOps agent (ArgoCD) with **`selfHeal: true`** will overwrite it within seconds. Every change—scaling, configuration, image updates, and rollbacks—must be committed to Git.
+
+## Roadmap
+
+Moving from push-based CI scripts to pull-based GitOps transforms how clusters authenticate, detect configuration drift, and recover from bad releases.
+
+After this lecture you will be able to:
+- Explain how ArgoCD's reconciliation loop detects `OutOfSync` drift and enforces desired state with `selfHeal: true` and `prune: true`.
+- Contrast push-based CI/CD against pull-based GitOps across firewall exposure, credential boundaries, and auditability.
+- Structure multi-cluster environments cleanly using the ArgoCD "App of Apps" pattern and Kustomize/Helm overlays.
+- Diagnose and resolve common GitOps pitfalls including HPA replica-sync flapping, orphaned resources, and webhook polling delays.
+
+> [!key]
+> Commit every desired state change to Git, let an in-cluster ArgoCD operator pull and reconcile drift over outbound HTTPS, and use `ignoreDifferences` for controller-managed fields like HPA replicas.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -134,6 +153,9 @@ spec:
         factor: 2
         maxDuration: 3m
 ```
+
+> [!model]
+> Think of ArgoCD like a **thermostat** rather than a space heater with an on/off switch: you set the target temperature in Git (`desired state`), and the in-cluster controller continuously measures the room (`live state`) and adjusts until drift is zero.
 
 ---
 
@@ -519,6 +541,27 @@ ArgoCD detected the unauthorized replica expansion and restored the declared sin
 | `argocd app set <app> --self-heal=false` | Temporarily disable self-healing | Emergency break-glass incident debugging |
 | `argocd app history <app>` | View deployment revisions and Git commit SHAs | Audit who deployed what commit |
 
+> [!pitfall]
+> **Running manual `kubectl scale` or `kubectl edit` hotfixes in a `selfHeal: true` cluster, or forgetting `ignoreDifferences` with HPA.** Out-of-band fixes get overwritten within seconds, and declaring `spec.replicas` alongside an HPA causes an infinite sync-flapping war.
+
+> [!cheatsheet] GitOps & ArgoCD — Master Cheat Sheet
+> ### 1. ArgoCD CLI Operations
+> - `argocd app list`: Inspect sync and health status across all managed applications.
+> - `argocd app diff <app>`: Preview live-vs-Git manifest drift before syncing.
+> - `argocd app sync <app>`: Trigger immediate reconciliation for manual-sync apps.
+> - `argocd app set <app> --self-heal=false`: Temporary break-glass toggle during incident triage.
+>
+> ### 2. Sync Policy & Drift Controls
+> - `automated.selfHeal: true`: Automatically revert manual `kubectl` changes back to Git state.
+> - `automated.prune: true`: Delete cluster resources whose manifests were removed from Git.
+> - `ignoreDifferences`: Exclude controller-mutated fields such as `/spec/replicas` on HPA-managed Deployments.
+>
+> ### 3. GitOps Production Checklist
+> - [ ] `resources-finalizer.argocd.argoproj.io` configured intentionally on `Application` CRs
+> - [ ] `prune: true` and `selfHeal: true` enabled for production drift protection
+> - [ ] GitHub `/api/webhook` configured to avoid 180-second polling delays
+> - [ ] `ignoreDifferences` added for HPA-controlled `/spec/replicas`
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -591,6 +634,73 @@ Configure a GitHub webhook in the repository settings pointing to `https://<argo
 - [The App of Apps Pattern in ArgoCD](https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/)
 - [Sync Options and Sync Waves in ArgoCD](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/)
 - [Managing Secrets in GitOps with SealedSecrets](https://github.com/bitnami-labs/sealed-secrets)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `prune: true` and `selfHeal: true` in an ArgoCD `Application` sync policy?**  
+> `prune: true` deletes live Kubernetes resources whose manifests were removed from the Git repository, preventing orphaned workloads. `selfHeal: true` detects out-of-band manual changes made directly to the cluster (e.g., via `kubectl edit`) and reverts them back to the state declared in Git.
+
+> [!interview]
+> **How do you resolve infinite `OutOfSync` flapping when a Deployment is managed by both ArgoCD and a HorizontalPodAutoscaler (HPA)?**  
+> Omit `spec.replicas` from the Git manifest (or manage it via a non-conflicting overlay) and add an `ignoreDifferences` rule for `group: apps`, `kind: Deployment`, `jsonPointers: [/spec/replicas]` in the ArgoCD `Application` spec so ArgoCD ignores HPA-driven replica changes.
+
+> [!interview]
+> **Why does ArgoCD sometimes take up to 3 minutes to notice a newly merged Git commit, and how do you make it sub-second?**  
+> ArgoCD's default fallback polling interval (`timeout.reconciliation`) is 180 seconds. Configuring a Git provider webhook pointing to `https://<argocd-server>/api/webhook` on `push` events triggers reconciliation within ~500ms.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question GitOps & ArgoCD Quiz](/practice/quiz/learn-cicd-05-gitops-and-argocd/).
+
+<details>
+<summary><strong>1. Why does pull-based GitOps eliminate the need to store cluster-admin kubeconfigs in GitHub Actions?</strong></summary>
+
+The ArgoCD controller runs inside the Kubernetes cluster using an in-cluster ServiceAccount and pulls manifests over outbound HTTPS from Git.
+</details>
+
+<details>
+<summary><strong>2. What happens if an SRE runs `kubectl scale deploy/api --replicas=99` when ArgoCD has `selfHeal: true`?</strong></summary>
+
+ArgoCD detects drift between live state (99) and Git state (e.g., 3) and automatically reverts the Deployment back to 3 replicas within seconds.
+</details>
+
+<details>
+<summary><strong>3. What is the purpose of the `resources-finalizer.argocd.argoproj.io` finalizer on an `Application` resource?</strong></summary>
+
+It ensures ArgoCD cascades deletion to the managed Kubernetes resources in the cluster when the `Application` object itself is deleted.
+</details>
+
+<details>
+<summary><strong>4. Why do resources deleted from Git remain running in the cluster if `prune` is `false`?</strong></summary>
+
+Without `prune: true`, ArgoCD defaults to leaving removed resources untouched to guard against accidental deletion.
+</details>
+
+<details>
+<summary><strong>5. How do you roll back a bad release in a pure GitOps workflow?</strong></summary>
+
+Execute `git revert <bad-commit> && git push` on the GitOps repository so ArgoCD reconciles the cluster declaratively back to the previous known-good state.
+</details>
+
+<details>
+<summary><strong>6. What problem does the "App of Apps" pattern solve?</strong></summary>
+
+It lets a single root `Application` declaratively bootstrap and manage an entire hierarchy of environment or cluster `Application` manifests from one hub control plane.
+</details>
+
+---
+
+## Summary
+
+- **Git is the single source of truth:** All scaling, config, and rollback operations flow through Git commits rather than imperative `kubectl` commands.
+- **Zero external cluster secrets:** Pull-based reconciliation keeps credentials inside the cluster with no inbound API firewall openings.
+- **Tune sync policies deliberately:** Pair `selfHeal: true` and `prune: true` with `ignoreDifferences` for HPA-managed replica counts.
+- **Scale cleanly:** Use Git webhooks for instant syncs and App-of-Apps for multi-cluster fleet management.
 
 ---
 

@@ -1,11 +1,32 @@
 # Providers, Resources & the azurerm Provider
 
-> **Prerequisites:** Terraform core workflow (`init`/`plan`/`apply`/`destroy`), state inspection, and `azurerm` provider authentication (Modules 00–01).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Cloud Network Engineers, Infrastructure Developers.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 3 of 9** · Prerequisites: Terraform core workflow (`init`/`plan`/`apply`/`destroy`), state inspection, and `azurerm` provider authentication (Lessons 1–2)
+
+> [!sixty]
+> 1. **Resource addresses follow `<type>.<local_name>`.** The local name is Terraform-internal (used for HCL references and state), completely independent of the physical `name` attribute in Azure.
+> 2. **Attribute references build the dependency DAG automatically.** Writing `azurerm_resource_group.main.name` both passes the value and creates a dependency edge so Terraform creates the group first and destroys it last.
+> 3. **Hardcoding resource names breaks apply ordering.** If you type `"rg-tf-learn"` as a literal string instead of referencing `azurerm_resource_group.main.name`, Terraform may attempt to create the VNet before the resource group exists.
+> 4. **Use `depends_on` only when no attribute link exists.** Overusing `depends_on` makes the dependency graph rigid; reserve it for hidden ordering requirements like IAM role propagation before a data-plane call.
+> 5. **Pin `azurerm` with `~> 4.0` and commit `.terraform.lock.hcl`.** Pessimistic constraints block breaking major `5.0` upgrades while the lock file guarantees byte-identical provider binaries across every workstation and CI runner.
 
 > [!TIP]
 > **The Golden Rule of Resource Wiring & Provider Pinning:** Always wire cross-resource arguments using attribute references (`azurerm_resource_group.main.name`) instead of hard-coded strings so Terraform builds a valid dependency graph, and pin `azurerm` with `~> 4.0` alongside a multi-platform `.terraform.lock.hcl` so breaking major updates never slip into `init -upgrade`.
+
+## Roadmap
+
+Hardcoding resource names in `.tf` files breaks Terraform's dependency graph, causing race conditions during `apply` and unpinned provider upgrades that silently break production builds.
+
+After this lesson you will be able to:
+- Dissect the four-part anatomy of an HCL `resource` block and distinguish Terraform local names from Azure resource names.
+- Wire implicit dependencies via `<type>.<local_name>.<attribute>` references so Terraform builds an accurate Directed Acyclic Graph (DAG).
+- Explain when explicit `depends_on` ordering is genuinely needed versus when implicit attribute references are superior.
+- Pin provider versions with pessimistic constraints (`~> 4.0`) and configure `provider` aliases for multi-subscription or multi-region deployments.
+
+> [!key]
+> Every attribute reference between resources is both a data wire and a DAG ordering edge—never replace a reference with a hardcoded string.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -106,6 +127,12 @@ provider "azurerm" {
 ```
 
 A resource then opts into the aliased provider with `provider = azurerm.dr`. You won't need this until multi-region work, but recognize the pattern.
+
+> [!model]
+> Think of Terraform's resource graph as a **Directed Acyclic Graph (DAG) of attribute wires**: every `<type>.<local_name>.<attribute>` reference draws a directed edge from parent to child, letting Terraform parallelize independent branches on `apply` and tear them down in exact reverse on `destroy`.
+
+> [!pitfall]
+> **Hardcoding Azure names instead of referencing resource attributes.** Writing `resource_group_name = "rg-tf-resources"` instead of `azurerm_resource_group.main.name` strips the DAG edge—on a fresh environment, Terraform will race to create the VNet before the Resource Group exists and fail with `ResourceGroupNotFound`.
 
 ---
 
@@ -539,29 +566,90 @@ Add a second `provider "azurerm"` block with `alias = "dr"` and Subscription B's
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Providers, Resources & azurerm — Master Cheat Sheet
+> ### 1. Resource Addressing & Dependencies
+> - `<type>.<local_name>.<attr>` — Implicit dependency + value wiring (e.g., `azurerm_resource_group.main.name`)
+> - `depends_on = [<addr>]` — Explicit ordering only when no attribute reference links two resources
+> - `provider = azurerm.<alias>` — Opt a resource into a secondary aliased provider configuration
+>
+> ### 2. Version Constraints & Lock File
+> - `version = "~> 4.0"` — Pessimistic constraint allowing `4.x` (`>= 4.0, < 5.0`), blocking `5.0+`
+> - `terraform init -upgrade` — Refresh provider versions within constraints and update `.terraform.lock.hcl`
+> - `terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` — Record multi-OS checksums
+>
+> ### 3. Production Wiring Checklist
+> - [ ] Wire all parent-child relationships via attribute references, never literal strings
+> - [ ] Pin `azurerm` with `~> 4.0` (or `~> 4.37.0`) in `required_providers`
+> - [ ] Commit `.terraform.lock.hcl` to Git for deterministic CI builds
+> - [ ] Verify exact `azurerm` argument names in the Terraform Registry docs before guessing
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Break down the header `resource "azurerm_subnet" "web"` — what is each of the three parts?
-2. What's the difference between a resource's *local name* and its Azure `name` argument?
-3. When you write `resource_group_name = azurerm_resource_group.main.name`, what *two* things does that reference accomplish?
-4. How does Terraform decide what order to create resources in? Do you usually set it manually?
-5. What does `~> 4.0` allow and disallow, and why is it better than `>= 4.0.0`?
-6. You're not sure whether a subnet argument is `address_prefix` or `address_prefixes`. What's the right way to find out?
-7. When is `depends_on` actually necessary, given implicit dependencies exist?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What is the difference between a resource's local name and its `name` argument in HCL?**  
+> In `resource "azurerm_virtual_network" "hub" { name = "hub-vnet" }`, `"hub"` is the Terraform-internal local name used in HCL references and state addresses (`azurerm_virtual_network.hub`), whereas `"hub-vnet"` is the physical resource name created in Azure. Renaming the local identifier changes the Terraform state address and forces replacement unless moved with `terraform state mv`.
 
-1. `resource` = block type; `"azurerm_subnet"` = the resource type (provider + kind, defined by the provider); `"web"` = the local name you chose to reference it by.
-2. The local name is your Terraform-internal label (used in addresses and references); the `name` argument is the actual name Azure gives the resource. They're independent and often different.
-3. It passes the resource group's name into the subnet as a value, *and* it creates a dependency edge so Terraform creates the group before the subnet (and destroys in reverse).
-4. From the dependency graph it builds out of attribute references. You usually don't set order manually — references imply it; `depends_on` is the rare exception.
-5. It allows any `4.x` (`>= 4.0, < 5.0`) and disallows `5.0`+. It's better than `>= 4.0.0` because it prevents a breaking major-version bump from being pulled in automatically.
-6. Read the `azurerm_subnet` page in the Terraform Registry docs — it lists exact argument names. (It's `address_prefixes`, a list.) Don't guess.
-7. Only when two resources must be ordered but have no attribute reference linking them (e.g. a permission that must exist before a data-plane action). If an attribute reference can express it, use that instead.
+> [!interview]
+> **Why does Terraform prefer implicit dependencies via attribute references over `depends_on`?**  
+> Attribute references (`azurerm_resource_group.main.name`) pass data and establish DAG ordering simultaneously without artificially serializing unrelated resources. Overusing `depends_on` forces Terraform to treat entire resource blocks as opaque dependencies, reducing parallelism and occasionally triggering unnecessary replacement cascades.
 
+> [!interview]
+> **Why is `version = "~> 4.0"` safer than `>= 4.0.0` in `required_providers`?**  
+> `>= 4.0.0` has no upper bound, so a routine `terraform init -upgrade` can silently pull in `5.0.0` with breaking schema or behavior changes. `~> 4.0` allows non-breaking `4.x` minor and patch updates while blocking `5.0+`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Providers, Resources & azurerm Quiz](/practice/quiz/learn-tf-02-providers-azurerm/).
+
+<details>
+<summary><strong>1. Break down the header <code>resource "azurerm_subnet" "web"</code> — what is each of the three parts?</strong></summary>
+
+`resource` is the block type, `"azurerm_subnet"` is the provider-defined resource type, and `"web"` is the local name you choose to reference the resource in HCL and state.
 </details>
+
+<details>
+<summary><strong>2. What is the difference between a resource's local name and its Azure <code>name</code> argument?</strong></summary>
+
+The local name is Terraform-internal (used in addresses like `azurerm_subnet.web.id`); the `name` argument is the physical name Azure assigns to the cloud resource. They are independent and often differ.
+</details>
+
+<details>
+<summary><strong>3. When you write <code>resource_group_name = azurerm_resource_group.main.name</code>, what two things does that reference accomplish?</strong></summary>
+
+It passes the resource group's name value into the argument and creates an implicit dependency edge in the DAG so Terraform creates the resource group first and destroys it last.
+</details>
+
+<details>
+<summary><strong>4. How does Terraform decide what order to create resources in? Do you usually set it manually?</strong></summary>
+
+Terraform builds a Directed Acyclic Graph (DAG) from attribute references and resolves creation order automatically (and reverse order on destroy). Manual ordering via `depends_on` is only needed in rare cases with no attribute link.
+</details>
+
+<details>
+<summary><strong>5. What does <code>~> 4.0</code> allow and disallow, and why is it better than <code>>= 4.0.0</code>?</strong></summary>
+
+`~> 4.0` allows any `4.x` (`>= 4.0, < 5.0`) and disallows `5.0+`, preventing accidental breaking major upgrades that `>= 4.0.0` would permit.
+</details>
+
+<details>
+<summary><strong>6. When is <code>depends_on</code> actually necessary, given implicit dependencies exist?</strong></summary>
+
+Only when two resources must be ordered (such as an IAM role assignment completing before a data-plane operation) and no attribute reference connects them.
+</details>
+
+---
+
+## Summary
+
+- **Resource block anatomy:** Every resource has a block type (`resource`), provider resource type (`azurerm_*`), local Terraform name, and provider-documented arguments.
+- **Implicit DAG ordering:** Attribute references (`<type>.<local_name>.<attr>`) both wire values and build Terraform's dependency graph; reserve `depends_on` for hidden dependencies.
+- **Pessimistic version pinning:** Constrain `azurerm` with `~> 4.0` and commit `.terraform.lock.hcl` (with multi-platform checksums if needed) for reproducible team and CI runs.
+- **Provider aliases:** Use `alias` on secondary `provider "azurerm"` blocks and `provider = azurerm.<alias>` on resources when targeting multiple subscriptions or regions.
+- **Next:** Move to [03 — Variables, Outputs & Data Sources](../03-variables-outputs-and-data-sources/README.md) to parameterize configurations and query pre-existing Azure resources read-only.
 
 ---
 

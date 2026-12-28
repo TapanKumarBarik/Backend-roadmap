@@ -1,11 +1,32 @@
 # Security Mental Model and Threat Modeling
 
-> **Prerequisites:** Familiarity with container image hardening (`02/09`), Kubernetes RBAC and NetworkPolicy (`03/11`), and AKS AAD-RBAC / Key Vault basics (`07/07`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Cloud Security Practitioners, Platform Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 1 of 10** · Prerequisites: Familiarity with container image hardening (`02/09`), Kubernetes RBAC and NetworkPolicy (`03/11`), and AKS AAD-RBAC / Key Vault basics (`07/07`).
+
+> [!sixty]
+> 1. **Threat modeling precedes every security tool.** Work backward from crown-jewel assets (customer data, signing keys, `cluster-admin`) across trust boundaries instead of applying checklists blindly.
+> 2. **STRIDE gives you six non-overlapping threat lenses.** Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege map directly to authentication, integrity, audit, confidentiality, availability, and least privilege.
+> 3. **Threats cluster at trust boundaries.** Every crossing (`internet -> Ingress`, `Pod -> API server`, `CI -> Azure subscription`) is where untrusted input meets trusted control.
+> 4. **Shared responsibility on AKS is tested by one rule.** If you can break or misconfigure it with `kubectl apply` or an `az` command, it is your responsibility—never Azure's.
+> 5. **Prioritize by risk (`likelihood × impact`), not raw CVSS score.** A medium CVE on a public Ingress beats an unreachable critical CVE on an isolated internal Pod.
 
 > [!TIP]
 > **The Golden Rule of Cloud-Native Threat Modeling:** Never mistake "managed by Azure" for "secured by default"—if you can break or misconfigure a control with `kubectl apply` or an `az` command, it sits strictly on your side of the shared-responsibility boundary, and you must model threats backward from crown-jewel assets across every trust boundary.
+
+## Roadmap
+
+Every earlier security lesson handed you a *fix*—run non-root, scope an RBAC role, lock down a NetworkPolicy—without a framework for deciding *which* fixes matter for *your* system. Teams that skip threat modeling harden the wrong things while their real trust-boundary holes stay wide open.
+
+After this lesson you will be able to:
+- Draw a cloud-native data-flow diagram and identify every trust boundary and attack-surface entry point.
+- Apply STRIDE systematically to enumerate threats at a trust boundary and map each to a concrete control.
+- Separate Azure's managed control-plane responsibilities from your workload, RBAC, and network responsibilities on AKS and ACA.
+- Prioritize security findings using contextual risk (`likelihood × impact`) and an assume-breach mindset.
+
+> [!key]
+> Security is a property of a system, not a checklist: draw your trust boundaries, walk each crossing with STRIDE, own everything you can change with `kubectl` or `az`, and design assuming an attacker will eventually get a foothold.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -78,6 +99,12 @@ Two mindsets tie the track together. **Defense in depth** means no single contro
 
 #### Threats Are Prioritized by Risk, Not by Scariness
 You cannot fix everything, so you rank with **risk ≈ likelihood × impact**. A critical CVE in a package your app never calls, on an internal-only Pod with no network egress, is lower risk than a medium CVE in your public-facing Ingress controller. Severity is an input to risk, not risk itself.
+
+> [!model]
+> Think of threat modeling as **mapping the locked doors and hallways of a bank before buying alarms**: crown jewels sit in the vault, trust boundaries are the checkpoints between rooms, and STRIDE is the six-question inspection you run at every doorway.
+
+> [!pitfall]
+> **Treating "managed by Azure" as "secured by default."** Even though Azure patches the AKS control plane and encrypts `etcd`, you can still deploy a `privileged: true` Pod with `hostPath: /` or bind `default` ServiceAccount to `cluster-admin` in a single `kubectl apply`.
 
 ---
 
@@ -538,6 +565,95 @@ Write down your answer to each question before expanding it — checking without
 7. Every Pod that doesn't explicitly name a ServiceAccount runs as `default`. If that account is ever over-privileged, every generic Pod silently inherits that power — making it a common, easily-overlooked elevation-of-privilege path worth checking first.
 
 </details>
+
+---
+
+> [!cheatsheet] Threat Modeling & Shared Responsibility — Master Cheat Sheet
+> ### 1. Attack Surface & Identity Inspection
+> - `kubectl auth can-i --list --as=system:serviceaccount:default:default` — Enumerate what a generic Pod's default identity can reach
+> - `kubectl get pods -A -o jsonpath='...'` — Inventory `hostNetwork` and `privileged` Pods across all namespaces
+> - `az role assignment list --all --output table` — Audit subscription-wide Azure RBAC blast radius
+>
+> ### 2. STRIDE Quick-Reference
+> - **S**poofing -> Authentication (Entra ID RBAC, Workload Identity)
+> - **T**ampering -> Integrity (Image signing, TLS, `readOnlyRootFilesystem`)
+> - **R**epudiation -> Auditability (K8s API Audit Logs, Azure Activity Log)
+> - **I**nformation Disclosure -> Confidentiality (Key Vault CSI, scoped RBAC)
+> - **D**enial of Service -> Availability (`ResourceLimits`, `LimitRange`, rate limiting)
+> - **E**levation of Privilege -> Authorization (PSA `restricted`, drop `ALL` capabilities)
+>
+> ### 3. Threat Modeling Hygiene Checklist
+> - [ ] Diagram every trust boundary (`internet -> Ingress`, `Pod -> API server`, `Pod -> Key Vault`, `CI -> Subscription`)
+> - [ ] Walk each high-risk boundary with all 6 STRIDE questions
+> - [ ] Verify `default` ServiceAccount has near-zero permissions
+> - [ ] Rank remediation work by `likelihood × impact` rather than raw CVSS score
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you explain the AKS Shared Responsibility Model to a stakeholder who thinks "managed Kubernetes means Azure handles security"?**  
+> Azure operates and patches the control plane (`kube-apiserver`, `etcd`, scheduler), hypervisor, and physical datacenter. Everything you configure via `kubectl apply` or `az`—workload `securityContext`, RBAC bindings, NetworkPolicies, admission policies, secrets handling, and node image upgrade cadence—remains strictly your responsibility.
+
+> [!interview]
+> **You have a CVSS 9.8 Critical CVE in an internal batch-job Pod with zero ingress/egress and a CVSS 5.9 Medium auth-bypass CVE in your public Ingress controller. Which do you fix first?**  
+> Fix the Medium Ingress CVE first. Risk is `likelihood × impact` in your actual architecture, not raw CVSS severity. The Ingress controller sits directly on the `Internet -> Ingress` untrusted boundary with high reachability, whereas the batch Pod is isolated behind multiple trust boundaries.
+
+> [!interview]
+> **What is the "assume breach" mindset, and how does it change Kubernetes architecture?**  
+> Assume breach means designing as if an attacker will eventually gain code execution inside a Pod and asking "what can they reach next?" It drives defense in depth: dropping capabilities and running non-root (so container escape is hard), scoping ServiceAccount RBAC (so API access fails), and enforcing default-deny NetworkPolicies (so lateral movement fails).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Security Mental Model & Threat Modeling Quiz](/practice/quiz/learn-sec-00-threat-modeling/).
+
+<details>
+<summary><strong>1. What is a trust boundary in a cloud-native data-flow diagram?</strong></summary>
+
+Any boundary where data or control crosses between different levels of trust (such as `Internet -> Ingress` or `Pod -> API server`), where authentication, authorization, and input validation must be enforced.
+</details>
+
+<details>
+<summary><strong>2. Which STRIDE category is countered by Kubernetes API Audit Logs and Azure Activity Logs?</strong></summary>
+
+**Repudiation**—ensuring an actor cannot deny performing an action such as deleting a `Secret` or modifying RBAC.
+</details>
+
+<details>
+<summary><strong>3. On AKS, what is the quickest rule of thumb to decide if a security control is Azure's responsibility or yours?</strong></summary>
+
+If you can break or misconfigure it with `kubectl apply` or an `az` command, it is your responsibility.
+</details>
+
+<details>
+<summary><strong>4. Why should you always inspect `system:serviceaccount:default:default` during attack-surface enumeration?</strong></summary>
+
+Every Pod that omits `serviceAccountName` runs as `default`; if that account is over-privileged, every generic Pod inherits those permissions automatically.
+</details>
+
+<details>
+<summary><strong>5. Why is raw CVSS severity insufficient for prioritizing remediation?</strong></summary>
+
+CVSS measures intrinsic vulnerability severity without environmental context; true risk depends on `likelihood × impact` (reachability, exposure, and blast radius in your system).
+</details>
+
+<details>
+<summary><strong>6. How do "defense in depth" and "assume breach" complement each other?</strong></summary>
+
+Assume breach expects a single layer to fail eventually, and defense in depth layers independent controls (non-root, dropped caps, NetworkPolicy, RBAC) so one failure does not become a full compromise.
+</details>
+
+---
+
+## Summary
+
+- **Model threats before picking tools:** Trace paths from crown-jewel assets across every trust boundary.
+- **Use STRIDE as a completeness check:** Cover Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege at each boundary.
+- **Own your side of AKS:** Azure secures the control plane and hardware; you own Pod security, RBAC, NetworkPolicies, secrets, and node-upgrade cadence.
+- **Prioritize by contextual risk and assume breach:** Rank fixes by `likelihood × impact` and layer independent defenses so no single failure is fatal.
 
 ---
 

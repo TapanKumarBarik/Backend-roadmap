@@ -1,10 +1,33 @@
 # Alerting and On-Call Basics
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 7 of 9** · Prerequisites: [02 - PromQL in Depth](../02-promql-in-depth/README.md), [05 - Distributed Tracing & OpenTelemetry](../05-distributed-tracing-and-opentelemetry/README.md)
+
+> [!sixty]
+> 1. **Page on symptoms, not causes.** Wake humans only when user-facing SLOs degrade (5xx rate, P99 latency, queue backlog)—never for transient CPU spikes that autoscalers can handle.
+> 2. **Prometheus detects; Alertmanager routes.** `PrometheusRule` transitions alerts from `Inactive` → `Pending` (waiting `for:`) → `Firing`, then Alertmanager deduplicates, groups, inhibits, and dispatches.
+> 3. **Use `for:` durations to kill alert flapping.** Requiring a breach to hold continuously for `3m`–`5m` filters out brief network blips before paging on-call.
+> 4. **Master `group_wait`, `group_interval`, and `repeat_interval`.** `group_wait` buffers sibling pod alerts into one message, `group_interval` rate-limits updates, and `repeat_interval` sets reminder cooldowns.
+> 5. **Inhibition rules stop alert storms at the root.** Suppress downstream `NodeUnreachable` or `PodDown` pages whenever a higher-severity `RackSwitchDown` or `ClusterDown` alert is firing.
 
 > [!TIP]
 > **The Golden Rule of Actionable Alerting:**
 > **Alert on symptoms, not causes.** Never wake an on-call engineer at 3:00 AM because "CPU usage is 85%" or "Disk read IOPS spiked". Page humans only when **user-visible symptoms or SLOs are actively degrading** (e.g., HTTP 5xx error rate > 2%, p99 latency > 1.5s, or pending checkout queue backlog growing monotonically). Automate cause remediation with autoscalers and self-healing pods.
+
+## Roadmap
+
+Alert fatigue destroys on-call teams: when every node blip or single pod restart fires 30 Slack messages and a 3 AM page, engineers start ignoring real incidents.
+
+After this lecture you will be able to:
+- Design symptom-based and SLO burn-rate alerts using `PrometheusRule` and `for:` hysteresis windows.
+- Trace the `Inactive` → `Pending` → `Firing` → `Resolved` alert lifecycle.
+- Configure Alertmanager `group_by`, `group_wait`, `group_interval`, and `repeat_interval` to stop notification floods.
+- Write Alertmanager `inhibit_rules` and maintenance `Silences` to suppress cascading downstream noise.
+
+> [!key]
+> Reliable on-call engineering separates **detection** (Prometheus `for:` rules on user symptoms) from **notification** (Alertmanager grouping, routing, and inhibition).
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -50,6 +73,12 @@ stateDiagram-v2
     Pending --> Firing: Threshold breached continuously for duration of `for: 5m`
     Firing --> Inactive: Metric drops below threshold (Alertmanager sends 'Resolved' message)
 ```
+
+> [!model]
+> Think of Alertmanager as an **emergency dispatch center**: Prometheus calls in individual 911 reports, and the dispatcher groups 30 calls from the same street (`group_by`), holds 30 seconds for siblings (`group_wait`), suppresses redundant calls if the power grid is out (`inhibit_rules`), and pages the right team once.
+
+> [!pitfall]
+> **Setting `group_wait: 0s` or omitting `for:` on PromQL alerts.** `group_wait: 0s` fires 30 separate Slack/PagerDuty messages when a node crashes, and missing `for:` pages engineers on 15-second transient blips.
 
 ---
 
@@ -426,6 +455,93 @@ The Alertmanager route was missing the `group_by` directive or had `group_wait` 
 3. Alertmanager suppresses all 20 `NodeUnreachable` notifications as long as `RackSwitchDown` is actively firing. The on-call network engineer receives one page for the switch, and the compute team is not spammed with 20 phantom node alerts.
 4. **Resolution Transition:** Once the switch recovers and `RackSwitchDown` resolves, the inhibition rule deactivates automatically. If any individual node remains down after the switch is healthy, its alert immediately uninhibits and notifies the team.
 </details>
+
+---
+
+> [!cheatsheet] Alerting & On-Call — Master Cheat Sheet
+> ### 1. Alert Lifecycle & Timing
+> - **States:** `Inactive` → `Pending` (held for `for: 5m`) → `Firing` → `Resolved`
+> - `group_wait: 30s` — Buffer initial alert to batch sibling alerts in the same group
+> - `group_interval: 5m` — Minimum wait before sending updates if new alerts join the group
+> - `repeat_interval: 4h` — Cooldown before re-notifying for an ongoing firing group
+>
+> ### 2. Routing, Inhibition & Silencing
+> - `group_by: ['alertname', 'namespace', 'service']` — Cluster related alerts into one page
+> - `inhibit_rules` — Suppress `target_matchers` when `source_matchers` are firing with `equal` labels
+> - **Silences** — Time-bounded mute rules for planned maintenance windows
+>
+> ### 3. On-Call Hygiene Checklist
+> - [ ] Alert on user-facing symptoms (5xx, P99 latency, SLO burn rate), not raw CPU %
+> - [ ] Include `runbook_url` and `dashboard_url` in every `PrometheusRule` annotation
+> - [ ] Require `for:` duration (`>= 2m`) on paging alerts to eliminate flapping
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between alerting on symptoms vs. alerting on causes?**  
+> Symptoms measure direct user or SLO impact (HTTP 5xx rate, checkout latency, failed jobs), which always require human attention. Causes (high CPU, pod OOMKill that auto-restarted) may have zero user impact and belong on dashboards or autoscalers rather than 3 AM pages.
+
+> [!interview]
+> **Explain `group_wait`, `group_interval`, and `repeat_interval` in Alertmanager.**  
+> `group_wait` (e.g., 30s) waits after the first alert in a group so sibling alerts bundle into one notification. `group_interval` (e.g., 5m) rate-limits subsequent updates when new alerts join or resolve in that group. `repeat_interval` (e.g., 4h) controls how often Alertmanager re-sends reminders if nothing changes.
+
+> [!interview]
+> **How do Alertmanager Inhibition Rules prevent alert storms during infrastructure failures?**  
+> An `inhibit_rule` watches a high-severity `source_matcher` (like `RackSwitchDown`) and suppresses matching `target_matchers` (`NodeUnreachable`) that share `equal` labels (like `rack`). Once the source alert resolves, any still-broken targets uninhibit automatically.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Alerting & On-Call Basics Quiz](/practice/quiz/learn-obs-06-alerting-on-call/).
+
+<details>
+<summary><strong>1. What are the three Prometheus alert states before an alert resolves?</strong></summary>
+
+`Inactive`, `Pending` (expression is true, waiting for `for:` duration), and `Firing` (dispatched to Alertmanager).
+</details>
+
+<details>
+<summary><strong>2. Why did a node crash send 30 separate Slack messages in 10 seconds?</strong></summary>
+
+`group_by` was missing/too granular or `group_wait` was set to `0s`, causing Alertmanager to dispatch each pod alert immediately without batching.
+</details>
+
+<details>
+<summary><strong>3. What happens if a metric breaches an alert threshold for 1 minute when `for: 5m` is configured, then recovers?</strong></summary>
+
+The alert transitions from `Pending` back to `Inactive` without ever firing or paging Alertmanager.
+</details>
+
+<details>
+<summary><strong>4. Which Alertmanager feature temporarily mutes alerts during a planned database maintenance window?</strong></summary>
+
+A **Silence** (matcher + start/end timestamps).
+</details>
+
+<details>
+<summary><strong>5. In an `inhibit_rules` block, what does `equal: ['rack']` ensure?</strong></summary>
+
+That `RackSwitchDown` in `rack=R10` only suppresses `NodeUnreachable` alerts in `rack=R10`, not unrelated racks.
+</details>
+
+<details>
+<summary><strong>6. Why should every paging `PrometheusRule` include a `runbook_url` annotation?</strong></summary>
+
+So the on-call engineer immediately receives diagnostic queries and mitigation steps inside the page instead of guessing at 3 AM.
+</details>
+
+---
+
+## Summary
+
+- **Symptom-first alerting:** Page on SLO and user-impact degradation, not raw resource utilization.
+- **Flapping protection:** Use `for:` hysteresis windows in `PrometheusRule` so transient spikes stay in `Pending`.
+- **Notification control:** Tune `group_by`, `group_wait`, `group_interval`, and `repeat_interval` to keep pages concise.
+- **Storm suppression:** Use `inhibit_rules` for cascading failures and `Silences` for planned maintenance.
+- **Next:** Move to [07 - Correlating the Three Pillars](../07-correlating-the-three-pillars/README.md) to wire Exemplars, Derived Fields, and Trace-to-Logs in Grafana.
 
 ---
 

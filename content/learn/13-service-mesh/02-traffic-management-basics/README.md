@@ -1,11 +1,32 @@
 # 02 - Traffic Management Basics
 
-> **Prerequisites:** Istio installed and `mesh-demo` namespace injection-enabled with `frontend` and `backend` Pods running at `READY 2/2` (Module 01); Kubernetes `Service` endpoint mechanics (Track 03).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 3 of 10** · Prerequisites: [01 - Installing Istio & Sidecar Injection](../01-installing-istio-and-sidecar-injection/README.md), Kubernetes `Service` mechanics (Track 03)
+
+> [!sixty]
+> 1. **Kubernetes `Service` still handles discovery; Istio routes *within* it.** The `Service` selects all `app: backend` Pods, while `VirtualService` decides which version receives each request.
+> 2. **`DestinationRule` defines named subsets (`v1`, `v2`) by Pod label.** Subsets are inert until a `VirtualService` references them—and Pods missing the `version` label receive zero subset traffic.
+> 3. **`VirtualService` routes evaluate top-to-bottom, first-match-wins.** Always place specific header/URI matches above the catch-all default route, or the catch-all shadows them silently.
+> 4. **`Gateway` + `VirtualService` replaces plain Kubernetes `Ingress`.** Edge traffic enters through an Istio `Gateway`, then binds to a `VirtualService` using the same routing rules as in-mesh calls.
+> 5. **Run `istioctl analyze` before trusting routing changes.** Routing to a nonexistent subset or shadowing rules applies cleanly to the API server without errors—`istioctl analyze` catches it.
 
 > [!TIP]
 > **The Golden Rule of Istio Traffic Routing:** `VirtualService` rules are evaluated strictly top-to-bottom on a first-match-wins basis, and `DestinationRule` subsets are inert label filters—always place specific header/URI matches above the catch-all route, keep `Service` selectors broad (`app: backend`), and run `istioctl analyze` before applying so an unreachable subset or shadowed route never fails silently in production.
+
+## Roadmap
+
+A Kubernetes `Service` spreads traffic evenly across every matching Pod—leaving you unable to route beta headers to `v2` or split 5% of requests to a canary without manipulating replica counts.
+
+After this lecture you will be able to:
+- Pair a broad Kubernetes `Service` with a `DestinationRule` defining `v1`/`v2` subsets and a `VirtualService` routing between them.
+- Write first-match-wins L7 `match` rules (headers, URI prefixes, methods) above a catch-all default route.
+- Expose mesh services externally by binding an Istio `Gateway` to a `VirtualService`.
+- Catch shadowed routes, missing subsets, and unmeshed callers using `istioctl analyze` and `istioctl proxy-config routes`.
+
+> [!key]
+> `DestinationRule` names *what* the subsets are (`v1`, `v2`), while `VirtualService` decides *who goes where* per request—and first-match-wins ordering makes rule placement critical.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     VS["VirtualService: backend"] -->|Rule 1: x-user=beta| SubV2["Subset v2 -> backend-v2 Pods"]
     VS -->|Rule 2: Default| SubV1["Subset v1 -> backend-v1 Pods"]
 ```
+
+> [!model]
+> Think of `Service`, `DestinationRule`, and `VirtualService` as a **restaurant seating system**: `Service` is the list of all tables (`app: backend`), `DestinationRule` groups them into sections (`v1` patio, `v2` VIP), and `VirtualService` is the host checking reservations top-to-bottom (`x-user: beta` → VIP, everyone else → patio).
+
+> [!pitfall]
+> **Putting an unconditional default route above a header-match route, or routing to a subset not defined in a `DestinationRule`.** Both YAML files apply with zero `kubectl` errors, yet traffic either ignores your header rule or fails with `503 no healthy upstream`.
 
 ### Core Concepts
 
@@ -700,6 +727,92 @@ Write down your answer to each question before expanding it — checking without
 - [Istio Traffic Management Concepts](https://istio.io/latest/docs/concepts/traffic-management/)
 - [Istio VirtualService Reference](https://istio.io/latest/docs/reference/config/networking/virtual-service/)
 - [Istio DestinationRule Reference](https://istio.io/latest/docs/reference/config/networking/destination-rule/)
+
+---
+
+> [!cheatsheet] Traffic Management Basics — Master Cheat Sheet
+> ### 1. Core Routing CRDs
+> - `Service` (`app: backend`) — Broad endpoint discovery across all versions
+> - `DestinationRule` — Defines `subsets` (`v1`, `v2`) by Pod labels + per-destination policies
+> - `VirtualService` — Top-to-bottom, first-match-wins L7 routes (`match` headers/URI + `route` destination/weight)
+> - `Gateway` — Configures `istio-ingressgateway` listener ports/hosts for external traffic
+>
+> ### 2. Diagnostic Commands
+> - `istioctl analyze` — Detect undefined subsets, shadowed rules, and host mismatches
+> - `istioctl proxy-config routes <pod>` — Inspect live Envoy route tables on the caller sidecar
+>
+> ### 3. Routing Hygiene Checklist
+> - [ ] Keep Kubernetes `Service` selector broad (`app: backend`), not pinned to `version: v1`
+> - [ ] Place specific `match:` rules *above* the catch-all default route
+> - [ ] Verify Pods carry the exact `version` labels selected by `DestinationRule` subsets
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do `Service`, `DestinationRule`, and `VirtualService` divide responsibilities in Istio?**  
+> Kubernetes `Service` provides DNS and the full set of backing Pod endpoints. `DestinationRule` carves those endpoints into named `subsets` (like `v1` and `v2`) and attaches per-destination policies. `VirtualService` evaluates incoming requests top-to-bottom and routes them to specific subsets by header, URI, or weight.
+
+> [!interview]
+> **Why does putting a catch-all route first in a `VirtualService` break header-based routing without any `kubectl apply` error?**  
+> `VirtualService` rules are evaluated strictly top-to-bottom on a first-match-wins basis. An unconditional route matches every request immediately, shadowing all rules below it. Because the YAML is schema-valid, Kubernetes accepts it silently; `istioctl analyze` flags the unreachable rule.
+
+> [!interview]
+> **What happens if a `VirtualService` routes to `subset: v2`, but no `DestinationRule` defines `v2` (or Pods lack `version: v2`)?**  
+> Envoy has no valid upstream endpoints for that route and rejects requests with `503 Service Unavailable (no healthy upstream)`. Running `istioctl analyze` catches missing subset definitions before they hit production.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Traffic Management Basics Quiz](/practice/quiz/learn-mesh-02-traffic-management-basics/).
+
+<details>
+<summary><strong>1. In what order are `http` routes inside a `VirtualService` evaluated?</strong></summary>
+
+Top-to-bottom, **first-match-wins**.
+</details>
+
+<details>
+<summary><strong>2. Which Istio CRD defines named Pod subsets such as `v1` and `v2`?</strong></summary>
+
+`DestinationRule` (via `spec.subsets[].labels`).
+</details>
+
+<details>
+<summary><strong>3. What happens if a `DestinationRule` exists with `subsets: [v1, v2]`, but no `VirtualService` references it?</strong></summary>
+
+Nothing—subsets are inert definitions until a `VirtualService` routes traffic to them.
+</details>
+
+<details>
+<summary><strong>4. Which Istio object replaces Kubernetes `Ingress` for accepting external edge traffic into the mesh?</strong></summary>
+
+`Gateway`, which configures the Envoy ingress gateway and binds to a `VirtualService`.
+</details>
+
+<details>
+<summary><strong>5. Why should the Kubernetes `Service` selector remain `app: backend` instead of `app: backend, version: v1`?</strong></summary>
+
+If the `Service` selector excludes `v2` Pods, `v2` endpoints are never part of the `Service` and Istio subset routing to `v2` cannot reach them.
+</details>
+
+<details>
+<summary><strong>6. Which `istioctl` command validates your mesh config for missing subsets and shadowed routes?</strong></summary>
+
+`istioctl analyze`.
+</details>
+
+---
+
+## Summary
+
+- **Layered routing:** `Service` discovers all endpoints; `DestinationRule` groups them into subsets; `VirtualService` routes per request.
+- **First-match-wins:** Always order specific header/URI `match` rules above the default catch-all route.
+- **Edge to mesh:** Bind an Istio `Gateway` to a `VirtualService` to apply the same routing rules to external traffic.
+- **Pre-flight checks:** Run `istioctl analyze` and `istioctl proxy-config routes` to catch silent config mismatches.
+- **Next:** Move to [03 - Canary & Blue/Green Traffic Splitting](../03-canary-and-blue-green-traffic-splitting/README.md) to run weight-based progressive delivery.
 
 ---
 

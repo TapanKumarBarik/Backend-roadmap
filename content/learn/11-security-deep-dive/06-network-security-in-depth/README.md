@@ -1,11 +1,32 @@
 # Network Security in Depth
 
-> **Prerequisites:** Module 00 (Assume Breach, STRIDE & Defense in Depth), Track 05 (Azure VNets, NSGs & Azure Firewall), Track 03/11 (Kubernetes NetworkPolicy Ingress Basics & Calico), and a NetworkPolicy-enforcing local `kind` cluster (or AKS with Azure CNI + Network Policy).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Kubernetes Operators, Security Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 7 of 10** · Prerequisites: Module 00 (Assume Breach, STRIDE & Defense in Depth), Track 05 (Azure VNets, NSGs & Azure Firewall), Track 03/11 (Kubernetes NetworkPolicy Ingress Basics & Calico), and a NetworkPolicy-enforcing local `kind` cluster (or AKS with Azure CNI + Network Policy).
+
+> [!sixty]
+> 1. **Network defense in depth stacks four independent layers.** Azure Firewall/NSGs (VNet/subnet), Ingress + WAF (L7 HTTP), NetworkPolicy (Pod labels), and Service Mesh mTLS (workload identity + encryption).
+> 2. **Egress control is the assume-breach half most teams skip.** Default-open egress lets a compromised Pod phone home to C2 servers or exfiltrate data freely.
+> 3. **Always carve out CoreDNS (`UDP`/`TCP` 53 in `kube-system`) after `default-deny-egress`.** Forgetting DNS breaks every name lookup in the namespace with confusing timeout errors.
+> 4. **Dual default-deny requires paired rules.** When both `Ingress` and `Egress` are denied, Pod A -> Pod B needs an *egress* allow on A *and* an *ingress* allow on B.
+> 5. **NetworkPolicy does not encrypt or authenticate.** Use a service mesh (Track 13) for mutual TLS (mTLS) to defeat Spoofing and Information Disclosure inside the cluster.
 
 > [!TIP]
 > **The Golden Rule of Zero-Trust Network Defense:** Treat every internal network boundary as already hostile: enforce default-deny for both `Ingress` and `Egress`, always carve out CoreDNS (`UDP`/`TCP` port 53 in `kube-system`) first so DNS resolution does not silently break, pair caller `Egress` rules with callee `Ingress` rules under dual default-deny, and combine subnet NSGs/Azure Firewall with Pod NetworkPolicies and mTLS because no single layer sees everything.
+
+## Roadmap
+
+Earlier tracks taught NSGs, Azure Firewall, NetworkPolicy ingress, and TLS in isolation. Real network security is zero-trust defense in depth: layering subnet perimeters, Pod-level ingress and egress segmentation, and workload-identity mTLS so a compromised Pod cannot move laterally or phone home.
+
+After this lesson you will be able to:
+- Trace a request through Azure Firewall/NSGs, Ingress + WAF, Kubernetes NetworkPolicy, and Service Mesh mTLS.
+- Apply `default-deny-ingress` and `default-deny-egress` while carving out CoreDNS (`kube-system` UDP/TCP 53).
+- Pair caller `Egress` and callee `Ingress` rules cleanly and avoid silent non-enforcing CNI traps (`kindnetd`).
+- Explain how Azure Firewall FQDN rules complement Pod-level NetworkPolicies and what mTLS adds (Track 13).
+
+> [!key]
+> Layer coarse node/subnet controls (NSGs/Azure Firewall) with fine Pod-level dual default-deny NetworkPolicies (plus CoreDNS carve-out) and service-mesh mTLS so no single network breach enables lateral movement or data exfiltration.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -79,6 +100,12 @@ NetworkPolicy answers "*may* Pod A connect to Pod B?" by label. It does **not** 
 
 #### Zero Trust: The Mindset These Layers Implement
 All of the above is the network face of **zero trust**: never trust traffic just because it's "inside" the network. The old model trusted anything past the perimeter firewall; zero trust assumes the internal network is *already hostile* (assume breach) and therefore authenticates and authorizes *every* connection, segments aggressively (NetworkPolicy), controls egress, and encrypts internal traffic (mTLS). You don't need a product called "zero trust"; you need these layers configured so that a foothold in one Pod doesn't grant free movement to everything else.
+
+> [!model]
+> Think of network defense in depth as **airport security**: **NSGs/Azure Firewall** are the perimeter fence around the airport, **WAF/Ingress** is the terminal screening desk, **NetworkPolicy** is the badge-locked doors between concourses and gates, and **Service Mesh mTLS** is the encrypted, mutually-signed radio channel between pilots and control towers.
+
+> [!pitfall]
+> **Applying `default-deny-egress` without testing negative paths on a real enforcing CNI—or forgetting CoreDNS port 53.** On default `kind` (`kindnetd`), NetworkPolicies are accepted by the API server and silently ignored; on Calico/Azure CNI, forgetting UDP/TCP 53 to `kube-system` breaks every service lookup.
 
 ---
 
@@ -726,6 +753,91 @@ Write down your answer to each question before expanding it — checking without
 7. Zero trust means never trusting traffic just because it's "inside" the network — assume the internal network is already hostile and authenticate/authorize every connection. This track implements it via aggressive segmentation and egress control (NetworkPolicy), node/internet egress restriction (NSG/Firewall), and encrypted, identity-authenticated internal traffic (mesh mTLS).
 
 </details>
+
+---
+
+> [!cheatsheet] Network Security in Depth — Master Cheat Sheet
+> ### 1. Zero-Trust NetworkPolicy Building Blocks
+> - `podSelector: {}` + `policyTypes: [Ingress]` — Namespace default-deny Ingress
+> - `podSelector: {}` + `policyTypes: [Egress]` — Namespace default-deny Egress
+> - DNS Carve-out: allow `egress` to `namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}` on `UDP`/`TCP` port `53`
+> - Tier-to-tier under dual default-deny: add `Egress` on caller Pod + matching `Ingress` on callee Pod (`containerPort`)
+>
+> ### 2. Node-Level Egress (Azure Firewall)
+> - `az network firewall application-rule create ... --target-fqdns "*.azurecr.io" "mcr.microsoft.com"` — Allowlist approved outbound FQDNs at subnet/UDR level
+>
+> ### 3. Zero-Trust Network Checklist
+> - [ ] Confirm CNI actually enforces NetworkPolicy (Calico / Azure CNI Network Policy / Cilium, never `kindnetd`)
+> - [ ] Apply both `default-deny-ingress` and `default-deny-egress` in app namespaces
+> - [ ] Carve out CoreDNS (`kube-system` port 53) and verify negative-path probes time out
+> - [ ] Layer Service Mesh mTLS (Track 13) for encryption and cryptographic workload identity
+
+---
+
+## Interview questions
+
+> [!interview]
+> **You applied `default-deny-ingress` and `default-deny-egress`, allowed DNS, and added an `Ingress` NetworkPolicy on `orders-api` allowing `frontend`. Why do `frontend -> orders-api` calls still time out?**  
+> Under dual default-deny, every Pod-to-Pod connection needs **both** an `Ingress` rule on the receiver (`orders-api`) *and* a matching `Egress` rule on the caller (`frontend`) targeting `orders-api`'s `containerPort`.
+
+> [!interview]
+> **Why do you need both Azure Firewall/NSGs and Kubernetes NetworkPolicies?**  
+> NSGs and Azure Firewall operate at the VNet/subnet/node level (IPs, ports, and FQDNs) and cannot see same-node Pod-to-Pod traffic. NetworkPolicy operates at the Pod level by Kubernetes label inside the cluster. Azure Firewall restricts coarse node internet egress while NetworkPolicy enforces fine Pod-to-Pod microsegmentation.
+
+> [!interview]
+> **What security gaps remain even with strict dual default-deny NetworkPolicies, and how do you close them?**  
+> NetworkPolicy only filters L3/L4 traffic by IP and label—it leaves intra-cluster traffic unencrypted and does not cryptographically verify workload identity. Layering Service Mesh mTLS (Istio/Linkerd, Track 13) provides mutual X.509/SPIFFE authentication and TLS 1.3 encryption, mitigating Spoofing, Tampering, and Information Disclosure.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Network Security in Depth Quiz](/practice/quiz/learn-sec-06-network-security-in-depth/).
+
+<details>
+<summary><strong>1. Why is egress NetworkPolicy control critical under an assume-breach mindset?</strong></summary>
+
+A compromised Pod's first move is usually outbound (phoning home to a C2 server, exfiltrating data, or downloading payloads); default-deny egress blocks that path and turns unauthorized attempts into high-signal alerts.
+</details>
+
+<details>
+<summary><strong>2. What breaks first when you apply a `default-deny-egress` NetworkPolicy without exceptions, and how do you fix it?</strong></summary>
+
+DNS resolution breaks because Pods cannot reach CoreDNS in `kube-system`. Fix it by allowing `Egress` to `kube-system` on `UDP` and `TCP` port `53`.
+</details>
+
+<details>
+<summary><strong>3. When both `Ingress` and `Egress` are default-denied, what two rules must exist for Pod A to call Pod B?</strong></summary>
+
+An `Egress` allow rule on Pod A targeting Pod B's `containerPort`, and a matching `Ingress` allow rule on Pod B accepting traffic from Pod A.
+</details>
+
+<details>
+<summary><strong>4. Why does a NetworkPolicy appear to "work" on a default `kind` cluster even when it isn't blocking anything?</strong></summary>
+
+Default `kind` uses `kindnetd`, which does not enforce NetworkPolicies—the API server stores them, but traffic passes unhindered unless you use an enforcing CNI like Calico or Cilium.
+</details>
+
+<details>
+<summary><strong>5. Which STRIDE categories does Service Mesh mTLS address that NetworkPolicy alone cannot?</strong></summary>
+
+**Spoofing** (via cryptographic workload identity), **Tampering**, and **Information Disclosure** (via in-cluster encryption).
+</details>
+
+<details>
+<summary><strong>6. What is the complementary role of Azure Firewall alongside Kubernetes NetworkPolicy?</strong></summary>
+
+Azure Firewall enforces coarse node/subnet-level internet egress rules (such as FQDN allowlists for `*.azurecr.io`), while NetworkPolicy enforces fine-grained Pod-to-Pod segmentation inside the cluster.
+</details>
+
+---
+
+## Summary
+
+- **Four-layer network defense:** Combine Azure Firewall/NSGs, Ingress + WAF, Kubernetes NetworkPolicy, and Service Mesh mTLS.
+- **Lock down egress:** Default-deny `Egress` stops C2 callbacks and exfiltration—always carve out CoreDNS (`kube-system` port 53) first.
+- **Pair both directions:** Under dual default-deny, every Pod-to-Pod path needs both caller `Egress` and callee `Ingress` rules.
+- **Verify CNI enforcement:** Test negative paths (confirmed timeouts) on an enforcing CNI like Calico or Azure CNI Network Policy.
 
 ---
 

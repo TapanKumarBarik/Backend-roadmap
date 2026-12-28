@@ -1,13 +1,32 @@
 # 00 - Observability Concepts & The Three Pillars
 
-> **Prerequisites**: [03 - Kubernetes Architecture & Workloads](../../03-kubernetes/01-kubernetes-architecture-and-concepts/README.md), [10 - Observability: Logging & Metrics](../../03-kubernetes/10-observability-logging-and-metrics/README.md).  
-> **Target Audience**: SREs, Platform Architects, and Distributed Systems Engineers building unified telemetry, high-cardinality monitoring, and root-cause diagnostic pipelines.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 1 of 9** · Prerequisites: [01 - Kubernetes Architecture & Concepts](../../03-kubernetes/01-kubernetes-architecture-and-concepts/README.md), [10 - Observability: Logging & Metrics](../../03-kubernetes/10-observability-logging-and-metrics/README.md)
 
----
+> [!sixty]
+> 1. **Metrics detect, Traces isolate, Logs explain.** Use aggregated metrics for alerting and SLOs, distributed traces to pinpoint which service or span slowed down, and structured logs for exact error payloads.
+> 2. **Cardinality determines where data belongs.** Keep Prometheus metric labels strictly low-cardinality (`method`, `status`, `region`); high-cardinality fields (`user_id`, `order_id`, `trace_id`) belong in traces and log bodies.
+> 3. **Loki indexes metadata labels, not raw log text.** Promoting unbounded fields into Loki stream labels fragments chunks and crashes queries; filter with line matchers (`|=`) before parsing JSON.
+> 4. **W3C `traceparent` stitches the three pillars together.** Propagating a 128-bit `trace_id` across HTTP/gRPC boundaries lets exemplars jump from a Prometheus spike straight into Tempo and Loki.
+> 5. **Sample traces intentionally.** `AlwaysOnSampler` at 100% in production melts storage and drops `/healthz` noise; use tail-based or ratio sampling and drop health-check spans at the Collector.
 
 > [!TIP]
 > **The Golden Rule of Observability**: **Metrics detect, Traces isolate, Logs explain.** Never use metrics for high-cardinality individual entity tracking (such as `user_id` or `order_id`), as this triggers catastrophic time-series database (TSDB) cardinality explosions. Keep metric labels bounded and low-cardinality, inject high-cardinality attributes into structured **Logs** and distributed **Traces**, and link all three via W3C `trace_id` correlation.
+
+## Roadmap
+
+When a checkout API starts returning 5xx errors at 2 AM, staring at isolated CPU graphs or grepping gigabytes of raw pod logs wastes precious minutes of your error budget.
+
+After this lecture you will be able to:
+- Distinguish the data models, indexing strategies, and cardinality limits of metrics, logs, and traces.
+- Route high-cardinality attributes (`user_id`, `trace_id`) to traces and log bodies without blowing up TSDB memory.
+- Trace a production incident from a Prometheus SLO alert through a Tempo span waterfall to a Loki error log.
+- Choose head-based vs. tail-based trace sampling strategies that preserve errors without bankrupting storage.
+
+> [!key]
+> Observability is not three separate tools—it is one correlated workflow where low-cardinality metrics trigger alerts, exemplars jump to distributed traces, and `trace_id` filters unlock exact root-cause logs.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -80,6 +99,12 @@ flowchart LR
     end
     Traces2 <-->|Correlated by trace_id| Logs
 ```
+
+> [!model]
+> Think of observability as a **hospital triage pipeline**: **Metrics** are the ICU vital-sign monitor beeping on a threshold breach, **Traces** are the MRI scan showing which organ is blocked, and **Logs** are the pathology report explaining the exact cellular failure.
+
+> [!pitfall]
+> **Adding `user_id` or `request_id` as a Prometheus metric label or Loki stream label.** Every unique label combination creates a brand-new time series in Prometheus or a separate chunk stream in Loki, causing OOM crashes and query timeouts. Keep labels bounded and push IDs into log bodies and trace span attributes.
 
 ---
 
@@ -503,6 +528,92 @@ Loki is designed around the philosophy: *"Index only metadata, not the data."* C
 - [Prometheus Documentation: Metric and Label Naming Best Practices](https://prometheus.io/docs/practices/naming/)
 - [OpenTelemetry Official Architecture Specification](https://opentelemetry.io/docs/concepts/what-is-opentelemetry/)
 - [Grafana Loki: Label Best Practices and Anti-Patterns](https://grafana.com/docs/loki/latest/best-practices/)
+
+---
+
+> [!cheatsheet] Observability Concepts & Three Pillars — Master Cheat Sheet
+> ### 1. Pillar Selection & Cardinality Rules
+> - **Metrics (Prometheus)** — Numeric aggregations, low-cardinality labels (`<10,000` series/metric), SLO burn-rate alerts
+> - **Traces (Tempo / OTel)** — Request DAGs with spans, infinite cardinality (`trace_id`, `user_id`), sampled (1%–10% or tail-based)
+> - **Logs (Loki)** — Discrete JSON events, low-cardinality stream labels (`app`, `env`, `namespace`), high-cardinality fields in body
+>
+> ### 2. Correlation & Sampling
+> - `traceparent` — W3C Trace Context HTTP header (`00-<trace_id>-<span_id>-<flags>`)
+> - **Exemplars** — Sample `trace_id` references attached to Prometheus histogram buckets
+> - **Tail-Based Sampling** — Buffers spans at the Collector to keep 100% of error/slow traces and drop healthy noise
+>
+> ### 3. Production Hygiene Checklist
+> - [ ] Keep Prometheus and Loki labels strictly bounded (never `user_id`, `order_id`, or `ip`)
+> - [ ] Inject `trace_id` and `span_id` into every structured JSON log line
+> - [ ] Drop `/healthz`, `/ready`, and `/metrics` spans in the OpenTelemetry Collector
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between monitoring and observability, and how do the three pillars work together?**  
+> Monitoring tracks known failure modes using pre-defined thresholds and dashboards, whereas observability lets you ask arbitrary questions about unknown failures in production. In practice, **metrics** detect an SLO breach cheaply, **traces** isolate which microservice or database span caused the latency/error, and **logs** explain the exact exception or SQL error at that span.
+
+> [!interview]
+> **Why does putting `user_id` into a Prometheus label cause an outage, and where should `user_id` go instead?**  
+> Prometheus builds an inverted index in memory for every unique label-value combination (active time series). Millions of `user_id` values multiply series count exponentially, exhausting TSDB RAM and slowing PromQL queries to a halt. `user_id` belongs as an attribute on OpenTelemetry trace spans and inside structured JSON log payloads.
+
+> [!interview]
+> **When would you choose tail-based sampling over head-based sampling for distributed traces?**  
+> Head-based sampling decides at the edge before the request finishes, so a 5% ratio drops 95% of rare 500 errors and slow outliers. Tail-based sampling buffers completed traces in the OpenTelemetry Collector and retains 100% of error or high-latency traces while sampling healthy 200 OK traffic down to 1%–5%.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability Concepts & Three Pillars Quiz](/practice/quiz/learn-obs-00-concepts-three-pillars/).
+
+<details>
+<summary><strong>1. Which telemetry pillar is best suited for firing a low-latency SLO burn-rate alert?</strong></summary>
+
+**Metrics** (e.g., Prometheus), because numeric time series are pre-aggregated, cheap to evaluate continuously, and retain long-term trends.
+</details>
+
+<details>
+<summary><strong>2. Why does Grafana Loki avoid full-text indexing of log lines?</strong></summary>
+
+Indexing only low-cardinality stream metadata labels (`app`, `namespace`, `env`) keeps the index tiny and stores compressed log chunks cheaply in object storage.
+</details>
+
+<details>
+<summary><strong>3. What connects a Prometheus latency spike directly to a distributed trace in Grafana?</strong></summary>
+
+**Exemplars**, which attach a sampled `trace_id` to histogram metric observations so engineers can jump from a graph point to the exact trace waterfall.
+</details>
+
+<details>
+<summary><strong>4. What breaks if you configure `AlwaysOnSampler` on high-QPS microservices in production?</strong></summary>
+
+Every routine `/healthz` and 200 OK request emits full spans, overwhelming network bandwidth, Collector memory, and trace storage budgets.
+</details>
+
+<details>
+<summary><strong>5. How does W3C Trace Context propagate `trace_id` across service boundaries?</strong></summary>
+
+Via the standardized HTTP header `traceparent` (carrying version, 128-bit `trace_id`, parent `span_id`, and trace flags).
+</details>
+
+<details>
+<summary><strong>6. In Loki, why should you write `{app="checkout"} |= "deadlock" | json` instead of `{app="checkout"} | json | msg="deadlock"`?</strong></summary>
+
+Putting the raw substring filter (`|=`) before `| json` discards non-matching lines with fast byte scanning before invoking the JSON parser.
+</details>
+
+---
+
+## Summary
+
+- **Unified triage workflow:** Metrics detect anomalies, traces isolate the slow/failing hop, and logs explain the root cause.
+- **Cardinality discipline:** Keep Prometheus and Loki labels low-cardinality; store unbounded IDs in trace attributes and JSON log bodies.
+- **W3C correlation:** Propagate `traceparent` across services and inject `trace_id` into structured logs and metric exemplars.
+- **Smart trace sampling:** Drop health checks and prefer tail-based or ratio sampling over `AlwaysOnSampler` in production.
+- **Next:** Move to [01 - Prometheus Fundamentals](../01-prometheus-fundamentals/README.md) to configure pull-based scraping and `ServiceMonitor` discovery.
 
 ---
 

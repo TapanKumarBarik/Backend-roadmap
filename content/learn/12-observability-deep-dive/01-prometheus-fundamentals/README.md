@@ -1,13 +1,32 @@
 # 01 - Prometheus Fundamentals
 
-> **Prerequisites**: [00 - Observability Concepts & The Three Pillars](../00-observability-concepts-and-three-pillars/README.md), [03 - Kubernetes Architecture & Workloads](../../03-kubernetes/01-kubernetes-architecture-and-concepts/README.md).  
-> **Target Audience**: SREs, Systems Engineers, and Platform Administrators deploying the Prometheus Operator, configuring automated service discovery, and instrumenting custom microservices.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 2 of 9** · Prerequisites: [00 - Observability Concepts & The Three Pillars](../00-observability-concepts-and-three-pillars/README.md), [01 - Kubernetes Architecture & Concepts](../../03-kubernetes/01-kubernetes-architecture-and-concepts/README.md)
 
----
+> [!sixty]
+> 1. **Prometheus uses a pull model.** Prometheus scrapes `/metrics` over HTTP on a fixed interval; an unreachable target immediately sets `up == 0`, turning scrape failure itself into a health signal.
+> 2. **Prometheus Operator turns Kubernetes CRDs into scrape configs.** `ServiceMonitor` and `PodMonitor` objects are reconciled into Prometheus's active scrape targets without hand-editing `prometheus.yml`.
+> 3. **Know the four metric types.** Counters only increase (wrap in `rate()`), Gauges go up and down (CPU/memory/queue depth), Histograms bucket latencies with `le`, and Summaries compute quantiles client-side.
+> 4. **Always reference Service port *names*, not numbers.** A `ServiceMonitor` endpoint must match `metadata.name` / `spec.ports[].name` (e.g. `port: metrics`), or Prometheus silently skips the target.
+> 5. **Watch WAL, TSDB blocks, and NetworkPolicies.** Default-deny `NetworkPolicy` rules block scrapes with `i/o timeout`, and unbounded label cardinality blows up the in-memory TSDB head block.
 
 > [!TIP]
 > **The Golden Rule of Prometheus Scraping**: **Prometheus is pull-based; if a scrape fails, it is an instant health signal.** In Prometheus, an unreachable target immediately records `up == 0`, providing a built-in availability heartbeat without dedicated ping daemons. When defining **`ServiceMonitors`**, always verify that `endpoints[].port` references the **name** of the port defined on the Kubernetes Service (e.g. `name: metrics`), never an unmapped numerical port.
+
+## Roadmap
+
+When you deploy a new microservice to Kubernetes, exposing a `/metrics` endpoint is only half the battle—if your `ServiceMonitor` selector or `NetworkPolicy` is slightly off, Prometheus silently collects zero data.
+
+After this lecture you will be able to:
+- Explain Prometheus's pull-based scraping loop, `up` metric semantics, and TSDB head-block/WAL storage.
+- Wire Kubernetes workloads to Prometheus using `ServiceMonitor` and `PodMonitor` CRDs.
+- Choose between Counter, Gauge, Histogram, and Summary metric types when instrumenting Go or Node.js services.
+- Diagnose common scrape failures (`TargetDown`, port name mismatches, and `NetworkPolicy` blocks).
+
+> [!key]
+> Prometheus discovers targets via Kubernetes `EndpointSlices` and scrapes `/metrics` on a pull loop—so service discovery labels, named ports, and network reachability determine whether telemetry ever enters the TSDB.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -48,6 +67,12 @@ sequenceDiagram
         Prom->>Prom: Append Head Block, WAL, up=1
     end
 ```
+
+> [!model]
+> Think of Prometheus as an **automated health-inspector crawler**: every 15 seconds it reads the Kubernetes directory (`EndpointSlices`), knocks on each Pod's `/metrics` door, stamps `up=1` if it answers or `up=0` if it doesn't, and writes the snapshot into its append-only TSDB ledger.
+
+> [!pitfall]
+> **Putting a numeric port like `port: 8080` in a `ServiceMonitor`.** `ServiceMonitor.spec.endpoints[].port` expects the *string name* of the Kubernetes `Service` port (such as `port: metrics`). Using an integer causes the Operator to silently drop the target.
 
 ---
 
@@ -645,6 +670,93 @@ ingress:
 - [Prometheus Community Helm Charts: kube-prometheus-stack](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
 - [Official Prometheus Go Client Documentation](https://github.com/prometheus/client_golang)
 - [Node.js prom-client Library Specification](https://github.com/siimon/prom-client)
+
+---
+
+> [!cheatsheet] Prometheus Fundamentals — Master Cheat Sheet
+> ### 1. Core Metric Types
+> - **Counter** — Monotonically increasing total (`http_requests_total`); always query with `rate()` or `increase()`
+> - **Gauge** — Point-in-time value that rises and falls (`process_resident_memory_bytes`, `queue_depth`)
+> - **Histogram** — Cumulative `le` buckets (`_bucket`, `_sum`, `_count`); aggregatable across pods via `histogram_quantile()`
+> - **Summary** — Client-computed quantiles; cannot be accurately aggregated across multiple replicas
+>
+> ### 2. Kubernetes Operator Discovery
+> - `ServiceMonitor` — Selects a Kubernetes `Service` via `selector.matchLabels` and scrapes `endpoints[].port` (port **name**)
+> - `PodMonitor` — Scrapes Pods directly without a `Service` (useful for headless workers/batch jobs)
+> - `up{job="..."}` — Synthetic health metric (`1` = scrape succeeded, `0` = target unreachable)
+>
+> ### 3. Scrape Troubleshooting Checklist
+> - [ ] Verify Service `ports[].name` matches `ServiceMonitor.spec.endpoints[].port`
+> - [ ] Check `serviceMonitorNamespaceSelector` / `serviceMonitorSelector` on the `Prometheus` CR
+> - [ ] Allow ingress from the `monitoring` namespace in any restrictive `NetworkPolicy`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Prometheus use a pull model instead of a push model, and when is Pushgateway appropriate?**  
+> Pulling lets Prometheus control scrape cadence, detect dead targets immediately via `up == 0`, and avoid saturating a central ingestion endpoint during traffic spikes. Pushgateway is only for short-lived batch or cron jobs that exit before a 15-second scrape loop can reach them.
+
+> [!interview]
+> **Why should you prefer Histograms over Summaries for HTTP request latency in microservices?**  
+> Summaries calculate quantiles inside each individual Pod, which cannot be mathematically averaged across 20 replicas. Histograms emit cumulative `_bucket` counts that can be summed across all Pods with `sum by (le)` before computing cluster-wide P95/P99 latency.
+
+> [!interview]
+> **A new `ServiceMonitor` is applied, but the target never appears in Prometheus `/targets`. What are the top three causes?**  
+> First, `endpoints[].port` uses a number instead of the Service port's string `name`. Second, the `ServiceMonitor` lacks the labels required by the `Prometheus` CR's `serviceMonitorSelector`. Third, `namespaceSelector` doesn't include the target namespace.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Prometheus Fundamentals Quiz](/practice/quiz/learn-obs-01-prometheus-fundamentals/).
+
+<details>
+<summary><strong>1. What does `up == 0` indicate in Prometheus?</strong></summary>
+
+Prometheus attempted to scrape the target's `/metrics` endpoint and the scrape failed (connection refused, timeout, or non-200 HTTP response).
+</details>
+
+<details>
+<summary><strong>2. Which metric type should you use to track active WebSocket connections?</strong></summary>
+
+A **Gauge**, because active connections both increment and decrement over time.
+</details>
+
+<details>
+<summary><strong>3. What must `ServiceMonitor.spec.endpoints[].port` match?</strong></summary>
+
+The string `name` field of a port on the target Kubernetes `Service` (e.g., `metrics`), not its numeric port number.
+</details>
+
+<details>
+<summary><strong>4. Why does Prometheus maintain a Write-Ahead Log (WAL) alongside its in-memory head block?</strong></summary>
+
+To persist recent uncompacted samples on disk so Prometheus can recover in-memory TSDB state after a crash or Pod restart.
+</details>
+
+<details>
+<summary><strong>5. Why can't you average `http_request_duration_seconds{quantile="0.99"}` across pods?</strong></summary>
+
+Percentiles/quantiles are non-additive; averaging per-pod P99 values produces mathematically invalid numbers. Use a Histogram instead.
+</details>
+
+<details>
+<summary><strong>6. If a target shows `up == 0` with `i/o timeout` right after enabling a default-deny NetworkPolicy, what is the fix?</strong></summary>
+
+Add a `NetworkPolicy` ingress rule allowing TCP traffic on the metrics port from the `monitoring` namespace.
+</details>
+
+---
+
+## Summary
+
+- **Pull-based engine:** Prometheus scrapes `/metrics` endpoints via Kubernetes `EndpointSlices` and records `up=1`/`0` on every cycle.
+- **Operator CRDs:** Use `ServiceMonitor` (with named ports and matching labels) or `PodMonitor` for declarative target discovery.
+- **Metric types:** Use Counters for totals, Gauges for current state, and Histograms for aggregatable latency distributions.
+- **TSDB & security:** Protect the head block from label cardinality explosions and permit Prometheus scrapes in `NetworkPolicy`.
+- **Next:** Move to [02 - PromQL in Depth](../02-promql-in-depth/README.md) to master `rate()`, `histogram_quantile()`, and recording rules.
 
 ---
 

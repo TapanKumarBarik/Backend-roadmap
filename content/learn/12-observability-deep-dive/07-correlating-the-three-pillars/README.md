@@ -1,10 +1,33 @@
 # Correlating the Three Pillars
 
-> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 8 of 9** · Prerequisites: [05 - Distributed Tracing & OpenTelemetry](../05-distributed-tracing-and-opentelemetry/README.md), [06 - Alerting & On-Call Basics](../06-alerting-and-on-call-basics/README.md)
+
+> [!sixty]
+> 1. **The 32-char W3C `trace_id` is your universal primary key.** Embedding `trace_id` in Prometheus exemplars, Tempo spans, and Loki JSON logs collapses hours of siloed grepping into 1-click jumps.
+> 2. **Exemplars bridge Metrics → Traces.** Prometheus requires `--enable-feature=exemplar-storage` and OpenMetrics scraping (`EnableOpenMetrics: true`) to store `# {trace_id="..."}` on histogram buckets.
+> 3. **Trace-to-Logs bridges Traces → Logs.** Configuring `tracesToLogs` on Grafana's Tempo data source lets you click "Logs for this span" to run a scoped LogQL query automatically.
+> 4. **Derived Fields bridge Logs → Traces.** A regex on Grafana's Loki data source extracts `trace_id` from raw log lines and turns it into a clickable link straight into Tempo.
+> 5. **Exemplars do not cause cardinality explosions.** Unlike metric labels, exemplars live in a fixed-size circular buffer in Prometheus memory, making high-cardinality `trace_id`s 100% safe.
 
 > [!TIP]
 > **The Golden Rule of Observability Correlation:**
 > **The Trace ID is your universal primary key.** Collecting metrics, logs, and traces in isolated silos creates high operational overhead during incidents. Unify them by embedding the 32-character W3C `trace_id` into your Prometheus exemplars and structured log payloads. Wire Grafana data sources with **Exemplars**, **Derived Fields**, and **Trace-to-Logs** bindings so an engineer can navigate from an alert to root cause with a single click.
+
+## Roadmap
+
+Having Prometheus, Loki, and Tempo running in separate browser tabs still leaves engineers copy-pasting timestamps and guessing which log line belongs to a slow request.
+
+After this lecture you will be able to:
+- Wire Prometheus **Exemplars** (`--enable-feature=exemplar-storage` + OpenMetrics) to Tempo traces in Grafana.
+- Configure Loki **Derived Fields** with regex capture groups to link log lines back to Tempo waterfalls.
+- Configure Tempo **Trace-to-Logs** (`tracesToLogs`) to jump from a slow span straight to scoped Loki logs.
+- Execute the end-to-end P1 triage loop: Metrics (scope) → Traces (bottleneck) → Logs (root cause).
+
+> [!key]
+> Correlation turns three separate data stores into one click-through debugger by binding `trace_id` across Exemplars, `tracesToLogs`, and `derivedFields`.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -70,20 +93,18 @@ sequenceDiagram
 
 Connecting the three pillars requires three precise configuration interfaces within Grafana and your instrumentation.
 
+```mermaid
+flowchart TD
+    Prom["Prometheus Metric Panel<br/>(Exemplar: trace_id=4bf92...)"] -->|1. Single Click| Tempo["Tempo Trace Waterfall<br/>(Span: POST /checkout 2.4s)"]
+    Tempo -->|2. Click: Logs for Span| Loki["Loki Structured Logs<br/>(trace_id=4bf92..., Lock wait timeout)"]
+    Loki -->|3. Click Derived Field Link| Tempo
 ```
-       [ Prometheus Metric Panel ]
-              o  <--- (Exemplar: trace_id=4bf92...)
-             / 
-            v  (Single Click)
-       [ Tempo Trace Waterfall ]
-            |
-            |--- [ Span: POST /checkout (2.4s) ]
-            |       \
-            |        v  (Click: "Logs for Span")
-            +---> [ Loki Structured Logs ]
-                    {"level":"error", "trace_id":"4bf92...", "msg":"Lock wait timeout"}
-                     ^-------- [ Derived Field: Blue Clickable Link ]
-```
+
+> [!model]
+> Think of `trace_id` as a **hyperlink primary key** shared across three databases: Exemplars are the foreign key from Metrics to Traces, `tracesToLogs` is the foreign key from Traces to Logs, and Derived Fields are the reverse link from Logs back to Traces.
+
+> [!pitfall]
+> **Enabling `ObserveWithExemplar` in app code without enabling OpenMetrics and `--enable-feature=exemplar-storage` in Prometheus.** Prometheus silently ignores exemplars on standard text scrapes unless `EnableOpenMetrics: true` and the exemplar-storage feature flag are both active.
 
 | Mechanism | Source $\to$ Target | How It Works | Configuration Location |
 | :--- | :--- | :--- | :--- |
@@ -496,6 +517,92 @@ Define a resilient regular expression in the Loki data source Derived Fields:
 2. **Traces Second (Localization & Causality):** Click the high-latency / error exemplar on the metric graph to jump directly into Tempo. Inspect the waterfall to pinpoint the single slow network hop or failed sub-operation.
 3. **Logs Third (Root Cause Diagnosis):** From the failing span in Tempo, click "Logs for this span" to jump to Loki. Inspect the exact runtime panic, SQL syntax error, or unhandled exception payload.
 </details>
+
+---
+
+> [!cheatsheet] Correlating the Three Pillars — Master Cheat Sheet
+> ### 1. Three Grafana Correlation Bridges
+> - **Exemplars (Metrics → Traces):** Prometheus `--enable-feature=exemplar-storage` + OpenMetrics `# {trace_id="..."}`
+> - **Trace-to-Logs (Traces → Logs):** Tempo `tracesToLogs` config querying Loki by `trace_id` + span time window
+> - **Derived Fields (Logs → Traces):** Loki `derivedFields` regex capturing 32-hex `([a-fA-F0-9]{32})` → Tempo URL
+>
+> ### 2. P1 Triage Traversal
+> - **Step 1 (Metrics):** Check alert & `sum by (service)` to gauge blast radius
+> - **Step 2 (Traces):** Click high-latency/error Exemplar diamond to isolate slow span in Tempo
+> - **Step 3 (Logs):** Click "Logs for this span" to read exact exception/SQL error in Loki
+>
+> ### 3. Correlation Verification Checklist
+> - [ ] Enable `promhttp.HandlerOpts{EnableOpenMetrics: true}` on `/metrics`
+> - [ ] Set `enableFeatures: [exemplar-storage]` on the `Prometheus` CR
+> - [ ] Configure `derivedFields` in Loki and `tracesToLogs` in Tempo with matching `trace_id` regex
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do Prometheus Exemplars not cause a cardinality explosion even though every `trace_id` is unique?**  
+> Exemplars are not stored as time-series labels in Prometheus's inverted TSDB index. They are stored in a fixed-size in-memory circular buffer (default ~110,000 samples) that overwrites oldest exemplars, so memory stays bounded.
+
+> [!interview]
+> **What three pieces must be aligned for Exemplar diamonds to appear on a Grafana latency panel?**  
+> First, the app must expose OpenMetrics (`EnableOpenMetrics: true`) and attach `trace_id` exemplars to histogram observations. Second, Prometheus must run with `--enable-feature=exemplar-storage`. Third, Grafana's Prometheus data source must map the `trace_id` label to the Tempo data source UID and enable Exemplars on the panel.
+
+> [!interview]
+> **Walk through how you pivot from a raw Loki error log to its distributed trace and blast radius.**  
+> Click the **Derived Field** link on `trace_id` inside the Loki log line to open the full span waterfall in Tempo; then run a LogQL metric query (`sum(rate({app="..."} |= "error" [5m]))`) or check Prometheus RED panels to quantify total affected requests.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Correlating the Three Pillars Quiz](/practice/quiz/learn-obs-07-correlating-three-pillars/).
+
+<details>
+<summary><strong>1. Which Prometheus feature flag must be enabled to store Exemplars?</strong></summary>
+
+`--enable-feature=exemplar-storage`.
+</details>
+
+<details>
+<summary><strong>2. Why must `/metrics` handlers enable OpenMetrics (`EnableOpenMetrics: true`) for Exemplars?</strong></summary>
+
+Exemplar comments (`# {trace_id="..."} 2.4 1712...`) are part of the OpenMetrics exposition format, not legacy Prometheus text format.
+</details>
+
+<details>
+<summary><strong>3. Which Grafana Loki data source feature turns a `trace_id` inside a log line into a clickable link to Tempo?</strong></summary>
+
+**Derived Fields** (`derivedFields`), using a regex capture group to extract the 32-hex `trace_id`.
+</details>
+
+<details>
+<summary><strong>4. Which Grafana Tempo data source feature lets you jump from a selected span to its Loki logs?</strong></summary>
+
+**Trace-to-Logs** (`tracesToLogs`), which builds a LogQL query scoped by service/tags and the span's timestamp window.
+</details>
+
+<details>
+<summary><strong>5. In the optimal P1 triage order, what is the role of Traces between Metrics and Logs?</strong></summary>
+
+Traces localize *which* microservice hop or database span caused the latency or failure before you inspect Logs for the exact error message.
+</details>
+
+<details>
+<summary><strong>6. True or false: Attaching a unique `trace_id` to every Exemplar creates millions of new TSDB series in Prometheus.</strong></summary>
+
+**False** — Exemplars are stored in a fixed-size circular buffer, separate from the TSDB label index.
+</details>
+
+---
+
+## Summary
+
+- **Universal primary key:** Embed the 32-character W3C `trace_id` in Exemplars, Tempo spans, and Loki JSON logs.
+- **Metrics → Traces:** Enable OpenMetrics, `--enable-feature=exemplar-storage`, and Grafana Exemplars.
+- **Traces → Logs & Logs → Traces:** Configure Tempo `tracesToLogs` and Loki `derivedFields` regexes.
+- **Safe cardinality:** Exemplars use a fixed circular buffer and never bloat Prometheus TSDB series counts.
+- **Next:** Move to [08 - Capstone Project](../08-capstone-project/README.md) to deploy the complete correlated stack end to end.
 
 ---
 

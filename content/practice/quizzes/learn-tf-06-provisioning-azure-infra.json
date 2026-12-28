@@ -1,0 +1,211 @@
+{
+  "title": "Provisioning Real Azure Infrastructure",
+  "topic": "terraform",
+  "difficulty": "intermediate",
+  "module": "learn/09-terraform-on-azure/06-provisioning-azure-infrastructure/README.md",
+  "description": "Declarative VNet, Subnet, NSG associations, AKS + ACR provisioning, kubelet_identity AcrPull RBAC, immutable cluster fields, and zero-billing teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do you attach an azurerm_network_security_group to an azurerm_subnet in Terraform?",
+      "options": [
+        { "id": "a", "text": "Set security_group_id directly inside the azurerm_subnet block" },
+        { "id": "b", "text": "Declare a separate azurerm_subnet_network_security_group_association resource referencing both IDs" },
+        { "id": "c", "text": "Place both resources in the same Resource Group; Azure binds them automatically" },
+        { "id": "d", "text": "Use depends_on = [azurerm_network_security_group.web]" }
+      ],
+      "answer": ["b"],
+      "explanation": "In azurerm v4, NSG-to-subnet binding requires a dedicated azurerm_subnet_network_security_group_association resource."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which AKS identity must be granted AcrPull on an Azure Container Registry so worker nodes can pull images?",
+      "options": [
+        { "id": "a", "text": "azurerm_kubernetes_cluster.aks.identity[0].principal_id" },
+        { "id": "b", "text": "azurerm_kubernetes_cluster.aks.kubelet_identity[0].object_id" },
+        { "id": "c", "text": "Your personal Azure CLI user object ID" },
+        { "id": "d", "text": "azurerm_container_registry.acr.identity[0].principal_id" }
+      ],
+      "answer": ["b"],
+      "explanation": "Worker node kubelets use kubelet_identity[0].object_id to pull container images; the control-plane identity is the wrong principal."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Pods fail with ErrImagePull: 401 Unauthorized from ACR despite azurerm_role_assignment succeeding. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The role assignment was bound to identity[0].principal_id instead of kubelet_identity[0].object_id" },
+        { "id": "b", "text": "ACR admin_enabled must be set to true" },
+        { "id": "c", "text": "terraform validate was skipped" },
+        { "id": "d", "text": "The VNet address_space is too large" }
+      ],
+      "answer": ["a"],
+      "explanation": "Granting AcrPull to the control-plane identity instead of kubelet_identity leaves nodes unauthorized to pull images."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you change dns_prefix or default_node_pool[0].name on an existing AKS cluster in Terraform?",
+      "options": [
+        { "id": "a", "text": "Azure updates the DNS prefix in-place with zero downtime" },
+        { "id": "b", "text": "Terraform plans -/+ (destroy-and-recreate), wiping the cluster, rotating kubelet_identity, and causing downtime" },
+        { "id": "c", "text": "Terraform ignores immutable fields automatically" },
+        { "id": "d", "text": "Only the NSG is recreated" }
+      ],
+      "answer": ["b"],
+      "explanation": "Immutable attributes annotated with # forces replacement trigger a full destroy-and-recreate (-/+)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you extract a usable kubeconfig from a Terraform-provisioned AKS cluster?",
+      "options": [
+        { "id": "a", "text": "Export azurerm_kubernetes_cluster.aks.kube_config_raw as a sensitive output and run terraform output -raw kube_config > file" },
+        { "id": "b", "text": "Copy .terraform.lock.hcl to ~/.kube/config" },
+        { "id": "c", "text": "Run terraform get-credentials" },
+        { "id": "d", "text": "Read it from variables.tf" }
+      ],
+      "answer": ["a"],
+      "explanation": "kube_config_raw exports the full kubeconfig YAML, which must be marked sensitive = true."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Marking the kube_config output sensitive = true prevents kube_config_raw from being stored in terraform.tfstate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "State still stores kube_config_raw in plaintext, which is why AKS configurations must use a locked, encrypted remote backend."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do ACR names often include a random_string or random_integer suffix in Terraform?",
+      "options": [
+        { "id": "a", "text": "ACR names must be globally unique across all of Azure and alphanumeric-only" },
+        { "id": "b", "text": "Terraform requires numbers in every resource name" },
+        { "id": "c", "text": "Random suffixes reduce VM billing" },
+        { "id": "d", "text": "Azure rejects ACR names shorter than 30 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because <name>.azurecr.io is a global DNS endpoint, a name collision fails at apply time unless randomized."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You accidentally deleted the NSG in the Azure Portal. What does terraform plan show next?",
+      "options": [
+        { "id": "a", "text": "No changes" },
+        { "id": "b", "text": "Drift detected: + to recreate the NSG and its subnet association" },
+        { "id": "c", "text": "-/+ to destroy the entire AKS cluster" },
+        { "id": "d", "text": "An error requiring terraform force-unlock" }
+      ],
+      "answer": ["b"],
+      "explanation": "During refresh, Terraform sees the NSG is missing and plans + to restore it and its subnet association."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After terraform destroy finishes deleting your AKS cluster, which secondary resource group also disappears automatically?",
+      "options": [
+        { "id": "a", "text": "rg-tfstate" },
+        { "id": "b", "text": "The AKS-managed MC_* node resource group" },
+        { "id": "c", "text": "NetworkWatcherRG" },
+        { "id": "d", "text": "Every resource group in the subscription" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deleting the AKS cluster cascades to the AKS-managed MC_* infrastructure resource group."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which two Azure CLI commands confirm that no billable AKS cluster or resource groups remain after teardown?",
+      "options": [
+        { "id": "a", "text": "az aks list -o table and az group list -o table" },
+        { "id": "b", "text": "az login and az version" },
+        { "id": "c", "text": "terraform validate and terraform fmt" },
+        { "id": "d", "text": "kubectl get pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confirming az aks list and az group list are empty verifies no orphaned VMs, disks, or load balancers are billing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did terraform validate pass even when your AKS subnet CIDR overlapped with service_cidr?",
+      "options": [
+        { "id": "a", "text": "terraform validate runs offline and only checks HCL syntax and types, not Azure IP math" },
+        { "id": "b", "text": "Azure allows overlapping VNets and service CIDRs" },
+        { "id": "c", "text": "validate automatically adjusts CIDR masks" },
+        { "id": "d", "text": "AKS ignores service_cidr" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARM validates CIDR overlap at apply time; validate only inspects local HCL schemas."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: An AKS cluster with zero deployed Kubernetes pods incurs zero compute charges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "AKS bills continuously for its worker-node VMs, managed OS disks, and load balancers regardless of pod count."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does setting skip_service_principal_aad_check = true on azurerm_role_assignment do?",
+      "options": [
+        { "id": "a", "text": "Skips Entra ID replication propagation check when assigning a role to a newly created managed identity" },
+        { "id": "b", "text": "Disables RBAC authentication on ACR" },
+        { "id": "c", "text": "Grants Owner permissions to all users" },
+        { "id": "d", "text": "Bypasses terraform plan" }
+      ],
+      "answer": ["a"],
+      "explanation": "Newly created AKS managed identities can take seconds to replicate in Entra ID; skipping the AAD check avoids transient apply failures."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does Terraform know to create azurerm_kubernetes_cluster and azurerm_container_registry before azurerm_role_assignment.aks_acr_pull?",
+      "options": [
+        { "id": "a", "text": "Because azurerm_role_assignment references both kubelet_identity[0].object_id and acr.id" },
+        { "id": "b", "text": "Because azurerm_role_assignment is placed at the bottom of main.tf" },
+        { "id": "c", "text": "Because role assignments always run alphabetically last" },
+        { "id": "d", "text": "Because Azure pauses all role assignments for 5 minutes" }
+      ],
+      "answer": ["a"],
+      "explanation": "HCL block order in a file does not matter; Terraform orders execution from attribute references in the DAG."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the Terraform equivalent of az aks update --attach-acr?",
+      "options": [
+        { "id": "a", "text": "An azurerm_role_assignment granting AcrPull to the cluster's kubelet_identity on the ACR scope" },
+        { "id": "b", "text": "Setting attach_acr = true on azurerm_virtual_network" },
+        { "id": "c", "text": "Creating an azurerm_subnet_network_security_group_association" },
+        { "id": "d", "text": "Adding acr_id to provider \"azurerm\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks update --attach-acr creates an AcrPull role assignment for the AKS kubelet identity on the ACR."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Putting an AKS node pool count behind an unvalidated variable is safe because terraform apply always caps node counts at 2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Terraform has no built-in cost cap; always validate inputs and read Plan: N to add before confirming."
+    }
+  ]
+}

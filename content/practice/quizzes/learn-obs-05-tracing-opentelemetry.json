@@ -1,0 +1,213 @@
+{
+  "title": "Distributed Tracing & OpenTelemetry",
+  "topic": "observability",
+  "difficulty": "advanced",
+  "module": "learn/12-observability-deep-dive/05-distributed-tracing-and-opentelemetry/README.md",
+  "description": "W3C traceparent propagation, Span/Trace DAGs, OpenTelemetry Collector pipelines (memory_limiter, tail_sampling, batch), and async queue instrumentation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens if one microservice in a call chain fails to forward the W3C `traceparent` HTTP header?",
+      "options": [
+        { "id": "a", "text": "The OpenTelemetry Collector automatically guesses the parent span" },
+        { "id": "b", "text": "The downstream service starts a brand-new `trace_id`, splitting one request into disconnected orphan traces" },
+        { "id": "c", "text": "Prometheus drops all metrics for that pod" },
+        { "id": "d", "text": "The HTTP request returns 400 Bad Request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `traceparent`, the downstream service extracts an empty context and mints a fresh `trace_id`, breaking the waterfall."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`, what does the trailing `01` represent?",
+      "options": [
+        { "id": "a", "text": "HTTP status code 1" },
+        { "id": "b", "text": "The W3C sampled bit flag, signaling downstream services to record their child spans" },
+        { "id": "c", "text": "The OTLP port offset" },
+        { "id": "d", "text": "The retry count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bit 0 (`01`) in trace flags indicates the root span was sampled, so downstream services preserve the full trace tree."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which two default ports does the OpenTelemetry Collector use for OTLP gRPC and OTLP HTTP ingestion?",
+      "options": [
+        { "id": "a", "text": "9090 (gRPC) and 9093 (HTTP)" },
+        { "id": "b", "text": "4317 (gRPC) and 4318 (HTTP)" },
+        { "id": "c", "text": "3100 (gRPC) and 3200 (HTTP)" },
+        { "id": "d", "text": "8080 (gRPC) and 8443 (HTTP)" }
+      ],
+      "answer": ["b"],
+      "explanation": "OTLP standardizes on TCP 4317 for gRPC and TCP 4318 for HTTP."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which processor MUST come first in an OpenTelemetry Collector pipeline to prevent OOM crashes during traffic spikes?",
+      "options": [
+        { "id": "a", "text": "`batch`" },
+        { "id": "b", "text": "`memory_limiter`" },
+        { "id": "c", "text": "`tail_sampling`" },
+        { "id": "d", "text": "`attributes`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`memory_limiter` monitors Collector heap usage and applies backpressure or drops data before the kernel OOM-kills the Pod."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Tail-based sampling can keep 100% of traces containing `ERROR` status codes while sampling healthy traffic down to 1%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because tail-based sampling waits (`decision_wait`) until spans arrive at the Collector, it inspects final error and latency attributes before keeping or dropping."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many hex characters long is a W3C Trace ID?",
+      "options": [
+        { "id": "a", "text": "8 hex characters (32-bit)" },
+        { "id": "b", "text": "16 hex characters (64-bit)" },
+        { "id": "c", "text": "32 hex characters (128-bit)" },
+        { "id": "d", "text": "64 hex characters (256-bit)" }
+      ],
+      "answer": ["c"],
+      "explanation": "A W3C `trace_id` is 16 bytes (32 hex chars), while a `span_id` is 8 bytes (16 hex chars)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you preserve trace context across an asynchronous Kafka or RabbitMQ message queue?",
+      "options": [
+        { "id": "a", "text": "HTTP middleware automatically propagates it across Kafka" },
+        { "id": "b", "text": "Inject `traceparent` into message headers on the producer and extract it on the consumer" },
+        { "id": "c", "text": "Store `trace_id` in a Prometheus Gauge" },
+        { "id": "d", "text": "Disable sampling on the Collector" }
+      ],
+      "answer": ["b"],
+      "explanation": "Async brokers do not use HTTP requests, so producers must explicitly inject context into message headers and consumers extract it."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the role of the `batch` processor in an OpenTelemetry Collector pipeline?",
+      "options": [
+        { "id": "a", "text": "Drops spans with status ERROR" },
+        { "id": "b", "text": "Groups spans into compressed batches to reduce network round-trips and improve backend ingestion throughput" },
+        { "id": "c", "text": "Generates W3C trace IDs" },
+        { "id": "d", "text": "Scrapes Prometheus `/metrics` endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Batching reduces exporter overhead and stabilizes throughput to Tempo or Jaeger."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does `tail_sampling` require all spans for a given `trace_id` to land on the same Collector instance?",
+      "options": [
+        { "id": "a", "text": "So the Collector can evaluate the complete trace (root + all children) together before making a keep/drop decision" },
+        { "id": "b", "text": "Because gRPC only supports 1 connection" },
+        { "id": "c", "text": "Because `trace_id` cannot be serialized across pods" },
+        { "id": "d", "text": "To reduce Loki disk usage" }
+      ],
+      "answer": ["a"],
+      "explanation": "If spans for one trace scatter across different Collector replicas, no single replica sees the error span to keep the whole trace."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a Root Span in a distributed trace?",
+      "options": [
+        { "id": "a", "text": "The database SQL span" },
+        { "id": "b", "text": "The first span created at the entry point (e.g., API Gateway) with no `parent_span_id`" },
+        { "id": "c", "text": "Any span that returns HTTP 500" },
+        { "id": "d", "text": "A span emitted by kube-apiserver" }
+      ],
+      "answer": ["b"],
+      "explanation": "The root span represents the overall end-to-end request starting at the ingress or API Gateway."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: OpenTelemetry allows switching trace backends (such as Jaeger to Grafana Tempo) in Collector config without modifying application code.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Apps emit standard OTLP to the Collector, decoupling application instrumentation from backend storage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a Tempo trace waterfall, two spans appear sequentially from `0–400ms` and `450–820ms` under `POST /checkout`. What does that indicate?",
+      "options": [
+        { "id": "a", "text": "The gateway called Order Service and Payment Service sequentially rather than in parallel" },
+        { "id": "b", "text": "The clocks are broken" },
+        { "id": "c", "text": "Order Service crashed" },
+        { "id": "d", "text": "Both spans ran in parallel" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-overlapping horizontal bars in a waterfall show sequential blocking calls; overlapping bars show parallel execution."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `decision_wait: 10s` configure in the OTel `tail_sampling` processor?",
+      "options": [
+        { "id": "a", "text": "How long the Collector buffers a trace after its first span before evaluating sampling policies" },
+        { "id": "b", "text": "HTTP client timeout" },
+        { "id": "c", "text": "Prometheus scrape interval" },
+        { "id": "d", "text": "Loki chunk flush interval" }
+      ],
+      "answer": ["a"],
+      "explanation": "`decision_wait` gives downstream services time to finish and send their spans before the Collector decides to keep or drop the trace."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which OpenTelemetry component receives telemetry (`otlp`), transforms/samples it (`processors`), and forwards it (`exporters`)?",
+      "options": [
+        { "id": "a", "text": "OpenTelemetry Collector" },
+        { "id": "b", "text": "Alertmanager" },
+        { "id": "c", "text": "Promtail" },
+        { "id": "d", "text": "CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "The OTel Collector is the vendor-neutral telemetry pipeline proxy/agent."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Go mistake commonly breaks outbound trace propagation?",
+      "options": [
+        { "id": "a", "text": "Using `http.Client{}` directly without `otelhttp.NewTransport(http.DefaultTransport)` or passing `ctx` to `http.NewRequestWithContext`" },
+        { "id": "b", "text": "Using `fmt.Println`" },
+        { "id": "c", "text": "Setting `GOMAXPROCS`" },
+        { "id": "d", "text": "Enabling OpenMetrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both `ctx` (carrying the active span) and an instrumented `RoundTripper` (`otelhttp`) are needed to inject `traceparent`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which semantic attributes are standard on HTTP server spans in OpenTelemetry?",
+      "options": [
+        { "id": "a", "text": "`http.request.method` / `http.status_code` and `url.path`" },
+        { "id": "b", "text": "`le` and `up`" },
+        { "id": "c", "text": "`group_wait` and `repeat_interval`" },
+        { "id": "d", "text": "`__name__` and `instance`" }
+      ],
+      "answer": ["a"],
+      "explanation": "OTel semantic conventions standardize attribute names across languages for HTTP, DB, and RPC spans."
+    }
+  ]
+}

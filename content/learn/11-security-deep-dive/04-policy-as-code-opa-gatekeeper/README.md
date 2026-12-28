@@ -1,11 +1,32 @@
 # Policy as Code: OPA/Gatekeeper
 
-> **Prerequisites:** Kubernetes admission control and Pod Security Admission (`Module 03`), RBAC `Role`/`RoleBinding` separation (`03/11`), and container registry hygiene (`02/09`, `Module 01`).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Platform Engineers, Kubernetes Administrators, DevOps Engineers, Security Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 5 of 10** · Prerequisites: Kubernetes admission control and Pod Security Admission (`Module 03`), RBAC `Role`/`RoleBinding` separation (`03/11`), and container registry hygiene (`02/09`, `Module 01`).
+
+> [!sixty]
+> 1. **Gatekeeper extends admission control to arbitrary custom rules.** Where PSA has three fixed profiles, Gatekeeper evaluates your own Rego logic (e.g., ACR-only registries, mandatory `team` labels, no `:latest`).
+> 2. **Separate reusable logic (`ConstraintTemplate`) from enforcement (`Constraint`).** A `ConstraintTemplate` defines Rego and parameter schemas but enforces nothing until you create a `Constraint` instance.
+> 3. **Roll out every new policy in `dryrun` first.** Inspect `status.violations` from Gatekeeper's audit loop to measure blast radius before switching `enforcementAction` to `deny`.
+> 4. **Use narrow, label-based exemptions instead of deleting policies.** Pair `excludedNamespaces` (for `kube-system`) with `labelSelector` (`DoesNotExist`) to unblock legitimate exceptions safely.
+> 5. **Always test that a known-bad object is actually rejected.** Broken Rego can fail *open* and silently admit everything.
 
 > [!TIP]
 > **The Golden Rule of Policy as Code with Gatekeeper:** Always deploy new Constraints in `enforcementAction: dryrun` first, explicitly exclude critical infrastructure namespaces like `kube-system` and `gatekeeper-system`, test that known-bad Pods are *actually rejected* (preventing silent fail-open Rego bugs), and grant narrow label-based exemptions rather than deleting policies.
+
+## Roadmap
+
+Pod Security Admission (Module 03) only enforces three fixed profiles—it cannot require that images come from your private ACR or that every Pod carry a `team` label. Policy as code turns organizational rules into version-controlled admission logic enforced automatically by the Kubernetes API server.
+
+After this lesson you will be able to:
+- Explain how Gatekeeper's validating admission webhook and asynchronous audit loop work together.
+- Separate reusable Rego rule definitions (`ConstraintTemplate`) from scoped instances (`Constraint`).
+- Roll out new policies safely using `enforcementAction: dryrun` and `status.violations` before enabling `deny`.
+- Grant narrow, auditable exemptions via `excludedNamespaces` and `match.labelSelector` while testing against fail-open Rego bugs.
+
+> [!key]
+> Author reusable rules in `ConstraintTemplate`, enforce them with `Constraint` instances rolled out via `dryrun -> deny`, exclude infra namespaces, and test both valid and invalid manifests.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -73,6 +94,12 @@ The key security principle: an exemption should be *specific and visible in the 
 
 #### Where Gatekeeper Fits with PSA and Azure Policy
 Layering, not replacing: **PSA** cheaply enforces the common Pod-hardening baseline (module 03). **Gatekeeper** enforces your *custom* rules PSA can't express. **Azure Policy for AKS** (module 05) is Gatekeeper *managed by Azure* — Azure installs the Gatekeeper add-on and ships a library of built-in ConstraintTemplates you assign as Azure policies, giving you the same enforcement plus central Azure-side reporting across many clusters. So the Rego/Constraint concepts here are the exact foundation module 05 builds on; you're learning the engine before you learn its managed wrapper.
+
+> [!model]
+> Think of **`ConstraintTemplate`** as a reusable function definition (a `Role`), and **`Constraint`** as calling that function with specific arguments (`allowedRegistries: ["myreg.azurecr.io"]`) and a target scope (a `RoleBinding`)—neither works without the other.
+
+> [!pitfall]
+> **Testing a new Gatekeeper Constraint only with a compliant Pod.** A typo in a Rego path (like `spec.container` instead of `spec.containers`) fails *open* and admits everything; always verify that a known-bad Pod is explicitly rejected.
 
 ---
 
@@ -659,6 +686,93 @@ Write down your answer to each question before expanding it — checking without
 8. Because a broken or too-narrow Rego rule can fail *open* — evaluate to "no violation" and admit everything, including bad objects. You must verify a known-bad object is actually *rejected*; only testing that a good object passes can hide a policy that isn't really enforcing anything.
 
 </details>
+
+---
+
+> [!cheatsheet] OPA/Gatekeeper Policy as Code — Master Cheat Sheet
+> ### 1. Core Gatekeeper Inspection Commands
+> - `kubectl get constrainttemplates` — Verify Rego templates and generated CRDs are ready
+> - `kubectl get constraints` — List all active Constraint instances across the cluster
+> - `kubectl get <ConstraintKind> <name> -o jsonpath='{.status.violations}'` — Read continuous audit violations
+>
+> ### 2. Safe Rollout & Exemption Pattern
+> - Stage 1: `spec.enforcementAction: dryrun` — Record violations in `status.violations` without blocking
+> - Stage 2: `spec.enforcementAction: warn` — Return warnings to developers on `kubectl apply`
+> - Stage 3: `spec.enforcementAction: deny` — Reject non-compliant manifests (HTTP 403)
+> - Exemption: `spec.match.excludedNamespaces: ["kube-system", "gatekeeper-system"]` + `labelSelector` `DoesNotExist`
+>
+> ### 3. Policy-as-Code Checklist
+> - [ ] Keep PSA for baseline Pod hardening; use Gatekeeper for custom org rules
+> - [ ] Always deploy new Constraints in `dryrun` first and inspect `status.violations`
+> - [ ] Exclude `kube-system` and `gatekeeper-system` on cluster-wide `deny` Constraints
+> - [ ] Test both a known-good Pod (admitted) and a known-bad Pod (rejected)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between a `ConstraintTemplate` and a `Constraint` in OPA/Gatekeeper?**  
+> A `ConstraintTemplate` defines the reusable Rego policy logic and parameter schema and registers a new CRD kind, but enforces nothing on its own. A `Constraint` is an instance of that template that supplies concrete parameters, `match` scope, and `enforcementAction` (`dryrun`, `warn`, `deny`).
+
+> [!interview]
+> **Why should you always roll out a new Gatekeeper policy in `dryrun` before setting `deny`?**  
+> `dryrun` lets Gatekeeper's audit loop evaluate all existing cluster workloads and populate `status.violations` without blocking deployments. That lets you spot legitimate workloads that would break and add narrow exemptions before turning on hard `deny` enforcement.
+
+> [!interview]
+> **A vendor Pod needs to pull an image from `docker.io`, violating your `K8sAllowedRepos` Constraint. How do you allow it without weakening cluster security?**  
+> Add a `labelSelector` expression (e.g., `registry-exempt` `DoesNotExist`) to the Constraint's `spec.match` block and apply `registry-exempt: "true"` strictly to that approved workload—keeping `K8sAllowedRepos` active for everything else.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question OPA/Gatekeeper Policy as Code Quiz](/practice/quiz/learn-sec-04-opa-gatekeeper/).
+
+<details>
+<summary><strong>1. Why is a `ConstraintTemplate` alone inert until a `Constraint` is created?</strong></summary>
+
+`ConstraintTemplate` only defines the Rego logic and CRD schema; a `Constraint` instance supplies the parameters, `match` targets, and `enforcementAction` to activate it.
+</details>
+
+<details>
+<summary><strong>2. What does Gatekeeper's asynchronous audit controller do that the admission webhook alone cannot?</strong></summary>
+
+It periodically scans *already-existing* resources in the cluster and writes any violations into `status.violations`, surfacing pre-existing drift.
+</details>
+
+<details>
+<summary><strong>3. What are Gatekeeper's three `enforcementAction` values?</strong></summary>
+
+`deny` (rejects at admission), `dryrun` (admits and logs to `status.violations`), and `warn` (admits and returns a warning message).
+</details>
+
+<details>
+<summary><strong>4. Why must cluster-wide `deny` Constraints exclude `kube-system` and `gatekeeper-system`?</strong></summary>
+
+System Pods (CNI, CoreDNS, Gatekeeper itself) legitimately require elevated settings or external registries; blocking them can break the cluster or the webhook.
+</details>
+
+<details>
+<summary><strong>5. Why is testing only a compliant Pod insufficient when validating a new Rego policy?</strong></summary>
+
+A bug or typo in Rego can fail *open* and admit every Pod; you must explicitly verify that a known-bad Pod is rejected.
+</details>
+
+<details>
+<summary><strong>6. How does Azure Policy for AKS relate to OPA/Gatekeeper?</strong></summary>
+
+Azure Policy for AKS installs and manages Gatekeeper under the hood, syncing built-in Azure policy definitions down as Gatekeeper Constraints.
+</details>
+
+---
+
+## Summary
+
+- **Custom admission rules:** Gatekeeper enforces organization-specific policies (registries, labels, no `:latest`) that PSA's fixed profiles cannot express.
+- **Template + Constraint split:** Define Rego logic once in a `ConstraintTemplate` and instantiate it across scopes with `Constraint`s.
+- **Audit before blocking:** Start in `dryrun`, inspect `status.violations`, exempt `kube-system` and approved labeled workloads narrowly, then switch to `deny`.
+- **Verify fail-closed behavior:** Always test both a compliant Pod and a known-bad Pod to catch silent fail-open Rego bugs.
 
 ---
 

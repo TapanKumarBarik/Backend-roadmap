@@ -1,0 +1,211 @@
+{
+  "title": "Variables, Outputs & Data Sources",
+  "topic": "terraform",
+  "difficulty": "beginner",
+  "module": "learn/09-terraform-on-azure/03-variables-outputs-and-data-sources/README.md",
+  "description": "Variable types and validation, 5-tier precedence order, locals vs variables, read-only data sources, outputs, and sensitive attribute caveats.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What makes an input variable required in Terraform?",
+      "options": [
+        { "id": "a", "text": "Setting required = true inside the variable block" },
+        { "id": "b", "text": "Omitting the default argument from the variable block" },
+        { "id": "c", "text": "Setting type = string" },
+        { "id": "d", "text": "Prefixing the variable name with req_" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any variable without a default argument is required; if no value is supplied, Terraform prompts interactively or fails when -input=false is set."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which variable source has the HIGHEST precedence in Terraform?",
+      "options": [
+        { "id": "a", "text": "TF_VAR_<name> environment variables" },
+        { "id": "b", "text": "terraform.tfvars" },
+        { "id": "c", "text": "-var=\"key=value\" on the command line" },
+        { "id": "d", "text": "The default inside the variable block" }
+      ],
+      "answer": ["c"],
+      "explanation": "Precedence from highest to lowest is: -var > -var-file > terraform.tfvars / *.auto.tfvars > TF_VAR_* > default."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You exported TF_VAR_location=\"westus\", yet terraform plan still uses \"eastus\" from terraform.tfvars. Why?",
+      "options": [
+        { "id": "a", "text": "TF_VAR_ variables are ignored on Linux" },
+        { "id": "b", "text": "Auto-loaded terraform.tfvars (rank 3) outranks TF_VAR_* environment variables (rank 4)" },
+        { "id": "c", "text": "Environment variables must be named ARM_location" },
+        { "id": "d", "text": "terraform.tfvars is only read during terraform destroy" }
+      ],
+      "answer": ["b"],
+      "explanation": "terraform.tfvars and *.auto.tfvars sit higher in precedence than TF_VAR_* environment variables."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should CI/CD pipelines always pass -input=false to terraform plan and apply?",
+      "options": [
+        { "id": "a", "text": "To skip variable validation blocks" },
+        { "id": "b", "text": "So missing required variables fail immediately instead of hanging the job waiting for interactive stdin" },
+        { "id": "c", "text": "To automatically approve destructive changes" },
+        { "id": "d", "text": "To ignore .tfvars files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without -input=false, Terraform pauses indefinitely on stdin if a required variable has no value."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should you use a local value (locals { ... }) instead of a variable?",
+      "options": [
+        { "id": "a", "text": "When callers need to override the value per environment via -var-file" },
+        { "id": "b", "text": "When computing internal derived expressions (like naming prefixes or merged tags) that callers should not override" },
+        { "id": "c", "text": "When querying an existing Azure Resource Group" },
+        { "id": "d", "text": "When exporting a cluster FQDN to shell scripts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Variables are caller inputs; locals are internal computed constants/expressions."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the fundamental difference between a resource block and a data block?",
+      "options": [
+        { "id": "a", "text": "A data block creates resources faster than a resource block" },
+        { "id": "b", "text": "A resource block creates and owns lifecycle, whereas a data block only reads a pre-existing resource without managing or destroying it" },
+        { "id": "c", "text": "A data block stores secrets encrypted in state" },
+        { "id": "d", "text": "A resource block cannot reference outputs from a data block" }
+      ],
+      "answer": ["b"],
+      "explanation": "data blocks perform read-only lookups of external infrastructure Terraform does not own."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which symbol marks a data source read in terraform plan output?",
+      "options": [
+        { "id": "a", "text": "+" },
+        { "id": "b", "text": "~" },
+        { "id": "c", "text": "<=" },
+        { "id": "d", "text": "-/+" }
+      ],
+      "answer": ["c"],
+      "explanation": "Data sources appear with <= (read) in plan output."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Running terraform destroy deletes resources referenced by data blocks in your configuration.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Terraform never modifies or destroys resources queried via data blocks; it only reads them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you reference the location attribute of data \"azurerm_resource_group\" \"shared\" { ... }?",
+      "options": [
+        { "id": "a", "text": "azurerm_resource_group.shared.location" },
+        { "id": "b", "text": "data.azurerm_resource_group.shared.location" },
+        { "id": "c", "text": "var.azurerm_resource_group.shared.location" },
+        { "id": "d", "text": "local.shared.location" }
+      ],
+      "answer": ["b"],
+      "explanation": "Data source attributes are always prefixed with data.<type>.<local_name>.<attribute>."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a validation { condition = ... } block inside a variable definition accomplish?",
+      "options": [
+        { "id": "a", "text": "It checks Azure RBAC permissions before apply" },
+        { "id": "b", "text": "It catches invalid caller input at plan time before any ARM API calls are made" },
+        { "id": "c", "text": "It encrypts the variable in terraform.tfstate" },
+        { "id": "d", "text": "It formats .tfvars files automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Variable validation blocks enforce custom rules locally at plan time with readable error messages."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command prints a single scalar output without surrounding quotes for use in shell scripts?",
+      "options": [
+        { "id": "a", "text": "terraform output -raw <name>" },
+        { "id": "b", "text": "terraform output -plain <name>" },
+        { "id": "c", "text": "terraform show -raw <name>" },
+        { "id": "d", "text": "terraform get <name>" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform output -raw prints raw string values cleanly for piping into az or kubectl."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Setting sensitive = true on a variable or output prevents Terraform from storing that value in plaintext inside terraform.tfstate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "sensitive = true only redacts terminal stdout logs; terraform.tfstate still stores the value in plaintext."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where is the safest place to supply a sensitive variable locally without committing it to Git?",
+      "options": [
+        { "id": "a", "text": "Hardcoded in default = \"...\" inside variables.tf" },
+        { "id": "b", "text": "Committed in terraform.tfvars" },
+        { "id": "c", "text": "Via TF_VAR_<name> environment variables or a gitignored secrets file" },
+        { "id": "d", "text": "Inside locals {}" }
+      ],
+      "answer": ["c"],
+      "explanation": "Never commit secrets in .tf or .tfvars files; pass them via TF_VAR_* or secret managers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if a data \"azurerm_resource_group\" block targets a resource group that does not exist in Azure?",
+      "options": [
+        { "id": "a", "text": "Terraform creates the resource group automatically" },
+        { "id": "b", "text": "Terraform plan/refresh fails because data sources cannot create missing resources" },
+        { "id": "c", "text": "Terraform skips the block silently" },
+        { "id": "d", "text": "Terraform converts it into a resource block" }
+      ],
+      "answer": ["b"],
+      "explanation": "Data blocks only read existing infrastructure; if the target does not exist, refresh fails."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command exports all Terraform outputs in structured JSON format for downstream automation?",
+      "options": [
+        { "id": "a", "text": "terraform output -json" },
+        { "id": "b", "text": "terraform plan -json" },
+        { "id": "c", "text": "terraform export" },
+        { "id": "d", "text": "terraform state json" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform output -json prints all output values, types, and sensitivity flags as JSON."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: An output block marked sensitive = true can still be retrieved programmatically with terraform output -raw <name>.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "terraform output <name> / -raw intentionally retrieves sensitive outputs when explicitly requested by name (e.g. kube_config)."
+    }
+  ]
+}

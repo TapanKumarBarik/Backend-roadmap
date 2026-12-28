@@ -1,0 +1,213 @@
+{
+  "title": "Service Mesh Capstone Project",
+  "topic": "kubernetes",
+  "difficulty": "advanced",
+  "module": "learn/13-service-mesh/09-capstone-project/README.md",
+  "description": "End-to-end 6-layer Istio integration in the shop namespace: injection, canary routing, STRICT mTLS, AuthorizationPolicy, resilience, and Kiali verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended bottom-up build and verification order for the 6 mesh layers in the `shop` capstone?",
+      "options": [
+        { "id": "a", "text": "Injection → Routing → `STRICT` mTLS → `AuthorizationPolicy` → Resilience → Observability" },
+        { "id": "b", "text": "`AuthorizationPolicy` → `STRICT` mTLS → Injection → Routing" },
+        { "id": "c", "text": "Fault injection → `AuthorizationPolicy` → Injection" },
+        { "id": "d", "text": "Apply all 6 layers simultaneously without intermediate checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying each layer before stacking the next isolates failures cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must `storefront`, `orders`, and `catalog` each run with a distinct Kubernetes `ServiceAccount`?",
+      "options": [
+        { "id": "a", "text": "So `istiod` mints unique SPIFFE identities, allowing `AuthorizationPolicy` to permit `orders -> catalog` while blocking `storefront -> catalog`" },
+        { "id": "b", "text": "Istio refuses to inject Pods using `default` ServiceAccount" },
+        { "id": "c", "text": "Kubernetes Services require one ServiceAccount per Pod" },
+        { "id": "d", "text": "Canary weights depend on ServiceAccount names" }
+      ],
+      "answer": ["a"],
+      "explanation": "SPIFFE principals encode `Namespace` + `ServiceAccount`, so shared ServiceAccounts collapse workload identities."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After shifting `orders -> catalog` to `50/50` (`v1`/`v2`), half the requests return `503` while `storefront -> catalog` still gets `403`. Which layer broke?",
+      "options": [
+        { "id": "a", "text": "The routing/subset layer (`catalog-v2` missing `version: v2` label or failing readiness), NOT `AuthorizationPolicy`" },
+        { "id": "b", "text": "`AuthorizationPolicy` blocked `orders` on `v2` only" },
+        { "id": "c", "text": "`STRICT` mTLS broke on `v2`" },
+        { "id": "d", "text": "Prometheus stopped scraping" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AuthorizationPolicy` selects `app: catalog` across both versions and already allows `orders`; `503` points to missing subset endpoints."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An attacker inside `storefront` sends `curl -H \"X-Forwarded-Client-Cert: URI=spiffe://cluster.local/ns/shop/sa/orders\" http://catalog`. Why does `catalog` still return `403`?",
+      "options": [
+        { "id": "a", "text": "Under `STRICT` mTLS, `catalog`'s Envoy extracts the caller's principal strictly from the verified TLS peer certificate presented by `storefront`'s sidecar, ignoring spoofed HTTP headers" },
+        { "id": "b", "text": "`catalog` ignores all HTTP headers" },
+        { "id": "c", "text": "`kube-apiserver` strips `X-Forwarded-Client-Cert`" },
+        { "id": "d", "text": "`storefront` has no sidecar" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cryptographic mTLS handshake identity cannot be forged by application-layer HTTP headers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You removed `fault.delay` from `catalog`'s `VirtualService`, yet `orders -> catalog` still intermittently hits `504` while Kiali shows `0` healthy endpoints on `catalog-v2`. What should you check?",
+      "options": [
+        { "id": "a", "text": "Run `istioctl proxy-config route deploy/orders -n shop -o json` / `proxy-status` to confirm `fault` cleared, and `kubectl get endpoints catalog` / `describe pod` for `catalog-v2` health" },
+        { "id": "b", "text": "Reinstall `istiod`" },
+        { "id": "c", "text": "Disable `STRICT` mTLS" },
+        { "id": "d", "text": "Delete `AuthorizationPolicy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confirm the route update synced to `orders`' sidecar and inspect why `catalog-v2` endpoints are unhealthy or hanging."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: An unmeshed `1/1` Pod in another namespace calling `orders` under `STRICT` mTLS fails with a TCP connection reset rather than `403 RBAC Denied`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`STRICT` mTLS rejects plaintext at the TLS layer before HTTP L7 `AuthorizationPolicy` evaluation ever runs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which failure signature immediately points to an `AuthorizationPolicy` denial?",
+      "options": [
+        { "id": "a", "text": "`403 Forbidden (RBAC: access denied)`" },
+        { "id": "b", "text": "`503 UO`" },
+        { "id": "c", "text": "`504 UT`" },
+        { "id": "d", "text": "`READY 1/1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envoy's RBAC filter returns `403 RBAC: access denied`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which failure signature points to a `VirtualService` route `timeout` expiry or lingering `fault.delay`?",
+      "options": [
+        { "id": "a", "text": "`504 UT`" },
+        { "id": "b", "text": "`403 RBAC`" },
+        { "id": "c", "text": "`503 UO`" },
+        { "id": "d", "text": "`200 OK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`504 UT` (Upstream Timeout) fires when the request exceeds the configured route timeout."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which two proofs confirm Layer 1 (Sidecar Injection) is healthy before moving to Layer 2?",
+      "options": [
+        { "id": "a", "text": "`kubectl get pods -n shop` shows `READY 2/2` and `istioctl proxy-status` shows `SYNCED`" },
+        { "id": "b", "text": "`kubectl get ns` shows `Active`" },
+        { "id": "c", "text": "`istioctl version` prints the client version" },
+        { "id": "d", "text": "Kiali shows red edges" }
+      ],
+      "answer": ["a"],
+      "explanation": "`2/2` proves `istio-proxy` attached; `SYNCED` proves `istiod` is pushing xDS config."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Layer 6 (Observability), what must be true for Prometheus and Kiali to display padlocks and canary weights after `AuthorizationPolicy` is enabled?",
+      "options": [
+        { "id": "a", "text": "Prometheus must be allowed to scrape sidecar `:15020/stats/prometheus` past any `AuthorizationPolicy` or `NetworkPolicy`" },
+        { "id": "b", "text": "All `AuthorizationPolicy` rules must be deleted" },
+        { "id": "c", "text": "Trace sampling must be 100%" },
+        { "id": "d", "text": "`PeerAuthentication` must be `DISABLE`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowing Prometheus to scrape `:15020` keeps Kiali's graph and golden-signal dashboards populated."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should you see in the Kiali graph when `storefront` attempts a forbidden call to `catalog` while `orders -> catalog` is mid-canary?",
+      "options": [
+        { "id": "a", "text": "Padlocks on edges (`STRICT` mTLS), weighted edges from `orders` to `catalog-v1`/`v2`, and a red `403` edge from `storefront` to `catalog`" },
+        { "id": "b", "text": "An empty graph" },
+        { "id": "c", "text": "Only `storefront -> orders` with no padlocks" },
+        { "id": "d", "text": "100% traffic to `v2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kiali visually surfaces mTLS padlocks, canary splits, and `403` AuthZ denials simultaneously."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Every capability in the `shop` capstone (mTLS, canary routing, authz, retries/timeouts, L7 metrics) is achieved without modifying application code inside `http-echo` or `curl`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All six mesh layers are enforced transparently by the Envoy sidecars and `istiod`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When testing Layer 5 (Resilience), how do you prove your `retries` policy actually recovers from transient errors?",
+      "options": [
+        { "id": "a", "text": "Inject transient `503`s via a scoped `VirtualService` `fault.abort` and observe retries turning `503`s into `200`s, then remove the `fault` block" },
+        { "id": "b", "text": "Delete all `catalog` Pods" },
+        { "id": "c", "text": "Set `attempts: 0`" },
+        { "id": "d", "text": "Disable `DestinationRule`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empirical fault injection verifies that retries mask transient errors within the route timeout budget."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `istioctl` command verifies `STRICT` mTLS across the `shop` namespace?",
+      "options": [
+        { "id": "a", "text": "`istioctl authn tls-check`" },
+        { "id": "b", "text": "`istioctl create-remote-secret`" },
+        { "id": "c", "text": "`istioctl install`" },
+        { "id": "d", "text": "`istioctl remote-clusters`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istioctl authn tls-check` reports the active `PeerAuthentication` and mTLS status per destination."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What crucial architectural judgment does Module 00 + Module 09 emphasize alongside the YAML?",
+      "options": [
+        { "id": "a", "text": "Knowing when a service mesh earns its operational cost vs. when Ingress + `NetworkPolicy` + client libraries suffice" },
+        { "id": "b", "text": "Always installing Istio even for a single static HTML site" },
+        { "id": "c", "text": "Replacing PostgreSQL with Envoy" },
+        { "id": "d", "text": "Deleting Kubernetes RBAC once `AuthorizationPolicy` is applied" }
+      ],
+      "answer": ["a"],
+      "explanation": "Architectural judgment means weighing sidecar overhead and operational complexity against real multi-service requirements."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which major problem does Track 14 address next that a service mesh deliberately does not solve?",
+      "options": [
+        { "id": "a", "text": "**State** — databases, persistent volumes, `StatefulSet`s, and data durability" },
+        { "id": "b", "text": "HTTP header routing" },
+        { "id": "c", "text": "Pod-to-Pod mTLS" },
+        { "id": "d", "text": "Sidecar injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service meshes govern stateless service-to-service traffic; Track 14 tackles stateful storage and databases."
+    }
+  ]
+}

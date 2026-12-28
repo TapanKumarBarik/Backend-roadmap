@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Cluster Mesh Federation",
+  "topic": "kubernetes",
+  "difficulty": "advanced",
+  "module": "learn/13-service-mesh/08-multi-cluster-mesh-federation/README.md",
+  "description": "Shared root CA (cacerts), remote secrets with --server, east-west gateway (:15443 SNI passthrough), mirrored Services, and localityLbSetting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two things must be shared across federated Istio clusters?",
+      "options": [
+        { "id": "a", "text": "Shared **identity** (common Root CA / `cacerts`) and shared **discovery** (remote secrets between `istiod` and remote API servers)" },
+        { "id": "b", "text": "Shared `etcd` database and shared worker nodes" },
+        { "id": "c", "text": "Shared `127.0.0.1` kubeconfig and self-signed local CAs" },
+        { "id": "d", "text": "Shared Prometheus WAL files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clusters need a common trust anchor (`cacerts`) for mTLS and remote secrets for cross-cluster endpoint discovery."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must the `cacerts` secret be created in `istio-system` *before* running `istioctl install` in a multi-cluster mesh?",
+      "options": [
+        { "id": "a", "text": "Otherwise each `istiod` generates its own self-signed root CA, and workloads in `cluster1` and `cluster2` will reject each other's mTLS certs" },
+        { "id": "b", "text": "`istioctl install` deletes `istio-system` if `cacerts` is missing" },
+        { "id": "c", "text": "MetalLB reads `cacerts` for IP allocation" },
+        { "id": "d", "text": "DNS requires `cacerts`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both clusters' intermediate CAs must chain up to the same shared Root CA to establish cross-cluster mTLS."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can't `cluster1` sidecars usually route directly to a Pod IP in `cluster2`?",
+      "options": [
+        { "id": "a", "text": "Separate clusters typically have separate, non-routable Pod networks; `istio-eastwestgateway` bridges the boundary" },
+        { "id": "b", "text": "Envoy forbids IPv4 addresses" },
+        { "id": "c", "text": "Pod IPs are encrypted with AES" },
+        { "id": "d", "text": "Kubernetes `Service` blocks cross-cluster DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a multi-network topology, cross-cluster traffic routes to the destination cluster's reachable east-west gateway."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `istio-eastwestgateway` (`:15443`) forward cross-cluster traffic without breaking `AuthorizationPolicy` principals?",
+      "options": [
+        { "id": "a", "text": "It uses mTLS SNI passthrough (`AUTO_PASSTHROUGH`), forwarding the encrypted TLS stream untouched so the destination sidecar sees the caller's original SPIFFE SAN" },
+        { "id": "b", "text": "It terminates TLS and downgrades to HTTP plaintext" },
+        { "id": "c", "text": "It strips the client certificate" },
+        { "id": "d", "text": "It proxies via `kube-apiserver`" }
+      ],
+      "answer": ["a"],
+      "explanation": "SNI passthrough preserves end-to-end mTLS between the caller sidecar in `cluster1` and destination sidecar in `cluster2`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must the `Service` object still exist in `cluster1` even when `helloworld-v2` Pods only run in `cluster2`?",
+      "options": [
+        { "id": "a", "text": "Clients resolve `helloworld.sample.svc.cluster.local` against their local cluster DNS/API server; without the local `Service`, the hostname never resolves" },
+        { "id": "b", "text": "Istio requires 1 Pod per `Service` in every cluster" },
+        { "id": "c", "text": "MetalLB needs the `Service` to assign `172.18.x.x`" },
+        { "id": "d", "text": "`cacerts` depends on `Service` names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-cluster discovery populates remote endpoints behind a local `Service` definition—it does not create the DNS entry if the `Service` is absent."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: By default, when healthy endpoints exist in both `cluster1` and `cluster2`, Istio automatically prefers local-cluster endpoints 100% of the time.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By default Istio pools all healthy endpoints across both clusters and splits traffic roughly 50/50 unless `localityLbSetting` is configured."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Cross-cluster calls fail even though `cacerts` and `istio-eastwestgateway` are healthy. You ran `istioctl create-remote-secret` without `--server`. What broke?",
+      "options": [
+        { "id": "a", "text": "The remote secret defaulted to `127.0.0.1:<port>`, which `istiod` inside a Pod cannot use to reach the other cluster's API server" },
+        { "id": "b", "text": "The east-west gateway switched to port 80" },
+        { "id": "c", "text": "Pods lost their `istio-proxy` sidecars" },
+        { "id": "d", "text": "Prometheus blocked `istiod`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always pass `--server=https://<in-network-control-plane-ip>:6443` when generating remote secrets for `kind`/multi-cluster."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which two `DestinationRule` settings enable local-cluster preference with automatic failover to the remote cluster?",
+      "options": [
+        { "id": "a", "text": "`localityLbSetting` and `outlierDetection`" },
+        { "id": "b", "text": "`subsets` and `fault`" },
+        { "id": "c", "text": "`PeerAuthentication` and `Gateway`" },
+        { "id": "d", "text": "`connectionPool` and `retries` only" }
+      ],
+      "answer": ["a"],
+      "explanation": "`localityLbSetting` prefers local endpoints while `outlierDetection` detects unhealthy local Pods to trigger failover."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a `kind` multi-cluster lab using MetalLB on the same Docker bridge (`172.18.0.0/16`), what happens if both clusters share the same `IPAddressPool` range?",
+      "options": [
+        { "id": "a", "text": "Both east-west gateways claim the same `EXTERNAL-IP`, causing ARP/L2 collisions and looping/dropped packets" },
+        { "id": "b", "text": "MetalLB automatically splits the IP range" },
+        { "id": "c", "text": "Istio assigns IPv6 addresses instead" },
+        { "id": "d", "text": "Nothing breaks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each cluster's MetalLB `IPAddressPool` must use a strictly disjoint IP range."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `istioctl` command verifies whether `istiod` can reach and sync with the federated remote cluster?",
+      "options": [
+        { "id": "a", "text": "`istioctl remote-clusters`" },
+        { "id": "b", "text": "`istioctl version`" },
+        { "id": "c", "text": "`kubectl get ns`" },
+        { "id": "d", "text": "`helm list`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istioctl remote-clusters` shows connected remote cluster names and `SYNCED` status."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What port does `istio-eastwestgateway` use for cross-cluster SNI-routed mTLS traffic?",
+      "options": [
+        { "id": "a", "text": "`15443`" },
+        { "id": "b", "text": "`15020`" },
+        { "id": "c", "text": "`9090`" },
+        { "id": "d", "text": "`4317`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Istio's east-west gateway exposes TCP `15443` for `AUTO_PASSTHROUGH` SNI routing."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Multi-primary Istio on different networks requires `topology.istio.io/network` labels on `istio-system` namespaces.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Network labels (`network1`, `network2`) tell `istiod` which endpoints are directly reachable vs. behind an east-west gateway."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a multi-primary, multi-network setup, where does `istiod` run?",
+      "options": [
+        { "id": "a", "text": "In **both** clusters (`cluster1` and `cluster2`), each managing its local sidecars and watching both API servers" },
+        { "id": "b", "text": "Only in `cluster1`" },
+        { "id": "c", "text": "Outside Kubernetes on MetalLB" },
+        { "id": "d", "text": "Inside `kube-system`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-primary runs an independent `istiod` control plane in each cluster for high availability."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If `cluster2`'s `helloworld-v2` returns `200` to `sleep` in `cluster1`, what SPIFFE SAN does `helloworld-v2`'s sidecar observe?",
+      "options": [
+        { "id": "a", "text": "`sleep`'s genuine SPIFFE identity (`cluster.local/ns/default/sa/sleep`) intact via SNI passthrough" },
+        { "id": "b", "text": "The east-west gateway's ServiceAccount" },
+        { "id": "c", "text": "An anonymous plaintext client" },
+        { "id": "d", "text": "`cluster2`'s `istiod` Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the gateway does not terminate mTLS, `sleep`'s original client certificate reaches `helloworld-v2`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What role does `outlierDetection` play in `localityLbSetting`?",
+      "options": [
+        { "id": "a", "text": "It defines when local endpoints are considered unhealthy/ejected so Envoy fails over to the next locality (remote cluster)" },
+        { "id": "b", "text": "It creates the `cacerts` secret" },
+        { "id": "c", "text": "It assigns MetalLB IPs" },
+        { "id": "d", "text": "It replaces `Service` mirroring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `outlierDetection`, Envoy has no health signal to trigger locality failover."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why shouldn't two federated clusters use overlapping Pod CIDRs in a multi-network setup?",
+      "options": [
+        { "id": "a", "text": "Overlapping Pod IPs cause routing ambiguity; disjoint Pod/Service CIDRs keep cluster addressing unambiguous" },
+        { "id": "b", "text": "Docker forbids `10.0.0.0/8`" },
+        { "id": "c", "text": "Istio only supports 16 Pods total" },
+        { "id": "d", "text": "CoreDNS crashes on CIDR blocks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-overlapping CIDRs and distinct `network` labels prevent cross-cluster IP conflicts."
+    }
+  ]
+}

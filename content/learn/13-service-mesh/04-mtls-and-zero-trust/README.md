@@ -1,11 +1,32 @@
 # 04 - mTLS and Zero-Trust Networking
 
-> **Prerequisites:** Meshed `frontend`/`backend` deployment in `mesh-demo` (Modules 01–03); Kubernetes `NetworkPolicy` (Track 03) and RBAC basics (Track 11).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Security Engineers, Platform Engineers, SREs.
+<!-- hero: hld -->
+**Track 13: Service Mesh · Lesson 5 of 10** · Prerequisites: [03 - Canary & Blue/Green Traffic Splitting](../03-canary-and-blue-green-traffic-splitting/README.md), Kubernetes `NetworkPolicy` (Track 03) & RBAC (Track 11)
+
+> [!sixty]
+> 1. **Istio enables `PERMISSIVE` mTLS by default.** Meshed sidecars already encrypt traffic and verify SPIFFE identities between themselves—while still accepting plaintext from unmeshed callers during migration.
+> 2. **`istiod` is your automated SPIFFE CA.** It mints short-lived X.509 certificates (`spiffe://cluster.local/ns/<ns>/sa/<sa>`) via Envoy SDS and rotates them automatically with zero Pod restarts.
+> 3. **Flip to `STRICT` only after every caller is meshed.** `STRICT` rejects any plaintext connection with an immediate TCP reset—breaking unmeshed cronjobs or `1/1` Pods.
+> 4. **`PeerAuthentication` follows most-specific-wins precedence.** A workload-scoped `PERMISSIVE` policy overrides a namespace `STRICT` policy, which overrides a mesh-wide `istio-system` policy.
+> 5. **Keep `NetworkPolicy` alongside mTLS.** `NetworkPolicy` (L3/4) blocks unauthorized Pods from reaching a port; mTLS encrypts allowed traffic and proves cryptographic identity.
 
 > [!TIP]
 > **The Golden Rule of Mesh mTLS Migration:** Never flip `PeerAuthentication` to `STRICT` before confirming every active caller has an injected `istio-proxy` (`READY 2/2`) and is already negotiating mTLS under `PERMISSIVE`—enforcing `STRICT` drops plaintext callers with immediate TCP connection resets, and never remove L3/4 `NetworkPolicy` because encryption does not block unauthorized Pods from reaching your port.
+
+## Roadmap
+
+Kubernetes `NetworkPolicy` can block Pod A from reaching Pod B, but traffic on allowed paths still travels in plaintext and relies on spoofable Pod IPs. Istio mTLS closes both gaps automatically—if you migrate safely without breaking unmeshed callers.
+
+After this lecture you will be able to:
+- Explain how `istiod` issues and rotates SPIFFE workload certificates over Envoy SDS.
+- Migrate safely from `PERMISSIVE` to `STRICT` `PeerAuthentication` without dropping plaintext callers.
+- Predict `PeerAuthentication` precedence across workload, namespace, and mesh (`istio-system`) scopes.
+- Debug `STRICT` mTLS connection resets using `READY` counts and `istioctl authn tls-check`.
+
+> [!key]
+> `PERMISSIVE` lets you mesh workloads incrementally without downtime; `STRICT` seals the zero-trust boundary once every caller carries a valid SPIFFE sidecar.
+
+<!-- play: learn-mesh-traffic-lab -->
 
 ---
 
@@ -36,6 +57,12 @@ flowchart TD
     NS -->|Overrides| Mesh["3. Mesh Scope (istio-system)"]
     Mesh -->|If STRICT| Reject["Reject Unmeshed Plaintext (TCP RST)"]
 ```
+
+> [!model]
+> Think of `PERMISSIVE` vs. `STRICT` as a **building security badge upgrade**: under `PERMISSIVE`, employees with badges (`istio-proxy`) use encrypted badge readers while visitors (`1/1` unmeshed Pods) can still sign in at the desk; flipping to `STRICT` locks the desk so only badged SPIFFE identities enter.
+
+> [!pitfall]
+> **Enabling `STRICT` mTLS before meshing every caller (such as a batch CronJob or external health checker), or deleting `NetworkPolicy` thinking mTLS replaces it.** Unmeshed callers speak plaintext and suffer immediate TCP resets, and without `NetworkPolicy` any meshed Pod can still reach your port.
 
 ### Core Concepts
 
@@ -615,6 +642,93 @@ Write down your answer to each question before expanding it — checking without
 - [Istio Mutual TLS Migration & Authentication](https://istio.io/latest/docs/tasks/security/authentication/mtls-migration/)
 - [Istio PeerAuthentication Reference](https://istio.io/latest/docs/reference/config/security/peer_authentication/)
 - [SPIFFE Workload Identity Specification](https://spiffe.io/docs/latest/spiffe-about/overview/)
+
+---
+
+> [!cheatsheet] mTLS & Zero-Trust Networking — Master Cheat Sheet
+> ### 1. `PeerAuthentication` Modes & Precedence
+> - `PERMISSIVE` (default) — Accepts both mTLS and plaintext; safe for incremental meshing
+> - `STRICT` — Accepts only mesh mTLS; rejects plaintext with TCP RST
+> - `DISABLE` — Disables mTLS (use only for rare legacy exceptions)
+> - **Precedence:** Workload (`selector`) > Namespace > Mesh (`istio-system`)
+>
+> ### 2. SPIFFE Identity & Verification
+> - Format: `spiffe://cluster.local/ns/<namespace>/sa/<service-account>`
+> - `istioctl authn tls-check <pod>` — Inspect mTLS status and `PeerAuthentication` policy per service
+> - `kubectl get peerauthentication -A` — Audit any workload-level `PERMISSIVE` holes
+>
+> ### 3. Zero-Trust Migration Checklist
+> - [ ] Confirm all callers are `READY 2/2` and listed in `istioctl proxy-status`
+> - [ ] Verify traffic is already mTLS under `PERMISSIVE` before switching to `STRICT`
+> - [ ] Keep L3/4 `NetworkPolicy` active alongside mTLS
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What does Istio mTLS add beyond Kubernetes `NetworkPolicy`, and why should you keep both?**  
+> `NetworkPolicy` operates at L3/4 to allow or block connections by Pod IP/labels, leaving allowed traffic plaintext and relying on spoofable network identity. mTLS encrypts traffic in transit and cryptographically authenticates both client and server via SPIFFE certificates—while `NetworkPolicy` still prevents unauthorized Pods from even reaching the port.
+
+> [!interview]
+> **You flip a namespace's `PeerAuthentication` to `STRICT`, and a batch job immediately fails with connection resets. What happened and how do you fix it?**  
+> The batch job is unmeshed (`READY 1/1`), so it sends plaintext TCP, which `STRICT` rejects immediately. Either mesh the batch job (label its namespace and restart it so it gets `istio-proxy`) or temporarily add a workload-scoped `PERMISSIVE` `PeerAuthentication` for the target service until migration completes.
+
+> [!interview]
+> **How does `PeerAuthentication` resolve conflicts if `istio-system` is `STRICT`, a namespace is `STRICT`, and one Pod has a workload-scoped `PERMISSIVE` policy?**  
+> Istio applies **most-specific-wins** precedence: Workload (`selector`) overrides Namespace, which overrides Mesh-wide (`istio-system`). The selected Pod will accept plaintext while the rest of the namespace remains `STRICT`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question mTLS & Zero-Trust Networking Quiz](/practice/quiz/learn-mesh-04-mtls-and-zero-trust/).
+
+<details>
+<summary><strong>1. What is Istio's default mTLS mode before you apply any `PeerAuthentication` resource?</strong></summary>
+
+`PERMISSIVE`—meshed sidecars negotiate mTLS with each other automatically while still accepting plaintext from unmeshed callers.
+</details>
+
+<details>
+<summary><strong>2. Where does a meshed Pod's SPIFFE identity (`spiffe://cluster.local/ns/.../sa/...`) come from?</strong></summary>
+
+Its Kubernetes `Namespace` and `ServiceAccount`, signed into an X.509 certificate by `istiod`.
+</details>
+
+<details>
+<summary><strong>3. Which Envoy protocol delivers and rotates short-lived SPIFFE certificates without restarting Pods?</strong></summary>
+
+**SDS** (Secret Discovery Service).
+</details>
+
+<details>
+<summary><strong>4. What happens when an unmeshed `1/1` Pod calls a `STRICT` mTLS service?</strong></summary>
+
+The target's Envoy sidecar rejects the plaintext connection immediately with a TCP connection reset (`RST`).
+</details>
+
+<details>
+<summary><strong>5. Which `PeerAuthentication` scope wins if both a namespace policy (`STRICT`) and a workload policy (`PERMISSIVE`) match a Pod?</strong></summary>
+
+The **workload-scoped** policy (`PERMISSIVE`), because Istio uses most-specific-wins precedence.
+</details>
+
+<details>
+<summary><strong>6. Which `istioctl` command verifies the effective mTLS mode between clients and a destination service?</strong></summary>
+
+`istioctl authn tls-check`.
+</details>
+
+---
+
+## Summary
+
+- **Secure by default:** Istio runs `PERMISSIVE` mTLS out of the box, encrypting meshed-to-meshed traffic automatically.
+- **Automated PKI:** `istiod` issues and rotates short-lived SPIFFE X.509 certs via SDS.
+- **Safe `STRICT` cutover:** Mesh all callers (`2/2`) under `PERMISSIVE` first, then enforce `STRICT`.
+- **Layered defense:** Keep `NetworkPolicy` (L3/4) alongside mTLS (encryption + identity).
+- **Next:** Move to [05 - Authorization Policies](../05-authorization-policies/README.md) to enforce L7 `AuthorizationPolicy` rules on SPIFFE identities.
 
 ---
 

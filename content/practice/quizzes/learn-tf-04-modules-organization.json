@@ -1,0 +1,211 @@
+{
+  "title": "Modules & Code Organization",
+  "topic": "terraform",
+  "difficulty": "intermediate",
+  "module": "learn/09-terraform-on-azure/04-modules-and-code-organization/README.md",
+  "description": "Root vs child modules, module encapsulation, provider inheritance, count vs for_each index shifting, and registry/Git module version pinning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What physically defines a Terraform module?",
+      "options": [
+        { "id": "a", "text": "A compiled binary plugin downloaded from HashiCorp" },
+        { "id": "b", "text": "Any directory containing .tf files" },
+        { "id": "c", "text": "A YAML manifest file named module.yaml" },
+        { "id": "d", "text": "An Azure Resource Manager template" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any directory of .tf files is a module; the directory where you invoke terraform is the root module, and called directories are child modules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should provider \"azurerm\" { features {} ... } configuration blocks be placed?",
+      "options": [
+        { "id": "a", "text": "Inside every child module's versions.tf" },
+        { "id": "b", "text": "Strictly in the root module; child modules declare only required_providers" },
+        { "id": "c", "text": "Inside terraform.tfvars" },
+        { "id": "d", "text": "Inside outputs.tf" }
+      ],
+      "answer": ["b"],
+      "explanation": "Child modules inherit providers from the root module. Putting provider blocks inside a child module breaks module for_each/count and complicates destroy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a root module access a VNet ID created inside module \"network\" { ... }?",
+      "options": [
+        { "id": "a", "text": "module.network.azurerm_virtual_network.main.id" },
+        { "id": "b", "text": "module.network.vnet_id (using an output declared in the child module's outputs.tf)" },
+        { "id": "c", "text": "data.module.network.vnet_id" },
+        { "id": "d", "text": "var.network.vnet_id" }
+      ],
+      "answer": ["b"],
+      "explanation": "Child module internals are encapsulated; callers can only read values explicitly exported via output blocks."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You add a new module \"network\" block to main.tf and run terraform plan, getting 'Module not installed'. What must you run first?",
+      "options": [
+        { "id": "a", "text": "terraform refresh" },
+        { "id": "b", "text": "terraform init (or terraform get)" },
+        { "id": "c", "text": "terraform validate -install" },
+        { "id": "d", "text": "terraform apply -target=module.network" }
+      ],
+      "answer": ["b"],
+      "explanation": "Modules are installed and registered in .terraform/modules/ during terraform init."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is for_each safer than count for managing a collection of distinct subnets?",
+      "options": [
+        { "id": "a", "text": "for_each skips terraform plan checks" },
+        { "id": "b", "text": "Removing a middle item from a count list shifts later numeric indices and forces destroy/recreate, whereas for_each keys by stable identifiers" },
+        { "id": "c", "text": "count only works for 2 or fewer resources" },
+        { "id": "d", "text": "for_each automatically creates remote state" }
+      ],
+      "answer": ["b"],
+      "explanation": "Positional [0], [1], [2] indices shift when an element is removed from a list; for_each addresses resources by stable map/set keys."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If you refactor an existing resource from count to for_each without destroying live Azure infrastructure, which command updates state addresses?",
+      "options": [
+        { "id": "a", "text": "terraform state mv" },
+        { "id": "b", "text": "terraform state rm" },
+        { "id": "c", "text": "terraform init -migrate-state" },
+        { "id": "d", "text": "terraform taint" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform state mv re-maps [index] addresses to [\"key\"] addresses in state without touching live Azure resources."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Terraform reject version = \"~> 2.1\" on module \"net\" { source = \"./modules/network\" }?",
+      "options": [
+        { "id": "a", "text": "The version argument is only valid for Terraform Registry sources, not local ./ paths" },
+        { "id": "b", "text": "Pessimistic constraints are invalid for modules" },
+        { "id": "c", "text": "Local modules must use version = \"latest\"" },
+        { "id": "d", "text": "Only Git modules accept the version argument" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local ./ modules are versioned with the surrounding Git repo; only registry sources accept the version argument."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you pin a specific version of a module sourced directly from a Git repository?",
+      "options": [
+        { "id": "a", "text": "Set version = \"2.1.0\" inside the module block" },
+        { "id": "b", "text": "Append ?ref=v2.1.0 (tag or commit SHA) to the Git source URL" },
+        { "id": "c", "text": "Put a .terraform.lock.hcl file inside the Git repo" },
+        { "id": "d", "text": "Use required_modules in terraform {}" }
+      ],
+      "answer": ["b"],
+      "explanation": "Git module sources pin versions using the ?ref=<tag-or-sha> query parameter in the source URL."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: A child module containing its own provider \"azurerm\" { features {} } block cannot be instantiated with for_each or count on the module block.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Terraform forbids count, for_each, and depends_on on module calls when the child module defines its own provider configuration blocks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How are resources inside module \"network\" namespaced in terraform state list?",
+      "options": [
+        { "id": "a", "text": "network.azurerm_virtual_network.main" },
+        { "id": "b", "text": "module.network.azurerm_virtual_network.main" },
+        { "id": "c", "text": "child.network.azurerm_virtual_network.main" },
+        { "id": "d", "text": "azurerm_virtual_network.network_main" }
+      ],
+      "answer": ["b"],
+      "explanation": "All resources inside a child module are prefixed with module.<call_name>."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the standard four-file layout for a reusable Terraform child module?",
+      "options": [
+        { "id": "a", "text": "main.tf, variables.tf, outputs.tf, versions.tf" },
+        { "id": "b", "text": "index.tf, config.tf, state.tf, secrets.tf" },
+        { "id": "c", "text": "provider.tf, backend.tf, tfvars.tf, plan.tf" },
+        { "id": "d", "text": "init.tf, apply.tf, destroy.tf, test.tf" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard module structure uses main.tf (resources), variables.tf (inputs), outputs.tf (outputs), and versions.tf (required_providers)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why are count and for_each considered major cost footguns on infrastructure modules?",
+      "options": [
+        { "id": "a", "text": "They double Azure Storage egress fees" },
+        { "id": "b", "text": "A mis-sized variable or list can multiply expensive stacks (like AKS clusters) in a single apply if you skip reading Plan: N to add" },
+        { "id": "c", "text": "They disable terraform destroy" },
+        { "id": "d", "text": "They require Enterprise licensing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always inspect the Plan: N to add summary line before confirming any apply involving loops."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Inside a for_each resource block, each.key and each.value are available to reference the current map entry.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "for_each exposes the each object with each.key and each.value (for sets, each.key equals each.value)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When using count = length(var.subnets) inside a resource, how do you reference all created subnet IDs as a list?",
+      "options": [
+        { "id": "a", "text": "azurerm_subnet.this[*].id" },
+        { "id": "b", "text": "azurerm_subnet.this.all.id" },
+        { "id": "c", "text": "azurerm_subnet.this[each.key].id" },
+        { "id": "d", "text": "var.subnets.id" }
+      ],
+      "answer": ["a"],
+      "explanation": "The splat expression [*] collects an attribute across all count instances into a list."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you pass a non-deterministic computed resource attribute into for_each before apply?",
+      "options": [
+        { "id": "a", "text": "Terraform errors with 'Invalid for_each argument' because map keys must be known at plan time" },
+        { "id": "b", "text": "Terraform guesses random keys at plan time" },
+        { "id": "c", "text": "Terraform falls back to count automatically" },
+        { "id": "d", "text": "Terraform skips the resource" }
+      ],
+      "answer": ["a"],
+      "explanation": "for_each keys determine resource addresses and must be known during terraform plan."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Leaving required_providers out of a child module is recommended so it never conflicts with the root module.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Child modules SHOULD declare required_providers in versions.tf to document minimum compatible provider versions; they just must not declare provider {} configuration blocks."
+    }
+  ]
+}

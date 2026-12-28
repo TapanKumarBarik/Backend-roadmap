@@ -1,0 +1,213 @@
+{
+  "title": "Installing Istio & Sidecar Injection",
+  "topic": "kubernetes",
+  "difficulty": "beginner",
+  "module": "learn/13-service-mesh/01-installing-istio-and-sidecar-injection/README.md",
+  "description": "istioctl installation profiles, mutating admission webhook injection, istio-injection=enabled namespace labels, rollout restarts, and 3-way verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Kubernetes mechanism inserts the `istio-proxy` and `istio-init` containers into a Pod?",
+      "options": [
+        { "id": "a", "text": "A kubelet cronjob" },
+        { "id": "b", "text": "A mutating admission webhook registered by `istiod` with `kube-apiserver`" },
+        { "id": "c", "text": "A `DaemonSet` that edits running containers" },
+        { "id": "d", "text": "The container registry" }
+      ],
+      "answer": ["b"],
+      "explanation": "At Pod creation time, `kube-apiserver` invokes Istio's mutating admission webhook, which rewrites the Pod spec."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You label an existing namespace `istio-injection=enabled`, but its running Pods remain `READY 1/1`. Why?",
+      "options": [
+        { "id": "a", "text": "Injection happens only at Pod creation time; existing Pods must be restarted (`kubectl rollout restart`) to be injected" },
+        { "id": "b", "text": "The `demo` profile disables sidecar injection" },
+        { "id": "c", "text": "Istio only injects StatefulSets" },
+        { "id": "d", "text": "You need to reboot the Kubernetes nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Labelling a namespace does not retroactively mutate already-running Pods; rolling the Deployment creates new injected Pods."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three independent checks confirm a Pod actually has its sidecar attached and synced?",
+      "options": [
+        { "id": "a", "text": "`kubectl get pods` (`READY 2/2`), `istioctl proxy-status` (`SYNCED`), and `kubectl describe pod` (`istio-proxy` + `istio-init`)" },
+        { "id": "b", "text": "`istioctl version` only" },
+        { "id": "c", "text": "`kubectl get ns` only" },
+        { "id": "d", "text": "`docker ps` on your laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking container count (`2/2`), control-plane sync (`proxy-status`), and Pod spec (`describe`) proves injection and xDS sync."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A Pod in an `istio-injection=enabled` namespace is still `READY 1/1` even after a `rollout restart`. Which Pod annotation causes this?",
+      "options": [
+        { "id": "a", "text": "`sidecar.istio.io/inject: \"false\"`" },
+        { "id": "b", "text": "`prometheus.io/scrape: \"true\"`" },
+        { "id": "c", "text": "`kubernetes.io/ingress.class: istio`" },
+        { "id": "d", "text": "`istio-injection: enabled`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Pod-level `sidecar.istio.io/inject: \"false\"` annotation overrides the namespace injection label."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `istio-ingressgateway`'s `LoadBalancer` Service stay `<pending>` for `EXTERNAL-IP` on a local `kind` cluster?",
+      "options": [
+        { "id": "a", "text": "`istiod` failed to start" },
+        { "id": "b", "text": "`kind` has no cloud load-balancer provider; use `kubectl port-forward` or `NodePort` locally" },
+        { "id": "c", "text": "The namespace lacks `istio-injection=enabled`" },
+        { "id": "d", "text": "Envoy blocks port 80" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without a cloud provider, `type: LoadBalancer` Services remain `<pending>` on local clusters."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Labelling `kube-system` with `istio-injection=enabled` is recommended so DNS and kube-proxy get mTLS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never inject `kube-system` or `istio-system`; injecting cluster control-plane components can wedge the cluster."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the `istio-init` init container do inside a meshed Pod?",
+      "options": [
+        { "id": "a", "text": "Runs database migrations" },
+        { "id": "b", "text": "Configures `iptables` rules in the Pod network namespace to redirect traffic through `istio-proxy`" },
+        { "id": "c", "text": "Downloads the application binary" },
+        { "id": "d", "text": "Registers the namespace with `istiod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`istio-init` sets up `iptables` traffic interception and exits before the app and `istio-proxy` containers start."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is a missing `istio-injection=enabled` label a particularly dangerous mesh bug?",
+      "options": [
+        { "id": "a", "text": "It fails silently: the Pod runs fine at `1/1`, so nothing errors while mTLS, routing, and authz silently bypass it" },
+        { "id": "b", "text": "It immediately deletes the Deployment" },
+        { "id": "c", "text": "It crashes `kube-apiserver`" },
+        { "id": "d", "text": "It prints a fatal error on `kubectl apply`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because unmeshed Pods run normally at `1/1`, missing injection is silent until you verify `2/2` and `proxy-status`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which `istioctl` installation profile is tailored for learning with all core features and ingress/egress gateways enabled?",
+      "options": [
+        { "id": "a", "text": "`minimal`" },
+        { "id": "b", "text": "`demo`" },
+        { "id": "c", "text": "`empty`" },
+        { "id": "d", "text": "`external`" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `demo` profile enables `istiod`, ingress, and egress gateways with learning-friendly defaults."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `istioctl proxy-status` tell you that `kubectl get pods` does not?",
+      "options": [
+        { "id": "a", "text": "Whether each Envoy sidecar is connected to `istiod` and its xDS configuration is `SYNCED`" },
+        { "id": "b", "text": "The Pod's CPU limit" },
+        { "id": "c", "text": "The container image SHA" },
+        { "id": "d", "text": "The Node's disk capacity" }
+      ],
+      "answer": ["a"],
+      "explanation": "`proxy-status` reports xDS synchronization state (`SYNCED`, `STALE`, `NOT SENT`) between `istiod` and every Envoy proxy."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What label do newer revision-based Istio installations use instead of `istio-injection=enabled`?",
+      "options": [
+        { "id": "a", "text": "`istio.io/rev=<revision>`" },
+        { "id": "b", "text": "`istio.io/version=latest`" },
+        { "id": "c", "text": "`mesh.k8s.io/sidecar=true`" },
+        { "id": "d", "text": "`envoy.io/inject=yes`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Canary control-plane upgrades use `istio.io/rev=<revision>` to bind namespaces to a specific `istiod` revision."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Sidecar injection permanently modifies the stored `Deployment` template in Kubernetes etcd.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Your stored `Deployment` stays 1 container; the webhook mutates the *Pods* created from it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which namespace hosts the `istiod` control-plane Pod by default?",
+      "options": [
+        { "id": "a", "text": "`istio-system`" },
+        { "id": "b", "text": "`kube-public`" },
+        { "id": "c", "text": "`default`" },
+        { "id": "d", "text": "`mesh-demo`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Istio installs `istiod` and gateway components into `istio-system`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command quickly lists all namespaces along with their `istio-injection` label?",
+      "options": [
+        { "id": "a", "text": "`kubectl get ns -L istio-injection`" },
+        { "id": "b", "text": "`istioctl authn tls-check`" },
+        { "id": "c", "text": "`kubectl top nodes`" },
+        { "id": "d", "text": "`helm status`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-L istio-injection` adds the label value as a column in `kubectl get ns`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If `istioctl version` prints only a client version and fails to show a control-plane version, what does that mean?",
+      "options": [
+        { "id": "a", "text": "`istioctl` CLI is installed locally, but Istio is not installed or unreachable in the active cluster" },
+        { "id": "b", "text": "All sidecars are `SYNCED`" },
+        { "id": "c", "text": "mTLS is in `STRICT` mode" },
+        { "id": "d", "text": "Sidecar injection is enabled globally" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client version only confirms the local binary; the control-plane line confirms `istiod` is running in the cluster."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a meshed Pod showing `READY 2/2`, which two containers are running?",
+      "options": [
+        { "id": "a", "text": "Your application container and `istio-proxy` (Envoy)" },
+        { "id": "b", "text": "`istio-init` and `istiod`" },
+        { "id": "c", "text": "`kube-proxy` and `CoreDNS`" },
+        { "id": "d", "text": "Two replicas of your application" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istio-init` is an init container that exits before startup; the two running containers are your app and `istio-proxy`."
+    }
+  ]
+}

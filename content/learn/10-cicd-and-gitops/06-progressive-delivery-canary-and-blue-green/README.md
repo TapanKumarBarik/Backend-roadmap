@@ -1,13 +1,32 @@
 # 06 - Progressive Delivery: Canary & Blue/Green with Argo Rollouts
 
-> **Prerequisites**: [04 - Continuous Deployment Strategies](../04-continuous-deployment-strategies/README.md), [05 - GitOps & ArgoCD](../05-gitops-and-argocd/README.md), [10 - Observability: Metrics & Logging](../../03-kubernetes/10-observability-logging-and-metrics/README.md).  
-> **Target Audience**: SREs, Platform Architects, and Release Automation Leads building automated, metrics-governed canary releases and self-aborting rollouts.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 7 of 9** · Prerequisites: [04 - Continuous Deployment Strategies](../04-continuous-deployment-strategies/README.md), [05 - GitOps & ArgoCD](../05-gitops-and-argocd/README.md), [Observability: Metrics & Logging](../../03-kubernetes/10-observability-logging-and-metrics/README.md)
 
----
+> [!sixty]
+> 1. **A canary without automated telemetry analysis is just a slow deployment.** Argo Rollouts couples traffic weight steps (`setWeight`) with an `AnalysisTemplate` that queries Prometheus and aborts automatically on error-budget breaches.
+> 2. **Know the CRD trio: `Rollout`, `AnalysisTemplate`, and `AnalysisRun`.** `Rollout` replaces `Deployment` to orchestrate steps and traffic routers; `AnalysisTemplate` defines PromQL queries and thresholds; `AnalysisRun` is the live execution record.
+> 3. **Always specify a `duration` on automated `pause:` steps.** An empty `pause: {}` halts the Rollout indefinitely until a human runs `kubectl argo rollouts promote`.
+> 4. **Use Kubernetes FQDNs for cross-namespace Prometheus queries.** Unqualified service names like `http://prometheus:9090` fail DNS lookup when the Rollout runs outside the `monitoring` namespace.
+> 5. **Verify the generated canary child Ingress when using NGINX.** Argo Rollouts creates `<rollout>-<stable>-canary` with `canary-weight` annotations; if missing, 100% of traffic stays on stable.
 
 > [!TIP]
 > **The Golden Rule of Progressive Delivery**: **A canary rollout without automated metrics analysis is just a slow, delayed deployment.** Never rely on human vigilance to approve canary weight promotions. Couple your rollout steps directly with an **`AnalysisTemplate`** querying Prometheus for error rates and p99 latency. If telemetry breaches your error budget, the controller must **automatically abort and rollback** within seconds—before users notice.
+
+## Roadmap
+
+In Lesson 04 you compared Rolling, Blue/Green, and Canary conceptually. Now you will automate canary weight progression and self-aborting rollbacks using Argo Rollouts, L7 traffic routers, and Prometheus `AnalysisTemplate` gates.
+
+After this lecture you will be able to:
+- Wire Argo `Rollout`, `AnalysisTemplate`, and `AnalysisRun` resources together for autonomous canary promotion and abort.
+- Compare Ingress NGINX, Istio Service Mesh, AWS ALB, and replica-based traffic routing across granularity and infrastructure cost.
+- Write resilient PromQL success-rate queries in `AnalysisTemplate` without DNS or zero-traffic false-positive aborts.
+- Operate and troubleshoot live rollouts using `kubectl argo rollouts get rollout -w`, `promote`, `abort`, and `retry`.
+
+> [!key]
+> Replace manual canary approvals with an Argo `Rollout` coupled to a Prometheus `AnalysisTemplate` using a fully qualified service address and well-bounded `failureLimit`.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -125,6 +144,9 @@ spec:
             /
             sum(rate(http_requests_total{service="order-api"}[1m]))
 ```
+
+> [!model]
+> Think of Argo Rollouts like an **autopilot flight computer**: `steps:` is the flight plan (5% -> 20% -> 100%), the L7 router is the rudder, and `AnalysisRun` is the instrument check—if error rate climbs above threshold, autopilot immediately aborts and returns to stable altitude.
 
 ---
 
@@ -540,6 +562,27 @@ Argo Rollouts instantly routed 100% of user traffic back to `:yellow` and scaled
 | `kubectl argo rollouts retry <name>` | Retry a previously aborted rollout | Re-run canary after infrastructure fix |
 | `kubectl argo rollouts undo <name>` | Revert Rollout specification to previous revision | Rollback to prior stable version |
 
+> [!pitfall]
+> **Using `pause: {}` without a duration, or unqualified Prometheus URLs in `AnalysisTemplate`.** An empty `pause: {}` stalls a rollout indefinitely waiting for manual promotion, and `http://prometheus:9090` fails CoreDNS lookup when Prometheus lives in another namespace like `monitoring`.
+
+> [!cheatsheet] Progressive Delivery with Argo Rollouts — Master Cheat Sheet
+> ### 1. Argo Rollouts CLI Controls
+> - `kubectl argo rollouts get rollout <name> -w`: Watch live canary step weights and `AnalysisRun` states.
+> - `kubectl argo rollouts promote <name>`: Advance a manually paused (`pause: {}`) step.
+> - `kubectl argo rollouts abort <name>`: Immediately shift 100% traffic back to stable Pods.
+> - `kubectl argo rollouts retry <name>`: Re-run an aborted rollout after fixing transient issues.
+>
+> ### 2. AnalysisTemplate & Router Hygiene
+> - `http://prometheus-k8s.monitoring.svc.cluster.local:9090`: Always use the FQDN across namespaces.
+> - `pause: {duration: 60s}`: Use explicit durations for automated canary bake windows.
+> - `kubectl get ingress`: Confirm `<rollout>-<stable-ingress>-canary` child Ingress exists for NGINX routing.
+>
+> ### 3. Canary Verification Checklist
+> - [ ] `AnalysisTemplate` uses FQDN Prometheus address and guards against `NaN`/empty series
+> - [ ] Automated steps specify `pause: {duration: ...}` rather than `pause: {}`
+> - [ ] Traffic router (`nginx`, `istio`, or `alb`) is wired to a valid `stableIngress` or `VirtualService`
+> - [ ] `failureLimit` is tuned so transient single-scrape blips do not false-abort healthy releases
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -611,6 +654,73 @@ Ensure `ingress-nginx` is configured with permissions to create secondary Ingres
 - [Analysis & Automated Metric-Gated Rollouts](https://argoproj.github.io/argo-rollouts/features/analysis/)
 - [Istio Service Mesh Traffic Shifting for Canaries](https://istio.io/latest/docs/tasks/traffic-management/traffic-shifting/)
 - [Flagger: Alternative Kubernetes Progressive Delivery Operator](https://flagger.app/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do `Rollout`, `AnalysisTemplate`, and `AnalysisRun` work together in Argo Rollouts?**  
+> `Rollout` replaces a Kubernetes `Deployment` and defines the canary weight steps and traffic router. At designated steps (or in the background), it instantiates an `AnalysisRun` from a reusable `AnalysisTemplate`—which runs PromQL or other provider checks and automatically promotes or aborts the `Rollout` based on `successCondition` and `failureLimit`.
+
+> [!interview]
+> **Why does an Argo Rollout sometimes stay `PAUSED` for hours at `setWeight: 20`?**  
+> A step defined with an empty `pause: {}` (omitting `duration: 60s`) instructs Argo Rollouts to wait indefinitely for a human operator to run `kubectl argo rollouts promote <name>`.
+
+> [!interview]
+> **What happens in NGINX Ingress when Argo Rollouts shifts 20% weight to a canary, and how do you debug zero canary traffic?**  
+> Argo Rollouts creates a child Ingress named `<rollout-name>-<stable-ingress-name>-canary` annotated with `nginx.ingress.kubernetes.io/canary: "true"` and `canary-weight: "20"`. If zero traffic reaches canary Pods, check `kubectl get ingress` to verify the child Ingress was created and `stableIngress` points to a valid Ingress in the same namespace.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Progressive Delivery Quiz](/practice/quiz/learn-cicd-06-progressive-delivery/).
+
+<details>
+<summary><strong>1. What is the difference between `pause: {}` and `pause: {duration: 60s}` in an Argo Rollout?</strong></summary>
+
+`pause: {}` pauses indefinitely until a human runs `kubectl argo rollouts promote`, whereas `pause: {duration: 60s}` waits 60 seconds and advances automatically.
+</details>
+
+<details>
+<summary><strong>2. Why does `http://prometheus:9090` fail inside an `AnalysisTemplate` when Prometheus is in the `monitoring` namespace?</strong></summary>
+
+CoreDNS only resolves unqualified service names within the same namespace; cross-namespace queries require the FQDN `http://prometheus-k8s.monitoring.svc.cluster.local:9090`.
+</details>
+
+<details>
+<summary><strong>3. What does `failureLimit: 2` in an `AnalysisTemplate` metric mean?</strong></summary>
+
+The `AnalysisRun` tolerates up to 2 failed metric checks and automatically aborts the rollout (shifting 100% traffic back to stable) on the 3rd failure.
+</details>
+
+<details>
+<summary><strong>4. Why does Replica-Based canary routing lack fine-grained percentages like 1% without 100 Pods?</strong></summary>
+
+Without an L7 router (NGINX, Istio, ALB), traffic splits only by Pod count ratio (e.g., 1 canary Pod out of 10 total = 10%).
+</details>
+
+<details>
+<summary><strong>5. Which CLI command streams a live terminal visualization of canary weights, ReplicaSets, and `AnalysisRun` results?</strong></summary>
+
+`kubectl argo rollouts get rollout <name> -w`
+</details>
+
+<details>
+<summary><strong>6. What status does a Rollout enter when an `AnalysisRun` breaches its `failureLimit` and auto-aborts?</strong></summary>
+
+It shifts 100% of traffic back to the stable ReplicaSet, scales canary Pods to 0, and marks the Rollout `Degraded` so engineers investigate before retrying.
+</details>
+
+---
+
+## Summary
+
+- **Automate canary decisions:** Pair Argo `Rollout` weight steps with `AnalysisTemplate` Prometheus checks so bad releases self-abort in seconds.
+- **Choose the right traffic router:** Use L7 routers (NGINX, Istio, ALB) for fine-grained percentages instead of coarse Pod-count ratios.
+- **Avoid common Rollout traps:** Specify `pause: {duration: ...}` for automated gates, use FQDNs for cross-namespace Prometheus queries, and verify generated child Ingresses.
+- **Operate confidently:** Use `kubectl argo rollouts get rollout -w`, `promote`, `abort`, and `retry` during progressive rollouts.
 
 ---
 

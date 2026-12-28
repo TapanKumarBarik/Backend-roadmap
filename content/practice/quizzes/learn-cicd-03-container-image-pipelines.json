@@ -1,0 +1,213 @@
+{
+  "title": "Container Image Pipelines",
+  "topic": "cicd",
+  "difficulty": "intermediate",
+  "module": "learn/10-cicd-and-gitops/03-container-image-pipelines/README.md",
+  "description": "Immutable OCI digests vs tags, Docker Buildx layer caching (gha/registry and mode=max), Trivy CVE gates, Cosign OIDC signing, and multi-arch cross-compilation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should production deployments pin to `@sha256:...` digests instead of `:latest` or version tags alone?",
+      "options": [
+        { "id": "a", "text": "Digests compress container images by 50%" },
+        { "id": "b", "text": "Tags are mutable pointers that can be overwritten, whereas an OCI digest cryptographically locks the exact manifest bytes" },
+        { "id": "c", "text": "Kubernetes rejects any image with a tag" },
+        { "id": "d", "text": "Digests bypass registry authentication" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tags can be repointed to newer layers; only the sha256:... OCI digest is a cryptographic guarantee of immutability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does a multi-stage Dockerfile miss the Buildx cache on every commit if `cache-to: type=gha` omits `mode=max`?",
+      "options": [
+        { "id": "a", "text": "type=gha only works on self-hosted runners" },
+        { "id": "b", "text": "The default `mode=min` only exports the final stage layers and discards intermediate builder stages" },
+        { "id": "c", "text": "BuildKit disables caching when FROM is used" },
+        { "id": "d", "text": "GitHub Actions deletes caches after every step" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting cache-to: type=gha,mode=max exports all intermediate build stages (like dependency installation) into the cache."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the war story, what caused build times to jump from 45s to 9 minutes and fill ACR's 100GB quota?",
+      "options": [
+        { "id": "a", "text": "Using Alpine instead of Ubuntu" },
+        { "id": "b", "text": "Moving `COPY . .` above `RUN npm ci`, which busted the dependency layer cache on every commit" },
+        { "id": "c", "text": "Enabling Trivy scanning" },
+        { "id": "d", "text": "Pinning base images to digests" }
+      ],
+      "answer": ["b"],
+      "explanation": "Copying application source before installing dependencies invalidates the npm ci layer on every code change and creates huge churn in registry storage."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you avoid 30-minute QEMU CPU emulation timeouts when building `linux/arm64` Go binaries on x86_64 GitHub runners?",
+      "options": [
+        { "id": "a", "text": "Use `FROM --platform=$BUILDPLATFORM` with `GOARCH=$TARGETARCH` for native cross-compilation" },
+        { "id": "b", "text": "Disable Docker Buildx" },
+        { "id": "c", "text": "Compile on production Kubernetes nodes" },
+        { "id": "d", "text": "Use mode=min in Buildx" }
+      ],
+      "answer": ["a"],
+      "explanation": "$BUILDPLATFORM runs the Go compiler natively on x86_64 at full speed while emitting an ARM64 binary via GOARCH=$TARGETARCH."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which RBAC role does an OIDC Service Principal need to push images to Azure Container Registry (ACR)?",
+      "options": [
+        { "id": "a", "text": "Reader" },
+        { "id": "b", "text": "AcrPush" },
+        { "id": "c", "text": "Network Contributor" },
+        { "id": "d", "text": "Log Analytics Reader" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pushing OCI manifests to ACR requires the AcrPush role on the registry scope."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `permissions:` scope is required to push container images to GitHub Container Registry (`ghcr.io`)?",
+      "options": [
+        { "id": "a", "text": "packages: write" },
+        { "id": "b", "text": "issues: write" },
+        { "id": "c", "text": "checks: write" },
+        { "id": "d", "text": "actions: read" }
+      ],
+      "answer": ["a"],
+      "explanation": "GHCR authentication with GITHUB_TOKEN requires packages: write (alongside contents: read)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `trivy image --exit-code 1 --severity HIGH,CRITICAL <image>` do in a CI pipeline?",
+      "options": [
+        { "id": "a", "text": "Automatically patches OS packages inside the image" },
+        { "id": "b", "text": "Fails the pipeline with exit code 1 if any HIGH or CRITICAL CVEs are found" },
+        { "id": "c", "text": "Signs the image with Cosign" },
+        { "id": "d", "text": "Pushes the image to Docker Hub" }
+      ],
+      "answer": ["b"],
+      "explanation": "Setting --exit-code 1 turns Trivy CVE findings into a hard security gate."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Using `cosign sign --yes <digest>` in GitHub Actions with `id-token: write` requires storing a static long-lived private signing key in GitHub Secrets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sigstore Cosign supports keyless signing using GitHub's OIDC JWT and short-lived Fulcio certificates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Buildx cache backend is best suited for self-hosted runners or multi-repo shared builders?",
+      "options": [
+        { "id": "a", "text": "type=registry" },
+        { "id": "b", "text": "type=none" },
+        { "id": "c", "text": "type=inline-only" },
+        { "id": "d", "text": "type=memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Registry caching stores layers in the OCI registry (ACR/GHCR), making them available across self-hosted runners and clusters."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the storage limit per repository for GitHub Actions Cache (`type=gha`)?",
+      "options": [
+        { "id": "a", "text": "500 MB" },
+        { "id": "b", "text": "10 GB" },
+        { "id": "c", "text": "1 TB" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["b"],
+      "explanation": "GitHub Actions provides 10 GB of cache storage per repository before evicting older entries."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which GitHub Action automatically generates standardized semver, branch, and commit-SHA tags for container builds?",
+      "options": [
+        { "id": "a", "text": "docker/metadata-action" },
+        { "id": "b", "text": "actions/upload-artifact" },
+        { "id": "c", "text": "aquasecurity/trivy-action" },
+        { "id": "d", "text": "sigstore/cosign-installer" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker/metadata-action derives deterministic tags and OCI labels from Git refs, tags, and commit SHAs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In an OCI multi-architecture image, what does the top-level Image Index (Manifest List) point to?",
+      "options": [
+        { "id": "a", "text": "Only the latest tag" },
+        { "id": "b", "text": "Individual architecture-specific manifests such as linux/amd64 and linux/arm64" },
+        { "id": "c", "text": "GitHub Actions workflow logs" },
+        { "id": "d", "text": "The host kernel" }
+      ],
+      "answer": ["b"],
+      "explanation": "An OCI Image Index maps one immutable digest to per-architecture manifests so container runtimes pull the matching platform."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do production Dockerfiles use multi-stage builds ending in a minimal or `distroless` base image?",
+      "options": [
+        { "id": "a", "text": "To include compilers and debuggers in production" },
+        { "id": "b", "text": "To minimize image size, pull latency, and CVE attack surface by excluding build tools from the runtime image" },
+        { "id": "c", "text": "To disable BuildKit caching" },
+        { "id": "d", "text": "To require root privileges at runtime" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-stage builds discard compilers and package managers, leaving only the compiled binary or runtime artifacts in a minimal image."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Using `docker buildx build --push` pushes the image directly to the registry without bloating the local Docker daemon.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Buildx streams built layers directly to the target OCI registry when --push is specified."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which tagging approach combines human readability for releases with deterministic CI traceability?",
+      "options": [
+        { "id": "a", "text": "Using only :latest" },
+        { "id": "b", "text": "Multi-tagging with both semantic version (e.g. 1.4.2) and commit SHA (sha-a1b2c3d), while deploying by @sha256 digest" },
+        { "id": "c", "text": "Tagging with developer usernames" },
+        { "id": "d", "text": "Omitting tags completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dual-tagging gives humans readable release labels and commit pointers while deployments pin to the immutable digest."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should `cosign sign` target the pushed OCI `@sha256:...` digest rather than a mutable tag?",
+      "options": [
+        { "id": "a", "text": "Cosign cannot parse colons" },
+        { "id": "b", "text": "Signing the digest binds the cryptographic signature to immutable content rather than a tag that could be repointed" },
+        { "id": "c", "text": "Signing a digest skips OIDC" },
+        { "id": "d", "text": "Tags are deleted after push" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signing the immutable digest prevents tag-swap attacks where a valid signature is attached to a mutable tag."
+    }
+  ]
+}

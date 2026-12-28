@@ -1,0 +1,211 @@
+{
+  "title": "Azure Policy & Governance Guardrails",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/11-security-deep-dive/05-azure-policy-and-governance-guardrails/README.md",
+  "description": "ARM admission control, Policy Definitions vs Assignments, Audit/Deny/Modify/DeployIfNotExists effects, Initiatives, and Azure Policy for AKS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At which layer does Azure Policy evaluate create and update requests for cloud resources like Storage Accounts and Virtual Networks?",
+      "options": [
+        { "id": "a", "text": "Inside the Linux kernel via seccomp" },
+        { "id": "b", "text": "At the Azure Resource Manager (ARM) control plane before persisting state" },
+        { "id": "c", "text": "Inside the Pod's Dockerfile" },
+        { "id": "d", "text": "Only inside CoreDNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure Policy acts as admission control for ARM across Management Groups, Subscriptions, and Resource Groups."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the Azure Policy equivalent of Gatekeeper's `ConstraintTemplate` and `Constraint`?",
+      "options": [
+        { "id": "a", "text": "Resource Group and Subscription" },
+        { "id": "b", "text": "Policy Definition and Policy Assignment" },
+        { "id": "c", "text": "Role and RoleBinding" },
+        { "id": "d", "text": "Initiative and Remediation Task" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Policy Definition holds the reusable rule logic; a Policy Assignment binds it to a scope with parameters."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Azure Policy effect should you use first when rolling out a new guardrail across a subscription?",
+      "options": [
+        { "id": "a", "text": "Deny" },
+        { "id": "b", "text": "Audit" },
+        { "id": "c", "text": "Disabled" },
+        { "id": "d", "text": "Delete" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Audit` allows writes while flagging `NonCompliant` resources so you can measure blast radius before switching to `Deny`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: Switching an Azure Policy assignment from `Audit` to `Deny` automatically deletes all pre-existing non-compliant resources.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`Deny` only blocks future create/update ARM requests; existing non-compliant resources remain flagged until remediated."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Azure Policy effect has no equivalent in OPA/Gatekeeper because it automatically deploys missing companion resources (like NSGs or Diagnostic Settings)?",
+      "options": [
+        { "id": "a", "text": "Audit" },
+        { "id": "b", "text": "Deny" },
+        { "id": "c", "text": "DeployIfNotExists" },
+        { "id": "d", "text": "Disabled" }
+      ],
+      "answer": ["c"],
+      "explanation": "`DeployIfNotExists` (DINE) actively remediates drift by deploying required companion resources."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did a `DeployIfNotExists` remediation task fail with `AuthorizationFailed`?",
+      "options": [
+        { "id": "a", "text": "The policy assignment's Managed Identity was not granted the required RBAC role at the target scope" },
+        { "id": "b", "text": "Gatekeeper was not installed on the local laptop" },
+        { "id": "c", "text": "`DeployIfNotExists` requires `Deny` to be enabled first" },
+        { "id": "d", "text": "Azure Policy cannot modify Resource Groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "DINE and `Modify` assignments write resources using a Managed Identity, which must have appropriate RBAC permissions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is an Azure Policy Initiative (policy set)?",
+      "options": [
+        { "id": "a", "text": "A temporary exemption for one Pod" },
+        { "id": "b", "text": "A bundle of multiple related policy definitions assigned together as one unit with shared parameters" },
+        { "id": "c", "text": "A GitHub Actions workflow" },
+        { "id": "d", "text": "A Kubernetes Namespace label" }
+      ],
+      "answer": ["b"],
+      "explanation": "Initiatives let you assign an entire compliance standard (like Microsoft Cloud Security Benchmark) at once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does enabling the `azure-policy` add-on on an AKS cluster actually install?",
+      "options": [
+        { "id": "a", "text": "Trivy CLI" },
+        { "id": "b", "text": "Managed OPA/Gatekeeper and an Azure Policy sync agent" },
+        { "id": "c", "text": "HashiCorp Vault" },
+        { "id": "d", "text": "Azure Firewall" }
+      ],
+      "answer": ["b"],
+      "explanation": "The add-on runs Gatekeeper inside the cluster and translates Azure Kubernetes policy definitions into Constraints."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You assign a new policy to a Resource Group and immediately run `az policy state list`, seeing zero compliance results. What is the most likely reason?",
+      "options": [
+        { "id": "a", "text": "Azure Policy compliance evaluation runs asynchronously and can take 15–30 minutes for initial results" },
+        { "id": "b", "text": "The CLI command only works in `Deny` mode" },
+        { "id": "c", "text": "All resources are automatically deleted" },
+        { "id": "d", "text": "Policies only apply to Windows VMs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compliance evaluation runs on a background schedule after assignment."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure Policy effect mutates resource properties (such as adding mandatory cost-center tags) on write and during remediation?",
+      "options": [
+        { "id": "a", "text": "AuditIfNotExists" },
+        { "id": "b", "text": "Modify" },
+        { "id": "c", "text": "Deny" },
+        { "id": "d", "text": "Disabled" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Modify` alters properties on ARM create/update and via remediation tasks, using a Managed Identity."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Using Azure Policy eliminates the need for in-cluster Gatekeeper or Pod Security Admission because Azure Policy sees all Kubernetes manifests even without the AKS add-on.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Without the `azure-policy` add-on (which runs Gatekeeper), ARM Azure Policy cannot inspect in-cluster Kubernetes Pod specs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which HTTP/ARM error indicates a deployment was blocked by an Azure Policy `Deny` assignment?",
+      "options": [
+        { "id": "a", "text": "RequestDisallowedByPolicy (403)" },
+        { "id": "b", "text": "ImagePullBackOff" },
+        { "id": "c", "text": "CrashLoopBackOff" },
+        { "id": "d", "text": "NXDOMAIN" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARM rejects `Deny` policy violations with `RequestDisallowedByPolicy`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If you assign a policy at the Subscription scope, how does it affect Resource Groups inside that subscription?",
+      "options": [
+        { "id": "a", "text": "It only applies to newly created Resource Groups" },
+        { "id": "b", "text": "All Resource Groups and resources inherit the assignment automatically unless explicitly excluded" },
+        { "id": "c", "text": "It does not apply to Resource Groups at all" },
+        { "id": "d", "text": "It disables RBAC on the subscription" }
+      ],
+      "answer": ["b"],
+      "explanation": "Policy assignments inherit down the ARM hierarchy (Management Group -> Subscription -> Resource Group -> Resource)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which CLI command triggers remediation of existing non-compliant resources for a `DeployIfNotExists` or `Modify` assignment?",
+      "options": [
+        { "id": "a", "text": "az policy remediation create --name <rem> --policy-assignment <name>" },
+        { "id": "b", "text": "az policy state trigger-deny" },
+        { "id": "c", "text": "kubectl rollout restart" },
+        { "id": "d", "text": "az group export" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az policy remediation create` applies DINE or Modify rules to pre-existing non-compliant resources."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does authoring rules in Azure Policy generally differ from authoring rules in raw OPA/Gatekeeper?",
+      "options": [
+        { "id": "a", "text": "Azure Policy favors assigning built-in definitions from Microsoft's library, whereas Gatekeeper requires writing or importing Rego" },
+        { "id": "b", "text": "Azure Policy requires writing C++ kernel modules" },
+        { "id": "c", "text": "Gatekeeper has no custom rule support" },
+        { "id": "d", "text": "Azure Policy only supports YAML Pod specs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Policy reduces authoring effort via built-ins, trading off custom Rego flexibility."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Setting a policy assignment's effect parameter to `Disabled` lets you temporarily suspend enforcement without deleting the assignment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The `Disabled` effect suspends evaluation while keeping the assignment and parameters intact."
+    }
+  ]
+}

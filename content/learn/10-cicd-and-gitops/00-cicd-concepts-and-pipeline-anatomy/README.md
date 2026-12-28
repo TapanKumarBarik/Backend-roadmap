@@ -1,13 +1,32 @@
 # 00 - CI/CD Concepts & Pipeline Anatomy
 
-> **Prerequisites**: [01 - Linux (Bash Scripting)](../../01-linux/09-bash-scripting/README.md), [02 - Docker Containerization](../../02-docker/00-setup-docker-desktop-wsl2/README.md).  
-> **Target Audience**: DevOps Engineers, Site Reliability Engineers, and Senior Software Developers building enterprise release engineering pipelines and automated delivery systems.  
-> **Estimated Deep-Dive Time**: 40 minutes.
+<!-- hero: hld -->
+**Track 10: CI/CD & GitOps · Lesson 1 of 9** · Prerequisites: [Linux Bash Scripting](../../01-linux/09-bash-scripting/README.md), [Docker Containerization](../../02-docker/00-setup-docker-desktop-wsl2/README.md)
 
----
+> [!sixty]
+> 1. **Build once, promote everywhere.** Compile and package an immutable artifact once in CI, then promote that exact cryptographic digest (`sha256:...`) through staging and production without rebuilding.
+> 2. **CI, Continuous Delivery, and Continuous Deployment differ at the production gate.** CI stops at verified artifacts; Continuous Delivery adds a human approval gate before production; Continuous Deployment automates production rollout using telemetry gates.
+> 3. **Push-based CI/CD vs. pull-based GitOps is an identity and firewall boundary.** Push pipelines store cluster credentials in external runners, whereas pull-based GitOps operators reconcile from inside the cluster with zero inbound firewall ports.
+> 4. **Fail-fast stage ordering protects developer velocity.** Run 10-second lint/SAST checks before unit tests, unit tests before container builds, and container scans before staging integration tests.
+> 5. **Mutable tags like `latest` break rollbacks.** Overwriting a tag destroys your ability to revert cleanly; pin deployments to immutable OCI digests and verify signatures with `cosign`.
 
 > [!TIP]
 > **The Golden Rule of Delivery Pipelines**: **Build the immutable artifact once, test it thoroughly, and promote that exact same binary through every environment.** Never rebuild an image or binary between staging and production. If an image is rebuilt, you are deploying untested bits. Discard mutable tags like `latest`; pin deployments strictly to immutable cryptographic image digests (`sha256:...`).
+
+## Roadmap
+
+Before writing your first GitHub Actions workflow or ArgoCD manifest, you need a sharp mental model of how code travels from a developer's laptop to production without rebuilding untested bits or exposing cluster credentials.
+
+After this lecture you will be able to:
+- Distinguish Continuous Integration, Continuous Delivery, and Continuous Deployment by their terminal boundaries and production gates.
+- Compare push-based CI/CD pipelines against pull-based GitOps reconciliation loops across security and firewall boundaries.
+- Structure a fail-fast five-stage pipeline from static analysis and unit testing to OCI packaging and progressive rollout.
+- Verify immutable artifact digests (`sha256:...`), SBOMs (`syft`), and container signatures (`cosign`) across environments.
+
+> [!key]
+> Never rebuild between environments: build an immutable artifact once, sign and scan it, and promote its exact `sha256:` digest from staging to production.
+
+<!-- play: learn-cicd-canary-lab -->
 
 ---
 
@@ -147,6 +166,9 @@ A production-grade delivery pipeline consists of an ordered sequence of stages o
    - Progressive rollout (Canary, Blue/Green).
    - Automated health verification checking error rates and latency percentiles.
 
+> [!model]
+> Think of an immutable OCI digest (`sha256:...`) like a **tamper-evident glass ampoule** rather than a sticky note (`latest`): staging tests the exact sealed ampoule, and production opens that same verified ampoule instead of cooking a fresh batch from unpinned ingredients.
+
 ---
 
 ## 3. Production War Story: The Tag Mutation Production Rollback Disaster
@@ -155,6 +177,9 @@ A production-grade delivery pipeline consists of an ordered sequence of stages o
 A global logistics provider suffered a complete nationwide shipping dispatch outage during peak Monday morning operations. A hotfix was deployed to staging, thoroughly tested, and approved for production. 
 
 However, during the production deployment step, the pipeline re-executed `docker build` instead of reusing the staging image. The new build pulled a newly released, broken minor version of an unpinned upstream NPM library. When the team attempted an emergency rollback to the previous release tag, the unpinned tag was also overwritten, leaving the engineering team with no functional production artifact. Total outage duration: 3 hours and 14 minutes.
+
+> [!pitfall]
+> **Rebuilding per environment or deploying mutable tags (`latest`, `v1`, `prod`).** Even if your Dockerfile is unchanged, an unpinned base image or dependency lockfile drift will produce different bits in production than what passed in staging—and overwriting a mutable tag destroys your rollback target.
 
 ### The Catastrophic Failure Sequence
 
@@ -507,6 +532,22 @@ The production manifest is now locked to the byte-for-byte artifact tested in st
 | `syft <image> -o spdx-json > sbom.json` | Generate Software Bill of Materials (SBOM) | Audit open-source licensing and vulnerabilities |
 | `trivy image --severity HIGH,CRITICAL <image>` | Scan container for known CVE vulnerabilities | Gate pipeline failure prior to registry push |
 
+> [!cheatsheet] CI/CD Concepts & Pipeline Anatomy — Master Cheat Sheet
+> ### 1. Artifact Immutability & Verification
+> - `sha256sum <file>`: Generate deterministic checksum for binary release verification.
+> - `docker inspect --format='{{index .RepoDigests 0}}' <image>`: Extract immutable `sha256:...` digest after push.
+> - `cosign verify --key cosign.pub <image>@sha256:...`: Verify cryptographic provenance before production rollout.
+>
+> ### 2. Security & Compliance Gates
+> - `trivy image --severity HIGH,CRITICAL <image>`: Block images with critical CVEs before promotion.
+> - `syft <image> -o spdx-json > sbom.json`: Attach a Software Bill of Materials to every release artifact.
+>
+> ### 3. Pipeline Promotion Checklist
+> - [ ] Build and package the artifact once in CI; never rebuild between staging and production
+> - [ ] Pin deployment manifests to `@sha256:...` digests instead of `:latest`
+> - [ ] Order pipeline stages fail-fast (Lint/SAST -> Unit -> OCI Package -> Staging -> Prod)
+> - [ ] Isolate flaky integration tests from blocking PRs while preserving deterministic unit gates
+
 ---
 
 ## 7. Operational Validation Checkpoints
@@ -569,6 +610,73 @@ Configuration schemas were maintained manually and independently per environment
 - [Open Container Initiative (OCI) Image Specification](https://github.com/opencontainers/image-spec)
 - [GitOps Principles (OpenGitOps Standard)](https://opengitops.net/)
 - [Sigstore Cosign: Container Signing and Verification](https://docs.sigstore.dev/cosign/overview/)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between Continuous Delivery and Continuous Deployment, and what prerequisites are required for Continuous Deployment?**  
+> Both automate building, testing, and staging validation, but Continuous Delivery stops at a manual human approval gate before production, whereas Continuous Deployment automatically promotes every passing change to production. Continuous Deployment requires high test confidence, automated canary/SLO telemetry gates, and instant automated rollback.
+
+> [!interview]
+> **Why should production deployments reference `image@sha256:...` instead of `image:v1.2.3` or `image:latest`?**  
+> Tags are mutable pointers that can be overwritten by a subsequent push or rebuild, causing different nodes to pull different bits and breaking emergency rollbacks. An OCI digest (`sha256:...`) is a cryptographic hash of the manifest content, guaranteeing that production runs the exact byte-for-byte artifact verified in staging.
+
+> [!interview]
+> **How does pull-based GitOps improve security over traditional push-based CI/CD?**  
+> In push-based CI/CD, external runners must hold long-lived cluster credentials and reach an exposed Kubernetes API server port. In pull-based GitOps, an in-cluster operator (such as ArgoCD or Flux) pulls desired state from Git over outbound HTTPS, eliminating inbound API firewall holes and external cluster-admin secrets.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CI/CD Concepts & Pipeline Anatomy Quiz](/practice/quiz/learn-cicd-00-concepts-pipeline-anatomy/).
+
+<details>
+<summary><strong>1. Why is rebuilding a container image for production after testing it in staging an anti-pattern?</strong></summary>
+
+Rebuilding can pull newly published base image layers or unpinned dependencies, meaning production receives untested bits that differ from the artifact verified in staging.
+</details>
+
+<details>
+<summary><strong>2. In a fail-fast pipeline, why do Lint and SAST run before integration tests?</strong></summary>
+
+Lint and SAST complete in 10–30 seconds with zero external dependencies, catching syntax errors, leaked secrets, and style violations immediately before expensive container builds or database-backed tests spin up.
+</details>
+
+<details>
+<summary><strong>3. What is the key security difference between push-based CI/CD and pull-based GitOps?</strong></summary>
+
+Push-based CI/CD requires external runners to store cluster credentials and push into the cluster API, while pull-based GitOps keeps credentials inside the cluster and polls Git over outbound HTTPS.
+</details>
+
+<details>
+<summary><strong>4. Which tool generates a Software Bill of Materials (SBOM) and which tool cryptographically signs the OCI digest?</strong></summary>
+
+`syft` generates the SBOM (e.g., SPDX JSON), and `cosign` cryptographically signs and verifies the OCI image digest.
+</details>
+
+<details>
+<summary><strong>5. How should a team handle an intermittent flaky integration test without losing CI trust?</strong></summary>
+
+Move the flaky test to an asynchronous quarantine suite that alerts owners without blocking PRs, then fix the root cause by replacing fixed `time.Sleep()` calls with deterministic condition polling.
+</details>
+
+<details>
+<summary><strong>6. What distinguishes Continuous Delivery from Continuous Integration?</strong></summary>
+
+Continuous Integration validates code changes and produces a tested, immutable artifact; Continuous Delivery extends that pipeline to deploy to staging and keep a release-ready artifact gated by a one-click production approval.
+</details>
+
+---
+
+## Summary
+
+- **Build once, promote everywhere:** Generate one immutable artifact in CI and promote its `sha256:` digest across every environment.
+- **Know the delivery triad:** CI verifies and packages artifacts, Continuous Delivery adds a human production gate, and Continuous Deployment automates production rollout via telemetry.
+- **Order stages fail-fast:** Run fast, dependency-free checks (lint, SAST, secret scanning) before unit tests, OCI builds, and integration suites.
+- **Prefer pull-based GitOps for cluster security:** In-cluster operators eliminate inbound API exposure and external long-lived cluster credentials.
 
 ---
 

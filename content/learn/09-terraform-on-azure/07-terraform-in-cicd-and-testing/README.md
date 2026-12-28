@@ -1,11 +1,32 @@
 # Terraform in CI/CD & Testing
 
-> **Prerequisites:** Completed Modules 00–06 (Terraform workflow, modules, `azurerm` remote state backend, and Azure infrastructure provisioning), plus familiarity with GitHub pull requests and basic shell scripting.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps & Platform Engineers, SREs.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 8 of 9** · Prerequisites: Completed Lessons 1–7 (Terraform workflow, modules, `azurerm` remote state backend, and Azure infrastructure provisioning), plus familiarity with GitHub pull requests and basic shell scripting
+
+> [!sixty]
+> 1. **Plan on PR, apply only on merge to `main`.** Pull requests run read-only quality gates and `terraform plan -out=tfplan` for human review; only a merge applies that exact saved plan.
+> 2. **Apply saved plans (`apply tfplan`), never a fresh `apply`.** Saved plans embed the state serial and exact diff reviewed in the PR—if another PR merged first, Terraform safely rejects the stale plan.
+> 3. **Authenticate CI with secretless OIDC (`ARM_USE_OIDC=true`).** GitHub Actions exchanges a short-lived OIDC JWT (`id-token: write`) for an Entra ID token, eliminating long-lived `ARM_CLIENT_SECRET` rotation risks.
+> 4. **Layer `fmt`, `validate`, `tflint`, and `checkov`—each catches different bugs.** `validate` checks syntax only; `tflint` catches invalid Azure VM SKUs/regions, while `checkov` catches security misconfigurations like open SSH (`0.0.0.0/0`).
+> 5. **Default `terraform test` to `command = plan` (free).** Reserve `command = apply` integration tests for behaviors that genuinely require live Azure resources, as apply tests create and bill real infrastructure.
 
 > [!TIP]
 > **The Golden Rule of Terraform CI/CD:** Never allow humans or PR branches to run `terraform apply` against shared environments—PRs must execute `fmt -check` -> `validate` -> `tflint`/`checkov` -> `terraform test` (`plan`) -> `terraform plan -out=tfplan` for review, and only a merge to `main` using secretless OIDC (`ARM_USE_OIDC=true`) should apply that exact saved `tfplan`.
+
+## Roadmap
+
+Running `terraform apply` from a developer laptop reintroduces "works on my machine" drift, requires standing production credentials, and bypasses automated security and policy checks.
+
+After this lesson you will be able to:
+- Design a two-phase Terraform CI/CD pipeline: read-only validation + `plan -out=tfplan` on PRs, and `apply tfplan` on merge.
+- Configure passwordless Entra ID OIDC workload identity federation (`ARM_USE_OIDC=true`) in GitHub Actions.
+- Differentiate the failure classes caught by `terraform fmt`, `terraform validate`, `tflint`, and `checkov`.
+- Write native `.tftest.hcl` assertions using cost-free `command = plan` runs versus `command = apply` integration runs.
+
+> [!key]
+> Gate every PR with automated formatting, linting, security policy scans, and a saved plan—then apply only that reviewed plan via secretless OIDC on merge.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -118,6 +139,12 @@ run "vnet_has_expected_cidr" {
 ```
 
 `terraform test` runs these. A `plan`-based test is fast and free (no resources created); an `apply`-based test creates real resources, asserts, then destroys them — powerful but billable, so use `plan` tests for most logic checks. This is the direction infrastructure testing is heading; you're seeing the shape, not mastering it, here.
+
+> [!model]
+> Think of a Terraform pipeline as a **two-stage airlock**: the untrusted PR airlock runs offline quality gates (`fmt`, `validate`, `tflint`, `checkov`, `test`) and freezes a `tfplan` artifact, while the trusted `main` merge airlock exchanges an OIDC JWT to execute that exact frozen plan.
+
+> [!pitfall]
+> **Re-running `terraform apply -auto-approve` on merge without passing the saved `tfplan` file.** If remote state or upstream dependencies changed between PR approval and merge, a fresh `apply` computes and executes a different diff than the one the human reviewer approved.
 
 ---
 
@@ -597,31 +624,93 @@ In a shell script, `set -e` makes the script abort on the first command that ret
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] Terraform in CI/CD & Testing — Master Cheat Sheet
+> ### 1. Canonical Pipeline Stages
+> - `terraform fmt -check -recursive` — Fail fast on unformatted HCL
+> - `terraform validate` — Offline syntax and internal reference check
+> - `tflint` — Provider-aware linting (invalid Azure VM SKUs, deprecated syntax)
+> - `checkov -d .` (or `plan.json`) — Security & compliance policy scan
+> - `terraform test` — Execute `.tftest.hcl` `plan` (free) or `apply` (billable) assertions
+> - `terraform plan -out=tfplan` -> `terraform apply -auto-approve tfplan` — Freeze and apply reviewed plan
+>
+> ### 2. Secretless OIDC Environment Variables
+> - `ARM_USE_OIDC=true` — Enable GitHub/CI OIDC token exchange
+> - `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID` — Non-secret Entra ID & subscription bindings
+> - `permissions: id-token: write` — Required GitHub Actions permission for OIDC JWT minting
+>
+> ### 3. CI/CD Security Checklist
+> - [ ] Run `plan` only on PRs and `apply tfplan` only on merge to `main`
+> - [ ] Use OIDC (`ARM_USE_OIDC=true`) instead of long-lived `ARM_CLIENT_SECRET`
+> - [ ] Add `*.tfplan` and `plan.json` to `.gitignore` so plan artifacts never enter Git
+> - [ ] Keep most `.tftest.hcl` runs on `command = plan` to avoid surprise Azure spend
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Why does running Terraform from a pipeline beat running it from your laptop — give two reasons tied to earlier modules.
-2. List the canonical Terraform pipeline stages in order, and mark which run on a PR versus on merge.
-3. What's the point of `plan -out=tfplan` followed by `apply tfplan` instead of just running `apply`?
-4. How does a pipeline authenticate to Azure with no `az login`, and what's the preferred credential-less method?
-5. Distinguish what `fmt`, `validate`, `tflint`, and `checkov` each catch.
-6. What does a `command = plan` `terraform test` cost in Azure resources, and when would you use `command = apply` instead?
-7. `-auto-approve` is dangerous on your laptop but acceptable in the CI apply job. Why is it acceptable there?
-8. A `checkov` run fails on an NSG rule. What kind of problem is it likely catching that `terraform validate` would have passed?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why is `terraform plan -out=tfplan` on the PR followed by `terraform apply tfplan` on merge critical in CI/CD?**  
+> Saving `tfplan` freezes the exact resource diff and state serial that a human reviewer approved. If the merge job ran a fresh `plan`+`apply`, concurrent merges or upstream changes could alter what gets modified, violating change-control auditability.
 
-1. Any two: the reviewed plan is exactly the applied plan (auditability); no human holds prod credentials (the pipeline uses an SP/OIDC identity); every change is automatically gated and logged. These extend the reviewability/auditability advantages of declarative IaC from module 00.
-2. `fmt -check` → `init` → `validate` → lint/policy (`tflint`/`checkov`) → `plan -out=tfplan` → `apply tfplan`. Everything through `plan` runs on the PR; `apply` runs only on merge to main.
-3. It guarantees the change that gets applied is byte-for-byte the plan a reviewer approved — no re-computation that could differ from what was reviewed.
-4. Via the `ARM_*` environment variables the provider reads (client id, tenant, subscription, and either a secret or OIDC). The preferred method is OIDC/workload identity federation (`ARM_USE_OIDC=true`) with no stored long-lived secret.
-5. `fmt` = formatting only; `validate` = syntax/reference consistency (no Azure call, no quality judgment); `tflint` = provider best-practice/lint issues; `checkov`/`tfsec` = security/policy misconfigurations.
-6. A `plan` test creates nothing (free) — it asserts against the planned result. Use `command = apply` only when an assertion genuinely needs a live, created resource; it bills because it creates (then destroys) real resources.
-7. Because a human already reviewed and approved the exact plan on the PR, and the job applies that saved plan — the approval is the gate, so a second interactive prompt would be redundant.
-8. A security/policy misconfiguration (e.g. an NSG rule opening SSH/22 to `*` / the whole internet). `validate` only checks that the config is syntactically well-formed, not that it's safe.
+> [!interview]
+> **What is the difference between `terraform validate`, `tflint`, and `checkov`?**  
+> `terraform validate` checks HCL syntax and internal type/reference consistency offline. `tflint` uses provider rulesets (like `tflint-ruleset-azurerm`) to catch provider-specific mistakes such as invalid VM SKUs or regions. `checkov` performs static security and compliance scanning (such as flagging public storage blobs or NSG rules open to `0.0.0.0/0`).
 
+> [!interview]
+> **How does GitHub Actions authenticate to Azure without storing an `ARM_CLIENT_SECRET`?**  
+> With `permissions: id-token: write` and `ARM_USE_OIDC=true`, GitHub mints a short-lived OIDC JWT for the workflow run. The `azurerm` provider exchanges that JWT with a Microsoft Entra ID App Registration's Federated Identity Credential for a temporary Azure access token.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Terraform in CI/CD & Testing Quiz](/practice/quiz/learn-tf-07-terraform-in-cicd/).
+
+<details>
+<summary><strong>1. List the canonical Terraform CI/CD stages in order, and mark which run on PR versus merge.</strong></summary>
+
+`fmt -check` -> `init` -> `validate` -> `tflint`/`checkov` -> `terraform test` -> `plan -out=tfplan` all run on the PR; `apply tfplan` runs only on merge to `main`.
 </details>
+
+<details>
+<summary><strong>2. Why is <code>plan -out=tfplan</code> followed by <code>apply tfplan</code> safer than running <code>apply</code> directly on merge?</strong></summary>
+
+It guarantees Terraform executes the exact, byte-identical diff reviewed on the PR and aborts if remote state serial changed in between.
+</details>
+
+<details>
+<summary><strong>3. How does a CI pipeline authenticate to Azure without storing a client secret?</strong></summary>
+
+Via OIDC workload identity federation (`ARM_USE_OIDC=true` with `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`, and `id-token: write`), exchanging a short-lived CI JWT for an Entra ID token.
+</details>
+
+<details>
+<summary><strong>4. Distinguish what <code>fmt</code>, <code>validate</code>, <code>tflint</code>, and <code>checkov</code> each catch.</strong></summary>
+
+`fmt` catches formatting drift; `validate` catches HCL syntax/reference errors; `tflint` catches provider-specific invalid SKUs/best practices; `checkov` catches security/policy misconfigurations.
+</details>
+
+<details>
+<summary><strong>5. What does a <code>command = plan</code> <code>terraform test</code> cost in Azure resources compared to <code>command = apply</code>?</strong></summary>
+
+`command = plan` is free (creates nothing and asserts on planned values); `command = apply` creates and destroys real billable Azure resources.
+</details>
+
+<details>
+<summary><strong>6. Why is <code>-auto-approve</code> acceptable in the CI merge job when applying a saved <code>tfplan</code>, despite being dangerous locally?</strong></summary>
+
+Because a human reviewer already approved the exact saved `tfplan` on the PR, and Terraform verifies the state serial has not drifted before executing it.
+</details>
+
+---
+
+## Summary
+
+- **Two-phase PR/merge flow:** Validate, lint, policy-scan, and save `tfplan` on PRs; apply only that saved `tfplan` on merge to `main`.
+- **Secretless OIDC auth:** Use `ARM_USE_OIDC=true` and Entra ID Federated Identity Credentials instead of long-lived `ARM_CLIENT_SECRET`s.
+- **Defense-in-depth quality gates:** Combine `fmt`, `validate`, `tflint`, `checkov`, and `terraform test` (`command = plan`) before touching Azure.
+- **Stale plan protection:** Saved `tfplan` files embed the state serial, blocking accidental overwrites when concurrent PRs merge.
+- **Next:** Move to [08 — Capstone Project](../08-capstone-project/README.md) to compose remote state, reusable child modules, VNet+NSG, and AKS+ACR end-to-end.
 
 ---
 

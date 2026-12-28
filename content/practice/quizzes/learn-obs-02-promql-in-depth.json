@@ -1,0 +1,213 @@
+{
+  "title": "PromQL in Depth",
+  "topic": "observability",
+  "difficulty": "intermediate",
+  "module": "learn/12-observability-deep-dive/02-promql-in-depth/README.md",
+  "description": "PromQL rate() vs irate(), histogram_quantile() with sum by (le), vector matching (group_left), recording rules, and avoiding absent() traps.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the minimum recommended range window for `rate(metric[window])` relative to your `scrape_interval`?",
+      "options": [
+        { "id": "a", "text": "1x the scrape interval" },
+        { "id": "b", "text": "At least 4x the scrape interval (e.g., `[1m]` or `[5m]` for 15s scrapes)" },
+        { "id": "c", "text": "0.5x the scrape interval" },
+        { "id": "d", "text": "Always `[24h]`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using at least 4x the scrape interval ensures multiple samples exist in the window even if a scrape is slightly delayed."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `irate()` differ from `rate()`?",
+      "options": [
+        { "id": "a", "text": "`irate()` only inspects the last two samples in the range window, whereas `rate()` averages across all samples in the window" },
+        { "id": "b", "text": "`irate()` works on Gauges while `rate()` only works on Histograms" },
+        { "id": "c", "text": "`irate()` ignores counter resets" },
+        { "id": "d", "text": "`irate()` is recommended for PagerDuty alerting rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "`irate()` computes instantaneous slope from the last two points; it is spiky and unsuitable for alerts, where `rate()` should be used."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if you run `histogram_quantile(0.99, sum(rate(http_request_duration_seconds_bucket[5m])))` without `by (le)`?",
+      "options": [
+        { "id": "a", "text": "It returns the exact P99 latency" },
+        { "id": "b", "text": "It strips the `le` bucket boundary label and returns `NaN` or empty/invalid results" },
+        { "id": "c", "text": "It automatically switches to `irate()`" },
+        { "id": "d", "text": "It computes P50 instead" }
+      ],
+      "answer": ["b"],
+      "explanation": "`histogram_quantile()` requires the `le` label to interpolate across cumulative buckets, so you must use `sum by (le)`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: You should always apply `rate()` to a Counter *before* summing across pods (`sum(rate(metric[5m]))`), never `rate(sum(metric)[5m])`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`rate()` handles individual pod counter resets; summing raw counters first turns a single pod restart into a bogus drop."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which PromQL function estimates the total counter growth over a time window (e.g., total requests in the last hour)?",
+      "options": [
+        { "id": "a", "text": "`increase(http_requests_total[1h])`" },
+        { "id": "b", "text": "`deriv(http_requests_total[1h])`" },
+        { "id": "c", "text": "`absent(http_requests_total[1h])`" },
+        { "id": "d", "text": "`topk(1, http_requests_total)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`increase()` multiplies `rate()` by the window duration in seconds, returning total extrapolated growth."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In PromQL vector matching, what does `on (pod) group_left (node)` accomplish?",
+      "options": [
+        { "id": "a", "text": "Drops all series that have a `node` label" },
+        { "id": "b", "text": "Performs a many-to-one join matching on `pod` and copying the `node` label from the right-hand vector" },
+        { "id": "c", "text": "Groups results into 5-minute buckets" },
+        { "id": "d", "text": "Deletes duplicate pods from Kubernetes" }
+      ],
+      "answer": ["b"],
+      "explanation": "`group_left(node)` enables many-to-one matching and enriches left-hand series with the `node` label from the right-hand series."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is alerting on `up{job=\"billing-api\"} == 0` safer than `absent(up{job=\"billing-api\"} == 1)`?",
+      "options": [
+        { "id": "a", "text": "`absent()` only works on Histograms" },
+        { "id": "b", "text": "`up == 0` deterministically transitions between `0` and `1`, avoiding empty-vector alert resolution issues" },
+        { "id": "c", "text": "`absent()` disables Alertmanager" },
+        { "id": "d", "text": "`up == 0` uses less TSDB disk space" }
+      ],
+      "answer": ["b"],
+      "explanation": "An active boolean series transitioning from firing (`0`) to healthy (`1`) resolves cleanly in Alertmanager."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the standard Prometheus naming convention for a Recording Rule?",
+      "options": [
+        { "id": "a", "text": "`op_metric_level`" },
+        { "id": "b", "text": "`level:metric:operations` (e.g., `job:http_requests_total:rate5m`)" },
+        { "id": "c", "text": "`recordingRule::metric`" },
+        { "id": "d", "text": "`alert.metric.5m`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Colons separate aggregation level, metric name, and operations (`level:metric:operations`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why are Recording Rules used in large Prometheus deployments?",
+      "options": [
+        { "id": "a", "text": "To export logs to Elasticsearch" },
+        { "id": "b", "text": "To pre-compute expensive queries (like `histogram_quantile`) on a schedule so dashboards and alerts load fast" },
+        { "id": "c", "text": "To bypass `ServiceMonitor` discovery" },
+        { "id": "d", "text": "To increase scrape frequency to 100ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pre-aggregating heavy PromQL expressions into new time series avoids scanning millions of raw buckets on every dashboard load."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you compute the HTTP 5xx error ratio across services in PromQL?",
+      "options": [
+        { "id": "a", "text": "`http_requests_total{status=~\"5..\"} / http_requests_total`" },
+        { "id": "b", "text": "`sum by (service) (rate(http_requests_total{status=~\"5..\"}[5m])) / sum by (service) (rate(http_requests_total[5m]))`" },
+        { "id": "c", "text": "`histogram_quantile(0.99, http_requests_total)`" },
+        { "id": "d", "text": "`count(http_requests_total{status=\"500\"})`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Divide the per-second rate of 5xx responses by the total request rate, grouped by the same label (`service`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the difference between `http_requests_total` and `http_requests_total[5m]` in PromQL?",
+      "options": [
+        { "id": "a", "text": "The first is an instant vector (one sample per series); the second is a range vector (array of samples over 5m)" },
+        { "id": "b", "text": "The first is a Counter; the second is a Gauge" },
+        { "id": "c", "text": "The second automatically computes `rate()`" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding `[5m]` produces a range vector required by functions like `rate()`, `irate()`, and `increase()`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Prometheus histogram buckets (`_bucket`) are cumulative, meaning the `le=\"0.5\"` bucket also includes all requests faster than `0.1` seconds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`le` means 'less than or equal to', so every higher bucket includes all observations from lower buckets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which PromQL operator filters labels using a regular expression match?",
+      "options": [
+        { "id": "a", "text": "`=`" },
+        { "id": "b", "text": "`=~`" },
+        { "id": "c", "text": "`!=`" },
+        { "id": "d", "text": "`|=`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`=~` matches label values against an RE2 regular expression (and `!~` negates it)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `topk(5, sum by (pod) (rate(container_cpu_usage_seconds_total[5m])))` return?",
+      "options": [
+        { "id": "a", "text": "The 5 pods with the lowest CPU usage" },
+        { "id": "b", "text": "The 5 pods with the highest CPU usage rate over the last 5 minutes" },
+        { "id": "c", "text": "The total CPU of all pods divided by 5" },
+        { "id": "d", "text": "Only pods in the `kube-system` namespace" }
+      ],
+      "answer": ["b"],
+      "explanation": "`topk(k, ...)` returns the `k` largest elements in an instant vector."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which function measures the rate of change of a Gauge (such as disk space consumption) using linear regression?",
+      "options": [
+        { "id": "a", "text": "`rate()`" },
+        { "id": "b", "text": "`deriv()`" },
+        { "id": "c", "text": "`increase()`" },
+        { "id": "d", "text": "`histogram_quantile()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`deriv()` calculates per-second derivative of a Gauge over a range vector, unlike `rate()` which is for Counters."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which open-source linter validates Prometheus alerting and recording rules in CI/CD?",
+      "options": [
+        { "id": "a", "text": "Pint" },
+        { "id": "b", "text": "Promtail" },
+        { "id": "c", "text": "Tempo" },
+        { "id": "d", "text": "Istioctl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloudflare's `pint` lints PromQL rules for syntax, label mismatches, and query anti-patterns."
+    }
+  ]
+}

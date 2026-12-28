@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** Completed Modules 00–07 (Terraform core workflow, variables/outputs, `data` sources, child modules, `azurerm` remote state, real AKS+ACR provisioning, and CI/CD quality gates).  
-> **Estimated Reading Time:** 90 minutes (build, verify, and clean teardown)  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Infrastructure Engineers.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 9 of 9** · Prerequisites: Completed Lessons 1–8 (Terraform core workflow, variables/outputs, `data` sources, child modules, `azurerm` remote state, real AKS+ACR provisioning, and CI/CD quality gates)
+
+> [!sixty]
+> 1. **Root owns `provider "azurerm"` and `backend "azurerm"`.** Child modules (`modules/network` and `modules/platform`) declare `required_providers` only so they remain composable and cleanly destroyable.
+> 2. **Bootstrap `rg-tfstate` out-of-band before `terraform init`.** Your capstone backend Storage Account cannot be created by the same root module that stores its state inside it.
+> 3. **Wire `module.platform` to `module.network.subnet_ids` dynamically.** Passing the module output instead of a hardcoded subnet ID string creates the DAG edge that guarantees the subnet exists before AKS provisions.
+> 4. **Verify `AcrPull` on `kubelet_identity[0].object_id` and `kubectl get nodes`.** Confirm both RBAC wiring and live cluster health before tearing down.
+> 5. **Run `terraform destroy` BEFORE deleting `rg-tfstate`.** Deleting the remote state backend first orphans your live AKS cluster and leaves billable VMs running.
 
 > [!TIP]
 > **The Golden Rule of Multi-Module Capstone Delivery:** Configure `provider "azurerm"` and `backend "azurerm"` strictly inside the root module (never in child modules), pass `module.network` subnet IDs dynamically into `module.platform` so Terraform builds the dependency graph automatically, and always run `terraform destroy` *before* deleting `rg-tfstate`—confirming `az aks list -o table` is empty afterward.
+
+## Roadmap
+
+Understanding Terraform concepts in isolation is not enough—production platform engineering requires composing remote state, child modules, dynamic cross-module wiring, and clean teardown into one cohesive stack.
+
+After this lesson you will be able to:
+- Bootstrap an out-of-band `azurerm` remote state backend and initialize a multi-module root configuration against it.
+- Compose `modules/network` (VNet, subnets, NSG association) and `modules/platform` (ACR, AKS, `AcrPull` role assignment) with clean input/output contracts.
+- Validate live deployment health (`terraform state list`, `az role assignment list`, `kubectl get nodes`) without hardcoding resource IDs.
+- Execute a complete zero-billing teardown (`terraform destroy` followed by `az group delete -n rg-tfstate`) and verify an empty subscription.
+
+> [!key]
+> Compose reusable child modules under a single root provider/backend, verify every cross-module DAG link, and destroy workload state before deleting the backend.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -51,6 +72,12 @@ flowchart TD
     AKS --> RootOut["Root Sensitive Outputs:<br/>kube_config + acr_login_server"]
     ACR --> RootOut
 ```
+
+> [!model]
+> Think of the capstone as a **three-layer architecture**: Layer 1 (`rg-tfstate`) is the out-of-band state ledger, Layer 2 (`./` root) owns provider auth and cross-module wiring, and Layer 3 (`modules/network` + `modules/platform`) encapsulates reusable Azure resources behind typed inputs and outputs.
+
+> [!pitfall]
+> **Deleting `rg-tfstate` before running `terraform destroy`.** Removing the Storage Account while the AKS cluster is still live destroys Terraform's memory of the cluster, forcing manual cleanup of AKS, ACR, VNets, and `MC_*` resource groups.
 
 ---
 
@@ -526,6 +553,96 @@ Destroy complete! Resources: 9 destroyed.
 ## 11. Before You Move On
 
 Once everything is torn down, don't consider this finished yet. Wait a few days, then — with no notes, none of the earlier modules open, and none of the HCL in front of you — **rebuild the entire capstone from memory**: the bootstrapped remote backend, the two child modules with clean inputs and outputs, the root wiring the subnet from the network module into the AKS cluster, the AcrPull attach, sensible variables and outputs, a working `kubectl get nodes`, and a clean one-command destroy. Rebuilding the whole structure cold — and noticing exactly where you stall (Was it the backend bootstrap? The kubelet identity reference? The module output wiring?) — is the truest retention check there is. Tear it all down again afterward and confirm the subscription is clean.
+
+---
+
+> [!cheatsheet] Multi-Module Capstone — Master Cheat Sheet
+> ### 1. Architecture & Build Order
+> - `az group create` + `az storage account create` — Bootstrap `rg-tfstate` out-of-band first
+> - `terraform init` — Initialize `azurerm` remote backend and register `./modules/network` + `./modules/platform`
+> - `terraform plan -out=tfplan` -> `terraform apply tfplan` — Deploy network, then AKS + ACR + `AcrPull`
+>
+> ### 2. Acceptance & Teardown Commands
+> - `terraform output -raw kube_config > ~/.kube/capstone && kubectl get nodes` — Verify AKS nodes Ready
+> - `terraform destroy` — Tear down all managed resources (including `MC_*` group) BEFORE touching `rg-tfstate`
+> - `az group delete -n rg-tfstate --yes --no-wait` — Remove out-of-band state backend last
+> - `az aks list -o table && az group list -o table` — Confirm zero billable resources remain
+>
+> ### 3. Capstone Delivery Checklist
+> - [ ] `provider "azurerm"` and `backend "azurerm"` live strictly in the root module
+> - [ ] `module.platform` receives `module.network.subnet_ids[...]` dynamically (no hardcoded IDs)
+> - [ ] `AcrPull` is bound to `kubelet_identity[0].object_id`
+> - [ ] `terraform destroy` completes cleanly before deleting `rg-tfstate`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In a multi-module Terraform project, how do you pass a subnet created in `modules/network` into `modules/platform` without creating race conditions?**  
+> Declare an `output` in `modules/network/outputs.tf` (such as `subnet_ids`) and pass `module.network.subnet_ids["aks"]` as an input variable into `module.platform`. That reference creates an implicit DAG dependency edge so Terraform finishes creating the subnet before starting AKS provisioning.
+
+> [!interview]
+> **Why should `terraform destroy` always run before deleting the `rg-tfstate` Storage Account?**  
+> `terraform.tfstate` inside `rg-tfstate` holds the resource IDs of every managed Azure resource. Deleting the backend first leaves Terraform unable to read state, stranding the live AKS cluster, `MC_*` node group, ACR, and VNet so they continue billing until manually deleted.
+
+> [!interview]
+> **What happens if you put `provider "azurerm" { features {} }` inside both `modules/network` and the root module?**  
+> Child modules with their own `provider` blocks cannot be used with `for_each`, `count`, or `depends_on` on the `module` block, and removing a `module` call later fails because Terraform cannot find the provider configuration to destroy orphaned resources.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capstone Project Quiz](/practice/quiz/learn-tf-08-capstone-project/).
+
+<details>
+<summary><strong>1. Which directory in the capstone owns <code>provider "azurerm"</code> and <code>backend "azurerm"</code>?</strong></summary>
+
+The root module (`./`) owns both. Child modules (`modules/network` and `modules/platform`) declare only `required_providers` in `versions.tf`.
+</details>
+
+<details>
+<summary><strong>2. Why must <code>rg-tfstate</code> be created with <code>az</code> CLI before running <code>terraform init</code>?</strong></summary>
+
+Terraform initializes the remote `azurerm` backend during `init` before any resources are planned or applied, so the Storage Account and `tfstate` container must already exist out-of-band.
+</details>
+
+<details>
+<summary><strong>3. What happens if you pass a hardcoded subnet ID string into <code>module.platform</code> instead of <code>module.network.subnet_ids["aks"]</code>?</strong></summary>
+
+Terraform has no DAG edge between the two modules, runs them in parallel, and fails intermittently when AKS tries to provision into a subnet that does not exist yet.
+</details>
+
+<details>
+<summary><strong>4. Which command registers newly added child modules in <code>.terraform/modules/</code> before <code>validate</code> or <code>plan</code>?</strong></summary>
+
+`terraform init` (or `terraform get`).
+</details>
+
+<details>
+<summary><strong>5. Why does <code>rg-tfstate</code> still exist after <code>terraform destroy</code> reports <code>Destroy complete</code>?</strong></summary>
+
+Because `rg-tfstate` was bootstrapped out-of-band via `az` CLI and is intentionally outside Terraform's state graph; you delete it separately afterward with `az group delete -n rg-tfstate --yes --no-wait`.
+</details>
+
+<details>
+<summary><strong>6. What two commands confirm zero billable capstone resources remain in your Azure subscription?</strong></summary>
+
+`az aks list -o table` and `az group list -o table` returning empty for all capstone workload and `rg-tfstate` groups.
+</details>
+
+---
+
+## Summary
+
+- **Clean module boundaries:** Keep `provider "azurerm"` and `backend "azurerm"` in the root module, with `modules/network` and `modules/platform` exposing typed variables and outputs.
+- **Dynamic DAG wiring:** Pass `module.network.subnet_ids` into `module.platform` so Terraform sequences VNet, Subnet, NSG, AKS, ACR, and `AcrPull` automatically.
+- **Acceptance verification:** Confirm `capstone/terraform.tfstate` in Blob Storage, `AcrPull` on `kubelet_identity[0].object_id`, and `kubectl get nodes` Ready.
+- **Ordered zero-billing teardown:** Run `terraform destroy` first, then delete `rg-tfstate`, and verify `az aks list` and `az group list` are empty.
+- **Next:** Move to [Track 10: CI/CD & GitOps](../../10-cicd-and-gitops/README.md) to run this Terraform workflow from automated OIDC pipelines paired with Kubernetes GitOps.
+
+---
 
 ---
 

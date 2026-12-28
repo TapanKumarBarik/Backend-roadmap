@@ -1,11 +1,32 @@
 # Azure Policy and Governance Guardrails
 
-> **Prerequisites:** Module 04 (OPA Gatekeeper & Admission Control), Module 00 (Shared Responsibility & Threat Modeling), Azure CLI authenticated to a target subscription, and an AKS cluster (`rg-aks-learn` / `aks-learn` from Track 07).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Cloud Platform Engineers, DevSecOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 6 of 10** · Prerequisites: Module 04 (OPA Gatekeeper & Admission Control), Module 00 (Shared Responsibility & Threat Modeling), Azure CLI authenticated to a target subscription, and an AKS cluster (`rg-aks-learn` / `aks-learn` from Track 07).
+
+> [!sixty]
+> 1. **Azure Policy is admission control for the Azure control plane (ARM).** It evaluates Management Group, Subscription, and Resource Group writes before persisting non-compliant cloud resources.
+> 2. **Roll out in `Audit` before `Deny`.** `Audit` flags non-compliance without breaking deployments; `Deny` blocks future non-compliant writes but never deletes pre-existing resources.
+> 3. **`DeployIfNotExists` (DINE) and `Modify` auto-remediate drift.** Unlike Gatekeeper, Azure Policy can deploy missing NSGs or diagnostic settings using an RBAC-authorized Managed Identity.
+> 4. **Initiatives bundle related definitions into one standard.** Assign a single policy set (such as Microsoft Cloud Security Benchmark) instead of managing dozens of individual assignments.
+> 5. **Azure Policy for AKS runs Gatekeeper under the hood.** The `azure-policy` add-on syncs Azure definitions into cluster Constraints and reports fleet-wide compliance in one portal.
 
 > [!TIP]
 > **The Golden Rule of Azure Policy & Cloud Governance:** Always roll out new guardrails in `Audit` mode before flipping to `Deny`, never expect `Deny` to delete pre-existing non-compliant resources, grant explicit RBAC permissions to `DeployIfNotExists` managed identities, and combine Azure Policy with in-cluster Gatekeeper (or bridge them via the `azure-policy` AKS add-on) because each protects a distinct trust boundary.
+
+## Roadmap
+
+Gatekeeper (Module 04) stops bad manifests inside one Kubernetes cluster, but it cannot stop someone from creating a public storage account, an unencrypted disk, or a database in an unapproved region at the Azure control plane. Azure Policy extends admission control and automated remediation across entire subscriptions—and bridges back into AKS via managed Gatekeeper.
+
+After this lesson you will be able to:
+- Map Gatekeeper concepts (`ConstraintTemplate`, `Constraint`, `dryrun`/`deny`) to Azure Policy definitions, assignments, and effects.
+- Choose between `Audit`, `Deny`, `Modify`, and `DeployIfNotExists` effects and explain why `Deny` never removes pre-existing drift.
+- Bundle policies into Initiatives and scope assignments across Management Groups, Subscriptions, and Resource Groups.
+- Explain how the `azure-policy` AKS add-on syncs cloud governance into in-cluster Gatekeeper Constraints.
+
+> [!key]
+> Govern the Azure control plane with `Audit -> Deny` assignments and `DeployIfNotExists` remediation, and bridge cloud governance into AKS clusters via the `azure-policy` managed Gatekeeper add-on.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -66,6 +87,12 @@ Enforcing a security standard usually means *many* related policies. An **initia
 
 #### Azure Policy for AKS = Managed Gatekeeper
 This is the payoff for module 04. Azure Policy has an **AKS add-on** that installs Gatekeeper into your cluster and translates a set of built-in Azure policy definitions into Gatekeeper `ConstraintTemplate` and `Constraint` objects automatically. Policies like "Kubernetes cluster should not allow privileged containers" or "should not allow the `:latest` image tag" are enforced *by Gatekeeper in the cluster*, while *managed and reported through Azure Policy* — giving you one compliance dashboard across many clusters instead of operating raw Gatekeeper on each. Everything you learned in module 04 about audit-before-deny and narrow exemptions still applies; Azure just wraps it. This is the shared-responsibility trade-off (module 00) again: less to operate, at the cost of Azure's opinionated built-in set.
+
+> [!model]
+> Think of **Azure Policy** as **Gatekeeper for Azure Resource Manager**: Policy Definitions are `ConstraintTemplate`s, Policy Assignments are `Constraint`s scoped to Management Groups/Subscriptions/RGs, and `DeployIfNotExists` adds an automated repair crew that fixes missing companion resources.
+
+> [!pitfall]
+> **Expecting `Deny` to clean up pre-existing non-compliant resources or expecting compliance results in 10 seconds.** `Deny` only blocks future writes, `DeployIfNotExists` fails silently without Managed Identity RBAC permissions, and initial compliance evaluation can take 15–30 minutes.
 
 ---
 
@@ -691,6 +718,94 @@ Closed-book. Don't reopen earlier modules while attempting these — the point i
 10. Azure Policy for AKS (the `azure-policy` add-on) gives the single cross-cluster compliance dashboard; it installs Gatekeeper into each cluster and syncs Azure-managed Constraints down. All of module 04 still applies: audit/dryrun before deny, narrow exemptions instead of disabling, exclude infra namespaces, and verify a known-bad object is actually rejected — Azure just manages and reports the same engine.
 
 </details>
+
+---
+
+> [!cheatsheet] Azure Policy & Governance Guardrails — Master Cheat Sheet
+> ### 1. Policy Discovery, Assignment & Compliance CLI
+> - `az policy definition list --query "[?contains(displayName, 'Storage')].[name,displayName]" -o table` — Find built-in definitions
+> - `az policy assignment create --name <name> --policy <def-id> --scope <rg-or-sub> --params '{"effect":{"value":"Audit"}}'` — Roll out in `Audit` mode
+> - `az policy assignment update --name <name> --scope <scope> --params '{"effect":{"value":"Deny"}}'` — Promote to `Deny`
+> - `az policy state list --resource <resource-id> -o table` — Inspect `Compliant` / `NonCompliant` status
+> - `az policy remediation create --name <rem> --policy-assignment <name>` — Remediate existing drift for DINE/`Modify`
+>
+> ### 2. Effects Quick-Reference
+> - `Audit` -> Report `NonCompliant` only (safe Stage 1)
+> - `Deny` -> Reject future non-compliant ARM writes (HTTP 403)
+> - `DeployIfNotExists` / `Modify` -> Auto-remediate missing companion resources/tags (requires Managed Identity RBAC)
+>
+> ### 3. Cloud Governance Checklist
+> - [ ] Start every new guardrail in `Audit` before promoting to `Deny`
+> - [ ] Grant required RBAC roles to Managed Identities on DINE/`Modify` assignments
+> - [ ] Enable `azure-policy` AKS add-on to bridge cloud compliance with in-cluster Gatekeeper
+> - [ ] Remediate pre-existing non-compliant resources explicitly (never assume `Deny` deletes them)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your team enabled a subscription-wide `Deny` policy blocking public blob access, yet an auditor still finds a public storage account. Why?**  
+> `Deny` only evaluates *new* creates and *updates* at ARM write time; it never deletes or modifies pre-existing non-compliant resources. The legacy account existed before the assignment (or sits in an excluded scope) and must be fixed via a `Modify` remediation task or manual/IaC update.
+
+> [!interview]
+> **Why did your `DeployIfNotExists` policy remediation task fail with `AuthorizationFailed`?**  
+> Unlike `Audit` and `Deny`, `DeployIfNotExists` and `Modify` actively create or mutate Azure resources using a Managed Identity. If that identity was not granted the required RBAC role (e.g., `Monitoring Contributor`), ARM rejects the remediation write.
+
+> [!interview]
+> **How do Azure Policy and OPA/Gatekeeper complement each other on AKS?**  
+> They guard different trust boundaries: Azure Policy governs ARM cloud resources (storage, VNet, regions), while Gatekeeper governs Kubernetes API objects (Pods, images, labels). Enabling the `azure-policy` AKS add-on installs managed Gatekeeper so Kubernetes policies can also be assigned and reported centrally through Azure Policy.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Policy & Governance Guardrails Quiz](/practice/quiz/learn-sec-05-azure-policy-governance/).
+
+<details>
+<summary><strong>1. What is the Azure Policy equivalent of Gatekeeper's `ConstraintTemplate` and `Constraint`?</strong></summary>
+
+A Policy Definition is the reusable logic (`ConstraintTemplate`), and a Policy Assignment binds it to a scope with parameters (`Constraint`).
+</details>
+
+<details>
+<summary><strong>2. Which Azure Policy effect has no equivalent in OPA/Gatekeeper?</strong></summary>
+
+`DeployIfNotExists` (and `Modify`), which can automatically deploy missing companion resources or mutate properties rather than only auditing or blocking.
+</details>
+
+<details>
+<summary><strong>3. Does a `Deny` policy delete pre-existing non-compliant resources?</strong></summary>
+
+No. `Deny` only blocks future create/update ARM requests; existing resources are flagged `NonCompliant` until remediated.
+</details>
+
+<details>
+<summary><strong>4. What is an Azure Policy Initiative (policy set)?</strong></summary>
+
+A bundle of multiple related policy definitions assigned together as one unit with shared parameters (e.g., Microsoft Cloud Security Benchmark).
+</details>
+
+<details>
+<summary><strong>5. What does the `azure-policy` AKS add-on install inside the cluster?</strong></summary>
+
+It installs a managed OPA/Gatekeeper engine and an agent that syncs Azure policy definitions down as Gatekeeper Constraints.
+</details>
+
+<details>
+<summary><strong>6. Why might `az policy state list` show no results 2 minutes after creating a new assignment?</strong></summary>
+
+Azure Policy compliance evaluation runs asynchronously on a schedule and can take 15–30 minutes for initial results.
+</details>
+
+---
+
+## Summary
+
+- **Cloud control-plane admission:** Azure Policy evaluates ARM writes across Management Groups, Subscriptions, and Resource Groups before persisting state.
+- **Audit -> Deny -> Remediate:** Start in `Audit`, promote to `Deny` for hard guardrails, and use `DeployIfNotExists`/`Modify` (with Managed Identity RBAC) to fix drift.
+- **Initiatives scale governance:** Bundle related policies into a single assignable standard.
+- **Managed Gatekeeper on AKS:** The `azure-policy` add-on bridges cloud governance into in-cluster Kubernetes admission control.
 
 ---
 

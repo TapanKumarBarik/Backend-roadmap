@@ -1,11 +1,32 @@
 # Image Scanning and Supply-Chain Basics
 
-> **Prerequisites:** Container image hardening fundamentals (`02/09`), CI pipeline concepts (Track 10), and Threat Modeling / STRIDE basics (`Module 00`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers, AppSec Engineers.
+<!-- hero: hld -->
+**Track 11: Security Deep Dive · Lesson 2 of 10** · Prerequisites: Container image hardening fundamentals (`02/09`), CI pipeline concepts (Track 10), and Threat Modeling / STRIDE basics (`Module 00`).
+
+> [!sixty]
+> 1. **Every scanner builds an SBOM first, then matches CVEs.** It inventories every OS package and language dependency before cross-referencing vulnerability databases.
+> 2. **Shift-left means scanning between `build` and `push`.** Use `trivy image --exit-code 1` so a failing image is blocked in CI before it ever enters ACR.
+> 3. **Keep CI gates achievable with minimal bases and `--ignore-unfixed`.** Unsatisfiable gates get disabled by frustrated teams; prefer `slim` or distroless bases pinned to specific tags.
+> 4. **Trivy and Defender for Containers complement each other.** Trivy is your free, local/CI pre-push gate; Defender is Azure's managed, paid post-push registry and runtime backstop.
+> 5. **Scanning checks "is it safe?"; signing checks "is it authentic?"** Vulnerability scanning cannot detect a tampered backdoor with zero CVEs—that requires image signing (Track 18).
 
 > [!TIP]
 > **The Golden Rule of Image Scanning & Supply-Chain Gates:** Always place an automated, blocking vulnerability scan (`--exit-code 1`) strictly *between* image build and registry push—never after push—and pair minimal pinned base images with `--ignore-unfixed` so your gate remains both strict and achievable.
+
+## Roadmap
+
+Module 00's threat model flagged the container image and CI pipeline as high-risk trust boundaries. Running `docker scout` manually on a laptop is not a security control—scanning must be automated, blocking, and wired into CI before any image reaches your registry.
+
+After this lesson you will be able to:
+- Explain how vulnerability scanners extract an SBOM and match OS and application dependencies against CVE feeds.
+- Configure Trivy in CI with `--exit-code 1`, `--severity`, and `--ignore-unfixed` between `docker build` and `docker push`.
+- Reduce CVE counts dramatically through pinned, minimal/distroless base images and regular rebuilds.
+- Distinguish vulnerability scanning from image signing/provenance and compare Trivy with Microsoft Defender for Containers.
+
+> [!key]
+> Place a blocking Trivy scan (`--exit-code 1 --ignore-unfixed`) between `build` and `push` on minimal, pinned base images—and remember that scanning proves absence of *known* CVEs, not image authenticity.
+
+<!-- play: learn-sec-policy-lab -->
 
 ---
 
@@ -80,6 +101,12 @@ The scan sits *between* build and push, so a failing image never reaches the reg
 
 #### A Light Preview of Signing and Provenance (Track 18 Owns This)
 Scanning answers "is what's in the image safe?" It does *not* answer "is this the image I actually built, unmodified?" — that's **integrity/provenance**, STRIDE's Tampering category from module 00. The supply-chain answer is **signing**: after building, you cryptographically sign the image (e.g. with Cosign), and admission control later *refuses to run any image that isn't validly signed*, so an attacker who swaps in a tampered image is blocked even if it would pass a scan. Paired with a signed, attested SBOM, this proves both *what's* in the image and *that it came from your pipeline*. **That's all you need here** — module 18 covers generating signatures/SBOMs, keyless signing, and admission-time verification in depth. In this track, just hold the mental model: scanning = "is it safe," signing = "is it authentic."
+
+> [!model]
+> Think of an image scan as **checking a sealed shipping crate's packing list (SBOM) against a product-recall database (CVE feed)** before loading it onto the ship (`docker push`), while image signing is the **tamper-evident wax seal** proving nobody swapped the crate on the dock.
+
+> [!pitfall]
+> **Setting `--severity HIGH,CRITICAL` without `--ignore-unfixed` on a bloated base image.** Developers cannot patch OS CVEs that have no upstream fix; an unsatisfiable CI gate inevitably gets bypassed or disabled.
 
 ---
 
@@ -643,6 +670,92 @@ Write down your answer to each question before expanding it — checking without
 7. Among others: vulnerabilities in your own application logic (not published CVEs), unpublished/zero-day vulnerabilities, and whether the image was tampered with after being built (integrity). A clean scan only means no *known, published* CVEs in the *packages it inventoried*.
 
 </details>
+
+---
+
+> [!cheatsheet] Image Scanning & Supply-Chain Gates — Master Cheat Sheet
+> ### 1. Trivy Scanning & SBOM Commands
+> - `trivy image --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed <image>` — Blocking CI gate for OS and app CVEs
+> - `trivy image --format cyclonedx --output sbom.json <image>` — Generate a CycloneDX SBOM inventory
+> - `trivy config .` — Scan Dockerfiles, Kubernetes YAML, and IaC for misconfigurations
+> - `trivy fs --scanners vuln,secret .` — Scan local repo dependencies and leaked secrets
+>
+> ### 2. Azure Defender for Containers
+> - `az security pricing show -n Containers --query pricingTier -o tsv` — Check current Defender tier (`Free` vs `Standard`)
+> - `az security pricing create -n Containers --tier Free` — Teardown paid tier after lab
+>
+> ### 3. Supply-Chain Gate Checklist
+> - [ ] Run Trivy strictly *between* `docker build` and `docker push`
+> - [ ] Pin base images to specific, current tags (never `:latest`) and prefer `-slim` or `distroless`
+> - [ ] Use `--exit-code 1` with `--ignore-unfixed` so gates block real issues without becoming unsatisfiable
+> - [ ] Rebuild images regularly so upstream base-image patches flow into production
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why did your CI pipeline push an image to ACR even though Trivy printed 4 CRITICAL vulnerabilities?**  
+> By default, Trivy exits with status code `0` even when vulnerabilities are found. Unless you pass `--exit-code 1`, the CI runner sees exit code `0` and proceeds to `docker push`.
+
+> [!interview]
+> **How do you keep a blocking CVE gate strict without causing developers to bypass it?**  
+> Pair minimal, pinned base images (`-slim` or `distroless`) with `--ignore-unfixed` so the gate only blocks on vulnerabilities that actually have an upstream fix developers can apply by rebuilding, while tracking accepted unfixed risks separately.
+
+> [!interview]
+> **If an image passes Trivy with zero CVEs, can an attacker still compromise your cluster through that image?**  
+> Yes. Trivy only checks packaged dependencies against *known, published* CVEs. It cannot detect zero-day bugs, custom application logic flaws, or a tampered image pushed by someone with stolen registry credentials—which is why image signing and provenance verification (Track 18) are also required.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Image Scanning & Supply-Chain Quiz](/practice/quiz/learn-sec-01-image-scanning-supply-chain/).
+
+<details>
+<summary><strong>1. What are the two stages every container vulnerability scanner performs?</strong></summary>
+
+First it extracts a Software Bill of Materials (SBOM) listing all OS and language packages with versions; second it matches that inventory against known CVE databases.
+</details>
+
+<details>
+<summary><strong>2. Where in a CI pipeline must the Trivy image scan run?</strong></summary>
+
+Strictly **between** `docker build` and `docker push`, so a failing image never reaches the container registry.
+</details>
+
+<details>
+<summary><strong>3. What does `--ignore-unfixed` do in a Trivy CI gate?</strong></summary>
+
+It ignores CVEs that have no upstream fix available yet, keeping the gate achievable by rebuilding rather than blocking forever.
+</details>
+
+<details>
+<summary><strong>4. Why is swapping to a minimal or distroless base image often the highest-leverage fix?</strong></summary>
+
+Most CVEs live in OS packages rather than your app code; shipping fewer OS packages eliminates entire classes of vulnerabilities at once.
+</details>
+
+<details>
+<summary><strong>5. How do Trivy and Microsoft Defender for Containers differ in shared-responsibility terms?</strong></summary>
+
+Trivy is free and open source, but you wire and maintain it in CI; Defender for Containers is a paid managed Azure service that scans ACR images on push and monitors runtime automatically.
+</details>
+
+<details>
+<summary><strong>6. Which STRIDE category does image signing address that vulnerability scanning cannot?</strong></summary>
+
+**Tampering**—signing proves an image is the authentic, unmodified artifact built by your trusted pipeline.
+</details>
+
+---
+
+## Summary
+
+- **SBOM + CVE matching:** Scanners inventory every OS and app package first, then check against known vulnerability feeds.
+- **Blocking shift-left gate:** Run `trivy image --exit-code 1` between `build` and `push` so vulnerable images never reach ACR.
+- **Achievable hygiene:** Pin minimal/distroless base images, rebuild regularly, and use `--ignore-unfixed` so teams don't disable the gate.
+- **Scanning vs. signing:** Scanning checks for known CVEs; signing proves authenticity against tampering.
 
 ---
 

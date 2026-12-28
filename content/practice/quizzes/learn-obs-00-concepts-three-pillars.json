@@ -1,0 +1,213 @@
+{
+  "title": "Observability Concepts & Three Pillars",
+  "topic": "observability",
+  "difficulty": "beginner",
+  "module": "learn/12-observability-deep-dive/00-observability-concepts-and-three-pillars/README.md",
+  "description": "The three telemetry pillars (Metrics, Logs, Traces), cardinality discipline, W3C traceparent correlation, exemplars, and trace sampling strategies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which summary best describes the complementary roles of Metrics, Traces, and Logs?",
+      "options": [
+        { "id": "a", "text": "Logs detect, Metrics isolate, Traces explain" },
+        { "id": "b", "text": "Metrics detect, Traces isolate, Logs explain" },
+        { "id": "c", "text": "Traces detect, Logs isolate, Metrics explain" },
+        { "id": "d", "text": "Metrics replace both Logs and Traces in production" }
+      ],
+      "answer": ["b"],
+      "explanation": "Low-cardinality Metrics detect SLO breaches cheaply, Traces isolate which service or span slowed down, and Logs explain the exact error payload."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you never add `user_id` or `order_id` as a Prometheus metric label?",
+      "options": [
+        { "id": "a", "text": "Prometheus only accepts integer label values" },
+        { "id": "b", "text": "Every unique label combination creates a new active time series, causing TSDB cardinality explosion and OOM" },
+        { "id": "c", "text": "Prometheus strips any label containing underscores" },
+        { "id": "d", "text": "Grafana cannot render metrics with more than two labels" }
+      ],
+      "answer": ["b"],
+      "explanation": "Prometheus indexes every unique label-value pair in memory; unbounded IDs create millions of series and exhaust RAM."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where do high-cardinality attributes like `user_id`, `session_id`, and `order_id` belong?",
+      "options": [
+        { "id": "a", "text": "In Prometheus Gauge labels" },
+        { "id": "b", "text": "In Loki stream labels" },
+        { "id": "c", "text": "In distributed Trace span attributes and structured JSON log bodies" },
+        { "id": "d", "text": "In Kubernetes Service port names" }
+      ],
+      "answer": ["c"],
+      "explanation": "Traces and structured log bodies handle unbounded cardinality without exploding TSDB or stream indexes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Grafana Loki index incoming log data?",
+      "options": [
+        { "id": "a", "text": "It builds a full-text inverted index of every word in every log line" },
+        { "id": "b", "text": "It indexes only low-cardinality stream metadata labels and stores raw logs in compressed chunks" },
+        { "id": "c", "text": "It stores every log line as a Prometheus Gauge" },
+        { "id": "d", "text": "It indexes only SQL stack traces" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loki indexes stream metadata labels (`app`, `namespace`, `env`) rather than raw log text, keeping storage and memory costs low."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which standard HTTP header propagates a 128-bit `trace_id` and parent `span_id` across microservice boundaries?",
+      "options": [
+        { "id": "a", "text": "X-Prometheus-Scrape" },
+        { "id": "b", "text": "traceparent (W3C Trace Context)" },
+        { "id": "c", "text": "X-Loki-Stream" },
+        { "id": "d", "text": "Accept-Encoding" }
+      ],
+      "answer": ["b"],
+      "explanation": "The W3C Trace Context `traceparent` header carries version, trace_id, span_id, and sampling flags between services."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Exemplars attach a sampled `trace_id` to Prometheus histogram observations so you can jump from a metric spike straight to a trace.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Exemplars link aggregated Prometheus histogram buckets to specific OpenTelemetry trace IDs in Tempo or Jaeger."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when an engineering team deploys `AlwaysOnSampler` (100% head-based sampling) on high-QPS production services?",
+      "options": [
+        { "id": "a", "text": "Prometheus stops scraping `/metrics`" },
+        { "id": "b", "text": "Storage and Collector budgets explode from millions of routine `/healthz` and 200 OK spans" },
+        { "id": "c", "text": "Trace IDs become 32-bit instead of 128-bit" },
+        { "id": "d", "text": "Loki automatically disables JSON parsing" }
+      ],
+      "answer": ["b"],
+      "explanation": "100% sampling records every trivial health check and normal request, overwhelming trace storage and network bandwidth."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the primary advantage of tail-based sampling in the OpenTelemetry Collector over head-based ratio sampling?",
+      "options": [
+        { "id": "a", "text": "It requires zero memory on the Collector" },
+        { "id": "b", "text": "It evaluates completed traces so it can retain 100% of error or slow traces while sampling healthy traffic down" },
+        { "id": "c", "text": "It eliminates the need for `traceparent` headers" },
+        { "id": "d", "text": "It converts traces into Prometheus Counters" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tail-based sampling waits until a trace finishes before deciding, ensuring rare errors and P99 outliers are never dropped."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the recommended cardinality ceiling per metric in Prometheus to keep TSDB healthy?",
+      "options": [
+        { "id": "a", "text": "Strictly low, under ~10,000 active series per metric" },
+        { "id": "b", "text": "At least 10 million series per metric" },
+        { "id": "c", "text": "One series per HTTP request" },
+        { "id": "d", "text": "Unlimited, because Prometheus uses S3 for its head block" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping active series per metric bounded (well under 10,000) prevents inverted-index bloat in Prometheus RAM."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Loki query pattern is fastest when searching for a specific `trace_id` inside JSON logs?",
+      "options": [
+        { "id": "a", "text": "{app=\"checkout\"} | json | trace_id=\"4bf92f3577b34da6\"" },
+        { "id": "b", "text": "{app=\"checkout\"} |= \"4bf92f3577b34da6\" | json" },
+        { "id": "c", "text": "{trace_id=\"4bf92f3577b34da6\"}" },
+        { "id": "d", "text": "{app=~\".*\"} | logfmt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Placing the raw substring filter `|=` before `| json` discards non-matching lines before invoking the JSON parser, and `trace_id` should not be a stream label."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the primary data model of a distributed trace in Tempo or OpenTelemetry?",
+      "options": [
+        { "id": "a", "text": "A flat CSV of float64 counters" },
+        { "id": "b", "text": "A Directed Acyclic Graph (DAG) of timed parent-child Spans sharing a `trace_id`" },
+        { "id": "c", "text": "An unindexed blob of `/var/log/syslog`" },
+        { "id": "d", "text": "A Kubernetes EndpointSlice" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each trace is a DAG of timed Spans linked by `trace_id` and `parent_span_id`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Traditional monitoring only checks known failure thresholds, whereas observability enables investigating unknown failures in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Observability lets engineers slice high-cardinality traces and logs to diagnose novel failure modes without deploying new instrumentation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which query language is used for Grafana Tempo traces?",
+      "options": [
+        { "id": "a", "text": "PromQL" },
+        { "id": "b", "text": "LogQL" },
+        { "id": "c", "text": "TraceQL" },
+        { "id": "d", "text": "KQL" }
+      ],
+      "answer": ["c"],
+      "explanation": "Tempo uses TraceQL to search and aggregate spans across traces."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should an OpenTelemetry Collector pipeline do with `/healthz`, `/ready`, and `/metrics` endpoints?",
+      "options": [
+        { "id": "a", "text": "Sample them at 100% priority" },
+        { "id": "b", "text": "Drop their trace spans at the Collector to eliminate noise and storage waste" },
+        { "id": "c", "text": "Promote their query strings to Prometheus labels" },
+        { "id": "d", "text": "Forward them to Alertmanager" }
+      ],
+      "answer": ["b"],
+      "explanation": "Health-check and scrape endpoints generate high-volume low-value spans and should be filtered out at the Collector."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the 3-step outage workflow, after a Prometheus alert shows Checkout API P99 = 2.4s, what is the next step?",
+      "options": [
+        { "id": "a", "text": "Restart all Kubernetes nodes" },
+        { "id": "b", "text": "Follow an Exemplar `trace_id` into Tempo to isolate which downstream span took 2.2s" },
+        { "id": "c", "text": "Add `user_id` to the Prometheus histogram" },
+        { "id": "d", "text": "Switch Loki to 100% full-text indexing" }
+      ],
+      "answer": ["b"],
+      "explanation": "Traces isolate which microservice or database call consumed the latency budget before checking logs for the exact error."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What error does Loki commonly throw when high-cardinality stream labels fragment chunks into millions of tiny streams?",
+      "options": [
+        { "id": "a", "text": "max chunks per query exceeded" },
+        { "id": "b", "text": "CrashLoopBackOff on kube-apiserver" },
+        { "id": "c", "text": "histogram_quantile NaN" },
+        { "id": "d", "text": "TLS handshake timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Millions of tiny streams force Loki to open too many chunks for a query, hitting `max chunks per query exceeded`."
+    }
+  ]
+}

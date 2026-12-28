@@ -1,0 +1,213 @@
+{
+  "title": "Traffic Management Basics",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/13-service-mesh/02-traffic-management-basics/README.md",
+  "description": "Istio VirtualService, DestinationRule subsets, Gateway ingress routing, first-match-wins evaluation, and istioctl analyze diagnostics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Istio, what is the division of labor between a Kubernetes `Service`, a `DestinationRule`, and a `VirtualService`?",
+      "options": [
+        { "id": "a", "text": "`Service` discovers all endpoints; `DestinationRule` names Pod subsets (`v1`, `v2`); `VirtualService` chooses which subset gets each request" },
+        { "id": "b", "text": "`VirtualService` replaces `Service` DNS completely" },
+        { "id": "c", "text": "`DestinationRule` injects Envoy sidecars" },
+        { "id": "d", "text": "`Service` routes by HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes `Service` provides discovery; `DestinationRule` defines subsets/policies; `VirtualService` applies per-request routing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In what order does Istio evaluate `http` route entries inside a `VirtualService`?",
+      "options": [
+        { "id": "a", "text": "Randomly" },
+        { "id": "b", "text": "Top-to-bottom, first-match-wins" },
+        { "id": "c", "text": "Most-specific regex wins regardless of position" },
+        { "id": "d", "text": "Alphabetical by subset name" }
+      ],
+      "answer": ["b"],
+      "explanation": "The first matching rule wins, so specific header/URI matches must sit above the catch-all default route."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if an unconditional catch-all route is placed *above* a header-match route in a `VirtualService`?",
+      "options": [
+        { "id": "a", "text": "`kubectl apply` rejects the YAML with a syntax error" },
+        { "id": "b", "text": "The catch-all matches 100% of traffic and silently shadows the header-match rule below it" },
+        { "id": "c", "text": "Istio automatically reorders the rules" },
+        { "id": "d", "text": "Traffic splits 50/50" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because it is schema-valid, Kubernetes accepts it silently while every request hits the top catch-all route."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A `VirtualService` routes to `subset: v2`, but no `DestinationRule` defines `v2`. What happens at runtime?",
+      "options": [
+        { "id": "a", "text": "Calls fail with `503 Service Unavailable (no healthy upstream)`" },
+        { "id": "b", "text": "Istio routes to `v1` automatically" },
+        { "id": "c", "text": "Envoy creates a `DestinationRule` automatically" },
+        { "id": "d", "text": "Traffic bypasses the sidecar" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a matching subset definition in `DestinationRule`, Envoy has zero endpoints for that destination."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `istioctl` command catches undefined subsets and shadowed `VirtualService` routes before they impact users?",
+      "options": [
+        { "id": "a", "text": "`istioctl analyze`" },
+        { "id": "b", "text": "`istioctl install`" },
+        { "id": "c", "text": "`kubectl rollout status`" },
+        { "id": "d", "text": "`kubectl top pods`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istioctl analyze` performs cross-resource semantic validation across Services, VirtualServices, and DestinationRules."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: A `DestinationRule` defining `subsets: [v1, v2]` changes live traffic routing even before any `VirtualService` references it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Subsets are inert labels until a `VirtualService` routes requests to them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must the Kubernetes `Service` selector remain broad (e.g., `app: backend`) rather than `app: backend, version: v1`?",
+      "options": [
+        { "id": "a", "text": "So the `Service` discovers both `v1` and `v2` Pods, allowing `DestinationRule` subsets to select among them" },
+        { "id": "b", "text": "Kubernetes forbids more than one label in a Service selector" },
+        { "id": "c", "text": "Istio only reads the `app` label" },
+        { "id": "d", "text": "Broad selectors disable mTLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the `Service` excludes `v2` Pods, `v2` endpoints are invisible to Istio routing for that Service."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Istio CRD configures the `istio-ingressgateway` Envoy listener for external traffic entering the mesh?",
+      "options": [
+        { "id": "a", "text": "`Gateway`" },
+        { "id": "b", "text": "`DestinationRule`" },
+        { "id": "c", "text": "`PeerAuthentication`" },
+        { "id": "d", "text": "`PodMonitor`" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Istio `Gateway` configures edge ports/hosts/TLS and binds to a `VirtualService` via `spec.gateways`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command inspects the live Envoy route table programmed inside a specific caller Pod's sidecar?",
+      "options": [
+        { "id": "a", "text": "`istioctl proxy-config routes <pod>`" },
+        { "id": "b", "text": "`kubectl logs <pod> -c app`" },
+        { "id": "c", "text": "`istioctl version`" },
+        { "id": "d", "text": "`kubectl get svc`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`istioctl proxy-config routes` dumps Envoy's active RDS route table for debugging."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if `frontend` (caller) is unmeshed (`READY 1/1`) when calling `backend` with a `VirtualService`?",
+      "options": [
+        { "id": "a", "text": "`frontend` has no sidecar, so it bypasses the `VirtualService` and hits Kubernetes `Service` L4 round-robin directly" },
+        { "id": "b", "text": "`backend`'s sidecar re-routes the request to `v2`" },
+        { "id": "c", "text": "`istiod` proxies the request" },
+        { "id": "d", "text": "The Pod is automatically restarted" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-mesh `VirtualService` routing is executed by the *caller's* outbound sidecar proxy."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a `VirtualService` bound to an external `Gateway`, what must `spec.gateways` include if internal meshed Pods should also use the same rules?",
+      "options": [
+        { "id": "a", "text": "Both the Gateway name and the reserved keyword `mesh`" },
+        { "id": "b", "text": "Only `kube-system`" },
+        { "id": "c", "text": "Only `localhost`" },
+        { "id": "d", "text": "Leave `gateways` empty and omit `hosts`" }
+      ],
+      "answer": ["a"],
+      "explanation": "When `gateways` is specified, internal sidecars only apply the VirtualService if `mesh` is included alongside the Gateway."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Pods missing the `version` label required by a `DestinationRule` subset receive zero traffic from routes targeting that subset.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Subsets match strictly by label selector; Pods without matching labels belong to no subset."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Besides defining subsets, what else is configured inside a `DestinationRule`?",
+      "options": [
+        { "id": "a", "text": "Per-destination traffic policies (load balancing, connection pools, outlier detection, TLS settings)" },
+        { "id": "b", "text": "Kubernetes `IngressClass`" },
+        { "id": "c", "text": "Namespace injection labels" },
+        { "id": "d", "text": "Prometheus scrape intervals" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DestinationRule` holds both `subsets` and `trafficPolicy` (circuit breaking, LB, mTLS client mode)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What best practice applies to `weight` values across destinations in a single `VirtualService` route?",
+      "options": [
+        { "id": "a", "text": "Keep weights summing to 100 so traffic shares are immediately readable" },
+        { "id": "b", "text": "Always use negative weights for `v1`" },
+        { "id": "c", "text": "Set every weight to 0" },
+        { "id": "d", "text": "Match weights to CPU cores" }
+      ],
+      "answer": ["a"],
+      "explanation": "Although Envoy treats weights as proportions, summing to 100 avoids human miscalculation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `VirtualService` `match` condition routes requests carrying `x-user: beta` to `subset: v2`?",
+      "options": [
+        { "id": "a", "text": "`match: [{ headers: { x-user: { exact: \"beta\" } } }]`" },
+        { "id": "b", "text": "`subsets: [{ name: beta }]`" },
+        { "id": "c", "text": "`selector: { x-user: beta }`" },
+        { "id": "d", "text": "`from: [{ principals: [\"beta\"] }]`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`VirtualService` matches HTTP headers under `http[].match[].headers`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which track-03 Kubernetes object does Istio's `Gateway` + `VirtualService` pair replace at the cluster edge?",
+      "options": [
+        { "id": "a", "text": "`Ingress`" },
+        { "id": "b", "text": "`ConfigMap`" },
+        { "id": "c", "text": "`PersistentVolumeClaim`" },
+        { "id": "d", "text": "`DaemonSet`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Gateway` + `VirtualService` replaces plain `Ingress` while reusing the same routing primitives used inside the mesh."
+    }
+  ]
+}

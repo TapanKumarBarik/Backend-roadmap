@@ -1,0 +1,211 @@
+{
+  "title": "Pod Security & Admission Control",
+  "topic": "security",
+  "difficulty": "intermediate",
+  "module": "learn/11-security-deep-dive/03-pod-security-and-admission-control/README.md",
+  "description": "Pod securityContext hardening, Linux capabilities, seccomp RuntimeDefault, Pod Security Admission (PSA) standards/modes, and safe dry-run rollouts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is setting `USER 10001` in a Dockerfile insufficient to guarantee non-root execution in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Kubernetes ignores Dockerfile USER directives completely" },
+        { "id": "b", "text": "A Pod manifest can override `securityContext.runAsUser: 0` or `privileged: true` unless admission control blocks it" },
+        { "id": "c", "text": "Dockerfiles only apply to initContainers" },
+        { "id": "d", "text": "UID 10001 has root privileges in Linux" }
+      ],
+      "answer": ["b"],
+      "explanation": "Image metadata is a default; Pod Security Admission (`restricted`) + `runAsNonRoot: true` enforces it at deploy time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Pod Security Standard blocks `privileged: true`, host namespaces, and `hostPath` while remaining compatible with most apps that don't yet set `runAsNonRoot`?",
+      "options": [
+        { "id": "a", "text": "privileged" },
+        { "id": "b", "text": "baseline" },
+        { "id": "c", "text": "restricted" },
+        { "id": "d", "text": "unconfined" }
+      ],
+      "answer": ["b"],
+      "explanation": "`baseline` blocks known privilege escalations (`privileged`, host namespaces, `hostPath`), while `restricted` adds `runAsNonRoot`, `drop: ALL`, and `seccomp`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which PSA mode allows violating Pods to be created while recording a violation in the Kubernetes API audit log?",
+      "options": [
+        { "id": "a", "text": "enforce" },
+        { "id": "b", "text": "audit" },
+        { "id": "c", "text": "warn" },
+        { "id": "d", "text": "block" }
+      ],
+      "answer": ["b"],
+      "explanation": "`audit` logs violations to the audit trail without rejecting the request."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Under the `restricted` Pod Security Standard, which Linux capability is the ONLY one allowed in `capabilities.add` after `drop: [\"ALL\"]`?",
+      "options": [
+        { "id": "a", "text": "CAP_SYS_ADMIN" },
+        { "id": "b", "text": "NET_BIND_SERVICE" },
+        { "id": "c", "text": "NET_RAW" },
+        { "id": "d", "text": "SYS_PTRACE" }
+      ],
+      "answer": ["b"],
+      "explanation": "`restricted` requires `drop: [\"ALL\"]` and permits adding back only `NET_BIND_SERVICE` if the app must bind a port below 1024."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Kubernetes enables `seccompProfile.type: RuntimeDefault` automatically on all Pods by default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "By default Pods run `Unconfined` with no seccomp syscall filter unless `seccompProfile.type: RuntimeDefault` (or `Localhost`) is set."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "An application fails with `Read-only file system` when `readOnlyRootFilesystem: true` is enabled. What is the recommended fix?",
+      "options": [
+        { "id": "a", "text": "Remove `readOnlyRootFilesystem: true`" },
+        { "id": "b", "text": "Mount a narrow `emptyDir` volume at the specific writable directory (e.g., `/var/cache` or `/tmp`)" },
+        { "id": "c", "text": "Set `privileged: true`" },
+        { "id": "d", "text": "Mount `hostPath: /`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mounting an `emptyDir` preserves read-only root filesystem hardening while giving the app a scratch directory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `allowPrivilegeEscalation: false` prevent inside a container?",
+      "options": [
+        { "id": "a", "text": "The container from reading ConfigMaps" },
+        { "id": "b", "text": "A child process from gaining more privileges than its parent (e.g., via setuid binaries)" },
+        { "id": "c", "text": "The Pod from scaling horizontally" },
+        { "id": "d", "text": "DNS lookups to CoreDNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "It sets the Linux `no_new_privs` flag so setuid/file-capability binaries cannot elevate privileges."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command previews which existing Pods in a namespace would violate `restricted` before you actually enforce it?",
+      "options": [
+        { "id": "a", "text": "kubectl label --dry-run=server --overwrite ns <ns> pod-security.kubernetes.io/enforce=restricted" },
+        { "id": "b", "text": "kubectl delete pods --all" },
+        { "id": "c", "text": "kubectl auth can-i --list" },
+        { "id": "d", "text": "kubectl get nodes -o wide" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--dry-run=server` runs the PSA admission check against existing Pods and prints warnings without mutating the namespace."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Labeling an active namespace with `pod-security.kubernetes.io/enforce=restricted` immediately evicts all non-compliant running Pods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "PSA only blocks new Pod creation/updates at admission time; existing Pods fail only on restart or rollout."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does dropping `NET_RAW` (via `capabilities.drop: [\"ALL\"]`) cause `ping` inside a container to fail with `permission denied`?",
+      "options": [
+        { "id": "a", "text": "ICMP raw sockets require `CAP_NET_RAW`, which is removed when all capabilities are dropped" },
+        { "id": "b", "text": "Loopback `127.0.0.1` is disabled in Kubernetes" },
+        { "id": "c", "text": "Busybox has no `ping` binary" },
+        { "id": "d", "text": "Seccomp blocks `echo`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dropping `ALL` removes kernel capabilities like `CAP_NET_RAW`, shrinking the post-exploitation surface."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Pod setting is effectively equivalent to handing over the worker node to a container?",
+      "options": [
+        { "id": "a", "text": "`readOnlyRootFilesystem: true`" },
+        { "id": "b", "text": "`privileged: true` or `hostPath: /`" },
+        { "id": "c", "text": "`runAsUser: 1000`" },
+        { "id": "d", "text": "`seccompProfile.type: RuntimeDefault`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Privileged containers disable isolation and `hostPath: /` exposes the node's entire root filesystem."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which policy requirement CANNOT be expressed by built-in Pod Security Admission and requires OPA/Gatekeeper instead?",
+      "options": [
+        { "id": "a", "text": "Blocking `privileged: true`" },
+        { "id": "b", "text": "Requiring `runAsNonRoot: true`" },
+        { "id": "c", "text": "Requiring all container images to come from `myreg.azurecr.io` and carry a `team` label" },
+        { "id": "d", "text": "Blocking `hostNetwork: true`" }
+      ],
+      "answer": ["c"],
+      "explanation": "PSA only enforces the three fixed Pod Security Standards; custom org rules require Gatekeeper or Azure Policy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happened to `PodSecurityPolicy` (PSP) in Kubernetes 1.25+?",
+      "options": [
+        { "id": "a", "text": "It was promoted to GA" },
+        { "id": "b", "text": "It was completely removed and replaced by Pod Security Admission (PSA)" },
+        { "id": "c", "text": "It was renamed to NetworkPolicy" },
+        { "id": "d", "text": "It is only available on Windows nodes" }
+      ],
+      "answer": ["b"],
+      "explanation": "PSP was deprecated in 1.21 and removed in 1.25 in favor of built-in PSA."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can a web server listen on HTTP without needing `CAP_NET_BIND_SERVICE` under `drop: [\"ALL\"]`?",
+      "options": [
+        { "id": "a", "text": "Run the container as UID 0" },
+        { "id": "b", "text": "Configure the app to listen on an unprivileged port (>= 1024, e.g. 8080) and expose port 80 via a Kubernetes `Service`" },
+        { "id": "c", "text": "Enable `hostNetwork: true`" },
+        { "id": "d", "text": "Disable PSA on the namespace" }
+      ],
+      "answer": ["b"],
+      "explanation": "Listening on port 8080 requires zero Linux capabilities while the Service maps external port 80 -> targetPort 8080."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: You can combine `enforce=baseline` with `warn=restricted` and `audit=restricted` on the same namespace.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Setting `enforce=baseline` while `warn`/`audit=restricted` is the standard graduated rollout pattern."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if you misspell the PSA namespace label key (e.g., `pod-security.kubernetes.io/enfore=restricted`)?",
+      "options": [
+        { "id": "a", "text": "Kubernetes rejects the label command" },
+        { "id": "b", "text": "PSA silently ignores the misspelled label and enforces nothing" },
+        { "id": "c", "text": "The namespace defaults to `restricted`" },
+        { "id": "d", "text": "All Pods in the cluster are restarted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always test an intentionally violating Pod to confirm PSA is actually active."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "Image Scanning & Supply-Chain Basics",
+  "topic": "security",
+  "difficulty": "beginner",
+  "module": "learn/11-security-deep-dive/01-image-scanning-and-supply-chain-basics/README.md",
+  "description": "SBOM extraction, Trivy CI gates, --exit-code 1 and --ignore-unfixed, base-image hygiene, Defender for Containers, and scanning vs signing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a container vulnerability scanner build under the hood before checking CVE databases?",
+      "options": [
+        { "id": "a", "text": "A NetworkPolicy manifest" },
+        { "id": "b", "text": "A Software Bill of Materials (SBOM) inventorying OS and language packages" },
+        { "id": "c", "text": "A TLS certificate chain" },
+        { "id": "d", "text": "A Kubernetes RoleBinding" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scanners first extract an SBOM of every OS package and language dependency, then match those versions against CVE feeds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where in a CI pipeline should `trivy image` run to act as an effective shift-left gate?",
+      "options": [
+        { "id": "a", "text": "After deploying to production AKS" },
+        { "id": "b", "text": "After pushing to ACR" },
+        { "id": "c", "text": "Strictly between `docker build` and `docker push`" },
+        { "id": "d", "text": "Only manually on developer laptops once a month" }
+      ],
+      "answer": ["c"],
+      "explanation": "Scanning between build and push prevents vulnerable images from ever entering the container registry."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Trivy flag turns a vulnerability report into a blocking CI gate that fails the pipeline job?",
+      "options": [
+        { "id": "a", "text": "--format cyclonedx" },
+        { "id": "b", "text": "--exit-code 1" },
+        { "id": "c", "text": "--quiet" },
+        { "id": "d", "text": "--no-progress" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without --exit-code 1, Trivy prints findings and exits 0, allowing the CI pipeline to continue and push."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `--ignore-unfixed` commonly paired with `--severity HIGH,CRITICAL` in CI gates?",
+      "options": [
+        { "id": "a", "text": "It hides all vulnerabilities in your application code" },
+        { "id": "b", "text": "It keeps the gate achievable by blocking only on CVEs that have an upstream fix available" },
+        { "id": "c", "text": "It automatically patches the Linux kernel" },
+        { "id": "d", "text": "It signs the container image with Cosign" }
+      ],
+      "answer": ["b"],
+      "explanation": "An unsatisfiable gate that blocks on unfixable CVEs cannot be passed by rebuilding and gets disabled by frustrated teams."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Most vulnerabilities reported by container image scanners come from your own application source code rather than the base image.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Most findings live in the base image's OS packages; choosing a minimal or distroless base often eliminates the bulk of the report."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What question does image signing (e.g., Cosign) answer that vulnerability scanning cannot?",
+      "options": [
+        { "id": "a", "text": "How many Python packages are installed" },
+        { "id": "b", "text": "Whether the image is the authentic, unmodified artifact produced by your trusted pipeline" },
+        { "id": "c", "text": "Whether a pip dependency has a known CVE" },
+        { "id": "d", "text": "Whether the Dockerfile uses a non-root USER" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scanning checks contents for known CVEs; signing proves integrity and provenance (STRIDE Tampering)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which STRIDE category does cryptographic image signing directly address?",
+      "options": [
+        { "id": "a", "text": "Denial of Service" },
+        { "id": "b", "text": "Tampering" },
+        { "id": "c", "text": "Repudiation" },
+        { "id": "d", "text": "Information Disclosure" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signing prevents an attacker from swapping or modifying an image digest between build and deployment."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Trivy subcommand scans Dockerfiles, Kubernetes YAML, and Terraform files for misconfigurations?",
+      "options": [
+        { "id": "a", "text": "trivy config ." },
+        { "id": "b", "text": "trivy image --format cyclonedx" },
+        { "id": "c", "text": "trivy sbom-diff" },
+        { "id": "d", "text": "trivy push" }
+      ],
+      "answer": ["a"],
+      "explanation": "trivy config inspects IaC and Dockerfile configurations (such as missing non-root USER directives)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do Trivy and Microsoft Defender for Containers complement each other in production?",
+      "options": [
+        { "id": "a", "text": "Trivy runs as a paid Azure daemon while Defender is a local CLI" },
+        { "id": "b", "text": "Trivy acts as the pre-push CI gate; Defender provides always-on ACR rescanning and runtime alerts" },
+        { "id": "c", "text": "They are identical tools and cannot be used together" },
+        { "id": "d", "text": "Defender replaces Dockerfile build steps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Trivy shifts left in CI; Defender for Containers continuously rescans stored ACR images as new CVEs are disclosed."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Pinning base images to `:latest` is recommended because it guarantees reproducible builds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": ":latest is a moving target that silently changes what you ship; pin to specific, current version tags or digests and rebuild regularly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Trivy output format generates a standard CycloneDX SBOM file?",
+      "options": [
+        { "id": "a", "text": "--format cyclonedx" },
+        { "id": "b", "text": "--format table" },
+        { "id": "c", "text": "--format sarif-only" },
+        { "id": "d", "text": "--format yaml-cve" }
+      ],
+      "answer": ["a"],
+      "explanation": "trivy image --format cyclonedx --output sbom.json exports a standard CycloneDX SBOM."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An attacker pushes a custom backdoor binary into ACR with zero known CVEs. Why will CVE scanning not catch it?",
+      "options": [
+        { "id": "a", "text": "Trivy only scans Go binaries" },
+        { "id": "b", "text": "CVE scanners only match against known, published vulnerabilities, not custom malicious binaries" },
+        { "id": "c", "text": "ACR disables scanning on Tuesdays" },
+        { "id": "d", "text": "Backdoors are automatically deleted by Docker" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only image signing and admission-time signature verification stop an untrusted, tampered artifact."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why must you still rebuild container images regularly even if your application code hasn't changed?",
+      "options": [
+        { "id": "a", "text": "Docker images expire after 30 days and refuse to start" },
+        { "id": "b", "text": "Upstream base-image security patches only enter your image when you rebuild against the patched base" },
+        { "id": "c", "text": "Kubernetes deletes unused images every week" },
+        { "id": "d", "text": "To reset the container's MAC address" }
+      ],
+      "answer": ["b"],
+      "explanation": "A CVE fixed upstream in python:3.12-slim does not protect your running image until you rebuild and redeploy."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Trivy scans only OS packages (dpkg/apk) and cannot detect vulnerabilities in npm, pip, or Go modules.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Trivy scans both OS packages and language-level dependencies (npm, pip, Go modules, etc.)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Azure CLI command resets Microsoft Defender for Containers back to the non-billable tier after a lab?",
+      "options": [
+        { "id": "a", "text": "az security pricing create -n Containers --tier Free" },
+        { "id": "b", "text": "az acr delete --name Containers" },
+        { "id": "c", "text": "az aks disable-addons -a defender" },
+        { "id": "d", "text": "az security pricing show -n Containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting the Containers pricing tier back to Free prevents ongoing per-resource Defender charges."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a clean Trivy scan (0 CVEs found) still tell you nothing about?",
+      "options": [
+        { "id": "a", "text": "Installed OS package versions" },
+        { "id": "b", "text": "Zero-day flaws, your own business-logic bugs, and post-build image tampering" },
+        { "id": "c", "text": "Known CRITICAL CVEs in Debian packages" },
+        { "id": "d", "text": "Known CVEs in requirements.txt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Vulnerability scanning is one layer of defense in depth; it only checks against known, published CVEs."
+    }
+  ]
+}

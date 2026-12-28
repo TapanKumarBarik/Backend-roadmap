@@ -1,0 +1,213 @@
+{
+  "title": "Mesh Observability",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/13-service-mesh/06-mesh-observability/README.md",
+  "description": "Istio Envoy metrics (:15020/stats/prometheus), Kiali service graph, traceparent header forwarding, Telemetry CRD tuning, and scraper troubleshooting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Istio generate golden-signal metrics (rate, errors, duration) for every service without application code changes?",
+      "options": [
+        { "id": "a", "text": "Every meshed request passes through Envoy sidecars, which record source, destination, status, and latency automatically" },
+        { "id": "b", "text": "`istiod` injects Prometheus client SDKs into application source code" },
+        { "id": "c", "text": "kube-proxy exports HTTP status codes" },
+        { "id": "d", "text": "Kiali sends synthetic probes to every Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Envoy sits on every request path, it emits uniform L7 infrastructure telemetry for all traffic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On which port and path do Istio Envoy sidecars expose Prometheus metrics?",
+      "options": [
+        { "id": "a", "text": "`:15020/stats/prometheus`" },
+        { "id": "b", "text": "`:9093/api/v2/alerts`" },
+        { "id": "c", "text": "`:4317/otlp`" },
+        { "id": "d", "text": "`:15443/sni`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Istio's sidecar agent exposes merged Envoy + agent metrics on TCP `15020` at `/stats/prometheus`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which two Istio Prometheus metrics track request counts/errors and request latency?",
+      "options": [
+        { "id": "a", "text": "`istio_requests_total` and `istio_request_duration_milliseconds`" },
+        { "id": "b", "text": "`loki_discarded_samples_total` and `up`" },
+        { "id": "c", "text": "`kube_pod_info` and `node_cpu_seconds_total`" },
+        { "id": "d", "text": "`envoy_sni_total` and `istio_ca_certs`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Istio standardizes on `istio_requests_total` (Counter) and `istio_request_duration_milliseconds` (Histogram)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does **Kiali** display using Prometheus's Istio metrics?",
+      "options": [
+        { "id": "a", "text": "A live service topology graph with request rates, error %, canary edge weights, and mTLS padlock icons" },
+        { "id": "b", "text": "Raw Kubernetes etcd key-value dumps" },
+        { "id": "c", "text": "Application CPU flamegraphs" },
+        { "id": "d", "text": "Container image vulnerability CVEs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kiali reads Istio metrics from Prometheus to visualize live traffic flow, mTLS state, and config validation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Even with Istio installed, what must your application code still do for end-to-end distributed traces to link across services?",
+      "options": [
+        { "id": "a", "text": "Forward inbound trace headers (`traceparent`, `x-b3-*`) onto outbound HTTP/gRPC calls" },
+        { "id": "b", "text": "Implement Envoy's xDS protocol in app code" },
+        { "id": "c", "text": "Write spans directly to `/var/log/pods`" },
+        { "id": "d", "text": "Disable `istio-proxy` on downstream Pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envoy emits per-hop spans automatically, but only the app knows which outbound call was triggered by which inbound request."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Istio's mesh observability replaces the need for application-level business metrics (such as `orders_placed_total`) from Track 12.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Envoy only sees L7 HTTP/gRPC traffic; domain and business metrics must still be instrumented in application code."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Kiali shows an empty graph even though `frontend` is actively calling `backend`. What are the two most likely causes?",
+      "options": [
+        { "id": "a", "text": "A `NetworkPolicy` or a deny-by-default `AuthorizationPolicy` is blocking Prometheus from scraping `:15020/stats/prometheus` (`403` or timeout)" },
+        { "id": "b", "text": "The services are using HTTP/1.1" },
+        { "id": "c", "text": "`STRICT` mTLS hides metrics from Kiali" },
+        { "id": "d", "text": "Kiali requires `profile=minimal`" }
+      ],
+      "answer": ["a"],
+      "explanation": "An empty Kiali graph often means Prometheus is blocked from scraping sidecar metrics, blinding the dashboard."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do `VirtualService` canary weights (Module 03) and `AuthorizationPolicy` denials (Module 05) appear in Kiali?",
+      "options": [
+        { "id": "a", "text": "Canaries appear as weighted edges to `v1`/`v2` version nodes; `403` authz denials appear as red error edges" },
+        { "id": "b", "text": "Neither appears in Kiali" },
+        { "id": "c", "text": "Both appear as `Pending` Pods" },
+        { "id": "d", "text": "Canaries appear as TCP resets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kiali annotates edges with traffic distribution percentages, mTLS padlocks, and HTTP error percentages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Istio CRD lets you tune trace sampling rates, metrics, and access logs mesh-wide or per namespace?",
+      "options": [
+        { "id": "a", "text": "`Telemetry` (`kind: Telemetry`)" },
+        { "id": "b", "text": "`PeerAuthentication`" },
+        { "id": "c", "text": "`ServiceEntry`" },
+        { "id": "d", "text": "`Gateway`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Istio's `Telemetry` API configures tracing sampling percentages, metric overrides, and Envoy access logging."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why shouldn't you leave Istio trace sampling at `100%` in high-QPS production?",
+      "options": [
+        { "id": "a", "text": "Sidecars see every request, so 100% tracing generates massive CPU overhead, Collector load, and storage cost" },
+        { "id": "b", "text": "100% sampling disables `istio_requests_total`" },
+        { "id": "c", "text": "Jaeger crashes if sampling > 10%" },
+        { "id": "d", "text": "mTLS stops working at 100% sampling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sample traces (e.g., 1%–5%) in production to balance debugging visibility with infrastructure cost."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Istio's Envoy metrics are emitted in Prometheus format so your existing Track 12 Prometheus and Grafana stack can scrape and visualize them directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The mesh acts as a telemetry producer feeding your existing Prometheus/Grafana/OTel stack."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `istio_requests_total`, which label identifies whether a metric was emitted by the caller's sidecar or the receiver's sidecar?",
+      "options": [
+        { "id": "a", "text": "`reporter` (`source` vs `destination`)" },
+        { "id": "b", "text": "`le`" },
+        { "id": "c", "text": "`up`" },
+        { "id": "d", "text": "`trace_id`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`reporter=\"source\"` is recorded by the client sidecar; `reporter=\"destination\"` is recorded by the server sidecar."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which `istio_requests_total` labels help you gate a canary rollout on `v2` error rate?",
+      "options": [
+        { "id": "a", "text": "`destination_workload`, `destination_version=\"v2\"`, and `response_code`" },
+        { "id": "b", "text": "`pod_ip` and `user_id`" },
+        { "id": "c", "text": "`container_id` and `node_mac`" },
+        { "id": "d", "text": "`alertname` and `rack`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering by `destination_version=\"v2\"` and `response_code=~\"5..\"` isolates canary error rate cleanly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does a padlock icon on a Kiali graph edge confirm?",
+      "options": [
+        { "id": "a", "text": "Traffic along that edge is encrypted and mutually authenticated with mTLS" },
+        { "id": "b", "text": "The service is read-only" },
+        { "id": "c", "text": "The Pod has a `NetworkPolicy`" },
+        { "id": "d", "text": "Trace sampling is 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kiali inspects `connection_security_policy=\"mutual_tls\"` on Istio metrics to draw mTLS padlocks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If an `AuthorizationPolicy` on `backend` blocks Prometheus from scraping `:15020`, how do you inspect the scraper failure?",
+      "options": [
+        { "id": "a", "text": "Check Prometheus `/targets` (shows `403 Forbidden` or timeout) and allow Prometheus in `NetworkPolicy` / `AuthorizationPolicy`" },
+        { "id": "b", "text": "Delete `backend-v2`" },
+        { "id": "c", "text": "Set `PeerAuthentication` to `DISABLE`" },
+        { "id": "d", "text": "Restart Kiali Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus `/targets` immediately distinguishes `403` (AuthZ) from `i/o timeout` (NetworkPolicy)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which header formats does Envoy commonly propagate for distributed tracing?",
+      "options": [
+        { "id": "a", "text": "W3C `traceparent` and Zipkin `x-b3-*` headers" },
+        { "id": "b", "text": "`Authorization: Bearer` only" },
+        { "id": "c", "text": "`Cache-Control` only" },
+        { "id": "d", "text": "`X-Istio-Weight`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applications should forward `traceparent` (and `tracestate` / `x-b3-*` if configured) from inbound to outbound requests."
+    }
+  ]
+}

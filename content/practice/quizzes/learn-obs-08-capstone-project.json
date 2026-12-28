@@ -1,0 +1,213 @@
+{
+  "title": "Observability Capstone Project",
+  "topic": "observability",
+  "difficulty": "advanced",
+  "module": "learn/12-observability-deep-dive/08-capstone-project/README.md",
+  "description": "End-to-end observable microservice stack: API Gateway + Order Service + PostgreSQL wired to Prometheus, Loki, Tempo, Alertmanager, and Grafana.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the capstone architecture, which services run in the `production` namespace?",
+      "options": [
+        { "id": "a", "text": "Prometheus and Alertmanager" },
+        { "id": "b", "text": "API Gateway, Order Service, and PostgreSQL" },
+        { "id": "c", "text": "Grafana and Promtail only" },
+        { "id": "d", "text": "kube-apiserver and etcd" }
+      ],
+      "answer": ["b"],
+      "explanation": "The application workloads live in `production` while the observability stack runs in `monitoring`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did Tempo show two disconnected single-span traces instead of one unified waterfall (`Gateway.Checkout` → `OrderService.ProcessOrder`)?",
+      "options": [
+        { "id": "a", "text": "The API Gateway failed to inject the W3C `traceparent` header into its outbound HTTP request to Order Service" },
+        { "id": "b", "text": "Prometheus `scrape_interval` was 15s" },
+        { "id": "c", "text": "Loki rate-limited the logs" },
+        { "id": "d", "text": "PostgreSQL had no index" }
+      ],
+      "answer": ["a"],
+      "explanation": "Missing `traceparent` causes Order Service to extract an empty context and generate a separate random `trace_id`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three checks diagnose why a `ServiceMonitor` target is missing or DOWN in Prometheus?",
+      "options": [
+        { "id": "a", "text": "Verify `serviceMonitorSelector` labels (e.g. `release: kps`), confirm `endpoints[].port` uses the Service port's string `name`, and check `namespaceSelector`" },
+        { "id": "b", "text": "Delete Tempo, restart Grafana, and clear browser cookies" },
+        { "id": "c", "text": "Add `user_id` to Prometheus labels" },
+        { "id": "d", "text": "Switch `ServiceMonitor` to `Deployment`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Label selectors, named Service ports, and namespace selectors are the three most common ServiceMonitor misconfigurations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does the capstone verify that Prometheus Exemplars do not blow up TSDB memory?",
+      "options": [
+        { "id": "a", "text": "Exemplars are stored in a fixed-size in-memory circular buffer (~110,000 samples) and never create new time series" },
+        { "id": "b", "text": "Exemplars are written only to `/dev/null`" },
+        { "id": "c", "text": "Exemplars are hashed into 4 buckets" },
+        { "id": "d", "text": "Prometheus restarts every hour to clear exemplars" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike metric labels, exemplars sit outside the TSDB inverted index in a bounded ring buffer."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where must `trace_id` and `user_id` be placed in the capstone's structured logs?",
+      "options": [
+        { "id": "a", "text": "As Promtail stream labels" },
+        { "id": "b", "text": "Inside the newline-delimited JSON payload written to `stdout`" },
+        { "id": "c", "text": "In the Kubernetes Service `name`" },
+        { "id": "d", "text": "In Prometheus `ServiceMonitor` annotations" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loki stream labels stay bounded (`namespace`, `app`, `env`), while high-cardinality IDs stay in the JSON log body."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, `ServiceMonitor.spec.endpoints[].port` should be set to the numeric value `8080`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`endpoints[].port` must match the string `name` of the port on the Kubernetes `Service` (e.g., `http` or `metrics`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Tempo HTTP API query verifies that both `Gateway.Checkout` and `OrderService.ProcessOrder` spans exist under one `trace_id`?",
+      "options": [
+        { "id": "a", "text": "`curl -s http://localhost:3200/api/traces/<trace_id>`" },
+        { "id": "b", "text": "`curl -s http://localhost:9093/api/v2/alerts`" },
+        { "id": "c", "text": "`kubectl get servicemonitors`" },
+        { "id": "d", "text": "`promtool check rules`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tempo's `/api/traces/<trace_id>` endpoint returns the JSON batches and spans for that trace."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which component in the `monitoring` namespace collects `stdout` logs from Gateway and Order Service Pods?",
+      "options": [
+        { "id": "a", "text": "Promtail DaemonSet" },
+        { "id": "b", "text": "Alertmanager" },
+        { "id": "c", "text": "Tempo" },
+        { "id": "d", "text": "Prometheus Pushgateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Promtail runs as a DaemonSet on each node, tailing container logs and pushing them to Loki."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What triggers Alertmanager to enter the `firing` state during the capstone verification?",
+      "options": [
+        { "id": "a", "text": "A `PrometheusRule` SLO error-rate breach (>5% over 3m) triggered by failure traffic from the load generator" },
+        { "id": "b", "text": "Opening Grafana Explore" },
+        { "id": "c", "text": "Running `kubectl get pods`" },
+        { "id": "d", "text": "Restarting CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting 5xx failures breaches the `PrometheusRule` threshold for the `for: 3m` window, firing the alert to Alertmanager."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Grafana template variable is required on the capstone's unified dashboard?",
+      "options": [
+        { "id": "a", "text": "`$service`" },
+        { "id": "b", "text": "`$user_id`" },
+        { "id": "c", "text": "`$trace_id_random`" },
+        { "id": "d", "text": "`$sql_password`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `$service` template variable lets engineers filter RED panels and logs by service (`gateway`, `order-service`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which OTLP port does Tempo listen on in the capstone diagram for trace ingestion?",
+      "options": [
+        { "id": "a", "text": "4318" },
+        { "id": "b", "text": "9093" },
+        { "id": "c", "text": "5432" },
+        { "id": "d", "text": "3000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tempo ingests OTLP/HTTP traces on port `4318` (and OTLP/gRPC on `4317`)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, a single click in Grafana should move an engineer from a Prometheus latency Exemplar → Tempo trace waterfall → Loki error logs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Wiring Exemplars, `tracesToLogs`, and `derivedFields` creates the complete 1-click correlation loop."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do we attach semantic attributes like `http.status_code` and `db.system` to Tempo spans?",
+      "options": [
+        { "id": "a", "text": "So engineers can filter traces in TraceQL by error status or database type without guessing" },
+        { "id": "b", "text": "So Prometheus can scrape Tempo" },
+        { "id": "c", "text": "So Loki disables JSON parsing" },
+        { "id": "d", "text": "Because `traceparent` requires SQL queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Semantic attributes make traces searchable and self-describing in Tempo."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which LogQL query in Grafana Explore verifies structured JSON error logging for `order-service`?",
+      "options": [
+        { "id": "a", "text": "`{app=\"order-service\"} | json | status >= 500`" },
+        { "id": "b", "text": "`rate(http_requests_total[5m])`" },
+        { "id": "c", "text": "`up{job=\"order-service\"} == 0`" },
+        { "id": "d", "text": "`histogram_quantile(0.99, le)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `{app=\"order-service\"}` selector paired with `| json | status >= 500` filters structured 5xx error logs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should Alertmanager group alerts in the capstone so a multi-pod outage produces one clean notification?",
+      "options": [
+        { "id": "a", "text": "`group_by: ['alertname', 'service', 'namespace']`" },
+        { "id": "b", "text": "`group_by: ['pod_ip', 'timestamp']`" },
+        { "id": "c", "text": "`group_wait: 0s`" },
+        { "id": "d", "text": "Disable `inhibit_rules`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping by `alertname`, `service`, and `namespace` bundles all failing replicas of a service into one alert."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main architectural takeaway of the Observability Capstone?",
+      "options": [
+        { "id": "a", "text": "Observability should be designed into the application contract (metrics, traces, logs sharing `trace_id`) rather than bolted on afterward" },
+        { "id": "b", "text": "Metrics alone are enough for distributed debugging" },
+        { "id": "c", "text": "Logs should never use JSON" },
+        { "id": "d", "text": "Alerts should always page on CPU > 70%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent instrumentation across all three pillars—linked by `trace_id`—turns telemetry into rapid root-cause resolution."
+    }
+  ]
+}

@@ -1,11 +1,32 @@
 # Provisioning Real Azure Infrastructure
 
-> **Prerequisites:** Completed Modules 00–05 (Terraform workflow, `azurerm` provider, variables/outputs, remote state backend), plus foundational understanding of Azure VNets/NSGs (Track 5) and AKS/ACR (Track 7).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Kubernetes Platform Engineers, Cloud Infrastructure Engineers.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 7 of 9** · Prerequisites: Completed Lessons 1–6 (Terraform workflow, `azurerm` provider, variables/outputs, remote state backend), plus foundational understanding of Azure VNets/NSGs (Track 5) and AKS/ACR (Track 7)
+
+> [!sixty]
+> 1. **NSG attachment is a separate resource in `azurerm`.** `azurerm_subnet_network_security_group_association` binds `subnet_id` and `network_security_group_id`—forgetting it leaves the NSG unattached.
+> 2. **Bind `AcrPull` to `kubelet_identity[0].object_id`, not `identity`.** The control-plane `identity` does not pull container images on worker nodes; granting `AcrPull` to the wrong principal causes `401 Unauthorized` `ErrImagePull`.
+> 3. **Always inspect `# forces replacement` (`-/+`) on AKS plans.** Changing immutable fields like `dns_prefix` or `default_node_pool[0].name` destroys and recreates the entire cluster, wiping nodes and rotating `kubelet_identity`.
+> 4. **Output `kube_config_raw` as `sensitive = true` and protect remote state.** Even with `sensitive = true`, cluster credentials sit in plaintext inside `terraform.tfstate`.
+> 5. **Destroy billable AKS clusters immediately after labs.** Worker-node VMs, managed disks, and load balancers bill continuously until `terraform destroy` completes and `az aks list -o table` returns empty.
 
 > [!TIP]
 > **The Golden Rule of Declarative Azure Provisioning:** Treat every `terraform plan` output for stateful compute (`azurerm_kubernetes_cluster`, subnets, or databases) like a database schema migration—never approve an unreviewed `-/+` force-replacement line, always bind `AcrPull` to `kubelet_identity[0].object_id` (not the control-plane identity), and run `terraform destroy` immediately after completing billable labs.
+
+## Roadmap
+
+Standing up a VNet, NSG, AKS cluster, and ACR by hand with `az` CLI takes a dozen fragile, order-dependent commands and leaves no reproducible blueprint for teardown.
+
+After this lesson you will be able to:
+- Translate imperative VNet, subnet, and NSG commands into declarative `azurerm` blocks including `azurerm_subnet_network_security_group_association`.
+- Provision an AKS cluster (`azurerm_kubernetes_cluster`) and ACR (`azurerm_container_registry`) wired via `azurerm_role_assignment` for `AcrPull`.
+- Distinguish between `identity` (control plane) and `kubelet_identity[0].object_id` (node image pulls) when assigning RBAC roles.
+- Audit `terraform plan` for `# forces replacement` on immutable AKS fields and verify zero-billing teardown with `az aks list`.
+
+> [!key]
+> Wire AKS, ACR, and NSG associations through attribute references so Terraform sequences creation, and treat any `-/+` on AKS as a production stop-sign.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -136,6 +157,12 @@ output "kube_config" {
 ```
 
 Then `terraform output -raw kube_config > ~/.kube/aks-tf-config`. It's sensitive because it contains cluster credentials — and, as module 03 warned, it's still stored in plaintext in state, another reason your state belongs in the locked remote backend from module 05.
+
+> [!model]
+> Think of declarative Azure provisioning as **assembling an RBAC-and-network dependency graph**: Terraform creates the RG, VNet, Subnet, NSG, ACR, and AKS cluster in DAG order, then bridges them via `subnet_network_security_group_association` and `kubelet_identity[0].object_id` -> `AcrPull`.
+
+> [!pitfall]
+> **Blindly approving `-/+` (`# forces replacement`) on `azurerm_kubernetes_cluster`.** Editing immutable attributes like `dns_prefix` or `default_node_pool[0].name` triggers a full cluster destroy-and-recreate, causing immediate downtime and invalidating existing `AcrPull` role bindings.
 
 ---
 
@@ -620,31 +647,91 @@ To place AKS in a specific subnet you set `default_node_pool { ... vnet_subnet_i
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] Provisioning Azure Infrastructure — Master Cheat Sheet
+> ### 1. Key `azurerm` Resource Types
+> - `azurerm_virtual_network` + `azurerm_subnet` — Core network & subnet CIDR slices
+> - `azurerm_network_security_group` + `azurerm_subnet_network_security_group_association` — Firewall rules & explicit subnet binding
+> - `azurerm_container_registry` + `azurerm_kubernetes_cluster` — Private image registry & managed AKS cluster
+> - `azurerm_role_assignment` — Bind `kubelet_identity[0].object_id` to `AcrPull` on ACR `id`
+>
+> ### 2. Credentials & Teardown Commands
+> - `terraform output -raw kube_config > ~/.kube/aks-tf-config` — Extract sensitive kubeconfig after apply
+> - `terraform destroy` — Delete AKS, ACR, VNet, NSG, and the AKS-managed `MC_*` resource group
+> - `az aks list -o table && az group list -o table` — Confirm zero billable compute remains
+>
+> ### 3. Production Provisioning Checklist
+> - [ ] Attach every NSG explicitly with `azurerm_subnet_network_security_group_association`
+> - [ ] Grant `AcrPull` to `kubelet_identity[0].object_id`, never control-plane `identity`
+> - [ ] Check `terraform plan` for `# forces replacement` before touching AKS
+> - [ ] Store state in the locked remote `azurerm` backend (`kube_config_raw` is plaintext in state)
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What `azurerm` resource type corresponds to `az network vnet create`, and which corresponds to `az aks create`?
-2. In `azurerm`, how do you attach an NSG to a subnet — is it a field on the subnet? 
-3. What does `az aks update --attach-acr` become in Terraform, and what three things does that resource specify?
-4. Which identity do you grant `AcrPull` — the cluster's `identity` or its `kubelet_identity` — and how is it addressed?
-5. How do you get a usable kubeconfig out of a Terraform-built AKS cluster, and why must that output be `sensitive`?
-6. You deleted the NSG in the portal by accident. What does `terraform plan` then show, and how do you recover the NSG?
-7. A plan shows `-/+` on the whole AKS cluster after you edited its `dns_prefix`. What will applying do, and what should you do instead?
-8. After `terraform destroy` of your infra config, which *other* resource group also disappears, and how do you confirm nothing is still billing?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why do pods on a Terraform-provisioned AKS cluster sometimes fail with `ErrImagePull: 401 Unauthorized` even when `azurerm_role_assignment` succeeded?**  
+> The most common cause is binding `principal_id` to `azurerm_kubernetes_cluster.aks.identity[0].principal_id` (the control-plane identity) instead of `azurerm_kubernetes_cluster.aks.kubelet_identity[0].object_id` (the node kubelet identity that actually pulls container images from ACR).
 
-1. `az network vnet create` → `azurerm_virtual_network`; `az aks create` → `azurerm_kubernetes_cluster`.
-2. Not a field on the subnet — it's a separate resource, `azurerm_subnet_network_security_group_association`, referencing both the subnet ID and the NSG ID.
-3. An `azurerm_role_assignment` granting `AcrPull`. It specifies the principal (the cluster's kubelet identity), the role (`role_definition_name = "AcrPull"`), and the scope (the ACR's resource ID).
-4. The `kubelet_identity` (the image-pulling identity), addressed as `azurerm_kubernetes_cluster.aks.kubelet_identity[0].object_id`. The cluster's `identity` is the control-plane identity and is the wrong principal for pulls.
-5. Surface `azurerm_kubernetes_cluster.aks.kube_config_raw` as an output and write it with `terraform output -raw kube_config > file`. It must be `sensitive` because it contains cluster credentials (and is stored in state in plaintext).
-6. Terraform detects the drift and plans to recreate the NSG (and its association) to match config; you recover by running `terraform apply`, which rebuilds exactly what was deleted.
-7. Applying would destroy and recreate the entire cluster (downtime, new identity, broken AcrPull until re-created) because `dns_prefix` is immutable. Instead, revert the change so the plan shows no changes.
-8. The AKS-managed `MC_*` node resource group disappears too (destroying the cluster cascades to it). Confirm with `az aks list -o table` (empty) and `az group list -o table` showing neither group remains.
+> [!interview]
+> **What happens if you change `dns_prefix` or `default_node_pool[0].name` on an existing AKS cluster in Terraform?**  
+> Both are immutable in Azure Resource Manager (`# forces replacement`), so `terraform plan` proposes `-/+` (destroy-and-recreate). Applying destroys the running cluster and its `MC_*` node group, creates a new cluster with a new `kubelet_identity`, and causes full workload downtime.
 
+> [!interview]
+> **In `azurerm`, why isn't an NSG active just by declaring `azurerm_network_security_group` in the same resource group as a subnet?**  
+> Creating an NSG only defines the rule container. You must declare a separate `azurerm_subnet_network_security_group_association` resource linking `subnet_id` and `network_security_group_id` before any traffic rules take effect.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Provisioning Real Azure Infrastructure Quiz](/practice/quiz/learn-tf-06-provisioning-azure-infra/).
+
+<details>
+<summary><strong>1. Which <code>azurerm</code> resource type attaches an NSG to a subnet?</strong></summary>
+
+`azurerm_subnet_network_security_group_association`, which references both `subnet_id` and `network_security_group_id`.
 </details>
+
+<details>
+<summary><strong>2. Which AKS identity receives the <code>AcrPull</code> role assignment, and how is it addressed?</strong></summary>
+
+The kubelet identity, addressed as `azurerm_kubernetes_cluster.aks.kubelet_identity[0].object_id` (not the control-plane `identity`).
+</details>
+
+<details>
+<summary><strong>3. How do you extract a usable kubeconfig from Terraform, and why must the output be <code>sensitive</code>?</strong></summary>
+
+Export `azurerm_kubernetes_cluster.aks.kube_config_raw` as a `sensitive = true` output and run `terraform output -raw kube_config > file`. It is sensitive because it holds cluster admin credentials.
+</details>
+
+<details>
+<summary><strong>4. You accidentally deleted an NSG in the Azure Portal. What does <code>terraform plan</code> show, and how do you recover?</strong></summary>
+
+Terraform detects the drift during refresh and plans `+` to recreate the NSG and its subnet association; running `terraform apply` restores it to match HCL.
+</details>
+
+<details>
+<summary><strong>5. A plan shows <code>-/+</code> on <code>azurerm_kubernetes_cluster.aks</code> after editing <code>dns_prefix</code>. What happens if you apply?</strong></summary>
+
+Terraform destroys and recreates the entire AKS cluster (wiping nodes, causing downtime, and rotating `kubelet_identity`). Revert the change instead.
+</details>
+
+<details>
+<summary><strong>6. After <code>terraform destroy</code>, which AKS-created resource group also disappears, and how do you verify zero billing?</strong></summary>
+
+The AKS-managed `MC_*` node resource group disappears automatically. Verify with `az aks list -o table` and `az group list -o table` returning empty.
+</details>
+
+---
+
+## Summary
+
+- **Declarative networking:** Declare `azurerm_virtual_network`, `azurerm_subnet`, `azurerm_network_security_group`, and `azurerm_subnet_network_security_group_association` as linked resources.
+- **Least-privilege AKS-ACR wiring:** Grant `AcrPull` to `kubelet_identity[0].object_id` via `azurerm_role_assignment`, letting Terraform sequence creation via DAG edges.
+- **Immutability guardrails:** Always inspect `terraform plan` for `-/+` (`# forces replacement`) on AKS before approving changes.
+- **Cost & credential hygiene:** Keep `kube_config_raw` out of Git by using locked remote state, and run `terraform destroy` immediately after labs.
+- **Next:** Move to [07 — Terraform in CI/CD & Testing](../07-terraform-in-cicd-and-testing/README.md) to automate `fmt`, `validate`, `tflint`, `checkov`, `terraform test`, and OIDC-authenticated `plan`/`apply`.
 
 ---
 

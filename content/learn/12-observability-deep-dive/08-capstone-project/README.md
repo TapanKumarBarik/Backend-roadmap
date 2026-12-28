@@ -1,10 +1,33 @@
 # Capstone Project: A Fully Observable System, End to End
 
-> **Difficulty**: Advanced | **Estimated Time**: 60m | **Hands-On**: Capstone Project
+<!-- hero: hld -->
+**Track 12: Observability Deep Dive · Lesson 9 of 9** · Prerequisites: [07 - Correlating the Three Pillars](../07-correlating-the-three-pillars/README.md)
+
+> [!sixty]
+> 1. **Build observability into the service contract.** Every microservice in this capstone exposes `/metrics` with OpenMetrics exemplars, emits JSON logs with `trace_id` to `stdout`, and propagates `traceparent`.
+> 2. **Wire all five stack components together.** Prometheus scrapes `ServiceMonitors`, Alertmanager groups and inhibits `PrometheusRule` alerts, Promtail ships to Loki, and OTel exports spans to Tempo.
+> 3. **Verify `ServiceMonitor` discovery systematically.** Targets go `UP` only when `serviceMonitorSelector` labels, named `ports[].name`, and `namespaceSelector` all align.
+> 4. **Verify context propagation in Tempo.** A healthy checkout request produces one unified waterfall (`Gateway.Checkout` → `OrderService.ProcessOrder`), never two orphaned single-span traces.
+> 5. **Exemplars keep TSDB cardinality safe.** Attaching `trace_id` to histogram exemplars uses a fixed circular buffer in Prometheus and creates zero new time series.
 
 > [!TIP]
 > **The Golden Rule of End-to-End Observability:**
 > **Design observability into the application contract, not as an infrastructure afterthought.** A production microservice architecture is truly observable only when metrics provide instant health detection, distributed traces reveal cross-network dependencies and latencies, and structured logs furnish the discrete narrative of failures—all joined seamlessly by a common trace identifier.
+
+## Roadmap
+
+Understanding Prometheus, PromQL, Grafana, Loki, Tempo, and Alertmanager in isolation is only half the skill—production readiness comes from wiring all five together around real communicating microservices.
+
+After this capstone you will be able to:
+- Instrument an API Gateway and Order Service with Prometheus histograms, OpenMetrics exemplars, OTel spans, and structured JSON logging.
+- Deploy `ServiceMonitor`, `PrometheusRule`, and Alertmanager grouping/inhibition configs on Kubernetes.
+- Validate end-to-end `traceparent` propagation from Grafana latency exemplars into Tempo waterfalls and Loki error logs.
+- Diagnose broken scrapes, orphaned traces, and alert storms using repeatable verification checks.
+
+> [!key]
+> A production-ready observability stack proves itself when one synthetic failure triggers a grouped Alertmanager alert, renders a clickable Exemplar in Grafana, opens a multi-service Tempo waterfall, and filters the exact Loki error log.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -42,6 +65,12 @@ flowchart TD
     Grafana -->|LogQL + Derived Fields| Loki["Grafana Loki"]
     Grafana -->|Trace ID Waterfall| Tempo["Grafana Tempo"]
 ```
+
+> [!model]
+> Think of this capstone as a **closed-loop telemetry circuit**: user traffic enters the Gateway, propagates `traceparent` to the Order Service and PostgreSQL, fans out into Prometheus/Loki/Tempo, and converges back in Grafana and Alertmanager for 1-click diagnosis.
+
+> [!pitfall]
+> **Forgetting `release: kps` on `ServiceMonitor` or omitting `traceparent` injection on the Gateway's outbound HTTP client.** Either mistake silently breaks the circuit—leaving Prometheus targets missing or splitting one request into two disconnected Tempo traces.
 
 ---
 
@@ -476,6 +505,91 @@ Unlike metric labels (which multiply the total number of stored time series in R
 
 ---
 
-## Congratulations! Track 3 Complete
+> [!cheatsheet] End-to-End Observability Capstone — Master Cheat Sheet
+> ### 1. Application Telemetry Contract
+> - **Metrics (`/metrics`):** Request counter + latency histogram with `EnableOpenMetrics: true` and `trace_id` exemplars
+> - **Traces (OTLP `:4317`/`:4318`):** Root span in Gateway, `traceparent` injected into outbound HTTP headers, child span in Order Service
+> - **Logs (`stdout` JSON):** Low-cardinality stream labels (`namespace`, `app`, `env`) + `trace_id` in JSON body
+>
+> ### 2. Kubernetes & Alerting Manifests
+> - `ServiceMonitor` — Matches `release` selector, references named `Service` port, targets `production` namespace
+> - `PrometheusRule` — SLO error-rate alert (`> 5%` for `3m`) + `group_by` & `inhibit_rules` in Alertmanager
+> - **Grafana Glue:** `$service` variable + Prometheus Exemplars + Loki `derivedFields` + Tempo `tracesToLogs`
+>
+> ### 3. Capstone Verification Checklist
+> - [ ] Prometheus `/targets` shows both Gateway and Order Service `UP`
+> - [ ] Tempo trace API returns both `Gateway.Checkout` and `OrderService.ProcessOrder` under one `trace_id`
+> - [ ] Alertmanager enters `firing` state during injected 5xx load and resolves cleanly afterward
 
-You have successfully completed **Track 12: Observability Deep Dive**! You have mastered Prometheus metrics, PromQL query math, Grafana dashboard architecture, Loki log aggregation, OpenTelemetry distributed tracing, Alertmanager routing, and unified telemetry correlation.
+---
+
+## Interview questions
+
+> [!interview]
+> **In a multi-service Kubernetes deployment, why might Tempo show two separate single-span traces for one checkout request?**  
+> Context propagation broke between services: the upstream Gateway created a root span, but its outbound HTTP client failed to inject the `traceparent` header, so the downstream Order Service generated a new random `trace_id`.
+
+> [!interview]
+> **How do you verify whether a missing `ServiceMonitor` target is a label issue, port issue, or NetworkPolicy issue?**  
+> Check the `Prometheus` CR's `serviceMonitorSelector` and `namespaceSelector` first, verify `endpoints[].port` matches the Service port's string `name`, and then inspect Prometheus `/targets` for `i/o timeout` errors indicating a `NetworkPolicy` block.
+
+> [!interview]
+> **Why is it safe to attach unique `trace_id` exemplars to Prometheus histograms when `trace_id` is forbidden as a metric label?**  
+> Metric labels multiply active time series in the TSDB inverted index, whereas exemplars are stored in a fixed-size circular buffer in memory that overwrites old samples without creating new series.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observability Capstone Quiz](/practice/quiz/learn-obs-08-capstone-project/).
+
+<details>
+<summary><strong>1. Which two span names confirm `traceparent` propagation succeeded between Gateway and Order Service?</strong></summary>
+
+Both `Gateway.Checkout` and `OrderService.ProcessOrder` appear under the same `trace_id` in Tempo.
+</details>
+
+<details>
+<summary><strong>2. What must `ServiceMonitor.spec.endpoints[].port` reference in this capstone?</strong></summary>
+
+The Kubernetes `Service` port's string `name` (e.g., `http` or `metrics`), never the numeric `8080`.
+</details>
+
+<details>
+<summary><strong>3. Where should `user_id` and `trace_id` be placed in Loki logs?</strong></summary>
+
+Inside the structured JSON log body emitted to `stdout`, never as Loki stream labels.
+</details>
+
+<details>
+<summary><strong>4. Why does Prometheus need `namespaceSelector.matchNames: [production]` when `kube-prometheus-stack` runs in `monitoring`?</strong></summary>
+
+To allow Prometheus to discover `ServiceMonitors` deployed in the `production` application namespace.
+</details>
+
+<details>
+<summary><strong>5. How does Prometheus prevent Exemplars from causing an OOM crash?</strong></summary>
+
+It stores exemplars in a bounded, fixed-size circular buffer rather than indexing them in the TSDB.
+</details>
+
+<details>
+<summary><strong>6. What happens in Alertmanager when load-generator failure traffic stops after an SLO error-rate test?</strong></summary>
+
+Once the PromQL error rate drops below the threshold, the alert transitions back to `Inactive` and Alertmanager sends a `Resolved` notification.
+</details>
+
+---
+
+## Summary
+
+- **Full telemetry contract:** Every service emits low-cardinality `/metrics` with exemplars, OTLP traces with `traceparent`, and JSON logs with `trace_id`.
+- **Declarative K8s wiring:** `ServiceMonitor` and `PrometheusRule` automate discovery and SLO alerting.
+- **Correlated investigation:** Exemplars, `tracesToLogs`, and `derivedFields` link Prometheus, Tempo, and Loki in Grafana.
+- **Track 12 complete:** You are ready to apply these observability fundamentals inside a Service Mesh in [Track 13: Service Mesh](../../13-service-mesh/00-service-mesh-concepts/README.md).
+
+---
+
+## Congratulations! Track 12 Complete
+
+You have successfully completed **Track 12: Observability Deep Dive**! You have mastered Prometheus metrics, PromQL query math, Grafana dashboard architecture, Loki log aggregation, OpenTelemetry distributed tracing, Alertmanager routing, and unified telemetry correlation. Proceed to **[Track 13 · 00 - Service Mesh Concepts](../../13-service-mesh/00-service-mesh-concepts/README.md)** next.

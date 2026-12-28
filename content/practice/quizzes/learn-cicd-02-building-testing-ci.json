@@ -1,0 +1,213 @@
+{
+  "title": "Building & Testing in CI",
+  "topic": "cicd",
+  "difficulty": "intermediate",
+  "module": "learn/10-cicd-and-gitops/02-building-and-testing-in-ci/README.md",
+  "description": "Fail-fast testing tiers, ephemeral PostgreSQL and Redis service containers with healthchecks, strict branch protection, pipefail hygiene, and flaky test quarantine.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do integration tests using GitHub Actions `services:` fail intermittently with `ECONNREFUSED 127.0.0.1:5432` when `options:` is omitted?",
+      "options": [
+        { "id": "a", "text": "PostgreSQL does not listen on port 5432 inside Docker" },
+        { "id": "b", "text": "The job steps start before PostgreSQL finishes initializing unless a `--health-cmd` check is configured" },
+        { "id": "c", "text": "GitHub Actions blocks localhost TCP traffic" },
+        { "id": "d", "text": "Service containers only run on macOS runners" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without --health-cmd pg_isready, the runner executes test steps before the Postgres daemon is ready to accept connections."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What problem does enabling `strict: true` (Require branches to be up to date before merging) in GitHub branch protection solve?",
+      "options": [
+        { "id": "a", "text": "It disables all required status checks" },
+        { "id": "b", "text": "It prevents two independently green PRs tested against an older base commit from breaking main when merged together" },
+        { "id": "c", "text": "It automatically deletes feature branches after 1 hour" },
+        { "id": "d", "text": "It skips integration tests on pull requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "strict: true forces PRs to merge or rebase the latest main and re-run CI before merging."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can `pytest | tee test.log` exit with status code `0` even when unit tests fail?",
+      "options": [
+        { "id": "a", "text": "pytest never returns non-zero exit codes" },
+        { "id": "b", "text": "Without `set -o pipefail`, Bash returns the exit code of the last command in the pipe (`tee`), which succeeds" },
+        { "id": "c", "text": "tee automatically fixes failing assertions" },
+        { "id": "d", "text": "GitHub Actions ignores exit code 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Enabling set -euo pipefail ensures any failing command in a pipeline propagates its non-zero exit code."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which testing tier should execute first in a fail-fast CI pipeline?",
+      "options": [
+        { "id": "a", "text": "End-to-end staging tests" },
+        { "id": "b", "text": "Database-backed integration tests" },
+        { "id": "c", "text": "Lint & SAST checks (10-30 seconds)" },
+        { "id": "d", "text": "Nightly load tests" }
+      ],
+      "answer": ["c"],
+      "explanation": "Lint and SAST run in 10-30 seconds with zero external dependencies, catching obvious issues before slower phases."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which healthcheck command is appropriate for a Redis `services:` container in GitHub Actions?",
+      "options": [
+        { "id": "a", "text": "--health-cmd \"redis-cli ping\"" },
+        { "id": "b", "text": "--health-cmd pg_isready" },
+        { "id": "c", "text": "--health-cmd \"curl localhost:5432\"" },
+        { "id": "d", "text": "--health-cmd \"docker ps\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "redis-cli ping returns PONG with exit code 0 once the Redis server is ready."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Re-running a flaky CI job until it turns green is a safe way to gate destructive database migrations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Blindly retrying flaky suites masks real regressions and trains engineers to ignore CI failures, risking destructive migrations in main."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do ephemeral `services:` containers backed by `tmpfs` outperform mocked database drivers for integration tests?",
+      "options": [
+        { "id": "a", "text": "They validate real SQL migrations, constraints, and transactions at near-memory speed" },
+        { "id": "b", "text": "They deploy directly to production" },
+        { "id": "c", "text": "They require no network ports" },
+        { "id": "d", "text": "They replace unit tests completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real ephemeral containers catch SQL dialect errors, constraint violations, and migration bugs that in-memory mocks miss."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which GitHub CLI command lets you inspect live status check results for a pull request from the terminal?",
+      "options": [
+        { "id": "a", "text": "gh pr checks <pr-number>" },
+        { "id": "b", "text": "gh repo clone" },
+        { "id": "c", "text": "gh secret list" },
+        { "id": "d", "text": "gh auth status" }
+      ],
+      "answer": ["a"],
+      "explanation": "gh pr checks displays the live pass/fail/pending state of each CI check on a pull request."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the purpose of `actions/setup-*` with `cache: true` (for Go, Node, or Python)?",
+      "options": [
+        { "id": "a", "text": "It disables lockfiles" },
+        { "id": "b", "text": "It automatically caches package dependencies keyed on lockfiles to cut CI runtime" },
+        { "id": "c", "text": "It uploads production Docker images" },
+        { "id": "d", "text": "It enforces branch protection" }
+      ],
+      "answer": ["b"],
+      "explanation": "Built-in dependency caching in setup-node, setup-go, and setup-python restores modules from lockfiles without re-downloading every run."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the war story, what triggered the schema annihilation in production?",
+      "options": [
+        { "id": "a", "text": "A developer deleted the GitHub repository" },
+        { "id": "b", "text": "A broken fallback handler for a destructive DROP COLUMN migration was masked when a flaky suite passed on retry #6" },
+        { "id": "c", "text": "Redis ran out of disk space in CI" },
+        { "id": "d", "text": "GitHub Actions was down for maintenance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retry fatigue allowed a PR with a broken fallback handler and destructive migration to merge on a lucky green run."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if an `npm test` script in `package.json` appends `|| true`?",
+      "options": [
+        { "id": "a", "text": "Tests run twice as fast" },
+        { "id": "b", "text": "Non-zero test failures are swallowed and the CI step reports success" },
+        { "id": "c", "text": "It enables pipefail automatically" },
+        { "id": "d", "text": "It triggers PostgreSQL healthchecks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Appending || true forces an exit code of 0 regardless of test failures, silently bypassing CI gates."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a `services:` block for PostgreSQL, what does `--health-retries 5` with `--health-interval 5s` mean?",
+      "options": [
+        { "id": "a", "text": "The test suite will be retried 5 times" },
+        { "id": "b", "text": "Docker checks container readiness every 5 seconds and allows up to 5 failed probes before marking it unhealthy" },
+        { "id": "c", "text": "Five Postgres instances are started in parallel" },
+        { "id": "d", "text": "The container shuts down after 5 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "Healthcheck interval and retries give the database container time to initialize before failing or unblocking job steps."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Unit tests should mock external I/O and network boundaries so they finish in 30-90 seconds before database service containers boot.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fast in-memory unit tests catch business-logic regressions early before heavier service-backed integration tests run."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which endpoint is used with `gh api` to programmatically enforce required status checks on `main`?",
+      "options": [
+        { "id": "a", "text": ".../branches/main/protection/required_status_checks" },
+        { "id": "b", "text": ".../actions/artifacts" },
+        { "id": "c", "text": ".../issues/comments" },
+        { "id": "d", "text": ".../releases/latest" }
+      ],
+      "answer": ["a"],
+      "explanation": "The branch protection required_status_checks API enforces strict: true and required check contexts programmatically."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended way to fix a timing-sensitive flaky integration test after quarantining it?",
+      "options": [
+        { "id": "a", "text": "Increase time.Sleep() from 1s to 30s" },
+        { "id": "b", "text": "Replace arbitrary sleeps with deterministic condition-polling (e.g., eventually() with a timeout)" },
+        { "id": "c", "text": "Disable assertions in the test" },
+        { "id": "d", "text": "Run it only on developer laptops" }
+      ],
+      "answer": ["b"],
+      "explanation": "Polling for the expected state with a bounded timeout removes race conditions caused by variable CI runner CPU speed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Phase 4 testing type verifies API consumer/provider expectations or full staging flows?",
+      "options": [
+        { "id": "a", "text": "Formatter checks" },
+        { "id": "b", "text": "Contract / E2E tests (e.g., Pact or WireMock)" },
+        { "id": "c", "text": "Secret scanning" },
+        { "id": "d", "text": "Docker layer linting" }
+      ],
+      "answer": ["b"],
+      "explanation": "Contract and E2E tests sit in Phase 4 (5-15 minutes) as a pre-merge or nightly gate after faster unit and integration tiers pass."
+    }
+  ]
+}

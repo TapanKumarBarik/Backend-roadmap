@@ -1,11 +1,32 @@
 # Variables, Outputs & Data Sources
 
-> **Prerequisites:** Terraform resource blocks, implicit dependencies, and `azurerm` provider version pinning (Modules 00–02).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 4 of 9** · Prerequisites: Terraform resource blocks, implicit dependencies, and `azurerm` provider version pinning (Lessons 1–3)
+
+> [!sixty]
+> 1. **Variables without a `default` are required.** In CI/CD, always pass `-input=false` so missing variables fail fast instead of hanging the runner on an interactive prompt.
+> 2. **Variable precedence runs `-var` > `-var-file` > `terraform.tfvars` / `*.auto.tfvars` > `TF_VAR_*` > `default`.** Auto-loaded `.tfvars` files silently override `TF_VAR_*` environment variables.
+> 3. **`locals` are internal expressions; `variable`s are caller inputs.** Use `locals` for derived naming prefixes and merged tag maps that callers should not override directly.
+> 4. **`data` blocks are read-only (`<=` in plans) and never owned by Terraform.** They query pre-existing Azure resources (such as shared VNets) and are never modified or destroyed by `terraform destroy`.
+> 5. **`sensitive = true` hides terminal stdout only.** Sensitive variable and output values are still stored in plaintext inside `terraform.tfstate`, so state itself must live in an encrypted, access-controlled backend.
 
 > [!TIP]
 > **The Golden Rule of Variables, Outputs & Data Sources:** Use `variable` blocks for caller-supplied inputs, `locals` for derived internal expressions, and `data` blocks strictly for read-only lookups of pre-existing Azure resources you do not own—and never forget that `sensitive = true` hides console output only while `terraform.tfstate` still holds values in plaintext.
+
+## Roadmap
+
+Hardcoding region names, CIDR blocks, and resource names inside resource blocks makes it impossible to reuse one configuration across dev, staging, and prod or integrate with shared infrastructure managed by other teams.
+
+After this lesson you will be able to:
+- Parameterize configurations using typed `variable` blocks with `validation` rules and explain Terraform's 5-tier variable precedence order.
+- Standardize internal naming and tagging expressions with `locals` without exposing them as caller inputs.
+- Query pre-existing Azure resources read-only with `data` blocks (`<=` in plan output) without taking lifecycle ownership.
+- Export computed attributes via `output` blocks (`terraform output -raw` / `-json`) and understand the limits of `sensitive = true`.
+
+> [!key]
+> Separate caller inputs (`var.*`), internal derivations (`local.*`), external read-only lookups (`data.*`), and exported results (`output`).
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -124,6 +145,12 @@ variable "environment" {
 ```
 
 This turns a class of runtime failures (typo'd environment name → wrongly named resources) into an immediate, readable plan-time error.
+
+> [!model]
+> Think of a Terraform configuration as a **typed function**: `variable` blocks are its validated parameters, `data` blocks are read-only external lookups, `locals` are private helper constants, `resource` blocks are the side effects, and `output` blocks are the return values.
+
+> [!pitfall]
+> **Assuming `sensitive = true` encrypts or omits secrets from state.** Marking a variable or output `sensitive = true` only redacts CLI logs; `terraform.tfstate` still stores the raw plaintext value, making remote encrypted state and strict RBAC mandatory.
 
 ---
 
@@ -649,31 +676,92 @@ Without `-input=false`, Terraform pauses waiting on interactive stdin to collect
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Variables, Outputs & Data Sources — Master Cheat Sheet
+> ### 1. Variable Precedence (Highest to Lowest)
+> - `-var="key=val"` — Highest precedence CLI flag override
+> - `-var-file=prod.tfvars` — Explicit environment variable file
+> - `terraform.tfvars` / `*.auto.tfvars` — Automatically loaded by Terraform
+> - `TF_VAR_<name>` — Environment variable fallback (useful for secrets)
+> - `default = ...` — Lowest precedence fallback inside `variable` block
+>
+> ### 2. Inspecting Outputs & Validating
+> - `terraform plan -input=false -var-file=dev.tfvars` — Fail fast in CI if any required variable is missing
+> - `terraform output -raw <name>` — Print unquoted scalar output for shell scripts (`az`, `kubectl`)
+> - `terraform output -json` — Export all outputs as structured JSON
+>
+> ### 3. Parameterization & Security Checklist
+> - [ ] Add `type`, `description`, and `validation` blocks to public input variables
+> - [ ] Use `locals` for derived names/tags instead of repeating expressions
+> - [ ] Keep secrets out of committed `.tfvars` files; pass via `TF_VAR_*` or secret managers
+> - [ ] Treat `terraform.tfstate` as sensitive even when `sensitive = true` is set
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What makes a variable *required* versus optional?
-2. Rank these value sources by precedence (which wins): a `default`, a `-var` flag, a `terraform.tfvars` file, a `TF_VAR_` env var.
-3. What's the difference between a `variable` and a `local`?
-4. What does an `output` block do, and name two things you'd use one for.
-5. What's the fundamental difference between a `resource` block and a `data` block?
-6. In a plan, what symbol marks a data source, and does Terraform ever destroy what a data source reads?
-7. You need a cluster password never to appear in `terraform plan` output. What do you set — and what's the important caveat about state?
-8. `terraform destroy` ran cleanly, but a resource you created earlier with `az` is still there and billing. Why, and whose job is it to remove it?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What is the difference between a `variable`, a `local`, and a `data` source in Terraform?**  
+> A `variable` is a caller-supplied input parameter that can be overridden via `.tfvars`, `TF_VAR_*`, or `-var`. A `local` is an internally computed expression that callers cannot override. A `data` source performs a read-only query (`<=`) against an existing external resource that Terraform does not create or destroy.
 
-1. A variable is required if it has **no** `default`. With no default and no supplied value, Terraform prompts (interactively) or errors (in automation).
-2. Highest to lowest: `-var` flag > `terraform.tfvars` file (auto-loaded) > `TF_VAR_` env var > `default`. (A `-var-file` sits with the file tier, above env vars.)
-3. A variable is a caller-supplied input that can be overridden; a local is an internally-computed named value that callers cannot override — used to DRY up derived expressions.
-4. It surfaces a value after apply, on the console and for other modules/configs to consume. Uses: handing a result to a calling module, or grabbing a value (`-raw`) to feed into a script/`az`/`kubectl`.
-5. A `resource` creates and manages something (Terraform owns its lifecycle); a `data` block only reads an existing thing Terraform does not own or destroy.
-6. `<=` (read). No — Terraform never creates or destroys what a data source references; it only queries it.
-7. `sensitive = true` on the variable/output. Caveat: it only redacts console output — the value is still stored in plaintext in the state file, so you must also protect state itself.
-8. `terraform destroy` only removes resources in *its* state (things Terraform manages). The `az`-created resource was never managed by Terraform, so it's your responsibility to delete it separately.
+> [!interview]
+> **Why does `terraform.tfvars` override `export TF_VAR_location="westus"`?**  
+> Terraform evaluates variable sources in strict precedence order: `-var` > `-var-file` > auto-loaded `terraform.tfvars` / `*.auto.tfvars` > `TF_VAR_*` environment variables > `default`. Because `terraform.tfvars` sits at rank 3 and `TF_VAR_*` sits at rank 4, the file wins unless overridden with `-var` or `-var-file`.
 
+> [!interview]
+> **If `sensitive = true` is set on a database password variable and output, is the password safe from exposure?**  
+> No. `sensitive = true` only redacts terminal output during `plan`, `apply`, and `output`. Terraform still records the secret in plaintext inside `terraform.tfstate`, so the state backend itself must be encrypted at rest and locked down with least-privilege RBAC.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Variables, Outputs & Data Sources Quiz](/practice/quiz/learn-tf-03-variables-outputs-data/).
+
+<details>
+<summary><strong>1. What makes a variable required versus optional?</strong></summary>
+
+A variable is required if it has no `default` argument. Without a default or supplied value, Terraform prompts interactively (or fails immediately if `-input=false` is set).
 </details>
+
+<details>
+<summary><strong>2. Rank these value sources from highest to lowest precedence: <code>default</code>, <code>-var</code>, <code>terraform.tfvars</code>, <code>TF_VAR_</code>.</strong></summary>
+
+`-var` flag > `terraform.tfvars` (auto-loaded) > `TF_VAR_` environment variable > `default`.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between a <code>variable</code> and a <code>local</code>?</strong></summary>
+
+A `variable` is an overridable caller input; a `local` is an internally computed value used to keep expressions DRY that callers cannot override.
+</details>
+
+<details>
+<summary><strong>4. What is the fundamental difference between a <code>resource</code> block and a <code>data</code> block?</strong></summary>
+
+A `resource` block creates, updates, and destroys infrastructure (Terraform owns its lifecycle); a `data` block only reads an existing external resource (`<=`) without managing or destroying it.
+</details>
+
+<details>
+<summary><strong>5. What does <code>sensitive = true</code> protect, and what does it NOT protect?</strong></summary>
+
+It redacts the value from `plan`/`apply`/`output` console logs, but it does NOT encrypt or remove the value from `terraform.tfstate`, which still stores it in plaintext.
+</details>
+
+<details>
+<summary><strong>6. <code>terraform destroy</code> finishes cleanly, yet a resource you created earlier with <code>az</code> and referenced via <code>data</code> still exists and bills. Why?</strong></summary>
+
+`terraform destroy` only deletes resources managed in Terraform's state. Resources queried read-only via `data` blocks are owned externally and must be deleted separately.
+</details>
+
+---
+
+## Summary
+
+- **Typed inputs & precedence:** Use `variable` blocks with `type` and `validation` rules, and pass `-input=false` in CI so missing required variables fail fast.
+- **Internal derivations:** Use `locals` for repeated naming conventions and merged tags rather than duplicating expressions across resources.
+- **Read-only external lookups:** Use `data` blocks (`<=`) to reference shared Azure resources owned by other teams without taking lifecycle ownership.
+- **Safe outputs:** Export values via `output` blocks (`-raw` / `-json`), and remember `sensitive = true` masks stdout only—always protect `terraform.tfstate`.
+- **Next:** Move to [04 — Modules & Code Organization](../04-modules-and-code-organization/README.md) to package reusable infrastructure behind clean module interfaces.
 
 ---
 

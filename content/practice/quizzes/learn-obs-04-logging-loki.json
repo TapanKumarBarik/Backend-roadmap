@@ -1,0 +1,213 @@
+{
+  "title": "Logging & Log Aggregation with Loki",
+  "topic": "observability",
+  "difficulty": "intermediate",
+  "module": "learn/12-observability-deep-dive/04-logging-and-log-aggregation-loki/README.md",
+  "description": "Grafana Loki architecture, Promtail/Alloy DaemonSets, low-cardinality stream labels, LogQL line filters and JSON parsers, and log-based alerting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core design philosophy of Grafana Loki?",
+      "options": [
+        { "id": "a", "text": "Full-text index every word in every log message" },
+        { "id": "b", "text": "Index only low-cardinality stream metadata labels and store compressed log chunks in object storage" },
+        { "id": "c", "text": "Store logs inside Kubernetes etcd" },
+        { "id": "d", "text": "Convert every log line into a Prometheus Histogram" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loki indexes only stream labels (`namespace`, `app`, `env`), keeping indexing tiny and storage cheap."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which set of labels is safe to use as Loki stream labels?",
+      "options": [
+        { "id": "a", "text": "`user_id`, `request_id`, `trace_id`" },
+        { "id": "b", "text": "`namespace`, `app`, `env`, `container`" },
+        { "id": "c", "text": "`client_ip`, `session_token`, `order_id`" },
+        { "id": "d", "text": "`error_message`, `stack_trace`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bounded infrastructure/service labels keep stream counts small; high-cardinality fields belong in the JSON log body."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where do Promtail or Grafana Alloy DaemonSets read Kubernetes container logs from on each node?",
+      "options": [
+        { "id": "a", "text": "`/var/log/pods/*/*.log` written by the container runtime / kubelet" },
+        { "id": "b", "text": "Directly from `kube-apiserver` memory" },
+        { "id": "c", "text": "From Prometheus WAL files" },
+        { "id": "d", "text": "From `/etc/hosts`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applications emit JSON to `stdout`/`stderr`, which the node container runtime writes to `/var/log/pods/*/*.log`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In LogQL, why should a raw line filter like `|= \"error\"` be placed *before* `| json`?",
+      "options": [
+        { "id": "a", "text": "`| json` fails if `|=` is not present" },
+        { "id": "b", "text": "Line filters discard non-matching lines with fast byte scanning before invoking the more expensive JSON parser" },
+        { "id": "c", "text": "`|=` converts logfmt into JSON" },
+        { "id": "d", "text": "Order does not affect LogQL performance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Filtering raw text first eliminates 90%+ of irrelevant lines before JSON unpacking runs."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Promoting `user_id` into a Loki stream label improves query speed and reduces memory usage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "High-cardinality stream labels create millions of tiny streams, fragmenting chunks and causing OOMs and query timeouts."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which LogQL operator excludes noisy healthcheck lines from results?",
+      "options": [
+        { "id": "a", "text": "`|= \"healthcheck\"`" },
+        { "id": "b", "text": "`!= \"healthcheck\"`" },
+        { "id": "c", "text": "`|~ \"healthcheck\"`" },
+        { "id": "d", "text": "`| unwrap healthcheck`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`!=` is the negative substring line filter in LogQL."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which LogQL parser extracts `key=value` formatted log lines into transient query labels?",
+      "options": [
+        { "id": "a", "text": "`| json`" },
+        { "id": "b", "text": "`| logfmt`" },
+        { "id": "c", "text": "`| line_format`" },
+        { "id": "d", "text": "`| rate`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`| logfmt` parses structured `key=value` pairs at query time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How can you compute the P99 of a `duration_ms` field inside JSON logs using LogQL?",
+      "options": [
+        { "id": "a", "text": "`histogram_quantile(0.99, {app=\"api\"})`" },
+        { "id": "b", "text": "`quantile_over_time(0.99, {app=\"api\"} | json | unwrap duration_ms [5m])`" },
+        { "id": "c", "text": "`rate({app=\"api\"} |= \"duration_ms\" [5m])`" },
+        { "id": "d", "text": "`sum({app=\"api\"})`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`| unwrap duration_ms` turns a parsed field into a numeric sample stream for `quantile_over_time()`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Loki component buffers incoming log streams in RAM/WAL before flushing compressed chunks to object storage?",
+      "options": [
+        { "id": "a", "text": "Ingester" },
+        { "id": "b", "text": "Querier" },
+        { "id": "c", "text": "Promtail" },
+        { "id": "d", "text": "Ruler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loki Ingesters hold recent logs in memory/WAL and periodically flush chunks to S3/GCS and index entries to TSDB/BoltDB."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Loki metric helps you detect when logs are being silently dropped due to rate limits or out-of-order timestamps?",
+      "options": [
+        { "id": "a", "text": "`loki_discarded_samples_total`" },
+        { "id": "b", "text": "`up`" },
+        { "id": "c", "text": "`http_requests_total`" },
+        { "id": "d", "text": "`kube_pod_status_ready`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`loki_discarded_samples_total` tracks dropped log lines by reason (`rate_limited`, `too_old`, etc.)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How can you fire an Alertmanager alert when a legacy service logs more than 5 login failures per second without a `/metrics` endpoint?",
+      "options": [
+        { "id": "a", "text": "You cannot alert on logs without a Prometheus exporter" },
+        { "id": "b", "text": "Configure a LogQL metric alert (`sum(rate({app=\"auth-service\"} |= \"login failed\" [1m])) > 5`) in `loki-ruler`" },
+        { "id": "c", "text": "Run `kubectl logs` in a cronjob" },
+        { "id": "d", "text": "Use `ServiceMonitor` on port 3100" }
+      ],
+      "answer": ["b"],
+      "explanation": "Loki Ruler evaluates LogQL metric queries on a schedule and sends firing alerts to Alertmanager."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: A LogQL query must always start with a stream selector in curly braces `{...}`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Loki requires a label-based stream selector `{...}` so it knows which index streams and chunks to scan."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which LogQL stage rewrites the displayed log message using extracted fields?",
+      "options": [
+        { "id": "a", "text": "`| line_format \"WARN [{{.user}}]: {{.err}}\"`" },
+        { "id": "b", "text": "`| json`" },
+        { "id": "c", "text": "`|= \"WARN\"`" },
+        { "id": "d", "text": "`| unwrap`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`| line_format` formats the output string using Go templates over parsed labels."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does Promtail's `/var/log/positions.yaml` file track?",
+      "options": [
+        { "id": "a", "text": "Kubernetes Pod CPU limits" },
+        { "id": "b", "text": "Byte offsets of log files already read so Promtail resumes without duplicating or losing lines on restart" },
+        { "id": "c", "text": "Loki S3 bucket credentials" },
+        { "id": "d", "text": "Grafana user sessions" }
+      ],
+      "answer": ["b"],
+      "explanation": "The positions file records how far Promtail has tailed each file on the node."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which component splits a long 7-day LogQL query into smaller parallel sub-queries for faster execution?",
+      "options": [
+        { "id": "a", "text": "Loki Query Frontend" },
+        { "id": "b", "text": "Promtail" },
+        { "id": "c", "text": "Alertmanager" },
+        { "id": "d", "text": "Pushgateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Query Frontend shards wide time ranges into parallel intervals (e.g., 1-hour chunks) across Queriers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should containerized applications write structured JSON logs to `stdout` instead of local log files inside the container?",
+      "options": [
+        { "id": "a", "text": "Container runtimes automatically capture `stdout` for `kubectl logs` and DaemonSet collectors without needing per-app sidecars or disk rotation" },
+        { "id": "b", "text": "Linux forbids containers from opening files" },
+        { "id": "c", "text": "`stdout` automatically encrypts logs with mTLS" },
+        { "id": "d", "text": "JSON written to `stdout` is indexed by Prometheus" }
+      ],
+      "answer": ["a"],
+      "explanation": "Writing single-line JSON to `stdout` delegates rotation, buffering, and node-level collection to the container runtime and DaemonSet."
+    }
+  ]
+}

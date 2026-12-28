@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Defense in Depth",
+  "topic": "security",
+  "difficulty": "advanced",
+  "module": "learn/11-security-deep-dive/09-capstone-project/README.md",
+  "description": "End-to-end 5-pillar defense-in-depth verification: Trivy CI gate, Gatekeeper deny, PSA restricted, Azure Policy, IR runbook, and cloud cost cleanup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which five security pillars make up the Track 11 end-to-end defensible deployment capstone?",
+      "options": [
+        { "id": "a", "text": "Scanned non-root image, Gatekeeper `deny` policy, PSA `restricted`, Azure Policy guardrail, and a written IR runbook" },
+        { "id": "b", "text": "Five replicas of nginx running as root" },
+        { "id": "c", "text": "Only a Dockerfile and a README" },
+        { "id": "d", "text": "Disabling RBAC, NetworkPolicy, PSA, Gatekeeper, and Audit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "The capstone layers build/supply-chain, K8s admission (PSA + Gatekeeper), Azure control-plane governance, and runtime IR."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is seeing your compliant app Pod run `Running` NOT enough to prove your capstone controls work?",
+      "options": [
+        { "id": "a", "text": "You must also test negative paths (known-bad image, privileged Pod, `:latest` tag, bad ARM write) to prove controls don't fail open" },
+        { "id": "b", "text": "Kubernetes Pods always fail after 5 minutes" },
+        { "id": "c", "text": "Trivy deletes running Pods" },
+        { "id": "d", "text": "Azure Policy only checks stopped Pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "A typo in a PSA label or a fail-open Rego bug still admits good Pods; only a rejected bad object proves enforcement."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the capstone's SEV-1 war story, why did a `restricted` namespace still allow a root `:latest` Pod to deploy?",
+      "options": [
+        { "id": "a", "text": "A misspelled PSA label (`enfore`), a Gatekeeper Constraint still in `dryrun`, and Trivy running without `--exit-code 1`" },
+        { "id": "b", "text": "Because `busybox` is immune to PSA" },
+        { "id": "c", "text": "Because Azure Key Vault disabled RBAC" },
+        { "id": "d", "text": "Because CoreDNS crashed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Silent fail-open misconfigurations across all three gates let the bad deployment slip into production."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you install upstream OPA/Gatekeeper on an AKS cluster that already has the `azure-policy` add-on enabled?",
+      "options": [
+        { "id": "a", "text": "They collide on `gatekeeper-system` webhooks and CRD ownership" },
+        { "id": "b", "text": "They double the CPU speed of Pods" },
+        { "id": "c", "text": "They automatically enable mTLS" },
+        { "id": "d", "text": "They convert YAML to Rego" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `azure-policy` add-on installs managed Gatekeeper; use one or the other per cluster."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your app crashes with `Permission denied: '/tmp/app.pid'` under Pillar 3's `readOnlyRootFilesystem: true`. How do you fix it without weakening `restricted`?",
+      "options": [
+        { "id": "a", "text": "Mount a scoped `emptyDir` volume at `/tmp` while keeping `readOnlyRootFilesystem: true`" },
+        { "id": "b", "text": "Remove `readOnlyRootFilesystem: true`" },
+        { "id": "c", "text": "Set `privileged: true`" },
+        { "id": "d", "text": "Set `runAsUser: 0`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit `emptyDir` mounts let the app write scratch files while keeping the container's root filesystem immutable."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Developing and testing PSA `restricted` and Gatekeeper policies on a local `kind` cluster first is recommended to save cloud cost before reproducing on AKS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PSA and Gatekeeper behave identically on local `kind` at zero cost; use AKS when validating Azure Policy and Defender."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `docker` command verifies Pillar 1's requirement that no secret was accidentally baked into an image layer?",
+      "options": [
+        { "id": "a", "text": "`docker history --no-trunc <image:tag>` (plus `docker inspect --format='{{.Config.User}}'` for non-root)" },
+        { "id": "b", "text": "`docker network ls`" },
+        { "id": "c", "text": "`docker volume prune`" },
+        { "id": "d", "text": "`docker logout`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inspecting full layer history and configured User verifies no baked secrets and non-root execution."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which audit-first settings must precede hard blocking across Pillars 2, 3, and 4?",
+      "options": [
+        { "id": "a", "text": "Gatekeeper `dryrun`, PSA `warn`/`audit`/`--dry-run=server`, and Azure Policy `Audit`" },
+        { "id": "b", "text": "Immediate `deny`, `enforce`, and `Deny` without testing" },
+        { "id": "c", "text": "Deleting `kube-system`" },
+        { "id": "d", "text": "Setting `privileged: true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rolling out audit-first measures blast radius and avoids breaking legitimate workloads."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Pillar 5's incident-response runbook, why is 'rotate only the database password' insufficient when a Pod is compromised?",
+      "options": [
+        { "id": "a", "text": "You must rotate every credential the Pod could reach: ServiceAccount bindings, mounted Secrets, and Key Vault / Managed Identity scopes" },
+        { "id": "b", "text": "Database passwords never need rotation" },
+        { "id": "c", "text": "Only Trivy needs to be updated" },
+        { "id": "d", "text": "Only the Dockerfile `USER` needs changing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blast-radius reasoning from Module 00 requires rotating every credential accessible from that workload."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command verifies Pillar 3 rejects a known-bad privileged Pod without actually persisting anything on success?",
+      "options": [
+        { "id": "a", "text": "`kubectl apply -n <app-ns> --dry-run=server -f bad-priv-test.yaml`" },
+        { "id": "b", "text": "`kubectl delete ns <app-ns>`" },
+        { "id": "c", "text": "`kubectl get nodes`" },
+        { "id": "d", "text": "`az account show`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Server-side dry-run executes full admission (PSA + Gatekeeper) and returns Forbidden on violations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If an image passes Pillar 1 (Trivy scan) and Pillar 3 (PSA `restricted`), which pillar still stops it if it uses `:latest` or an unapproved public registry?",
+      "options": [
+        { "id": "a", "text": "Pillar 2: OPA/Gatekeeper `deny` policy" },
+        { "id": "b", "text": "Pillar 1: `docker build`" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "`emptyDir`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gatekeeper enforces custom org rules like allowed registries and banned `:latest` tags that PSA and Trivy do not block."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If someone tries to create a public-blob Storage Account outside Kubernetes, which capstone pillar stops it?",
+      "options": [
+        { "id": "a", "text": "Pillar 4: Azure Policy (`Deny`)" },
+        { "id": "b", "text": "Pillar 3: PSA `restricted`" },
+        { "id": "c", "text": "Pillar 1: Trivy image scan" },
+        { "id": "d", "text": "Docker `USER 10001`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Policy guards the ARM cloud control plane for non-Kubernetes Azure resources."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: In Pillar 2, granting a narrow, label-based exemption to one legitimate workload is preferable to deleting the Gatekeeper Constraint.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Label-based exemptions keep the policy enforcing cluster-wide while making approved exceptions explicit and auditable."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which two verification commands confirm cost hygiene before finishing the capstone?",
+      "options": [
+        { "id": "a", "text": "`az security pricing show -n Containers --query pricingTier -o tsv` (expect `Free`) and `az group delete --name rg-sec-lab --yes --no-wait`" },
+        { "id": "b", "text": "`kubectl run` and `docker push`" },
+        { "id": "c", "text": "`az security pricing create -n Containers --tier Standard`" },
+        { "id": "d", "text": "`kubectl cordon`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confirming Defender is back on `Free` and deleting lab resource groups prevents ongoing Azure charges."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What must Pillar 5's incident-response runbook end with to ensure future occurrences are caught automatically?",
+      "options": [
+        { "id": "a", "text": "A specific detection signal (such as an Azure Monitor KQL alert on unexpected egress wired to an Action Group)" },
+        { "id": "b", "text": "Disabling all audit logs" },
+        { "id": "c", "text": "Deleting `kube-system`" },
+        { "id": "d", "text": "Switching PSA to `privileged`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Turning passive telemetry into an automated alert closes the loop between Incident Response (Track 11) and Observability (Track 12)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which later track covers full cryptographic image signing, SBOM attestation, and admission-time signature verification previewed in Module 01?",
+      "options": [
+        { "id": "a", "text": "Track 18: Supply Chain Security" },
+        { "id": "b", "text": "Track 01: Linux" },
+        { "id": "c", "text": "Track 00: Python Refresher" },
+        { "id": "d", "text": "Track 02: Docker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Track 12 covers Observability, Track 13 covers Service Mesh mTLS, and Track 18 covers Supply Chain Security in full."
+    }
+  ]
+}

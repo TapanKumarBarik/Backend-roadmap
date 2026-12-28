@@ -1,0 +1,213 @@
+{
+  "title": "Correlating the Three Pillars",
+  "topic": "observability",
+  "difficulty": "advanced",
+  "module": "learn/12-observability-deep-dive/07-correlating-the-three-pillars/README.md",
+  "description": "Prometheus Exemplars, Loki Derived Fields, Tempo Trace-to-Logs, OpenMetrics exemplar-storage, and the Metrics -> Traces -> Logs P1 triage workflow.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which identifier acts as the universal primary key connecting Prometheus, Tempo, and Loki?",
+      "options": [
+        { "id": "a", "text": "`pod_ip`" },
+        { "id": "b", "text": "The 32-character W3C `trace_id`" },
+        { "id": "c", "text": "`le` bucket label" },
+        { "id": "d", "text": "`alertname`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Embedding `trace_id` in exemplars, spans, and JSON logs enables 1-click navigation across all three pillars."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which mechanism bridges Prometheus Metrics → Tempo Traces in Grafana?",
+      "options": [
+        { "id": "a", "text": "Derived Fields" },
+        { "id": "b", "text": "Exemplars" },
+        { "id": "c", "text": "Trace-to-Logs" },
+        { "id": "d", "text": "Inhibition Rules" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exemplars render clickable diamonds on Grafana metric panels that link straight to the sampled `trace_id` in Tempo."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Grafana Loki data source feature bridges Logs → Tempo Traces?",
+      "options": [
+        { "id": "a", "text": "Derived Fields (`derivedFields`)" },
+        { "id": "b", "text": "Recording Rules" },
+        { "id": "c", "text": "Pushgateway" },
+        { "id": "d", "text": "PodMonitor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Derived Fields match `trace_id` in log lines via regex and render a clickable link to Tempo."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Grafana Tempo data source feature bridges Traces → Loki Logs?",
+      "options": [
+        { "id": "a", "text": "Exemplar Storage" },
+        { "id": "b", "text": "Trace-to-Logs (`tracesToLogs`)" },
+        { "id": "c", "text": "Alertmanager Silences" },
+        { "id": "d", "text": "Logfmt Parser" }
+      ],
+      "answer": ["b"],
+      "explanation": "`tracesToLogs` extracts span tags and timestamp windows to run a scoped LogQL query in Loki."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Prometheus feature flag must be enabled to store Exemplars?",
+      "options": [
+        { "id": "a", "text": "`--enable-feature=exemplar-storage`" },
+        { "id": "b", "text": "`--enable-feature=full-text-logs`" },
+        { "id": "c", "text": "`--enable-feature=push-only`" },
+        { "id": "d", "text": "`--enable-feature=trace-ql`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prometheus requires `--enable-feature=exemplar-storage` (or `enableFeatures: [exemplar-storage]` in the Prometheus CR)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: To scrape Exemplars, the application's `/metrics` handler must support the OpenMetrics format (`EnableOpenMetrics: true`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Exemplars are transmitted via OpenMetrics exposition comments (`# {trace_id=\"...\"}`), not legacy Prometheus text format."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why don't Exemplar diamonds appear even after enabling `exemplar-storage` and `EnableOpenMetrics: true`?",
+      "options": [
+        { "id": "a", "text": "Grafana's Prometheus data source needs Exemplars enabled and mapped from `trace_id` to the Tempo data source UID" },
+        { "id": "b", "text": "Loki deleted the exemplars" },
+        { "id": "c", "text": "Prometheus only supports exemplars on Gauges" },
+        { "id": "d", "text": "Tempo must run on port 9093" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grafana requires the Prometheus data source's Exemplars config to map the exemplar label (`trace_id`) to Tempo."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the regex `(?i)(?:trace_id|traceId|traceparent)[\"=:\\s]+(?:00-)?([a-fA-F0-9]{32})`, what does `(?:00-)?` handle?",
+      "options": [
+        { "id": "a", "text": "Optionally strips the W3C `traceparent` version prefix `00-` before capturing the 32-hex Trace ID" },
+        { "id": "b", "text": "Matches HTTP 200 status codes" },
+        { "id": "c", "text": "Converts hex to base64" },
+        { "id": "d", "text": "Drops logs from `00` seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "It normalizes both raw `trace_id` fields and full `traceparent=00-<trace_id>-...` strings into Capturing Group 1."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the optimal P1 triage traversal order across the three pillars?",
+      "options": [
+        { "id": "a", "text": "Logs → Metrics → Traces" },
+        { "id": "b", "text": "Metrics (detect & scope) → Traces (localize slow/failing span) → Logs (read exact error payload)" },
+        { "id": "c", "text": "Traces → Metrics → Alertmanager" },
+        { "id": "d", "text": "Always grep all pod logs first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Metrics gauge blast radius, Traces pinpoint the failing hop, and Logs reveal the exact exception or SQL error."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Adding unique `trace_id` values to Prometheus Exemplars causes a TSDB label cardinality explosion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Exemplars are stored in a fixed-size in-memory circular buffer (~110,000 samples by default), separate from TSDB series."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you pivot from a single Loki error log back to Prometheus metrics to quantify blast radius?",
+      "options": [
+        { "id": "a", "text": "Run a LogQL metric query (`sum(rate(...))`) or inspect the service's Prometheus RED panels" },
+        { "id": "b", "text": "Restart Promtail" },
+        { "id": "c", "text": "Delete the Tempo trace" },
+        { "id": "d", "text": "Add `trace_id` to a `ServiceMonitor`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single log line shows one failure; LogQL `rate()` or Prometheus RED panels quantify how many users are affected."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Grafana Loki Derived Fields, what template variable passes the captured regex group to Tempo?",
+      "options": [
+        { "id": "a", "text": "`$${__value.raw}`" },
+        { "id": "b", "text": "`$__rate_interval`" },
+        { "id": "c", "text": "`$namespace`" },
+        { "id": "d", "text": "`{{ $labels.pod }}`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`$${__value.raw}` inserts the captured 32-character Trace ID into the Tempo internal link."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does `tracesToLogs` in Tempo use the span's start/end timestamp window when querying Loki?",
+      "options": [
+        { "id": "a", "text": "To avoid scanning days of Loki chunks and return only logs emitted during that exact span" },
+        { "id": "b", "text": "Because Loki cannot query more than 1 second" },
+        { "id": "c", "text": "To bypass stream selectors" },
+        { "id": "d", "text": "To convert traces into metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping the LogQL query to the span's time range and service label makes log lookup nearly instantaneous."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Prometheus metric type is typically paired with Exemplars to investigate latency spikes?",
+      "options": [
+        { "id": "a", "text": "Histogram (`_bucket`)" },
+        { "id": "b", "text": "Info" },
+        { "id": "c", "text": "Target `up` gauge" },
+        { "id": "d", "text": "Untyped" }
+      ],
+      "answer": ["a"],
+      "explanation": "Histograms attach exemplars to individual `ObserveWithExemplar` latency observations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What problem do Exemplars, Derived Fields, and Trace-to-Logs solve during a P1 outage?",
+      "options": [
+        { "id": "a", "text": "They eliminate manual timestamp matching and siloed copy-pasting, cutting MTTR dramatically" },
+        { "id": "b", "text": "They replace Kubernetes Ingress controllers" },
+        { "id": "c", "text": "They compress PostgreSQL tables" },
+        { "id": "d", "text": "They remove the need for `traceparent`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlated links let on-call engineers move from alert to root cause in a few clicks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which HTTP media type does Prometheus send in its `Accept` header when scraping Exemplars?",
+      "options": [
+        { "id": "a", "text": "`application/openmetrics-text`" },
+        { "id": "b", "text": "`application/octet-stream`" },
+        { "id": "c", "text": "`text/html`" },
+        { "id": "d", "text": "`application/xml`" }
+      ],
+      "answer": ["a"],
+      "explanation": "OpenMetrics negotiation (`application/openmetrics-text`) instructs the `/metrics` endpoint to include exemplar comments."
+    }
+  ]
+}
