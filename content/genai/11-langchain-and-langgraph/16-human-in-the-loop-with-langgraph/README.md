@@ -1,751 +1,805 @@
 # Human-in-the-Loop With LangGraph
 
-> **Prerequisites:** [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, Distributed Workflow Architects, Security & Compliance Engineers
+> **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
+>
+> **Prerequisites:** [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) and [Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md) (the from-scratch version of the same idea).
 
 > [!TIP]
-> **The Golden Rule of LangGraph HITL:** **Use dynamic `interrupt(payload)` + `Command(resume=value)` backed by a durable checkpointer—and NEVER place a non-idempotent side effect *before* `interrupt()` inside the same node.** Because resuming an interrupted graph re-executes the enclosing node **from its first line**, any unguarded API call, ledger debit, or Slack notification placed above `interrupt()` runs **twice** unless split into separate nodes or guarded by an idempotent task boundary.
+> **The Golden Rule of Human-in-the-Loop in LangGraph:**
+> **`interrupt()` does not wait: it ends the run, and a later call starts the node again from its first line.** The pause is a saved checkpoint plus a question; the answer arrives in a new call carrying `Command(resume=...)`. So put the expensive or irreversible work in a node *before* the one that asks, or make it safe to repeat; keep `interrupt()` out of a bare `try/except`; ask in the same order every time; and send only values that can be stored. A graph with an approval gate in front of a dangerous tool is the pattern that justifies all of it: the human sees exactly what is about to happen, and can approve it, change it or refuse it.
 
 ---
 
-## Why This Matters
+After this lesson you can pause a graph with `interrupt()` and resume it with `Command(resume=...)`, build an approve / edit / reject gate in front of a tool, show what a paused thread looks like from a different process, name the four ways this goes wrong (and see each one fail on the installed version), answer several questions that were raised in parallel, and say when a static breakpoint is still the right tool. Every program below was run on **Python 3.12.14, langgraph 1.3.6, langgraph-checkpoint 4.4.2, langgraph-checkpoint-sqlite 3.2.0, langgraph-prebuilt 1.2.0, langchain-core 1.9.7, on 2026-12-28**. There is no hosted model and no key: where a model would propose a tool call, LangChain's `GenericFakeChatModel` replays a scripted `AIMessage` (a real framework object with a scripted answer), and the dangerous tool is a fake `send_email` that only appends to a list called `OUTBOX`. No email, refund or file was ever touched.
 
-Beginners implement Human-in-the-Loop (`HITL`) with `input("Approve? (y/n): ")` or by blocking an HTTP/SSE request socket until a reviewer clicks a dashboard button. In production backends, reverse proxies drop idle connections at `60` seconds, Kubernetes pods cycle during deploys, and holding `10,000` concurrent suspended workflows in blocked Python worker threads (`64 MB` each) consumes `625 GB` of active RAM.
+## 1. The question this lesson answers
 
-LangGraph's `interrupt()` + `Command(resume=...)` turns approval gates into **zero-RAM suspended checkpoints**: a worker serializes the node pause state into Postgres (`12 KB`) and exits cleanly (`HTTP 202 PAUSED`), allowing hours or days later for any stateless API worker to load `thread_id` and resume execution safely. Yet one subtle runtime mechanic trips up even experienced engineers: **node re-execution on resume**. Understanding exactly how `interrupt()` pauses, restarts from the top of the node, handles `approve`/`edit`/`reject` payloads, and enforces SLA timeouts prevents costly duplicate-execution outages.
+How does a graph stop and wait for a person, and what must you do so that nothing happens twice, nothing is lost, and the wrong thing is never done while it waits?
 
----
-
-## 1. Dynamic `interrupt()` vs. Static Breakpoints & Node Replay Mechanics
-
-In older LangGraph versions, engineers configured static breakpoints at compile time (`compile(checkpointer=db, interrupt_before=["execute_tool"])`). Static breakpoints pause unconditionally before entering a node—even on safe read-only calls—cannot emit dynamic context computed inside the node, and require cumbersome `update_state` + `invoke(None)` gymnastics to pass human feedback back in.
-
-Modern LangGraph replaces static breakpoints with the dynamic **`interrupt(value)`** function and **`Command(resume=...)`** primitive:
-
-**Step 1a: Prepare & Interrupt Gate**
-
-```mermaid
-flowchart LR
-    Req["POST /runs<br/>(thread_id)"] --> Prep["1. Prepare Node<br/>(Read-Only)"] --> Gate["2. Gate Node<br/>(interrupt Line 1)"]
-```
-
-**Step 1b: Persist Snapshot & Release Worker (0 RAM)**
-
-```mermaid
-flowchart LR
-    Gate["2. Gate Node"] --> Save["3. Checkpointer<br/>Saves Snapshot"] --> HTTP202["HTTP 202 PAUSED<br/>(0 Active RAM)"]
-```
-
-**Step 2: Resume, Replay & Post-Interrupt Validation**
-
-```mermaid
-flowchart LR
-    Resume["4-5. POST /resume<br/>Re-Run Gate"] --> Route{"6. Validate"}
-    Route -->|"approve"| Exec["7a. Execute"]
-    Route -->|"edit"| ExecEdit["7b. Edit Exec"]
-    Route -->|"reject"| Replan["7c. Replan"]
-    Route -->|"timeout"| Abort["7d. Abort"]
-```
-
-### Line-by-Line Replay Semantics: Why Pre-`interrupt()` Writes Execute Twice
-
-Tracing the exact runtime lifecycle inside a paused node reveals the #1 production footgun:
-
-1. **Pass 1 (Initial Execution):** Execution enters `payout_node(state)`. Any line placed *above* `decision = interrupt(payload)` runs immediately. When Python hits `interrupt(payload)`, LangGraph raises an internal `GraphInterrupt` signal, writes the JSON-serializable `payload` into the checkpoint's pending interrupt record, and halts the superstep cleanly without committing `payout_node` outputs.
-2. **Wait Window:** The worker returns control to the caller (`snapshot.tasks[0].interrupts` exposes the exact `payload`). Zero threads or sockets remain open.
-3. **Pass 2 (`Command(resume="approve")`):** When `graph.invoke(Command(resume="approve"), config)` arrives—potentially hours later on a completely different Kubernetes pod—LangGraph loads the checkpoint for `thread_id` and **restarts `payout_node(state)` from line 1**.
-4. **Trap Triggered:** Every statement *above* `interrupt(...)` runs **a second time**. When execution reaches `interrupt(...)`, LangGraph checks its matched resume value list, sees `"approve"`, and returns `"approve"` immediately instead of pausing again.
-
-**The Two Non-Negotiable Safety Architectures:**
-- **Pattern A — Clean Node Splitting (Recommended):** Isolate read/preparation logic into `prepare_node`, place `interrupt(payload)` as the **first executable statement** of `approval_gate_node`, and route approved execution into a downstream `execute_node` via conditional edge or `Command(goto="execute_node")`. Replaying `approval_gate_node` executes zero side effects!
-- **Pattern B — LangGraph Functional `@task` Wrapping:** If a side effect *must* precede `interrupt()` inside an `@entrypoint` functional workflow, wrap it in a `@task` so LangGraph caches the completed task result in `put_writes` and skips re-execution during node replay.
-
-### Matching Multiple & Parallel `interrupt()` Calls
-
-- **Sequential Interrupts in One Node:** If a single node calls `interrupt()` twice sequentially (e.g., step-up MFA check followed by budget confirmation), LangGraph resolves them by positional index across resume invocations.
-- **Parallel Fan-Out Interrupts (`Send`):** If parallel `Send` branches each call `interrupt()`, positional matching becomes ambiguous. Inspect `snapshot.tasks` to read each branch's unique `interrupt_id` and pass a map: `Command(resume={interrupt_id_a: "approve", interrupt_id_b: "reject"})`.
-
-### Production Approval Workflows: `approve`, `edit`, `reject`, RBAC & SLA Timeouts
-
-A production `Command(resume=...)` handler must support four explicit outcomes rather than a brittle boolean:
-
-1. **`approve`:** Verify reviewer RBAC authorization + optimistic concurrency check (`proposed_resource_version == current_resource_version`) before executing the exact proposed tool call with its precomputed `idempotency_key`.
-2. **`edit`:** Allow the reviewer to adjust parameters (e.g., lowering `scale_replicas` from `30` to `6`), **re-validate** the edited arguments against the tool's strict Pydantic/JSON Schema bounds (humans make typos too!), and log `(original_args, edited_args, reviewer_id)`.
-3. **`reject`:** Inject a structured rejection reason (`ToolMessage` or `feedback` state update) and route via `Command(goto="replan_node", update={"rejection_reason": ...})` so the agent proposes a safer alternative rather than crashing the thread.
-4. **`timeout_expired` (Fail-Closed SLA):** Store `expires_at_epoch` inside the interrupt payload. A background SLA reaper polls expired paused threads and invokes `Command(resume={"decision": "timeout_expired"})`, routing to fail-closed escalation (`abort` + page on-call)—**never fail-open**.
-
-### Quantitative HITL Capacity & Concurrency Math
-
-1. **Worker RAM Exhaustion vs. Checkpointed Wait Capacity:** Holding $N_{\text{pending}}$ paused workflows in blocked threads with $M_{\text{worker}}$ MB per stack/interpreter slot vs. persisting checkpoints of $S_{\text{ckpt}}$ KB in Postgres:
-
-$$M_{\text{RAM\_blocked}} = N_{\text{pending}} \cdot M_{\text{worker}}, \qquad M_{\text{DB\_HITL}} = N_{\text{pending}} \cdot S_{\text{ckpt}}$$
-
-   At `10,000` concurrent pending approvals (`64 MB` worker slot vs. `12 KB` Postgres row), blocking threads requires `625 GB` of RAM (crashing the cluster), whereas checkpointed `interrupt()` uses `0 MB` of active worker RAM and just `117.2 MB` on Postgres disk.
-
-2. **SLA Breach & Stale-State Drift Probability:** Given human review latency $T_{\text{human}}$ and background mutation rate $\lambda_{\text{mut}}$ on the target infrastructure object (e.g., someone else already scaled the cluster during a 3-hour delay):
-
-$$\mathbb{P}(\text{Stale Drift}) = 1 - e^{-\lambda_{\text{mut}} \cdot T_{\text{human}}}$$
-
-   Always embed `expected_version` inside the interrupt payload and reject execution if `current_version != expected_version` on resume.
+A person is slow and a process is not: a human may answer in a minute or in two days, a server may restart in between, and the request that carries the answer is a different request from the one that carried the question. A graph that "waits" inside a function call would hold a process for days. LangGraph's answer is to **not wait**: `interrupt()` saves the state through the checkpointer (Lesson 15) and returns control to the caller with the question; the next `invoke` with the answer continues. The price is a rule about the node that contains the call, and every failure in this lesson is a way of breaking that rule.
 
 ---
 
-## 2. Systematic Comparison Matrix: HITL Suspension Mechanisms
+## 2. Visual Mental Models: Pause, Resume, Gate
 
-| Mechanism | Suspension Boundary | Dynamic Payload to UI | Worker Resource Usage | Node Replay Behavior | Production Verdict |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Blocking `input()` / Long Poll** | Mid-function stack frame | Terminal/socket only | Holds full thread/RAM (`~64 MB`/wait) | N/A (dies on pod restart) | **Unusable in distributed prod** |
-| **Static `interrupt_before` / `after`** | Fixed node edges at compile time | None (caller must inspect state manually) | `0` worker RAM (uses checkpointer) | Enters target node cleanly on `invoke(None)` | Legacy debugging only; awkward conditional logic |
-| **Dynamic `interrupt()` + `Command(resume)`** | Any conditional branch inside node | Arbitrary JSON (`diff`, `risk_score`, `expires_at`) | `0` worker RAM (uses checkpointer) | **Re-runs enclosing node from line 1** | **Production standard** (with split nodes or `@task`) |
+### Two calls, one pause
+
+```mermaid
+flowchart TD
+    C1["Call 1: invoke(input, config)"] --> N["node runs up to interrupt()"]
+    N --> P["checkpoint saved, question returned to the caller"]
+    P --> C2["Call 2: invoke(Command(resume=answer), config)"]
+    C2 --> R["the node starts again from its first line"]
+    R --> D["interrupt() returns the answer, the node finishes"]
+```
+
+The first call returns a result that contains the question (under the key `__interrupt__`; with `version="v2"` it is an `.interrupts` field of a `GraphOutput`). Nothing runs while the person thinks. The second call carries the same `thread_id`, so the checkpointer finds the paused thread, and the value in `Command(resume=...)` becomes the return value of the `interrupt()` call. The dotted line between the calls can be any length of time and any number of processes.
+
+### The approval gate in front of a tool
+
+```mermaid
+flowchart TD
+    A["agent: the model proposes a tool call"] --> G["gate: interrupt with the proposed call"]
+    G --> T["approve or edit: tools node runs the call"]
+    G --> B["reject: a note goes back to the agent"]
+    T --> A
+    B --> A
+```
+
+The gate sits between the model's proposal and the tool. The human sees the call (name and arguments), not a summary of it, and answers with one of three actions. **Approve** goes on to the tool unchanged. **Edit** replaces the arguments first, so the tool runs the human's version. **Reject** never reaches the tool: a tool message with the reason goes back to the agent so the model can answer or try something else. Program 2 runs all three.
+
+### What the gate must never do
+
+```mermaid
+flowchart TD
+    X1["Work done above interrupt() in the same node"] --> X2["runs again on resume"]
+    X3["interrupt() inside a bare except"] --> X4["the pause is swallowed"]
+    X5["Questions asked in a different order"] --> X6["answers go to the wrong question"]
+```
+
+Each box on the left is a mistake that looks harmless in a test that never resumes. Program 3 runs the second, third and a fourth (a payload that cannot be stored), Program 1 shows the first, and Lab step 1 shows what it costs.
 
 ---
 
-## 3. Production War Story Post-Mortem: The \$74,000 Double-Wire-Transfer Node-Replay Bug
+## 3. Worked Example: A Refund, a Draft, and Who Saw What
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Duplicate Treasury Disbursement & Emergency Freeze) |
-| **Detection / Resolution Time** | Detected in 18 minutes via bank settlement webhook alert / Mitigated in 90 minutes (bank recall + graph split-node refactor + idempotency key fix) |
-| **Impact** | **\$74,000** duplicate wire transfer triggered on a single human approval click; automated treasury agent suspended for 24 hours |
+> [!NOTE]
+> **A constructed scenario, not a real incident.** The refund amounts, the draft texts and the e-mail addresses are made up, and every effect is a fake that appends to a list. Every output is from a run of the code shown.
 
-### What Happened
-
-An internal AP automation team built a single `disburse_invoice_node(state)` to pay verified vendor invoices above `\$10,000`. Inside that one node, the engineer placed two lines *above* `interrupt()`:
-
-1. `create_ledger_debit_and_wire_prep(invoice_id, amount)` (which generated a fresh random `uuid4()` transaction reference and dispatched the banking API hold/transfer call without checking a persistent ledger), and
-2. `notify_slack_finance(invoice_id)`.
-
-Right below those calls sat `decision = interrupt({"invoice_id": invoice_id, "amount": 74000})`.
-
-When the controller clicked **Approve** in the web portal, the API worker invoked `graph.invoke(Command(resume="approve"), config)`. LangGraph loaded the checkpoint and restarted `disburse_invoice_node` from line 1—generating a **brand-new `uuid4()`**, firing a second `\$74,000` wire call and a second Slack notification before `interrupt()` returned `"approve"`.
-
-**Step 1: Pass 1 Dispatches Wire #1 Before `interrupt()`**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant API as Stateless API Worker
-    participant Node as disburse_invoice_node
-    participant Bank as Wire Payment API
-
-    API->>Node: Initial invoke (thread_id=inv-7400)
-    Node->>Bank: 1st POST /wires (fresh uuid4) -> $74,000 sent
-    Node->>Node: Hits interrupt(payload) -> GraphInterrupt
-    API-->>API: Saves checkpoint & returns HTTP 202
-```
-
-**Step 2: Resume Replays Node From Line 1 — Duplicate Wire #2**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Finance as Finance Controller
-    participant Node as disburse_invoice_node
-    participant Bank as Wire Payment API
-
-    Finance->>Node: Clicks Approve -> Command(resume=approve)
-    Note over Node: Worker loads checkpoint & restarts FROM LINE 1
-    Node->>Bank: 2nd POST /wires (new uuid4) -> $74,000 DUPLICATE
-    Node->>Node: interrupt() returns approve
-```
-
-### Root Cause Analysis
-
-- Non-idempotent banking API calls and Slack messages were placed **before** `interrupt()` inside the same node, directly colliding with LangGraph's restart-from-top replay rule.
-- Transaction reference keys were generated with non-deterministic `uuid.uuid4()` per invocation instead of deterministic `sha256(thread_id, invoice_id, step)` idempotency keys persisted prior to external calls.
-
-### Architectural Hardening & Verified Fix
-
-- **Split-Node Architecture:** Separated `validate_invoice_node` (read-only) -> `approval_gate_node` (calls `interrupt()` on line 1 with zero preceding side effects) -> `execute_wire_node` (runs *only* post-approval).
-- **Deterministic Idempotency Key:** Derived `wire_idempotency_key = sha256(f"{thread_id}|{invoice_id}")` inside `validate_invoice_node` and passed it to the banking API's `Idempotency-Key` header.
+A graph writes a draft message, asks a person "Send this?", and sends it. In the first version the draft is written **in the same node, above `interrupt()`**. The person sees "draft number 1" and says yes. The graph resumes: the node starts again from its first line, writes "draft number 2", reaches `interrupt()`, which now returns the saved "yes", and goes on to send **draft 2**, a text that nobody approved. Lab step 1 prints exactly that: two model calls, a question showing draft 1 and a final state holding draft 2. In the second version the draft is its own node: it ran once, its output was saved in the checkpoint, and the node that asks starts again from a state that already holds draft 1: one call, and the approved text is the text that is sent. The same split is the answer to "the person must approve the *same* thing that happens". The gate of Program 2 applies it: the model call lives in the `agent` node, the question in the `gate` node, the effect in the `tools` node.
 
 ---
 
-## 4. Multi-Language Production Implementation: Replay-Safe HITL Gate (`approve` / `edit` / `reject` / `timeout`)
+## 4. Runnable Python Example: Pause, Gate, Break the Rules
 
-The 4-language implementation carousel below shows production HITL orchestration patterns across **Go**, **TypeScript**, **Python** (using real LangGraph `interrupt`, `Command`, `StateGraph`, and split-node isolation), and **C#**.
+The programs need `langgraph`, `langchain-core` and (Program 4) `langgraph-checkpoint-sqlite`: `uv pip install langchain langchain-core langgraph langgraph-checkpoint-sqlite`. They are plain code blocks, not Run-button blocks.
 
-````carousel
-
-```go
-package hitlgate
-
-import (
-	"errors"
-	"fmt"
-	"time"
-)
-
-type DecisionKind string
-
-const (
-	DecisionApprove        DecisionKind = "approve"
-	DecisionEdit           DecisionKind = "edit"
-	DecisionReject         DecisionKind = "reject"
-	DecisionTimeoutExpired DecisionKind = "timeout_expired"
-)
-
-type PendingProposal struct {
-	ThreadID        string
-	CheckpointID    string
-	ToolName        string
-	ProposedArgs    map[string]int
-	ExpectedVersion int
-	ExpiresAtUnix   int64
-}
-
-type ResumeCommand struct {
-	Decision   DecisionKind
-	ReviewerID string
-	EditedArgs map[string]int
-	Reason     string
-}
-
-type GateOutcome struct {
-	RouteTo      string
-	FinalArgs    map[string]int
-	AuditSummary string
-}
-
-// EvaluateResume enforces split-node post-interrupt validation: RBAC, SLA deadline,
-// optimistic concurrency version check, and strict schema validation on human edits.
-func EvaluateResume(prop PendingProposal, cmd ResumeCommand, currentVersion, maxAllowedReplicas int, nowUnix int64) (GateOutcome, error) {
-	if cmd.ReviewerID == "" && cmd.Decision != DecisionTimeoutExpired {
-		return GateOutcome{}, errors.New("reviewer_id is required")
-	}
-	if nowUnix > prop.ExpiresAtUnix || cmd.Decision == DecisionTimeoutExpired {
-		return GateOutcome{
-			RouteTo:      "escalate_timeout",
-			AuditSummary: fmt.Sprintf("thread=%s fail-closed SLA timeout", prop.ThreadID),
-		}, nil
-	}
-	if prop.ExpectedVersion != currentVersion {
-		return GateOutcome{
-			RouteTo:      "abort_stale_drift",
-			AuditSummary: fmt.Sprintf("stale resource version: proposed=%d current=%d", prop.ExpectedVersion, currentVersion),
-		}, nil
-	}
-
-	switch cmd.Decision {
-	case DecisionApprove:
-		return GateOutcome{
-			RouteTo:      "execute_mutation",
-			FinalArgs:    prop.ProposedArgs,
-			AuditSummary: fmt.Sprintf("approved by %s", cmd.ReviewerID),
-		}, nil
-	case DecisionEdit:
-		replicas, ok := cmd.EditedArgs["replicas"]
-		if !ok || replicas < 1 || replicas > maxAllowedReplicas {
-			return GateOutcome{}, fmt.Errorf("edited replicas=%d violates [1..%d]", replicas, maxAllowedReplicas)
-		}
-		return GateOutcome{
-			RouteTo:      "execute_mutation",
-			FinalArgs:    cmd.EditedArgs,
-			AuditSummary: fmt.Sprintf("edited by %s -> replicas=%d", cmd.ReviewerID, replicas),
-		}, nil
-	case DecisionReject:
-		return GateOutcome{
-			RouteTo:      "replan_node",
-			AuditSummary: fmt.Sprintf("rejected by %s: %s", cmd.ReviewerID, cmd.Reason),
-		}, nil
-	default:
-		return GateOutcome{}, fmt.Errorf("unsupported decision: %s", cmd.Decision)
-	}
-}
-
-func DefaultDeadline(ttl time.Duration) int64 { return time.Now().Add(ttl).Unix() }
-```
-
-<!-- slide -->
-
-```typescript
-export type HitlDecision = "approve" | "edit" | "reject" | "timeout_expired";
-
-export interface InterruptPayload {
-  readonly threadId: string;
-  readonly toolName: "scale_deployment" | "rollback_release";
-  readonly proposedReplicas: number;
-  readonly expectedResourceVersion: number;
-  readonly expiresAtMs: number;
-}
-
-export interface CommandResume {
-  readonly decision: HitlDecision;
-  readonly reviewerId: string;
-  readonly editedReplicas?: number;
-  readonly rejectionNote?: string;
-}
-
-export type ResumeTransition =
-  | { readonly nextNode: "execute_mutation"; readonly replicas: number; readonly audit: string }
-  | { readonly nextNode: "replan_node"; readonly feedback: string }
-  | { readonly nextNode: "fail_closed_escalate"; readonly reason: string };
-
-/**
- * Isolated post-interrupt gate resolver. Runs AFTER interrupt() returns Command(resume),
- * guaranteeing side effects execute downstream only after version, schema, and SLA checks pass.
- */
-export function resolveHitlGate(
-  interruptPayload: InterruptPayload,
-  resume: CommandResume,
-  liveResourceVersion: number,
-  maxReplicaCap = 12,
-  nowMs = Date.now()
-): ResumeTransition {
-  if (nowMs > interruptPayload.expiresAtMs || resume.decision === "timeout_expired") {
-    return {
-      nextNode: "fail_closed_escalate",
-      reason: `SLA expired for thread=${interruptPayload.threadId}; failing closed.`,
-    };
-  }
-
-  if (interruptPayload.expectedResourceVersion !== liveResourceVersion) {
-    return {
-      nextNode: "fail_closed_escalate",
-      reason: `Stale state drift: proposed v${interruptPayload.expectedResourceVersion} != live v${liveResourceVersion}`,
-    };
-  }
-
-  if (resume.decision === "approve") {
-    return {
-      nextNode: "execute_mutation",
-      replicas: interruptPayload.proposedReplicas,
-      audit: `Approved original replicas=${interruptPayload.proposedReplicas} by ${resume.reviewerId}`,
-    };
-  }
-
-  if (resume.decision === "edit") {
-    const edited = resume.editedReplicas;
-    if (edited === undefined || !Number.isInteger(edited) || edited < 1 || edited > maxReplicaCap) {
-      throw new RangeError(`Human edit rejected: replicas=${edited} outside [1, ${maxReplicaCap}]`);
-    }
-    return {
-      nextNode: "execute_mutation",
-      replicas: edited,
-      audit: `Edited ${interruptPayload.proposedReplicas} -> ${edited} by ${resume.reviewerId}`,
-    };
-  }
-
-  return {
-    nextNode: "replan_node",
-    feedback: resume.rejectionNote ?? `Rejected by ${resume.reviewerId}; propose lower-blast-radius plan.`,
-  };
-}
-```
-
-<!-- slide -->
+### Program 1: pause, inspect, resume
 
 ```python
-"""
-hitl_split_node_langgraph.py
-Replay-safe LangGraph interrupt() + Command(resume=...) split-node implementation.
-Requires: pip install langgraph
-"""
-import hashlib
-import time
-from typing import Literal, TypedDict
-from langgraph.graph import END, START, StateGraph
-from langgraph.types import Command, interrupt
+# Program 1: pause with interrupt(), look at the paused thread, resume with Command(resume=...).
+# No model: the first half of the node is a counter that stands for "work done before the question" (a model call, say).
+import importlib.metadata as md, platform
+from typing import Annotated, TypedDict
+import operator
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
 
+print("python", platform.python_version(), "| langgraph", md.version("langgraph"), "| langgraph-prebuilt", md.version("langgraph-prebuilt"))
 
-class ScaleChangeState(TypedDict):
-    service: str
-    proposed_replicas: int
-    expected_version: int
-    idempotency_key: str
-    reviewer_note: str
-    status: str
+class State(TypedDict):
+    request: str
+    decision: str
+    log: Annotated[list, operator.add]
 
+work_before_question = 0
+def review(state):
+    global work_before_question
+    work_before_question += 1                                      # runs every time the node starts, including after a resume
+    decision = interrupt({"question": "Approve this refund?", "request": state["request"]})
+    return {"decision": decision, "log": [f"human said {decision!r}"]}
 
-def prepare_proposal_node(state: ScaleChangeState) -> dict:
-    """Read-only prep node: computes deterministic idempotency key BEFORE the interrupt gate."""
-    raw = f"{state['service']}|{state['expected_version']}|{state['proposed_replicas']}".encode("utf-8")
-    return {"idempotency_key": hashlib.sha256(raw).hexdigest()[:16]}
+b = StateGraph(State)
+b.add_node("review", review)
+b.add_edge(START, "review"); b.add_edge("review", END)
+graph = b.compile(checkpointer=InMemorySaver())
+config = {"configurable": {"thread_id": "refund-17"}}
 
+first = graph.invoke({"request": "refund 40 EUR", "log": []}, config)
+print("1. first call returned keys:", list(first))
+print("   __interrupt__ payload   :", first["__interrupt__"][0].value)
+snap = graph.get_state(config)
+print("2. paused thread: next =", snap.next, "| interrupts =", len(snap.interrupts), "| decision in state =", snap.values.get("decision"))
 
-def approval_gate_node(
-    state: ScaleChangeState,
-) -> Command[Literal["execute_scale_node", "replan_node", "abort_node"]]:
-    """
-    CRITICAL: Zero side effects precede interrupt(). When Command(resume=...) restarts
-    this node from line 1, nothing mutates before interrupt() consumes the resume payload.
-    """
-    decision_payload = interrupt({
-        "question": f"Scale {state['service']} to {state['proposed_replicas']} replicas?",
-        "expected_version": state["expected_version"],
-        "idempotency_key": state["idempotency_key"],
-        "expires_at": int(time.time()) + 3600,
-    })
+done = graph.invoke(Command(resume="approved"), config)
+print("3. after Command(resume='approved'):", {k: done[k] for k in ("decision", "log")})
+print("4. times the node body started:", work_before_question, "(once for the pause, once for the resume)")
 
-    action = decision_payload.get("decision", "timeout_expired")
-    if action == "approve":
-        return Command(goto="execute_scale_node", update={"status": "APPROVED"})
-
-    if action == "edit":
-        edited = int(decision_payload["replicas"])
-        if not 1 <= edited <= 12:
-            return Command(goto="abort_node", update={"status": f"INVALID_EDIT:{edited}"})
-        return Command(
-            goto="execute_scale_node",
-            update={"proposed_replicas": edited, "status": "EDITED_AND_APPROVED"},
-        )
-
-    if action == "reject":
-        return Command(
-            goto="replan_node",
-            update={"reviewer_note": decision_payload.get("reason", "Rejected"), "status": "REJECTED"},
-        )
-
-    return Command(goto="abort_node", update={"status": "FAIL_CLOSED_SLA_TIMEOUT"})
-
-
-def execute_scale_node(state: ScaleChangeState) -> dict:
-    """Runs ONLY downstream after gate approval, passing deterministic idempotency_key."""
-    return {"status": f"APPLIED:{state['proposed_replicas']}@{state['idempotency_key']}"}
-
-
-def replan_node(state: ScaleChangeState) -> dict:
-    return {"proposed_replicas": max(1, state["proposed_replicas"] // 2), "status": "REPLANNED"}
-
-
-def abort_node(state: ScaleChangeState) -> dict:
-    return {"status": f"ABORTED:{state['status']}"}
-
-
-def build_hitl_graph(checkpointer):
-    builder = StateGraph(ScaleChangeState)
-    builder.add_node("prepare_proposal_node", prepare_proposal_node)
-    builder.add_node("approval_gate_node", approval_gate_node)
-    builder.add_node("execute_scale_node", execute_scale_node)
-    builder.add_node("replan_node", replan_node)
-    builder.add_node("abort_node", abort_node)
-
-    builder.add_edge(START, "prepare_proposal_node")
-    builder.add_edge("prepare_proposal_node", "approval_gate_node")
-    builder.add_edge("replan_node", "approval_gate_node")
-    builder.add_edge("execute_scale_node", END)
-    builder.add_edge("abort_node", END)
-    return builder.compile(checkpointer=checkpointer)
+config2 = {"configurable": {"thread_id": "refund-18"}}
+out = graph.invoke({"request": "refund 90 EUR", "log": []}, config2, version="v2")
+print("\nwith version='v2' the result is a", type(out).__name__, "| .interrupts:", [i.value["request"] for i in out.interrupts], "| .value keys:", list(out.value))
 ```
 
-<!-- slide -->
+**Output:**
 
-```csharp
-using System;
+```text
+python 3.12.14 | langgraph 1.3.6 | langgraph-prebuilt 1.2.0
+1. first call returned keys: ['request', 'log', '__interrupt__']
+   __interrupt__ payload   : {'question': 'Approve this refund?', 'request': 'refund 40 EUR'}
+2. paused thread: next = ('review',) | interrupts = 1 | decision in state = None
+3. after Command(resume='approved'): {'decision': 'approved', 'log': ["human said 'approved'"]}
+4. times the node body started: 2 (once for the pause, once for the resume)
 
-namespace GenAI.LangGraphHitl;
+with version='v2' the result is a GraphOutput | .interrupts: ['refund 90 EUR'] | .value keys: ['request', 'log']
+```
 
-public enum ReviewDecision { Approve, Edit, Reject, TimeoutExpired }
+Step 1: the first call did not fail and did not finish. It returned the state with an extra key, `__interrupt__`, holding an `Interrupt` object whose `value` is the payload given to `interrupt()` (a dictionary with the question and the request, so the caller can show it). Step 2: the saved thread has `next = ('review',)`: the node has not completed, and `get_state(...).interrupts` holds the question; the key `decision` is not in the state yet. Step 3: `Command(resume='approved')` made `interrupt()` return `'approved'`, and the node wrote it to the state. Step 4 is the sentence to remember: **the node body started twice**, once for the pause and once for the resume. Everything above the `interrupt()` line ran twice. The last line shows the other result shape: with `version="v2"`, `invoke` returns a `GraphOutput` whose `.value` is the state and whose `.interrupts` is the tuple of pending questions, which is easier to handle than a special key in a dictionary.
 
-public sealed record InterruptRequest(
-    string ThreadId,
-    string ActionName,
-    int ProposedReplicas,
-    int ExpectedVersion,
-    DateTimeOffset ExpiresAtUtc);
+### Program 2: an approve / edit / reject gate in front of a fake tool
 
-public sealed record ResumeInput(
-    ReviewDecision Decision,
-    string ReviewerId,
-    int? EditedReplicas = null,
-    string? RejectionReason = null);
+```python
+# Program 2: an approval gate in front of a dangerous tool. The model is a scripted stand-in (GenericFakeChatModel replaying
+# one proposed tool call, then a final answer). The tool is a fake: send_email only appends to OUTBOX. The human answers
+# {"action": "approve"} | {"action": "edit", "args": {...}} | {"action": "reject", "reason": "..."}.
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langgraph.graph import StateGraph, START, END, MessagesState
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
 
-public sealed record GateRoutingResult(string NextNode, int EffectiveReplicas, string OutcomeStatus);
+OUTBOX = []
+def send_email(to, body):                                           # a fake: it only records what it was asked to send
+    OUTBOX.append((to, body)); return f"queued for {to}"
 
-public static class HitlApprovalGate
-{
-    // Pure routing gate executed on resume; mutations run strictly in a downstream node.
-    public static GateRoutingResult Evaluate(
-        InterruptRequest request,
-        ResumeInput resume,
-        int currentVersion,
-        int maxReplicas = 12,
-        DateTimeOffset? nowUtc = null)
-    {
-        var clock = nowUtc ?? DateTimeOffset.UtcNow;
-        if (clock > request.ExpiresAtUtc || resume.Decision == ReviewDecision.TimeoutExpired)
-            return new GateRoutingResult("abort_node", 0, "FAIL_CLOSED_SLA_TIMEOUT");
+PROPOSAL = {"name": "send_email", "args": {"to": "all-customers@example.com", "body": "Our service is down."}, "id": "call_1"}
 
-        if (request.ExpectedVersion != currentVersion)
-            return new GateRoutingResult("abort_node", 0, $"ABORT_STALE_VERSION:{request.ExpectedVersion}!={currentVersion}");
+def build(final_text):
+    model = GenericFakeChatModel(messages=iter([AIMessage(content="", tool_calls=[PROPOSAL]), AIMessage(content=final_text)]))
+    def agent(state):
+        return {"messages": [model.invoke(state["messages"])]}
+    def route(state):
+        return "gate" if state["messages"][-1].tool_calls else END
+    def gate(state):
+        call = state["messages"][-1].tool_calls[0]
+        answer = interrupt({"proposed_call": {"name": call["name"], "args": call["args"]}})
+        if answer["action"] == "reject":
+            note = ToolMessage(content=f"Rejected by a human: {answer['reason']}", tool_call_id=call["id"])
+            return Command(update={"messages": [note]}, goto="agent")
+        if answer["action"] == "edit":                              # replace the proposal (same message id) with the edited one
+            edited = AIMessage(content="", tool_calls=[{**call, "args": answer["args"]}], id=state["messages"][-1].id)
+            return Command(update={"messages": [edited]}, goto="tools")
+        return Command(goto="tools")
+    def tools(state):
+        call = state["messages"][-1].tool_calls[0]
+        return {"messages": [ToolMessage(content=send_email(**call["args"]), tool_call_id=call["id"])]}
+    b = StateGraph(MessagesState)
+    b.add_node("agent", agent); b.add_node("gate", gate, destinations=("tools", "agent")); b.add_node("tools", tools)
+    b.add_edge(START, "agent"); b.add_conditional_edges("agent", route, ["gate", END])
+    b.add_edge("tools", "agent")
+    return b.compile(checkpointer=InMemorySaver())
 
-        return resume.Decision switch
-        {
-            ReviewDecision.Approve =>
-                new GateRoutingResult("execute_node", request.ProposedReplicas, $"APPROVED_BY:{resume.ReviewerId}"),
-            ReviewDecision.Edit when resume.EditedReplicas is >= 1 and var r && r <= maxReplicas =>
-                new GateRoutingResult("execute_node", r, $"EDITED_BY:{resume.ReviewerId}"),
-            ReviewDecision.Edit =>
-                throw new ArgumentOutOfRangeException(nameof(resume.EditedReplicas), "Edited replicas violate safety ceiling."),
-            ReviewDecision.Reject =>
-                new GateRoutingResult("replan_node", 0, $"REJECTED:{resume.RejectionReason ?? "unspecified"}"),
-            _ => new GateRoutingResult("abort_node", 0, "FAIL_CLOSED_UNKNOWN_DECISION")
-        };
-    }
+CASES = {
+    "approve": ({"action": "approve"}, "I sent the notice."),
+    "edit":    ({"action": "edit", "args": {"to": "ops-team@example.com", "body": "Our service is down."}}, "I sent it to the ops team only."),
+    "reject":  ({"action": "reject", "reason": "wrong audience, ask ops first"}, "I did not send it, as asked."),
 }
+for name, (answer, final_text) in CASES.items():
+    OUTBOX.clear()
+    graph = build(final_text); config = {"configurable": {"thread_id": name}}
+    paused = graph.invoke({"messages": [HumanMessage("Tell people about the outage.")]}, config, version="v2")
+    shown = paused.interrupts[0].value["proposed_call"]
+    outbox_while_paused = list(OUTBOX)
+    out = graph.invoke(Command(resume=answer), config, version="v2")
+    print(f"[{name}] shown to the human: {shown['name']} to {shown['args']['to']}")
+    print(f"        outbox while paused: {outbox_while_paused} | after the answer: {OUTBOX}")
+    print(f"        message trail: {[m.type for m in out.value['messages']]} | last: {out.value['messages'][-1].content!r}")
 ```
 
-````
+**Output:**
 
----
+```text
+[approve] shown to the human: send_email to all-customers@example.com
+        outbox while paused: [] | after the answer: [('all-customers@example.com', 'Our service is down.')]
+        message trail: ['human', 'ai', 'tool', 'ai'] | last: 'I sent the notice.'
+[edit] shown to the human: send_email to all-customers@example.com
+        outbox while paused: [] | after the answer: [('ops-team@example.com', 'Our service is down.')]
+        message trail: ['human', 'ai', 'tool', 'ai'] | last: 'I sent it to the ops team only.'
+[reject] shown to the human: send_email to all-customers@example.com
+        outbox while paused: [] | after the answer: []
+        message trail: ['human', 'ai', 'tool', 'ai'] | last: 'I did not send it, as asked.'
+```
 
-## 5. Practical Hands-On Verification CLI Workflows
+In all three cases the scripted model proposed the same call: `send_email` to all customers. The gate paused the run with the proposed name and arguments as its payload, and `OUTBOX` was **empty while the run was paused**: nothing happens before the answer. **Approve:** the tool ran with the arguments as proposed. **Edit:** the human's arguments replaced the proposal (the gate returns an `AIMessage` with the same message id, so the message list replaces the old one instead of adding a second), and the tool sent to `ops-team@example.com`. **Reject:** the outbox stayed empty; the gate returned `Command(update=..., goto="agent")` with a tool message that carries the reason, and the scripted model's second reply (a final answer) ended the run. The message trail `['human', 'ai', 'tool', 'ai']` has the same shape in all three, which is the point of answering a rejected call with a tool message: the conversation stays valid for a model that expects every tool call to be followed by a result. The gate uses `Command` for routing (Lesson 13) and declares its possible destinations with `destinations=("tools", "agent")` so that the drawing is right.
 
-Run these deterministic Python 3.13 verification scripts offline using only standard library modules (`sqlite3`, `json`).
+### Program 3: four ways to get it wrong
 
-### Workflow 1: Reproduce and Fix the Pre-`interrupt()` Double-Execution Bug
+```python
+# Program 3: four ways to get interrupt() wrong, each run on the installed version.
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
 
-Simulate LangGraph's exact node-restart replay mechanics (`GraphInterrupt` + `resume_queue`). Observe `ledger_debits == 2` when a side effect sits *before* `interrupt()`, then confirm `ledger_debits == 1` with the hardened split-node pattern:
+class State(TypedDict):
+    answer: str
 
-```bash
-python -c '
-class GraphInterrupt(Exception):
-    def __init__(self, payload):
-        self.payload = payload
+def one_node_graph(fn, saver=None):
+    b = StateGraph(State)
+    b.add_node("n", fn); b.add_edge(START, "n"); b.add_edge("n", END)
+    return b.compile(checkpointer=saver)
 
-resume_queue = []
-ledger_debits = 0
-
-def interrupt(payload):
-    if resume_queue:
-        return resume_queue.pop(0)
-    raise GraphInterrupt(payload)
-
-def buggy_payout_node(state):
-    global ledger_debits
-    # BUG: Non-idempotent side effect placed BEFORE interrupt()!
-    ledger_debits += 1
-    decision = interrupt({"action": "wire_transfer", "amount": state["amount"]})
-    return {"status": decision, "debits": ledger_debits}
-
-print("--- Buggy Single-Node Pattern ---")
+# 1. no checkpointer: the first call "works", the resume cannot
+g = one_node_graph(lambda s: {"answer": interrupt("Approve?")})
+first = g.invoke({"answer": ""}, {"configurable": {"thread_id": "1"}})
+print("1. no checkpointer, first call returned keys", list(first))
 try:
-    buggy_payout_node({"amount": 74000})
-except GraphInterrupt as pause:
-    print(f"Paused with payload : {pause.payload} | debits_so_far={ledger_debits}")
+    g.invoke(Command(resume="yes"), {"configurable": {"thread_id": "1"}})
+except Exception as e:
+    print("   resume ->", type(e).__name__ + ":", e)
 
-resume_queue.append("approve")
-res = buggy_payout_node({"amount": 74000})
-print(f"Resumed outcome     : {res} <-- DUPLICATE SIDE EFFECT!")
+# 2. a bare except swallows the pause
+def swallow(s):
+    try:
+        return {"answer": interrupt("Approve?")}
+    except Exception as e:
+        return {"answer": f"error handler caught {type(e).__name__}"}
+out = one_node_graph(swallow, InMemorySaver()).invoke({"answer": ""}, {"configurable": {"thread_id": "1"}})
+print("2. bare except: the run did not pause, answer =", out["answer"])
 
-# Hardened Split-Node Pattern: prepare -> approval_gate (interrupt at top) -> execute
-ledger_debits = 0
-def gate_node(state):
-    decision = interrupt({"action": "wire_transfer", "amount": state["amount"]})
-    return {"decision": decision}
+# 3. the order of interrupts changes between the first run and the resume
+flag = {"ask_name": True}
+def two_questions(s):
+    got = []
+    if flag["ask_name"]:
+        got.append(("name", interrupt("What is your name?")))
+    got.append(("city", interrupt("What is your city?")))
+    return {"answer": str(got)}
+g = one_node_graph(two_questions, InMemorySaver()); cfg = {"configurable": {"thread_id": "1"}}
+first = g.invoke({"answer": ""}, cfg)
+print("3. first question shown:", first["__interrupt__"][0].value)
+flag["ask_name"] = False                                            # the condition changed before the resume
+out = g.invoke(Command(resume="Asha"), cfg)
+print("   resumed with 'Asha', answer =", out["answer"], "(the name went to the city question)")
 
-def execute_node(state):
-    global ledger_debits
-    if state["decision"] == "approve":
-        ledger_debits += 1
-        return {"status": "disbursed", "debits": ledger_debits}
-    return {"status": "aborted", "debits": ledger_debits}
-
-print("--- Hardened Split-Node Pattern ---")
+# 4. a payload the checkpointer cannot store
 try:
-    gate_node({"amount": 74000})
-except GraphInterrupt as pause:
-    print(f"Paused at gate      : {pause.payload} | debits_so_far={ledger_debits}")
-
-resume_queue.append("approve")
-gate_out = gate_node({"amount": 74000})
-exec_out = execute_node({"amount": 74000, **gate_out})
-print(f"Resumed outcome     : {exec_out} <-- EXACTLY ONCE!")
-'
+    one_node_graph(lambda s: {"answer": interrupt({"callback": lambda x: x})}, InMemorySaver()).invoke({"answer": ""}, {"configurable": {"thread_id": "1"}})
+except Exception as e:
+    print("4. payload with a function:", type(e).__name__ + ":", e)
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
---- Buggy Single-Node Pattern ---
-Paused with payload : {'action': 'wire_transfer', 'amount': 74000} | debits_so_far=1
-Resumed outcome     : {'status': 'approve', 'debits': 2} <-- DUPLICATE SIDE EFFECT!
---- Hardened Split-Node Pattern ---
-Paused at gate      : {'action': 'wire_transfer', 'amount': 74000} | debits_so_far=0
-Resumed outcome     : {'status': 'disbursed', 'debits': 1} <-- EXACTLY ONCE!
+1. no checkpointer, first call returned keys ['answer', '__interrupt__']
+   resume -> RuntimeError: Cannot use Command(resume=...) without checkpointer
+2. bare except: the run did not pause, answer = error handler caught GraphInterrupt
+3. first question shown: What is your name?
+   resumed with 'Asha', answer = [('city', 'Asha')] (the name went to the city question)
+4. payload with a function: TypeError: Type is not msgpack serializable: Interrupt
 ```
 
-### Workflow 2: Stateless HTTP-Boundary `approve` / `edit` / `reject` / `timeout_expired` Resume Cycle
+**1. No checkpointer.** The first call returned an interrupt, as if all were well, but the resume raised `RuntimeError: Cannot use Command(resume=...) without checkpointer`. A graph that pauses without a checkpointer cannot be continued: compile with one. **2. A bare `except`.** The `try/except Exception` around `interrupt()` caught the pause itself (`GraphInterrupt` is an `Exception` subclass), so the run did not stop and the handler's text became the answer. The docs say not to wrap `interrupt()` in a bare try/except; catch the specific errors you expect. **3. Order.** The node has two questions, the first only `if ask_name`. After the first pause the condition changed to false; the resume value `'Asha'`, meant for the name, went to the *city* question. Resume values are matched to `interrupt()` calls by their order inside the node, so the sequence of calls must not depend on anything that can change between runs. **4. A payload that cannot be stored.** A function in the payload failed with the serializer's `TypeError`, because the interrupt is part of what the checkpointer writes (Lesson 15); send strings, numbers and dictionaries of them.
 
-Verify stateless pause-and-resume persistence across separate `http_start` and `http_resume` requests keyed by `thread_id`, including schema bounds validation on human edits and fail-closed SLA timeout handling:
+### Program 4: the pause survives the process
 
-```bash
-python -c '
-import sqlite3, json
+`gate.py` is a graph with one node that asks "Approve a refund of 40 EUR?", on a SQLite file. It is run as three separate commands: `start`, `resume yes`, and then, for contrast, `resume no`.
 
-db = sqlite3.connect(":memory:")
-db.execute("CREATE TABLE hitl_threads (thread_id TEXT PRIMARY KEY, state_json TEXT, status TEXT)")
+```python
+# Program 4 (save as gate.py): the pause survives the process. A refund waits for a person; the person answers from another process.
+# usage: python gate.py DB THREAD start            -> runs until the question, then the process exits
+#        python gate.py DB THREAD resume ANSWER    -> a new process continues the same thread
+import sys
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.types import interrupt, Command
 
-def http_start(thread_id, proposed_replicas):
-    state = {"replicas": proposed_replicas, "max_allowed": 12, "status": "PAUSED_HITL", "attempts": 1}
-    db.execute("INSERT OR REPLACE INTO hitl_threads VALUES (?,?,?)", (thread_id, json.dumps(state), "PAUSED_HITL"))
-    return {"http_status": 202, "thread_id": thread_id, "interrupt": {"tool": "scale_k8s", "replicas": proposed_replicas}}
+class State(TypedDict):
+    amount: int
+    result: str
 
-def http_resume(thread_id, command_resume):
-    row = db.execute("SELECT state_json FROM hitl_threads WHERE thread_id=?", (thread_id,)).fetchone()
-    state = json.loads(row[0])
-    decision = command_resume["decision"]
-    if decision == "approve":
-        replicas = state["replicas"]
-        state["status"] = f"EXECUTED(replicas={replicas})"
-    elif decision == "edit":
-        edited = command_resume["args"]["replicas"]
-        if not (1 <= edited <= state["max_allowed"]):
-            limit = state["max_allowed"]
-            state["status"] = f"REJECTED_SCHEMA(replicas={edited} exceeds max={limit})"
-        else:
-            state["replicas"] = edited
-            state["status"] = f"EXECUTED_EDITED(replicas={edited})"
-    elif decision == "reject":
-        state["status"] = "ROUTED_TO_REPLAN"
-    else:
-        state["status"] = "FAIL_CLOSED_TIMEOUT_ESCALATED"
-    db.execute("UPDATE hitl_threads SET state_json=?, status=? WHERE thread_id=?", (json.dumps(state), state["status"], thread_id))
-    return state["status"]
+def decide(state):
+    ok = interrupt({"question": f"Approve a refund of {state['amount']} EUR?"})
+    return {"result": f"refund of {state['amount']} EUR {'paid' if ok == 'yes' else 'refused'}"}
 
-for tid, cmd in [
-    ("t-approve", {"decision": "approve"}),
-    ("t-edit-ok", {"decision": "edit", "args": {"replicas": 6}}),
-    ("t-edit-bad", {"decision": "edit", "args": {"replicas": 50}}),
-    ("t-reject", {"decision": "reject"}),
-    ("t-sla-exp", {"decision": "timeout_expired"}),
-]:
-    p = http_start(tid, 10)
-    st = p["http_status"]
-    dec = cmd["decision"]
-    final = http_resume(tid, cmd)
-    print(f"{tid:<11} | start={st} -> resume={dec:<15} -> {final}")
-'
+b = StateGraph(State)
+b.add_node("decide", decide)
+b.add_edge(START, "decide"); b.add_edge("decide", END)
+
+db, thread, mode = sys.argv[1:4]
+with SqliteSaver.from_conn_string(db) as saver:
+    graph = b.compile(checkpointer=saver)
+    config = {"configurable": {"thread_id": thread}}
+    if mode == "start":
+        out = graph.invoke({"amount": 40, "result": ""}, config)
+        print("paused with:", out["__interrupt__"][0].value)
+    elif mode == "resume":
+        before = graph.get_state(config)
+        print("this process sees next =", before.next, "| interrupts =", [i.value for i in before.interrupts])
+        out = graph.invoke(Command(resume=sys.argv[4]), config)
+        print("result:", out["result"])
 ```
-
-**Expected Output:**
 
 ```text
-t-approve   | start=202 -> resume=approve         -> EXECUTED(replicas=10)
-t-edit-ok   | start=202 -> resume=edit            -> EXECUTED_EDITED(replicas=6)
-t-edit-bad  | start=202 -> resume=edit            -> REJECTED_SCHEMA(replicas=50 exceeds max=12)
-t-reject    | start=202 -> resume=reject          -> ROUTED_TO_REPLAN
-t-sla-exp   | start=202 -> resume=timeout_expired -> FAIL_CLOSED_TIMEOUT_ESCALATED
+$ python gate.py gate.db refund-7 start
+paused with: {'question': 'Approve a refund of 40 EUR?'}
+$ python gate.py gate.db refund-7 resume yes
+this process sees next = ('decide',) | interrupts = [{'question': 'Approve a refund of 40 EUR?'}]
+result: refund of 40 EUR paid
+$ python gate.py gate.db refund-7 resume no   # a second answer to the same thread
+this process sees next = () | interrupts = []
+result: refund of 40 EUR paid
 ```
 
-### Workflow 3: Worker RAM Savings & Optimistic Stale-State Drift Guard
+The `start` process printed the question and exited: the run ended without an answer, and the question was stored in the file. A **different process** opened the same file and thread and saw `next = ('decide',)` and the stored question; `resume yes` finished the run and returned "refund of 40 EUR paid". The third command is a mistake worth seeing: a second answer to a finished thread. The process saw `next = ()` and no pending questions, and returned the saved result unchanged: the answer `no` was **ignored without an error**. A service that accepts answers from a web form should therefore check that the thread is actually waiting (`get_state(config).next` and `.interrupts`) before it accepts an answer, and tell the person if it is not; otherwise a late or double click looks like it worked.
 
-Compare active worker RAM consumption at `10,000` concurrent pauses against checkpointed `interrupt()`, and confirm stale-state protection when a cluster version mutates while waiting on approval:
+### Program 5: several questions at once
 
-```bash
-python -c '
-def compare_hitl_capacity(pending_approvals=10_000, blocked_worker_mb=64.0, checkpoint_kb=12.0):
-    ram_gb = (pending_approvals * blocked_worker_mb) / 1024
-    db_mb = (pending_approvals * checkpoint_kb) / 1024
-    print(f"Pending HITL approvals={pending_approvals:,}:")
-    print(f"  Blocking thread pool : {ram_gb:,.1f} GB active worker RAM (exhausts fleet)")
-    print(f"  Checkpointed interrupt: {db_mb:,.1f} MB Postgres disk + 0 MB active worker RAM")
+```python
+# Program 5: two parallel branches interrupt in the same super-step. Each question has an id; resume them together or one at a time.
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
 
-def verify_stale_state(proposed_version, current_version):
-    if proposed_version != current_version:
-        return f"ABORT_STALE_DRIFT(proposed_v={proposed_version} != current_v={current_version})"
-    return f"COMMIT_OK(version={current_version})"
+class State(TypedDict):
+    vals: Annotated[list, operator.add]
 
-compare_hitl_capacity()
-print("Drift Check (unchanged):", verify_stale_state(proposed_version=7, current_version=7))
-print("Drift Check (mutated)  :", verify_stale_state(proposed_version=7, current_version=9))
-'
+def ask(name):
+    return lambda s: {"vals": [f"{name}={interrupt(f'value for {name}?')}"]}
+
+b = StateGraph(State)
+b.add_node("a", ask("a")); b.add_node("b", ask("b")); b.add_node("c", lambda s: {"vals": ["done"]})
+b.add_edge(START, "a"); b.add_edge(START, "b"); b.add_edge(["a", "b"], "c"); b.add_edge("c", END)
+graph = b.compile(checkpointer=InMemorySaver())
+
+cfg = {"configurable": {"thread_id": "together"}}
+out = graph.invoke({"vals": []}, cfg, version="v2")
+print("together: questions:", [(i.id[:6] + "...", i.value) for i in out.interrupts])
+out = graph.invoke(Command(resume={i.id: f"answer to {i.value!r}" for i in out.interrupts}), cfg, version="v2")
+print("          result:", out.value["vals"], "| still waiting:", len(out.interrupts))
+
+cfg = {"configurable": {"thread_id": "one-by-one"}}
+out = graph.invoke({"vals": []}, cfg, version="v2")
+ids = [i.id for i in out.interrupts]
+out = graph.invoke(Command(resume={ids[0]: "one"}), cfg, version="v2")
+print("one by one: after the first answer, state", out.value["vals"], "| waiting for", [i.value for i in out.interrupts])
+out = graph.invoke(Command(resume={ids[1]: "two"}), cfg, version="v2")
+print("            after the second answer, state", out.value["vals"], "| waiting:", len(out.interrupts))
 ```
 
-**Expected Output:**
+**Output:**
 
 ```text
-Pending HITL approvals=10,000:
-  Blocking thread pool : 625.0 GB active worker RAM (exhausts fleet)
-  Checkpointed interrupt: 117.2 MB Postgres disk + 0 MB active worker RAM
-Drift Check (unchanged): COMMIT_OK(version=7)
-Drift Check (mutated)  : ABORT_STALE_DRIFT(proposed_v=7 != current_v=9)
+together: questions: [('dc042e...', 'value for a?'), ('569af9...', 'value for b?')]
+          result: ["a=answer to 'value for a?'", "b=answer to 'value for b?'", 'done'] | still waiting: 0
+one by one: after the first answer, state ['a=one'] | waiting for ['value for b?']
+            after the second answer, state ['a=one', 'b=two', 'done'] | waiting: 0
 ```
 
-### Hands-On Exercises
+Two parallel branches (`a` and `b`) each called `interrupt()` in the same super-step, so the first call returned **two** questions, each with its own `id`. They can be answered together, with `Command(resume={id: value, ...})`, as in the first block, or one at a time: after only the first answer the state held `['a=one']` and the run was still waiting for `b`; after the second the join node `c` ran. This is the shape of "ask three reviewers": raise all questions together, and let the answers come in any order.
 
-1. **Idempotent `@task` Wrapper Simulation:** Refactor `buggy_payout_node` in Workflow 1 *without* splitting into two nodes by caching `create_ledger_debit` inside a `completed_tasks` dictionary keyed by `(thread_id, step_id, task_name)`, proving `ledger_debits == 1` upon `Command(resume="approve")`.
-2. **Parallel `Send` Interrupt Map:** Extend Workflow 2 so a single thread pauses on two parallel `Send` subtasks (`interrupt_id_db`, `interrupt_id_cache`), requiring a dict resume payload `{interrupt_id_db: "approve", interrupt_id_cache: "reject"}` to resolve selectively.
-3. **Optional Live LangGraph Probe (`pip install langgraph`):** Run the Python carousel's `build_hitl_graph(InMemorySaver())` locally, inspect `graph.get_state(config).tasks[0].interrupts`, then resume with `Command(resume={"decision": "edit", "replicas": 5})` and verify final state.
+### Program 6: a static breakpoint next to `interrupt()`
 
-### Independent Challenge
+```python
+# Program 6: the older way, a static breakpoint (interrupt_before), next to interrupt(). Same two-node graph, same question.
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
 
-A compliance team requires **2-of-2 dual human approval** (both an Engineering Lead and a Security Officer) before an incident-remediation LangGraph workflow deletes an S3 bucket backup, with a strict **4-hour SLA** (fail-closed if either reviewer rejects or expires). Additionally, the proposal generator node uses an expensive frontier model (`\$0.09` per call) before reaching the gate. Design the node topology, interrupt payload/resume dictionary structure, SLA reaper behavior, and idempotency guarantees so the expensive LLM never re-runs on resume and no single reviewer can approve twice.
+class State(TypedDict):
+    log: Annotated[list, operator.add]
+step = lambda name: (lambda s: {"log": [name]})
 
-<details><summary>Architectural Discussion</summary>
+b = StateGraph(State)
+b.add_node("draft", step("draft")); b.add_node("send", step("send"))
+b.add_edge(START, "draft"); b.add_edge("draft", "send"); b.add_edge("send", END)
+static = b.compile(checkpointer=InMemorySaver(), interrupt_before=["send"])
+cfg = {"configurable": {"thread_id": "s"}}
+print("static : first call ->", static.invoke({"log": []}, cfg), "| next =", static.get_state(cfg).next)
+print("         invoke(None) ->", static.invoke(None, cfg), "(no payload went out, no value came in)")
 
-1. **Split Expensive LLM Proposal From Gate:** Place the frontier LLM proposal call in `draft_remediation_node`, commit its output to State, and transition into a separate `dual_approval_gate_node` containing `interrupt()`. When either reviewer submits `Command(resume=...)`, only `dual_approval_gate_node` replays—zero redundant `\$0.09` LLM calls execute!
-2. **Distinct `reviewer_id` & Sequential/Parallel Interrupts:** Maintain `approvals: dict[str, str]` keyed by `role` (`"eng_lead"`, `"sec_officer"`). Validate `reviewer_id` RBAC role and reject duplicate self-approvals (`eng_lead_id != sec_officer_id`) inside the gate node; if only 1 approval has arrived, call `interrupt()` again for the remaining role or emit two parallel `interrupt_id` tokens resolved by ID map.
-3. **4-Hour Fail-Closed SLA Reaper:** Store `expires_at` inside the interrupt payload and index paused threads in Postgres (`status='PAUSED_HITL'`, `expires_at`). A cron worker queries expired rows and resumes them with `Command(resume={"decision": "timeout_expired"})`, routing cleanly to `abort_and_page_node`.
+def send_with_question(s):
+    ok = interrupt("Send it?")
+    return {"log": ["send" if ok else "skipped"]}
+b = StateGraph(State)
+b.add_node("draft", step("draft")); b.add_node("send", send_with_question)
+b.add_edge(START, "draft"); b.add_edge("draft", "send"); b.add_edge("send", END)
+dyn = b.compile(checkpointer=InMemorySaver())
+cfg = {"configurable": {"thread_id": "d"}}
+first = dyn.invoke({"log": []}, cfg)
+print("dynamic: first call ->", first["log"], "| question:", first["__interrupt__"][0].value)
+print("         resume False ->", dyn.invoke(Command(resume=False), cfg))
+```
 
+**Output:**
+
+```text
+static : first call -> {'log': ['draft']} | next = ('send',)
+         invoke(None) -> {'log': ['draft', 'send']} (no payload went out, no value came in)
+dynamic: first call -> ['draft'] | question: Send it?
+         resume False -> {'log': ['draft', 'skipped']}
+```
+
+`interrupt_before=["send"]` at compile time pauses the graph before `send` with no payload and no answer: the caller reads the state, and `invoke(None, config)` continues. The docs (opened 2026-12-28) call these static interrupts a debugging tool for stepping through a graph, and **not recommended for human-in-the-loop** workflows, where `interrupt()` should be used: the dynamic call carries a question out and an answer in (`Command(resume=False)` made the node write `skipped`), and it can be raised inside a node, after a condition, and inside a tool. A static breakpoint also has to be passed again on every run if set at run time, or it is dropped.
+
+---
+
+## 5. Practical CLI Workflows: Inspecting a Paused Thread
+
+These ran in the same environment on 2026-12-28.
+
+**The installed versions**: the shape of the interrupt result changed in recent releases (the `version="v2"` result type), so print them first:
+
+```text
+langchain                   1.7.1
+langchain-core              1.9.7
+langgraph                   1.3.6
+langgraph-checkpoint        4.4.2
+langgraph-checkpoint-sqlite 3.2.0
+langgraph-prebuilt          1.2.0
+```
+
+**See a pause and a resume in the event stream.** `stream_mode="updates"` reports the pause as an update with the key `__interrupt__`, and the resume as the update of the node that was waiting. A front end that streams a run needs to treat that first key as "ask the user", not as an error:
+
+```python
+# the pause and the resume seen in the event stream: stream_mode="updates" reports __interrupt__ as an update of its own
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p1_pause as p
+from langgraph.types import Command
+cfg = {"configurable": {"thread_id": "stream-1"}}
+print("first call:")
+for ev in p.graph.stream({"request": "refund 5 EUR", "log": []}, cfg, stream_mode="updates"):
+    print("  ", ev)
+print("resume:")
+for ev in p.graph.stream(Command(resume="approved"), cfg, stream_mode="updates"):
+    print("  ", ev)
+```
+
+**Output:**
+
+```text
+first call:
+   {'__interrupt__': (Interrupt(value={'question': 'Approve this refund?', 'request': 'refund 5 EUR'}, id='d31ea5661518ea5551474fc2d53f09d3', response_schema=None),)}
+resume:
+   {'review': {'decision': 'approved', 'log': ["human said 'approved'"]}}
+```
+
+**Find out whether a thread is waiting** (what a web handler should do before it accepts an answer; the check is two calls on the snapshot, the same ones as Program 4's `resume` branch prints):
+
+```python
+# is this thread waiting for an answer? the check a web handler makes before it accepts one (Program 1 saved as p1_pause.py)
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p1_pause as p
+from langgraph.types import Command
+
+def waiting(graph, thread_id):
+    snapshot = graph.get_state({"configurable": {"thread_id": thread_id}})
+    return bool(snapshot.next) and bool(snapshot.interrupts), [i.value for i in snapshot.interrupts]
+
+cfg = {"configurable": {"thread_id": "h-1"}}
+print("unknown thread     :", waiting(p.graph, "h-1"))
+p.graph.invoke({"request": "refund 7 EUR", "log": []}, cfg)
+print("after the pause    :", waiting(p.graph, "h-1"))
+p.graph.invoke(Command(resume="approved"), cfg)
+print("after the answer   :", waiting(p.graph, "h-1"))
+```
+
+**Output:**
+
+```text
+unknown thread     : (False, [])
+after the pause    : (True, [{'question': 'Approve this refund?', 'request': 'refund 7 EUR'}])
+after the answer   : (False, [])
+```
+
+A thread that was never started and a thread that has finished both read as "not waiting", and only the paused one reads as waiting with its question. That is the test to put in front of the endpoint that accepts answers.
+
+---
+
+## 6. Going Deeper: What the Docs Say and Where the Edges Are
+
+**What the docs require.** The interrupts page (opened 2026-12-28) lists three things: a checkpointer, a `thread_id` in the config, and a JSON-serializable payload. It says the node restarts from its first line on resume, so code before `interrupt()` runs again and side effects before it should be idempotent or moved after it. It says the rules of `interrupt()`: no bare `try/except`; do not reorder, conditionally skip or loop over calls with non-deterministic logic; pass simple values. Programs 1 and 3 ran each of these rules and show the failure.
+
+**`Command(resume=...)` is an input, the rest of `Command` is for returning.** The page says `Command(resume=...)` is the only `Command` pattern meant as input to `invoke` or `stream`; `update`, `goto` and `graph` are for returning from nodes. The gate of Program 2 uses the other fields in the node (`goto`, `update`), and the caller uses `resume`.
+
+**The old name.** Older tutorials and the earlier version of this lesson describe human-in-the-loop with static breakpoints and with exceptions raised from a node; Program 6 shows the static form still works and why it is not the recommended one.
+
+**An answer has no built-in schema or expiry.** In Program 4 the second answer was ignored without error and the first accepted whatever it was given. Validating the answer (Lab step 2 runs a gate that asks again instead of failing), recording who gave it (Lab step 3), and deciding what happens when nobody answers for two days (a timeout job that resumes with a default, or deletes the thread) are your code. I found nothing about expiry on the pages I opened.
+
+**Idempotency again.** The resume re-runs the node, and a replay or fork from an older checkpoint (Lesson 15) re-triggers interrupts too: the time-travel page says interrupts are always re-triggered, and the node containing `interrupt()` pauses again for a new `Command(resume=...)`. A gate in front of a payment is therefore also a gate in front of every replay.
+
+**Where the person lives.** I did not build a user interface, a queue or a notification: the lesson is the graph's side. A reviewer needs the payload, the thread id and a way to send the answer to a handler that calls `invoke(Command(resume=...))` with the same id; the payload should hold everything the person needs to decide (Program 2 shows the call's name and arguments), because the person will not see the graph.
+
+**What I did not verify.** Subgraph interrupts, interrupts inside tools that run in parallel with a model call, and the behaviour of `AsyncSqliteSaver` or PostgreSQL under concurrent answers to one thread.
+
+---
+
+## 7. Hands-On Lab: Cost, Validation, Audit
+
+**Goal:** show what work above `interrupt()` costs, make a gate that asks again, keep an audit trail, and predict how often a node body starts. Save Program 2 as `p2_gate.py` in a folder; Lab step 2 imports it.
+
+### Step 1: work above the question runs twice
+
+```python
+# Lab step 1: work before the question runs again on resume. A fake "model call" counter, in one node and then in two nodes.
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
+
+class State(TypedDict):
+    draft: str
+    ok: str
+model_calls = 0
+def write_draft(state):
+    global model_calls
+    model_calls += 1                                                # stands for an expensive, paid model call
+    return {"draft": f"draft number {model_calls}"}
+def ask(state):
+    return {"ok": interrupt(f"Send this? {state['draft']}")}
+
+def run(split):
+    global model_calls
+    model_calls = 0
+    b = StateGraph(State)
+    if split:                                                       # two nodes: the call is checkpointed before the pause
+        b.add_node("write", write_draft); b.add_node("ask", ask)
+        b.add_edge(START, "write"); b.add_edge("write", "ask"); b.add_edge("ask", END)
+    else:                                                           # one node: the call sits before interrupt() in the same body
+        def both(state):
+            draft = write_draft(state)
+            return ask({**state, **draft}) | draft
+        b.add_node("both", both); b.add_edge(START, "both"); b.add_edge("both", END)
+    g = b.compile(checkpointer=InMemorySaver()); cfg = {"configurable": {"thread_id": "t"}}
+    first = g.invoke({"draft": "", "ok": ""}, cfg)
+    question = first["__interrupt__"][0].value
+    final = g.invoke(Command(resume="yes"), cfg)
+    return question, model_calls, final["draft"]
+for split in (False, True):
+    question, calls, final = run(split)
+    print(f"{'two nodes' if split else 'one node '}: model calls = {calls} | the human saw {question!r} | the state ends with {final!r}")
+```
+
+**Output:**
+
+```text
+one node : model calls = 2 | the human saw 'Send this? draft number 1' | the state ends with 'draft number 2'
+two nodes: model calls = 1 | the human saw 'Send this? draft number 1' | the state ends with 'draft number 1'
+```
+
+With one node, the "model call" ran twice (once before the pause, once after the resume), and the question showed draft 1 while the state ended with **draft 2**: what the person approved is not what was sent. With two nodes the call ran once and the state ends with the draft the person saw. The fix costs one more node and one more key in the state.
+
+### Step 2: an answer in the wrong shape
+
+```python
+# Lab step 2: a human answer in the wrong shape. Save Program 2 as p2_gate.py (its output is hidden here).
+# First the gate of Program 2 as it is, then a version that asks again instead of crashing.
+import io, contextlib
+with contextlib.redirect_stdout(io.StringIO()):
+    import p2_gate as p
+from langchain_core.messages import HumanMessage
+from langgraph.types import Command
+
+graph = p.build("I sent the notice.")
+cfg = {"configurable": {"thread_id": "bad-1"}}
+graph.invoke({"messages": [HumanMessage("Tell people about the outage.")]}, cfg)
+try:
+    graph.invoke(Command(resume="yes"), cfg)                        # a bare string, where the gate expects a dict
+except Exception as e:
+    print("string answer ->", type(e).__name__ + ":", e)
+print("outbox:", p.OUTBOX, "| thread still waiting at:", graph.get_state(cfg).next)
+
+# a gate that asks again, with a conditional edge instead of a while-True loop around interrupt()
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt
+
+class State(TypedDict):
+    answer: str
+    error: str
+def ask(state):
+    answer = interrupt({"question": "Send it? (yes or no)", "error": state["error"]})
+    return {"answer": answer, "error": "" if answer in ("yes", "no") else f"{answer!r} is not yes or no"}
+b = StateGraph(State)
+b.add_node("ask", ask); b.add_edge(START, "ask"); b.add_conditional_edges("ask", lambda s: "ask" if s["error"] else END, ["ask", END])
+g = b.compile(checkpointer=InMemorySaver()); cfg = {"configurable": {"thread_id": "v"}}
+r = g.invoke({"answer": "", "error": ""}, cfg)
+print("\nvalidating gate, shown:", r["__interrupt__"][0].value)
+for reply in ("maybe", "yes"):
+    r = g.invoke(Command(resume=reply), cfg)
+    print(f"  resumed with {reply!r} ->", r["__interrupt__"][0].value if "__interrupt__" in r else {"answer": r["answer"]})
+```
+
+**Output:**
+
+```text
+string answer -> TypeError: string indices must be integers, not 'str'
+outbox: [] | thread still waiting at: ('gate',)
+
+validating gate, shown: {'question': 'Send it? (yes or no)', 'error': ''}
+  resumed with 'maybe' -> {'question': 'Send it? (yes or no)', 'error': "'maybe' is not yes or no"}
+  resumed with 'yes' -> {'answer': 'yes'}
+```
+
+The first part sends a bare `"yes"` to the gate of Program 2, which expects a dictionary: the resume raised `TypeError: string indices must be integers`, the outbox is still empty, and the thread is **still waiting at `gate`**, so a corrected answer can still be sent. The second part is a gate that validates: the node writes an `error` key when the answer is not `yes` or `no`, and a **conditional edge** sends the run back to the same node, which asks again with the error in the new question. The docs recommend this form (a conditional edge) over a `while True` loop around `interrupt()`, because each question then is a node run and a checkpoint of its own.
+
+### Step 3: an audit trail
+
+```python
+# Lab step 3: an audit trail. The answer carries who gave it; the state keeps it; get_state_history shows it afterwards.
+import operator
+from typing import Annotated, TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
+
+class State(TypedDict):
+    amount: int
+    audit: Annotated[list, operator.add]
+def decide(state):
+    answer = interrupt({"question": f"Refund {state['amount']} EUR?"})
+    return {"audit": [{"decision": answer["decision"], "by": answer["by"]}]}
+b = StateGraph(State); b.add_node("decide", decide); b.add_edge(START, "decide"); b.add_edge("decide", END)
+g = b.compile(checkpointer=InMemorySaver()); cfg = {"configurable": {"thread_id": "r-1"}}
+g.invoke({"amount": 40, "audit": []}, cfg)
+g.invoke(Command(resume={"decision": "approved", "by": "asha"}), cfg)
+print(f"{'step':>5} {'source':<7} {'next':<10} audit")
+for s in g.get_state_history(cfg):
+    print(f"{s.metadata['step']:>5} {s.metadata['source']:<7} {str(s.next):<10} {s.values.get('audit')}")
+```
+
+**Output:**
+
+```text
+ step source  next       audit
+    1 loop    ()         [{'decision': 'approved', 'by': 'asha'}]
+    0 loop    ('decide',) []
+   -1 input   ('__start__',) []
+```
+
+The answer is a dictionary that names the person (`"by": "asha"`) and the decision; the node appends it to an `audit` key with a reducer. After the run, `get_state_history` shows the checkpoint before the answer (`next = ('decide',)`, empty audit) and the one after (the entry). A thread's history is the record of what was asked and answered, but only what you put in the state is in it: the identity of the person comes from your authentication layer, not from LangGraph, so pass it in.
+
+### Change one thing and predict
+
+A node asks two questions, the first with `interrupt("first question?")` and the second with `interrupt("second question?")`, and starts with a counter increment. The graph is started and then resumed **twice** (answers `A` and `B`). **How many times has the counter been incremented by the end?**
+
+<details>
+<summary>Answer</summary>
+
+Three times: once at the start, once at the resume that answers the first question, once at the resume that answers the second. Each call re-enters the node from its first line, and the earlier `interrupt()` calls return their saved answers instead of asking again.
+
+```python
+# Change-one-thing: a node with TWO interrupts and a counter at the top. It is started, then resumed twice. How many times does the counter run?
+from typing import TypedDict
+from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import interrupt, Command
+
+class State(TypedDict):
+    out: str
+starts = 0
+def node(state):
+    global starts
+    starts += 1
+    a = interrupt("first question?")
+    b = interrupt("second question?")
+    return {"out": f"{a} and {b}"}
+b = StateGraph(State); b.add_node("n", node); b.add_edge(START, "n"); b.add_edge("n", END)
+g = b.compile(checkpointer=InMemorySaver()); cfg = {"configurable": {"thread_id": "t"}}
+r = g.invoke({"out": ""}, cfg);                      print("call 1:", r["__interrupt__"][0].value, "| starts =", starts)
+r = g.invoke(Command(resume="A"), cfg);              print("call 2:", r["__interrupt__"][0].value, "| starts =", starts)
+r = g.invoke(Command(resume="B"), cfg);              print("call 3:", r["out"], "| starts =", starts)
+```
+
+**Output:**
+
+```text
+call 1: first question? | starts = 1
+call 2: second question? | starts = 2
+call 3: A and B | starts = 3
+```
+
+A node with N questions starts N + 1 times. Put expensive work in its own earlier node.
+</details>
+
+### Stretch
+
+Extend the gate of Program 2 so that a rejected call can be proposed again at most twice: the third proposal must stop the run with a named reason in the state, and the final message must say the action was refused three times. No solution is given.
+
+### What you should have noticed
+
+- `interrupt()` returns control to the caller and saves the thread; the answer comes in a later call with the same `thread_id`.
+- The node starts again from its first line on resume: with one expensive call above the question, the human approved draft 1 and the state held draft 2.
+- A gate in front of a tool keeps the effect out of the run until the answer: the outbox was empty while paused, and approve, edit and reject gave three different outboxes.
+- The four rule breaks fail in four different ways: a `RuntimeError` on resume, a pause that never happened, an answer to the wrong question, and a `TypeError` for a payload.
+- A second answer to a finished thread was ignored without an error, so a handler must check that the thread is waiting.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: The approved action is not the action that happened.</b></summary>
+
+**Situation.** A reviewer approved a draft or a set of arguments, and the thing that was sent differs from what they saw.
+
+**Question.** What do you check?
+
+**Answer.** Look for work above `interrupt()` in the same node: a model call, a lookup, anything that can return a different value on its second run. Count how often the node body starts for one pause and one resume (the counter of Program 1: it is 2). Test with a scripted model whose output changes with each call, as in Lab step 1: a pass is a final state that holds the text shown in the question; a fail is a later version. The fix is a separate node for the work and a gate that reads its output from the state.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: Some resumed runs end in the wrong place, or never pause.</b></summary>
+
+**Situation.** An approval step is sometimes skipped, or an answer ends up in a different field than the one the reviewer filled in.
+
+**Question.** What do you look for?
+
+**Answer.** Search the node for a `try/except` that can catch `GraphInterrupt` (Program 3, case 2: the run did not pause and the handler's text was used) and for any condition around an `interrupt()` call that can change between the first run and the resume (case 3: the answer for the name went to the city). Write the test that Program 3 is: pause, change the environment, resume, compare. A pass is the same sequence of questions on every run.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A user clicks Approve twice, or after the request has timed out.</b></summary>
+
+**Situation.** The approval endpoint receives answers for threads that already finished, or for threads that never paused.
+
+**Question.** What should the handler do?
+
+**Answer.** Read the thread first: `get_state(config)` with a non-empty `next` and non-empty `interrupts` means it is waiting; otherwise answer the person "this request is already decided" and do not call `invoke`. Program 4 showed the second answer being ignored with no error, so the framework will not tell you. Then log the person and the decision in the state (Lab step 3). A pass is a handler that returns a clear message for a finished thread; a fail is one that reports success for an ignored answer.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Placing LLM calls, DB writes, or notifications *above* `interrupt()` in the same node:** Every statement above `interrupt()` re-runs from scratch when `Command(resume=...)` resumes the node. Move prep into a prior node or wrap pre-interrupt calls in `@task`.
-- **Resuming with `graph.invoke({"approved": True}, config)` instead of `Command(resume=...)`:** Passing a normal dict after an interrupt starts a new superstep input rather than delivering the resume value to the suspended `interrupt()` call, leaving the workflow confused or overwritten.
-- **Skipping schema validation on human `edit` payloads:** Reviewers accidentally typing `500` instead of `50` replicas can cause worse outages than an unassisted LLM. Validate `edit` payloads through the exact same Pydantic/JSON Schema validator used for model outputs.
-- **Calling `interrupt()` without configuring a `checkpointer` and `thread_id`:** `interrupt()` immediately raises a `ValueError` or `RuntimeError` because LangGraph cannot freeze and address suspended node tasks without persistence.
+- **What does `interrupt()` do?** It saves the thread through the checkpointer and returns the question to the caller; a later `invoke(Command(resume=answer), config)` on the same thread makes the call return the answer and the node continue.
+- **What does it need?** A checkpointer, a `thread_id` and a payload the checkpointer can store; without a checkpointer the first call returned an interrupt and the resume raised `RuntimeError`.
+- **What is the main rule?** The node restarts from its first line on resume, so work above `interrupt()` runs twice: in Lab step 1 the human approved draft 1 and the state ended with draft 2, and a node with N questions starts N + 1 times.
+- **How does an approval gate work?** The model proposes a tool call, a gate node interrupts with the call, and the answer approves it, edits its arguments or rejects it with a reason; the outbox was empty while the run was paused.
+- **Which mistakes break the pause?** A bare `try/except` that swallows `GraphInterrupt`, a changed order of `interrupt()` calls (the answer went to the wrong question), and a payload that cannot be stored (`TypeError`).
+- **What if several branches ask at once?** The first call returns several questions with ids, and they can be answered together with a dictionary of id to value, or one at a time.
+- **What is the second answer to a finished thread?** Ignored without an error in Program 4, so check `next` and `interrupts` before accepting an answer.
+- **Are static breakpoints the same thing?** No: `interrupt_before` pauses without payload or answer and the docs call it a debugging tool, not the way to build human-in-the-loop.
 
----
+## Glossary: terms in one line
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
-
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Auditing a double-execution bug on `Command(resume=...)`</strong></summary>
-
-An engineer places `send_customer_email(state["email"])` on line 3 of `refund_gate_node`, followed by `decision = interrupt({"amount": 250})` on line 4. Why does every approved customer receive **two** identical emails?
-
-**Validation:** On initial execution, lines 1–3 send Email #1, and line 4 suspends at `interrupt()`. When `Command(resume="approve")` resumes the checkpointed node, LangGraph restarts `refund_gate_node` from line 1—executing `send_customer_email()` a **second time** before `interrupt()` returns `"approve"`. Fix by moving `send_customer_email()` into a downstream post-approval node (or wrapping it in an idempotent `@task`).
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Handling an operator `reject` without crashing the agent loop</strong></summary>
-
-A human reviewer clicks **Reject** (`"Too risky during peak traffic; try read-only diagnostics instead"`) on a proposed `restart_pod` mutation. How should the gate route execution?
-
-**Validation:** Rather than throwing an unhandled exception, the gate node returns `Command(goto="replan_node", update={"feedback": rejection_reason, "last_action_rejected": True})` (or injects a synthetic `ToolMessage` with the rejection reason), allowing the agent graph to synthesize a safe fallback or explain the rejection cleanly.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Preventing stale-state execution after multi-hour human delays</strong></summary>
-
-At 10:00 AM, an agent proposes scaling `payments-api` from `4` to `8` replicas (`config_version=12`) and pauses via `interrupt()`. At 1:30 PM, an SRE manually scales `payments-api` to `16` replicas (`config_version=13`), and at 2:00 PM a manager clicks **Approve** on the 10:00 AM alert. How do you stop the agent from accidentally downsizing production by `50%`?
-
-**Validation:** Embed `expected_version=12` inside both the interrupt payload and graph state. On resume in the gate/execute boundary, check `expected_version == fetch_live_version("payments-api")`. Seeing `12 != 13`, abort fail-closed (`ABORT_STALE_DRIFT`) and prompt re-triage against live state.
-
-</details>
-
-### Checkpoint Quiz
-
-1. How does dynamic `interrupt(payload)` differ from legacy `interrupt_before=["node_x"]`?
-2. What exact runtime control flow occurs inside a node when `graph.invoke(Command(resume=val), config)` runs?
-3. Why is holding an open HTTP thread or `input()` loop fatal at `10,000` concurrent HITL workflows?
-4. When multiple parallel `Send` branches each trigger `interrupt()`, how must `Command(resume=...)` target them?
-5. What should happen when an SLA deadline expires on a `HIGH_RISK` pending approval—fail-open or fail-closed?
-
-<details><summary>Answers</summary>
-
-1. Static `interrupt_before` pauses unconditionally at node boundaries without emitting custom payloads; dynamic `interrupt(payload)` evaluates conditions at runtime anywhere inside a node, surfaces structured JSON payloads to UIs, and captures resume values directly as its return value.
-2. LangGraph reloads the saved checkpoint for `thread_id` and re-runs the paused node **from line 1**; when execution reaches `interrupt()`, it consumes the matching resume value from `Command(resume=val)` instead of pausing again.
-3. Holding `10,000` worker contexts (`~64 MB` each) consumes `~625 GB` of active RAM and drops state on pod restarts/proxy timeouts, whereas checkpointed `interrupt()` releases workers immediately (`0` active RAM, `~117 MB` DB disk).
-4. Pass a dictionary mapping each branch's unique `interrupt_id` to its specific resume decision (`Command(resume={id_a: "approve", id_b: "reject"})`).
-5. Always **fail-closed**: an automated SLA reaper resumes the thread with `timeout_expired`, aborting the unapproved mutation and escalating to on-call alerts.
-
-</details>
+- **interrupt()**: a call inside a node that pauses the graph, saves the thread and surfaces a payload to the caller.
+- **resume**: the `Command(resume=value)` input of a later call whose value becomes the return value of `interrupt()`.
+- **GraphInterrupt**: the exception that implements the pause; it is an `Exception` subclass, which is why a bare `except` catches it.
+- **approval gate**: a node that pauses with a proposed action and routes on the human's answer: approve, edit or reject.
+- **payload**: the value passed to `interrupt()`, which must be serializable and should hold what the person needs to decide.
+- **pending interrupt**: a question that was raised and not yet answered, listed in `get_state(...).interrupts`.
+- **static interrupt**: a breakpoint set with `interrupt_before` or `interrupt_after`, meant for debugging.
+- **GraphOutput**: the result type with `version="v2"`, whose `.value` is the state and `.interrupts` the pending questions.
+- **idempotent**: safe to run twice with the same effect as once; required of anything before an `interrupt()` in the same node.
+- **audit trail**: the record of who answered what, which you must put in the state yourself.
 
 ---
 
 ## Further Reading & Sources
 
-- [LangGraph Official Docs: Interrupts & Human-in-the-Loop](https://docs.langchain.com/oss/python/langgraph/interrupts) — canonical specification for `interrupt()`, `Command(resume=...)`, node re-execution safety, and parallel interrupt mapping.
-- [LangGraph Official Docs: Persistence](https://docs.langchain.com/oss/python/langgraph/persistence) — checkpointer mechanics underlying durable pause/resume across HTTP boundaries.
-- [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md) — RBAC intersection, payload hashing, and fail-closed SLA contracts.
+All of these were opened for this lesson on 2026-12-28.
+
+- [Interrupts (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/interrupts) - `interrupt()` and `Command(resume=...)`, the requirements, the rerun of the node, multiple interrupts, the rules of interrupts, the approve/reject pattern, the `__interrupt__` key and `version="v2"`, and static interrupts.
+- [Use time travel (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/use-time-travel) - replays and forks re-trigger interrupts.
+- [Graph API overview (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/graph-api) - `Command` and its fields, including `resume`.
+- [Checkpointers (LangGraph docs)](https://docs.langchain.com/oss/python/langgraph/checkpointers) - what the pause is stored in.
+- Related lessons: [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md), [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) (`Command(goto=...)`) and [Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md) (the same ideas built from scratch).
+
+---
 
 ## Next
 
-[LangSmith for Tracing and Debugging](../17-langsmith-for-tracing-and-debugging/README.md)
+Continue to **[17-langsmith-for-tracing-and-debugging](../17-langsmith-for-tracing-and-debugging/README.md)**: how to see what happened inside a run, with local callbacks and run trees, and what a hosted tracing service adds.
