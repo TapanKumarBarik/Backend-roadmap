@@ -1,0 +1,533 @@
+{
+  "title": "LangChain 02: Models and messages",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/02-models-and-messages/README.md",
+  "description": "The four message types and the OpenAI dict form, the tool_call_id rule, scripted chat models, what ChatOpenAI serialises, chunk sums, trim_messages, max_concurrency, rate limiting, streaming usage and fallbacks, all run on langchain-core 1.9.7.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which message type carries the result of a tool back to the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "AIMessage, with the result placed in its tool_calls list"
+        },
+        {
+          "id": "b",
+          "text": "ToolMessage, tied to the call by tool_call_id"
+        },
+        {
+          "id": "c",
+          "text": "HumanMessage, with the result written as the question text"
+        },
+        {
+          "id": "d",
+          "text": "SystemMessage, because results are instructions to the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ToolMessage has content, tool_call_id, name, status and artifact. Its tool_call_id must match a tool call of an earlier AIMessage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the OpenAI dict form produced by convert_to_openai_messages, how are the arguments of a tool call stored?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a JSON string inside function.arguments"
+        },
+        {
+          "id": "b",
+          "text": "As a Python dict inside function.args, so no parsing is needed"
+        },
+        {
+          "id": "c",
+          "text": "As a list of key and value pairs under function.params"
+        },
+        {
+          "id": "d",
+          "text": "As a base64 blob that the provider decodes on its side"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 1 printed arguments as the string {\"a\": 2, \"b\": 3}. On the LangChain side the AIMessage holds a parsed dict in tool_calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A history is cut by position and the first kept message after the system message is a ToolMessage with tool_call_id c2. What happens at the provider stand-in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The request succeeds and the model quietly ignores the tool message"
+        },
+        {
+          "id": "b",
+          "text": "The tool message is dropped silently by the SDK before the request is sent"
+        },
+        {
+          "id": "c",
+          "text": "The request is refused with a 400: no tool call c2 stands before it"
+        },
+        {
+          "id": "d",
+          "text": "The model repeats the call to the tool with the same id again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 3 and Program 5 show the orphan: the tool message answers no tool call that stands before it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the lesson prefer trim_messages with start_on set to human over keeping the last N messages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always keeps exactly N messages, no more and no fewer, whatever the content"
+        },
+        {
+          "id": "b",
+          "text": "It starts the kept part on a human message, so a turn stays whole or goes whole"
+        },
+        {
+          "id": "c",
+          "text": "It rewrites the tool call ids of the kept messages so that they always match"
+        },
+        {
+          "id": "d",
+          "text": "It sends the dropped messages to a summarising model and keeps the summary"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "start_on human keeps whole turns, and include_system keeps the system message at index 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With max_tokens=4 counted in messages (token_counter=len), what did trim_messages return for the two-turn history of Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the system message: the last turn needs four"
+        },
+        {
+          "id": "b",
+          "text": "The system message and the last two messages of the history"
+        },
+        {
+          "id": "c",
+          "text": "The last four messages without the system message at all"
+        },
+        {
+          "id": "d",
+          "text": "An empty list, because the budget is smaller than the history"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The last turn has four messages and the system message takes one, so the function returned only the system message. It never returns half a turn."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does a cut by position such as the system message plus the last three messages risk, even when it happened to be valid in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always drops the system message from the list it returns"
+        },
+        {
+          "id": "b",
+          "text": "It can start on an assistant message or cut inside a tool pair"
+        },
+        {
+          "id": "c",
+          "text": "It changes the order of the messages that it keeps in the list"
+        },
+        {
+          "id": "d",
+          "text": "It doubles the token count of the conversation that it keeps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "naive -3 was valid by luck: the cut fell on the call. A slightly different history cuts inside a pair."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did Program 3 show as the type of error raised by langchain-openai for the orphaned tool message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ValueError raised before any request was sent"
+        },
+        {
+          "id": "b",
+          "text": "KeyError for the missing tool call id"
+        },
+        {
+          "id": "c",
+          "text": "TimeoutError after the default retries"
+        },
+        {
+          "id": "d",
+          "text": "OpenAIInvalidRequestError that wraps the 400"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The class name came from the run: OpenAIInvalidRequestError, with the stand-in's 400 text."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does AIMessage.usage_metadata name the token counts, compared with the provider's usage block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Provider-neutral keys: input_tokens, output_tokens, total_tokens"
+        },
+        {
+          "id": "b",
+          "text": "The same keys as the provider: prompt_tokens and completion_tokens"
+        },
+        {
+          "id": "c",
+          "text": "Only a single total number, with no split into input and output"
+        },
+        {
+          "id": "d",
+          "text": "Characters instead of tokens, so that every provider matches"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in's prompt_tokens and completion_tokens became input_tokens and output_tokens, and cached_tokens became input_token_details.cache_read."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 3, in what form did tool call arguments arrive on the AIMessage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As the raw JSON string from the provider"
+        },
+        {
+          "id": "b",
+          "text": "As bytes"
+        },
+        {
+          "id": "c",
+          "text": "As a parsed dict"
+        },
+        {
+          "id": "d",
+          "text": "As a list of characters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The reply's arguments string was parsed into a dict in AIMessage.tool_calls."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does GenericFakeChatModel do with a text answer when you stream it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It returns the whole text as one single chunk after a short pause"
+        },
+        {
+          "id": "b",
+          "text": "It splits the text on spaces and yields the pieces, spaces included"
+        },
+        {
+          "id": "c",
+          "text": "It raises an error, because fake models cannot stream at all"
+        },
+        {
+          "id": "d",
+          "text": "It yields one chunk per character, including the spaces between words"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The run printed the, a space, quick, a space, brown, a space, fox as separate chunks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did the Scripted model's usage numbers count, and how does the lesson label them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Tokens measured with tiktoken, the tokenizer of the OpenAI models"
+        },
+        {
+          "id": "b",
+          "text": "Characters, which are close enough to tokens for a stand-in"
+        },
+        {
+          "id": "c",
+          "text": "Words, labelled as a stand-in rather than tokens"
+        },
+        {
+          "id": "d",
+          "text": "Bytes of the UTF-8 encoding of the whole message list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The class counts whitespace-separated words, and the lesson says so wherever they appear."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "After chunk 2 of the constructed tool-call stream, the arguments string was only partly written. What did tool_calls show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty list until the last chunk of the stream has arrived"
+        },
+        {
+          "id": "b",
+          "text": "An invalid_tool_calls entry that stops the stream at once"
+        },
+        {
+          "id": "c",
+          "text": "The args as {a: 2}, parsed as far as the JSON was complete"
+        },
+        {
+          "id": "d",
+          "text": "An exception raised by the addition of the two chunks"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The sum parses what is complete at each step: {} after chunk 1, {a: 2} after chunk 2 and {a: 2, b: 3} after chunk 3."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the batch experiment, what was the peak number of requests in flight for max_concurrency=2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8, the size of the batch"
+        },
+        {
+          "id": "b",
+          "text": "1, because batches are sequential"
+        },
+        {
+          "id": "c",
+          "text": "4, half of the batch"
+        },
+        {
+          "id": "d",
+          "text": "2, equal to the setting"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The peak always equalled the setting: 1, 2, 3 and 8 in the runs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did UsageMetadataCallbackHandler add up in Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The input and output tokens of three calls, under the model name"
+        },
+        {
+          "id": "b",
+          "text": "The wall time of the three calls of the batch in seconds"
+        },
+        {
+          "id": "c",
+          "text": "The number of retries that the SDK made for the three calls"
+        },
+        {
+          "id": "d",
+          "text": "The cost in dollars of the batch, using the price table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The handler returned input_tokens 30 and output_tokens 6 under the key stand-in. It does not know prices."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Program 6, why was the fallback not used when exceptions_to_handle listed only KeyError?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The backup model was not installed in the environment of the program"
+        },
+        {
+          "id": "b",
+          "text": "The primary never failed, so the backup was never needed"
+        },
+        {
+          "id": "c",
+          "text": "The 500 error was not a KeyError, so it was raised and not handled"
+        },
+        {
+          "id": "d",
+          "text": "Fallbacks work only for 429 rate limit errors from the provider"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only the listed exception types trigger the backup. The OpenAIAPIError reached the caller."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With InMemoryRateLimiter(requests_per_second=5), how far apart did six requests arrive at the server?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.2 seconds apart"
+        },
+        {
+          "id": "b",
+          "text": "All at once"
+        },
+        {
+          "id": "c",
+          "text": "About 1 second apart"
+        },
+        {
+          "id": "d",
+          "text": "About 0.02 seconds apart"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The gaps were 0.17 to 0.21 seconds, so six calls took about 1.2 seconds."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "With a custom base_url and stream_usage left at its default, what did the merged streamed message contain for usage?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The full counts, because the default is on"
+        },
+        {
+          "id": "b",
+          "text": "The input tokens only"
+        },
+        {
+          "id": "c",
+          "text": "Nothing: usage_metadata was None because stream_options was not sent"
+        },
+        {
+          "id": "d",
+          "text": "An estimate computed from the word count"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The client sent no stream_options, so the stand-in sent no usage chunk. With stream_usage=True it sent include_usage and the counts arrived."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Why does the lesson say to compare messages in tests with messages_equal_ignoring_ids?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each message has a fresh id, so equal texts still differ in id"
+        },
+        {
+          "id": "b",
+          "text": "Ids are sent to the provider and would change the answer of the model"
+        },
+        {
+          "id": "c",
+          "text": "Messages cannot be compared at all unless their ids are removed"
+        },
+        {
+          "id": "d",
+          "text": "The function also sorts the messages by their creation time first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each message gets an lc_ id on creation, so equality on whole objects is noisy. The lesson saw the helper's name and did not run it."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the AIMessage objects in this lesson's outputs were written by a hosted model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Every reply came from a scripted LangChain fake or from a local stand-in server that returns the documented shape. No provider was called."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: a ToolMessage may hold a large table in its artifact field so that the model only sees the short content text.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The messages page describes artifact as additional data not sent to the model that can be accessed programmatically."
+    }
+  ]
+}
