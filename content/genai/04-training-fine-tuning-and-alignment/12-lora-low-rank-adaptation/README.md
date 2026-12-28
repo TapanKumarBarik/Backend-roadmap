@@ -10,6 +10,22 @@
 
 ---
 
+## Workshop · The duplicate charge
+
+Maya paid twice. The classifier sends her to returns. Can we change that behavior while keeping the original six weights untouched?
+
+Treat the adapter like a short correction slip attached to a reference book. One factor detects a pattern, the other says how the output should change. The reference stays intact.
+
+| Exercise | Related chapter | What to test |
+| --- | --- | --- |
+| Ticket | 00:04:05 | Why add before softmax? |
+| Pencil step | 00:22:40 | Why does the input factor initially stay still? |
+| Train LoRA | 00:24:52 | Set both arrays to zero. Why is the curve flat? |
+
+**Try it.** Compare step zero with step ten. Now initialize both adapter factors to zero. Explain the flat curve using the first gradient of each factor.
+
+The [illustrated guide](/notes/genai/lora.pdf) includes the calculations, a paper walkthrough and interview questions. Extract the [offline workshop](/downloads/genai/lora-workshop.zip), open `index.html` for the exercises and run `python workshop.py` for the reference example. Run python workshop.py --dead to reproduce the stalled run. The optional GPU recipe has separate dependencies and model requirements. The CPU example uses synthetic features.
+
 ## 1. Visual Mental Models: One Frozen Matrix, One Small Detour
 
 **Step 1: the forward pass of one adapted layer**

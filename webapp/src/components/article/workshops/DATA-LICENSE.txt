@@ -1,0 +1,6 @@
+E. Alpaydin and C. Kaynak (1998). Optical Recognition of Handwritten Digits. UCI Machine Learning Repository.
+https://doi.org/10.24432/C50P49
+CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/
+Original training and test tables renamed train.csv and test.csv. Pixel grids, alterations, model predictions and analysis by BackendRoadmap.
+Dataset page and documentation
+https://archive.ics.uci.edu/dataset/80/optical+recognition+of+handwritten+digits

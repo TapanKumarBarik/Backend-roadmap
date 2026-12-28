@@ -13,6 +13,22 @@
 > [!TIP]
 > **Free PDF Notes:** [Download SD-S-001.pdf](/notes/system-design/SD-S-001.pdf)
 
+## Workshop · Thirty customers per second
+
+A bookshop assistant starts repeating answers during a sale. Customers refresh their tabs, the queue grows and one order receives a newer return policy. Where should you intervene?
+
+Think of a numbered counter ticket. Two people presenting the same receipt for the same turn should see its recorded outcome. A different customer must never inherit that result.
+
+| Exercise | Related chapter | What to test |
+| --- | --- | --- |
+| Capacity | 1:26 | Can you deploy exactly six replicas and promise low latency? |
+| Evidence | 1:03 | What if the purchase policy is unavailable? |
+| Backlog | 1:26 | What if traffic falls only to 25 per second? |
+
+**Try it.** Try 30 arrivals and 25 completions per second. Then add retries at two layers and compare raw attempts with deduplicated work.
+
+The times above refer to the short architecture introduction. The [illustrated guide](/notes/genai/chatbot.pdf) includes the calculations, a paper walkthrough and interview questions. Extract the [offline workshop](/downloads/genai/chatbot-workshop.zip), open `index.html` for the exercises and run `python workshop.py` for the reference example. The Python simulator runs locally with no credentials. It uses deterministic policy checks and a sequential in-memory store. The two existing videos cover the architecture and retrieval background. The scaling drills extend those chapters.
+
 ## Roadmap
 
 Taking an LLM prototype to production means treating a slow, expensive, probabilistic dependency with the same rigor as a distributed datastore.

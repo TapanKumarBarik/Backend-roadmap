@@ -9,6 +9,22 @@
 
 ---
 
+## Workshop · Two clocks, one shared estimate
+
+The café predicts four minutes for coffee and three for food. The actual times are three and five. Which way should the shared estimate move?
+
+A café manager collects feedback from two counters. Multiply each correction by how much that counter relies on the shared estimate, add them, then send the total upstream.
+
+| Exercise | Related chapter | What to test |
+| --- | --- | --- |
+| Receipt | 00:02:18 | Could the total cost alone recover both errors? |
+| Shared paths | 00:29:05 | What bug would give a result of −8? |
+| All seven | 00:36:36 | Why are u and b equal in this receipt? |
+
+**Try it.** Drop the coffee path in Gradient check. Identify which three derivatives fail. Then try the final receipt where both paths cancel.
+
+The [illustrated guide](/notes/genai/backprop.pdf) includes the calculations, a paper walkthrough and interview questions. Extract the [offline workshop](/downloads/genai/backprop-workshop.zip), open `index.html` for the exercises and run `python workshop.py` for the reference example. Run python tape.py for an independent reverse pass. Print worksheet.md or fill in a copy before checking the answer key.
+
 ## Why This Matters
 
 In October 1986 David Rumelhart, Geoffrey Hinton and Ronald Williams published a four-page paper in *Nature*, "Learning representations by back-propagating errors". Its abstract describes the method in two sentences: "The procedure repeatedly adjusts the weights of the connections in the network so as to minimize a measure of the difference between the actual output vector of the net and the desired output vector. As a result of the weight adjustments, internal 'hidden' units which are not part of the input or output come to represent important features of the task domain". The second sentence is the point: nobody tells the hidden units what to compute; the error that reaches them from the output is enough to shape them. Backpropagation is that error, carried back through the network by the chain rule, and every deep learning framework runs it on every training step. Baydin and colleagues, surveying the field, call automatic differentiation "a family of techniques similar to but more general than backpropagation", and note that machine learning and the automatic-differentiation community "have independently discovered each other's results".

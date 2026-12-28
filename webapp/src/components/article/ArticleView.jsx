@@ -33,6 +33,12 @@ import { DATA_TRACK, dataLessonLabel } from '../../config/dataTrack.js';
 import { enhanceDataLesson, LessonNotebook } from './DataLesson.jsx';
 import ProgressBar from '../common/ProgressBar.jsx';
 // The discussion is below the lesson, so it loads after it: the first page does not carry it.
+const lessonWorkshops = {
+  'genai/04-training-fine-tuning-and-alignment/12-lora-low-rank-adaptation/README.md': lazy(() => import('./workshops/lora.js')),
+  'neural-networks/00-perceptrons-mlps-and-backpropagation/09-capstone-mlp-from-scratch-in-numpy/README.md': lazy(() => import('./workshops/neural.js')),
+  'neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation/README.md': lazy(() => import('./workshops/backprop.js'))
+};
+
 const CommentsSection = lazy(() => import('./CommentsSection.jsx'));
 // The focus bar only exists in focus mode, so it is not in the first download either.
 const FocusBar = lazy(() => import('./FocusBar.jsx'));
@@ -242,6 +248,7 @@ export default function ArticleView({
   // Lift only a plain introductory paragraph. Rich text stays in the normal link and code handling pipeline.
   const intro = dataTrack && bodyHtml?.match(/^<p>([^<]+)<\/p>\s*/);
   // The module's videos from the channel's registry, except one the module's own text already embeds.
+  const LessonWorkshop = lessonWorkshops[path];
   const lectureVideos = useMemo(
     () => (videos || []).filter((v) => !(html && html.includes(`data-video="${v.id}"`))),
     [videos, html]
@@ -370,6 +377,9 @@ export default function ArticleView({
 
       {/* Keyed by the module so a video that is playing is gone when the reader moves on. */}
       {lectureVideos.length > 0 && <LectureVideos key={path} videos={lectureVideos} playlists={playlists || []} allVideos={allVideos} onOpenFile={onOpenFile} />}
+      {LessonWorkshop && <Suspense fallback={<p role="status">Loading exercises…</p>}>
+        <LessonWorkshop key={path} />
+      </Suspense>}
 
       {resume && !loading && !error && html != null && (
         <div className="resume">

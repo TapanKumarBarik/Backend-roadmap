@@ -17,7 +17,10 @@ const workshops = {
   yygx2QtjJA4: lazy(() => import('./TokenWorkshop.jsx')),
   lE8iNjBL3Tw: lazy(() => import('./FlashWorkshop.jsx')),
   '3IG7HM7k0VA': lazy(() => import('./PagedWorkshop.jsx')),
-  uQzAnb1wbBU: lazy(() => import('./RagWorkshop.jsx'))
+  uQzAnb1wbBU: lazy(() => import('./RagWorkshop.jsx')),
+  uVEzrCp1WYI: lazy(() => import('./workshops/hnsw.js')),
+  EsNLOrR1Vsc: lazy(() => import('./workshops/chatbot.js')),
+  '3y4OiIC7cDg': lazy(() => import('./workshops/chatbot.js'))
 };
 
 // The video (or videos) of a module, from the channel's registry (content/videos.json, docs/VIDEOS.md), shown at the top of
@@ -87,7 +90,7 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
 
       {Workshop && (
         <Suspense fallback={<p role="status">Loading exercises…</p>}>
-          <Workshop replay={(second) => {
+          <Workshop videoId={video.id} replay={(second) => {
             setReplayCount((count) => count + 1);
             setStart(second);
             player.current?.scrollIntoView({ block: 'center' });

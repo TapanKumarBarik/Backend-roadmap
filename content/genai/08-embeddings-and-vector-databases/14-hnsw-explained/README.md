@@ -10,6 +10,22 @@
 
 After this lesson you can describe how an HNSW graph is built and searched in terms of layers, entry point, `M`, `efConstruction` and `efSearch`; run a complete small HNSW in standard-library Python and count how many distances it computes; read a real index (`faiss.IndexHNSWFlat`) and check its layer sizes, link counts and reachability; say how the number of distance computations grows with the number of vectors on real embeddings; and choose `M` and `efConstruction` from a measured grid of recall, build time and memory. Everything measured here ran on this machine on 2026-12-26 on the 50,000-record corpus of Lesson 12 (384-dimension `all-MiniLM-L6-v2` vectors).
 
+## Workshop · The missing policy
+
+A return policy is one unit from the query, yet a graph search stops three units away. Can you recover the right document without scoring the entire collection?
+
+The upper levels act like express trains. Once you reach a useful station, local connections determine which streets you can explore. A bridge can matter more than another nearby stop.
+
+| Exercise | Related chapter | What to test |
+| --- | --- | --- |
+| Exact scan | 00:06:26 | Which three records form the exact top three? |
+| Graph walk | 00:23:05 | Cut C–D, then raise width to eight. |
+| Filters | 00:51:32 | Does a prefix of six always suffice? |
+
+**Try it.** Keep the query and index fixed. Try widths one and two, then remove the C–D link. Compare all three answers with the exact scan.
+
+The [illustrated guide](/notes/genai/hnsw.pdf) includes the calculations, a paper walkthrough and interview questions. Extract the [offline workshop](/downloads/genai/hnsw-workshop.zip), open `index.html` for the exercises and run `python workshop.py` for the reference example. Run python workshop.py --benchmark to compare search widths on 800 synthetic vectors. The included SQL exercise is optional and needs PostgreSQL with pgvector.
+
 ## 1. The question this lesson answers
 
 Lesson 13 treated the index as a black box and measured it: HNSW with `M = 16` reached recall@10 of 0.938 at `efSearch` 40 in about a quarter of a millisecond, against about seven milliseconds for an exact scan on one core. Why does walking a graph find the nearest neighbours at all, why does it need layers, what do `M`, `efConstruction` and `efSearch` each change, what can go wrong inside the graph where no error message appears, and how much does it cost in memory and build time?

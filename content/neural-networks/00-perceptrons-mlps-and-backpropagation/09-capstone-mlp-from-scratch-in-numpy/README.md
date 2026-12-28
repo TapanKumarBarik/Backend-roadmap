@@ -9,6 +9,24 @@
 
 ---
 
+## Workshop · Two lights and a handwritten three
+
+A sorting line should flag a parcel only when its two sensors disagree. Later it must read the parcel code. How much of the first model can you reuse?
+
+Think of one hidden unit as a detector for the left sensor being brighter. A second detector watches the opposite direction. The next layer can use either signal to call for inspection.
+
+| Exercise | Related chapter | What to test |
+| --- | --- | --- |
+| One neuron | 00:04:50 | What happens if you stack two linear layers? |
+| Hidden units | 00:19:32 | Move both readings to 0.8. What changes? |
+| Train XOR | 00:44:53 | Does perfect accuracy tell us what to do at (0.5, 0.5)? |
+
+**Try it.** Compare a straight decision boundary with the two hidden detectors. Draw a digit, then inspect the confusion matrix to see whether that class is often confused.
+
+The [illustrated guide](/notes/genai/neural.pdf) includes the calculations, a paper walkthrough and interview questions. Extract the [offline workshop](/downloads/genai/neural-workshop.zip), open `index.html` for the exercises and run `python workshop.py` for the reference example. Run python digits.py with NumPy and both CSV files from the ZIP. This retrains the classifier and replaces the local digits-model.js. Work in a copy to keep the original weights.
+
+Digit images and model examples use [UCI Optical Recognition of Handwritten Digits](https://doi.org/10.24432/C50P49) by E. Alpaydin and C. Kaynak (1998), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The workshop normalizes pixels, trains a classifier and selects example predictions.
+
 ## Why This Matters
 
 Andrej Karpathy's [A Recipe for Training Neural Networks](https://karpathy.github.io/2019/04/25/recipe/) begins with a warning: "a 'fast and furious' approach to training neural networks does not work and only leads to suffering". Its remedy is a list of cheap checks made before and during training. Two of them are the subject of this module. The first is "verify loss @ init": "if you initialize your final layer correctly you should measure -log(1/n_classes) on a softmax at initialization". The second is to "overfit a single batch of only a few examples" and "verify that we can reach the lowest achievable loss (e.g. zero)". If the network cannot do that, "there is a bug somewhere and we cannot continue to the next stage".
