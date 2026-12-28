@@ -498,7 +498,7 @@
         },
         {
           "id": "c",
-          "text": "A reducer with a bound hides a node that returns the whole state"
+          "text": "A key the schema does not know is stored and returned by invoke"
         },
         {
           "id": "d",
@@ -508,10 +508,9 @@
       "answer": [
         "a",
         "b",
-        "c",
         "d"
       ],
-      "explanation": "All four were shown: ValueError for the builtin max, 8 for operator.add, a keep-last-5 column that stayed at 5, and the plain key that ended as [5]."
+      "explanation": "Three were shown: ValueError for the builtin max, 8 for operator.add, and the plain key that ended as [5]. The third statement is false: a returned key the schema does not know was dropped without an error ({\"n\": 5, \"zzz\": 1} gave {'n': 5})."
     }
   ]
 }
