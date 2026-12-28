@@ -73,6 +73,8 @@ The plan of the second diagram has six tasks with these durations: t1 4 s, t2 6 
 
 Two practical readings. First, only tasks on the critical path make the plan faster if they are made faster: halving t4 (1 s) changes nothing, and shortening t6 from 7 s to 2 s moves the critical path to t2, t4, t5 and the total to 12 s (the lab shows this). Second, the 26 s versus 15 s gap is the most that parallel execution can buy here, and it is only available because the plan states its dependencies. A plan written as a numbered list has no such information.
 
+<!-- play: genai-agent-plan -->
+
 ---
 
 ## 4. Runnable Python Example: Validate a Plan, Then Schedule It
