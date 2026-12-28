@@ -1,0 +1,105 @@
+/* Four pieces of the AI Agents track (group "genaiq": lib/play/widgets/genaiAgent{Breaker,Guards,Plan,Memory}.js: a circuit breaker timeline, the agent loop and its guards, a plan as a dependency graph,
+   a retrieval score tuner). The frame, buttons, number boxes and the step bar are in play.css and play-pieces.css; the classes here start with gq__ so they do not depend on any other genai sheet. */
+
+#content .lec-play { --gq-a: #1d4ed8; --gq-b: #a8400a; --gq-bad: #b3261e; --gq-warn: #946200; --gq-ok: #1a7f37; }
+html[data-theme="dark"] #content .lec-play { --gq-a: #7aa2ff; --gq-b: #f0a35e; --gq-bad: #ff8a80; --gq-warn: #e8bd55; --gq-ok: #5fd07a; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gq-a: #7aa2ff; --gq-b: #f0a35e; --gq-bad: #ff8a80; --gq-warn: #e8bd55; --gq-ok: #5fd07a; }
+}
+
+#content .lec-play .gq__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gq__toy b { color: var(--fg); }
+#content .lec-play .gq__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gq__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gq__h { margin: 20px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gq__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gq__segwrap { flex-wrap: wrap; }
+#content .lec-play .gq__btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#content .lec-play .gq__num { width: 96px; min-width: 0; }
+#content .lec-play .gq__select { width: 100%; min-width: 0; max-width: 100%; font-size: 14px; }
+#content .lec-play .gq__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gq__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gq__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gq__slide b { color: var(--fg); }
+#content .lec-play .gq__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gq__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; margin: 6px 0; align-items: end; }
+#content .lec-play .gq__field { display: grid; gap: 4px; margin: 0; min-width: 0; }
+#content .lec-play .gq__field > span, #content .lec-play .gq__check > span { font: 700 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gq__check { display: flex; align-items: center; gap: 8px; margin: 0; min-width: 0; }
+#content .lec-play .gq__check input { width: 20px; height: 20px; flex: none; accent-color: var(--area); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gq__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gq__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--area); min-width: 0; }
+#content .lec-play .gq__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gq__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gq__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* tables */
+#content .lec-play .gq__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; }
+#content .lec-play .gq__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gq__table th, #content .lec-play .gq__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: left; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; overflow-wrap: break-word; }
+#content .lec-play .gq__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gq__table tbody th { font-weight: 700; }
+#content .lec-play .gq__table--rank thead th, #content .lec-play .gq__table--rank tbody th { white-space: nowrap; overflow-wrap: normal; }
+#content .lec-play .gq__table--num td, #content .lec-play .gq__table--rank td:not(.gq__what) { text-align: right; white-space: nowrap; }
+#content .lec-play .gq__cap { caption-side: top; text-align: left; margin: 0 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+
+/* the breaker: the outcome is a word, the left edge and the state tint only help */
+#content .lec-play .gq__row--failed th { box-shadow: inset 4px 0 0 var(--gq-bad); }
+#content .lec-play .gq__row--refused th { box-shadow: inset 4px 0 0 var(--border-strong); }
+#content .lec-play .gq__row--ok th { box-shadow: inset 4px 0 0 var(--gq-ok); }
+#content .lec-play .gq__row--refused .gq__what { color: var(--fg-muted); }
+#content .lec-play .gq__table .gq__what { text-align: left; white-space: normal; }
+#content .lec-play .gq__state { font-weight: 800; text-align: left; white-space: nowrap; }
+#content .lec-play .gq__state--open { background: color-mix(in srgb, var(--gq-bad) 14%, transparent); }
+#content .lec-play .gq__state--half { background: color-mix(in srgb, var(--gq-warn) 16%, transparent); }
+#content .lec-play .gq__state--closed { background: color-mix(in srgb, var(--gq-ok) 12%, transparent); }
+
+/* the guards: the state is spelled out, a fired guard is also outlined */
+#content .lec-play .gq__g--fired th, #content .lec-play .gq__g--fired td { background: color-mix(in srgb, var(--gq-bad) 12%, transparent); font-weight: 800; }
+#content .lec-play .gq__g--fired th { box-shadow: inset 4px 0 0 var(--gq-bad); }
+#content .lec-play .gq__g--skipped th, #content .lec-play .gq__g--skipped td { color: var(--fg-muted); }
+#content .lec-play .gq__table tbody tr td:nth-child(2) { text-align: right; white-space: nowrap; }
+
+/* the plan: waves of task cards, then two time axes */
+#content .lec-play .gq__waves { display: grid; gap: 8px; margin: 6px 0; }
+#content .lec-play .gq__wave { margin: 0; }
+#content .lec-play .gq__wavehead { margin: 0 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gq__tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+#content .lec-play .gq__task { display: grid; gap: 2px; margin: 0; padding: 6px 8px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gq__task--crit { border: 2px solid var(--fg); border-left-width: 6px; }
+#content .lec-play .gq__task b { font: 800 14px var(--mono); color: var(--fg); }
+#content .lec-play .gq__tool { font-size: 12.5px; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gq__task small { font-size: 12px; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gq__gantts { display: grid; gap: 12px; margin: 10px 0; }
+#content .lec-play .gq__gantt { margin: 0; }
+#content .lec-play .gq__gantt figcaption { margin: 0 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gq__bars { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#content .lec-play .gq__bar { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; margin: 0; }
+#content .lec-play .gq__barid { font: 800 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gq__track { position: relative; display: block; height: 22px; background: var(--bg-sunken); border: 1px solid var(--border); }
+#content .lec-play .gq__seg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; min-width: 2px; overflow: hidden; font: 700 11px var(--mono); font-style: normal; color: var(--fg); background: color-mix(in srgb, var(--gq-a) 26%, var(--bg)); border: 1px solid var(--gq-a); box-sizing: border-box; }
+#content .lec-play .gq__seg--crit { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--gq-b) 32%, var(--bg)) 0 4px, color-mix(in srgb, var(--gq-b) 14%, var(--bg)) 4px 8px); border-color: var(--gq-b); }
+
+/* the tuner: ranked memories with a small stacked bar of the weighted terms (letters name the terms) */
+#content .lec-play .gq__rank--top th { box-shadow: inset 4px 0 0 var(--area); }
+#content .lec-play .gq__rank--needed td, #content .lec-play .gq__rank--needed th { background: var(--area-tint); }
+#content .lec-play .gq__whatbox { display: grid; gap: 3px; }
+#content .lec-play .gq__whatbox small { font-size: 11.5px; color: var(--fg-muted); font-weight: 600; }
+#content .lec-play .gq__score { font-weight: 800; }
+#content .lec-play .gq__cutrow td { padding: 3px 8px; border-style: dashed; font: 700 11px var(--mono); color: var(--fg-muted); text-align: left; background: transparent; }
+#content .lec-play .gq__mix { display: flex; height: 14px; max-width: 100%; border: 1px solid var(--border); }
+#content .lec-play .gq__mixseg { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; font: 800 10px var(--mono); font-style: normal; color: var(--fg); }
+#content .lec-play .gq__mixseg--R { background: color-mix(in srgb, var(--gq-a) 30%, var(--bg)); }
+#content .lec-play .gq__mixseg--T { background: color-mix(in srgb, var(--gq-warn) 30%, var(--bg)); }
+#content .lec-play .gq__mixseg--I { background: color-mix(in srgb, var(--gq-b) 30%, var(--bg)); }
+
+#content .lec-play .gq__hint, #content .lec-play .gq__fact, #content .lec-play .gq__table, #content .lec-play .gq__task, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gq__table { font-size: 11.5px; }
+  #content .lec-play .gq__table th, #content .lec-play .gq__table td { padding: 4px 3px; }
+  #content .lec-play .gq__table thead th { font-size: 10px; }
+}

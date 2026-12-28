@@ -37,7 +37,7 @@ export function mount(body) {
     for (const r of rows) {
       const g = f ? f.guards.find((x) => x.id === r.id) : null;
       r.reading.textContent = g && g.value !== null ? T.reading(g.value, g.limit) : '-';
-      r.state.textContent = g ? `${g.state === 'fired' ? `${T.firedMark}: ` : ''}${T.state[g.state]}` : T.state.start;
+      r.state.textContent = g ? T.state[g.state] : T.state.start;
       r.state.parentElement.className = g ? `gq__g gq__g--${g.state}` : 'gq__g';
     }
   }
