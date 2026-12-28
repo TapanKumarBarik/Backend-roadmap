@@ -300,6 +300,8 @@ same 8-step run, observations cut to at most 150 tokens before they enter the pr
 
 A run with k tool steps makes k + 1 model calls (the last one writes `finish`), and call j re-reads every earlier step. The observation of step i is therefore read by every later call, which is k + 1 - i of them, and the total of the observation tokens read across the run is the size of one observation times k(k+1)/2 (the program checks this identity). With short observations of 40 tokens the observations are 17% of the input of a 4-step run. With 400-token observations they are 68% and with 1,000-token observations 84%. At 8 steps the shares are higher: 26%, 57%, 78% and 90% for observations of 40, 150, 400 and 1,000 tokens. The last block shows the cure that every agent runtime eventually adds. If each observation is cut to at most 150 tokens before it enters the prompt, an 8-step run with 400-token observations drops from 18,540 to 9,540 input tokens (a saving of 49%) and with 1,000-token observations it drops from 40,140 to 9,540 (76%). The cost of the cure is the information that the cut removes, so the cut has to keep the part of the page the next step needs. Lesson 10 treats this trade.
 
+<!-- play: genai-agent-react -->
+
 ---
 
 ## 5. Practical CLI Workflows: A Real Small Model in the Loop
