@@ -146,6 +146,8 @@ oracle-gated critique, acc0=0.80      0.850      0.850
 
 The first block is the inequality evaluated. The cases run from comfortable (at 50% accuracy and a 10% break rate the pass need only fix 10%) to impossible (at 95.5% accuracy, the GPT-4 figure for GSM8K in Huang et al.'s table, a 5% break rate needs `f` above 1). The second block checks the formula: 100,000 simulated answers agree with it to three decimals. It also shows the two sides of the gate. A blind critique at 80% accuracy ends at 0.739, below where it started; the same pass at 50% accuracy ends at 0.555, above. The last row gates the pass on a failed oracle (no right answer is ever re-opened) and ends at 0.850 with the same fix rate. The gate is worth more than the model's skill at critiquing.
 
+<!-- play: genai-agent-reflect -->
+
 ### Program 2: an oracle-gated repair loop with four stopping rules
 
 ```python
