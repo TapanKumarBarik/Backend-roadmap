@@ -1,0 +1,517 @@
+{
+  "title": "LangChain 12: LangGraph State",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md",
+  "description": "State schemas and what they check, reducers and the doubling list, message ids, input and output schemas and the stream, node signatures, in-place changes lost from the checkpoint, and a real small model on MessagesState.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Program 1, what did invoke return for the state written as a TypedDict, a dataclass and a Pydantic model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dict, a dataclass instance and a model instance, one for each"
+        },
+        {
+          "id": "b",
+          "text": "A plain dict in all three cases, such as n equal to 2"
+        },
+        {
+          "id": "c",
+          "text": "A model instance in all three cases, since Pydantic is used inside"
+        },
+        {
+          "id": "d",
+          "text": "A tuple of the state values in the order that they were declared"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The node received a dict, a D and a P respectively, but invoke returned a plain dict each time."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With a Pydantic state, what happened when the input held a string for the integer field n?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The string was converted to zero and the graph carried on to the end"
+        },
+        {
+          "id": "b",
+          "text": "The node's own code decided how to treat it, with no check at all"
+        },
+        {
+          "id": "c",
+          "text": "The graph silently dropped the key and used the default of the field"
+        },
+        {
+          "id": "d",
+          "text": "A ValidationError was raised before the first node ran"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The input is validated against the model, so the string x could not be parsed as an integer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened when a node of a Pydantic-state graph returned a string for the integer field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The update was accepted and the final state held the string text"
+        },
+        {
+          "id": "b",
+          "text": "A ValidationError was raised when the update was applied to the state"
+        },
+        {
+          "id": "c",
+          "text": "The update was converted to zero by the field's default value"
+        },
+        {
+          "id": "d",
+          "text": "The graph ignored the update and kept the previous integer value"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Updates returned by nodes are not validated: the final state was {'n': 'text'}."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A node returned {'n': 5, 'zzz': 1} and the schema has no key zzz. What was the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An InvalidUpdateError that named the unknown key zzz"
+        },
+        {
+          "id": "b",
+          "text": "A warning in the log and the full dict with both keys in the result"
+        },
+        {
+          "id": "c",
+          "text": "No error: the state was {'n': 5} and the key was dropped"
+        },
+        {
+          "id": "d",
+          "text": "The graph added zzz to the schema when it was compiled"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The unknown key was silently dropped, which makes a typo in a key name an invisible bug."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Program 2, how long was the log list after 10 hops when each node returned the whole state through operator.add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 entries, the same as with partial updates for the same hops"
+        },
+        {
+          "id": "b",
+          "text": "100 entries, because each hop adds ten times the previous count"
+        },
+        {
+          "id": "c",
+          "text": "512 entries, because only the new half of the list is kept"
+        },
+        {
+          "id": "d",
+          "text": "1,023 entries, which is two to the power of ten minus one"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lengths went 1, 3, 7, 15 and so on, 2^t - 1, so 1,023 at ten hops, against 10 for partial updates."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 2, which result did the custom reducer last_three produce after five nodes wrote 1 to 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[1, 2, 3, 4, 5], because the reducer never removes anything"
+        },
+        {
+          "id": "b",
+          "text": "[3, 4, 5], because it keeps the last three after appending"
+        },
+        {
+          "id": "c",
+          "text": "[5], because the last write replaces the earlier values"
+        },
+        {
+          "id": "d",
+          "text": "[1, 2, 3], because it keeps the first three that arrived"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "last_three appends and then slices the last three entries, so the final value was [3, 4, 5]."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 3, what happened when add_messages received a message whose id already existed in the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A second message was appended with the same id next to the old one in the list"
+        },
+        {
+          "id": "b",
+          "text": "A ValueError was raised because ids must be unique in the list"
+        },
+        {
+          "id": "c",
+          "text": "The new message replaced the old one, so the count stayed at three"
+        },
+        {
+          "id": "d",
+          "text": "The old message was kept and the new message was thrown away"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Sending m3 again with new text left the length at 3 and the content read 'my name is Mira Jones'."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What did RemoveMessage with an id that was not in the list do in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised ValueError for the id that does not exist in the list"
+        },
+        {
+          "id": "b",
+          "text": "It did nothing at all and returned the list exactly as it was before"
+        },
+        {
+          "id": "c",
+          "text": "It removed the last message of the list instead of the missing one"
+        },
+        {
+          "id": "d",
+          "text": "It cleared the whole list of messages, as REMOVE_ALL_MESSAGES does"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The error text was 'Attempting to delete a message with an ID that doesn't exist'. A pruning node must work from ids it has just read."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Over 12 turns in Program 3, how did the graph with a pruning node compare with the one without?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both sent about the same number of tokens, since pruning is only cosmetic"
+        },
+        {
+          "id": "b",
+          "text": "4 messages and 933 tokens in all, against 24 messages and 2,598"
+        },
+        {
+          "id": "c",
+          "text": "12 messages and 1,300 tokens in all, against 24 messages and 2,598"
+        },
+        {
+          "id": "d",
+          "text": "24 messages and 933 tokens in all, against 4 messages and 2,598"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pruning to the last four messages gave 4 messages kept and 933 tokens over the 12 calls, against 24 messages and 2,598 without it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 4, what did invoke return for the graph that had an output schema with only answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every key of the state, including the api_key_hint and the scratch note"
+        },
+        {
+          "id": "b",
+          "text": "The answer and the hint, but without the question that was sent in"
+        },
+        {
+          "id": "c",
+          "text": "An empty dict, since the output schema hides all the other keys"
+        },
+        {
+          "id": "d",
+          "text": "Only the answer key, with the hint left out of the result"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "invoke returned {'answer': ...}. The hint was in the state but not in the result."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 4, the caller sent an extra key api_key_hint. What did the first node receive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the key question, because the input schema filtered the extra one"
+        },
+        {
+          "id": "b",
+          "text": "The keys question and api_key_hint, both of them, in the same dict"
+        },
+        {
+          "id": "c",
+          "text": "An error was raised for the key that is not in the input schema"
+        },
+        {
+          "id": "d",
+          "text": "Only api_key_hint, because it was the last key that the caller sent in"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The first node saw only ['question']: keys outside the input schema never reach the graph."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did stream_mode updates show for the write node in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the answer, in the same way as the result of invoke"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, because the output schema also hides the stream"
+        },
+        {
+          "id": "c",
+          "text": "The answer and the api_key_hint that invoke had left out"
+        },
+        {
+          "id": "d",
+          "text": "An error message, since streaming needs a different schema"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The output schema does not hide channels from streaming, so the hint appeared in the update and is also in the state and its checkpoints."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A node receives its second parameter by name. What did a parameter called runtime of type Runtime give in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The previous state of the graph, one step before the current one"
+        },
+        {
+          "id": "b",
+          "text": "The list of every node in the graph and their names in order"
+        },
+        {
+          "id": "c",
+          "text": "The checkpoint that the saver had stored at the last step"
+        },
+        {
+          "id": "d",
+          "text": "The typed run context, such as runtime.context.user being ben"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With context_schema set and context passed at invoke, runtime.context.user returned ben."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happened when invoke was called on a graph whose only node was an async function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ran the async function in a new event loop and returned the result"
+        },
+        {
+          "id": "b",
+          "text": "It raised TypeError: no synchronous function was provided"
+        },
+        {
+          "id": "c",
+          "text": "It returned a coroutine object that the caller had to await later"
+        },
+        {
+          "id": "d",
+          "text": "It skipped the node and returned the input state unchanged"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ainvoke worked, but invoke raised TypeError saying that no synchronous function was provided for the node."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Program 5, a node did s['items'].append(...) and returned nothing, and the graph had a checkpointer. What was the saved state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "['first', 'added in place'], the same list that invoke returned"
+        },
+        {
+          "id": "b",
+          "text": "An empty list, because the checkpointer reset the key of the node"
+        },
+        {
+          "id": "c",
+          "text": "['first'], so the in-place change was not recorded"
+        },
+        {
+          "id": "d",
+          "text": "An error was raised when the checkpoint was saved for the thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "invoke returned the list with the added item, but get_state values held only ['first']."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 6, why did thread A answer 'Your name is Mira.' and thread B did not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Thread A's state held the first exchange and thread B's held only one message"
+        },
+        {
+          "id": "b",
+          "text": "Thread A used a larger model than thread B used for the same question"
+        },
+        {
+          "id": "c",
+          "text": "The model keeps a hidden memory for each thread name that it is given by the caller"
+        },
+        {
+          "id": "d",
+          "text": "Thread B had a pruning node that removed the name from the prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model has no memory of its own. Thread A's prompt carried the earlier messages (95 tokens) and B's carried one (34 tokens)."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In lab step 3, what did a min reducer give for parallel writes of 3 and 5 to an integer key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3, the smaller of the two values that the two nodes wrote to the key"
+        },
+        {
+          "id": "b",
+          "text": "0, because the integer channel starts at 0 and min is applied to it"
+        },
+        {
+          "id": "c",
+          "text": "5, since the last node to finish decides the final value of a key"
+        },
+        {
+          "id": "d",
+          "text": "An error, because min needs two writes that came from one single node"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The reducer is applied from the type's starting value, and 0 is smaller than 3 and 5. The max lambda gave 5, and the builtin max raised ValueError."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In lab step 2, a node that revises an answer but writes the new AIMessage without the old message's id leaves the draft in the thread, so the list has both messages.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The no-id message was appended (3 messages), while the same-id message replaced the draft (2 messages)."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about reducers are supported by the lesson's runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The builtin max cannot be used as a reducer and needs a lambda"
+        },
+        {
+          "id": "b",
+          "text": "operator.add on integers added the writes, giving 8 for 3 and 5"
+        },
+        {
+          "id": "c",
+          "text": "A reducer with a bound hides a node that returns the whole state"
+        },
+        {
+          "id": "d",
+          "text": "A key with no reducer takes the last write when nodes run in a row"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "All four were shown: ValueError for the builtin max, 8 for operator.add, a keep-last-5 column that stayed at 5, and the plain key that ended as [5]."
+    }
+  ]
+}
