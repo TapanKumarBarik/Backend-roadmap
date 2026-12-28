@@ -46,6 +46,8 @@ flowchart TD
 
 This is the scoring of the Generative Agents paper with all three weights set to 1, as the lab does. The weights are the knobs, and the lab shows which question needs which.
 
+<!-- play: genai-agent-memory -->
+
 ### Who may see what
 
 ```mermaid

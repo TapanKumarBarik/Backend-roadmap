@@ -130,5 +130,33 @@ export const PLAY_GENAI_Q = {
     tie: (ids) => `${ids.join(', ')} ${ids.length === 1 ? 'also has' : 'also have'} no slack: another chain is as long as the one named, so shortening only one of them changes nothing.`,
     note: 'Only a task with no slack makes the plan faster when it is made faster. Make a task with slack shorter and the total does not move; make one on the critical path shorter and it helps only until another chain becomes the longest.',
     notEditable: 'The dependency lists are fixed here, as in the lesson\'s plan; the lesson\'s validator is what checks a model\'s own.'
+  },
+  memory: {
+    label: 'Retrieval score tuner: relevance, recency and importance weights re-rank the lesson\'s memories',
+    toy: 'The memories are made up by the lesson, with importance and age set by hand. The cosines are a recorded run of the lesson\'s program with the all-MiniLM-L6-v2 embedding model (this page does not run a model). The weights, the decay, the importance values and the namespace switch are live, using the lesson\'s own scoring.',
+    question: 'Question',
+    questions: { avoid: 'What should I avoid cooking for Maya?', meat: 'Does Maya eat meat?', dog: 'What is the name of my dog? (asked as Maya)' },
+    weightsTitle: 'Weights of the three terms',
+    w: { rel: 'Relevance weight', rec: 'Recency weight', imp: 'Importance weight' },
+    presets: 'Weight settings of the lesson\'s lab (relevance, recency, importance)',
+    presetName: (w) => `(${w.join(', ')})`,
+    decayLabel: 'Recency decay per hour',
+    decays: { '0.995': '0.995 (the lesson\'s)', '1': '1.0 (no decay)' },
+    onlyUser: 'Search only Maya\'s memories (the namespace filter)',
+    rerate: 'Change one memory\'s importance',
+    rerateMemory: 'Memory',
+    rerateValue: 'Importance, 1 to 10',
+    rerateReset: 'Put the lesson\'s importance values back',
+    head: ['Rank', 'Memory', 'cos', 'rel', 'rec', 'imp', 'score'],
+    cut: 'Below this line: not returned when k = 3',
+    owner: (user, age) => `${user}, ${age.toLocaleString('en-US')} h old`,
+    mix: 'Weighted terms: R relevance, T recency, I importance',
+    needed: { avoid: 'the peanut allergy', meat: '"Maya now eats fish but no other meat."', dog: 'Maya\'s own dog (Biscuit)' },
+    neededLabel: 'Rank of the memory the question needs',
+    neededHow: (what, of) => `${what}, out of ${of} candidates`,
+    topLabel: 'Top hit',
+    result: (q, w, what, rank, of, top) => `${q} Weights ${w.join(', ')}: ${what} ranks ${rank} of ${of}. Top hit: ${top}`,
+    note: 'What the lesson draws from this: the allergy question needs a high importance weight, the meat question a high recency weight, and the dog question is not fixed by any weight but by the namespace filter. The weights belong to the kind of question more than to the store.',
+    ties: 'A real system cannot see which memory a question needs, so it would have to route questions or return more than it needs and let the model decide.'
   }
 };
