@@ -1,6 +1,6 @@
-# Module 13: LangGraph: Edges and Conditional Routing
+# LangGraph: Edges and Conditional Routing
 
-> **Prerequisites:** [Module 11: Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) and [Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md).  
+> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) and [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Agentic Workflow Architects, Distributed Systems Developers
 
@@ -68,7 +68,7 @@ In classic LangGraph, a node updated state (`return {"route": "human"}`) and a s
 
 - **Zero Redundant State Flags:** You no longer pollute `OverallState` with ephemeral `"next_step"` routing keys.
 - **Mandatory `Literal[...]` Return Type Hint:** Annotate Python nodes as `def triage(state: State) -> Command[Literal["worker", "human", "__end__"]]:` (or pass `{ ends: ["worker", "human", END] }` in TypeScript `addNode`). Without `Literal[...]` / `ends`, LangGraph's compiler cannot know what targets `Command.goto` might pick, leaving graph visualizations blind!
-- **Cross-Subgraph Jumps & Resumes:** `Command(goto="parent_node", graph=Command.PARENT, update={...})` jumps out of nested subgraphs cleanly, and `Command(resume=approval_payload)` resumes durable `interrupt()` pauses (covered in [Module 16](../16-human-in-the-loop-with-langgraph/README.md)).
+- **Cross-Subgraph Jumps & Resumes:** `Command(goto="parent_node", graph=Command.PARENT, update={...})` jumps out of nested subgraphs cleanly, and `Command(resume=approval_payload)` resumes durable `interrupt()` pauses (covered in [Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md)).
 - **Important Conflict Rule:** If a node returns `Command(goto="B")` AND also has a normal `add_edge("A", "C")`, **both** `"B"` and `"C"` run! When using `Command` from node `A`, omit redundant normal outgoing edges from `A`.
 
 ### Primitive 4: The `Send` API (`Send(node, payload)`) for Dynamic Map-Reduce
@@ -735,9 +735,9 @@ A `Send` workflow fans out `N = 30` parallel extraction calls (`1,500` tokens ea
 - [LangGraph How-To: Map-Reduce Branches with Send](https://langchain-ai.github.io/langgraph/how-tos/map-reduce/) — official pattern for dynamic `Send` worker fan-out and reducer gathering.
 - [LangGraph How-To: Combine Control Flow and State Updates with Command](https://langchain-ai.github.io/langgraph/how-tos/command/) — `Command(goto=..., update=...)`, `Literal` hints, and `Command.PARENT` subgraph handoffs.
 - [LangGraph.js Graph API: Conditional Edges, Command & Send](https://langchain-ai.github.io/langgraphjs/concepts/low_level/) — TypeScript routing primitives and `ends` compilation metadata.
-- [Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md) — associative reducers required by parallel edges and `Send` workers.
-- [Module 14: LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md) — bounding conditional loops with `recursion_limit`, `RemainingSteps`, and oscillation detection.
+- [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md) — associative reducers required by parallel edges and `Send` workers.
+- [LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md) — bounding conditional loops with `recursion_limit`, `RemainingSteps`, and oscillation detection.
 
 ## Next
 
-[Module 14: LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md)
+[LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md)

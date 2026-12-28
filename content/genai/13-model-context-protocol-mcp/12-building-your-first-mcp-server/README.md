@@ -1,6 +1,6 @@
-# Module 12: Building Your First MCP Server (Python SDK)
+# Building Your First MCP Server (Python SDK)
 
-> **Prerequisites:** [Module 06: Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [Module 08: Primitive: Tools](../08-primitive-tools/README.md), [Module 09: Primitive: Resources](../09-primitive-resources/README.md), and [Module 10: Primitive: Prompts](../10-primitive-prompts/README.md).  
+> **Prerequisites:** [Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [Primitive: Tools](../08-primitive-tools/README.md), [Primitive: Resources](../09-primitive-resources/README.md), and [Primitive: Prompts](../10-primitive-prompts/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** Python Backend Engineers, AI Platform Developers, API Infrastructure Engineers
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-Understanding JSON-RPC 2.0 wire frames ([Module 04](../04-the-protocol-json-rpc-foundations/README.md)) and MCP primitives ([Modules 08–10](../08-primitive-tools/README.md)) gives you protocol fluency—but shipping a reliable server in production requires choosing the right SDK abstraction and avoiding three subtle runtime traps:
+Understanding JSON-RPC 2.0 wire frames ([The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md)) and MCP primitives ([Modules 08–10](../08-primitive-tools/README.md)) gives you protocol fluency—but shipping a reliable server in production requires choosing the right SDK abstraction and avoiding three subtle runtime traps:
 
 1. **Per-Call Connection Churn:** Opening a new PostgreSQL connection or `httpx.AsyncClient()` inside every `@mcp.tool()` handler adds `30–80 ms` of TCP/TLS handshake latency per call and exhausts OS ephemeral ports under concurrent agent loops.
 2. **Silent `stdio` Wire Corruption:** A single `print("Connected to DB")` or third-party debug banner on `stdout` breaks NDJSON framing instantly with `-32700 Parse error`.
@@ -78,7 +78,7 @@ When deploying remotely over **Streamable HTTP** inside Starlette or FastAPI:
 
 ### Strict `stderr`-Only Logging (`stdio` Wire Hygiene)
 
-When running over `stdio` (`mcp.run(transport="stdio")`), `stdout` (`fd=1`) is exclusively reserved for `\n`-delimited JSON-RPC frames ([Module 05](../05-transports-stdio/README.md)):
+When running over `stdio` (`mcp.run(transport="stdio")`), `stdout` (`fd=1`) is exclusively reserved for `\n`-delimited JSON-RPC frames ([Transports: stdio](../05-transports-stdio/README.md)):
 
 - Configure Python's `logging` explicitly to `stream=sys.stderr` (never `sys.stdout`).
 - Duplicate `fd=1` for the wire transport or guard entrypoints so accidental `print()` calls in third-party dependencies cannot corrupt JSON-RPC frames.
@@ -659,8 +659,8 @@ A server passes all unit tests over Streamable HTTP, yet fails immediately in Cl
 
 - [Model Context Protocol Python SDK (`modelcontextprotocol/python-sdk`)](https://github.com/modelcontextprotocol/python-sdk) — official `FastMCP`, `lowlevel.Server`, `Context`, `lifespan`, and `streamable_http_app` reference code.
 - [MCP Docs: Build an MCP Server](https://modelcontextprotocol.io/docs/develop/build-server) — official tutorial covering `stdio` logging safety (`stderr` only) and server registration.
-- [Module 05: Transports: stdio](../05-transports-stdio/README.md) — OS pipe buffering, `fd=1`/`fd=2` isolation, and clean subprocess shutdown.
+- [Transports: stdio](../05-transports-stdio/README.md) — OS pipe buffering, `fd=1`/`fd=2` isolation, and clean subprocess shutdown.
 
 ## Next
 
-[Module 13: Building an MCP Client](../13-building-an-mcp-client/README.md)
+[Building an MCP Client](../13-building-an-mcp-client/README.md)

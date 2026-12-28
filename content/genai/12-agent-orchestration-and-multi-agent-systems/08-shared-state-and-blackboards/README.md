@@ -1,6 +1,6 @@
-# Module 08: Shared State and Blackboards
+# Shared State and Blackboards
 
-> **Prerequisites:** [Module 01: Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Module 07: Inter-Agent Communication](../07-inter-agent-communication/README.md), and [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md).  
+> **Prerequisites:** [Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Inter-Agent Communication](../07-inter-agent-communication/README.md), and [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md).  
 > **Estimated Reading Time:** 32 minutes  
 > **Target Audience:** AI Systems Architects, Distributed Backend Engineers, Multi-Agent Platform Engineers
 
@@ -727,8 +727,8 @@ Six parallel `ResearchAgent` workers write extracted evidence citations onto a s
 - [Redis Docs: Transactions & Optimistic Locking (`WATCH` / `CAS`)](https://redis.io/docs/latest/develop/interact/transactions/) — canonical Compare-And-Swap optimistic locking pattern used for distributed blackboard state.
 - [PostgreSQL Docs: Transaction Isolation & Optimistic Concurrency](https://www.postgresql.org/docs/current/transaction-iso.html) — foundational MVCC and atomic conditional `UPDATE ... WHERE version = $1` persistence patterns.
 - [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md) — deep dive into `TypedDict` state reducers and node state updates.
-- [Module 07: Inter-Agent Communication](../07-inter-agent-communication/README.md) — message schemas and communication protocols preceding shared blackboards.
+- [Inter-Agent Communication](../07-inter-agent-communication/README.md) — message schemas and communication protocols preceding shared blackboards.
 
 ## Next
 
-[Module 09: Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md)
+[Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md)

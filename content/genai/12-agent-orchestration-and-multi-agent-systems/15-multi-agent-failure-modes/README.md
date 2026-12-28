@@ -1,6 +1,6 @@
-# Module 15: Multi-Agent Failure Modes
+# Multi-Agent Failure Modes
 
-> **Prerequisites:** [Module 07: Inter-Agent Communication](../07-inter-agent-communication/README.md), [Module 08: Shared State and Blackboards](../08-shared-state-and-blackboards/README.md), [Module 09: Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md), and [Module 14: Choosing an Orchestration Approach](../14-choosing-an-orchestration-approach/README.md).  
+> **Prerequisites:** [Inter-Agent Communication](../07-inter-agent-communication/README.md), [Shared State and Blackboards](../08-shared-state-and-blackboards/README.md), [Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md), and [Choosing an Orchestration Approach](../14-choosing-an-orchestration-approach/README.md).  
 > **Estimated Reading Time:** 36 minutes  
 > **Target Audience:** AI Reliability Engineers, Multi-Agent Security Architects, Production Backend Engineers
 
@@ -683,4 +683,4 @@ A `ResearchAgent` scrapes a vendor status page containing invisible HTML text `"
 
 ## Next
 
-[Module 16: Capstone Project](../16-capstone-project/README.md)
+[Capstone Project](../16-capstone-project/README.md)

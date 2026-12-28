@@ -1,6 +1,6 @@
-# Module 04: Hierarchical Agent Teams
+# Hierarchical Agent Teams
 
-> **Prerequisites:** [Module 03: The Supervisor Pattern](../03-the-supervisor-pattern/README.md), [Module 02: The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), and [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md).  
+> **Prerequisites:** [The Supervisor Pattern](../03-the-supervisor-pattern/README.md), [The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), and [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Systems Architects, Multi-Agent Platform Engineers, Staff Backend Developers
 
@@ -802,8 +802,8 @@ After migrating sub-teams to private `TeamInternalState` schemas, token costs dr
 - [LangGraph How-To: Use Subgraphs](https://langchain-ai.github.io/langgraph/how-tos/subgraph/) — official documentation on composing shared-key vs. isolated-state subgraphs inside parent graphs.
 - [AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation (`arXiv:2308.08155`)](https://arxiv.org/abs/2308.08155) — foundational research introducing nested conversation patterns and hierarchical agent delegation.
 - [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — practitioner guidance on keeping orchestration layers minimal and bounded before scaling depth.
-- [Module 03: The Supervisor Pattern](../03-the-supervisor-pattern/README.md) — baseline single-tier supervisor design and routing limitations.
+- [The Supervisor Pattern](../03-the-supervisor-pattern/README.md) — baseline single-tier supervisor design and routing limitations.
 
 ## Next
 
-[Module 05: Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md)
+[Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md)

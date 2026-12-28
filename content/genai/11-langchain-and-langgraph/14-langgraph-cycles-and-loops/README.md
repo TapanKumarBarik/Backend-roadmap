@@ -1,6 +1,6 @@
-# Module 14: LangGraph: Cycles and Loops
+# LangGraph: Cycles and Loops
 
-> **Prerequisites:** [Module 11: Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), and [Module 13: LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md).  
+> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), and [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Reliability Engineers, Autonomous Systems Architects
 
@@ -827,9 +827,9 @@ Even with an in-state `max_hops` check, a coding bug in a conditional router ski
 - [LangGraph How-To: Force Break / Handle GraphRecursionError](https://langchain-ai.github.io/langgraph/how-tos/recursion-limit/) — official patterns for setting `recursion_limit`, using `RemainingSteps`, and graceful fallback.
 - [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — foundational paper behind the `Thought -> Action -> Observation` cyclic agent loop.
 - [Reflexion: Language Agents with Verbal Reinforcement Learning (Shinn et al., 2023)](https://arxiv.org/abs/2303.11366) — self-reflection and iterative critique-revise cyclic architectures.
-- [Module 13: LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) — `add_conditional_edges`, `Command`, and `Send` routing mechanics driving cycles.
-- [Module 15: Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) — durable thread storage powering crash recovery and time-travel inspection.
+- [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) — `add_conditional_edges`, `Command`, and `Send` routing mechanics driving cycles.
+- [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) — durable thread storage powering crash recovery and time-travel inspection.
 
 ## Next
 
-[Module 15: Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md)
+[Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md)

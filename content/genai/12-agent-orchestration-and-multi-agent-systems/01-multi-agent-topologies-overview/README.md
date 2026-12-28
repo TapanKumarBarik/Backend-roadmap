@@ -1,6 +1,6 @@
-# Module 01: Multi-Agent Topologies Overview
+# Multi-Agent Topologies Overview
 
-> **Prerequisites:** [Module 00: When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md), [Track 11, Module 12: LangGraph: State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md), and [Track 11, Module 13: LangGraph: Edges and Conditional Routing](../../11-langchain-and-langgraph/13-langgraph-edges-and-conditional-routing/README.md).  
+> **Prerequisites:** [When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md), [Track 11, Module 12: LangGraph: State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md), and [Track 11, Module 13: LangGraph: Edges and Conditional Routing](../../11-langchain-and-langgraph/13-langgraph-edges-and-conditional-routing/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Orchestration Architects, Distributed Systems Engineers
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-Once [Module 00](../00-when-one-agent-isnt-enough/README.md) proves a workload genuinely requires multiple isolated agent contexts or privilege domains, the single highest-leverage architectural choice you make is **topology**: the directed graph of who can invoke whom, who sees what data, and who owns termination.
+Once [When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md) proves a workload genuinely requires multiple isolated agent contexts or privilege domains, the single highest-leverage architectural choice you make is **topology**: the directed graph of who can invoke whom, who sees what data, and who owns termination.
 
 Teams routinely treat all multi-agent architectures as interchangeable—wiring a fixed three-stage compliance check as a free-form peer-to-peer Swarm, or using a Dynamic Supervisor for tasks whose decomposition could run once in parallel. Every topology embeds hard trade-offs across **routing determinacy**, **asymptotic hop count**, **coupling surface**, and **critical-path latency**. Selecting an overly dynamic topology introduces non-deterministic audit trails, quadratic routing token overhead, and infinite handoff loops; selecting an overly rigid topology stalls dynamic problems or forces sequential bottlenecks. This module maps the **7 canonical multi-agent topologies** as concrete distributed state machines so you can match graph structure precisely to workload constraints.
 
@@ -61,16 +61,16 @@ Let $k$ denote active subtasks/specialists, $d$ denote iterative rounds/depth, $
   - *Critical-Path Latency:* $L = \max_{i \in \{1..k\}} L_i + L_{\text{merge}}$. Optimal when subtasks are known statically at compile time (e.g., KYC + Sanctions + Fraud checks).
 - **3. Orchestrator-Worker (Dynamic Plan -> Ephemeral Parallel Workers -> Synth):**
   - *Hops / Routing LLM Calls:* `3` logical stages (`plan -> parallel workers -> synth`), **`1` dynamic planner call**.
-  - *Critical-Path Latency:* $L = L_{\text{orch}} + \max_{i \in \{1..k\}} L_{w_i} + L_{\text{synth}}$. Covered deeply in [Module 02](../02-the-orchestrator-worker-pattern/README.md).
+  - *Critical-Path Latency:* $L = L_{\text{orch}} + \max_{i \in \{1..k\}} L_{w_i} + L_{\text{synth}}$. Covered deeply in [The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md).
 - **4. Dynamic Supervisor (Central Stateful Hub <-> Domain Specialists):**
   - *Hops / Routing LLM Calls:* $2d + 1$ hops (each worker returns to the hub), $d + 1$ LLM routing calls.
-  - *Critical-Path Latency:* $L = \sum_{t=1}^{d} (L_{\text{sup}, t} + L_{w_t}) + L_{\text{sup,final}}$. Covered deeply in [Module 03](../03-the-supervisor-pattern/README.md).
+  - *Critical-Path Latency:* $L = \sum_{t=1}^{d} (L_{\text{sup}, t} + L_{w_t}) + L_{\text{sup,final}}$. Covered deeply in [The Supervisor Pattern](../03-the-supervisor-pattern/README.md).
 - **5. Hierarchical Tree (Root Supervisor -> Mid-Tier Team Supervisors -> Leaf Workers):**
   - *Hops / Routing LLM Calls:* Scales as $O(h \cdot d_{\text{local}})$ hops, capping per-supervisor branching factor at $b \le 5$ (or `5–6` specialists) so no single router suffers tool/agent-selection bloat.
-  - *Coupling Surface:* $O(b \cdot h)$ cleanly isolated subtrees. Covered in [Module 04](../04-hierarchical-agent-teams/README.md).
+  - *Coupling Surface:* $O(b \cdot h)$ cleanly isolated subtrees. Covered in [Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md).
 - **6. Decentralized Swarm / Peer Handoff Mesh:**
   - *Hops / Routing LLM Calls:* $d$ direct hops (eliminates hub round-trip latency when Agent A hands directly to Agent B), $d$ peer routing decisions.
-  - *Coupling Surface:* Worst-case **$O(N^2)$** ($N(N-1)$ directed peer handoff edges if unrestricted!). High non-determinism and ping-pong risk unless explicitly edge-pruned. Covered in [Module 05](../05-swarm-and-handoff-patterns/README.md).
+  - *Coupling Surface:* Worst-case **$O(N^2)$** ($N(N-1)$ directed peer handoff edges if unrestricted!). High non-determinism and ping-pong risk unless explicitly edge-pruned. Covered in [Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md).
 - **7. Reflection / Debate Ring (`Generator <-> Critic`):**
   - *Hops / Routing LLM Calls:* $2r$ hops across $r$ bounded critique rounds; routing is typically deterministic (`Critic -> Generator` until `PASS` or `r == r_max`).
   - *Critical-Path Latency:* $L = \sum_{j=1}^{r} (L_{\text{gen}, j} + L_{\text{crit}, j})$. Optimal when iterative quality verification justifies `2x–4x` latency.
@@ -812,8 +812,8 @@ A single enterprise Supervisor manages `11` specialist agents across HR, Finance
 - [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — canonical definitions for Prompt Chaining, Parallelization, Orchestrator-Workers, and Evaluator-Optimizer patterns.
 - [OpenAI Docs: Agents Guide](https://platform.openai.com/docs/guides/agents) — official guidance on single-agent orchestration, handoffs, and multi-agent routing tradeoffs.
 - [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., 2025)](https://arxiv.org/abs/2503.13657) — empirical MAST failure modes caused by over-coupled, under-specified topologies.
-- [Module 00: When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md) — split-readiness criteria and compounding reliability foundations.
+- [When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md) — split-readiness criteria and compounding reliability foundations.
 
 ## Next
 
-[Module 02: The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md)
+[The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md)

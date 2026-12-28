@@ -1,6 +1,6 @@
-# Module 06: Sequential and Parallel Pipelines
+# Sequential and Parallel Pipelines
 
-> **Prerequisites:** [Module 01: Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Module 05: Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), and [Track 11, Module 13: LangGraph Edges and Conditional Routing](../../11-langchain-and-langgraph/13-langgraph-edges-and-conditional-routing/README.md).  
+> **Prerequisites:** [Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), and [Track 11, Module 13: LangGraph Edges and Conditional Routing](../../11-langchain-and-langgraph/13-langgraph-edges-and-conditional-routing/README.md).  
 > **Estimated Reading Time:** 32 minutes  
 > **Target Audience:** AI Systems Architects, Backend Pipeline Engineers, High-Throughput LLM Infrastructure Developers
 
@@ -892,8 +892,8 @@ A checkout risk pipeline fans out to `sanctions_list` (regulatory requirement) a
 - [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — authoritative blueprint contrasting Prompt Chaining (with gates) and Parallelization (Sectioning & Voting) against autonomous agents.
 - [The Tail at Scale (Dean & Barroso, Google Research / CACM 2013)](https://research.google/pubs/pub40801/) — classic distributed systems analysis of fan-out tail-latency amplification and hedged requests.
 - [LangGraph How-To: Use Subgraphs & Branching](https://langchain-ai.github.io/langgraph/how-tos/subgraph/) — composing deterministic nodes and parallel branches inside stateful DAGs.
-- [Module 05: Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md) — contrasting dynamic peer routing with static pipeline topologies.
+- [Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md) — contrasting dynamic peer routing with static pipeline topologies.
 
 ## Next
 
-[Module 07: Inter-Agent Communication](../07-inter-agent-communication/README.md)
+[Inter-Agent Communication](../07-inter-agent-communication/README.md)

@@ -1,6 +1,6 @@
-# Module 05: Swarm and Handoff Patterns
+# Swarm and Handoff Patterns
 
-> **Prerequisites:** [Module 04: Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md), [Module 03: The Supervisor Pattern](../03-the-supervisor-pattern/README.md), and [Track 10, Module 07: The Agent Loop — Termination and Limits](../../10-ai-agents/07-the-agent-loop-termination-and-limits/README.md).  
+> **Prerequisites:** [Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md), [The Supervisor Pattern](../03-the-supervisor-pattern/README.md), and [Track 10, Module 07: The Agent Loop — Termination and Limits](../../10-ai-agents/07-the-agent-loop-termination-and-limits/README.md).  
 > **Estimated Reading Time:** 32 minutes  
 > **Target Audience:** AI Backend Engineers, Conversational Agent Architects, Multi-Agent Runtime Developers
 
@@ -772,8 +772,8 @@ Users report that after `TriageAgent` transfers them to `TechSupport`, their ver
 - [OpenAI Agents SDK Documentation: Handoffs](https://openai.github.io/openai-agents-python/handoffs/) — official design spec for `handoff()`, `input_filter`, and structured handoff inputs.
 - [GitHub: `langchain-ai/langgraph-swarm-py`](https://github.com/langchain-ai/langgraph-swarm-py) — LangGraph Swarm implementation demonstrating persistent `active_agent` state and `Command` transfers.
 - [GitHub: `openai/swarm`](https://github.com/openai/swarm) — OpenAI's reference lightweight educational swarm/handoff runtime.
-- [Module 04: Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md) — contrasting hierarchical team trees against flat peer-to-peer handoff networks.
+- [Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md) — contrasting hierarchical team trees against flat peer-to-peer handoff networks.
 
 ## Next
 
-[Module 06: Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md)
+[Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md)

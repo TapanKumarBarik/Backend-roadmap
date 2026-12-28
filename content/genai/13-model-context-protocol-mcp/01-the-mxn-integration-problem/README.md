@@ -1,6 +1,6 @@
-# Module 01: The M×N Integration Problem
+# The M×N Integration Problem
 
-> **Prerequisites:** [Module 00: What MCP Is and Why It Exists](../00-what-mcp-is-and-why-it-exists/README.md) and [Track 06, Module 17: Provider Abstraction and Model Routing](../../06-openai-and-the-model-landscape/17-provider-abstraction-and-model-routing/README.md).  
+> **Prerequisites:** [What MCP Is and Why It Exists](../00-what-mcp-is-and-why-it-exists/README.md) and [Track 06, Module 17: Provider Abstraction and Model Routing](../../06-openai-and-the-model-landscape/17-provider-abstraction-and-model-routing/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** Platform Architects, AI Infrastructure Engineers, Engineering Managers
 
@@ -555,4 +555,4 @@ GitHub deprecates a REST search parameter used across your organization's `Claud
 
 ## Next
 
-[Module 02: MCP vs. Function Calling vs. Plugins](../02-mcp-vs-function-calling-vs-plugins/README.md)
+[MCP vs. Function Calling vs. Plugins](../02-mcp-vs-function-calling-vs-plugins/README.md)

@@ -1,6 +1,6 @@
-# Module 14: Choosing an Orchestration Approach
+# Choosing an Orchestration Approach
 
-> **Prerequisites:** [Module 00: When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md), [Module 10: Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md), [Module 11: CrewAI](../11-crewai/README.md), [Module 12: AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md), and [Module 13: The OpenAI Agents SDK](../13-the-openai-agents-sdk/README.md).  
+> **Prerequisites:** [When One Agent Isn't Enough](../00-when-one-agent-isnt-enough/README.md), [Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md), [CrewAI](../11-crewai/README.md), [AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md), and [The OpenAI Agents SDK](../13-the-openai-agents-sdk/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** Staff AI Engineers, Principal Backend Architects, Engineering Managers
 
@@ -621,4 +621,4 @@ In Workflow 3, `LangGraph` scores `4.35` cleanly for an experienced team (`skill
 
 ## Next
 
-[Module 15: Multi-Agent Failure Modes](../15-multi-agent-failure-modes/README.md)
+[Multi-Agent Failure Modes](../15-multi-agent-failure-modes/README.md)

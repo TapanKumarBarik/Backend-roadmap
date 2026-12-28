@@ -1,4 +1,4 @@
-# Module 00: What an Agent Harness Is
+# What an Agent Harness Is
 
 > **Prerequisites:** [Module 03: Building a ReAct Agent From Scratch](../../10-ai-agents/03-building-a-react-agent-from-scratch/README.md) and [Module 06: Tool Execution and Error Handling](../../10-ai-agents/06-tool-execution-and-error-handling/README.md).  
 > **Estimated Reading Time:** 35 minutes  
@@ -755,4 +755,4 @@ The runaway model never finishes. Which three limits should a harness have, and 
 
 ## Next
 
-[Module 01: Tools and the Agent-Computer Interface](../01-tools-and-the-agent-computer-interface/README.md)
+[Tools and the Agent-Computer Interface](../01-tools-and-the-agent-computer-interface/README.md)

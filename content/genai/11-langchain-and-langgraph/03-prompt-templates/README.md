@@ -1,6 +1,6 @@
-# Module 03: Prompt Templates
+# Prompt Templates
 
-> **Prerequisites:** [Module 02: Models and Messages](../02-models-and-messages/README.md), [Track 07, Module 07: Prompt Templates and Variables](../../07-prompt-engineering/07-prompt-templates-and-variables/README.md), and [Track 07, Module 14: Prompt Versioning and Management](../../07-prompt-engineering/14-prompt-versioning-and-management/README.md).  
+> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [Track 07, Module 07: Prompt Templates and Variables](../../07-prompt-engineering/07-prompt-templates-and-variables/README.md), and [Track 07, Module 14: Prompt Versioning and Management](../../07-prompt-engineering/14-prompt-versioning-and-management/README.md).  
 > **Estimated Reading Time:** 32 minutes  
 > **Target Audience:** AI Backend Engineers, Application Security Engineers, Prompt Platform Developers
 
@@ -756,4 +756,4 @@ A team stores prompts in LangSmith Hub and calls `pull_prompt("support/router")`
 
 ## Next
 
-[Module 04: Output Parsers](../04-output-parsers/README.md)
+[Output Parsers](../04-output-parsers/README.md)

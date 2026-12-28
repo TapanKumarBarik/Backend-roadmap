@@ -1,6 +1,6 @@
-# Module 15: Checkpointing and Persistence
+# Checkpointing and Persistence
 
-> **Prerequisites:** [Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), [Module 13: LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md), [Module 14: LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md), and [Module 07: Memory in LangChain](../07-memory-in-langchain/README.md).  
+> **Prerequisites:** [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md), [LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md), and [Memory in LangChain](../07-memory-in-langchain/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Distributed Systems Architects, Platform Reliability Engineers
 
@@ -780,9 +780,9 @@ An assistant needs to (a) resume an interrupted refund approval workflow after a
 ## Further Reading & Sources
 
 - [LangGraph Official Docs: Persistence (`BaseCheckpointSaver`, `PostgresSaver`, `BaseStore`)](https://docs.langchain.com/oss/python/langgraph/persistence) — official specification for thread checkpointers, superstep fault tolerance, time-travel, and cross-thread stores.
-- [Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md) & [Module 14: LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md) — channel reducers and bounded superstep iteration patterns.
+- [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md) & [LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md) — channel reducers and bounded superstep iteration patterns.
 - [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md) — distributed checkpoint-backed state machines across worker restarts.
 
 ## Next
 
-[Module 16: Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md)
+[Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md)

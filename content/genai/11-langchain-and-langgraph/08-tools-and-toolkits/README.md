@@ -1,6 +1,6 @@
-# Module 08: Tools and Toolkits
+# Tools and Toolkits
 
-> **Prerequisites:** [Module 02: Models and Messages](../02-models-and-messages/README.md), [Module 04: Output Parsers](../04-output-parsers/README.md), and [Track 10, Module 04: Tools — Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
+> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [Output Parsers](../04-output-parsers/README.md), and [Track 10, Module 04: Tools — Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Security-Conscious Platform Developers, Agent Infrastructure Architects
 
@@ -689,7 +689,7 @@ Attaching raw `SQLDatabaseToolkit` over sensitive tables violates **least-privil
 - **Putting `user_id`, `tenant_id`, or `api_key` in the LLM-visible Pydantic schema:** Relying on `"Only query your own user_id"` in the system prompt fails against indirect prompt injection. Always mark trusted runtime arguments with `InjectedToolArg` and override them from verified auth context.
 - **Returning raw `json.dumps(rows)` without size caps or `content_and_artifact`:** Even `100` database rows easily consume `15,000+` tokens across multi-turn history, triggering sudden `ContextWindowExceededError` crashes. Always bound row counts and split summaries (`content`) from UI payloads (`artifact`).
 - **Setting `handle_tool_error=True` on raw exceptions containing DSNs or stack traces:** Passing unhandled `str(exc)` straight into `ToolMessage.content` leaks internal hostnames, passwords, and SQL table structures directly to the LLM (and potentially the user). Pass a custom error sanitizer function to `handle_tool_error`.
-- **Writing vague `@tool` docstrings (`"Queries database"`):** Models select tools primarily via tool names, docstrings, and field `description` metadata. Ambiguous docstrings cause wrong-tool oscillation loops (`[Module 10](../10-langchain-agents/README.md)`).
+- **Writing vague `@tool` docstrings (`"Queries database"`):** Models select tools primarily via tool names, docstrings, and field `description` metadata. Ambiguous docstrings cause wrong-tool oscillation loops (`[LangChain Agents](../10-langchain-agents/README.md)`).
 - **Binding `25+` tools indiscriminately to every endpoint:** Large tool catalogs spike recurring per-turn schema token costs and reduce tool selection accuracy; scope per-intent toolkits to `3–7` purpose-built tools.
 
 ---
@@ -752,4 +752,4 @@ When an upstream warehouse API times out or rejects a bad date string, a `Struct
 
 ## Next
 
-[Module 09: Retrievers and Vector Store Integration](../09-retrievers-and-vector-store-integration/README.md)
+[Retrievers and Vector Store Integration](../09-retrievers-and-vector-store-integration/README.md)

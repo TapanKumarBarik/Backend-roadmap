@@ -1,6 +1,6 @@
-# Module 06: Capstone Project: Build and Test a Harness
+# Capstone Project: Build and Test a Harness
 
-> **Prerequisites:** [Module 00](../00-what-an-agent-harness-is/README.md) to [Module 05](../05-openclaw-a-harness-as-a-platform/README.md) of this track. Track 10's capstone is a useful companion, but not required.  
+> **Prerequisites:** [What an Agent Harness Is](../00-what-an-agent-harness-is/README.md) to [OpenClaw, a Harness as a Platform](../05-openclaw-a-harness-as-a-platform/README.md) of this track. Track 10's capstone is a useful companion, but not required.  
 > **Estimated Reading Time:** 25 minutes (specification) / 6-8 hours (implementation and testing)  
 > **Target Audience:** AI Backend Engineers, Agent Platform Engineers, Developer-Tool Builders
 

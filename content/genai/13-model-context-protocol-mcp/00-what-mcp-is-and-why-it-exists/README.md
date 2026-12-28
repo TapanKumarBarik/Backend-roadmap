@@ -1,4 +1,4 @@
-# Module 00: What MCP Is and Why It Exists
+# What MCP Is and Why It Exists
 
 > **Prerequisites:** [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md), [Track 10, Module 04: Tools — Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md), and [Track 10, Module 06: Tool Execution and Error Handling](../../10-ai-agents/06-tool-execution-and-error-handling/README.md).  
 > **Estimated Reading Time:** 32 minutes  
@@ -47,7 +47,7 @@ flowchart TD
 
 MCP cleanly separates **message semantics** from **byte transport**:
 
-1. **Inner Data Layer (JSON-RPC 2.0 + Lifecycle State):** Defines standard JSON-RPC 2.0 `request` (`id`, `method`, `params`), `response` (`id`, `result` or `error`), and one-way `notification` (`method`, `params`, no `id`) envelopes. In standard sessionful MCP (`2024-11-05` through `2025-11-25`, covered in depth in [Module 07](../07-the-initialization-handshake/README.md)), the connection opens with an `initialize` handshake negotiating `protocolVersion` and capability bitmasks, followed by `notifications/initialized`. *(Note: Recent `2026-07-28` specification profiles also introduced stateless per-request `_meta` capability headers and `server/discover` RPCs for load-balanced cloud deployments where sticky HTTP sessions add operational friction.)*
+1. **Inner Data Layer (JSON-RPC 2.0 + Lifecycle State):** Defines standard JSON-RPC 2.0 `request` (`id`, `method`, `params`), `response` (`id`, `result` or `error`), and one-way `notification` (`method`, `params`, no `id`) envelopes. In standard sessionful MCP (`2024-11-05` through `2025-11-25`, covered in depth in [The Initialization Handshake](../07-the-initialization-handshake/README.md)), the connection opens with an `initialize` handshake negotiating `protocolVersion` and capability bitmasks, followed by `notifications/initialized`. *(Note: Recent `2026-07-28` specification profiles also introduced stateless per-request `_meta` capability headers and `server/discover` RPCs for load-balanced cloud deployments where sticky HTTP sessions add operational friction.)*
 2. **Outer Transport Layer (`stdio` and `Streamable HTTP`):**
    - **`stdio`:** The Host spawns the MCP server as a local child subprocess and exchanges newline-delimited JSON (`NDJSON`) messages over `stdin`/`stdout`, reserving `stderr` strictly for diagnostic logs. Zero network sockets, zero TLS certificates, and native OS process isolation.
    - **`Streamable HTTP`:** Replaces MCP's deprecated dual-endpoint `HTTP+SSE` (`2024-11-05`) transport with a single `/mcp` endpoint supporting standard HTTP `POST` JSON responses, optional Server-Sent Events (`text/event-stream`) for long-running progress/server pushes, `Mcp-Session-Id` tracking, and OAuth 2.1 Resource Server authorization.
@@ -695,4 +695,4 @@ An MCP server parses large build logs and needs an LLM to classify root causes b
 
 ## Next
 
-[Module 01: The M×N Integration Problem](../01-the-mxn-integration-problem/README.md)
+[The M×N Integration Problem](../01-the-mxn-integration-problem/README.md)

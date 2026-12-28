@@ -1,6 +1,6 @@
-# Module 12: AutoGen and Semantic Kernel
+# AutoGen and Semantic Kernel
 
-> **Prerequisites:** [Module 07: Inter-Agent Communication](../07-inter-agent-communication/README.md), [Module 09: Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md), and [Module 11: CrewAI](../11-crewai/README.md).  
+> **Prerequisites:** [Inter-Agent Communication](../07-inter-agent-communication/README.md), [Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md), and [CrewAI](../11-crewai/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Platform Engineers, Enterprise .NET/Python/JVM Architects, Multi-Agent Systems Engineers
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-Graph runtimes ([Module 10](../10-multi-agent-with-langgraph/README.md)) and role-playing flows ([Module 11](../11-crewai/README.md)) excel at explicit DAG pipelines, whereas **Microsoft AutoGen** and **Microsoft Semantic Kernel (SK)** pioneered **conversational multi-agent group chats** and **enterprise SDK integration** across Python, C# (.NET), and Java. Instead of hardcoding every transition edge upfront, agents participate in a shared thread governed by **speaker selection** and **termination strategies**.
+Graph runtimes ([Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md)) and role-playing flows ([CrewAI](../11-crewai/README.md)) excel at explicit DAG pipelines, whereas **Microsoft AutoGen** and **Microsoft Semantic Kernel (SK)** pioneered **conversational multi-agent group chats** and **enterprise SDK integration** across Python, C# (.NET), and Java. Instead of hardcoding every transition edge upfront, agents participate in a shared thread governed by **speaker selection** and **termination strategies**.
 
 In production, open-ended group chats fail in two subtle, recurring ways that rarely appear in quickstart demos: **false-positive termination** (a critic writes `"Do NOT APPROVE this yet"` and `TextMentionTermination("APPROVE")` immediately terminates the workflow!) and **speaker starvation** (an LLM speaker selector bounces back and forth between `Coder` and `Linter` for 15 rounds while `SecurityAuditor` never gets a single turn). Understanding AutoGen v0.4's asynchronous actor redesign alongside Semantic Kernel's enterprise middleware—and how Microsoft unified both into the **Microsoft Agent Framework**—keeps conversational teams deterministic, bounded, and safe.
 
@@ -685,9 +685,9 @@ An enterprise backend team running C# ASP.NET Core microservices with Azure Entr
 
 - [Microsoft AutoGen v0.4 Stable Documentation (AgentChat)](https://microsoft.github.io/autogen/stable/) — official guide for `RoundRobinGroupChat`, `SelectorGroupChat`, `Swarm`, and composable termination conditions.
 - [Microsoft Semantic Kernel Agent Framework Docs](https://learn.microsoft.com/en-us/semantic-kernel/frameworks/agent/) — reference for `ChatCompletionAgent`, `AgentGroupChat` strategies, and migration guidance toward Microsoft Agent Framework.
-- [Module 09: Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md) — consensus voting and sycophancy guards for multi-agent group chats.
-- [Module 11: CrewAI](../11-crewai/README.md) — contrasting role-playing Crews and Flows with conversational actor frameworks.
+- [Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md) — consensus voting and sycophancy guards for multi-agent group chats.
+- [CrewAI](../11-crewai/README.md) — contrasting role-playing Crews and Flows with conversational actor frameworks.
 
 ## Next
 
-[Module 13: The OpenAI Agents SDK](../13-the-openai-agents-sdk/README.md)
+[The OpenAI Agents SDK](../13-the-openai-agents-sdk/README.md)

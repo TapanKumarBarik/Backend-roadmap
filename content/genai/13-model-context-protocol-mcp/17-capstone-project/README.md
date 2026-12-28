@@ -1,6 +1,6 @@
-# Module 17: Capstone Project
+# Capstone Project
 
-> **Prerequisites:** Track 13 Modules 00–16 (especially [Module 05: Transports: stdio](../05-transports-stdio/README.md), [Module 06: Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md), [Module 14: Testing and Debugging MCP Servers](../14-testing-and-debugging-mcp-servers/README.md), [Module 15: Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md), and [Module 16: The MCP Ecosystem](../16-the-mcp-ecosystem/README.md)).  
+> **Prerequisites:** Track 13 Modules 00–16 (especially [Transports: stdio](../05-transports-stdio/README.md), [Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [The Initialization Handshake](../07-the-initialization-handshake/README.md), [Testing and Debugging MCP Servers](../14-testing-and-debugging-mcp-servers/README.md), [Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md), and [The MCP Ecosystem](../16-the-mcp-ecosystem/README.md)).  
 > **Estimated Reading Time:** 25 minutes (Specification) / 6–8 hours (Implementation, Fault Injection & Conformance Audit)  
 > **Target Audience:** AI Backend Engineers, MCP Infrastructure Architects, Security & Platform Engineers
 

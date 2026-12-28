@@ -1,6 +1,6 @@
-# Module 18: Capstone Project
+# Capstone Project
 
-> **Prerequisites:** Track 11 Modules 00–17 (especially [Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), [Module 13: LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md), [Module 14: LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md), [Module 15: Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md), [Module 16: Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md), and [Module 17: LangSmith for Tracing and Debugging](../17-langsmith-for-tracing-and-debugging/README.md)).  
+> **Prerequisites:** Track 11 Modules 00–17 (especially [LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md), [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md), [LangGraph: Cycles and Loops](../14-langgraph-cycles-and-loops/README.md), [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md), [Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md), and [LangSmith for Tracing and Debugging](../17-langsmith-for-tracing-and-debugging/README.md)).  
 > **Estimated Reading Time:** 25 minutes (Specification) / 6–8 hours (Implementation, Fault Injection & Evaluation)  
 > **Target Audience:** AI Backend Engineers, Agent Platform Architects, Distributed Systems Engineers
 

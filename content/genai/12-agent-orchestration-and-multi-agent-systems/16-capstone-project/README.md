@@ -1,6 +1,6 @@
-# Module 16: Capstone Project
+# Capstone Project
 
-> **Prerequisites:** Track 12 Modules 00–15 (especially [Module 02: The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), [Module 05: Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), [Module 08: Shared State and Blackboards](../08-shared-state-and-blackboards/README.md), [Module 13: The OpenAI Agents SDK](../13-the-openai-agents-sdk/README.md), [Module 14: Choosing an Orchestration Approach](../14-choosing-an-orchestration-approach/README.md), and [Module 15: Multi-Agent Failure Modes](../15-multi-agent-failure-modes/README.md)).  
+> **Prerequisites:** Track 12 Modules 00–15 (especially [The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), [Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), [Shared State and Blackboards](../08-shared-state-and-blackboards/README.md), [The OpenAI Agents SDK](../13-the-openai-agents-sdk/README.md), [Choosing an Orchestration Approach](../14-choosing-an-orchestration-approach/README.md), and [Multi-Agent Failure Modes](../15-multi-agent-failure-modes/README.md)).  
 > **Estimated Reading Time:** 25 minutes (Specification) / 6–8 hours (Implementation, Fault Injection & Evaluation)  
 > **Target Audience:** AI Backend Engineers, Multi-Agent Platform Architects, Distributed Systems Engineers
 

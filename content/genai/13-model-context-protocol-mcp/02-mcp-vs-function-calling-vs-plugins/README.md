@@ -1,6 +1,6 @@
-# Module 02: MCP vs. Function Calling vs. Plugins
+# MCP vs. Function Calling vs. Plugins
 
-> **Prerequisites:** [Module 01: The M×N Integration Problem](../01-the-mxn-integration-problem/README.md), [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md), [Track 11, Module 08: Tools and Toolkits](../../11-langchain-and-langgraph/08-tools-and-toolkits/README.md), and [Track 12, Module 07: Inter-Agent Communication](../../12-agent-orchestration-and-multi-agent-systems/07-inter-agent-communication/README.md).  
+> **Prerequisites:** [The M×N Integration Problem](../01-the-mxn-integration-problem/README.md), [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md), [Track 11, Module 08: Tools and Toolkits](../../11-langchain-and-langgraph/08-tools-and-toolkits/README.md), and [Track 12, Module 07: Inter-Agent Communication](../../12-agent-orchestration-and-multi-agent-systems/07-inter-agent-communication/README.md).  
 > **Estimated Reading Time:** 34 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Runtime Architects, API Gateway Engineers
 
@@ -727,4 +727,4 @@ An organization builds both (1) a Snowflake read-only SQL query connector and (2
 
 ## Next
 
-[Module 03: Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md)
+[Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md)

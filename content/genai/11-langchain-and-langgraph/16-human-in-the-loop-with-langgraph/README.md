@@ -1,6 +1,6 @@
-# Module 16: Human-in-the-Loop With LangGraph
+# Human-in-the-Loop With LangGraph
 
-> **Prerequisites:** [Module 15: Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
+> **Prerequisites:** [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md) and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Distributed Workflow Architects, Security & Compliance Engineers
 
@@ -748,4 +748,4 @@ At 10:00 AM, an agent proposes scaling `payments-api` from `4` to `8` replicas (
 
 ## Next
 
-[Module 17: LangSmith for Tracing and Debugging](../17-langsmith-for-tracing-and-debugging/README.md)
+[LangSmith for Tracing and Debugging](../17-langsmith-for-tracing-and-debugging/README.md)

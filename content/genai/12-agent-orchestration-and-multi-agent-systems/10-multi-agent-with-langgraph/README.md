@@ -1,6 +1,6 @@
-# Module 10: Multi-Agent With LangGraph
+# Multi-Agent With LangGraph
 
-> **Prerequisites:** [Module 03: The Supervisor Pattern](../03-the-supervisor-pattern/README.md), [Module 05: Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md), and [Track 11, Module 15: Checkpointing and Persistence](../../11-langchain-and-langgraph/15-checkpointing-and-persistence/README.md).  
+> **Prerequisites:** [The Supervisor Pattern](../03-the-supervisor-pattern/README.md), [Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), [Track 11, Module 12: LangGraph State and Nodes](../../11-langchain-and-langgraph/12-langgraph-state-and-nodes/README.md), and [Track 11, Module 15: Checkpointing and Persistence](../../11-langchain-and-langgraph/15-checkpointing-and-persistence/README.md).  
 > **Estimated Reading Time:** 36 minutes  
 > **Target Audience:** AI Backend Engineers, LangGraph Architects, Production Orchestration Developers
 
@@ -612,8 +612,8 @@ A 6-agent research workflow hits `9 MB` per thread row in PostgreSQL after just 
 - [LangGraph Multi-Agent Reference Examples](https://github.com/langchain-ai/langgraph/tree/main/examples/multi_agent) — canonical Supervisor, Swarm, and Hierarchical Agent Team implementations.
 - [LangChain Documentation Hub](https://docs.langchain.com/) — guides on `.with_config()`, runtime tags, and LangSmith multi-agent tracing.
 - [Track 11, Module 15: Checkpointing and Persistence](../../11-langchain-and-langgraph/15-checkpointing-and-persistence/README.md) — deep dive into `MemorySaver`, `PostgresSaver`, and `thread_id` snapshots.
-- [Module 09: Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md) — consensus gates applicable at LangGraph join/merge nodes.
+- [Conflict Resolution and Consensus](../09-conflict-resolution-and-consensus/README.md) — consensus gates applicable at LangGraph join/merge nodes.
 
 ## Next
 
-[Module 11: CrewAI](../11-crewai/README.md)
+[CrewAI](../11-crewai/README.md)

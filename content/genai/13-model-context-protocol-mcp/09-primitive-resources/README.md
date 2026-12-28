@@ -1,6 +1,6 @@
-# Module 09: Primitive: Resources
+# Primitive: Resources
 
-> **Prerequisites:** [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md) and [Module 08: Primitive: Tools](../08-primitive-tools/README.md).  
+> **Prerequisites:** [The Initialization Handshake](../07-the-initialization-handshake/README.md) and [Primitive: Tools](../08-primitive-tools/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** AI Backend Engineers, MCP Server Developers, Platform & Security Architects
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-In [Module 08: Primitive: Tools](../08-primitive-tools/README.md), you built **model-controlled** capabilities: the LLM autonomously decides when to invoke `search_tickets` or `execute_sql` and passes JSON arguments during a reasoning loop. Yet most real-world AI workflows begin *before* the model ever chooses a tool—when a developer clicks `@schema.sql` in an IDE, attaches an incident log in Claude Desktop, or loads an account's latest configuration via a RAG pre-fetcher.
+In [Primitive: Tools](../08-primitive-tools/README.md), you built **model-controlled** capabilities: the LLM autonomously decides when to invoke `search_tickets` or `execute_sql` and passes JSON arguments during a reasoning loop. Yet most real-world AI workflows begin *before* the model ever chooses a tool—when a developer clicks `@schema.sql` in an IDE, attaches an incident log in Claude Desktop, or loads an account's latest configuration via a RAG pre-fetcher.
 
 If you force every static document, log tail, or database schema behind a **Tool**, the host UI cannot render an attachment picker, IDE autocomplete cannot pre-populate file references, and the LLM wastes costly round-trips calling `read_file` just to discover context the application already wanted to supply. Conversely, if you expose dynamic **Resources** (`file://`, `db://`, `git://`) without canonical path validation, tenant ACL enforcement, base64 wire-budget limits, and subscription debouncing, a single double-encoded URI template (`%252e%252e`) leaks cross-tenant secrets—or a `50 MB` binary dump blows past your NDJSON pipe and OOMs the host process.
 
@@ -44,7 +44,7 @@ flowchart TD
 
 ### Server Capability Negotiation & Core RPC Methods (`2025-06-18`)
 
-During the initialization handshake ([Module 07](../07-the-initialization-handshake/README.md)), a server advertises Resource features via `capabilities.resources`:
+During the initialization handshake ([The Initialization Handshake](../07-the-initialization-handshake/README.md)), a server advertises Resource features via `capabilities.resources`:
 
 ```json
 {
@@ -830,8 +830,8 @@ After enabling `capabilities.resources.subscribe = true` on `logs://api/live`, a
 
 - [Model Context Protocol Specification: Resources (`2025-06-18`)](https://modelcontextprotocol.io/specification/2025-06-18/server/resources) — normative schema for `resources/list`, `resources/read`, `resources/templates/list`, `resources/subscribe`, `text`/`blob`, and `annotations`.
 - [RFC 6570: URI Template Specification](https://datatracker.ietf.org/doc/html/rfc6570) — Level 1–4 expansion syntax used by MCP `uriTemplate`.
-- [Module 08: Primitive: Tools](../08-primitive-tools/README.md) — contrasting model-controlled tool execution against application-controlled resources.
+- [Primitive: Tools](../08-primitive-tools/README.md) — contrasting model-controlled tool execution against application-controlled resources.
 
 ## Next
 
-[Module 10: Primitive: Prompts](../10-primitive-prompts/README.md)
+[Primitive: Prompts](../10-primitive-prompts/README.md)

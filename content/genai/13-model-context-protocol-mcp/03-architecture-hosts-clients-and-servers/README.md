@@ -1,6 +1,6 @@
-# Module 03: Architecture: Hosts, Clients and Servers
+# Architecture: Hosts, Clients and Servers
 
-> **Prerequisites:** [Module 02: MCP vs. Function Calling vs. Plugins](../02-mcp-vs-function-calling-vs-plugins/README.md) and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
+> **Prerequisites:** [MCP vs. Function Calling vs. Plugins](../02-mcp-vs-function-calling-vs-plugins/README.md) and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
 > **Estimated Reading Time:** 34 minutes  
 > **Target Audience:** AI Systems Architects, Security Engineers, Backend Platform Developers
 
@@ -569,7 +569,7 @@ A security architect reviews a startup's custom enterprise MCP Host that connect
 
 <details><summary>Architectural Discussion</summary>
 
-Violation #1 is **shared container/env spawning**, which lets `PDF-OCR` read `HR-Payroll` DB credentials and `GitHub` tokens directly from process memory/environ—cure by running each server in its own sandboxed process/network namespace with strict per-Client `env` allowlists. Violation #2 is **allowing `includeContext: "allServers"` on `sampling/createMessage`**, which lets `PDF-OCR` exfiltrate salary data already fetched by `HR-Payroll` into the Host's chat context via a sampling prompt—cure by rejecting `"allServers"` inside the Host's sampling policy gate and disabling `sampling` entirely for untrusted external servers. Violation #3 is **missing per-Client HITL approval for sensitive cross-boundary actions**—even with isolated servers, the Host LLM itself can still bridge data from `HR-Payroll` into `PDF-OCR` tool arguments (confused-deputy risk, explored deeply in [Module 15](../15-security-and-trust-boundaries/README.md)), requiring explicit Host data-classification policies and human confirmation gates before calling external servers after reading confidential resources.
+Violation #1 is **shared container/env spawning**, which lets `PDF-OCR` read `HR-Payroll` DB credentials and `GitHub` tokens directly from process memory/environ—cure by running each server in its own sandboxed process/network namespace with strict per-Client `env` allowlists. Violation #2 is **allowing `includeContext: "allServers"` on `sampling/createMessage`**, which lets `PDF-OCR` exfiltrate salary data already fetched by `HR-Payroll` into the Host's chat context via a sampling prompt—cure by rejecting `"allServers"` inside the Host's sampling policy gate and disabling `sampling` entirely for untrusted external servers. Violation #3 is **missing per-Client HITL approval for sensitive cross-boundary actions**—even with isolated servers, the Host LLM itself can still bridge data from `HR-Payroll` into `PDF-OCR` tool arguments (confused-deputy risk, explored deeply in [Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md)), requiring explicit Host data-classification policies and human confirmation gates before calling external servers after reading confidential resources.
 
 </details>
 
@@ -580,7 +580,7 @@ Violation #1 is **shared container/env spawning**, which lets `PDF-OCR` read `HR
 - **Sharing one Client or pending-request table across multiple Servers:** Violates `1:1` Client-Server pairing and causes JSON-RPC `id` collisions, capability bleed, and shared transport crashes. Instantiate one isolated Client object per Server connection.
 - **Spawning `stdio` servers with inherited parent `os.environ`:** Automatically leaks Host secrets (`OPENAI_API_KEY`, AWS credentials, sibling database DSNs) to every third-party MCP plugin. Always start from an empty env dictionary + strict per-server `allowed_env_keys`.
 - **Letting a crashed MCP Server hang or panic the entire Host loop:** Missing per-Client request timeouts (`tools/call` deadline) and circuit breakers turn one unresponsive remote server into a frozen UI/API thread pool.
-- **Assuming isolated servers eliminate cross-server prompt injection:** Even when Server A cannot inspect Server B directly, the **Host's LLM** reads both servers' outputs inside one shared context window—always enforce Host-level approval gates on untrusted -> privileged tool chains ([Module 15](../15-security-and-trust-boundaries/README.md)).
+- **Assuming isolated servers eliminate cross-server prompt injection:** Even when Server A cannot inspect Server B directly, the **Host's LLM** reads both servers' outputs inside one shared context window—always enforce Host-level approval gates on untrusted -> privileged tool chains ([Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md)).
 
 ---
 
@@ -637,8 +637,8 @@ An organization connects `5` MCP servers to an internal customer-support Host. A
 - [Model Context Protocol — Architecture (Hosts, Clients, Servers)](https://modelcontextprotocol.io/docs/concepts/architecture) — canonical specification of the 3-role topology and isolation principles.
 - [Model Context Protocol — Official Specification](https://modelcontextprotocol.io/specification) — normative rules for client-server sessions, `sampling`, `roots`, and security boundaries.
 - [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md) — implementing approval gates inside the Host before executing irreversible actions.
-- [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — diving into the exact JSON-RPC 2.0 wire format riding inside every Client-Server link.
+- [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — diving into the exact JSON-RPC 2.0 wire format riding inside every Client-Server link.
 
 ## Next
 
-[Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md)
+[The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md)

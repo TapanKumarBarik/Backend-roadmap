@@ -1,6 +1,6 @@
-# Module 13: The OpenAI Agents SDK
+# The OpenAI Agents SDK
 
-> **Prerequisites:** [Module 05: Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), [Module 10: Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md), and [Module 12: AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md).  
+> **Prerequisites:** [Swarm and Handoff Patterns](../05-swarm-and-handoff-patterns/README.md), [Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md), and [AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md).  
 > **Estimated Reading Time:** 34 minutes  
 > **Target Audience:** AI Backend Engineers, Multi-Agent Platform Developers, Production Runtime Architects
 
@@ -784,4 +784,4 @@ A developer passes `tenant_id`, `db_connection_string`, and `max_discount_pct` i
 
 ## Next
 
-[Module 14: Choosing an Orchestration Approach](../14-choosing-an-orchestration-approach/README.md)
+[Choosing an Orchestration Approach](../14-choosing-an-orchestration-approach/README.md)

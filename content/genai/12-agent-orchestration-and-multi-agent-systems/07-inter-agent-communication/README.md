@@ -1,6 +1,6 @@
-# Module 07: Inter-Agent Communication
+# Inter-Agent Communication
 
-> **Prerequisites:** [Module 01: Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Module 06: Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md), and [Track 10, Module 04: Tools — Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
+> **Prerequisites:** [Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md), and [Track 10, Module 04: Tools — Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
 > **Estimated Reading Time:** 34 minutes  
 > **Target Audience:** Distributed AI Systems Engineers, Platform Architects, Cross-Service Agent Protocol Developers
 
@@ -738,8 +738,8 @@ During a `20`-minute worker outage, `3,000` user quote requests pile up in Rabbi
 - [Agent2Agent (A2A) Protocol Official Site](https://a2a-protocol.org) — official specification for Agent Cards, JSON-RPC/SSE bindings, and Task Lifecycles.
 - [GitHub: `a2aproject/A2A`](https://github.com/a2aproject/A2A) — reference A2A protocol specification repository, SDKs, and compliance tools.
 - [AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation (`arXiv:2308.08155`)](https://arxiv.org/abs/2308.08155) — multi-agent messaging architectures and conversable agent abstractions.
-- [Module 06: Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md) — validating schema gates across static workflows before external communication.
+- [Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md) — validating schema gates across static workflows before external communication.
 
 ## Next
 
-[Module 08: Shared State and Blackboards](../08-shared-state-and-blackboards/README.md)
+[Shared State and Blackboards](../08-shared-state-and-blackboards/README.md)

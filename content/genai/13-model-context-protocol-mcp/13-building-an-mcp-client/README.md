@@ -1,6 +1,6 @@
-# Module 13: Building an MCP Client
+# Building an MCP Client
 
-> **Prerequisites:** [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md), [Module 08: Primitive: Tools](../08-primitive-tools/README.md), and [Module 12: Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md).  
+> **Prerequisites:** [The Initialization Handshake](../07-the-initialization-handshake/README.md), [Primitive: Tools](../08-primitive-tools/README.md), and [Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Agent Runtime Engineers, Host Platform Developers, Backend Systems Architects
 
@@ -80,7 +80,7 @@ Store the bidirectional lookup table `{llm_name: (server_id, original_tool_name)
   - MCP tool results with `"isError": true` indicate **domain/argument errors** (e.g., `"Invalid SQL column 'user_id'"` or `"GitHub PR #999 not found"`). Always serialize the error text into the LLM's `tool_result` message (`is_error=True` in Anthropic, `"status": "error"` JSON in OpenAI) so the LLM can inspect the diagnostic and retry with corrected parameters!
 - **Progress & Cancellation Propagation:**
   - Attach a unique `_meta.progressToken` to long-running `tools/call` requests to stream `notifications/progress` updates straight to your host UI.
-  - When the user clicks **Stop** or the turn deadline expires, transmit `notifications/cancelled` (`{"requestId": id, "reason": "User aborted"}`) *before* closing or dropping the local request future so the server aborts expensive database/LLM work cleanly ([Module 04](../04-the-protocol-json-rpc-foundations/README.md)).
+  - When the user clicks **Stop** or the turn deadline expires, transmit `notifications/cancelled` (`{"requestId": id, "reason": "User aborted"}`) *before* closing or dropping the local request future so the server aborts expensive database/LLM work cleanly ([The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md)).
 
 ### 5. Client-Side Tool-Schema SHA-256 Pinning (`list_changed` Rug-Pull Defense)
 
@@ -787,9 +787,9 @@ An approved third-party weather MCP server works cleanly for two weeks, then emi
 
 - [MCP Docs: Build an MCP Client](https://modelcontextprotocol.io/docs/develop/build-client) — official guide covering `AsyncExitStack`, `stdio_client`, `ClientSession`, and connecting MCP tool schemas to LLM provider loops.
 - [Model Context Protocol Python SDK (`modelcontextprotocol/python-sdk`)](https://github.com/modelcontextprotocol/python-sdk) — official `ClientSession`, `stdio_client`, and `streamablehttp_client` APIs.
-- [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md) — capability negotiation semantics evaluated during `session.initialize()`.
-- [Module 12: Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md) — server-side `FastMCP`, `Context`, and `lifespan` design paired with this client runtime.
+- [The Initialization Handshake](../07-the-initialization-handshake/README.md) — capability negotiation semantics evaluated during `session.initialize()`.
+- [Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md) — server-side `FastMCP`, `Context`, and `lifespan` design paired with this client runtime.
 
 ## Next
 
-[Module 14: Testing and Debugging MCP Servers](../14-testing-and-debugging-mcp-servers/README.md)
+[Testing and Debugging MCP Servers](../14-testing-and-debugging-mcp-servers/README.md)

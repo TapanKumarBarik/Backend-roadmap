@@ -1,6 +1,6 @@
-# Module 07: Memory in LangChain
+# Memory in LangChain
 
-> **Prerequisites:** [Module 02: Models and Messages](../02-models-and-messages/README.md), [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), and [Track 10, Module 10: Memory — Short-Term and Scratchpad](../../10-ai-agents/10-memory-short-term-and-scratchpad/README.md).  
+> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), and [Track 10, Module 10: Memory — Short-Term and Scratchpad](../../10-ai-agents/10-memory-short-term-and-scratchpad/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Stateful API Architects, LLM Platform Developers
 
@@ -823,7 +823,7 @@ A healthcare triage chatbot uses `RunnableWithMessageHistory` backed by PostgreS
 
 <details><summary>Architectural Discussion</summary>
 
-Three distinct defects occur: (1) **Broken Tool-Call Boundaries:** Without `start_on="human"` and `allow_partial=False`, `trim_messages` cuts right between an `AIMessage(tool_calls)` and the `1,200`-token lab-panel `ToolMessage`, triggering `HTTP 400 Bad Request` errors from the LLM provider that surface as `500`s to patients; fix by setting `start_on="human", allow_partial=False` and keeping lab-panel artifacts out of raw conversation memory (`content_and_artifact` in [Module 08](../08-tools-and-toolkits/README.md)). (2) **Multi-Turn Intake Context Loss:** Trimming verbatim `1,200`-token tool payloads pushes earlier patient symptoms out of memory within `2` turns; fix by summarizing/extracting structured patient intake state (`allergies`, `medications`) into a slim rolling JSON state object or LangGraph `PostgresSaver` state schema. (3) **Compliance & Retention Gap:** Unbounded PostgreSQL chat logs leak PHI indefinitely; partition primary keys by `(tenant_id, patient_user_id, session_id)`, run PII scrubbing before persistence, and enforce retention TTL sweeps.
+Three distinct defects occur: (1) **Broken Tool-Call Boundaries:** Without `start_on="human"` and `allow_partial=False`, `trim_messages` cuts right between an `AIMessage(tool_calls)` and the `1,200`-token lab-panel `ToolMessage`, triggering `HTTP 400 Bad Request` errors from the LLM provider that surface as `500`s to patients; fix by setting `start_on="human", allow_partial=False` and keeping lab-panel artifacts out of raw conversation memory (`content_and_artifact` in [Tools and Toolkits](../08-tools-and-toolkits/README.md)). (2) **Multi-Turn Intake Context Loss:** Trimming verbatim `1,200`-token tool payloads pushes earlier patient symptoms out of memory within `2` turns; fix by summarizing/extracting structured patient intake state (`allergies`, `medications`) into a slim rolling JSON state object or LangGraph `PostgresSaver` state schema. (3) **Compliance & Retention Gap:** Unbounded PostgreSQL chat logs leak PHI indefinitely; partition primary keys by `(tenant_id, patient_user_id, session_id)`, run PII scrubbing before persistence, and enforce retention TTL sweeps.
 
 </details>
 
@@ -893,8 +893,8 @@ An assistant has `S_sys = 1,000` system tokens and averages `400` total tokens p
 - [LangChain Python Docs: How to Trim Messages](https://python.langchain.com/docs/how_to/trim_messages/) — preserving system messages and atomic `human`/tool turn boundaries with `trim_messages`.
 - [LangChain Python Docs: Chat History Concepts](https://python.langchain.com/docs/concepts/chat_history/) — architectural overview of stateless chains vs. external persistence.
 - [LangGraph Docs: Persistence & Checkpointers](https://langchain-ai.github.io/langgraph/concepts/persistence/) — migrating chat memory to durable `thread_id` graph checkpoints.
-- [Module 08: Tools and Toolkits](../08-tools-and-toolkits/README.md) — keeping heavy tool outputs out of chat memory via `content_and_artifact`.
+- [Tools and Toolkits](../08-tools-and-toolkits/README.md) — keeping heavy tool outputs out of chat memory via `content_and_artifact`.
 
 ## Next
 
-[Module 08: Tools and Toolkits](../08-tools-and-toolkits/README.md)
+[Tools and Toolkits](../08-tools-and-toolkits/README.md)

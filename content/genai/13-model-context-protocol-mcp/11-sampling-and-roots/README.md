@@ -1,6 +1,6 @@
-# Module 11: Sampling and Roots
+# Sampling and Roots
 
-> **Prerequisites:** [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) and [Module 09: Primitive: Resources](../09-primitive-resources/README.md).  
+> **Prerequisites:** [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) and [Primitive: Resources](../09-primitive-resources/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** AI Security Engineers, MCP Host Developers, Server Infrastructure Architects
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-Up to [Module 10](../10-primitive-prompts/README.md), every MCP request flowed in one direction: the **Client** called into the **Server** (`tools/call`, `resources/read`, `prompts/get`). Yet real agentic tools frequently hit two architectural bottlenecks:
+Up to [Primitive: Prompts](../10-primitive-prompts/README.md), every MCP request flowed in one direction: the **Client** called into the **Server** (`tools/call`, `resources/read`, `prompts/get`). Yet real agentic tools frequently hit two architectural bottlenecks:
 
 1. **Nested Intelligence Without Embedded API Keys:** Suppose a local Git diff analysis server encounters an ambiguous AST refactor and needs an LLM summary. If the server ships its own OpenAI or Anthropic SDK, the user must copy-paste API keys into every third-party MCP server config. **Sampling (`sampling/createMessage`)** inverts the flow: the *server* asks the *Client/Host* to run an LLM completion using the Host's existing model connection.
 2. **Dynamic Workspace Scoping Without Hardcoded Flags:** A filesystem or code-index server spawned globally doesn't know which repository folders the user opened in their IDE today. **Roots (`roots/list` + `notifications/roots/list_changed`)** invert discovery: the *Client* tells the *Server* which workspace URIs are currently in scope.
@@ -25,7 +25,7 @@ Both features unlock clean local ergonomics—and introduce **severe trust-bound
 
 ## 1. Bidirectional Client Capabilities: Sampling & Roots
 
-In MCP's symmetric JSON-RPC 2.0 wire model ([Module 04](../04-the-protocol-json-rpc-foundations/README.md)), **Sampling** and **Roots** are declared inside the **Client's** `initialize` capability payload rather than the Server's:
+In MCP's symmetric JSON-RPC 2.0 wire model ([The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md)), **Sampling** and **Roots** are declared inside the **Client's** `initialize` capability payload rather than the Server's:
 
 ```json
 {
@@ -734,8 +734,8 @@ A developer removes `/projects/client-secret` from their IDE workspace while an 
 
 - [Model Context Protocol Specification: Sampling (`2025-06-18`)](https://modelcontextprotocol.io/specification/2025-06-18/client/sampling) — normative schema for `sampling/createMessage`, `modelPreferences`, `includeContext`, and HITL security requirements.
 - [Model Context Protocol Specification: Roots (`2025-06-18`)](https://modelcontextprotocol.io/specification/2025-06-18/client/roots) — normative specification for `roots/list`, `notifications/roots/list_changed`, and root security considerations.
-- [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — symmetric duplex request ID tracking for server-to-client RPCs.
+- [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — symmetric duplex request ID tracking for server-to-client RPCs.
 
 ## Next
 
-[Module 12: Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md)
+[Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md)

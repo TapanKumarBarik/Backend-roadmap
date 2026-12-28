@@ -1,6 +1,6 @@
-# Module 05: OpenClaw, a Harness as a Platform
+# OpenClaw, a Harness as a Platform
 
-> **Prerequisites:** [Module 00](../00-what-an-agent-harness-is/README.md) to [Module 04](../04-skills-hooks-and-extensibility/README.md) of this track, in particular [Module 03: Safety, Permissions and Sandboxing](../03-safety-permissions-and-sandboxing/README.md).  
+> **Prerequisites:** [What an Agent Harness Is](../00-what-an-agent-harness-is/README.md) to [Skills, Hooks and Extensibility](../04-skills-hooks-and-extensibility/README.md) of this track, in particular [Safety, Permissions and Sandboxing](../03-safety-permissions-and-sandboxing/README.md).  
 > **Estimated Reading Time:** 45 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Platform Engineers, Security and Platform Engineers
 
@@ -983,4 +983,4 @@ A client retries a `send` with the same idempotency key after 30 seconds and the
 
 ## Next
 
-[Module 06: Capstone Project](../06-capstone-project/README.md)
+[Capstone Project: Build and Test a Harness](../06-capstone-project/README.md)

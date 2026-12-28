@@ -1,6 +1,6 @@
-# Module 05: Transports: stdio
+# Transports: stdio
 
-> **Prerequisites:** [Module 03: Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md) and [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md).  
+> **Prerequisites:** [Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md) and [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** AI Backend Engineers, CLI/IDE Host Developers, Systems & Runtime Engineers
 
@@ -814,8 +814,8 @@ A `read_file` tool returns Python source code containing `120` newlines. Does re
 
 - [Model Context Protocol Specification: Transports (`stdio`)](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#stdio) — normative specification for newline-delimited UTF-8 JSON-RPC framing, `stderr` logging, and shutdown.
 - [MCP Docs: Understanding Transports](https://modelcontextprotocol.io/docs/concepts/transports) — architectural overview of local `stdio` vs. remote HTTP transports.
-- [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — envelope syntax and `-32700` parse error semantics.
+- [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — envelope syntax and `-32700` parse error semantics.
 
 ## Next
 
-[Module 06: Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md)
+[Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md)
