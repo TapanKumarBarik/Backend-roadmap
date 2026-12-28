@@ -1,0 +1,535 @@
+{
+  "title": "LangChain 14: Cycles and loops",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/14-langgraph-cycles-and-loops/README.md",
+  "description": "Cycles in a LangGraph graph: the 10,007-step default recursion limit, the smallest limit for an agent-and-tools loop, RemainingSteps soft landings, guards in the state, critique loops, and what a loop costs in tokens, run on langgraph 1.3.6.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A graph with a two-node cycle and no exit runs with no recursion_limit in the config. On langgraph 1.3.6, how many node runs happen before GraphRecursionError?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25, the figure that older lessons gave as the default"
+        },
+        {
+          "id": "b",
+          "text": "1,000, a round figure chosen by the framework"
+        },
+        {
+          "id": "c",
+          "text": "10,007, the default since version 1.1.4"
+        },
+        {
+          "id": "d",
+          "text": "Unlimited: the run only stops when the process is killed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 1 counted 10,007 node runs before the error, and the Graph API page gives 10,007 as the default since 1.1.4."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the recursion limit cap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The number of tokens sent to the model during one run"
+        },
+        {
+          "id": "b",
+          "text": "The number of super-steps in one run"
+        },
+        {
+          "id": "c",
+          "text": "The number of different nodes the graph may contain"
+        },
+        {
+          "id": "d",
+          "text": "The number of times one tool may be called"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It caps super-steps. In a loop that runs one node per step, that is the number of node runs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "An agent makes 3 tool calls and then answers. How many node runs does it need, and what is the smallest recursion_limit that lets the run finish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 node runs, smallest limit 6"
+        },
+        {
+          "id": "b",
+          "text": "6 node runs, smallest limit 7"
+        },
+        {
+          "id": "c",
+          "text": "7 node runs, smallest limit 7"
+        },
+        {
+          "id": "d",
+          "text": "7 node runs, smallest limit 8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The agent runs 4 times and the tools node 3 times: 7 node runs. The smallest limit is runs plus one, so 8 (Lab step 1: 7 fails, 8 finishes)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With recursion_limit set to 10 and the agent-and-tools loop of Program 2, what is the largest number of tool calls that still ends in an answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five"
+        },
+        {
+          "id": "b",
+          "text": "Three"
+        },
+        {
+          "id": "c",
+          "text": "Four"
+        },
+        {
+          "id": "d",
+          "text": "Ten"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The smallest limit for k calls is 2k + 2, so 10 allows k = 4. With k = 5 the run raised GraphRecursionError."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A user writes config = {'configurable': {'recursion_limit': 6}}. What did Program 8 show happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The limit is applied, and the run stops after exactly 6 node runs"
+        },
+        {
+          "id": "b",
+          "text": "The framework raises a ValueError about an unknown key in the config"
+        },
+        {
+          "id": "c",
+          "text": "It is ignored: the run uses the default of 10,007 steps"
+        },
+        {
+          "id": "d",
+          "text": "The value is read as a thread_id and the run then fails to resume"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "recursion_limit is a top-level config key. Under configurable it was ignored."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A state key is typed RemainingSteps. What does a node see in it on the very first node run when recursion_limit is 10?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10, the limit itself"
+        },
+        {
+          "id": "b",
+          "text": "9, which is the limit minus one"
+        },
+        {
+          "id": "c",
+          "text": "0, because no step has finished"
+        },
+        {
+          "id": "d",
+          "text": "1, because only the current step is counted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 1 printed 9 as the first remaining_steps value for a limit of 10, and 0 on the last run the limit allows."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 3 the answering node uses remaining_steps with a threshold of 0 (answer only when none remain). What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The run answered, with 12 messages"
+        },
+        {
+          "id": "b",
+          "text": "The run answered, but with fewer messages than before"
+        },
+        {
+          "id": "c",
+          "text": "The run still raised GraphRecursionError"
+        },
+        {
+          "id": "d",
+          "text": "The framework ignored the check and used the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The node that writes the final answer is itself a node run, and the run needs one more step to reach END, so a threshold of 0 is too late. Thresholds 1, 2 and 3 worked."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which statement about the final-answer node and remaining_steps follows from the Program 3 table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It must run while remaining_steps is at least 1"
+        },
+        {
+          "id": "b",
+          "text": "It must run while remaining_steps is exactly 0"
+        },
+        {
+          "id": "c",
+          "text": "It may run at any value because END is free"
+        },
+        {
+          "id": "d",
+          "text": "It must run while remaining_steps is at least 10"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Threshold 0 failed and thresholds 1 to 3 worked, so the answer must be written with one or more steps left."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After GraphRecursionError, Program 4 reads the thread state. What is needed for that to work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A checkpointer plus a thread_id in the config"
+        },
+        {
+          "id": "b",
+          "text": "Only the exception object, since it carries the saved state with it"
+        },
+        {
+          "id": "c",
+          "text": "A larger recursion limit that is set after the failure has happened"
+        },
+        {
+          "id": "d",
+          "text": "A second invoke call that is given an empty input dictionary"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "get_state reads the saved thread. The graph was compiled with InMemorySaver; without a checkpointer there is nothing to read."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the guarded loop of Program 5, what does the repeated-call guard compare?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The raw text of the model's last message, as it was received"
+        },
+        {
+          "id": "b",
+          "text": "The call's name plus its sorted-key JSON arguments"
+        },
+        {
+          "id": "c",
+          "text": "The length of the last tool observation, in whole characters"
+        },
+        {
+          "id": "d",
+          "text": "The number of tokens in the whole history so far, per call"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The canonical form makes equal calls compare equal whatever the key order. The third identical call is refused."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A policy asks for page 1, page 2, page 3 of a pager that always answers 'no more results'. Which guard stopped it in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "repeated_call, because the tool name is the same on each call"
+        },
+        {
+          "id": "b",
+          "text": "max_hops, because six calls were made in total during the run"
+        },
+        {
+          "id": "c",
+          "text": "final_answer, because the pager returned some text each time"
+        },
+        {
+          "id": "d",
+          "text": "no_progress: the observations share one shape"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The arguments differ, so the repeat guard never fires. Blanking digits turns all three observations into one shape, and three in a row stop the run."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Lab step 2, three empty searches are followed by a successful fourth. Which STALL_LIMIT values let the run finish?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All of 3, 4 and 5 let the run finish"
+        },
+        {
+          "id": "b",
+          "text": "4 and 5, not 3"
+        },
+        {
+          "id": "c",
+          "text": "Only 3 lets it finish, as the strictest"
+        },
+        {
+          "id": "d",
+          "text": "Only 5 lets it finish, as the loosest"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With 3 the guard stopped the run one step before the answer. With 4 or 5 the run reached the successful search."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the write-and-critique cycle of Program 6, the writer keeps repeating the first point and the score stays at 0.25. Which exit fires, after how many rounds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "accepted, after 4 rounds"
+        },
+        {
+          "id": "b",
+          "text": "max_rounds, after 5 rounds"
+        },
+        {
+          "id": "c",
+          "text": "plateau, after 3 rounds"
+        },
+        {
+          "id": "d",
+          "text": "final_answer, after 1 round"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The plateau rule compares the last score with the one two rounds earlier, so it fired at round 3 with scores 0.25, 0.25, 0.25."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does the critique cycle need a max_rounds exit even though it has accept and plateau exits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the plateau rule is checked only on odd rounds of the cycle"
+        },
+        {
+          "id": "b",
+          "text": "Slow improvement fires neither other exit (case 3)"
+        },
+        {
+          "id": "c",
+          "text": "Because accept and plateau cannot be used together in one graph at all"
+        },
+        {
+          "id": "d",
+          "text": "Because the router function must return at most two keys per run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Case 3 improved too slowly to plateau and never reached 0.75, so only the ceiling ended it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Program 7, the final history at 40 hops was 4,531 tokens. About how many tokens were sent in total over the run, and why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 4,531, because each token is sent once"
+        },
+        {
+          "id": "b",
+          "text": "About 9,000, because each hop is sent twice"
+        },
+        {
+          "id": "c",
+          "text": "About 92,947, because every call re-sends the whole history"
+        },
+        {
+          "id": "d",
+          "text": "About 181,000, because each call sends the history of the previous run too"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The total counted was 92,947 tokens, 20.5 times the final history, because the history is handed to the model again on each call."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which formula fitted the measured token totals of Program 7 within 0.1 percent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "n times S plus d times n times (n minus 1) divided by 2"
+        },
+        {
+          "id": "b",
+          "text": "n times S times d, one product of all three measured numbers"
+        },
+        {
+          "id": "c",
+          "text": "S plus n times d, which counts the last call's history only"
+        },
+        {
+          "id": "d",
+          "text": "n squared times S, which ignores what each hop adds to it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With S = 7 and d = 113.1 the formula gave 93,029 against a measured 92,947 at H = 40."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why does a token budget of 20,000 give a hop cap that the recursion limit cannot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The limit counts tokens as well, but in a much larger unit than the budget"
+        },
+        {
+          "id": "b",
+          "text": "The limit is checked only after the final answer has been written to state"
+        },
+        {
+          "id": "c",
+          "text": "The budget is enforced by tiktoken, which also stops the model from running"
+        },
+        {
+          "id": "d",
+          "text": "The limit counts steps, not tokens, and 38 steps are far below 10,007"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The largest H under 20,000 tokens was 18. The default limit would not fire until 10,007 steps, and it counts steps, not tokens."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about this lesson's control-flow guards are supported by the runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A guard that is too strict stopped a run that was one step from success"
+        },
+        {
+          "id": "b",
+          "text": "Each guard ended the run with a stop name in the state"
+        },
+        {
+          "id": "c",
+          "text": "The recursion limit alone returned a partial answer to the caller"
+        },
+        {
+          "id": "d",
+          "text": "The model in every loop was a scripted GenericFakeChatModel with no key"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "Lab step 2, the stop column of Program 5 and the setup of every program support the first, second and fourth. The bare limit raised an exception and returned nothing."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "True or false: the default recursion limit of langgraph 1.3.6 protects an agent from a long loop before the history outgrows a model's context window.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The default is 10,007 steps. The extrapolation in Program 7 gave a history of about 566,000 tokens for the last call, which no context window of the models in common use holds."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: placing a catch for GraphRecursionError around invoke removes the need for a soft landing inside the graph.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The two are used together. The catch is the reactive last resort and returns only what a checkpointer saved; the soft landing keeps the run inside the graph and writes a real final answer."
+    }
+  ]
+}
