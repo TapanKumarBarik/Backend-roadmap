@@ -1,0 +1,481 @@
+{
+  "title": "LangChain 18: Capstone",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/18-capstone-project/README.md",
+  "description": "A runnable change desk on langgraph 1.3.6: routing, a Send fan-out, a bounded loop, a parser allowlist, an interrupt gate, sqlite checkpoints, a redacted local trace, 17 tests and a mutation run; scripted model stand-in, nothing uploaded.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does the capstone call a graph finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the happy path has been run once and gives a good answer to the request"
+        },
+        {
+          "id": "b",
+          "text": "When every promise has a test that fails if it is broken"
+        },
+        {
+          "id": "c",
+          "text": "When the diagram of the graph has been drawn and reviewed by a second person"
+        },
+        {
+          "id": "d",
+          "text": "When the recursion limit is set high enough that no run can ever reach it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The golden rule: finished means every promise has a test that fails when it is broken, and you have watched it fail."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the action in a node of its own, after the node that calls interrupt()?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because a node that calls interrupt() is not allowed to return any Command object at all"
+        },
+        {
+          "id": "b",
+          "text": "Because the drawing of the graph can show only a single effect for each node"
+        },
+        {
+          "id": "c",
+          "text": "A resumed node restarts, so an action above interrupt() runs twice"
+        },
+        {
+          "id": "d",
+          "text": "Because tools cannot be called from a node when the graph has a checkpointer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "On resume the interrupted node runs again from the top, so side effects belong in a separate node after the gate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens in the desk when the model replies with a proposal to drop_database?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The reply fails validation, so no decision exists"
+        },
+        {
+          "id": "b",
+          "text": "The gate shows the proposal to a person, who then has to reject it by hand every time"
+        },
+        {
+          "id": "c",
+          "text": "The action runs inside a sandbox and its result is added to the findings list"
+        },
+        {
+          "id": "d",
+          "text": "The graph raises GraphRecursionError at once because the action name is not known"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The action type is a Literal with one allowed name, so the parser rejects the reply; Program 6 shows three attempts and an escalation with no pause."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did the request that asked how search ranking works do in Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It paused at the gate with a proposed action to restart the search service"
+        },
+        {
+          "id": "b",
+          "text": "It ran two checks and then escalated after three attempts by the model"
+        },
+        {
+          "id": "c",
+          "text": "It was rejected because the word failing was missing from the text"
+        },
+        {
+          "id": "d",
+          "text": "It was answered with 0 attempts and no pause"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Triage found a service but no incident keyword, so it went straight to the report: 0 attempts, no pause, decision answered."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A scripted model is never sure. How many model calls did the desk make before it escalated, and why that number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two, because the first fan-out already holds all of the evidence that exists"
+        },
+        {
+          "id": "b",
+          "text": "Three, the value of MAX_ATTEMPTS"
+        },
+        {
+          "id": "c",
+          "text": "Ten, which is the number of super-steps before the first checkpoint is written"
+        },
+        {
+          "id": "d",
+          "text": "As many as the script holds, because the route does not count model calls at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Program 6 shows 3 attempts for the model that is never sure: the route checks the counter against MAX_ATTEMPTS."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A scripted model is never sure and always asks for deploys. How many times does the check node run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2: the logs and the metrics from the first fan-out only, never more"
+        },
+        {
+          "id": "b",
+          "text": "4: one for every attempt, plus one for the first fan-out"
+        },
+        {
+          "id": "c",
+          "text": "3: logs, metrics and deploys once"
+        },
+        {
+          "id": "d",
+          "text": "5: one for every super-step of the run, including the report step"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Lab 5 printed check 3 and assess 3: deploys are read once, then they are in checked and the route asks again without sending."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The gate receives the string yes please instead of a dict. What does it do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It treats the string as an approval, because the string contains the word yes"
+        },
+        {
+          "id": "b",
+          "text": "It rejects it and runs nothing"
+        },
+        {
+          "id": "c",
+          "text": "It asks the same question again, under the same interrupt id, until a dict arrives"
+        },
+        {
+          "id": "d",
+          "text": "It raises TypeError, which stops the thread for good and loses the pause"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only an exact approve, or a valid edit, goes to execute; anything else becomes rejected."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the test for a request that needs no investigation assert that checked equals an empty list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the node check runs once with an empty payload when the request is a question"
+        },
+        {
+          "id": "b",
+          "text": "Because the parser fills the key with an empty value whenever the model reply fails"
+        },
+        {
+          "id": "c",
+          "text": "Because a missing key and an empty list are the same thing for unittest assertions"
+        },
+        {
+          "id": "d",
+          "text": "A reducer channel starts as an empty list"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first run of the suite failed on assertNotIn: a reducer channel starts as an empty list, not as a missing key."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why did the mutant without the idempotency key survive the test that approves twice, in the first version of the suite?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The actuator keeps a hidden list that already blocked the second call in memory"
+        },
+        {
+          "id": "b",
+          "text": "The mutant was never loaded, because the temporary copy kept the old file"
+        },
+        {
+          "id": "c",
+          "text": "A finished thread ignores a second answer anyway"
+        },
+        {
+          "id": "d",
+          "text": "The test used two threads, and each thread has its own separate actuator object"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A second answer to a finished thread is ignored. The key matters for a resubmitted request on a new thread, which is why that test was added."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the first redaction mutant teach, when it survived?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Redaction is a function of strings and cannot be tested with mutants at all"
+        },
+        {
+          "id": "b",
+          "text": "It added to the pattern, so behaviour did not change"
+        },
+        {
+          "id": "c",
+          "text": "The tracer writes its file before the redactor has been called on the inputs"
+        },
+        {
+          "id": "d",
+          "text": "A surviving mutant always proves that the test file itself contains a mistake"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The mutation left the original pattern in place, so nothing changed. Read the mutant before blaming the test; it was replaced by one that returns the value unredacted."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which run in the trace of Program 8 carried an error, and what was it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool run read_logs, with a KeyError raised for the name of the service"
+        },
+        {
+          "id": "b",
+          "text": "The model run, with an error about a missing key in the scripted replies"
+        },
+        {
+          "id": "c",
+          "text": "The root run, with a GraphRecursionError after too many steps in the loop"
+        },
+        {
+          "id": "d",
+          "text": "The gate run: GraphInterrupt"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The gate run shows GraphInterrupt, which is how a pause is implemented; count it apart from real errors."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many runs did the local trace of Program 8 hold for the start call and the resume call together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15"
+        },
+        {
+          "id": "b",
+          "text": "12, all of them chains and none of them tools or model calls"
+        },
+        {
+          "id": "c",
+          "text": "9, the same count as for one tool call in the lesson on tracing"
+        },
+        {
+          "id": "d",
+          "text": "21, which is three runs for every node run that happened in the two calls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The file held 15 runs, written as 12 chains, 1 llm and 2 tools."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which secret shapes did the original redaction pattern let through in Lab step 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The e-mail address and the key that starts with sk"
+        },
+        {
+          "id": "b",
+          "text": "A GitHub-style token, a phone number and a bearer header"
+        },
+        {
+          "id": "c",
+          "text": "Only the phone number"
+        },
+        {
+          "id": "d",
+          "text": "None: all five samples were replaced"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The pattern knew an e-mail address and an sk key. The token, the phone number and the bearer header leaked until three alternatives were added."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do the checkpoint bytes of Lab step 3 grow faster than the number of checkpoints?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each checkpoint holds the whole state, findings included"
+        },
+        {
+          "id": "b",
+          "text": "Sqlite compresses small rows better than large ones"
+        },
+        {
+          "id": "c",
+          "text": "Each node writes its own copy of the model script"
+        },
+        {
+          "id": "d",
+          "text": "The bytes include the actions file, which grows with every attempt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5 checkpoints and about 5.4 KB for the quick thread, 7 and about 9.4 KB with one more finding: each checkpoint carries all the findings so far."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the CLI run, the same approve was sent a second time from another process. What happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The action was recorded a second time under a new key"
+        },
+        {
+          "id": "b",
+          "text": "The command failed because the thread was locked by the first process"
+        },
+        {
+          "id": "c",
+          "text": "The graph asked the question again from the last saved checkpoint"
+        },
+        {
+          "id": "d",
+          "text": "Nothing new was recorded"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The report came back from the finished thread and the actions file still held one row; the key would also have stopped a duplicate."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which of these are walls between the model's words and a side effect in the desk? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A parser with an allowlist of actions"
+        },
+        {
+          "id": "b",
+          "text": "A hosted evaluator that scores each reply before it is used"
+        },
+        {
+          "id": "c",
+          "text": "A person at the gate who must approve"
+        },
+        {
+          "id": "d",
+          "text": "A key so that the action runs once per request"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Parser, gate and key are in the code. No hosted evaluator was used: nothing was uploaded to LangSmith."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "True or false: because the model in the tests is a scripted stand-in, the suite shows that a real model would diagnose incidents well.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The tests prove what the graph does with each kind of reply. Judging the quality of diagnoses needs an evaluation set and a real model."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "True or false: the first fan-out of the desk reads logs, metrics and deploys in parallel.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It sends two checks, logs and metrics. Deploys are read later, only if the model asks for them."
+    }
+  ]
+}
