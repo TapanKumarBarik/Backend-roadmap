@@ -61,6 +61,8 @@ flowchart TD
 
 A circuit breaker is a small state machine around one dependency. While the dependency is down, the breaker answers in microseconds instead of letting every agent turn wait for its own timeout. After a cooldown it lets one probe through, and one success closes it again.
 
+<!-- play: genai-agent-breaker -->
+
 ---
 
 ## 3. Worked Example: Four Numbers Before Any Code
