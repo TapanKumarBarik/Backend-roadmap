@@ -1,0 +1,213 @@
+{
+  "title": "The Core Workflow & State",
+  "topic": "terraform",
+  "difficulty": "beginner",
+  "module": "learn/09-terraform-on-azure/01-core-workflow-and-state/README.md",
+  "description": "The init-plan-apply-destroy loop, reading plan symbols (+, ~, -/+, -), terraform.tfstate as Terraform's ledger, dependency lock files, and drift reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What three sources of truth does terraform plan reconcile?",
+      "options": [
+        { "id": "a", "text": "Desired .tf config, recorded terraform.tfstate, and live Azure ARM state" },
+        { "id": "b", "text": "Git commit messages, Dockerfiles, and .gitignore" },
+        { "id": "c", "text": "Only local .tf files without contacting Azure" },
+        { "id": "d", "text": "Only .terraform.lock.hcl and environment variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "During plan, Terraform reads config and state, refreshes live attributes from Azure ARM, and computes the diff."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the -/+ symbol in terraform plan output indicate?",
+      "options": [
+        { "id": "a", "text": "An in-place tag update with zero downtime" },
+        { "id": "b", "text": "A read-only data source lookup" },
+        { "id": "c", "text": "Destroy and recreate (replacement) caused by changing an immutable attribute" },
+        { "id": "d", "text": "A no-op because the resource already exists" }
+      ],
+      "answer": ["c"],
+      "explanation": "-/+ means Terraform must delete the existing resource and create a new one, which can cause data loss or IP/identity changes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which plan symbol represents an in-place update?",
+      "options": [
+        { "id": "a", "text": "+" },
+        { "id": "b", "text": "~" },
+        { "id": "c", "text": "-/+" },
+        { "id": "d", "text": "<=" }
+      ],
+      "answer": ["b"],
+      "explanation": "~ indicates an in-place update; + is create, - is destroy, -/+ is replace, and <= is read."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Changing which attribute on an azurerm_resource_group forces replacement (-/+)?",
+      "options": [
+        { "id": "a", "text": "tags" },
+        { "id": "b", "text": "location" },
+        { "id": "c", "text": "An unused local value" },
+        { "id": "d", "text": "A comment in main.tf" }
+      ],
+      "answer": ["b"],
+      "explanation": "A resource group's location is immutable in Azure; changing it forces Terraform to destroy and recreate the resource group."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must terraform.tfstate never be committed to Git?",
+      "options": [
+        { "id": "a", "text": "It is a binary executable" },
+        { "id": "b", "text": "It can store passwords and keys in plaintext and is machine-managed state prone to corruption" },
+        { "id": "c", "text": "Terraform deletes it automatically after every apply" },
+        { "id": "d", "text": "Git refuses to track JSON files" }
+      ],
+      "answer": ["b"],
+      "explanation": "State stores sensitive attributes in plaintext and should live in a locked remote backend, never in Git."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which file SHOULD be committed to Git to guarantee everyone uses identical provider versions and checksums?",
+      "options": [
+        { "id": "a", "text": "terraform.tfstate" },
+        { "id": "b", "text": "tfplan" },
+        { "id": "c", "text": ".terraform.lock.hcl" },
+        { "id": "d", "text": ".terraform/providers/" }
+      ],
+      "answer": ["c"],
+      "explanation": ".terraform.lock.hcl pins exact provider versions and checksums for reproducible builds across teammates and CI."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you delete terraform.tfstate locally while your Azure resources are still running?",
+      "options": [
+        { "id": "a", "text": "Terraform automatically rebuilds state from Azure tags" },
+        { "id": "b", "text": "Terraform loses its memory of managed resources, planning duplicate creations and unable to destroy existing ones" },
+        { "id": "c", "text": "Azure deletes the resources automatically" },
+        { "id": "d", "text": "terraform init restores the deleted state from .terraform.lock.hcl" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without state, Terraform assumes 0 resources exist and loses the mapping to live Azure resource IDs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is infrastructure drift in Terraform?",
+      "options": [
+        { "id": "a", "text": "When a Terraform-managed resource is modified outside Terraform (e.g., in the Azure Portal or via az CLI)" },
+        { "id": "b", "text": "When terraform fmt reformats whitespace" },
+        { "id": "c", "text": "When two providers share the same lock file" },
+        { "id": "d", "text": "When a resource group has zero tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Drift occurs when live cloud state diverges from Terraform's config and state due to out-of-band changes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Someone added a tag to a Resource Group in the Azure Portal. You want to keep that tag and align Terraform with it. What should you do?",
+      "options": [
+        { "id": "a", "text": "Run terraform destroy" },
+        { "id": "b", "text": "Add the tag to your .tf config (and/or run terraform apply -refresh-only) so config, state, and Azure agree" },
+        { "id": "c", "text": "Run terraform apply -auto-approve immediately without editing .tf" },
+        { "id": "d", "text": "Delete .terraform.lock.hcl" }
+      ],
+      "answer": ["b"],
+      "explanation": "Updating .tf config adopts the out-of-band change; running plain apply without updating .tf would revert it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does terraform apply -refresh-only do?",
+      "options": [
+        { "id": "a", "text": "Reverts all manual portal changes back to .tf config" },
+        { "id": "b", "text": "Updates terraform.tfstate to match real-world Azure attributes without modifying live Azure resources" },
+        { "id": "c", "text": "Deletes and recreates every resource in state" },
+        { "id": "d", "text": "Downloads newer provider binaries" }
+      ],
+      "answer": ["b"],
+      "explanation": "-refresh-only reconciles state with live reality without applying resource mutations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is running terraform plan -out=tfplan followed by terraform apply tfplan recommended in CI/CD?",
+      "options": [
+        { "id": "a", "text": "It skips state locking" },
+        { "id": "b", "text": "It guarantees the exact reviewed plan is applied without re-computing diffs" },
+        { "id": "c", "text": "It strips secrets from tfplan automatically" },
+        { "id": "d", "text": "It allows editing tfplan in a text editor" }
+      ],
+      "answer": ["b"],
+      "explanation": "Applying a saved binary plan file ensures no drift or config change slips in between review and execution."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command lists all resource addresses currently tracked in your state file?",
+      "options": [
+        { "id": "a", "text": "terraform state list" },
+        { "id": "b", "text": "terraform validate" },
+        { "id": "c", "text": "terraform fmt -check" },
+        { "id": "d", "text": "terraform providers" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform state list prints every resource address recorded in state; terraform state show <addr> prints its attributes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: It is safe to hand-edit terraform.tfstate in a text editor whenever you want to rename a resource.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never hand-edit state JSON; use terraform state subcommands or moved blocks to avoid corrupting serials and mappings."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does the plan symbol <= represent?",
+      "options": [
+        { "id": "a", "text": "Force replacement" },
+        { "id": "b", "text": "Read a data source" },
+        { "id": "c", "text": "Destroy a resource" },
+        { "id": "d", "text": "Import a resource" }
+      ],
+      "answer": ["b"],
+      "explanation": "<= indicates Terraform is reading a data source during the plan/apply phase."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should tfplan files also be listed in .gitignore?",
+      "options": [
+        { "id": "a", "text": "tfplan embeds attribute values and state snapshots that may contain secrets" },
+        { "id": "b", "text": "tfplan is required only on Windows" },
+        { "id": "c", "text": "Git cannot store files without extensions" },
+        { "id": "d", "text": "tfplan deletes .terraform.lock.hcl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Saved plan files contain embedded state snapshots and variable values, so they must never be committed to Git."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: A resource that exists in Azure but is not in terraform.tfstate will be destroyed if you run terraform destroy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "terraform destroy only destroys resources tracked in the state file; unmanaged resources in Azure are untouched."
+    }
+  ]
+}

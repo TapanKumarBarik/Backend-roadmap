@@ -380065,6 +380065,848 @@
     }
    ]
   },
+  "learn-tf-00-iac-concepts-setup": {
+   "title": "IaC Concepts & Terraform Setup",
+   "topic": "terraform",
+   "difficulty": "beginner",
+   "module": "learn/09-terraform-on-azure/00-iac-concepts-and-terraform-setup/README.md",
+   "description": "Imperative az CLI vs declarative HCL, Terraform Core and azurerm gRPC plugin architecture, provider authentication, and pessimistic version constraints.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the fundamental difference between an imperative az CLI command and a declarative Terraform resource block?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Imperative commands specify step-by-step actions now, while declarative HCL describes the desired end state and converges idempotently"
+      },
+      {
+       "id": "b",
+       "text": "Declarative HCL compiles directly to Bash scripts without calling Azure APIs"
+      },
+      {
+       "id": "c",
+       "text": "Imperative az commands automatically detect out-of-band portal drift"
+      },
+      {
+       "id": "d",
+       "text": "Terraform resource blocks can only create resources once and fail on re-run"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Declarative IaC describes what should exist; Terraform compares desired state to reality and makes only the changes needed to close the gap."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How does Terraform Core communicate with Azure Resource Manager (ARM)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Terraform Core embeds all Azure REST API schemas natively in its binary"
+      },
+      {
+       "id": "b",
+       "text": "Terraform Core spawns the hashicorp/azurerm provider plugin over local gRPC, which makes HTTPS REST calls to ARM"
+      },
+      {
+       "id": "c",
+       "text": "Terraform Core shells out to Python scripts in /usr/bin/az"
+      },
+      {
+       "id": "d",
+       "text": "Terraform Core writes ARM templates to Blob Storage for manual portal deployment"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Terraform Core knows nothing about Azure natively; the azurerm provider plugin translates HCL blocks into ARM API calls."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What happens if you omit the empty features {} block inside provider \"azurerm\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Terraform uses default features silently"
+      },
+      {
+       "id": "b",
+       "text": "Terraform fails with 'Insufficient features blocks: At least 1 features block is required'"
+      },
+      {
+       "id": "c",
+       "text": "Azure creates resources in westus instead of eastus"
+      },
+      {
+       "id": "d",
+       "text": "Only data sources stop working while resources succeed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The azurerm provider mandates an explicit features {} block even when empty."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In resource \"azurerm_resource_group\" \"main\" { ... }, what is \"main\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The physical name of the Resource Group in Azure"
+      },
+      {
+       "id": "b",
+       "text": "The local Terraform identifier used to reference this resource elsewhere in HCL"
+      },
+      {
+       "id": "c",
+       "text": "The Azure subscription alias"
+      },
+      {
+       "id": "d",
+       "text": "The provider plugin version"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The second label is the local HCL name (e.g. azurerm_resource_group.main), distinct from the Azure name attribute inside the block."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does the version constraint version = \"~> 4.0\" allow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Only version 4.0.0 exactly"
+      },
+      {
+       "id": "b",
+       "text": "Any 4.x version >= 4.0, while blocking 5.0 and higher"
+      },
+      {
+       "id": "c",
+       "text": "Any version including 5.x and 6.x"
+      },
+      {
+       "id": "d",
+       "text": "Only 3.x versions below 4.0"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "~> 4.0 is a pessimistic constraint that allows minor/patch updates in 4.x while preventing breaking major 5.0 upgrades."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "True or false: Running terraform validate contacts Azure Resource Manager to verify your RBAC permissions and subscription ID.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "terraform validate runs completely offline against local HCL syntax and provider schemas; Azure auth and RBAC are checked during plan and apply."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which Azure provider should you use for managing Entra ID (Azure AD) app registrations and security groups?",
+     "options": [
+      {
+       "id": "a",
+       "text": "hashicorp/azurerm"
+      },
+      {
+       "id": "b",
+       "text": "hashicorp/azuread"
+      },
+      {
+       "id": "c",
+       "text": "Azure/azapi"
+      },
+      {
+       "id": "d",
+       "text": "hashicorp/local"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "hashicorp/azuread targets Microsoft Graph / Entra ID objects, whereas azurerm targets Azure Resource Manager resources."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When is Azure/azapi typically used alongside azurerm?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To manage brand-new preview Azure properties not yet exposed in azurerm"
+      },
+      {
+       "id": "b",
+       "text": "To store local state files in Git"
+      },
+      {
+       "id": "c",
+       "text": "To replace terraform init"
+      },
+      {
+       "id": "d",
+       "text": "To format HCL files automatically"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "azapi talks to the raw ARM JSON REST API, bridging the gap for newly released Azure features before azurerm adds typed resources."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the recommended way to supply your Azure subscription ID locally without hardcoding it in main.tf?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hardcode subscription_id and client_secret in variables.tf"
+      },
+      {
+       "id": "b",
+       "text": "Export ARM_SUBSCRIPTION_ID in your shell alongside an active az login session"
+      },
+      {
+       "id": "c",
+       "text": "Commit a .env file with secrets to Git"
+      },
+      {
+       "id": "d",
+       "text": "Pass it inside features {}"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Exporting ARM_SUBSCRIPTION_ID keeps environment-specific IDs out of .tf files while preventing accidental fallback to the wrong az CLI context."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which authentication pattern is preferred for Terraform in CI/CD pipelines like GitHub Actions?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Interactive az login in the pipeline runner"
+      },
+      {
+       "id": "b",
+       "text": "Entra ID OIDC workload identity federation with no stored long-lived secret"
+      },
+      {
+       "id": "c",
+       "text": "Hardcoding client_secret inside provider \"azurerm\""
+      },
+      {
+       "id": "d",
+       "text": "Copying ~/.azure/ from a developer laptop into the repo"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "OIDC workload identity federation exchanges short-lived federated tokens without storing long-lived client secrets."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "True or false: Running terraform init downloads declared provider plugins into .terraform/ and creates nothing in Azure.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "terraform init only prepares the local working directory and downloads provider plugins; no Azure resources are created until terraform apply."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does required_version = \">= 1.9.0\" inside the terraform {} block enforce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Minimum azurerm provider version"
+      },
+      {
+       "id": "b",
+       "text": "Minimum Terraform CLI binary version allowed to run the configuration"
+      },
+      {
+       "id": "c",
+       "text": "Minimum Azure CLI version"
+      },
+      {
+       "id": "d",
+       "text": "Minimum Kubernetes version on AKS"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "required_version constrains the Terraform CLI version itself so teammates on outdated binaries fail fast."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is relying solely on az account set without ARM_SUBSCRIPTION_ID risky on a developer laptop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "az account set deletes resource groups automatically"
+      },
+      {
+       "id": "b",
+       "text": "If you previously switched az CLI to a production subscription, azurerm will silently target production"
+      },
+      {
+       "id": "c",
+       "text": "Terraform refuses to run if az CLI is installed"
+      },
+      {
+       "id": "d",
+       "text": "ARM_SUBSCRIPTION_ID only works on Windows"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Explicitly exporting ARM_SUBSCRIPTION_ID prevents implicit fallback to whatever subscription az CLI was last pointed at."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which four payoffs make declarative IaC superior to manual az CLI runs for production teams?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Repeatability, PR reviewability, Git auditability, and drift detection"
+      },
+      {
+       "id": "b",
+       "text": "Zero Azure billing, no authentication needed, no state file, and automatic backups"
+      },
+      {
+       "id": "c",
+       "text": "Faster portal UI rendering and automatic SSL certs"
+      },
+      {
+       "id": "d",
+       "text": "Elimination of all networking rules"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Declarative HCL in Git gives teams repeatable environments, pull-request diffs, commit history, and drift detection."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In WSL2, where should you store your Terraform project directories?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Under /mnt/c/Users/... on Windows NTFS"
+      },
+      {
+       "id": "b",
+       "text": "Inside the native Linux ext4 filesystem such as ~/tf-labs/"
+      },
+      {
+       "id": "c",
+       "text": "Inside C:\\Windows\\System32"
+      },
+      {
+       "id": "d",
+       "text": "Directly inside .terraform/plugins/"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keeping projects on native Linux ext4 avoids 9P cross-OS I/O overhead and line-ending/watcher quirks."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or false: Re-running terraform apply with no changes to your HCL or live Azure resources is idempotent and makes zero mutations.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "When desired state equals current state, Terraform reports 'No changes' and performs no mutations."
+    }
+   ]
+  },
+  "learn-tf-01-core-workflow-state": {
+   "title": "The Core Workflow & State",
+   "topic": "terraform",
+   "difficulty": "beginner",
+   "module": "learn/09-terraform-on-azure/01-core-workflow-and-state/README.md",
+   "description": "The init-plan-apply-destroy loop, reading plan symbols (+, ~, -/+, -), terraform.tfstate as Terraform's ledger, dependency lock files, and drift reconciliation.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What three sources of truth does terraform plan reconcile?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Desired .tf config, recorded terraform.tfstate, and live Azure ARM state"
+      },
+      {
+       "id": "b",
+       "text": "Git commit messages, Dockerfiles, and .gitignore"
+      },
+      {
+       "id": "c",
+       "text": "Only local .tf files without contacting Azure"
+      },
+      {
+       "id": "d",
+       "text": "Only .terraform.lock.hcl and environment variables"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "During plan, Terraform reads config and state, refreshes live attributes from Azure ARM, and computes the diff."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does the -/+ symbol in terraform plan output indicate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An in-place tag update with zero downtime"
+      },
+      {
+       "id": "b",
+       "text": "A read-only data source lookup"
+      },
+      {
+       "id": "c",
+       "text": "Destroy and recreate (replacement) caused by changing an immutable attribute"
+      },
+      {
+       "id": "d",
+       "text": "A no-op because the resource already exists"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": "-/+ means Terraform must delete the existing resource and create a new one, which can cause data loss or IP/identity changes."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which plan symbol represents an in-place update?",
+     "options": [
+      {
+       "id": "a",
+       "text": "+"
+      },
+      {
+       "id": "b",
+       "text": "~"
+      },
+      {
+       "id": "c",
+       "text": "-/+"
+      },
+      {
+       "id": "d",
+       "text": "<="
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "~ indicates an in-place update; + is create, - is destroy, -/+ is replace, and <= is read."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Changing which attribute on an azurerm_resource_group forces replacement (-/+)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "tags"
+      },
+      {
+       "id": "b",
+       "text": "location"
+      },
+      {
+       "id": "c",
+       "text": "An unused local value"
+      },
+      {
+       "id": "d",
+       "text": "A comment in main.tf"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A resource group's location is immutable in Azure; changing it forces Terraform to destroy and recreate the resource group."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why must terraform.tfstate never be committed to Git?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It is a binary executable"
+      },
+      {
+       "id": "b",
+       "text": "It can store passwords and keys in plaintext and is machine-managed state prone to corruption"
+      },
+      {
+       "id": "c",
+       "text": "Terraform deletes it automatically after every apply"
+      },
+      {
+       "id": "d",
+       "text": "Git refuses to track JSON files"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "State stores sensitive attributes in plaintext and should live in a locked remote backend, never in Git."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which file SHOULD be committed to Git to guarantee everyone uses identical provider versions and checksums?",
+     "options": [
+      {
+       "id": "a",
+       "text": "terraform.tfstate"
+      },
+      {
+       "id": "b",
+       "text": "tfplan"
+      },
+      {
+       "id": "c",
+       "text": ".terraform.lock.hcl"
+      },
+      {
+       "id": "d",
+       "text": ".terraform/providers/"
+      }
+     ],
+     "answer": [
+      "c"
+     ],
+     "explanation": ".terraform.lock.hcl pins exact provider versions and checksums for reproducible builds across teammates and CI."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What happens if you delete terraform.tfstate locally while your Azure resources are still running?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Terraform automatically rebuilds state from Azure tags"
+      },
+      {
+       "id": "b",
+       "text": "Terraform loses its memory of managed resources, planning duplicate creations and unable to destroy existing ones"
+      },
+      {
+       "id": "c",
+       "text": "Azure deletes the resources automatically"
+      },
+      {
+       "id": "d",
+       "text": "terraform init restores the deleted state from .terraform.lock.hcl"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without state, Terraform assumes 0 resources exist and loses the mapping to live Azure resource IDs."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is infrastructure drift in Terraform?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When a Terraform-managed resource is modified outside Terraform (e.g., in the Azure Portal or via az CLI)"
+      },
+      {
+       "id": "b",
+       "text": "When terraform fmt reformats whitespace"
+      },
+      {
+       "id": "c",
+       "text": "When two providers share the same lock file"
+      },
+      {
+       "id": "d",
+       "text": "When a resource group has zero tags"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Drift occurs when live cloud state diverges from Terraform's config and state due to out-of-band changes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Someone added a tag to a Resource Group in the Azure Portal. You want to keep that tag and align Terraform with it. What should you do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run terraform destroy"
+      },
+      {
+       "id": "b",
+       "text": "Add the tag to your .tf config (and/or run terraform apply -refresh-only) so config, state, and Azure agree"
+      },
+      {
+       "id": "c",
+       "text": "Run terraform apply -auto-approve immediately without editing .tf"
+      },
+      {
+       "id": "d",
+       "text": "Delete .terraform.lock.hcl"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Updating .tf config adopts the out-of-band change; running plain apply without updating .tf would revert it."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does terraform apply -refresh-only do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Reverts all manual portal changes back to .tf config"
+      },
+      {
+       "id": "b",
+       "text": "Updates terraform.tfstate to match real-world Azure attributes without modifying live Azure resources"
+      },
+      {
+       "id": "c",
+       "text": "Deletes and recreates every resource in state"
+      },
+      {
+       "id": "d",
+       "text": "Downloads newer provider binaries"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "-refresh-only reconciles state with live reality without applying resource mutations."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Why is running terraform plan -out=tfplan followed by terraform apply tfplan recommended in CI/CD?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It skips state locking"
+      },
+      {
+       "id": "b",
+       "text": "It guarantees the exact reviewed plan is applied without re-computing diffs"
+      },
+      {
+       "id": "c",
+       "text": "It strips secrets from tfplan automatically"
+      },
+      {
+       "id": "d",
+       "text": "It allows editing tfplan in a text editor"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Applying a saved binary plan file ensures no drift or config change slips in between review and execution."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which command lists all resource addresses currently tracked in your state file?",
+     "options": [
+      {
+       "id": "a",
+       "text": "terraform state list"
+      },
+      {
+       "id": "b",
+       "text": "terraform validate"
+      },
+      {
+       "id": "c",
+       "text": "terraform fmt -check"
+      },
+      {
+       "id": "d",
+       "text": "terraform providers"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "terraform state list prints every resource address recorded in state; terraform state show <addr> prints its attributes."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "True or false: It is safe to hand-edit terraform.tfstate in a text editor whenever you want to rename a resource.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Never hand-edit state JSON; use terraform state subcommands or moved blocks to avoid corrupting serials and mappings."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What does the plan symbol <= represent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Force replacement"
+      },
+      {
+       "id": "b",
+       "text": "Read a data source"
+      },
+      {
+       "id": "c",
+       "text": "Destroy a resource"
+      },
+      {
+       "id": "d",
+       "text": "Import a resource"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "<= indicates Terraform is reading a data source during the plan/apply phase."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why should tfplan files also be listed in .gitignore?",
+     "options": [
+      {
+       "id": "a",
+       "text": "tfplan embeds attribute values and state snapshots that may contain secrets"
+      },
+      {
+       "id": "b",
+       "text": "tfplan is required only on Windows"
+      },
+      {
+       "id": "c",
+       "text": "Git cannot store files without extensions"
+      },
+      {
+       "id": "d",
+       "text": "tfplan deletes .terraform.lock.hcl"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Saved plan files contain embedded state snapshots and variable values, so they must never be committed to Git."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "True or false: A resource that exists in Azure but is not in terraform.tfstate will be destroyed if you run terraform destroy.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "terraform destroy only destroys resources tracked in the state file; unmanaged resources in Azure are untouched."
+    }
+   ]
+  },
   "linear-models-and-regularization": {
    "title": "Linear models, regularization and SVMs",
    "topic": "ml",

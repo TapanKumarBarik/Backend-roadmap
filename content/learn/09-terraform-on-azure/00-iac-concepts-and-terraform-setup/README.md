@@ -1,11 +1,32 @@
 # IaC Concepts & Terraform Setup
 
-> **Prerequisites:** Azure CLI installed and authenticated (`az login`), WSL2 or Linux/macOS terminal, basic familiarity with Azure Resource Groups and Virtual Networks (Tracks 5–7), and Git fundamentals (Track 8).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Cloud Platform Beginners.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 1 of 9** · Prerequisites: Azure CLI installed and authenticated (`az login`), WSL2 or Linux/macOS terminal, basic familiarity with Azure Resource Groups and Virtual Networks (Tracks 5–7), and Git fundamentals (Track 8)
+
+> [!sixty]
+> 1. **Declarative HCL describes desired end state, not imperative steps.** Unlike one-off `az` CLI commands that fail or duplicate on re-run, Terraform compares `.tf` desired state against Azure and converges idempotently.
+> 2. **Terraform Core knows nothing about Azure APIs.** It spawns the `hashicorp/azurerm` provider plugin over local gRPC, which translates HCL resource blocks into Azure Resource Manager (ARM) REST calls.
+> 3. **Every `provider "azurerm"` block requires `features {}`.** Even when empty, omitting `features {}` causes `terraform init` and `terraform validate` to fail immediately with `Insufficient features blocks`.
+> 4. **Never hardcode subscription IDs or secrets in `.tf` files.** Use `az login` locally with `export ARM_SUBSCRIPTION_ID=...`, and use Entra ID OIDC workload identity federation (`ARM_USE_OIDC=true`) in CI/CD.
+> 5. **`terraform validate` runs offline and never checks Azure auth or RBAC.** Passing `validate` only proves HCL syntax and internal references are valid; real permission and subscription errors surface at `plan` and `apply`.
 
 > [!TIP]
 > **The Golden Rule of Terraform Setup:** Never hard-code subscription IDs, tenant IDs, or service principal secrets in `.tf` files—supply `ARM_SUBSCRIPTION_ID` via environment variables or federated OIDC, and always include the mandatory empty `features {}` block inside `provider "azurerm"` before running `terraform init`.
+
+## Roadmap
+
+Imperative `az` CLI scripts leave no source of truth, break on re-runs, and make it impossible to review infrastructure changes in a pull request before they hit Azure.
+
+After this lesson you will be able to:
+- Contrast imperative `az` CLI commands with declarative, idempotent Terraform HCL configurations.
+- Explain how Terraform Core communicates with the `hashicorp/azurerm` provider plugin over gRPC to call ARM APIs.
+- Configure a minimal `terraform { required_providers }` and `provider "azurerm"` block with pessimistic version constraints (`~> 4.0`) and `features {}`.
+- Authenticate Terraform locally via `az login` and `ARM_SUBSCRIPTION_ID` without committing secrets or subscription IDs to Git.
+
+> [!key]
+> Treat `.tf` files as declarative, version-controlled source code and keep all environment bindings (`ARM_SUBSCRIPTION_ID`, OIDC tokens) outside Git.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -98,6 +119,12 @@ provider "azurerm" {
 ```
 
 The `features {}` block is **mandatory and must be present even when empty** — it's where per-resource-type behavior overrides live. Leaving it out is the single most common first-config error. You'll add actual resources to this skeleton in module 01.
+
+> [!model]
+> Think of Terraform Core as a **universal reconciliation engine** and `azurerm` as its **Azure translator plugin**: Terraform parses your HCL desired state, asks `azurerm` over gRPC what currently exists in ARM, and applies only the minimal diff.
+
+> [!pitfall]
+> **Relying on `az account set` without exporting `ARM_SUBSCRIPTION_ID`.** If you switched subscriptions during an incident, `azurerm` silently inherits that CLI context and can deploy sandbox resources straight into production.
 
 ---
 
@@ -569,29 +596,90 @@ Remove both attributes from `.tf` files so nothing environment-specific or sensi
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] IaC Concepts & Terraform Setup — Master Cheat Sheet
+> ### 1. Azure CLI & Subscription Context
+> - `az login` — Authenticate local Azure CLI session for `azurerm` reuse
+> - `az account show -o table` — Inspect currently active subscription
+> - `export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"` — Pin target subscription without hardcoding in `.tf`
+>
+> ### 2. Terraform Initialization & Verification
+> - `terraform version` — Verify Terraform CLI (`>= 1.9.0`) and installed provider versions
+> - `terraform init` — Download declared providers (`hashicorp/azurerm`) and write `.terraform.lock.hcl`
+> - `terraform validate` — Offline check of HCL syntax, types, and internal references
+>
+> ### 3. Production Setup Checklist
+> - [ ] Pin `required_version = ">= 1.9.0"` and `azurerm` with `~> 4.0`
+> - [ ] Include mandatory `features {}` inside `provider "azurerm"`
+> - [ ] Supply `subscription_id` via `ARM_SUBSCRIPTION_ID`, never hardcoded in `.tf`
+> - [ ] Keep `client_secret` and credentials out of Git; use `az login` locally and OIDC in CI
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. In one sentence each, what's the difference between an imperative `az network vnet create` and a declarative Terraform `resource` block?
-2. Name two concrete advantages of declarative IaC that you personally felt the *absence* of while doing tracks 5-7 by hand.
-3. What is a Terraform "provider," and which one does this track use for Azure?
-4. What does the empty `features {}` block do, and what happens if you omit it?
-5. When you run Terraform locally with Azure CLI auth, where do its credentials come from?
-6. What does `~> 4.0` mean as a version constraint, and what would it *not* allow?
-7. You've run `terraform init` and `terraform validate` with no errors. Have you created anything in Azure yet? How do you know?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What is the difference between imperative `az` CLI scripts and declarative Terraform HCL?**  
+> Imperative `az` scripts specify step-by-step actions that fail or duplicate resources when re-run and provide no built-in drift detection. Declarative Terraform HCL describes the desired end state; Terraform compares it against live infrastructure and applies only the diff idempotently.
 
-1. Imperative: you tell Azure the exact action to perform *now*, and re-running errors or duplicates. Declarative: you describe the desired end state, and Terraform makes only the changes needed to reach it, idempotently.
-2. Any two of: repeatability (rebuilding an identical environment), reviewability (infra change as a reviewable PR diff), auditability (`git log` of infra history), drift detection (knowing when someone changed a resource out-of-band).
-3. A plugin that translates HCL resource blocks into API calls against a specific platform. This track uses the `azurerm` provider.
-4. It's a required container for per-resource-type behavior overrides; it must be present even when empty. Omitting it makes the provider refuse to initialize (`at least 1 "features" block is required`).
-5. From the `az login` session — the provider reuses the Azure CLI's cached credentials, so no secret is stored in your config.
-6. It allows any `4.x` version at or above `4.0` but not `5.0` or higher (a "pessimistic" constraint locking the major version).
-7. No. `init` only downloads providers and `validate` only checks config syntax/references — neither contacts Azure to create anything. Nothing is created until `terraform apply`, which you haven't run.
+> [!interview]
+> **Why does `terraform validate` pass in CI even when `ARM_SUBSCRIPTION_ID` is wrong or credentials are expired?**  
+> `terraform validate` runs completely offline against local HCL syntax and provider schemas without contacting Azure Resource Manager. Authentication, RBAC permissions, and subscription validity are only evaluated during `terraform plan` or `terraform apply`.
 
+> [!interview]
+> **Why should you avoid hardcoding `subscription_id` or `client_secret` inside `provider "azurerm"`?**  
+> `.tf` files are committed to Git, so hardcoded secrets expose credentials in repository history and hardcoded subscription IDs couple code to a single environment. Use `ARM_SUBSCRIPTION_ID` locally with `az login` and Entra ID OIDC federation in CI/CD.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question IaC Concepts & Terraform Setup Quiz](/practice/quiz/learn-tf-00-iac-concepts-setup/).
+
+<details>
+<summary><strong>1. In one sentence each, what is the difference between imperative <code>az</code> commands and declarative Terraform HCL?</strong></summary>
+
+Imperative commands tell Azure the exact steps to run right now (and fail or duplicate on re-run), whereas declarative HCL describes the desired end state and Terraform idempotently applies only the changes needed to match it.
 </details>
+
+<details>
+<summary><strong>2. What is a Terraform provider, and which provider does this track use for Azure?</strong></summary>
+
+A provider is a plugin spawned over gRPC that translates HCL resource blocks into platform API calls; this track uses `hashicorp/azurerm` for Azure Resource Manager.
+</details>
+
+<details>
+<summary><strong>3. What happens if you omit the empty <code>features {}</code> block from <code>provider "azurerm"</code>?</strong></summary>
+
+Terraform refuses to initialize or validate, failing with `Error: Insufficient features blocks — At least 1 "features" block is required`.
+</details>
+
+<details>
+<summary><strong>4. When running Terraform locally with Azure CLI auth, where do its credentials come from?</strong></summary>
+
+The `azurerm` provider reuses your cached `az login` session automatically, paired with `ARM_SUBSCRIPTION_ID` from your environment.
+</details>
+
+<details>
+<summary><strong>5. What does the pessimistic constraint <code>~> 4.0</code> allow and disallow?</strong></summary>
+
+It allows any `4.x` version `>= 4.0` (such as `4.1` or `4.37.0`) while blocking breaking major upgrades to `5.0` or higher.
+</details>
+
+<details>
+<summary><strong>6. After running <code>terraform init</code> and <code>terraform validate</code> with zero errors, has anything been created in Azure?</strong></summary>
+
+No. `init` only downloads provider plugins locally and `validate` only checks syntax and internal references offline; nothing is created in Azure until `terraform apply`.
+</details>
+
+---
+
+## Summary
+
+- **Declarative over imperative:** HCL files define desired end state, enabling idempotency, PR reviewability, Git auditability, and drift detection.
+- **Provider plugin model:** Terraform Core delegates Azure API calls to the `hashicorp/azurerm` plugin, which requires an explicit `features {}` block.
+- **Version pinning:** Use `required_version` and pessimistic constraints (`~> 4.0`) to prevent surprise breaking major upgrades.
+- **Secretless auth hygiene:** Use `az login` + `ARM_SUBSCRIPTION_ID` locally and OIDC federation in CI—never commit `client_secret` to `.tf` files.
+- **Next:** Move to [01 — The Core Workflow & State](../01-core-workflow-and-state/README.md) to run `init`, `plan`, `apply`, and `destroy` against a real Azure Resource Group.
 
 ---
 

@@ -871,7 +871,12 @@ export const PLAYS = {
   'learn-dns-tcp-lab': { kind: 'Playground', title: 'Network handshake latency: DNS + TCP + TLS 1.2 vs TLS 1.3 vs Keep-Alive' },
   'learn-cidr-route-lab': { kind: 'Playground', title: 'VNet & subnet CIDR calculator: usable IPs under Azure vs RFC rules' },
   'learn-container-scale-lab': { kind: 'Playground', title: 'Container autoscaling: replicas, scale-to-zero cold starts, and idle cost' },
-  'learn-git-merge-lab': { kind: 'Playground', title: 'Git integration strategies: Merge (--no-ff) vs Rebase vs Squash commit graph' }
+  'learn-git-merge-lab': { kind: 'Playground', title: 'Git integration strategies: Merge (--no-ff) vs Rebase vs Squash commit graph' },
+  'learn-tf-state-lab': { kind: 'Playground', title: 'Terraform state locking and cloud drift detection explorer' },
+  'learn-cicd-canary-lab': { kind: 'Playground', title: 'CI/CD progressive delivery: canary weight, SLO error rate, and rollback gate' },
+  'learn-sec-policy-lab': { kind: 'Playground', title: 'Kubernetes Pod Security & OPA Gatekeeper admission policy checker' },
+  'learn-obs-budget-lab': { kind: 'Playground', title: 'Observability SLO burn rate and multi-window alerting calculator' },
+  'learn-mesh-traffic-lab': { kind: 'Playground', title: 'Service mesh retry amplification across multi-hop call chains' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

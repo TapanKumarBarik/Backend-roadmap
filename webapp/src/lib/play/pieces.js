@@ -311,5 +311,10 @@ export const PIECES = {
   'learn-dns-tcp-lab': () => import('./widgets/learnDnsTcpLab.js'),
   'learn-cidr-route-lab': () => import('./widgets/learnCidrRouteLab.js'),
   'learn-container-scale-lab': () => import('./widgets/learnContainerScaleLab.js'),
-  'learn-git-merge-lab': () => import('./widgets/learnGitMergeLab.js')
+  'learn-git-merge-lab': () => import('./widgets/learnGitMergeLab.js'),
+  'learn-tf-state-lab': () => import('./widgets/learnTfStateLab.js'),
+  'learn-cicd-canary-lab': () => import('./widgets/learnCicdCanaryLab.js'),
+  'learn-sec-policy-lab': () => import('./widgets/learnSecPolicyLab.js'),
+  'learn-obs-budget-lab': () => import('./widgets/learnObsErrorBudgetLab.js'),
+  'learn-mesh-traffic-lab': () => import('./widgets/learnMeshTrafficLab.js')
 };

@@ -1,11 +1,32 @@
 # The Core Workflow & State
 
-> **Prerequisites:** Terraform >= 1.9.0 installed, `az login` active, `ARM_SUBSCRIPTION_ID` exported, and the minimal `azurerm` provider skeleton prepared (Module 00).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Cloud Infrastructure Operators.
+<!-- hero: hld -->
+**Track 09: Terraform on Azure · Lesson 2 of 9** · Prerequisites: Terraform >= 1.9.0 installed, `az login` active, `ARM_SUBSCRIPTION_ID` exported, and the minimal `azurerm` provider skeleton prepared (Lesson 00)
+
+> [!sixty]
+> 1. **`init` → `plan` → `apply` → `destroy` is the core Terraform loop.** `plan` computes diffs without mutating Azure, `apply` executes approved changes, and `destroy` tears down everything in state.
+> 2. **`terraform.tfstate` is Terraform's sole memory of what it manages.** It maps HCL resource addresses (like `azurerm_resource_group.main`) to real Azure resource IDs and attributes.
+> 3. **Never commit `terraform.tfstate` or `.tfplan` files to Git.** State stores generated passwords and keys in plaintext; commit `.terraform.lock.hcl` instead for reproducible provider checksums.
+> 4. **Treat `-/+` (`# forces replacement`) in a plan as a red alert.** Changing an immutable field like `location` destroys the live resource and creates a new one, risking data loss or changed IPs.
+> 5. **Drift happens when Azure changes outside Terraform.** During `plan`, Terraform refreshes live attributes and proposes reverting drift unless you update your `.tf` config or run `terraform apply -refresh-only`.
 
 > [!TIP]
 > **The Golden Rule of Core Workflow & State:** Never run `terraform apply -auto-approve` locally or ignore a `-/+` replacement symbol in `terraform plan`—`terraform.tfstate` is Terraform's sole memory of what it manages, so inspect every plan summary line, commit `.terraform.lock.hcl`, and strictly `.gitignore` state files.
+
+## Roadmap
+
+Running `terraform apply` without understanding `plan` symbols or the state file turns minor edits—like changing an immutable `location`—into silent resource deletions and orphaned cloud infrastructure.
+
+After this lesson you will be able to:
+- Execute the `init` → `plan` → `apply` → `destroy` lifecycle and verify idempotency with `No changes`.
+- Read plan action symbols (`+`, `~`, `-/+`, `-`, `<=`) and catch `# forces replacement` before approving.
+- Inspect recorded resource mappings using `terraform state list` and `terraform state show`.
+- Detect out-of-band Azure drift and resolve it cleanly by reverting, updating HCL, or running `terraform apply -refresh-only`.
+
+> [!key]
+> `terraform.tfstate` is not a disposable cache—it is the authoritative ledger linking your HCL code to live Azure resource IDs.
+
+<!-- play: learn-tf-state-lab -->
 
 ---
 
@@ -77,6 +98,12 @@ State is what lets `plan` be fast and precise: instead of querying all of Azure,
 
 #### The Dependency Lock File
 `terraform init` writes `.terraform.lock.hcl`, which pins the *exact* provider versions (and their checksums) selected under your version constraints. Unlike state, this file **should be committed to Git** — it guarantees everyone on the team (and your CI) uses byte-identical provider versions, the same idea as a `package-lock.json`. Your `~> 4.0` constraint says "any 4.x"; the lock file records "specifically 4.37.0" so builds are reproducible.
+
+> [!model]
+> Think of `terraform.tfstate` as a **double-entry accounting ledger** between your `.tf` code and Azure Resource Manager: every resource address in HCL has a corresponding Azure `/subscriptions/.../resourceGroups/...` ID recorded in state so `plan` knows what to refresh, update, or destroy.
+
+> [!pitfall]
+> **Deleting `terraform.tfstate` to "clear cache" when an apply fails.** Without the state file, Terraform forgets every existing Azure resource it created, causing the next `apply` to fail on duplicates or provision parallel copies while `destroy` becomes powerless to clean up.
 
 ---
 
@@ -618,31 +645,92 @@ Deleting `terraform.tfstate` locally wipes Terraform's mapping to real Azure res
 
 ---
 
-## Checkpoint Quiz
+> [!cheatsheet] Core Workflow & State — Master Cheat Sheet
+> ### 1. Core Lifecycle Commands
+> - `terraform init` — Download providers, initialize backend, write `.terraform.lock.hcl`
+> - `terraform plan -out=tfplan` — Compute diff against refreshed state and save deterministic plan
+> - `terraform apply tfplan` — Execute exact saved plan without re-computing
+> - `terraform destroy` — Tear down all resources tracked in state
+>
+> ### 2. State & Drift Inspection
+> - `terraform state list` — List all resource addresses currently tracked in state
+> - `terraform state show <addr>` — Print full recorded attributes and Azure ID for one resource
+> - `terraform show -json tfplan` — Export saved plan as JSON for automated CI policy checks
+> - `terraform apply -refresh-only` — Update state to match out-of-band reality without reverting resources
+>
+> ### 3. Git & Safety Hygiene Checklist
+> - [ ] Commit `.terraform.lock.hcl` and `*.tf` files to Git
+> - [ ] Add `*.tfstate*`, `*.tfplan`, and `.terraform/` to `.gitignore`
+> - [ ] Inspect every `-/+` (`# forces replacement`) before typing `yes`
+> - [ ] Never hand-edit `terraform.tfstate` or run `-auto-approve` locally
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What does each of `init`, `plan`, `apply`, `destroy` do, in one phrase each?
-2. What does the plan symbol `-/+` mean, and why should it make you stop and look?
-3. What is the state file, and what mapping does it hold?
-4. Give two reasons you must never commit `terraform.tfstate` to Git.
-5. What is drift, and how does Terraform detect it?
-6. You changed a resource in the portal by hand and want Terraform to *accept* that change rather than revert it. What do you do?
-7. Which file should you commit — `.terraform.lock.hcl` or `terraform.tfstate` — and why that one and not the other?
-8. A plan shows `Plan: 1 to add, 0 to change, 1 to destroy` for a resource you only meant to *modify*. What has probably happened?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What is the difference between `~` and `-/+` in `terraform plan` output, and why does `-/+` require extra scrutiny?**  
+> `~` is an in-place update that modifies attributes (like tags) while keeping the existing Azure resource ID and data intact. `-/+` means destroy-and-recreate because an immutable attribute (like `location` or `name`) changed, which deletes live data, rotates public IPs/identities, and causes downtime.
 
-1. `init`: download providers / set up backend + lock file. `plan`: show what would change without changing anything. `apply`: make the changes after confirmation and record them in state. `destroy`: delete everything tracked in state.
-2. Destroy-and-recreate (replacement): Terraform will delete the resource and make a new one because an immutable attribute changed. It can mean data loss or a changed IP/identity, so never apply it blindly.
-3. A JSON file mapping each resource address in your config to the real Azure object (its resource ID and current attribute values) — Terraform's memory of what it manages.
-4. It can contain secrets (passwords, keys) in plaintext, and it's machine-managed state that doesn't belong under manual version control; committing it risks leaking secrets and causing merge conflicts on a file you must never hand-edit.
-5. Drift is a Terraform-managed resource being changed outside Terraform. Terraform detects it during the refresh phase of `plan` by querying each resource's real current state and diffing it against config.
-6. Add the changed attribute to your config so config matches reality (or use `terraform apply -refresh-only` to record the current real state) — then `plan` shows no changes. A plain `apply` would instead revert it.
-7. `.terraform.lock.hcl` — it pins exact provider versions/checksums so the team and CI build reproducibly, and it's safe to share. `terraform.tfstate` must *not* be committed (secrets, machine-managed).
-8. An attribute that forces replacement (an immutable field like a resource group's `location` or a resource's `name`) was changed, turning your intended in-place update into a destroy-and-recreate.
+> [!interview]
+> **Why should `.terraform.lock.hcl` be committed to Git while `terraform.tfstate` must be excluded?**  
+> `.terraform.lock.hcl` contains only public provider versions and cryptographic checksums, ensuring every developer and CI runner installs identical provider binaries. `terraform.tfstate` is machine-managed state that often stores passwords, keys, and tokens in plaintext and belongs in a locked remote backend, not Git.
 
+> [!interview]
+> **Someone manually added a tag in the Azure Portal. How does Terraform react on the next `plan`, and what are your two options?**  
+> During `plan`'s refresh phase, Terraform reads the live resource, detects the drift, and plans to remove the extra tag so Azure matches `.tf` code. You can either run `terraform apply` to revert the portal edit, or add the tag to your `.tf` file (and optionally run `terraform apply -refresh-only`) to adopt it.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Core Workflow & State Quiz](/practice/quiz/learn-tf-01-core-workflow-state/).
+
+<details>
+<summary><strong>1. What does each of <code>init</code>, <code>plan</code>, <code>apply</code>, and <code>destroy</code> do?</strong></summary>
+
+`init` downloads providers and sets up the backend/lock file; `plan` previews diffs without changing Azure; `apply` executes changes after confirmation and updates state; `destroy` deletes all resources tracked in state.
 </details>
+
+<details>
+<summary><strong>2. What does the plan symbol <code>-/+</code> mean, and what triggers it?</strong></summary>
+
+It means destroy-and-recreate (replacement), triggered when you change an immutable resource attribute such as `location` or `name` (`# forces replacement`).
+</details>
+
+<details>
+<summary><strong>3. Give two reasons you must never commit <code>terraform.tfstate</code> to Git.</strong></summary>
+
+State can contain sensitive attributes (passwords, keys, tokens) in plaintext, and it is a machine-managed ledger that causes merge conflicts and state corruption if edited manually in Git.
+</details>
+
+<details>
+<summary><strong>4. What is drift, and when does Terraform detect it?</strong></summary>
+
+Drift is an out-of-band change made to a Terraform-managed resource outside Terraform (e.g., via Azure Portal or `az` CLI). Terraform detects it during the refresh phase of `terraform plan`.
+</details>
+
+<details>
+<summary><strong>5. How do you accept an out-of-band Azure change into state without reverting the live resource?</strong></summary>
+
+Update your `.tf` configuration to match reality (or run `terraform apply -refresh-only` to sync state with the live resource) so `terraform plan` reports `No changes`.
+</details>
+
+<details>
+<summary><strong>6. Why is <code>terraform plan -out=tfplan</code> paired with <code>terraform apply tfplan</code> safer than running <code>terraform apply</code> directly?</strong></summary>
+
+`apply tfplan` executes the exact, byte-identical plan that was reviewed and approved, preventing any race condition or drift between review time and apply time.
+</details>
+
+---
+
+## Summary
+
+- **Reconcile three truths:** Every `plan` compares desired `.tf` code, recorded `terraform.tfstate`, and live Azure ARM state.
+- **Read plan symbols:** Watch `Plan: X to add, Y to change, Z to destroy` and investigate every `-/+` (`# forces replacement`) before approving.
+- **Protect state, commit locks:** Commit `.terraform.lock.hcl`, `.gitignore` `*.tfstate*` and `*.tfplan`, and never hand-edit or delete state files.
+- **Handle drift intentionally:** Either run `terraform apply` to revert out-of-band edits or update `.tf` + `terraform apply -refresh-only` to adopt them.
+- **Next:** Move to [02 — Providers, Resources & the azurerm Provider](../02-providers-resources-and-the-azurerm-provider/README.md) to master resource addressing, implicit DAG dependencies, and version pinning.
 
 ---
 
