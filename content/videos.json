@@ -12493,6 +12493,38 @@
         "33:10 Choose the rule for the job",
         "35:10 Can you predict the next token?"
       ]
+    },
+    {
+      "id": "yygx2QtjJA4",
+      "title": "Tokenization and Embeddings Explained | How LLMs Turn Text Into Numbers",
+      "playlist": "full-courses",
+      "number": 7,
+      "published": "2026-12-27T03:40:54Z",
+      "seconds": 2246,
+      "module": "genai/01-tokens-and-language-modeling/00-what-is-a-token",
+      "summary": "Follow a missing card from a text message to a search result. Train a tokenizer, look up embeddings and discover why a similarity score can send you to the wrong bank.",
+      "chapters": [
+        "0:00 Two banks and one missing card",
+        "1:40 What counts as a character?",
+        "3:24 Why models use pieces of words",
+        "5:11 Train a tokenizer by hand",
+        "7:01 Run the learned rules on new text",
+        "8:38 When two rules compete",
+        "10:25 Three ways to split the same text",
+        "12:15 Spaces, bytes and unfamiliar text",
+        "14:06 The hidden cost of a prompt",
+        "16:00 A token ID is an address",
+        "17:54 Inside the embedding table",
+        "19:54 How embeddings learn",
+        "21:54 Compare vectors without guessing",
+        "23:43 Why word order matters",
+        "25:40 Can the bank see the ducks?",
+        "27:36 From token rows to a search vector",
+        "29:39 The search engine picks the wrong bank",
+        "31:38 Where to cut a long document",
+        "33:34 When the model changes",
+        "35:26 Find the card yourself"
+      ]
     }
   ]
 }

@@ -6,6 +6,11 @@ const palette = ['#72eed4', '#b49bff', '#ffb986', '#83bfff', '#ff98c5'];
 
 function Control({ spec, value, change }) {
   const [label, initial, min, max, step = 1] = spec;
+  if (min === 'text') {
+    return <label>{label} <input type="text" value={value} maxLength={28} autoComplete="off" spellCheck={false}
+      style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8, color: 'inherit', background: 'inherit', border: '1px solid var(--border)' }}
+      onChange={e => change(e.target.value)} /></label>;
+  }
   if (typeof initial === 'boolean') {
     return <label className="tw-check"><input type="checkbox" checked={value} onChange={e => change(e.target.checked)} />{label}</label>;
   }
@@ -20,16 +25,35 @@ function Control({ spec, value, change }) {
   </label>;
 }
 
+function VectorPlot({ vectors }) {
+  const migration = vectors[0][0] < 2;
+  const origin = migration ? 135 : 19;
+  const scale = migration ? 78 : 23;
+  const labels = ['Query', 'River', migration ? 'Branch' : 'Cash'];
+  const colors = ['#83bfff', '#72eed4', '#ffb986'];
+  return <div>
+    <svg width="100%" viewBox="0 0 270 136" role="img" aria-label={vectors.map((v, i) => labels[i] + ' [' + v.join(', ') + ']').join(', ')}>
+      <path d={'M5 112 H265 M' + origin + ' 6 V128'} stroke="#637896" fill="none" />
+      {vectors.map(([x, y], i) => <g key={i} transform={'translate(' + origin + ' 112) rotate(' + (-Math.atan2(y, x) * 180 / Math.PI) + ')'}>
+        <line x2={scale * Math.hypot(x, y)} stroke={colors[i]} strokeWidth={i === 0 ? 7 : 3} />
+        <circle cx={scale * Math.hypot(x, y)} r={i === 0 ? 6 : 3} fill={colors[i]} />
+      </g>)}
+    </svg>
+    <div className="tw-chips">{vectors.map((v, i) => <b key={i} style={{ color: colors[i] }}>{labels[i]} [{v.join(', ')}]</b>)}</div>
+  </div>;
+}
+
 function Experiment({ lab, replay }) {
   const defaults = () => lab.controls.map(c => c[1]);
   const [values, setValues] = useState(defaults);
-  const { lines, bars, rows, answer, note, draw } = lab.run(...values);
+  const { lines, bars, rows, answer, note, draw, vectors } = lab.run(...values);
   return <div className="tw-experiment">
     <div><h4>{lab.title}</h4><p>{lab.task}</p>
       {lab.controls.map((spec, i) => <Control key={spec[0]} spec={spec} value={values[i]}
         change={v => setValues(old => old.map((item, j) => j === i ? v : item))} />)}
     </div>
-    <div className="tw-readout" aria-live="polite">
+    <div className="tw-readout" style={{ overflowWrap: 'anywhere' }} aria-live="polite">
+      {vectors && <VectorPlot vectors={vectors} />}
       {lines?.map(line => <span key={line}>{line}</span>)}
       {rows?.map(([tokens, visible], row) => <div className="tw-chips" key={row}>
         {tokens.map((token, i) => i < visible ? <span key={i}>{token}</span> : <b key={i}>{token}</b>)}

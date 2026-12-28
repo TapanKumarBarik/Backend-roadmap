@@ -8,6 +8,37 @@
 
 ---
 
+## Video workshop
+
+**“I left my card by the bank.”** Would you search the cash desk downtown or the steps by the river? Add one clue, “We were feeding ducks.” Now ask where that clue first changes the calculation.
+
+| Pause at | Try it above | Check your reasoning |
+| --- | --- | --- |
+| 05:11 | In **Train BPE**, step through four merges. Compare [Algorithm 1 and Figure 1](https://arxiv.org/pdf/1508.07909#page=4). | Both b + a and a + n receive nine votes. Our tie rule picks the first pair encountered. |
+| 07:01 | In **Encode**, compare banks, bands and duck. | The toy vocabulary gives [8, 5] and [9, 5]. It cannot encode duck because it lacks u and c. |
+| 10:25 | In **Three methods**, lower the probability of ds to 0.025. | The two Unigram paths tie at 0.005. The other methods use different decision rules. |
+| 16:00 | In **Lookup**, swap the tokenizer IDs, then the embedding rows. | Changing just one side gives bank the wrong starting vector. Changing both restores the input lookup. |
+| 25:40 | In **Context**, read from bank, then from the question. | A causal position can use earlier clues. A later mention of ducks can inform the question. |
+| 27:36 | In **Pooling**, disable the mask. Compare the [Sentence-BERT inference diagram](https://arxiv.org/pdf/1908.10084#page=3). | A padding row shifts the mean from [3, 2] to about [5, 4.33]. |
+
+<details>
+<summary>Interview challenge · Why does the search engine pick the wrong bank?</summary>
+
+Use **Vectors** with query [3, 4], river [4, 3] and cash desk [10, 0]. The dot products are 24 and 30. The longer cash vector wins. This example expects cosine, so divide by the products of the lengths. River gets 24/25 = 0.96 and cash gets 30/50 = 0.60. Check the riverside report for the small moon sticker before calling the card a match.
+
+</details>
+
+<details>
+<summary>Migration challenge · Both models return two numbers. Can we reuse the old index?</summary>
+
+Rotate only the query in **Migration**. It now points toward the old branch vector. Rotate the two reports as well and the river wins again. Equal widths alone say nothing about whether two vector spaces align. Use a matched query encoder and document index, and test known queries before switching.
+
+</details>
+
+Run `python workshop.py` with Python 3.9 or later. The script uses only the standard library. The **revision PDF** walks through the calculations, debugging cases and interview questions. **Offline labs** includes all 14 exercises, the guide, code, transcript and captions.
+
+---
+
 ## 1. Visual Mental Models: The Token Pipeline
 
 Before text enters a transformer, the **Tokenizer** breaks strings into subword chunks and maps each chunk to a unique integer index:
@@ -439,5 +470,7 @@ In **byte-level BPE** tokenizers such as `cl100k_base` (GPT-4) there is no unkno
 ---
 
 ## Next
+
+Continue the standalone series with [FlashAttention](../../05-gpus-and-genai-hardware/08-flashattention-and-memory-efficient-kernels/README.md). Once the token rows are ready, how can attention process them while moving less data?
 
 Continue to **[01-text-encoding-bytes-unicode-and-utf-8](../01-text-encoding-bytes-unicode-and-utf-8/README.md)** to master the underlying binary wire formats of text: ASCII, Unicode Code Points, and UTF-8 byte encoding.
