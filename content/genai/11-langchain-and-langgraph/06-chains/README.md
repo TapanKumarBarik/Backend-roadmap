@@ -1,6 +1,6 @@
-# Module 06: Chains
+# Chains
 
-> **Prerequisites:** [Module 04: Output Parsers](../04-output-parsers/README.md), [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), and [Track 07, Module 10: Prompt Chaining](../../07-prompt-engineering/10-prompt-chaining/README.md).  
+> **Prerequisites:** [Output Parsers](../04-output-parsers/README.md), [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), and [Track 07, Module 10: Prompt Chaining](../../07-prompt-engineering/10-prompt-chaining/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, RAG Pipeline Architects, Search & Orchestration Engineers
 
@@ -89,7 +89,7 @@ LCEL chains—including `create_retrieval_chain` and `RunnableBranch`—are **st
 - **Persistent Checkpointing & Crash Recovery:** Resuming step `4` of a `20`-minute workflow from Postgres after a container restart without re-paying for steps `1–3`.
 - **Human-in-the-Loop (HITL) Interrupts:** Pausing execution before a destructive mutation (`refund_invoice`), awaiting webhook approval hours later, and resuming state cleanly.
 
-Trying to simulate cycles inside LCEL using recursive `RunnableLambda` calls destroys observability, risks infinite spend loops without explicit iteration guards, and breaks state replay. That structural gap is the exact reason **LangGraph** exists ([Module 11: Why LangGraph — The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md)).
+Trying to simulate cycles inside LCEL using recursive `RunnableLambda` calls destroys observability, risks infinite spend loops without explicit iteration guards, and breaks state replay. That structural gap is the exact reason **LangGraph** exists ([Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md)).
 
 ---
 
@@ -870,9 +870,9 @@ A team proposes implementing a `"Generate Unit Tests -> Run Pytest -> If Fail, P
 - [LangChain Python Docs: LangChain Expression Language & Legacy Migration](https://python.langchain.com/docs/concepts/lcel/) — rationale for replacing v0.1 chain monoliths (`LLMChain`, `RetrievalQA`) with composable `Runnable` DAGs.
 - [LangChain.js Docs: RunnableBranch & Composable Chains](https://js.langchain.com/docs/concepts/lcel/) — TypeScript patterns for `createRetrievalChain`, `createStuffDocumentsChain`, and conditional branching.
 - [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) — empirical justification for capping stuffed document count vs. map-reduce/rerank filtering.
-- [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md) — `Runnable` concurrency bounds, `RunnableParallel`, and `astream_events` telemetry.
-- [Module 11: Why LangGraph — The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — transitioning cyclic workflows, persistent state, and HITL interrupts out of static chains.
+- [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md) — `Runnable` concurrency bounds, `RunnableParallel`, and `astream_events` telemetry.
+- [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — transitioning cyclic workflows, persistent state, and HITL interrupts out of static chains.
 
 ## Next
 
-[Module 07: Memory in LangChain](../07-memory-in-langchain/README.md)
+[Memory in LangChain](../07-memory-in-langchain/README.md)

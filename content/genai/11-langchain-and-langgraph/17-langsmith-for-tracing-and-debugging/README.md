@@ -1,6 +1,6 @@
-# Module 17: LangSmith for Tracing and Debugging
+# LangSmith for Tracing and Debugging
 
-> **Prerequisites:** [Module 15: Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md), [Module 16: Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md), and [Track 10, Module 15: Agent Failure Modes and Debugging](../../10-ai-agents/15-agent-failure-modes-and-debugging/README.md).  
+> **Prerequisites:** [Checkpointing and Persistence](../15-checkpointing-and-persistence/README.md), [Human-in-the-Loop With LangGraph](../16-human-in-the-loop-with-langgraph/README.md), and [Track 10, Module 15: Agent Failure Modes and Debugging](../../10-ai-agents/15-agent-failure-modes-and-debugging/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Production Reliability Engineers (SRE), Observability & Evaluation Architects
 
@@ -674,4 +674,4 @@ An engineer identifies a production trace where the agent failed to abstain on a
 
 ## Next
 
-[Module 18: Capstone Project](../18-capstone-project/README.md)
+[Capstone Project](../18-capstone-project/README.md)

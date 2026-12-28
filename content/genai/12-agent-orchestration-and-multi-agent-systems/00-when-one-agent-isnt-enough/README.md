@@ -1,4 +1,4 @@
-# Module 00: When One Agent Isn't Enough
+# When One Agent Isn't Enough
 
 > **Prerequisites:** [Track 10, Module 03: Building a ReAct Agent From Scratch](../../10-ai-agents/03-building-a-react-agent-from-scratch/README.md), [Track 10, Module 15: Agent Failure Modes and Debugging](../../10-ai-agents/15-agent-failure-modes-and-debugging/README.md), and [Track 10, Module 16: Cost and Latency Control in Agents](../../10-ai-agents/16-cost-and-latency-control-in-agents/README.md).  
 > **Estimated Reading Time:** 35 minutes  
@@ -749,4 +749,4 @@ After splitting a `2`-turn single agent into `3` collaborating agents (`3` turns
 
 ## Next
 
-[Module 01: Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md)
+[Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md)

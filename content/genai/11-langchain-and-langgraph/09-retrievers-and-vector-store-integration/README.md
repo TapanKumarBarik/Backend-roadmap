@@ -1,6 +1,6 @@
-# Module 09: Retrievers and Vector Store Integration
+# Retrievers and Vector Store Integration
 
-> **Prerequisites:** [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), [Module 07: Memory in LangChain](../07-memory-in-langchain/README.md), and [Track 09, Module 07: Hybrid Search](../../09-retrieval-augmented-generation/07-hybrid-search/README.md).  
+> **Prerequisites:** [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), [Memory in LangChain](../07-memory-in-langchain/README.md), and [Track 09, Module 07: Hybrid Search](../../09-retrieval-augmented-generation/07-hybrid-search/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, RAG Platform Architects, Search & Vector Infrastructure Developers
 
@@ -947,4 +947,4 @@ Users ask Turn 1: `"How do I rotate AWS KMS keys?"`, get a great answer, then as
 
 ## Next
 
-[Module 10: LangChain Agents](../10-langchain-agents/README.md)
+[LangChain Agents](../10-langchain-agents/README.md)

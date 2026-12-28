@@ -1,6 +1,6 @@
-# Module 15: Security and Trust Boundaries
+# Security and Trust Boundaries
 
-> **Prerequisites:** [Module 06: Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [Module 08: Primitive: Tools](../08-primitive-tools/README.md), [Module 11: Sampling and Roots](../11-sampling-and-roots/README.md), and [Module 14: Testing and Debugging MCP Servers](../14-testing-and-debugging-mcp-servers/README.md).  
+> **Prerequisites:** [Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [Primitive: Tools](../08-primitive-tools/README.md), [Sampling and Roots](../11-sampling-and-roots/README.md), and [Testing and Debugging MCP Servers](../14-testing-and-debugging-mcp-servers/README.md).  
 > **Estimated Reading Time:** 38 minutes  
 > **Target Audience:** AI Security Engineers, Platform Architects, Backend Infrastructure Developers
 
@@ -704,8 +704,8 @@ A host grants an MCP server `Root = file:///srv/repos/project-a`. A prompt injec
 - [Model Context Protocol Specification: Authorization (2025-06-18)](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) — normative OAuth 2.1 + PKCE, RFC 8707 Resource Indicators, RFC 9728 Protected Resource Metadata, and strict audience validation.
 - [OWASP MCP Top 10 Project (`OWASP/www-project-mcp-top-10`)](https://github.com/OWASP/www-project-mcp-top-10) — community security taxonomy covering tool poisoning, rug-pulls, cross-server shadowing, and excessive agency.
 - [RFC 8707: Resource Indicators for OAuth 2.0](https://datatracker.ietf.org/doc/html/rfc8707) — standard specification binding OAuth access tokens to exact target resource server URIs.
-- [Module 11: Sampling and Roots](../11-sampling-and-roots/README.md) — client-declared `Roots` capability mechanics and server-initiated `Sampling` trust boundaries.
+- [Sampling and Roots](../11-sampling-and-roots/README.md) — client-declared `Roots` capability mechanics and server-initiated `Sampling` trust boundaries.
 
 ## Next
 
-[Module 16: The MCP Ecosystem](../16-the-mcp-ecosystem/README.md)
+[The MCP Ecosystem](../16-the-mcp-ecosystem/README.md)

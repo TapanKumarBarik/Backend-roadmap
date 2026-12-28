@@ -1,6 +1,6 @@
-# Module 08: Primitive: Tools
+# Primitive: Tools
 
-> **Prerequisites:** [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) and [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md).  
+> **Prerequisites:** [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) and [The Initialization Handshake](../07-the-initialization-handshake/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Runtime Architects, Security & Tooling Engineers
 
@@ -24,8 +24,8 @@ That shift breaks two reflexes common among backend engineers. First, throwing u
 MCP separates three core server primitives strictly by **who initiates and controls execution**:
 
 - **Tools (Model-Controlled):** Host passes discovered tool schemas into the LLM; the model chooses *when* to call a tool and constructs its `arguments` (gated by Host confirmation policies).
-- **Resources (Application-Controlled):** Host/client decides how and when to load URI data into context ([Module 09](../09-primitive-resources/README.md)).
-- **Prompts (User-Controlled):** Users explicitly select slash commands or workflow templates ([Module 10](../10-primitive-prompts/README.md)).
+- **Resources (Application-Controlled):** Host/client decides how and when to load URI data into context ([Primitive: Resources](../09-primitive-resources/README.md)).
+- **Prompts (User-Controlled):** Users explicitly select slash commands or workflow templates ([Primitive: Prompts](../10-primitive-prompts/README.md)).
 
 ### Discovery Schema (`tools/list` + Cursor Pagination)
 
@@ -817,9 +817,9 @@ A `2025-06-18` MCP server declares an `outputSchema` requiring `{ "status": "str
 ## Further Reading & Sources
 
 - [Model Context Protocol Specification: Tools](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) — normative definitions for `tools/list`, cursor pagination, `inputSchema`, `outputSchema`, `ToolAnnotations`, `structuredContent`, `resource_link`, and `isError` vs `-32602`.
-- [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md) — capability negotiation (`capabilities.tools.listChanged`) gating tool behavior.
-- [Module 09: Primitive: Resources](../09-primitive-resources/README.md) — URI-addressed application-controlled context referenced by `resource_link`.
+- [The Initialization Handshake](../07-the-initialization-handshake/README.md) — capability negotiation (`capabilities.tools.listChanged`) gating tool behavior.
+- [Primitive: Resources](../09-primitive-resources/README.md) — URI-addressed application-controlled context referenced by `resource_link`.
 
 ## Next
 
-[Module 09: Primitive: Resources](../09-primitive-resources/README.md)
+[Primitive: Resources](../09-primitive-resources/README.md)

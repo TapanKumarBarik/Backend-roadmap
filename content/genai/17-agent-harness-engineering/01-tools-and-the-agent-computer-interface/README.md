@@ -1,6 +1,6 @@
-# Module 01: Tools and the Agent-Computer Interface
+# Tools and the Agent-Computer Interface
 
-> **Prerequisites:** [Module 00: What an Agent Harness Is](../00-what-an-agent-harness-is/README.md) and [Module 04: Tools: Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
+> **Prerequisites:** [What an Agent Harness Is](../00-what-an-agent-harness-is/README.md) and [Module 04: Tools: Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Platform Engineers, Developer-Tool Builders
 
@@ -837,4 +837,4 @@ The edit tool could say only "old text is ambiguous". Why does it say `matches 2
 
 ## Next
 
-[Module 02: Context Engineering, Memory and Long-Running Agents](../02-context-engineering-memory-and-long-running-agents/README.md)
+[Context Engineering, Memory and Long-Running Agents](../02-context-engineering-memory-and-long-running-agents/README.md)

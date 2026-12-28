@@ -1,6 +1,6 @@
-# Module 02: Context Engineering, Memory and Long-Running Agents
+# Context Engineering, Memory and Long-Running Agents
 
-> **Prerequisites:** [Module 01: Tools and the Agent-Computer Interface](../01-tools-and-the-agent-computer-interface/README.md) and [Module 10: Memory: Short-Term and Scratchpad](../../10-ai-agents/10-memory-short-term-and-scratchpad/README.md).  
+> **Prerequisites:** [Tools and the Agent-Computer Interface](../01-tools-and-the-agent-computer-interface/README.md) and [Module 10: Memory: Short-Term and Scratchpad](../../10-ai-agents/10-memory-short-term-and-scratchpad/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Platform Engineers, Developer-Tool Builders
 
@@ -801,4 +801,4 @@ The long-running article tells the coding agent to work on one feature at a time
 
 ## Next
 
-[Module 03: Safety, Permissions and Sandboxing](../03-safety-permissions-and-sandboxing/README.md)
+[Safety, Permissions and Sandboxing](../03-safety-permissions-and-sandboxing/README.md)

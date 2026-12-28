@@ -1,6 +1,6 @@
-# Module 05: LCEL: The LangChain Expression Language
+# LCEL: The LangChain Expression Language
 
-> **Prerequisites:** [Module 02: Models and Messages](../02-models-and-messages/README.md), [Module 03: Prompt Templates](../03-prompt-templates/README.md), and [Module 04: Output Parsers](../04-output-parsers/README.md).  
+> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [Prompt Templates](../03-prompt-templates/README.md), and [Output Parsers](../04-output-parsers/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Async Services Engineers, LLM Platform Developers
 
@@ -826,9 +826,9 @@ An engineer configures `model.with_retry(stop_after_attempt=4)` expecting it to 
 - [LangChain Python Docs: LangChain Expression Language (LCEL)](https://python.langchain.com/docs/concepts/lcel/) — design rationale, operator semantics, and when to prefer plain functions vs. LCEL.
 - [LangChain Python Docs: Runnable Interface](https://python.langchain.com/docs/concepts/runnables/) — official reference for `invoke`, `batch`, `stream`, `astream_events`, `with_retry`, `with_fallbacks`, and `with_config`.
 - [LangChain.js Docs: LangChain Expression Language (LCEL)](https://js.langchain.com/docs/concepts/lcel/) — TypeScript `.pipe()`, `RunnableParallel`, `RunnablePassthrough.assign`, and `streamEvents` API.
-- [Module 04: Output Parsers](../04-output-parsers/README.md) — strict schema validation and streaming partial-JSON safety inside LCEL pipelines.
-- [Module 11: Why LangGraph — The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — transitioning cyclic or stateful workflows beyond DAG-only LCEL compositions.
+- [Output Parsers](../04-output-parsers/README.md) — strict schema validation and streaming partial-JSON safety inside LCEL pipelines.
+- [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — transitioning cyclic or stateful workflows beyond DAG-only LCEL compositions.
 
 ## Next
 
-[Module 06: Chains](../06-chains/README.md)
+[Chains](../06-chains/README.md)

@@ -1,6 +1,6 @@
-# Module 12: LangGraph: State and Nodes
+# LangGraph: State and Nodes
 
-> **Prerequisites:** [Module 11: Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [Module 02: Models and Messages](../02-models-and-messages/README.md), and [Module 04: Output Parsers](../04-output-parsers/README.md).  
+> **Prerequisites:** [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md), [Models and Messages](../02-models-and-messages/README.md), and [Output Parsers](../04-output-parsers/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Agentic Platform Developers, Typed Systems Architects
 
@@ -830,9 +830,9 @@ Security testing reveals that sending `{"query": "reset password", "bypass_auth"
 - [LangGraph Low-Level Concepts: State, Schemas, Reducers & Private State](https://langchain-ai.github.io/langgraph/concepts/low_level/) — official reference for `StateGraph`, `Annotated` reducers, `input_schema`/`output_schema`, and `RunnableConfig`.
 - [LangGraph How-To: Manage Conversation History & RemoveMessage](https://langchain-ai.github.io/langgraph/how-tos/memory/delete-messages/) — official guide for `add_messages`, `RemoveMessage`, and `REMOVE_ALL_MESSAGES`.
 - [LangGraph.js Annotation & Reducers Guide](https://langchain-ai.github.io/langgraphjs/concepts/low_level/) — TypeScript `Annotation.Root`, `messagesStateReducer`, and schema separation.
-- [Module 11: Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — Pregel BSP superstep barrier mechanics underlying state merging.
-- [Module 13: LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) — combining dynamic routing (`Command`, `Send`) cleanly with state updates.
+- [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — Pregel BSP superstep barrier mechanics underlying state merging.
+- [LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md) — combining dynamic routing (`Command`, `Send`) cleanly with state updates.
 
 ## Next
 
-[Module 13: LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md)
+[LangGraph: Edges and Conditional Routing](../13-langgraph-edges-and-conditional-routing/README.md)

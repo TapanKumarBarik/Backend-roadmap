@@ -1,6 +1,6 @@
-# Module 07: The Initialization Handshake
+# The Initialization Handshake
 
-> **Prerequisites:** [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md), [Module 05: Transports: stdio](../05-transports-stdio/README.md), and [Module 06: Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md).  
+> **Prerequisites:** [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md), [Transports: stdio](../05-transports-stdio/README.md), and [Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** AI Platform Engineers, SDK Maintainers, Agent Host Developers
 
@@ -91,7 +91,7 @@ flowchart LR
 | **Client** | `sampling: {}` | Server may send `sampling/createMessage` to ask host LLM for completions | Server blocks waiting on LLM sampling from a client without `sampling` enabled |
 
 > [!CAUTION]
-> **Treat `InitializeResult.instructions` as Untrusted Input:** Hosts often concatenate a server's `instructions` string directly into the LLM's system prompt! Cap `instructions` length (e.g., `<= 2,000` chars), wrap it in `<server_instructions server="...">` XML boundaries, and sanitize override attempts before passing to the model (covered further in [Module 15](../15-security-and-trust-boundaries/README.md)).
+> **Treat `InitializeResult.instructions` as Untrusted Input:** Hosts often concatenate a server's `instructions` string directly into the LLM's system prompt! Cap `instructions` length (e.g., `<= 2,000` chars), wrap it in `<server_instructions server="...">` XML boundaries, and sanitize override attempts before passing to the model (covered further in [Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md)).
 
 ### Quantitative Handshake Latency & `instructions` Token Budget Math
 
@@ -737,8 +737,8 @@ During a `tools/call`, an MCP server attempts to ask the host LLM for a completi
 
 - [Model Context Protocol Specification: Lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) — normative specification for initialization, version negotiation, capability negotiation, and shutdown.
 - [Model Context Protocol Specification (2025-11-25)](https://modelcontextprotocol.io/specification/2025-11-25) — anniversary release extending initialization metadata and discovery.
-- [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — `-32600` / `-32601` error codes and Notification zero-reply semantics.
+- [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) — `-32600` / `-32601` error codes and Notification zero-reply semantics.
 
 ## Next
 
-[Module 08: Primitive: Tools](../08-primitive-tools/README.md)
+[Primitive: Tools](../08-primitive-tools/README.md)

@@ -1,6 +1,6 @@
-# Module 02: Models and Messages
+# Models and Messages
 
-> **Prerequisites:** [Module 01: LangChain Architecture Overview](../01-langchain-architecture-overview/README.md), [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md), and [Track 06, Module 07: Structured Outputs and JSON Schema](../../06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema/README.md).  
+> **Prerequisites:** [LangChain Architecture Overview](../01-langchain-architecture-overview/README.md), [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md), and [Track 06, Module 07: Structured Outputs and JSON Schema](../../06-openai-and-the-model-landscape/07-structured-outputs-and-json-schema/README.md).  
 > **Estimated Reading Time:** 34 minutes  
 > **Target Audience:** AI Backend Engineers, Multi-Provider Platform Developers, Agent Infrastructure Builders
 
@@ -815,4 +815,4 @@ A nightly script invokes `model.batch(five_hundred_docs)` against a `250,000` TP
 
 ## Next
 
-[Module 03: Prompt Templates](../03-prompt-templates/README.md)
+[Prompt Templates](../03-prompt-templates/README.md)

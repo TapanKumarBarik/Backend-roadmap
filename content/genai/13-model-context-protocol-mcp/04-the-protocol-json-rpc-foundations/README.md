@@ -1,6 +1,6 @@
-# Module 04: The Protocol: JSON-RPC Foundations
+# The Protocol: JSON-RPC Foundations
 
-> **Prerequisites:** [Module 02: MCP vs. Function Calling vs. Plugins](../02-mcp-vs-function-calling-vs-plugins/README.md) and [Module 03: Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md).  
+> **Prerequisites:** [MCP vs. Function Calling vs. Plugins](../02-mcp-vs-function-calling-vs-plugins/README.md) and [Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** AI Backend Engineers, Protocol Infrastructure Developers, Agent Runtime Engineers
 
@@ -89,7 +89,7 @@ The JSON-RPC 2.0 specification reserves codes `-32768` through `-32000` for prot
 | **`-32000` to `-32099`** | **Server error (Reserved)** | Implementation-defined transport/application errors (e.g., `-32002` commonly used in MCP SDKs for Resource not found, `-32001` request timeout) | Request `id` |
 
 > [!WARNING]
-> **Never confuse protocol errors (`error`) with tool business failures (`isError: true`):** When a database query fails syntax validation or an external API returns HTTP `429`, `tools/call` returns a normal JSON-RPC `result` containing `"isError": true` so the LLM can read the error and recover—covered in depth in [Module 08](../08-primitive-tools/README.md).
+> **Never confuse protocol errors (`error`) with tool business failures (`isError: true`):** When a database query fails syntax validation or an external API returns HTTP `429`, `tools/call` returns a normal JSON-RPC `result` containing `"isError": true` so the LLM can read the error and recover—covered in depth in [Primitive: Tools](../08-primitive-tools/README.md).
 
 ### Bidirectional Duplex Requests, Progress, and Cancellation
 
@@ -1009,4 +1009,4 @@ A client sends `notifications/cancelled` for `requestId: 19` while a `tools/call
 
 ## Next
 
-[Module 05: Transports: stdio](../05-transports-stdio/README.md)
+[Transports: stdio](../05-transports-stdio/README.md)

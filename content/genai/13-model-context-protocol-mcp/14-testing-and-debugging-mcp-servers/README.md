@@ -1,6 +1,6 @@
-# Module 14: Testing and Debugging MCP Servers
+# Testing and Debugging MCP Servers
 
-> **Prerequisites:** [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md), [Module 05: Transports: stdio](../05-transports-stdio/README.md), [Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md), [Module 12: Building Your First MCP Server](../12-building-your-first-mcp-server/README.md), and [Module 13: Building an MCP Client](../13-building-an-mcp-client/README.md).  
+> **Prerequisites:** [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md), [Transports: stdio](../05-transports-stdio/README.md), [The Initialization Handshake](../07-the-initialization-handshake/README.md), [Building Your First MCP Server (Python SDK)](../12-building-your-first-mcp-server/README.md), and [Building an MCP Client](../13-building-an-mcp-client/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, MCP Server Authors, QA & CI Infrastructure Engineers
 
@@ -798,8 +798,8 @@ When a test sends `tools/call` (`id=12`, sleeping `3 s`) followed `50 ms` later 
 - [MCP Inspector Repository (`modelcontextprotocol/inspector`)](https://github.com/modelcontextprotocol/inspector) — reference Node/React inspector architecture and CLI flags.
 - [Model Context Protocol Specification (2025-06-18 Base & Lifecycle)](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) — normative `initialize`, `notifications/initialized`, and capability negotiation state transitions.
 - [MCP Specification: Cancellation & Error Semantics](https://modelcontextprotocol.io/specification/2025-06-18/basic/utilities/cancellation) — normative handling of `notifications/cancelled` and async race conditions.
-- [Module 05: Transports: stdio](../05-transports-stdio/README.md) — OS pipe deadlock math (`64 KiB` `stderr` drain) and `fd=1` isolation patterns.
+- [Transports: stdio](../05-transports-stdio/README.md) — OS pipe deadlock math (`64 KiB` `stderr` drain) and `fd=1` isolation patterns.
 
 ## Next
 
-[Module 15: Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md)
+[Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md)

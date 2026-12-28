@@ -1,6 +1,6 @@
-# Module 06: Transports: Streamable HTTP and SSE
+# Transports: Streamable HTTP and SSE
 
-> **Prerequisites:** [Module 04: The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) and [Module 05: Transports: stdio](../05-transports-stdio/README.md).  
+> **Prerequisites:** [The Protocol: JSON-RPC Foundations](../04-the-protocol-json-rpc-foundations/README.md) and [Transports: stdio](../05-transports-stdio/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** Distributed Systems Engineers, API Gateway Architects, Cloud AI Platform Engineers
 
@@ -1008,8 +1008,8 @@ When a client posts `{"jsonrpc":"2.0","method":"notifications/initialized"}` to 
 - [Model Context Protocol Specification: Streamable HTTP Transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#streamable-http) — normative spec for `/mcp`, `Mcp-Session-Id`, `MCP-Protocol-Version`, `Last-Event-ID`, and DNS-rebinding defenses.
 - [MCP Specification: Authorization (OAuth 2.1)](https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization) — OAuth 2.1 Bearer token validation and RFC 9728 Protected Resource Metadata.
 - [WHATWG HTML Standard: Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html) — canonical wire framing for `id:`, `event:`, `data:`, and `Last-Event-ID`.
-- [Module 05: Transports: stdio](../05-transports-stdio/README.md) — local subprocess transport alternative.
+- [Transports: stdio](../05-transports-stdio/README.md) — local subprocess transport alternative.
 
 ## Next
 
-[Module 07: The Initialization Handshake](../07-the-initialization-handshake/README.md)
+[The Initialization Handshake](../07-the-initialization-handshake/README.md)

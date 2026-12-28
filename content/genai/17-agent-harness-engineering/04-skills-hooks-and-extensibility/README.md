@@ -1,6 +1,6 @@
-# Module 04: Skills, Hooks and Extensibility
+# Skills, Hooks and Extensibility
 
-> **Prerequisites:** [Module 02: Context Engineering, Memory and Long-Running Agents](../02-context-engineering-memory-and-long-running-agents/README.md), [Module 03: Safety, Permissions and Sandboxing](../03-safety-permissions-and-sandboxing/README.md) and [Module 08: Primitive: Tools](../../13-model-context-protocol-mcp/08-primitive-tools/README.md).  
+> **Prerequisites:** [Context Engineering, Memory and Long-Running Agents](../02-context-engineering-memory-and-long-running-agents/README.md), [Safety, Permissions and Sandboxing](../03-safety-permissions-and-sandboxing/README.md) and [Module 08: Primitive: Tools](../../13-model-context-protocol-mcp/08-primitive-tools/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Platform Engineers, Developer-Tool Builders
 
@@ -1155,4 +1155,4 @@ A skill's `SKILL.md` says to run an install command by hand before using it. Wha
 
 ## Next
 
-[Module 05: OpenClaw, a Harness as a Platform](../05-openclaw-a-harness-as-a-platform/README.md)
+[OpenClaw, a Harness as a Platform](../05-openclaw-a-harness-as-a-platform/README.md)

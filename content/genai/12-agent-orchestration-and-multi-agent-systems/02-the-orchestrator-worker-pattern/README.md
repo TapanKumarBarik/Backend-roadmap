@@ -1,6 +1,6 @@
-# Module 02: The Orchestrator-Worker Pattern
+# The Orchestrator-Worker Pattern
 
-> **Prerequisites:** [Module 01: Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Track 10, Module 08: Planning: Task Decomposition](../../10-ai-agents/08-planning-task-decomposition/README.md), and [Track 10, Module 04: Tools: Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
+> **Prerequisites:** [Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md), [Track 10, Module 08: Planning: Task Decomposition](../../10-ai-agents/08-planning-task-decomposition/README.md), and [Track 10, Module 04: Tools: Definition and Schemas](../../10-ai-agents/04-tools-definition-and-schemas/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Distributed Systems Engineers, Agent Platform Teams
 
@@ -727,8 +727,8 @@ A `5`-task research workflow takes `11.0s` sequentially (`2.2s` per worker). Aft
 - [LangGraph How-To: Map-Reduce Branches with Send](https://langchain-ai.github.io/langgraph/how-tos/map-reduce/) — dynamic `Send` worker fan-out, worker state isolation, and reducer gathering.
 - [OpenAI Docs: Structured Outputs Guide](https://platform.openai.com/docs/guides/structured-outputs) — enforcing strict JSON Schemas for `OrchestrationPlan` emissions.
 - [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., 2025)](https://arxiv.org/abs/2503.13657) — empirical justification for strict task specification contracts between planner and workers.
-- [Module 01: Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md) — broader topology trade-offs and control/data plane boundaries.
+- [Multi-Agent Topologies Overview](../01-multi-agent-topologies-overview/README.md) — broader topology trade-offs and control/data plane boundaries.
 
 ## Next
 
-[Module 03: The Supervisor Pattern](../03-the-supervisor-pattern/README.md)
+[The Supervisor Pattern](../03-the-supervisor-pattern/README.md)

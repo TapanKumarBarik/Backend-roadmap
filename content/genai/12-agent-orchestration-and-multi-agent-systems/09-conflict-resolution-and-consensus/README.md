@@ -1,6 +1,6 @@
-# Module 09: Conflict Resolution and Consensus
+# Conflict Resolution and Consensus
 
-> **Prerequisites:** [Module 08: Shared State and Blackboards](../08-shared-state-and-blackboards/README.md), [Track 10, Module 12: Reflection and Self-Correction](../../10-ai-agents/12-reflection-and-self-correction/README.md), and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
+> **Prerequisites:** [Shared State and Blackboards](../08-shared-state-and-blackboards/README.md), [Track 10, Module 12: Reflection and Self-Correction](../../10-ai-agents/12-reflection-and-self-correction/README.md), and [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
 > **Estimated Reading Time:** 34 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Safety Architects, Distributed Systems Engineers
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-Once specialist agents read and write to a shared Blackboard ([Module 08](../08-shared-state-and-blackboards/README.md)), they inevitably disagree. `PerformanceAgent` proposes removing a slow validation join; `SecurityAgent` blocks the PR for missing authorization checks; `BillingAgent` recommends a `\$450` refund while `FraudAgent` scores high risk. Leaving resolution to whichever agent wrote last degrades system safety to coin flips.
+Once specialist agents read and write to a shared Blackboard ([Shared State and Blackboards](../08-shared-state-and-blackboards/README.md)), they inevitably disagree. `PerformanceAgent` proposes removing a slow validation join; `SecurityAgent` blocks the PR for missing authorization checks; `BillingAgent` recommends a `\$450` refund while `FraudAgent` scores high risk. Leaving resolution to whichever agent wrote last degrades system safety to coin flips.
 
 The instinct of most engineering teams is to add `"vote 3 times"` or `"let the agents debate until they agree"`. Both shortcuts fail silently in production: **majority voting across three calls to the exact same model and prompt exhibits severe error correlation**, amplifying shared pretraining blind spots instead of canceling errors; meanwhile, **unconstrained multi-agent debate suffers from inter-agent sycophancy**, where confident wrong peers bully a lone correct specialist into abandoning a valid objection by Round 2.
 
@@ -656,8 +656,8 @@ When `CoderA` and `CoderB` propose conflicting bug fixes, a Frontier Arbiter cho
 - [Debate or Vote: Which Yields Better Decisions in Multi-Agent Large Language Models? (Choi et al., 2025)](https://arxiv.org/abs/2508.17536) — empirical and theoretical separation of debate dynamics vs. majority aggregation.
 - [Peacemaker or Troublemaker: How Sycophancy Shapes Multi-Agent Debate (Yao et al., 2025)](https://arxiv.org/abs/2509.23055) — formal analysis of inter-agent sycophancy and Disagreement Collapse.
 - [Track 10, Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md) — escalation queue design and interrupt/approval boundaries.
-- [Module 08: Shared State and Blackboards](../08-shared-state-and-blackboards/README.md) — versioned state storage where resolved consensus outcomes commit atomically.
+- [Shared State and Blackboards](../08-shared-state-and-blackboards/README.md) — versioned state storage where resolved consensus outcomes commit atomically.
 
 ## Next
 
-[Module 10: Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md)
+[Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md)

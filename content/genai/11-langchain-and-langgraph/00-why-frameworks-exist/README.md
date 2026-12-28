@@ -1,4 +1,4 @@
-# Module 00: Why Frameworks Exist (and When to Skip Them)
+# Why Frameworks Exist (and When to Skip Them)
 
 > **Prerequisites:** [Track 10, Module 03: Building a ReAct Agent From Scratch](../../10-ai-agents/03-building-a-react-agent-from-scratch/README.md), [Track 06, Module 17: Provider Abstraction and Model Routing](../../06-openai-and-the-model-landscape/17-provider-abstraction-and-model-routing/README.md), and [Track 09, Module 01: Naive RAG End to End](../../09-retrieval-augmented-generation/01-naive-rag-end-to-end/README.md).  
 > **Estimated Reading Time:** 32 minutes  
@@ -725,4 +725,4 @@ After upgrading a high-level framework dependency in `requirements.txt`, functio
 
 ## Next
 
-[Module 01: LangChain Architecture Overview](../01-langchain-architecture-overview/README.md)
+[LangChain Architecture Overview](../01-langchain-architecture-overview/README.md)

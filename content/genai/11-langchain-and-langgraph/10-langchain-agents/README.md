@@ -1,6 +1,6 @@
-# Module 10: LangChain Agents
+# LangChain Agents
 
-> **Prerequisites:** [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), [Module 08: Tools and Toolkits](../08-tools-and-toolkits/README.md), [Module 09: Retrievers and Vector Store Integration](../09-retrievers-and-vector-store-integration/README.md), and [Track 10, Module 02: The ReAct Loop](../../10-ai-agents/02-the-react-loop/README.md).  
+> **Prerequisites:** [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), [Tools and Toolkits](../08-tools-and-toolkits/README.md), [Retrievers and Vector Store Integration](../09-retrievers-and-vector-store-integration/README.md), and [Track 10, Module 02: The ReAct Loop](../../10-ai-agents/02-the-react-loop/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Runtime Architects, Reliability & SRE Engineers
 
@@ -758,8 +758,8 @@ A fintech team builds an internal refund-processing agent using `create_tool_cal
 - **Shipping `initialize_agent` or `ZeroShotAgent` in new codebases:** Legacy text-scratchpad parsing fails silently on markdown formatting and trailing commentary (`OutputParserException`). Always use native `tool_calls` (`create_react_agent` / `create_tool_calling_agent`).
 - **Leaving `AgentExecutor` defaults (`max_iterations=15`, `max_execution_time=None`):** Unbounded wall time hangs client requests indefinitely and triggers upstream webhook retry storms; always set strict `max_iterations` and `max_execution_time < gateway_timeout`.
 - **Setting `handle_parsing_errors=True` without duplicate-call detection:** Blindly telling a failing agent `"Could not parse output, try again"` often triggers `10+` identical wasted retries. Pair error recovery with a `(tool_name, args_hash)` repetition circuit breaker.
-- **Forcing multi-step approval workflows or branching retries inside `AgentExecutor`:** Attempting to simulate HITL pauses or crash checkpoints inside an opaque `while` loop requires brittle hacks; graduate directly to **LangGraph** ([Module 11](../11-why-langgraph-the-limits-of-chains/README.md)).
-- **Binding `20+` tools to a single monolithic ReAct agent:** Tool accuracy drops sharply as candidate tool counts grow; either scope toolkits tightly ([Module 08](../08-tools-and-toolkits/README.md)) or split responsibilities across a LangGraph supervisor/router graph.
+- **Forcing multi-step approval workflows or branching retries inside `AgentExecutor`:** Attempting to simulate HITL pauses or crash checkpoints inside an opaque `while` loop requires brittle hacks; graduate directly to **LangGraph** ([Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md)).
+- **Binding `20+` tools to a single monolithic ReAct agent:** Tool accuracy drops sharply as candidate tool counts grow; either scope toolkits tightly ([Tools and Toolkits](../08-tools-and-toolkits/README.md)) or split responsibilities across a LangGraph supervisor/router graph.
 
 ---
 
@@ -817,8 +817,8 @@ An engineering lead asks whether to build a new customer-account workflow (requi
 - [LangChain Python Docs: Migrate from `AgentExecutor` to LangGraph](https://python.langchain.com/docs/how_to/migrate_agent/) — official migration guide covering `max_iterations`, timeouts, and `create_react_agent`.
 - [LangGraph Docs: `create_react_agent` How-To](https://langchain-ai.github.io/langgraph/how-tos/create-react-agent/) — building durable, interruptible ReAct agents in LangGraph.
 - [ReAct: Synergizing Reasoning and Acting in Language Models (Yao et al., 2022)](https://arxiv.org/abs/2210.03629) — foundational paper behind the Thought/Action/Observation loop.
-- [Module 11: Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — deep dive into explicit graph state, cycles, persistence, and HITL interrupts.
+- [Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md) — deep dive into explicit graph state, cycles, persistence, and HITL interrupts.
 
 ## Next
 
-[Module 11: Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md)
+[Why LangGraph: The Limits of Chains](../11-why-langgraph-the-limits-of-chains/README.md)

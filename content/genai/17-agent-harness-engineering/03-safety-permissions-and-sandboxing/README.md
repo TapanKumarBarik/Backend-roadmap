@@ -1,6 +1,6 @@
-# Module 03: Safety, Permissions and Sandboxing
+# Safety, Permissions and Sandboxing
 
-> **Prerequisites:** [Module 00: What an Agent Harness Is](../00-what-an-agent-harness-is/README.md), [Module 01: Tools and the Agent-Computer Interface](../01-tools-and-the-agent-computer-interface/README.md) and [Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
+> **Prerequisites:** [What an Agent Harness Is](../00-what-an-agent-harness-is/README.md), [Tools and the Agent-Computer Interface](../01-tools-and-the-agent-computer-interface/README.md) and [Module 13: Human-in-the-Loop Patterns](../../10-ai-agents/13-human-in-the-loop-patterns/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Agent Platform Engineers, Security and Platform Engineers
 
@@ -908,4 +908,4 @@ A support agent reads tickets (written by customers), can look up the customer's
 
 ## Next
 
-[Module 04: Skills, Hooks and Extensibility](../04-skills-hooks-and-extensibility/README.md)
+[Skills, Hooks and Extensibility](../04-skills-hooks-and-extensibility/README.md)

@@ -1,6 +1,6 @@
-# Module 16: The MCP Ecosystem
+# The MCP Ecosystem
 
-> **Prerequisites:** [Module 01: The M×N Integration Problem](../01-the-mxn-integration-problem/README.md), [Module 03: Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md), [Module 13: Building an MCP Client](../13-building-an-mcp-client/README.md), and [Module 15: Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md).  
+> **Prerequisites:** [The M×N Integration Problem](../01-the-mxn-integration-problem/README.md), [Architecture: Hosts, Clients and Servers](../03-architecture-hosts-clients-and-servers/README.md), [Building an MCP Client](../13-building-an-mcp-client/README.md), and [Security and Trust Boundaries](../15-security-and-trust-boundaries/README.md).  
 > **Estimated Reading Time:** 32 minutes  
 > **Target Audience:** AI Platform Engineers, Developer Tooling Architects, Enterprise Integration Leads
 
@@ -586,4 +586,4 @@ An enterprise team is building two integrations: (A) giving a coding assistant r
 
 ## Next
 
-[Module 17: Capstone Project](../17-capstone-project/README.md)
+[Capstone Project](../17-capstone-project/README.md)

@@ -1,6 +1,6 @@
-# Module 11: Why LangGraph: The Limits of Chains
+# Why LangGraph: The Limits of Chains
 
-> **Prerequisites:** [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), [Module 06: Chains](../06-chains/README.md), and [Module 10: LangChain Agents](../10-langchain-agents/README.md).  
+> **Prerequisites:** [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md), [Chains](../06-chains/README.md), and [LangChain Agents](../10-langchain-agents/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, Agentic Platform Architects, Distributed Systems Engineers
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-In [Module 06: Chains](../06-chains/README.md), LCEL chains (`prompt | model | parser` and `create_retrieval_chain`) give you clean, streamable pipelines in twenty lines of code. Because data moves strictly left-to-right across a **Directed Acyclic Graph (DAG)**, latency is predictable, spans trace cleanly in LangSmith, and every run completes inside a single HTTP request lifecycle.
+In [Chains](../06-chains/README.md), LCEL chains (`prompt | model | parser` and `create_retrieval_chain`) give you clean, streamable pipelines in twenty lines of code. Because data moves strictly left-to-right across a **Directed Acyclic Graph (DAG)**, latency is predictable, spans trace cleanly in LangSmith, and every run completes inside a single HTTP request lifecycle.
 
 That illusion breaks the instant product requirements turn **agentic**: *"Draft a SQL migration, execute it against a staging container, feed any Postgres error traceback back to the model up to 4 times, pause for DBA approval via Slack if the query drops a column, and never re-run paid research steps if our Kubernetes pod rolls mid-flight."* Trying to cram loops, mutable scratchpads, and multi-hour waits into `RunnableBranch`, Python recursion inside `RunnableLambda`, or LangChain's legacy `AgentExecutor` (`while True` black-box loop) produces un-resumable memory leaks, race conditions across parallel branches, and runaway API bills. **LangGraph** solves this by replacing ad-hoc pipes and opaque `while` loops with an explicit, checkpointed **Bulk Synchronous Parallel (BSP) state machine** modeled on Google's **Pregel** architecture.
 
@@ -688,7 +688,7 @@ Keep **(A)** as a pure stateless LCEL `Runnable` chain (`prompt | llm.with_struc
 
 ## 6. Common Mistakes & Troubleshooting
 
-- **Wrapping single-pass linear RAG in a `StateGraph` for hype:** Adding nodes, reducers, and checkpointers to a pure `retrieve -> generate` endpoint adds serialization overhead and complexity with zero upside. Keep linear pipelines in LCEL ([Module 06](../06-chains/README.md)) until you hit cycles, durability, or complex multi-actor branching.
+- **Wrapping single-pass linear RAG in a `StateGraph` for hype:** Adding nodes, reducers, and checkpointers to a pure `retrieve -> generate` endpoint adds serialization overhead and complexity with zero upside. Keep linear pipelines in LCEL ([Chains](../06-chains/README.md)) until you hit cycles, durability, or complex multi-actor branching.
 - **Throwing away LCEL inside LangGraph nodes:** Engineers migrating to LangGraph sometimes revert to raw string formatting and manual JSON parsing inside nodes. Keep `prompt | model.with_structured_output(...)` LCEL pipelines *inside* nodes while passing `config: RunnableConfig` through so LangSmith tracing and `.astream()` token callbacks propagate seamlessly.
 - **Blocking a graph node with `time.sleep` or webhook polling for HITL:** Waiting inside a node function defeats Pregel checkpoint suspension and pins worker threads just like legacy `AgentExecutor`. Always exit/interrupt at a superstep boundary so the worker frees memory immediately.
 - **Migrating `AgentExecutor` without replacing implicit scratchpad mutation:** Simply wrapping an entire `AgentExecutor` inside a single LangGraph node keeps the black-box `while` loop intact—meaning crashes inside the executor still lose mid-loop tool history. Break `agent` and `tools` into explicit graph nodes connected by cyclic edges.
@@ -749,9 +749,9 @@ A `10`-step research agent calls `\$0.20` worth of paid search and LLM calls per
 - [LangGraph Low-Level Concepts (State, Reducers, Pregel Runtime)](https://langchain-ai.github.io/langgraph/concepts/low_level/) — canonical reference for supersteps, synchronization barriers, and state graph compilation.
 - [LangGraph.js Official Documentation](https://langchain-ai.github.io/langgraphjs/) — TypeScript/JavaScript `StateGraph`, `Annotation`, and durable streaming APIs.
 - [Pregel: A System for Large-Scale Graph Processing (Malewicz et al., SIGMOD 2010)](https://research.google/pubs/pregel-a-system-for-large-scale-graph-processing/) — foundational Google Research paper defining BSP supersteps and barrier synchronization.
-- [Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md) — composable `Runnable` pipes and concurrency controls used inside individual LangGraph nodes.
-- [Module 06: Chains](../06-chains/README.md) — acyclic DAG chain architectures and where static chains terminate.
+- [LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md) — composable `Runnable` pipes and concurrency controls used inside individual LangGraph nodes.
+- [Chains](../06-chains/README.md) — acyclic DAG chain architectures and where static chains terminate.
 
 ## Next
 
-[Module 12: LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md)
+[LangGraph: State and Nodes](../12-langgraph-state-and-nodes/README.md)

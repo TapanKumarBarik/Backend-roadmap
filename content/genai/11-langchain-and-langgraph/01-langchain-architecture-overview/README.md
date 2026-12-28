@@ -1,6 +1,6 @@
-# Module 01: LangChain Architecture Overview
+# LangChain Architecture Overview
 
-> **Prerequisites:** [Module 00: Why Frameworks Exist (and When to Skip Them)](../00-why-frameworks-exist/README.md) and [Track 06, Module 17: Provider Abstraction and Model Routing](../../06-openai-and-the-model-landscape/17-provider-abstraction-and-model-routing/README.md).  
+> **Prerequisites:** [Why Frameworks Exist (and When to Skip Them)](../00-why-frameworks-exist/README.md) and [Track 06, Module 17: Provider Abstraction and Model Routing](../../06-openai-and-the-model-landscape/17-provider-abstraction-and-model-routing/README.md).  
 > **Estimated Reading Time:** 30 minutes  
 > **Target Audience:** AI Backend Engineers, Microservice Architects, Platform Infrastructure Teams
 
@@ -666,4 +666,4 @@ An engineering org must switch its contract-summarization domain service from `C
 
 ## Next
 
-[Module 02: Models and Messages](../02-models-and-messages/README.md)
+[Models and Messages](../02-models-and-messages/README.md)

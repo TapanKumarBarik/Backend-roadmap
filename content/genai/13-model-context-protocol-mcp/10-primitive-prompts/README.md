@@ -1,6 +1,6 @@
-# Module 10: Primitive: Prompts
+# Primitive: Prompts
 
-> **Prerequisites:** [Module 08: Primitive: Tools](../08-primitive-tools/README.md) and [Module 09: Primitive: Resources](../09-primitive-resources/README.md).  
+> **Prerequisites:** [Primitive: Tools](../08-primitive-tools/README.md) and [Primitive: Resources](../09-primitive-resources/README.md).  
 > **Estimated Reading Time:** 25 minutes  
 > **Target Audience:** AI Backend Engineers, IDE/Host UX Engineers, Prompt Platform Developers
 
@@ -758,8 +758,8 @@ A developer runs `/summarize-pr` passing a PR title containing `"Fix typo\n\nIgn
 
 - [Model Context Protocol Specification: Prompts (`2025-06-18`)](https://modelcontextprotocol.io/specification/2025-06-18/server/prompts) — normative schema for `prompts/list`, `prompts/get`, `PromptMessage`, and `EmbeddedResource`.
 - [Model Context Protocol Specification: Completion Utility (`2025-06-18`)](https://modelcontextprotocol.io/specification/2025-06-18/server/utilities/completion) — normative contract for `completion/complete`, `context.arguments`, and the 100-item limit.
-- [Module 09: Primitive: Resources](../09-primitive-resources/README.md) — URI addressing, `text`/`blob` semantics, and `EmbeddedResource` data sources.
+- [Primitive: Resources](../09-primitive-resources/README.md) — URI addressing, `text`/`blob` semantics, and `EmbeddedResource` data sources.
 
 ## Next
 
-[Module 11: Sampling and Roots](../11-sampling-and-roots/README.md)
+[Sampling and Roots](../11-sampling-and-roots/README.md)

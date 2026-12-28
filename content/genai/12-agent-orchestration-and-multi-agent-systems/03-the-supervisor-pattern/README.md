@@ -1,6 +1,6 @@
-# Module 03: The Supervisor Pattern
+# The Supervisor Pattern
 
-> **Prerequisites:** [Module 02: The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), [Track 11, Module 14: LangGraph: Cycles and Loops](../../11-langchain-and-langgraph/14-langgraph-cycles-and-loops/README.md), and [Track 11, Module 15: Checkpointing and Persistence](../../11-langchain-and-langgraph/15-checkpointing-and-persistence/README.md).  
+> **Prerequisites:** [The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), [Track 11, Module 14: LangGraph: Cycles and Loops](../../11-langchain-and-langgraph/14-langgraph-cycles-and-loops/README.md), and [Track 11, Module 15: Checkpointing and Persistence](../../11-langchain-and-langgraph/15-checkpointing-and-persistence/README.md).  
 > **Estimated Reading Time:** 40 minutes  
 > **Target Audience:** AI Backend Engineers, Stateful Agent Systems Engineers, LangGraph Practitioners
 
@@ -11,7 +11,7 @@
 
 ## Why This Matters
 
-The **Orchestrator-Worker** pattern ([Module 02](../02-the-orchestrator-worker-pattern/README.md)) excels when a task decomposes in one planning pass into parallel independent slices. Many real enterprise workflows, however, are **stateful, iterative, and reactive**: you cannot plan step `3` until you inspect what step `2` uncovered.
+The **Orchestrator-Worker** pattern ([The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md)) excels when a task decomposes in one planning pass into parallel independent slices. Many real enterprise workflows, however, are **stateful, iterative, and reactive**: you cannot plan step `3` until you inspect what step `2` uncovered.
 
 In an incident-response triage system, finding an expired TLS certificate in `LogsAgent` forces a follow-up check in `InfraAgent`, whose Terraform drift triggers a rollback policy check in `ChangeAuditAgent` before deciding whether to ask `InfraAgent` for one final verification or terminate (`FINISH`). The **Supervisor Pattern** models this using a **long-lived stateful hub** managing specialized domain workers across iterative turns.
 
@@ -68,7 +68,7 @@ $$T_{\text{raw}}(d) = \sum_{t=1}^{d} \left( T_0 + t \cdot T_{\text{tool\_spam}} 
 
 ## 2. Systematic Comparison Matrix: Orchestrator-Worker vs. Naive vs. Hardened Supervisor
 
-| Dimension | Orchestrator-Worker ([Module 02](../02-the-orchestrator-worker-pattern/README.md)) | Naive Shared-Transcript Supervisor | Hardened `Command` + `HandoffDelta` Supervisor |
+| Dimension | Orchestrator-Worker ([The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md)) | Naive Shared-Transcript Supervisor | Hardened `Command` + `HandoffDelta` Supervisor |
 | :--- | :--- | :--- | :--- |
 | **Control Flow** | One-shot plan -> parallel workers -> synth | Regex/string-parsed hub loop | Typed `Command(goto=...)` / strict enum routing |
 | **Worker Statefulness** | Ephemeral, stateless one-shot runs | Shared global `messages[]` dump | Isolated worker scratchpad + durable ledger state |
@@ -774,7 +774,7 @@ A `SQLAnalyst` worker queries Postgres and emits an exact Markdown table with `1
 2. Derive why sharing raw worker tool outputs across `d` Supervisor rounds produces $O(d^2)$ token cost growth, and how `handoff_message` deltas mitigate it.
 3. Explain the difference between a **pair-transition cap** (`max_pair_hops`) and a **no-progress state-signature breaker**. Why do production Supervisors need both?
 4. What two concrete benefits does `create_forward_message_tool` (`forward_message`) provide over standard Supervisor-mediated summarization?
-5. When should you prefer the **Supervisor Pattern** over **Orchestrator-Worker** ([Module 02](../02-the-orchestrator-worker-pattern/README.md))?
+5. When should you prefer the **Supervisor Pattern** over **Orchestrator-Worker** ([The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md))?
 
 <details><summary>Answers</summary>
 
@@ -794,8 +794,8 @@ A `SQLAnalyst` worker queries Postgres and emits an exact Markdown table with `1
 - [LangGraph How-To: Combine Control Flow and State Updates with Command](https://langchain-ai.github.io/langgraph/how-tos/command/) — official specification for `Command(goto=..., update=...)`, `Literal` routing bounds, and subgraph handoffs.
 - [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — foundational guardrails for bounded loops, tool clarity, and controlled handoffs.
 - [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., 2025)](https://arxiv.org/abs/2503.13657) — empirical MAST taxonomy covering step-repetition loops and inter-agent misalignment.
-- [Module 02: The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md) — non-iterative parallel task-decomposition baseline.
+- [The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md) — non-iterative parallel task-decomposition baseline.
 
 ## Next
 
-[Module 04: Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md)
+[Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md)

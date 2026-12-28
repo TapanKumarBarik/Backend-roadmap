@@ -1,6 +1,6 @@
-# Module 11: CrewAI
+# CrewAI
 
-> **Prerequisites:** [Module 02: The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), [Module 06: Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md), and [Module 10: Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md).  
+> **Prerequisites:** [The Orchestrator-Worker Pattern](../02-the-orchestrator-worker-pattern/README.md), [Sequential and Parallel Pipelines](../06-sequential-and-parallel-pipelines/README.md), and [Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md).  
 > **Estimated Reading Time:** 33 minutes  
 > **Target Audience:** AI Backend Engineers, Product AI Engineers, Multi-Agent Platform Developers
 
@@ -666,9 +666,9 @@ Downstream frontend components crash intermittently when a `Crew` returns prose 
 
 - [CrewAI Official Docs: Flows Concept & Architecture](https://docs.crewai.com/en/concepts/flows) — canonical reference for `@start`, `@listen`, `@router`, `FlowState`, and `@persist`.
 - [CrewAI Documentation Hub](https://docs.crewai.com/) — guides on `Agent`, `Task(output_pydantic=...)`, `Process.sequential`, and `Process.hierarchical`.
-- [Module 10: Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md) — contrasting lower-level explicit `StateGraph` + `Command` orchestration with CrewAI abstractions.
-- [Module 12: AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md) — conversational actor group chats and Microsoft's enterprise agent stack.
+- [Multi-Agent With LangGraph](../10-multi-agent-with-langgraph/README.md) — contrasting lower-level explicit `StateGraph` + `Command` orchestration with CrewAI abstractions.
+- [AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md) — conversational actor group chats and Microsoft's enterprise agent stack.
 
 ## Next
 
-[Module 12: AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md)
+[AutoGen and Semantic Kernel](../12-autogen-and-semantic-kernel/README.md)

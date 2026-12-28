@@ -1,6 +1,6 @@
-# Module 04: Output Parsers
+# Output Parsers
 
-> **Prerequisites:** [Module 02: Models and Messages](../02-models-and-messages/README.md), [Module 03: Prompt Templates](../03-prompt-templates/README.md), and [Track 07, Module 08: Structured Output Prompting](../../07-prompt-engineering/08-structured-output-prompting/README.md).  
+> **Prerequisites:** [Models and Messages](../02-models-and-messages/README.md), [Prompt Templates](../03-prompt-templates/README.md), and [Track 07, Module 08: Structured Output Prompting](../../07-prompt-engineering/08-structured-output-prompting/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** AI Backend Engineers, LLM Platform Engineers, API Integration Developers
 
@@ -807,4 +807,4 @@ A frontend team asks for token-level streaming on an expense extraction endpoint
 
 ## Next
 
-[Module 05: LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md)
+[LCEL: The LangChain Expression Language](../05-lcel-the-langchain-expression-language/README.md)
