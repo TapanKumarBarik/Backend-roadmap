@@ -1,0 +1,213 @@
+{
+  "title": "Routing Protocols",
+  "topic": "networking",
+  "difficulty": "advanced",
+  "module": "learn/04-networking-fundamentals/08-routing-protocols/README.md",
+  "description": "Static vs dynamic routing, IGP vs EGP, distance-vector (RIP) vs link-state (OSPF) vs path-vector (BGP), Administrative Distance hierarchy, AS-path loop prevention, and FRRouting vtysh.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what strict order does a router select a winning route for a destination IP?",
+      "options": [
+        { "id": "a", "text": "Longest Prefix Match -> Lowest Administrative Distance (AD) -> Protocol Metric" },
+        { "id": "b", "text": "Lowest Administrative Distance -> Highest Hop Count -> Shortest Prefix" },
+        { "id": "c", "text": "Protocol Metric -> Longest Prefix Match -> Administrative Distance" },
+        { "id": "d", "text": "Alphabetical interface name -> AD -> Prefix" }
+      ],
+      "answer": ["a"],
+      "explanation": "Longest Prefix Match always comes first; AD breaks ties for identical prefixes across protocols; metric breaks ties within the same protocol."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A router learns `10.20.0.0/24` via a static route (`AD 1`) and via OSPF (`AD 110`). Which route is installed in the RIB/FIB?",
+      "options": [
+        { "id": "a", "text": "The OSPF route because OSPF is dynamic" },
+        { "id": "b", "text": "The static route because AD 1 is lower than OSPF's AD 110" },
+        { "id": "c", "text": "Both are load-balanced equally" },
+        { "id": "d", "text": "Neither; they cancel out" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lower Administrative Distance always wins for the same prefix—a stale static route (`AD 1`) overrides OSPF (`AD 110`)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the difference between an IGP and an EGP?",
+      "options": [
+        { "id": "a", "text": "IGPs (RIP, OSPF) route within a single Autonomous System; EGPs (BGP) route between different Autonomous Systems" },
+        { "id": "b", "text": "IGPs are for IPv6; EGPs are for IPv4" },
+        { "id": "c", "text": "IGPs only use static routes" },
+        { "id": "d", "text": "EGPs cannot aggregate CIDR prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "IGPs operate inside one organization's AS; BGP is the EGP connecting independent ASes across the internet."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a link-state protocol (OSPF) differ from a distance-vector protocol (RIP)?",
+      "options": [
+        { "id": "a", "text": "RIP shares hop-count tables with neighbors ('gossip'); OSPF floods LSAs so every router builds an identical topology map and runs Dijkstra SPF" },
+        { "id": "b", "text": "OSPF is capped at 15 hops; RIP has no hop limit" },
+        { "id": "c", "text": "RIP converges faster than OSPF" },
+        { "id": "d", "text": "OSPF only works between different ISPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "OSPF gives every router the full area map and uses bandwidth-derived cost, converging far faster than RIP's 15-hop distance-vector gossip."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is RIP's hop-count metric poorly suited for networks mixing 100 Mbps and 10 Gbps links?",
+      "options": [
+        { "id": "a", "text": "RIP treats every hop equally regardless of bandwidth, so it may pick a 2-hop slow link over a 3-hop 10 Gbps fiber path" },
+        { "id": "b", "text": "RIP cannot route Ethernet frames" },
+        { "id": "c", "text": "RIP requires BGP ASNs" },
+        { "id": "d", "text": "RIP ignores subnet masks" }
+      ],
+      "answer": ["a"],
+      "explanation": "RIP minimizes hop count only, whereas OSPF minimizes cost (typically inversely proportional to link bandwidth)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the maximum hop count before RIP considers a destination unreachable?",
+      "options": [
+        { "id": "a", "text": "8 hops" },
+        { "id": "b", "text": "15 hops (16 = unreachable)" },
+        { "id": "c", "text": "64 hops" },
+        { "id": "d", "text": "255 hops" }
+      ],
+      "answer": ["b"],
+      "explanation": "RIP caps valid paths at 15 hops; metric 16 represents infinity/unreachable."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does eBGP prevent routing loops between Autonomous Systems?",
+      "options": [
+        { "id": "a", "text": "It drops any received route whose AS-path already contains its own ASN" },
+        { "id": "b", "text": "It caps AS-path at 15 hops" },
+        { "id": "c", "text": "It uses Dijkstra SPF across the whole internet" },
+        { "id": "d", "text": "It relies on ARP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Seeing its own AS number in an incoming `AS-path` proves the route looped back, so BGP rejects it immediately."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why might a BGP router prefer a longer AS-path over a shorter AS-path?",
+      "options": [
+        { "id": "a", "text": "Commercial policy attributes (such as higher Local_Preference for a peering/customer link) are evaluated before AS-path length" },
+        { "id": "b", "text": "BGP always prefers the longest path" },
+        { "id": "c", "text": "BGP ignores AS-path completely" },
+        { "id": "d", "text": "Longer AS-paths have lower OSPF cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "BGP is policy-driven: business relationships (`Local_Preference`) take precedence over raw AS-path hop count."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the role of OSPF `Area 0` (the backbone area)?",
+      "options": [
+        { "id": "a", "text": "Every non-backbone OSPF area must connect to Area 0 to exchange inter-area routes hierarchically without flooding everything flatly" },
+        { "id": "b", "text": "Area 0 is reserved exclusively for static routes" },
+        { "id": "c", "text": "Area 0 disables Dijkstra SPF" },
+        { "id": "d", "text": "Area 0 is the BGP default route" }
+      ],
+      "answer": ["a"],
+      "explanation": "Area 0 anchors multi-area OSPF hierarchy, bounding LSA flooding domains."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What are the default Administrative Distances for Connected, Static, eBGP, OSPF, and RIP?",
+      "options": [
+        { "id": "a", "text": "Connected 0, Static 1, eBGP 20, OSPF 110, RIP 120" },
+        { "id": "b", "text": "RIP 1, OSPF 20, Static 110, Connected 120, eBGP 200" },
+        { "id": "c", "text": "Static 0, Connected 1, OSPF 20, eBGP 110, RIP 255" },
+        { "id": "d", "text": "All protocols share AD 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard AD ranking: Connected (`0`) < Static (`1`) < eBGP (`20`) < OSPF (`110`) < RIP (`120`)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a router has `10.5.0.0/16` learned via OSPF (`AD 110`) and `10.0.0.0/8` configured as a static route (`AD 1`), traffic to `10.5.1.10` uses the static route.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Longest Prefix Match comes *before* Administrative Distance: `/16` is more specific than `/8`, so OSPF wins for `10.5.1.10`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does BGP use CIDR route aggregation (supernetting) at ISP scale?",
+      "options": [
+        { "id": "a", "text": "ISPs advertise one summarized prefix upstream instead of thousands of individual customer subnets, keeping the global routing table manageable" },
+        { "id": "b", "text": "BGP splits every /24 into /32 host routes globally" },
+        { "id": "c", "text": "BGP replaces IP addresses with MAC addresses" },
+        { "id": "d", "text": "Aggregation disables loop detection" }
+      ],
+      "answer": ["a"],
+      "explanation": "CIDR aggregation shrinks global BGP table growth by summarizing contiguous customer blocks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In FRRouting (`vtysh`), which command displays the Routing Information Base (RIB) with `[AD/Metric]` tags?",
+      "options": [
+        { "id": "a", "text": "show ip route" },
+        { "id": "b", "text": "show interfaces" },
+        { "id": "c", "text": "show version" },
+        { "id": "d", "text": "ip neigh" }
+      ],
+      "answer": ["a"],
+      "explanation": "`show ip route` in `vtysh` prints each prefix alongside its source and `[AD/Metric]` (e.g., `O>* ... [110/20]`)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `vtysh` command verifies that OSPF neighbors have formed a complete adjacency?",
+      "options": [
+        { "id": "a", "text": "show ip ospf neighbor" },
+        { "id": "b", "text": "show ip bgp summary" },
+        { "id": "c", "text": "ping -c 3" },
+        { "id": "d", "text": "ss -tlnp" }
+      ],
+      "answer": ["a"],
+      "explanation": "`show ip ospf neighbor` confirms neighbors reached `FULL` state."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main operational trade-off of dynamic routing compared to static routing?",
+      "options": [
+        { "id": "a", "text": "Dynamic routing adds protocol configuration and convergence complexity in exchange for automatic scaling and self-healing around link failures" },
+        { "id": "b", "text": "Dynamic routing requires manual edits on every router after any link failure" },
+        { "id": "c", "text": "Static routing converges automatically across 1,000 routers" },
+        { "id": "d", "text": "Dynamic routing cannot work with subnets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dynamic protocols trade configuration/protocol complexity for automated discovery and fast failure recovery."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "An enterprise commonly runs OSPF internally inside its own AS and eBGP at the edge to peer with upstream ISPs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "IGP (OSPF) handles internal reachability while EGP (eBGP) handles external AS-to-AS routing."
+    }
+  ]
+}

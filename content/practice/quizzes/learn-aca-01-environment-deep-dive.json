@@ -1,0 +1,211 @@
+{
+  "title": "ACA Environment Deep Dive",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/06-azure-container-apps/01-container-apps-environment-deep-dive/README.md",
+  "description": "Environment isolation boundaries, shared VNet/Envoy/Log Analytics wiring, Consumption vs Workload Profiles billing, and immutable properties.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which three infrastructure components are shared by all Container Apps inside the same Environment?",
+      "options": [
+        { "id": "a", "text": "Virtual Network, Log Analytics workspace, and Envoy ingress layer" },
+        { "id": "b", "text": "Container image, KEDA scale rules, and environment variables" },
+        { "id": "c", "text": "SQL Database, Azure Key Vault, and Storage Account" },
+        { "id": "d", "text": "Dedicated GPU profile, public IP, and GitHub repo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Apps in one Environment share the same VNet boundary, Envoy proxy layer, and Log Analytics logging sink."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "True or false: An Azure Container Apps Environment automatically scales its own replica count when traffic spikes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Environments do not scale; individual Container Apps scale independently using their own KEDA rules and min/max replica bounds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you run `az containerapp env create` without specifying `--logs-workspace-id`?",
+      "options": [
+        { "id": "a", "text": "The command fails immediately" },
+        { "id": "b", "text": "Azure silently auto-creates a new billable Log Analytics workspace" },
+        { "id": "c", "text": "Logs are discarded permanently" },
+        { "id": "d", "text": "Logs are written only to your local laptop" }
+      ],
+      "answer": ["b"],
+      "explanation": "Omitting workspace flags causes ACA to auto-create a Log Analytics workspace, which bills per GiB ingested and retained."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why can Azure charges continue after running `az containerapp env delete` on an Environment that used an auto-created workspace?",
+      "options": [
+        { "id": "a", "text": "Deleting an Environment does not delete its linked Log Analytics workspace, which keeps billing for retained data" },
+        { "id": "b", "text": "Consumption apps keep billing after deletion" },
+        { "id": "c", "text": "The resource group recreates the Environment automatically" },
+        { "id": "d", "text": "Envoy proxies bill separately forever" }
+      ],
+      "answer": ["a"],
+      "explanation": "Log Analytics workspaces are independent resources that outlive az containerapp env delete unless deleted explicitly or via az group delete."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Service A is in `env-orders` and Service B is in `env-billing` (same resource group and region). Can Service A call Service B via `http://service-b` or Dapr invocation?",
+      "options": [
+        { "id": "a", "text": "Yes, because they share a resource group" },
+        { "id": "b", "text": "No, internal DNS discovery and Dapr invocation never cross Environment boundaries" },
+        { "id": "c", "text": "Yes, if both use Consumption profiles" },
+        { "id": "d", "text": "Only if both have --min-replicas 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Internal name-based discovery and Dapr sidecar invocation are strictly scoped to a single Environment."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Environment property CANNOT be changed in place after creation without recreating the Environment?",
+      "options": [
+        { "id": "a", "text": "Adding a new Container App" },
+        { "id": "b", "text": "Azure region (--location) and custom VNet / --internal-only mode" },
+        { "id": "c", "text": "Updating a Container App's min-replicas" },
+        { "id": "d", "text": "Adding a Dedicated workload profile to a Workload-Profiles Environment" }
+      ],
+      "answer": ["b"],
+      "explanation": "Region, custom VNet integration, and internal-only exposure are immutable at the Environment layer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the immediate cost impact of creating an Environment with `--enable-workload-profiles` before adding any Dedicated profiles?",
+      "options": [
+        { "id": "a", "text": "It immediately bills 24/7 for a D4 VM" },
+        { "id": "b", "text": "It starts with only the Consumption profile, so idle compute remains $0 until a Dedicated profile is added" },
+        { "id": "c", "text": "It doubles Log Analytics ingestion rates" },
+        { "id": "d", "text": "It disables scale-to-zero on all apps" }
+      ],
+      "answer": ["b"],
+      "explanation": "A fresh workload-profiles Environment contains only the Consumption profile; 24/7 reservation charges begin only when you add a Dedicated profile."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which billing behavior applies to a Dedicated workload profile (e.g., D4, E4, or GPU) when all apps on it have 0 running replicas?",
+      "options": [
+        { "id": "a", "text": "Compute cost drops to $0" },
+        { "id": "b", "text": "You continue paying 24/7 for the reserved underlying compute instances" },
+        { "id": "c", "text": "Azure automatically converts it to Consumption" },
+        { "id": "d", "text": "Billing pauses after 15 minutes of inactivity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dedicated profiles reserve dedicated VM capacity continuously regardless of active replica count, similar to AKS node pools."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the minimum custom VNet subnet size for a Consumption-only Environment versus a Workload-Profiles Environment?",
+      "options": [
+        { "id": "a", "text": "/28 for Consumption-only; /24 for Workload Profiles" },
+        { "id": "b", "text": "/23 (512 IPs) for Consumption-only; /27 (32 IPs) for Workload Profiles" },
+        { "id": "c", "text": "/16 for both" },
+        { "id": "d", "text": "/30 for both" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consumption-only VNet environments require at least a /23 subnet, whereas Workload-Profiles environments require only a /27 subnet."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which CLI command lists available Dedicated compute and GPU profile SKUs in `eastus`?",
+      "options": [
+        { "id": "a", "text": "az containerapp env workload-profile list-supported --location eastus -o table" },
+        { "id": "b", "text": "az vm list-skus --location eastus" },
+        { "id": "c", "text": "az containerapp revision list" },
+        { "id": "d", "text": "az monitor log-analytics workspace list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp env workload-profile list-supported displays the supported D-series, E-series, and GPU profiles for a region."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which two parameters do you pass to `az containerapp env create` to reuse an existing Log Analytics workspace?",
+      "options": [
+        { "id": "a", "text": "--logs-workspace-id and --logs-workspace-key" },
+        { "id": "b", "text": "--law-name and --law-rg" },
+        { "id": "c", "text": "--storage-account and --sas-token" },
+        { "id": "d", "text": "--insights-id and --tenant-id" }
+      ],
+      "answer": ["a"],
+      "explanation": "You supply the workspace's customerId GUID via --logs-workspace-id and its shared key via --logs-workspace-key."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In an `--internal-only` Environment, setting `--ingress external` on a Container App still exposes it to the public internet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An internal-only Environment uses a private VNet load balancer, so even apps marked --ingress external are reachable only inside the VNet."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which three orthogonal cost surfaces exist in Azure Container Apps?",
+      "options": [
+        { "id": "a", "text": "Consumption replica usage, Dedicated workload profile reservations, and Log Analytics ingestion/retention" },
+        { "id": "b", "text": "Control plane hourly fee, etcd storage, and kubectl licenses" },
+        { "id": "c", "text": "Ingress SSL certificates, DNS queries, and Dapr sidecar fees" },
+        { "id": "d", "text": "Resource group creation, region selection, and CLI extension updates" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACA bills per-second Consumption usage, 24/7 Dedicated profile reservations (if added), and per-GiB Log Analytics ingestion/retention."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which query proves an Environment is wired to your custom Log Analytics workspace?",
+      "options": [
+        { "id": "a", "text": "az containerapp env show ... --query properties.appLogsConfiguration -o jsonc" },
+        { "id": "b", "text": "az containerapp ingress show" },
+        { "id": "c", "text": "az group show" },
+        { "id": "d", "text": "az account show" }
+      ],
+      "answer": ["a"],
+      "explanation": "properties.appLogsConfiguration.logAnalyticsConfiguration.customerId shows the exact workspace GUID attached to the Environment."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When should you choose a Workload-Profiles Environment over a Consumption-only Environment?",
+      "options": [
+        { "id": "a", "text": "When you need >4 vCPU / 8 GiB per replica, GPU profiles, UDR firewall egress, or smaller /27 subnets" },
+        { "id": "b", "text": "Only when deploying static HTML pages" },
+        { "id": "c", "text": "When you want to avoid using Resource Groups" },
+        { "id": "d", "text": "When you want cross-Environment Dapr invocation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workload-Profiles Environments support large Dedicated/GPU SKUs, full UDR egress, and /27 subnets while still offering a Consumption profile."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Two Container Apps in the same Environment can use completely different KEDA scale rules and min/max replica limits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scaling configuration is strictly per Container App, not per Environment."
+    }
+  ]
+}

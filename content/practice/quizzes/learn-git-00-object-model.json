@@ -1,0 +1,213 @@
+{
+  "title": "Git Object Model & Mental Model",
+  "topic": "git",
+  "difficulty": "beginner",
+  "module": "learn/08-git-and-version-control/00-git-object-model-and-mental-model/README.md",
+  "description": "Content-addressed blobs, trees, commits, annotated tags, the Three Trees, .git/ anatomy, detached HEAD, and plumbing recovery.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Git compute the content-addressed hash key for an object stored in .git/objects?",
+      "options": [
+        { "id": "a", "text": "sha1(filename + raw_bytes)" },
+        { "id": "b", "text": "sha1(\"<type> <byte_length>\\0<payload>\")" },
+        { "id": "c", "text": "md5(zlib_compressed_payload)" },
+        { "id": "d", "text": "sha1(timestamp + author_email + filename)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Git prepends the object type, space, byte length, and a null byte to the raw payload before hashing and zlib-compressing it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four fundamental object types are stored inside .git/objects?",
+      "options": [
+        { "id": "a", "text": "blob, tree, commit, tag (annotated)" },
+        { "id": "b", "text": "file, folder, branch, stash" },
+        { "id": "c", "text": "diff, patch, commit, ref" },
+        { "id": "d", "text": "blob, index, branch, remote" }
+      ],
+      "answer": ["a"],
+      "explanation": "Git's object database has only four object types: blob, tree, commit, and annotated tag."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where does Git store a file's name and POSIX mode (such as 100644 or 100755)?",
+      "options": [
+        { "id": "a", "text": "Inside the blob object header" },
+        { "id": "b", "text": "Inside the tree object that references the blob" },
+        { "id": "c", "text": "Inside .git/HEAD" },
+        { "id": "d", "text": "Inside .git/refs/heads/main" }
+      ],
+      "answer": ["b"],
+      "explanation": "Blobs store only raw file bytes; tree objects map filenames and POSIX modes to blob or subtree hashes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If you commit a 200 MB file and then copy it to two other directories in the same repo, how much extra blob storage does Git allocate?",
+      "options": [
+        { "id": "a", "text": "400 MB for the two extra copies" },
+        { "id": "b", "text": "200 MB compressed with gzip" },
+        { "id": "c", "text": "Zero extra payload space—all three tree entries point to the same blob hash" },
+        { "id": "d", "text": "600 MB total across three packfiles" }
+      ],
+      "answer": ["c"],
+      "explanation": "Because Git is content-addressed, identical file contents produce the exact same SHA-1 hash and are stored only once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is creating a new Git branch an O(1) operation regardless of repository size?",
+      "options": [
+        { "id": "a", "text": "Git copies only modified files in the background" },
+        { "id": "b", "text": "A branch is just a 41-byte text file containing a commit SHA-1 hash in .git/refs/heads/" },
+        { "id": "c", "text": "Git defers branch creation until git push" },
+        { "id": "d", "text": "Branches are stored as symlinks to the working directory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creating a branch writes a 40-character SHA-1 plus newline into .git/refs/heads/<name>."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does .git/HEAD normally contain when you are checked out on the main branch?",
+      "options": [
+        { "id": "a", "text": "The raw 40-character SHA-1 of the root tree" },
+        { "id": "b", "text": "ref: refs/heads/main" },
+        { "id": "c", "text": "A copy of .git/index" },
+        { "id": "d", "text": "The remote origin URL" }
+      ],
+      "answer": ["b"],
+      "explanation": "HEAD is normally a symbolic ref pointing to refs/heads/<branch>. It holds a raw SHA-1 only in detached HEAD state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Git plumbing command inspects the type or pretty-printed content of an object in .git/objects?",
+      "options": [
+        { "id": "a", "text": "git cat-file -t / -p <hash>" },
+        { "id": "b", "text": "git status --porcelain" },
+        { "id": "c", "text": "git diff --cached" },
+        { "id": "d", "text": "git branch --show-current" }
+      ],
+      "answer": ["a"],
+      "explanation": "git cat-file -t prints the object type (blob, tree, commit, tag) and -p pretty-prints its contents."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You staged a new file with `git add` and then accidentally ran `git reset --hard HEAD` before committing. How can you still recover the file?",
+      "options": [
+        { "id": "a", "text": "Run git reflog to check out the staged commit" },
+        { "id": "b", "text": "Scan for the dangling blob using `git fsck --lost-found` and read it with `git cat-file -p`" },
+        { "id": "c", "text": "Run git restore --staged on the file" },
+        { "id": "d", "text": "It is impossible; git add never writes to .git/objects" }
+      ],
+      "answer": ["b"],
+      "explanation": "git add writes the blob into .git/objects immediately. Even after reset --hard clears the index, the dangling blob remains until git gc prunes it."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Deleting a secret file in a new commit removes its blob from .git/objects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because commits are immutable snapshots in a DAG, previous commits still reference the secret blob until history is rewritten and the secret is rotated."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in CI if a runner checks out a specific commit SHA (detached HEAD) and a script runs `git rev-parse --abbrev-ref HEAD`?",
+      "options": [
+        { "id": "a", "text": "It prints main" },
+        { "id": "b", "text": "It prints the literal string HEAD" },
+        { "id": "c", "text": "It exits with code 128" },
+        { "id": "d", "text": "It prints the commit's root tree hash" }
+      ],
+      "answer": ["b"],
+      "explanation": "In detached HEAD state, HEAD is not a symbolic branch ref, so git rev-parse --abbrev-ref HEAD outputs HEAD."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the difference between a lightweight tag and an annotated tag in .git/objects?",
+      "options": [
+        { "id": "a", "text": "Lightweight tags create no object in .git/objects; annotated tags create a full immutable tag object" },
+        { "id": "b", "text": "Annotated tags cannot be pushed to remotes" },
+        { "id": "c", "text": "Lightweight tags store GPG signatures while annotated tags do not" },
+        { "id": "d", "text": "There is no internal difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lightweight tag is just a 41-byte ref file pointing to a commit, whereas an annotated tag creates a tag object with tagger, date, message, and optional signature."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens inside .git/objects when you run `git commit --amend`?",
+      "options": [
+        { "id": "a", "text": "Git mutates the existing commit object in place" },
+        { "id": "b", "text": "Git writes a brand-new commit object pointing to the same parent and updates the branch ref" },
+        { "id": "c", "text": "Git deletes the previous commit from .git/objects immediately" },
+        { "id": "d", "text": "Git converts the commit into a lightweight tag" }
+      ],
+      "answer": ["b"],
+      "explanation": "Git objects are immutable. Amending creates a new commit object and moves the branch pointer; the old commit remains reachable via reflog."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which file acts as Git's Staging Area (Index) mapping working-tree paths to staged blob hashes?",
+      "options": [
+        { "id": "a", "text": ".git/HEAD" },
+        { "id": "b", "text": ".git/index" },
+        { "id": "c", "text": ".git/logs/HEAD" },
+        { "id": "d", "text": ".git/config" }
+      ],
+      "answer": ["b"],
+      "explanation": ".git/index is the binary cache representing the proposed tree snapshot for the next commit."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Two developers initializing separate repositories with identical files and commit messages at different timestamps will produce the exact same commit SHA-1 hash.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Their blob and tree hashes will match, but commit objects include author, committer, and Unix timestamps, producing different commit hashes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why do binary .tar.gz or .mp4 files bloat Git packfiles even after delta compression?",
+      "options": [
+        { "id": "a", "text": "Git skips zlib compression on binary files" },
+        { "id": "b", "text": "Already-compressed binary files have high entropy, yielding near-zero delta compression savings" },
+        { "id": "c", "text": "Git stores binary files in .git/refs/ instead of packfiles" },
+        { "id": "d", "text": "Packfiles only compress files smaller than 1 KB" }
+      ],
+      "answer": ["b"],
+      "explanation": "Delta compression excels on line-based text files, whereas high-entropy compressed binaries cannot be efficiently delta-compressed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which plumbing command writes a tree object directly from the current Staging Area (.git/index)?",
+      "options": [
+        { "id": "a", "text": "git hash-object" },
+        { "id": "b", "text": "git write-tree" },
+        { "id": "c", "text": "git update-ref" },
+        { "id": "d", "text": "git verify-pack" }
+      ],
+      "answer": ["b"],
+      "explanation": "git write-tree writes the current index state as a tree object in .git/objects and prints its hash."
+    }
+  ]
+}

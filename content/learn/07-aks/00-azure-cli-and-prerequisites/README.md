@@ -1,11 +1,32 @@
 # Azure CLI and Prerequisites
 
-> **Prerequisites:** Docker & container fundamentals, Kubernetes basics (`kind`/`minikube`), and an active Azure account.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers transitioning to managed Kubernetes.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 1 of 10** · Prerequisites: Docker (`learn/02-docker`), Kubernetes Basics (`learn/03-kubernetes`)
+
+> [!sixty]
+> 1. **Every `az` command targets your active subscription.** Always run `az account show` before creating resources so you don't provision billable AKS nodes in the wrong subscription.
+> 2. **Resource groups are logical folders, not billing boundaries.** Deleting a resource group (`az group delete --yes --no-wait`) deletes everything inside it cleanly.
+> 3. **AKS Free tier makes the control plane \$0/hr, not the cluster.** You still pay hourly for worker node VMs, managed OS/PV disks, Load Balancers, Public IPs, and egress bandwidth.
+> 4. **`az aks install-cli` installs both `kubectl` and `kubelogin`.** You need `kubectl` immediately and `kubelogin` for Entra ID (Azure AD) cluster authentication later.
+> 5. **Register `Microsoft.ContainerService` before `az aks create`.** Unregistered subscriptions fail cluster creation until the provider reaches `Registered`.
 
 > [!TIP]
 > **The Golden Rule of AKS Prerequisites:** Always verify `az account show` before creating any resource—every resource group and AKS node pool inherits the active subscription's billing and RBAC boundary, and worker node VMs incur hourly VM charges the moment they provision regardless of whether a single pod is scheduled.
+
+## Roadmap
+
+Before you spin up a single Azure VM in AKS, you need a verified Azure CLI session pinned to the right subscription, `kubectl` + `kubelogin` on your `PATH`, and a clear mental model of what AKS bills for even when idle.
+
+After this lecture you will be able to:
+- Authenticate the Azure CLI and pin the correct subscription with `az account set`.
+- Install `kubectl` and `kubelogin` via `az aks install-cli` and register `Microsoft.ContainerService`.
+- Explain the ownership and billing split between the AKS control plane (`free` vs `standard`), user Resource Groups, and `MC_*` managed Resource Groups.
+- Use `az group delete --yes --no-wait` to tear down billable lab infrastructure reliably.
+
+> [!key]
+> Check `az account show` before every lab, register `Microsoft.ContainerService`, and remember that AKS Free tier waives only control-plane fees—worker node VMs bill hourly from the moment they boot.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -47,6 +68,12 @@ flowchart LR
     UserRG -->|Owns| Disks
     UserRG -->|Owns| LB
 ```
+
+> [!model]
+> Think of Azure's hierarchy like **a corporate credit card (Subscription), project folders (Resource Groups), and a managed server room (`MC_*` RG)**: the card pays the bills, each project folder holds your cluster definition, and AKS builds the actual racks, cables, and disks inside the `MC_*` room on your behalf.
+
+> [!pitfall]
+> **Assuming `--tier free` means an AKS cluster costs \$0.** The Free tier only waives the managed control-plane fee; worker node VMs, managed OS disks, and Load Balancers bill continuously until you stop or delete the cluster.
 
 ### Core Concepts
 
@@ -450,28 +477,93 @@ Everything here is reachable with the `az account` and `az group` command famili
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] AKS CLI & Prerequisites — Master Cheat Sheet
+> ### 1. Subscription & Provider Setup
+> - `az login && az account show --output table`: Authenticate and verify the active billing subscription.
+> - `az account set --subscription "<name-or-id>"`: Pin the target subscription before creating resources.
+> - `az provider register --namespace Microsoft.ContainerService`: Register the AKS resource provider.
+>
+> ### 2. Tooling & Resource Group Lifecycle
+> - `az aks install-cli`: Install `kubectl` and `kubelogin` for AKS + Entra ID auth.
+> - `az group create --name rg-aks-learn --location eastus`: Create a logical resource container.
+> - `az group delete --name rg-aks-learn --yes --no-wait`: Non-blocking full teardown of all resources inside.
+>
+> ### 3. Pre-Flight Safety Checklist
+> - [ ] Active subscription verified via `az account show`
+> - [ ] `Microsoft.ContainerService` provider in `Registered` state
+> - [ ] `kubectl version --client` succeeds on `PATH`
+> - [ ] Resource group inventory checked before and after each study session
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the difference between an Azure subscription and a resource group?
-2. Why is `az account show` a useful command to run before creating any resource?
-3. On the AKS Free tier, what part of the cluster is free, and what do you still pay for?
-4. What does `az group delete --name X --yes --no-wait` do, and why might you want `--no-wait`?
-5. Why does an idle AKS cluster still cost money even with zero pods deployed to it?
-6. What command installs `kubectl` via the Azure CLI, and what related tool does it also install for later Azure AD authentication?
+## Interview questions
+
+> [!interview]
+> **What is the difference between an Azure Subscription, a User Resource Group, and the `MC_*` Resource Group in AKS?**  
+> A **Subscription** is the billing and IAM/quota boundary. A **User Resource Group** is a logical container where you create the AKS cluster resource. The **`MC_*` Resource Group** is automatically created and reconciled by AKS to hold the underlying runtime infrastructure (VMSS worker nodes, OS disks, NICs, and Load Balancers).
+
+> [!interview]
+> **On the AKS Free tier, what is actually free and what still incurs Azure charges?**  
+> Only the **managed Kubernetes control plane** (`kube-apiserver`, `etcd`, `kube-scheduler`, `kube-controller-manager`) is free (\$0/hr, no SLA). You still pay hourly for worker node VMs, managed OS/PV disks, Load Balancers, Public IPs, and egress bandwidth—even with zero pods scheduled.
+
+> [!interview]
+> **Why does `az group delete --name rg-aks --yes --no-wait` matter in CI/CD cleanup scripts?**  
+> `--yes` suppresses the interactive `(y/n)` confirmation prompt that would hang a non-interactive pipeline, and `--no-wait` returns immediately instead of blocking the terminal for 5–15 minutes while Azure tears down VMs and Load Balancers.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question AKS CLI & Prerequisites Quiz](/practice/quiz/learn-aks-00-azure-cli-prerequisites/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the difference between an Azure subscription and a resource group?</strong></summary>
 
-1. A subscription is the billing and access boundary — everything is billed to and permissioned under a subscription. A resource group is a logical container *within* a subscription that groups related resources together for management and bulk deletion; it has no billing identity of its own.
-2. Because `az` commands operate against whatever subscription is currently "active." If you have access to multiple subscriptions, the active one might not be the one you intend to use, and resources would be created in (and billed to) the wrong place.
-3. The managed control plane (API server, etcd, scheduler) is free on the Free tier. You still pay for the worker node VMs, their disks, any load balancers/public IPs, and egress bandwidth.
-4. It deletes the resource group `X` and everything inside it without an interactive confirmation prompt (`--yes`) and without blocking the terminal until deletion completes (`--no-wait`, returns immediately while deletion happens in the background).
-5. Because the worker nodes are ordinary Azure VMs billed at normal hourly rates for as long as they exist — billing is tied to the VM running, not to whether it's doing useful work.
-6. `az aks install-cli`; it also installs `kubelogin`, used for Azure AD-integrated cluster authentication (covered in module 07).
-
+A subscription is the billing and access boundary; a resource group is a logical container *within* a subscription used to organize and bulk-delete related resources.
 </details>
+
+<details>
+<summary><strong>2. Why is <code>az account show</code> essential before creating any resource?</strong></summary>
+
+Because `az` commands execute against the currently active subscription—if you have multiple subscriptions, you could accidentally provision billable nodes in the wrong one.
+</details>
+
+<details>
+<summary><strong>3. On the AKS Free tier, what part of the cluster is free and what do you still pay for?</strong></summary>
+
+The managed control plane is free; you still pay for worker node VMs, managed disks, Load Balancers/Public IPs, and egress bandwidth.
+</details>
+
+<details>
+<summary><strong>4. What does <code>az group delete --name X --yes --no-wait</code> do?</strong></summary>
+
+It deletes resource group `X` and everything inside it without prompting for confirmation (`--yes`) and without blocking the shell until deletion finishes (`--no-wait`).
+</details>
+
+<details>
+<summary><strong>5. Why does an idle AKS cluster still cost money even with zero application pods?</strong></summary>
+
+Worker nodes are ordinary Azure VMs billed at hourly VM rates for as long as they exist, regardless of pod count.
+</details>
+
+<details>
+<summary><strong>6. What command installs <code>kubectl</code> via the Azure CLI, and what companion tool does it install?</strong></summary>
+
+`az aks install-cli`, which installs both `kubectl` and `kubelogin` (used later for Entra ID authentication).
+</details>
+
+---
+
+## Summary
+
+- **Pin your subscription with `az account set`** and verify with `az account show` before creating any billable Azure resource.
+- **Install `kubectl` and `kubelogin`** via `az aks install-cli` and register `Microsoft.ContainerService` on your subscription.
+- **Understand AKS cost ownership:** Free tier waives only control-plane fees; worker VMs, disks, and Load Balancers bill continuously.
+- **Use `az group delete --yes --no-wait`** to tear down lab resource groups cleanly without hanging scripts.
+
+---
+
+## 9. Operational Validation Checkpoints
 
 ---
 

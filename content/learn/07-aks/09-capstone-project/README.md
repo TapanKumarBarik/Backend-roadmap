@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** Completion of AKS Track Modules 00–08 and the Kubernetes track capstone ([03-kubernetes/12-capstone-project](../../03-kubernetes/12-capstone-project/README.md)).  
-> **Estimated Reading Time:** 90–120 minutes (end-to-end build, load verification, CI/CD validation, and teardown)  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 10 of 10** · Prerequisites: CI/CD GitHub Actions to AKS (`learn/07-aks/08-cicd-github-actions-to-aks`), Kubernetes Capstone (`learn/03-kubernetes/12-capstone-project`)
+
+> [!sixty]
+> 1. **Build and validate vertically layer by layer.** Cluster + `--attach-acr` first -> Helm chart second -> shared Ingress Public IP third -> Container Insights + HPA/CA fourth -> OIDC CI/CD last.
+> 2. **Every layer seam has a distinct failure signature.** Blank `ADDRESS` = `ingressClassName` mismatch; `ImagePullBackOff` = missing `AcrPull`; HPA `<unknown>` = missing `resources.requests.cpu`.
+> 3. **Keep `--max-count` tight on Cluster Autoscaler.** Under synthetic load, HPA + CA will spin up real Azure VMs up to `--max-count`.
+> 4. **Use OIDC + `${{ github.sha }}` + `kubectl rollout status` in CI/CD.** Never deploy `:latest` or skip the rollout gate.
+> 5. **Audit subscriptions, workspaces, and soft-deleted Key Vaults after `az group delete`.** Confirm empty `az group list`, `az aks list`, `az monitor log-analytics workspace list`, and `az keyvault list-deleted`.
 
 > [!TIP]
 > **The Golden Rule of the AKS Capstone:** Build and validate vertically layer-by-layer—cluster and ACR `AcrPull` identity first, baseline manifests or Helm chart second, Ingress public IP third, Container Insights and HPA fourth, and OIDC CI/CD last—because debugging Helm templating, Azure networking, and RBAC simultaneously masks the failing boundary; keep an explicit inventory of every resource created so final teardown leaves zero orphaned Log Analytics workspaces, Key Vaults, or public IPs.
+
+## Roadmap
+
+This capstone integrates the entire AKS track (Modules 00–08) and your Helm chart from Track 03 into one production-shaped deployment—with private ACR pulls, shared Ingress, Container Insights, dual-layer autoscaling, secretless OIDC CI/CD, and a zero-leakage teardown.
+
+After this lecture you will be able to:
+- Stand up a full-stack AKS topology vertically (Cluster/ACR -> Helm -> Ingress -> Monitoring/Autoscaling -> OIDC CI/CD).
+- Pinpoint multi-layer integration faults (`ingressClassName`, `AcrPull`, `requests.cpu`, `RBAC Writer`) from their exact CLI/Kubernetes signatures.
+- Verify dual-layer elasticity (`HPA` + `Cluster Autoscaler`) and historical KQL telemetry (`ContainerLogV2`) under synthetic load.
+- Execute a complete Azure cost-hygiene sweep across Resource Groups, Log Analytics workspaces, and soft-deleted Key Vaults.
+
+> [!key]
+> Validate each AKS layer independently before adding the next, and perform a full subscription-wide cleanup sweep (`az group list`, `az aks list`, `workspace list`, `keyvault list-deleted`) when finished.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -118,6 +139,12 @@ sequenceDiagram
     HPA-->>Eng: TARGETS unknown/80% (missing CPU requests)
     Note over HPA: Pods OOMKill instead of scaling replicas
 ```
+
+> [!model]
+> Think of the AKS Capstone like **commissioning a multi-story factory**: first pour the foundation and loading dock (AKS + `--attach-acr`), install the machinery (`Helm` + `ClusterIP`), open one front gate (`Ingress`), wire security cameras and extra shifts (`Container Insights` + `HPA`/`CA`), and finally automate the conveyor belt (`GitHub Actions` OIDC).
+
+> [!pitfall]
+> **Deploying Helm, Ingress, HPA, and OIDC CI/CD in one shot without layer-by-layer checks—and forgetting orphaned telemetry resources after `az group delete`.** When you change four layers at once, a `502` or `<unknown>` masks the real fault; and after teardown, an auto-created Log Analytics workspace in `DefaultResourceGroup-*` or a soft-deleted Key Vault can still linger.
 
 **Step 2: Incomplete Teardown Leaves Orphaned Workspace**
 
@@ -558,3 +585,91 @@ You've now taken an application from a Dockerfile through a local Kubernetes clu
 - **Policy and compliance at scale:** Azure Policy for AKS and/or OPA Gatekeeper, for enforcing organization-wide rules (allowed image registries, required resource limits, etc.) across many clusters and teams instead of trusting individual discipline.
 
 There's no required next step — pick whichever of these solves a problem you actually have.
+
+---
+
+> [!cheatsheet] AKS Capstone & Full Teardown — Master Cheat Sheet
+> ### 1. Vertical Build & Verification Order
+> - `az aks create` + `az aks update --attach-acr`: Provision cluster and `AcrPull` identity.
+> - `helm upgrade --install` + `kubectl get ingress`: Deploy workloads (`ClusterIP` + `requests.cpu`) behind 1 shared Ingress IP.
+> - `az aks enable-addons -a monitoring` + `kubectl autoscale`: Wire Container Insights (`ContainerLogV2`) and HPA + CA (`--max-count`).
+> - `.github/workflows/*.yml`: Automate via OIDC (`id-token: write`), `${{ github.sha }}`, and `kubectl rollout status`.
+>
+> ### 2. Full Cost-Hygiene Teardown Sweep
+> - `az group delete --name <capstone-rg> --yes --no-wait`: Delete cluster, `MC_*`, and attached ACR.
+> - `az monitor log-analytics workspace list -o table`: Catch any workspace in `DefaultResourceGroup-*`.
+> - `az keyvault list-deleted -o table` + `az keyvault purge`: Clear soft-deleted vaults.
+> - `az group list -o table && az aks list -o table`: Confirm zero lingering billable resources.
+>
+> ### 3. Capstone Completion Checklist
+> - [ ] Private ACR pulls work via `--attach-acr` (no `imagePullSecrets`)
+> - [ ] Single shared Ingress IP routes to `ClusterIP` Services
+> - [ ] Container Insights (`ContainerLogV2`) + HPA/CA verified under load
+> - [ ] OIDC GitHub Actions pipeline deploys SHA tags and gates on `rollout status`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In an AKS production deployment, `helm status` shows `deployed` and pods are `Running`, yet `kubectl get ingress` has an empty `ADDRESS` or returns `502`. How do you isolate the seam?**  
+> For an empty `ADDRESS`, check `kubectl get ingressclass` against the Ingress's `spec.ingressClassName` (e.g., `webapprouting.kubernetes.azure.com` vs `nginx`). For a `502` with a valid IP, run `kubectl get endpoints <service>` to verify the `ClusterIP` Service `selector` and `targetPort` match the Helm Deployment's pod labels and container port.
+
+> [!interview]
+> **GitHub Actions authenticates via OIDC and pushes a SHA-tagged image to ACR, but `helm upgrade` / `kubectl set image` fails with `Forbidden`. What RBAC gap is likely?**  
+> The CI identity has `AcrPush` on ACR, but lacks cluster authorization on AKS. Verify it holds `Azure Kubernetes Service Cluster User Role` on the AKS resource, plus `Azure Kubernetes Service RBAC Writer` if `--enable-azure-rbac` is enabled (or a Kubernetes `RoleBinding` for the CI Object ID if using `--enable-aad` K8s RBAC).
+
+> [!interview]
+> **After running `az group delete` on your capstone resource group, which two commands verify you won't get a surprise bill next month?**  
+> Run `az monitor log-analytics workspace list -o table` (to catch auto-created workspaces in `DefaultResourceGroup-*`) and `az network public-ip list` / `az aks list -o table` (plus `az keyvault list-deleted -o table` if Key Vault was used).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question AKS Capstone Project Quiz](/practice/quiz/learn-aks-09-capstone-project/).
+
+<details>
+<summary><strong>1. Why should you build and verify the AKS capstone vertically layer by layer instead of applying everything at once?</strong></summary>
+
+Validating Cluster/ACR -> Helm -> Ingress -> Monitoring/HPA -> OIDC CI/CD one layer at a time isolates each failure (`AcrPull`, `ingressClassName`, `requests.cpu`, RBAC) to the layer just added.
+</details>
+
+<details>
+<summary><strong>2. Your `k6` load test saturates pod CPU, `metrics-server` is running, yet `kubectl get hpa` shows `TARGETS: &lt;unknown&gt;/70%`. Why?</strong></summary>
+
+The Helm `values.yaml` is missing `resources.requests.cpu` on at least one container in the Pod, leaving HPA without a denominator.
+</details>
+
+<details>
+<summary><strong>3. How many Azure Public IPs should a multi-service Helm app behind AKS App Routing use?</strong></summary>
+
+One shared Public IP owned by the Ingress controller's `LoadBalancer` Service, routing internally to `ClusterIP` Services.
+</details>
+
+<details>
+<summary><strong>4. In CI/CD, why does pushing to ACR succeed while `kubectl set image` returns `Forbidden`?</strong></summary>
+
+The CI OIDC identity has `AcrPush` on ACR, but lacks AKS cluster access (`Azure Kubernetes Service Cluster User Role` + `RBAC Writer` or K8s `RoleBinding`).
+</details>
+
+<details>
+<summary><strong>5. Why isn't `az group delete` alone always enough to stop all capstone billing?</strong></summary>
+
+An auto-created Log Analytics workspace in `DefaultResourceGroup-*` or a soft-deleted Key Vault in another RG can survive deleting the cluster's resource group.
+</details>
+
+<details>
+<summary><strong>6. What is the key architectural difference between the Module 08 CI/CD push model and GitOps (ArgoCD/Flux)?</strong></summary>
+
+In CI/CD push, GitHub Actions runs `kubectl`/`helm` from outside the cluster; in GitOps, an in-cluster controller (ArgoCD/Flux) continuously pulls and reconciles against Git as the source of truth.
+</details>
+
+---
+
+## Summary
+
+- **Vertical integration** (Cluster/ACR -> Helm -> Ingress -> Monitoring/HPA -> OIDC CI/CD) keeps every failure boundary clear.
+- **Each layer has a clear health check:** `kubectl get nodes`, `AcrPull` role list, `kubectl get ingress`, `ContainerLogV2`, `kubectl get hpa`, and `kubectl rollout status`.
+- **Control cloud spend throughout** with `--tier free`, `Standard_B2s` nodes, shared Ingress (`ClusterIP` backends), and tight `--max-count`.
+- **Finish with a full subscription sweep** (`az group list`, `az aks list`, `workspace list`, `keyvault list-deleted`) so nothing lingers.

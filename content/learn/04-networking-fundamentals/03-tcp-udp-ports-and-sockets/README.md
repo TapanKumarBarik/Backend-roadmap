@@ -1,12 +1,34 @@
 # TCP, UDP, Ports & Sockets
 
-> **Prerequisites:** [02 — DNS Fundamentals](../02-dns-fundamentals/README.md) and a Linux terminal with `ss`, `nc` (netcat), `curl`, and `tcpdump`.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Systems Engineers, Site Reliability Engineers.  
-> **Free PDF Notes:** [SD-B-003: TCP Explained](https://backendroadmap.com/notes/system-design/SD-B-003.pdf), [SD-B-004: TCP Handshake, FIN/RST & TIME_WAIT](https://backendroadmap.com/notes/system-design/SD-B-004.pdf), [SD-B-005: UDP vs TCP](https://backendroadmap.com/notes/system-design/SD-B-005.pdf), [SD-B-007: Ports, Sockets & Routing](https://backendroadmap.com/notes/system-design/SD-B-007.pdf), [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 4 of 11** · Prerequisites: [02 — DNS Fundamentals](../02-dns-fundamentals/README.md) and a Linux terminal with `ss`, `nc` (netcat), `curl`, and `tcpdump`
+
+> [!sixty]
+> 1. **Instant `Connection refused` (TCP RST) vs. slow `Connection timed out` (`SYN-SENT`).** `RST` proves the host is reachable with no listener on that port; a timeout points to a silent firewall `DROP` or dead host.
+> 2. **Every TCP connection is keyed by a 4-tuple `(srcIP, srcPort, dstIP, dstPort)`.** A single listening socket on `0.0.0.0:443` spawns thousands of connected sockets because each client differs in IP or ephemeral port.
+> 3. **Bind `0.0.0.0` to accept external traffic, not `127.0.0.1`.** A server bound to loopback rejects LAN/container traffic even when the host firewall is wide open.
+> 4. **Growing `CLOSE-WAIT` sockets mean an application FD leak.** The remote peer sent `FIN`, but your own process never called `close()` on the socket.
+> 5. **UDP trades reliability for zero-RTT speed.** DNS, VoIP, and QUIC use UDP to avoid TCP handshake latency and head-of-line blocking, though closed UDP ports may return silence.
+
+> **Free PDF Notes:** [SD-B-003: TCP Explained](/notes/system-design/SD-B-003.pdf), [SD-B-004: TCP Handshake, FIN/RST & TIME_WAIT](/notes/system-design/SD-B-004.pdf), [SD-B-005: UDP vs TCP](/notes/system-design/SD-B-005.pdf), [SD-B-007: Ports, Sockets & Routing](/notes/system-design/SD-B-007.pdf), [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
 
 > [!TIP]
 > **The Golden Rule of Transport Troubleshooting:** **Instant `Connection refused` (TCP RST)** means the destination host is alive and reachable, but nothing is listening on that port. **Slow `Connection timed out` (stuck in `SYN-SENT`)** means your packets never got a reply—pointing to a firewall drop, dead host, or broken route. Always inspect `ss -tlnp` on the target before blaming the network.
+
+## Roadmap
+
+Every `Connection refused`, `Connection timed out`, `Address already in use`, and `Too many open files` outage is a Transport-layer socket state event—and reading `ss` turns guesswork into exact diagnosis.
+
+After this lecture you will be able to:
+- Trace the TCP 3-way handshake (`SYN`, `SYN-ACK`, `ACK`) and 4-way teardown (`FIN`, `TIME-WAIT`, `CLOSE-WAIT`).
+- Distinguish `LISTEN` vs. connected sockets via the 4-tuple and diagnose `127.0.0.1` vs. `0.0.0.0` bind traps.
+- Interpret `ss -tlnp` and `ss -tan` states (`SYN-SENT`, `ESTABLISHED`, `TIME-WAIT`, `CLOSE-WAIT`) to pinpoint FD leaks vs. firewall drops.
+- Choose between TCP and UDP based on ordering, RTT overhead, head-of-line blocking, and closed-port behavior.
+
+> [!key]
+> `RST` means "reachable, nobody listening"; `SYN-SENT` timeout means "packets vanished"; `CLOSE-WAIT` means "your own process forgot to close the socket."
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -65,6 +87,12 @@ TCP builds a **reliable, ordered byte stream** over best-effort IP using sequenc
 
 ### UDP: Connectionless, Low-Latency Datagrams
 **UDP** adds only source/destination ports and a checksum to IP: **no handshake, no ACK, no retransmission, no ordering**. DNS queries, audio/video calls, and real-time gaming prefer UDP because retrying or skipping a lost packet is faster than stalling the entire stream (head-of-line blocking). Note that closed UDP ports may return ICMP "Port Unreachable" or stay completely silent, making `nc -zv -u` unreliable for reachability checks.
+
+> [!model]
+> Think of a TCP listening socket like **a hotel front desk at `0.0.0.0:443`**: every guest arrives at the same front desk, gets assigned their own private room key (a connected socket identified by the 4-tuple `(clientIP, clientPort, serverIP, 443)`), and the front desk stays free for the next guest.
+
+> [!pitfall]
+> **Testing UDP port reachability with `nc -zv -u` and assuming "succeeded" means a service is healthy.** UDP has no handshake; if a firewall silently drops ICMP Port Unreachable, `nc -u` reports success even when nothing is listening on the remote UDP port.
 
 ---
 
@@ -532,9 +560,99 @@ Closed-book. Don't reopen earlier modules while attempting these. These delibera
 
 ---
 
+> [!cheatsheet] TCP, UDP, Ports & Sockets — Master Cheat Sheet
+> ### 1. Port Ranges & Socket States
+> - `0–1023` (Well-known privileged), `1024–49151` (Registered), `32768–60999` (Linux ephemeral)
+> - `LISTEN` — Accepting connections (check `127.0.0.1` vs `0.0.0.0`!)
+> - `SYN-SENT` — Waiting for `SYN-ACK` (firewall `DROP` or dead host)
+> - `TIME-WAIT` — Active closer waiting ~60s for stray packets (normal)
+> - `CLOSE-WAIT` — Peer closed, **local process has not called `close()`** (FD leak!)
+>
+> ### 2. Transport Inspection Commands
+> - `ss -tlnp` — Show listening TCP sockets with numeric ports and PIDs
+> - `ss -tan state close-wait` — Count leaking sockets stuck in `CLOSE-WAIT`
+> - `nc -zv <host> <port>` — Fast TCP connect test (instant RST vs slow timeout)
+> - `tcpdump -ni any port <port>` — Observe live `SYN`, `SYN-ACK`, `FIN`, and `RST` flags
+>
+> ### 3. Socket Triage Checklist
+> - [ ] Verify listener bind address (`0.0.0.0` vs `127.0.0.1`) with `ss -tlnp`
+> - [ ] Separate instant `RST` (no listener) from slow timeout (`DROP` / no route)
+> - [ ] Monitor `CLOSE-WAIT` counts and `ulimit -n` to catch unclosed HTTP/DB clients
+> - [ ] Set `SO_REUSEADDR` and bounded connect/read timeouts in every server and client
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How can a single web server listening on `0.0.0.0:443` serve 5,000 concurrent clients on the same port?**  
+> Each TCP connection is uniquely keyed by its **4-tuple** `(source IP, source port, destination IP, destination port)`. The single listening socket accepts connections and hands each client a distinct connected socket file descriptor whose source IP or ephemeral source port differs from every other client.
+
+> [!interview]
+> **A production service accumulates thousands of sockets in `CLOSE-WAIT` and eventually crashes with `Too many open files`. What is happening?**  
+> `CLOSE-WAIT` means the remote peer already sent `FIN` and the kernel acknowledged it, but the local application never called `close()` on its socket (often due to missing `defer resp.Body.Close()` or unclosed connection pools). Unlike `TIME-WAIT`, `CLOSE-WAIT` never expires on its own until the process closes the FD or exits.
+
+> [!interview]
+> **You run `nc -zv api.internal 5432` and get an instant `Connection refused`, whereas port `8443` hangs for 30 seconds and times out. What does each tell you?**  
+> Instant `Connection refused` means `api.internal` is reachable and its kernel replied with a TCP `RST` because no process is listening on `5432` (or it is bound only to `127.0.0.1`). A 30-second timeout on `8443` means the `SYN` (or `SYN-ACK`) was silently dropped—typically by a firewall `DROP` rule.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question TCP, UDP, Ports & Sockets Quiz](/practice/quiz/learn-net-03-tcp-udp-ports-sockets/).
+
+<details>
+<summary><strong>1. What four fields form a TCP connection's 4-tuple?</strong></summary>
+
+`(source IP, source port, destination IP, destination port)`.
+</details>
+
+<details>
+<summary><strong>2. Which command lists all listening TCP sockets with numeric ports and owning processes on Linux?</strong></summary>
+
+`ss -tlnp` (add `sudo` to see PIDs/processes owned by other users).
+</details>
+
+<details>
+<summary><strong>3. What is the difference between <code>TIME-WAIT</code> and <code>CLOSE-WAIT</code>?</strong></summary>
+
+`TIME-WAIT` is a normal ~60-second cooldown on the side that initiated the close; `CLOSE-WAIT` means the remote peer closed and the local application has failed to close its file descriptor.
+</details>
+
+<details>
+<summary><strong>4. Why does a server bound to <code>127.0.0.1:8080</code> fail health checks from another host or container?</strong></summary>
+
+`127.0.0.1` only accepts traffic on the local loopback interface; external traffic requires binding to `0.0.0.0` (or the host's LAN IP).
+</details>
+
+<details>
+<summary><strong>5. Which TCP flags are exchanged in the 3-way handshake?</strong></summary>
+
+Client sends `SYN`, server replies `SYN-ACK`, client sends `ACK`.
+</details>
+
+<details>
+<summary><strong>6. Why does DNS normally use UDP while HTTP/1.1 and PostgreSQL use TCP?</strong></summary>
+
+DNS queries are small single request/response exchanges where avoiding a 3-way handshake RTT matters and retries are cheap; HTTP and SQL require reliable, ordered byte streams.
+</details>
+
+---
+
+## Summary
+
+- **4-tuple multiplexing:** One `LISTEN` socket spawns many connected sockets keyed by `(srcIP, srcPort, dstIP, dstPort)`.
+- **Read failure speed:** Instant `RST` (`Connection refused`) = reachable host, no listener; slow timeout (`SYN-SENT`) = silent firewall `DROP` or dead path.
+- **Watch socket states:** `ss -tlnp` catches `127.0.0.1` bind traps, and rising `CLOSE-WAIT` exposes application FD leaks.
+- **TCP vs. UDP:** TCP guarantees ordered bytes with 1-RTT setup; UDP skips handshakes and ordering for low-latency datagrams.
+- **Next:** Move to [05 — Routing, NAT & Firewalls](../05-routing-nat-and-firewalls/README.md) to trace how packets traverse route tables, NAT gateways, and stateful firewalls.
+
+---
+
 ## 10. Free PDF Notes & Sources
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-003: TCP Explained](https://backendroadmap.com/notes/system-design/SD-B-003.pdf), [SD-B-004: TCP Handshake, FIN/RST & TIME_WAIT](https://backendroadmap.com/notes/system-design/SD-B-004.pdf), [SD-B-005: UDP vs TCP](https://backendroadmap.com/notes/system-design/SD-B-005.pdf), [SD-B-007: Ports, Sockets & Routing](https://backendroadmap.com/notes/system-design/SD-B-007.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-003: TCP Explained](/notes/system-design/SD-B-003.pdf), [SD-B-004: TCP Handshake, FIN/RST & TIME_WAIT](/notes/system-design/SD-B-004.pdf), [SD-B-005: UDP vs TCP](/notes/system-design/SD-B-005.pdf), [SD-B-007: Ports, Sockets & Routing](/notes/system-design/SD-B-007.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

@@ -1,11 +1,32 @@
 # Creating an AKS Cluster
 
-> **Prerequisites:** Azure CLI installed & authenticated, `kubectl` available, `Microsoft.ContainerService` provider registered, and target resource group prepared (Module 00).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 2 of 10** · Prerequisites: Azure CLI & Prerequisites (`learn/07-aks/00-azure-cli-and-prerequisites`)
+
+> [!sixty]
+> 1. **Every AKS cluster requires at least one System Node Pool.** System pools run mandatory add-ons (`CoreDNS`, `metrics-server`) and cannot scale to 0; optional User Node Pools can scale to 0.
+> 2. **AKS manages a separate `MC_<rg>_<cluster>_<region>` resource group.** Never manually edit or delete VMs, NICs, or NSGs inside `MC_*`—manage them via `az aks`.
+> 3. **`az aks get-credentials` merges into `~/.kube/config` and switches `current-context`.** Always verify `kubectl config current-context` before mutating anything if you also have local `kind` or prod contexts.
+> 4. **Use `--tier free` and `--node-vm-size Standard_B2s` for learning clusters.** Standard tier adds an hourly control-plane SLA charge meant for production.
+> 5. **`az aks stop` pauses node VM billing without deleting the cluster.** Some attached disks/IPs still bill; use `az group delete` when finished with a module.
 
 > [!TIP]
 > **The Golden Rule of AKS Cluster Lifecycle:** Never manually edit or delete VMs, disks, or NICs inside the AKS-managed `MC_*` resource group—AKS continuously reconciles that group against your cluster spec; manage nodes strictly via `az aks` / `kubectl`, and always verify `kubectl config current-context` before executing commands after merging AKS credentials.
+
+## Roadmap
+
+This lesson turns Azure CLI commands into a real two-node AKS cluster, wires `kubectl` to its managed control plane, and establishes safe context and cost-control habits (`az aks stop` vs `az group delete`).
+
+After this lecture you will be able to:
+- Provision a cost-conscious 2-node AKS cluster (`Standard_B2s`, `--tier free`) and inspect its `MC_*` infrastructure resource group.
+- Distinguish System Node Pools (mandatory, minimum 1 node) from User Node Pools (optional, scale-to-zero capable).
+- Merge cluster credentials into `~/.kube/config` via `az aks get-credentials` and switch contexts safely.
+- Pause or tear down cluster billing with `az aks stop`, `az aks scale`, or `az group delete`.
+
+> [!key]
+> Never touch resources inside `MC_*` directly, always check `kubectl config current-context` after `az aks get-credentials`, and stop or delete learning clusters between sessions.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -48,6 +69,12 @@ flowchart TD
     VMSS --> Node2
     Node1 ~~~ Net
 ```
+
+> [!model]
+> Think of an AKS cluster like **a managed apartment complex**: `rg-aks-learn` holds the deed (`aks-learn`), Azure operates the leasing office (managed control plane), and `MC_*` is the locked utility basement containing the actual boilers and wiring (VMSS nodes, disks, Load Balancers) that only the building's maintenance crew (`az aks`) should touch.
+
+> [!pitfall]
+> **Running `az aks get-credentials` and immediately executing `kubectl delete` without checking `current-context`.** `get-credentials` updates your active context in `~/.kube/config` to the newly fetched cluster, making it dangerously easy to delete objects in the wrong cluster.
 
 ### Core Concepts
 
@@ -458,28 +485,89 @@ No commands given here — figure it out yourself using what you know from this 
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] Creating & Managing AKS Clusters — Master Cheat Sheet
+> ### 1. Provision & Connect
+> - `az aks create -g rg-aks-learn -n aks-learn --node-count 2 --node-vm-size Standard_B2s --tier free --generate-ssh-keys`: Create a minimal 2-node cluster.
+> - `az aks get-credentials -g rg-aks-learn -n aks-learn`: Merge cluster credentials into `~/.kube/config`.
+> - `kubectl config current-context && kubectl get nodes -o wide`: Confirm active context and node readiness.
+>
+> ### 2. Scaling & Cost Control
+> - `az aks scale -g rg-aks-learn -n aks-learn --nodepool-name nodepool1 --node-count 1`: Scale pool node count (system pool min is 1).
+> - `az aks stop -g rg-aks-learn -n aks-learn`: Pause worker VM billing between study sessions.
+> - `az group delete -n rg-aks-learn --yes --no-wait`: Permanently destroy cluster and `MC_*` resources.
+>
+> ### 3. Cluster Lifecycle Checklist
+> - [ ] `--tier free` and small VM SKU (`Standard_B2s`) chosen for learning labs
+> - [ ] Never manually modify VMs, NICs, or NSGs inside `MC_*`
+> - [ ] `kubectl config current-context` verified before every mutating `kubectl` command
+> - [ ] Cluster stopped (`az aks stop`) or deleted (`az group delete`) at end of session
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the difference between the system node pool and a user node pool?
-2. What does the `--tier` flag control, and why is `free` the right choice for this track?
-3. Where do the actual node VMs, disks, and NICs for your cluster live, resource-group-wise, and why shouldn't you manage that resource group by hand?
-4. What does `az aks get-credentials` actually do to your local machine?
-5. What's the practical billing difference between `az aks stop` and `az group delete`?
-6. If `kubectl get nodes` shows a node as `NotReady`, what two commands would you reach for first to investigate?
+## Interview questions
+
+> [!interview]
+> **Why does AKS block scaling the default `nodepool1` down to `0` nodes?**  
+> `nodepool1` is a **System Node Pool**, which hosts mandatory cluster add-ons (`CoreDNS`, `metrics-server`, `konnectivity-agent`). Every AKS cluster must keep at least 1 node in a System Node Pool; only optional **User Node Pools** can scale to 0.
+
+> [!interview]
+> **What happens if an engineer manually edits an NSG rule or deletes a VM inside the `MC_*` resource group?**  
+> AKS owns and continuously reconciles the `MC_*` resource group against the cluster's API state. Manual edits cause configuration drift that AKS may overwrite or that can break cluster upgrades and networking. Always manage cluster infrastructure through `az aks` and Kubernetes objects.
+
+> [!interview]
+> **What is the billing difference between `az aks stop` and `az group delete`?**  
+> `az aks stop` deallocates the worker node VMs so hourly VM compute billing pauses while preserving cluster state for `az aks start`, though attached disks and reserved public IPs may still bill. `az group delete` permanently removes the cluster, `MC_*` group, and all attached resources.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Creating an AKS Cluster Quiz](/practice/quiz/learn-aks-01-creating-aks-cluster/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the difference between a System Node Pool and a User Node Pool?</strong></summary>
 
-1. The system node pool runs critical cluster add-ons (CoreDNS, metrics-server, etc.) and can also run your workloads; a user node pool is an additional pool you add later, typically to isolate specific workloads (different VM size, GPU, taints, etc.) from the system pool.
-2. `--tier` controls the control plane's SLA/scale tier. `free` has no uptime SLA but no extra control-plane cost, which is appropriate for a learning cluster you don't need contractual uptime guarantees for.
-3. In a separate, AKS-managed resource group (named like `MC_<rg>_<cluster>_<region>`). You shouldn't manage it by hand because AKS reconciles its contents to match the cluster/node pool state — manual changes there can be overwritten or cause drift; manage node pools through `az aks`/`kubectl` instead.
-4. It fetches the cluster's kubeconfig (API server address, cluster CA, auth info) and merges it as a new context into your local `~/.kube/config`, the same file used for local kind/minikube contexts.
-5. `az aks stop` pauses billing on the node VMs (and the cluster is fully deleted-and-recreatable via `start`), but some attached resources may still bill. `az group delete` deletes the cluster and its resource group entirely — no way to "start" it back; you'd recreate from scratch.
-6. `kubectl describe node <name>` (check the `Conditions` and `Events` sections) and `kubectl get events --sort-by=.lastTimestamp` (see cluster-wide recent events for context).
-
+A System Node Pool runs critical cluster add-ons (`CoreDNS`, `metrics-server`) and cannot scale to 0; a User Node Pool is optional and isolates application workloads (and can scale to 0).
 </details>
+
+<details>
+<summary><strong>2. What does <code>--tier</code> control, and why use <code>free</code> for learning?</strong></summary>
+
+`--tier` controls the managed control plane's SLA and scale tier (`free` has \$0 control-plane cost and no contractual SLA; `standard` adds an hourly fee and uptime SLA).
+</details>
+
+<details>
+<summary><strong>3. Where do the worker VMs, disks, and Load Balancers live, and why shouldn't you edit them by hand?</strong></summary>
+
+In the AKS-managed `MC_<rg>_<cluster>_<region>` resource group. AKS reconciles it automatically, so manual edits cause drift or break upgrades.
+</details>
+
+<details>
+<summary><strong>4. What does <code>az aks get-credentials</code> do to your local machine?</strong></summary>
+
+It downloads the cluster's endpoint, CA, and auth config, merges them into `~/.kube/config`, and sets `current-context` to that cluster.
+</details>
+
+<details>
+<summary><strong>5. What is the practical billing difference between <code>az aks stop</code> and <code>az group delete</code>?</strong></summary>
+
+`az aks stop` pauses node VM compute charges while disks/IPs may still bill; `az group delete` permanently destroys all resources and stops all billing.
+</details>
+
+<details>
+<summary><strong>6. If <code>kubectl get nodes</code> shows a node as <code>NotReady</code>, which two commands do you run first?</strong></summary>
+
+`kubectl describe node <name>` (for `Conditions` and `Events`) and `kubectl get events --sort-by=.lastTimestamp`.
+</details>
+
+---
+
+## Summary
+
+- **`az aks create` provisions two resource groups:** your user RG holds the cluster resource, while `MC_*` holds the reconciled VMs, disks, and Load Balancers.
+- **System vs. User pools:** every cluster needs at least one System Node Pool (>= 1 node); User pools are optional and can scale to 0.
+- **Context hygiene is critical:** `az aks get-credentials` switches `current-context` in `~/.kube/config`, so always verify before mutating.
+- **Control cloud spend** with `--tier free`, `Standard_B2s` nodes, `az aks stop` between sessions, and `az group delete` when finished.
 
 ---
 

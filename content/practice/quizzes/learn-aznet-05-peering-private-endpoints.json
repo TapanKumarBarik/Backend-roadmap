@@ -1,0 +1,211 @@
+{
+  "title": "Azure VNet Peering & Private Endpoints",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/05-azure-networking/05-vnet-peering-and-private-endpoints/README.md",
+  "description": "Bidirectional VNet peering, non-transitivity, CIDR overlap rules, --allow-forwarded-traffic, Service vs Private Endpoints, and privatelink.* Private DNS wiring.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Spoke A and Spoke B are each peered with Hub VNet, but not with each other. By default, can a VM in Spoke A reach a VM in Spoke B?",
+      "options": [
+        { "id": "a", "text": "No, because VNet peering is strictly non-transitive" },
+        { "id": "b", "text": "Yes, traffic flows through the hub automatically" },
+        { "id": "c", "text": "Yes, if both spokes are in the same resource group" },
+        { "id": "d", "text": "No, because a hub VNet can only have one peering" }
+      ],
+      "answer": ["a"],
+      "explanation": "VNet peering is non-transitive. Spoke-to-spoke traffic requires direct peering or routing through a hub Firewall/NVA with UDRs and `--allow-forwarded-traffic`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You created a peering from `hub-vnet` to `spokeA-vnet` and its state is `Initiated` instead of `Connected`. Why?",
+      "options": [
+        { "id": "a", "text": "The matching reverse peering link from `spokeA-vnet` back to `hub-vnet` has not been created" },
+        { "id": "b", "text": "Peering requires a VPN gateway in `GatewaySubnet` first" },
+        { "id": "c", "text": "Peering takes 24 hours to become `Connected`" },
+        { "id": "d", "text": "You need to attach a NAT Gateway to both VNets" }
+      ],
+      "answer": ["a"],
+      "explanation": "VNet peering requires two matching links—one on each VNet pointing at the other—before moving from `Initiated` to `Connected`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You attempt to peer two VNets that both use `10.0.0.0/16`. What happens?",
+      "options": [
+        { "id": "a", "text": "ARM rejects the peering (`VirtualNetworksHaveOverlappingAddressSpaces`); you must re-address one VNet" },
+        { "id": "b", "text": "Azure automatically translates overlapping IPs with NAT" },
+        { "id": "c", "text": "It succeeds if `--allow-forwarded-traffic` is passed" },
+        { "id": "d", "text": "It succeeds if the VNets are in different regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peered VNets must have strictly non-overlapping address spaces; there is no override flag."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a Private Endpoint differ from a Service Endpoint?",
+      "options": [
+        { "id": "a", "text": "A Private Endpoint assigns a private NIC IP inside your subnet so public access can be disabled; a Service Endpoint keeps the service's public IP" },
+        { "id": "b", "text": "A Service Endpoint gives the service a private IP inside your subnet" },
+        { "id": "c", "text": "A Private Endpoint is free while a Service Endpoint bills hourly" },
+        { "id": "d", "text": "A Service Endpoint is reachable from on-premises over VPN/ExpressRoute" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private Endpoints map a private IP in your subnet to a PaaS resource, enabling full public access disablement and on-prem/peered reachability."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You created a Private Endpoint for Azure Blob Storage in `spokeA-vnet`, yet `nslookup <acct>.blob.core.windows.net` still returns a public IP. What is missing?",
+      "options": [
+        { "id": "a", "text": "A `privatelink.blob.core.windows.net` Private DNS zone linked to `spokeA-vnet` with the endpoint's `A` record" },
+        { "id": "b", "text": "A Public IP on the Storage account" },
+        { "id": "c", "text": "An Application Gateway in `spokeA-vnet`" },
+        { "id": "d", "text": "Enabling `--allow-gateway-transit` on the peering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without the `privatelink.*` Private DNS zone linked to the querying VNet and holding the endpoint's `A` record, DNS resolves to the public IP."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What exact Private DNS zone name is required for an Azure Blob Storage Private Endpoint?",
+      "options": [
+        { "id": "a", "text": "`privatelink.blob.core.windows.net`" },
+        { "id": "b", "text": "`blob.core.windows.net`" },
+        { "id": "c", "text": "`storage.internal`" },
+        { "id": "d", "text": "`privatelink.azure.com`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Blob Storage Private Endpoints use the `privatelink.blob.core.windows.net` Private DNS zone."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which peering flag must be enabled so a hub Firewall or NVA can forward traffic between two peered spokes?",
+      "options": [
+        { "id": "a", "text": "`--allow-forwarded-traffic`" },
+        { "id": "b", "text": "`--allow-gateway-transit`" },
+        { "id": "c", "text": "`--use-remote-gateways`" },
+        { "id": "d", "text": "`--registration-enabled`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--allow-forwarded-traffic` permits traffic whose source IP did not originate inside the directly peered VNet, enabling hub-and-spoke forwarding."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A Private Endpoint for Azure SQL is in `spokeA-vnet` (working) and public access is disabled. Why do queries from peered `spokeB-vnet` fail with public firewall errors?",
+      "options": [
+        { "id": "a", "text": "`spokeB-vnet` is not linked to `privatelink.database.windows.net`, so it still resolves the SQL FQDN to its public IP" },
+        { "id": "b", "text": "Private Endpoints cannot be reached across VNet peerings" },
+        { "id": "c", "text": "You must create a second Private Endpoint in `spokeB-vnet`" },
+        { "id": "d", "text": "VNet peering blocks TCP port 1433 by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peering routes L3 IP packets, not Private DNS visibility; `spokeB-vnet` must also be linked to the `privatelink.database.windows.net` zone."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `az network private-endpoint dns-zone-group create` automate?",
+      "options": [
+        { "id": "a", "text": "It binds the Private Endpoint to a Private DNS zone so Azure automatically creates and cleans up the endpoint's `A` record" },
+        { "id": "b", "text": "It creates the VNet peering between hub and spoke" },
+        { "id": "c", "text": "It disables NSGs on the endpoint subnet" },
+        { "id": "d", "text": "It delegates the subnet to `Microsoft.Storage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A DNS zone group integrates the Private Endpoint lifecycle with the `privatelink.*` Private DNS zone."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When peering two VNets in different resource groups or subscriptions via CLI, what should you pass to `--remote-vnet`?",
+      "options": [
+        { "id": "a", "text": "The full ARM resource ID of the remote VNet" },
+        { "id": "b", "text": "Only the VNet's short name" },
+        { "id": "c", "text": "The VNet's CIDR prefix" },
+        { "id": "d", "text": "The hub Firewall's public IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-resource-group and cross-subscription peerings require the full ARM resource ID in `--remote-vnet`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On which side of a hub-spoke peering do you set `--allow-gateway-transit` vs. `--use-remote-gateways`?",
+      "options": [
+        { "id": "a", "text": "`--allow-gateway-transit` on the hub side; `--use-remote-gateways` on the spoke side" },
+        { "id": "b", "text": "`--use-remote-gateways` on the hub side; `--allow-gateway-transit` on the spoke side" },
+        { "id": "c", "text": "Both flags on the spoke side only" },
+        { "id": "d", "text": "Both flags on the hub side only" }
+      ],
+      "answer": ["a"],
+      "explanation": "The hub shares its VPN/ExpressRoute gateway with `--allow-gateway-transit`, and the spoke consumes it with `--use-remote-gateways` (after the hub gateway exists)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: You can enable `--use-remote-gateways` on a spoke peering before the Virtual Network Gateway has been provisioned in the hub.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure rejects `--use-remote-gateways` unless the remote hub VNet already has a provisioned Virtual Network Gateway."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Same-region VNet peering requires a VPN gateway to encrypt traffic between the two VNets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "VNet peering connects VNets directly over Azure's private backbone without requiring a VPN gateway."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do Private Endpoints work from on-premises networks over VPN or ExpressRoute while Service Endpoints do not?",
+      "options": [
+        { "id": "a", "text": "A Private Endpoint has a routable private RFC 1918 IP in your VNet, whereas a Service Endpoint uses the PaaS service's public IP" },
+        { "id": "b", "text": "Service Endpoints only work in `eastus`" },
+        { "id": "c", "text": "Private Endpoints use BGP over the public internet" },
+        { "id": "d", "text": "Service Endpoints block all DNS queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "On-premises routers can route directly to a Private Endpoint's private VNet IP over VPN/ExpressRoute."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which peering flag permits direct communication between the two peered VNets' own address spaces?",
+      "options": [
+        { "id": "a", "text": "`--allow-vnet-access`" },
+        { "id": "b", "text": "`--allow-forwarded-traffic`" },
+        { "id": "c", "text": "`--use-remote-gateways`" },
+        { "id": "d", "text": "`--enable-private-link`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--allow-vnet-access` enables direct traffic flow between the two peered VNets."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: When you disable public network access on a Storage account and use a Private Endpoint, the Storage account is completely unreachable from the public internet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Disabling public network access while using a Private Endpoint restricts access exclusively to the private endpoint path."
+    }
+  ]
+}

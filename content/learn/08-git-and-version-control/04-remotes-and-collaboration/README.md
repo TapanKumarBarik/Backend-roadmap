@@ -1,11 +1,29 @@
 # Module 04: Remotes and Collaboration
 
-> **Prerequisites:** Module 01 (Basic Local Workflow), Module 02 (Branching and Merging).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, Team Leads.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 5 of 9** · Prerequisites: Module 01 (Basic Local Workflow), Module 02 (Branching and Merging)
 
-> [!NOTE]
-> **In one line:** A remote on GitHub or GitLab is simply another bare Git repository; `git fetch` safely updates your read-only `refs/remotes/origin/*` bookmarks without touching your working tree, whereas `git pull` mutates your active branch.
+> [!sixty]
+> 1. **A remote is just another bare Git repository.** `origin` is a named URL alias pointing to a `--bare` repo with no working directory.
+> 2. **Know the three branches in play.** Local `main` (`refs/heads/main`), your local read-only bookmark `origin/main` (`refs/remotes/origin/main`), and the actual `main` on the remote server.
+> 3. **`git fetch` is 100% read-only on your working tree.** It downloads objects and updates `origin/*` bookmarks without touching your active branch or files.
+> 4. **Set `pull.rebase true`, `rebase.autoStash true`, and `fetch.prune true`.** This eliminates `"Merge branch 'main'"` bubbles and cleans up deleted remote-tracking refs automatically.
+> 5. **Watch out for shallow clones (`--depth 1`) in CI.** Default `fetch-depth: 1` breaks `git describe --tags` and `semantic-release` unless you pass `fetch-depth: 0`.
+
+## Roadmap
+
+Confusing `origin/main` with the live remote server—or running raw `git pull` after a rejected push—floods team repositories with `"Merge branch 'main'"` bubbles that break automated SemVer release taggers. Understanding refspecs, tracking refs, and `fetch`-first workflows keeps multi-engineer collaboration clean.
+
+After this lecture you will be able to:
+- Distinguish local branches (`refs/heads/`), remote-tracking bookmarks (`refs/remotes/origin/`), and `--bare` server repos.
+- Resolve `non-fast-forward` push rejections cleanly using `git fetch` + `git rebase origin/<branch>`.
+- Synchronize fork-and-upstream workflows (`origin` vs. `upstream`) and inspect divergence with `git rev-list --left-right --count`.
+- Diagnose SSH vs. HTTPS auth trade-offs, refspec mappings, and shallow clone (`--depth 1`) CI failures.
+
+> [!key]
+> `git fetch` safely updates your local `origin/*` bookmarks without touching your working tree; always inspect divergence (`git log HEAD..origin/main`) and integrate with `pull.rebase true`.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Git Collaboration:** `git fetch` is safe and read-only; it downloads new objects and updates your **remote-tracking branches** (`origin/main`) without modifying your working files. `git pull` is a composite command: it runs `git fetch` followed immediately by a merge (or rebase). In production engineering, always configure **`git config --global pull.rebase true`** to eliminate recursive `"Merge branch 'main'"` merge bubbles when synchronizing your local branches with upstream changes.
@@ -37,6 +55,12 @@ flowchart LR
 1. **Local Branch (`main`):** The pointer at `refs/heads/main`. This is where your new commits are recorded.
 2. **Remote-Tracking Branch (`origin/main`):** A read-only bookmark at `refs/remotes/origin/main`. It represents where `main` was on the remote server the *last time* you ran `git fetch`.
 3. **The Remote Branch (`main` on GitHub):** The real branch pointer living on the remote server's disk.
+
+> [!model]
+> Think of `origin/main` as a **cached photograph of the remote server** taken the last time you ran `git fetch`—it never updates on its own over the network until you fetch again.
+
+> [!pitfall]
+> **Resolving a `non-fast-forward` push rejection with raw `git pull` (merge mode) or `git push --force`.** Merge-mode `git pull` injects noisy `"Merge branch 'main'"` commits that break SemVer taggers, while `--force` erases teammates' commits—always `git fetch` + `git rebase origin/<branch>` instead.
 
 ---
 
@@ -450,30 +474,91 @@ git push origin main
 
 ---
 
-## 10. One-Page Master Cheat Sheet
+> [!cheatsheet] Remotes & Collaboration — Master Cheat Sheet
+> ### 1. Recommended Global Git Config
+> - `git config --global pull.rebase true` — Rebase local commits instead of creating merge bubbles on `git pull`
+> - `git config --global rebase.autoStash true` — Automatically stash/pop dirty edits during rebase
+> - `git config --global fetch.prune true` — Remove stale `origin/*` refs when remote branches are deleted
+>
+> ### 2. Safe Sync & Divergence Inspection
+> - `git remote -v` / `git branch -vv` — Inspect configured remote URLs and upstream tracking branches
+> - `git fetch origin --prune` — Read-only download of objects and remote-tracking refs
+> - `git log HEAD..origin/main --oneline` — Preview incoming commits before integrating
+> - `git rev-list --left-right --count HEAD...origin/main` — Print `<ahead> <behind>` counts
+>
+> ### 3. Pushing, Forks & Hygiene Checklist
+> - [ ] Push new branches with `git push -u origin <branch>` to save upstream tracking
+> - [ ] Delete remote branches with `git push origin --delete <branch>` after PR merge
+> - [ ] Sync forks with `git fetch upstream && git rebase upstream/main && git push origin main`
+> - [ ] Set `fetch-depth: 0` in CI release/SemVer jobs (avoid `--depth 1` shallow clone tag errors)
 
-```text
-+-----------------------------------------------------------------------------+
-|              MODULE 04: REMOTES AND COLLABORATION CHEAT SHEET               |
-+-----------------------------------------------------------------------------+
-| RECOMMENDED GLOBAL CONFIG:                                                  |
-|   git config --global pull.rebase true                                      |
-|   git config --global rebase.autoStash true                                 |
-|   git config --global fetch.prune true                                      |
-|                                                                             |
-| SAFE SYNC & INSPECTION:                                                     |
-|   git remote -v                        List remote URLs (origin/upstream)   |
-|   git branch -vv                       Show local <-> remote tracking map   |
-|   git fetch origin --prune             Download objects & clean stale refs  |
-|   git log HEAD..origin/main --oneline  Preview incoming upstream commits    |
-|   git rev-list --left-right --count HEAD...origin/main   Ahead / Behind     |
-|                                                                             |
-| PUSHING & FORKS:                                                            |
-|   git push -u origin <branch>          Push & save upstream tracking ref    |
-|   git push origin --delete <branch>    Delete branch on remote server       |
-|   git fetch upstream && git rebase upstream/main   Sync fork with upstream  |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `git fetch` and `git pull`, and why is `git fetch` considered 100% safe?**  
+> `git fetch` only downloads new objects from the remote and updates your local read-only `refs/remotes/origin/*` bookmarks—it never touches your working directory, staging index, or `HEAD`. `git pull` runs `git fetch` followed immediately by `git merge` (or `git rebase`), which mutates your active branch and can trigger conflicts.
+
+> [!interview]
+> **Why does `actions/checkout` with default `fetch-depth: 1` break `git describe --tags` or `semantic-release` in CI?**  
+> `fetch-depth: 1` performs a shallow clone containing only the single tip commit, omitting historical commits and release tags. Tools that compute SemVer bumps or coverage diffs need full DAG history (`fetch-depth: 0` or `git fetch --unshallow`).
+
+> [!interview]
+> **Why do Git servers (GitHub, GitLab) store repositories using `git init --bare`?**  
+> A bare repository contains only `.git/` metadata (`objects/`, `refs/`, `HEAD`, `config`) and has no checked-out working tree. If a server had a working directory, incoming `git push` updates to the active branch would collide with files on disk.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Remotes & Collaboration Quiz](/practice/quiz/learn-git-04-remotes-and-collaboration/).
+
+<details>
+<summary><strong>1. Where does Git store your local read-only bookmark of <code>origin</code>'s <code>main</code> branch?</strong></summary>
+
+`refs/remotes/origin/main` (updated only when you run `git fetch` or `git pull`).
+</details>
+
+<details>
+<summary><strong>2. What is the cleanest way to resolve a <code>non-fast-forward</code> push rejection without merge bubbles or force-pushing?</strong></summary>
+
+Run `git fetch origin`, `git rebase origin/<branch>`, and then `git push`.
+</details>
+
+<details>
+<summary><strong>3. What does <code>git push -u origin feature</code> do?</strong></summary>
+
+It pushes `feature` and writes the upstream tracking configuration (`remote` and `merge` entries) into `.git/config` so future bare `git push` / `git pull` commands work without arguments.
+</details>
+
+<details>
+<summary><strong>4. Which command cleans up stale local <code>origin/*</code> refs for branches already deleted on GitHub?</strong></summary>
+
+`git fetch --prune origin` (or setting `git config --global fetch.prune true`).
+</details>
+
+<details>
+<summary><strong>5. How do you delete a branch on the remote server after deleting it locally?</strong></summary>
+
+`git push origin --delete <branch>`.
+</details>
+
+<details>
+<summary><strong>6. What does <code>git rev-list --left-right --count HEAD...origin/main</code> output?</strong></summary>
+
+Two tab-separated numbers: how many commits `HEAD` is ahead of `origin/main`, followed by how many commits `HEAD` is behind `origin/main`.
+</details>
+
+---
+
+## Summary
+
+- **Distributed bare repos:** Remotes are `--bare` Git repositories; `origin/*` refs are local read-only bookmarks updated only on `fetch`.
+- **`fetch` before `rebase`:** Use `git fetch` to inspect incoming commits safely, and configure `pull.rebase true` + `fetch.prune true` to prevent merge bubbles.
+- **Push & fork hygiene:** Set upstream tracking with `git push -u`, sync forks via `upstream`, and clean up remote branches with `git push origin --delete`.
+- **CI/CD awareness:** Prefer HTTPS/tokens in restricted runners and pass `fetch-depth: 0` when release tools need full tag history.
+- **Next:** Move to [05 · Pull Requests and Code Review](../05-pull-requests-and-code-review/README.md) to master PR lifecycles, review etiquette, draft PRs, and branch protection policies.
 
 ---
 

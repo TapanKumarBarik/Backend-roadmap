@@ -1,11 +1,32 @@
 # Revisions, Traffic Splitting & Dapr
 
-> **Prerequisites:** Azure Container Apps Environments, ingress configuration, and basic revision updates (Modules 01–03).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Architects, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 6 of 9** · Prerequisites: Networking, Ingress & VNet Integration (`learn/06-azure-container-apps/04-networking-ingress-and-vnet-integration`)
+
+> [!sixty]
+> 1. **Traffic splitting requires `multiple` revision mode.** In default `single` mode, the latest revision always receives 100% of traffic; switch with `az containerapp revision set-mode --mode multiple`.
+> 2. **Every active revision has its own direct revision FQDN.** Smoke-test a canary via `<app>--<suffix>.<env>...` before shifting live weights on the main FQDN.
+> 3. **0% traffic weight does not deactivate a revision.** Active revisions with `--min-replicas > 0` keep billing 24/7 until you run `az containerapp revision deactivate`.
+> 4. **Dapr service invocation runs through a local sidecar on `localhost:3500`.** Callers hit `http://localhost:3500/v1.0/invoke/<app-id>/method/<path>` to get automatic discovery, mTLS, and retries.
+> 5. **Dapr `app-id` is an Environment-scoped service contract.** Changing `--dapr-app-id` breaks callers, and Dapr invocation never crosses Environment boundaries.
 
 > [!TIP]
 > **The Golden Rule of Safe ACA Rollouts & Dapr Meshing:** Revisions are immutable template snapshots, and traffic weights only govern the app's main FQDN in `multiple` mode—always smoke-test a canary via its dedicated revision FQDN before shifting live weights, and treat every `--dapr-app-id` as an immutable Environment-scoped service contract.
+
+## Roadmap
+
+In this lesson you move beyond single-revision rolling updates to blue/green and canary deployments with instant rollback, and wire Dapr sidecars for zero-config service-to-service mTLS invocation.
+
+After this lecture you will be able to:
+- Switch a Container App to `multiple` revision mode and split live Envoy traffic weights across immutable revisions.
+- Smoke-test a canary revision directly via its revision FQDN before shifting main-FQDN traffic, and roll back instantaneously.
+- Deactivate superseded revisions so zero-traffic revisions with `--min-replicas > 0` do not leak compute cost.
+- Enable Dapr sidecars (`--enable-dapr`, `--dapr-app-id`, `--dapr-app-port`) for Environment-scoped service invocation over mTLS.
+
+> [!key]
+> Use `multiple` revision mode for canary/blue-green traffic splitting, deactivate unused revisions to stop idle billing, and keep `--dapr-app-id` stable within a single Environment.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -40,6 +61,12 @@ flowchart TD
     FESidecar -->|mTLS + Retries by app-id| BESidecar["Backend Dapr Sidecar"]
     BESidecar -->|Forward| BEApp["Backend App (:80 Internal)"]
 ```
+
+> [!model]
+> Think of `multiple` revision mode like **a theater with two stages behind one main ticket booth**: Envoy is the ticket booth sending 90% of guests to Stage A (`web--v1`) and 10% to Stage B (`web--v2`), while QA engineers can walk straight through Stage B's side door (the revision FQDN), and Dapr sidecars act like walkie-talkies so backstage crews call each other by role (`app-id`) without knowing seat numbers.
+
+> [!pitfall]
+> **Leaving superseded canary revisions active with `--min-replicas 1` at `0%` traffic.** Setting weight to `0` stops Envoy from routing requests, but the revision stays `Active` and continues billing warm replicas until you run `az containerapp revision deactivate`.
 
 ### Core Concepts
 
@@ -602,30 +629,89 @@ Each active revision scales on its own scale rules, so to see the canary scale i
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] Revisions, Traffic Splitting & Dapr — Master Cheat Sheet
+> ### 1. Multi-Revision & Traffic Splitting
+> - `az containerapp revision set-mode --name <app> -g <rg> --mode multiple`: Enable concurrent active revisions.
+> - `az containerapp revision copy --name <app> -g <rg> --image <img> --revision-suffix v2`: Create a named revision snapshot.
+> - `az containerapp ingress traffic set --name <app> -g <rg> --revision-weight web--v1=90 web--v2=10`: Split main-FQDN traffic (must sum to 100).
+> - `az containerapp revision deactivate --name <app> -g <rg> --revision web--v1`: Stop dormant replicas from billing.
+>
+> ### 2. Dapr Service Invocation
+> - `az containerapp create ... --enable-dapr --dapr-app-id backend --dapr-app-port 80`: Inject Dapr sidecar.
+> - `http://localhost:3500/v1.0/invoke/<app-id>/method/<path>`: Local sidecar URL for mTLS + retries.
+>
+> ### 3. Release & Mesh Safety Checklist
+> - [ ] `multiple` revision mode enabled before running `ingress traffic set`
+> - [ ] Canary smoke-tested via `revision show --query properties.fqdn` before shifting weights
+> - [ ] Old revisions deactivated after bake window to avoid idle replica charges
+> - [ ] Both caller and target Dapr apps live in the **same** ACA Environment with stable `--dapr-app-id`
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What must you do before you can split traffic across two revisions?
-2. How do you roll back a bad release instantly, and why is it instant?
-3. What's the difference between the app's main FQDN and a revision FQDN?
-4. In Dapr service invocation, what does app A use to address app B, and what does A actually connect to locally?
-5. Why does Dapr invocation only work within a single Environment?
-6. A deactivated revision — does it serve traffic? Does it consume replicas?
-7. You set `--revision-weight web--v2=100` and the app starts erroring. Two likely causes and the fastest mitigation?
+## Interview questions
+
+> [!interview]
+> **How do you smoke-test a new Container App revision before sending any production user traffic to it?**  
+> Switch the app to `multiple` revision mode, deploy the new revision with `0%` traffic weight on the main FQDN, retrieve its dedicated revision FQDN via `az containerapp revision show --query properties.fqdn`, and run smoke tests directly against that revision FQDN before shifting weights.
+
+> [!interview]
+> **A team ships 10 canary revisions in `multiple` mode with `--min-replicas 1`. Only the newest has 100% traffic, yet compute spend jumped 10x. Why?**  
+> Assigning `0%` traffic weight stops Envoy from routing requests to old revisions, but it does **not** deactivate them. Active revisions with `--min-replicas >= 1` keep warm replicas running and billing until explicitly deactivated via `az containerapp revision deactivate`.
+
+> [!interview]
+> **Why does Dapr service invocation (`http://localhost:3500/v1.0/invoke/payments/method/charge`) fail between two ACA apps in the same VNet if they are in different Environments?**  
+> Dapr control planes and mTLS trust domains are strictly scoped to a single ACA Environment. Apps in separate Environments cannot invoke each other via Dapr `app-id` and must instead call each other over internal/external HTTPS FQDNs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Revisions, Traffic Splitting & Dapr Quiz](/practice/quiz/learn-aca-05-revisions-traffic-dapr/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What must you do before you can split traffic across two revisions?</strong></summary>
 
-1. Switch the app to **multiple**-revision mode (`revision set-mode --mode multiple`); single mode always routes 100% to the latest revision.
-2. Shift traffic weights back to the known-good revision with `ingress traffic set`. Instant because the old revision is still present (immutable snapshot) — no redeploy or image pull needed.
-3. The main FQDN follows your traffic weights across active revisions; a revision FQDN (`<app>--<suffix>...`) always hits that one specific revision, for direct testing.
-4. A uses B's **Dapr app-id**; A connects to its **own local Dapr sidecar** (`http://localhost:3500/v1.0/invoke/<app-id>/method/...`), which resolves and forwards to B over mTLS.
-5. Dapr discovery/invocation and internal service discovery are scoped to one Environment (the shared network/mesh boundary from module 01).
-6. No traffic, and no replicas — it retains config but is dormant until reactivated.
-7. Either v2's revision is unhealthy/stuck provisioning (bad image/config) or v2 has a bug. Fastest mitigation: shift 100% back to the healthy revision, then deactivate/investigate v2.
-
+Switch the app to **multiple**-revision mode (`az containerapp revision set-mode --mode multiple`); single mode always routes 100% to the latest revision.
 </details>
+
+<details>
+<summary><strong>2. How do you roll back a bad release instantaneously, and why is it instant?</strong></summary>
+
+Shift traffic weights back to the known-good revision with `az containerapp ingress traffic set`. It is instant because the old immutable revision is still present—no redeploy or image pull is required.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between the app's main FQDN and a revision FQDN?</strong></summary>
+
+The main FQDN distributes requests according to your traffic weights, while a revision FQDN (`<app>--<suffix>...`) always routes directly to that specific revision.
+</details>
+
+<details>
+<summary><strong>4. In Dapr service invocation, what does app A connect to locally to reach app B?</strong></summary>
+
+App A sends HTTP requests to its **own local Dapr sidecar** (`http://localhost:3500/v1.0/invoke/<B-app-id>/method/<path>`), which resolves B by `app-id` and forwards over mTLS.
+</details>
+
+<details>
+<summary><strong>5. Why does Dapr invocation only work within a single Environment?</strong></summary>
+
+Dapr's control plane, service discovery, and mTLS trust domain are scoped to a single Container Apps Environment.
+</details>
+
+<details>
+<summary><strong>6. Does a deactivated revision serve traffic or consume replicas?</strong></summary>
+
+Neither—it retains its configuration for potential reactivation, but serves 0 traffic and consumes 0 replicas.
+</details>
+
+---
+
+## Summary
+
+- **`multiple` revision mode enables canary and blue/green releases** with weighted Envoy routing and instant weight-based rollbacks.
+- **Revision FQDNs allow isolated smoke testing** of 0%-weight revisions before exposing them on the main FQDN.
+- **Deactivate superseded revisions** so zero-traffic revisions with `--min-replicas > 0` do not continue billing.
+- **Dapr sidecars provide Environment-scoped mTLS service invocation** via `localhost:3500` using stable `--dapr-app-id` contracts.
 
 ---
 

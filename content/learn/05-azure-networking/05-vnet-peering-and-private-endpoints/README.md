@@ -1,8 +1,29 @@
 # Module 05: VNet Peering & Private Endpoints
 
-> **Prerequisites:** Modules 01–04 (VNets/subnets, NSGs, Private DNS, Load Balancing & NAT Gateway), Azure CLI (`az`), and an active Azure subscription.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Cloud Infrastructure Engineers, Platform Architects.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 6 of 9** · Prerequisites: Modules 01–04 (VNets/subnets, NSGs, Private DNS, Load Balancing & NAT Gateway), Azure CLI (`az`), and an active Azure subscription
+
+> [!sixty]
+> 1. **VNet peering requires two matching links.** You must create one peering on VNet A and one on VNet B; until both exist, state stays `Initiated` and zero traffic flows.
+> 2. **VNet peering is strictly non-transitive.** If Spoke A peers with Hub and Spoke B peers with Hub, Spoke A cannot reach Spoke B unless you peer them directly or route via a hub Firewall/NVA with `--allow-forwarded-traffic` and UDRs.
+> 3. **Overlapping address spaces cannot be peered.** Both VNets must have disjoint CIDR ranges; there is no NAT or override flag for overlapping peerings.
+> 4. **Private Endpoints give PaaS services a private NIC IP inside your subnet.** Unlike Service Endpoints (which keep the public IP), Private Endpoints let you disable public network access completely.
+> 5. **`privatelink.*` Private DNS activates the Private Endpoint.** Without the exact `privatelink.*` zone linked to every querying VNet and holding the endpoint's A record, clients silently resolve and hit the public IP.
+
+## Roadmap
+
+Real Azure architectures span multiple VNets—hubs, spokes, shared services—and lock down PaaS datastores like Storage, SQL, and Key Vault behind Private Endpoints. Yet two subtle rules break most deployments: non-transitive peering and missing `privatelink.*` DNS links.
+
+After this lesson you will be able to:
+
+- establish bidirectional VNet peerings and diagnose `Initiated` vs. `Connected` states
+- explain why hub-and-spoke peering is non-transitive and how `--allow-forwarded-traffic` enables hub routing
+- deploy Private Endpoints for PaaS services and contrast them with Service Endpoints
+- wire `privatelink.*` Private DNS zones and DNS zone groups across peered VNets
+
+> [!key] VNet peering is bidirectional and non-transitive with zero CIDR overlap allowed, while Private Endpoints only route privately once the matching `privatelink.*` Private DNS zone is linked to every consuming VNet.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Peering and Private Link:** VNet peering is bidirectional and strictly **non-transitive**—you must create matching links on both VNets with non-overlapping CIDRs and never assume `Spoke A -> Hub -> Spoke B` works automatically. Private Endpoints pull PaaS services onto a private NIC in your subnet, but **Private DNS (`privatelink.*`) is the switch that activates them**; without a linked zone and A record, clients silently resolve and hit the public endpoint.
@@ -37,6 +58,9 @@ flowchart TD
 ```
 
 ### Core Mechanics That Catch Engineers Off Guard
+
+> [!model] Think of **VNet peering** as a private one-hop bridge between two buildings—you must build the ramp on *both* sides (`Connected`), and crossing from Spoke A to Spoke B requires either a direct bridge or a traffic cop (Firewall/NVA) in the Hub. A **Private Endpoint** is a dedicated private elevator from your subnet straight to a PaaS service, and the `privatelink.*` Private DNS zone is the building directory telling clients to take that elevator instead of walking out onto the street (public IP).
+
 1. **Peering Requires Two Matching Links:** Peering is created as **two separate link resources**—one on VNet A pointing to VNet B, and one on VNet B pointing back to VNet A. Until both links exist and match, the state stays `Initiated` and zero packets flow.
 2. **Non-Overlapping Address Spaces Are Hard Enforced:** Both VNets must have strictly disjoint address prefixes (e.g., `10.0.0.0/16`, `10.1.0.0/16`, `10.2.0.0/16`). Azure rejects peering between overlapping CIDRs—there is no override flag.
 3. **Peering Is NOT Transitive:** If `spokeA-vnet` peers with `hub-vnet` and `spokeB-vnet` peers with `hub-vnet`, **Spoke A cannot reach Spoke B through the hub by default.** To allow spoke-to-spoke connectivity you must either peer them directly or route traffic through a hub appliance (Azure Firewall or NVA) using User-Defined Routes (UDRs) and `--allow-forwarded-traffic`.
@@ -545,6 +569,9 @@ For a peered VNet to resolve the private endpoint privately, the `privatelink.*`
 ---
 
 ## 6. Common Mistakes & Troubleshooting
+
+> [!pitfall] **Disabling public access on a PaaS Storage/SQL account before linking `privatelink.*` to peered spokes.** A VM in the endpoint's own VNet resolves the private IP, while a peered spoke still resolves the public IP (`52.239.x.x`) and immediately fails with `403 AuthorizationFailure` because peering routes L3 packets, not Private DNS visibility.
+
 - **Only creating one side of a peering.** State stays `Initiated`; you need both links, each pointing at the other, for `Connected`.
 - **Overlapping address spaces.** Peering simply won't establish; re-address one VNet — there's no override.
 - **Expecting transitivity.** spoke-A → hub → spoke-B does not work by default. Peer directly or route through a hub device (Module 07).
@@ -555,6 +582,16 @@ For a peered VNet to resolve the private endpoint privately, the `privatelink.*`
 ---
 
 ## 7. Operational Validation Checkpoints
+
+> [!cheatsheet] VNet Peering & Private Endpoints — Master Cheat Sheet
+> ### VNet Peering Rules
+> - [ ] Create peering links on **both** VNets (`Initiated` → `Connected`), using full ARM IDs across RGs
+> - [ ] Ensure zero CIDR overlap between peered VNets (`10.0.0.0/16`, `10.1.0.0/16`, `10.2.0.0/16`)
+> - [ ] Enable `--allow-forwarded-traffic` on hub-spoke peerings when routing spoke-to-spoke via a hub Firewall/NVA
+> ### Private Endpoints & DNS
+> - [ ] Prefer Private Endpoints (private NIC IP + public access disabled) over Service Endpoints
+> - [ ] Create the exact `privatelink.*` Private DNS zone (e.g., `privatelink.blob.core.windows.net`)
+> - [ ] Attach `dns-zone-group` to auto-create the `A` record, and link the zone to **every** consuming VNet
 
 ### Production Troubleshooting Scenarios
 
@@ -585,28 +622,69 @@ For a peered VNet to resolve the private endpoint privately, the `privatelink.*`
 
 </details>
 
-### Core Concept Checkpoint Quiz
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+## Interview questions
+
+> [!interview] "Spoke A and Spoke B are both peered to Hub VNet. Why can't Spoke A reach Spoke B by default, and how do you enable it?"
+> VNet peering is non-transitive. To enable spoke-to-spoke traffic, either peer Spoke A and Spoke B directly, or route traffic through a hub Firewall/NVA using User-Defined Routes (UDRs) and `--allow-forwarded-traffic` on the peerings.
+
+> [!interview] "What is the architectural difference between a Service Endpoint and a Private Endpoint?"
+> A Service Endpoint keeps the PaaS service's public IP and routes traffic over the Azure backbone from a specific subnet (not reachable from on-prem). A Private Endpoint assigns a private IP (NIC) inside your subnet, allows disabling public network access completely, and is reachable across peered VNets, VPN, and ExpressRoute.
+
+> [!interview] "You deployed a Private Endpoint for Azure Blob Storage in `spokeA-vnet`, yet `nslookup` from `spokeB-vnet` (peered to `spokeA-vnet`) returns a public IP. Why?"
+> Peering carries L3 packets, not Private DNS zone visibility. `spokeB-vnet` must also be linked to the `privatelink.blob.core.windows.net` Private DNS zone (or use a hub Private DNS Resolver) so it resolves the private IP instead of falling back to public DNS.
+
+## Quiz
 
 1. spoke-A and spoke-B are each peered to a hub. Can a VM in spoke-A reach a VM in spoke-B by default? Explain, and give two ways to make it work.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** No—peering is not transitive. Make it work by (a) peering spoke-A and spoke-B directly, or (b) routing spoke-to-spoke through a hub device (Firewall/NVA) using route tables plus `--allow-forwarded-traffic`.
+   </details>
+
 2. A peering shows `Initiated`, not `Connected`. What's the cause and fix?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Only one side of the peering exists (or the second side references the wrong remote VNet). Create the matching link on the other VNet pointing back; both are needed for `Connected`.
+   </details>
+
 3. Why can't you peer two VNets that both use `10.0.0.0/16`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Overlapping address spaces cannot be routed between—Azure cannot tell which VNet owns `10.0.0.0/16`. Re-address one VNet.
+   </details>
+
 4. What does a Private Endpoint give a PaaS service, and how does that differ from a service endpoint?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A Private Endpoint gives the service a private IP (NIC) inside your subnet so public access can be disabled. A service endpoint keeps the service's public IP and only optimizes routing from that subnet.
+   </details>
+
 5. You created a private endpoint to a storage account but connections still go to the public IP. What's missing, precisely?
-6. What exactly must the private DNS zone for a blob private endpoint be named, and what has to be linked to it?
-7. Which peering setting must be enabled for a hub to forward spoke-to-spoke traffic through a firewall?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** The `privatelink.*` Private DNS zone, linked to the VNet, with the endpoint's `A` record (typically via a DNS zone group).
+   </details>
 
-1. No — peering is not transitive. Make it work by (a) peering spoke-A and spoke-B directly, or (b) routing spoke-to-spoke through a hub device (Firewall/NVA) using route tables plus `allow-forwarded-traffic`.
-2. Only one side of the peering exists (or the second side references the wrong remote VNet). Create the matching link on the other VNet pointing back; both are needed for `Connected`.
-3. Overlapping address spaces can't be routed between — Azure can't decide which VNet owns `10.0.0.0/16`. Re-address one.
-4. A Private Endpoint gives the service a private IP (a NIC) inside your subnet, removing it from public exposure. A service endpoint keeps the service's public IP but routes to it over the backbone from a specific subnet — weaker isolation; private endpoints are preferred.
-5. The privatelink private DNS zone, linked to the VNet, with the A record for the endpoint (a private DNS zone group). Without it the public hostname still resolves to the public IP.
-6. `privatelink.blob.core.windows.net`, and the VNet(s) that need to resolve it must be linked to that zone (plus the endpoint's A record present).
-7. `--allow-forwarded-traffic` on the relevant peering(s), alongside route tables directing spoke traffic to the hub device.
+6. Which peering setting must be enabled for a hub to forward spoke-to-spoke traffic through a firewall?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** `--allow-forwarded-traffic` on the relevant peering(s), alongside route tables directing spoke traffic to the hub device.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-05-peering-private-endpoints/)
+
+## Summary
+
+- VNet peering connects VNets over Azure's private backbone, requires matching links on both sides (`Connected`), forbids overlapping CIDRs, and is **non-transitive**.
+- Hub-to-spoke forwarding requires `--allow-forwarded-traffic` (and `--allow-gateway-transit` / `--use-remote-gateways` for gateway sharing).
+- Private Endpoints assign a private NIC IP to a PaaS resource inside your subnet, enabling full public-access disablement.
+- Every Private Endpoint requires its matching `privatelink.*` Private DNS zone linked to every querying VNet so names resolve privately instead of hitting public IPs.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "DNS Fundamentals",
+  "topic": "networking",
+  "difficulty": "beginner",
+  "module": "learn/04-networking-fundamentals/02-dns-fundamentals/README.md",
+  "description": "DNS hierarchy, recursive vs iterative queries, Linux nsswitch lookup order (/etc/hosts vs DNS), record types (A/AAAA/CNAME/MX/NS/TXT/PTR/SOA), TTL planning, and dig/getent diagnostics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In DNS, what is the difference between a recursive query and an iterative query?",
+      "options": [
+        { "id": "a", "text": "Recursive asks the resolver for the final answer; iterative asks upstream servers for the answer or next referral" },
+        { "id": "b", "text": "Recursive only queries /etc/hosts; iterative only queries IPv6" },
+        { "id": "c", "text": "Recursive uses TCP; iterative uses ICMP" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clients send recursive queries to a resolver, which performs iterative queries (Root -> TLD -> Authoritative NS) on a cache miss."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your application connects to an old IP for `db.internal`, but `dig db.internal` returns the new IP. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A stale `/etc/hosts` entry is overriding DNS via `/etc/nsswitch.conf`" },
+        { "id": "b", "text": "The TCP three-way handshake cached the IP" },
+        { "id": "c", "text": "ARP cached the hostname" },
+        { "id": "d", "text": "`dig` reads `/etc/hosts` and applications do not" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applications use `getaddrinfo` (`/etc/nsswitch.conf`, typically `files dns`), whereas `dig` queries DNS directly and ignores `/etc/hosts`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Linux command resolves a hostname using the same `/etc/nsswitch.conf` order as applications?",
+      "options": [
+        { "id": "a", "text": "dig +short" },
+        { "id": "b", "text": "getent hosts <name>" },
+        { "id": "c", "text": "dig @8.8.8.8 <name>" },
+        { "id": "d", "text": "nslookup <name>" }
+      ],
+      "answer": ["b"],
+      "explanation": "`getent hosts` invokes NSS (`files` then `dns`), matching what `curl` and backend apps resolve."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Reading `www.example.com.` from right to left, what is `com`?",
+      "options": [
+        { "id": "a", "text": "The Root zone" },
+        { "id": "b", "text": "The Top-Level Domain (TLD)" },
+        { "id": "c", "text": "The Authoritative subdomain" },
+        { "id": "d", "text": "The PTR reverse zone" }
+      ],
+      "answer": ["b"],
+      "explanation": "`.` is Root, `com` is the Top-Level Domain (TLD), `example` is the registered domain, and `www` is a subdomain."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When planning an IP cutover for a domain with a 24-hour (`86400s`) TTL, when should you lower the TTL to `60s`?",
+      "options": [
+        { "id": "a", "text": "At the exact moment you update the A record" },
+        { "id": "b", "text": "At least 24 hours (one full old-TTL cycle) before the cutover" },
+        { "id": "c", "text": "Five minutes after the cutover" },
+        { "id": "d", "text": "Only after deleting the SOA record" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lowering TTL simultaneously with the IP change leaves existing 24-hour caches holding the old IP until they expire."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "DNS TTL and IP-header TTL both measure router hop counts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "IP TTL is a router hop counter, whereas DNS TTL is a cache lifetime in seconds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is placing a `CNAME` record at the zone apex (`example.com`) invalid per RFC 1034?",
+      "options": [
+        { "id": "a", "text": "CNAMEs only work for IPv6" },
+        { "id": "b", "text": "A label with a CNAME cannot coexist with other record types like SOA, NS, or MX" },
+        { "id": "c", "text": "CNAMEs require TCP port 80" },
+        { "id": "d", "text": "CNAMEs cannot point to external domains" }
+      ],
+      "answer": ["b"],
+      "explanation": "The zone apex always has `SOA` and `NS` records (and often `MX`), so an apex `CNAME` violates RFC 1034."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which DNS record type maps an IPv4 address back to a hostname for reverse DNS (`dig -x`)?",
+      "options": [
+        { "id": "a", "text": "A" },
+        { "id": "b", "text": "TXT" },
+        { "id": "c", "text": "PTR" },
+        { "id": "d", "text": "SOA" }
+      ],
+      "answer": ["c"],
+      "explanation": "`PTR` records under `in-addr.arpa` map IPv4 addresses back to hostnames."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which record type governs zone metadata and negative caching TTL (how long `NXDOMAIN` is cached)?",
+      "options": [
+        { "id": "a", "text": "MX" },
+        { "id": "b", "text": "SOA" },
+        { "id": "c", "text": "CNAME" },
+        { "id": "d", "text": "AAAA" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Start of Authority (`SOA`) record holds zone administrative timers and the minimum/negative caching TTL."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `MX` records `10 mail1.example.com` and `20 mail2.example.com`, which mail server is preferred?",
+      "options": [
+        { "id": "a", "text": "mail2.example.com (higher priority number)" },
+        { "id": "b", "text": "mail1.example.com (lower priority number)" },
+        { "id": "c", "text": "Both equally at all times" },
+        { "id": "d", "text": "Whichever has a CNAME" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lower integer preference values have higher priority in `MX` records."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `dig` invocation walks the delegation chain from the root servers down, bypassing all caches?",
+      "options": [
+        { "id": "a", "text": "dig +short example.com" },
+        { "id": "b", "text": "dig +trace example.com" },
+        { "id": "c", "text": "dig -x example.com" },
+        { "id": "d", "text": "dig example.com TXT" }
+      ],
+      "answer": ["b"],
+      "explanation": "`dig +trace` performs an iterative walk from Root (`.`) -> TLD -> Authoritative NS."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `dig @8.8.8.8 example.com A` do?",
+      "options": [
+        { "id": "a", "text": "Updates the A record on 8.8.8.8" },
+        { "id": "b", "text": "Queries 8.8.8.8 directly for the A record, bypassing your local default resolver" },
+        { "id": "c", "text": "Appends 8.8.8.8 to /etc/hosts" },
+        { "id": "d", "text": "Flushes systemd-resolved's cache" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@<server>` directs `dig` to query a specific DNS server to compare against your local resolver."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which record type is commonly used for domain ownership verification and SPF/DKIM/DMARC policies?",
+      "options": [
+        { "id": "a", "text": "TXT" },
+        { "id": "b", "text": "NS" },
+        { "id": "c", "text": "PTR" },
+        { "id": "d", "text": "AAAA" }
+      ],
+      "answer": ["a"],
+      "explanation": "`TXT` records store arbitrary text strings used for verification tokens and email authentication policies."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "On Linux with `systemd-resolved`, `resolvectl status` shows per-interface DNS servers and split-DNS configuration.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`resolvectl status` displays per-link DNS servers, search domains, and `systemd-resolved` state."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which file controls the order in which Linux checks `/etc/hosts` versus DNS?",
+      "options": [
+        { "id": "a", "text": "/etc/resolv.conf" },
+        { "id": "b", "text": "/etc/nsswitch.conf" },
+        { "id": "c", "text": "/etc/sysctl.conf" },
+        { "id": "d", "text": "/etc/iproute2/rt_tables" }
+      ],
+      "answer": ["b"],
+      "explanation": "`/etc/nsswitch.conf` contains the `hosts: files dns` line governing `getaddrinfo` lookup order."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which record type maps a hostname to an IPv6 address?",
+      "options": [
+        { "id": "a", "text": "A" },
+        { "id": "b", "text": "AAAA" },
+        { "id": "c", "text": "CNAME" },
+        { "id": "d", "text": "NS" }
+      ],
+      "answer": ["b"],
+      "explanation": "`A` records store 32-bit IPv4 addresses; `AAAA` records store 128-bit IPv6 addresses."
+    }
+  ]
+}

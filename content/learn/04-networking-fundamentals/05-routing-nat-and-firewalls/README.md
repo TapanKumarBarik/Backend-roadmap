@@ -1,11 +1,32 @@
 # Routing, NAT & Firewalls
 
-> **Prerequisites:** [03 — TCP, UDP, Ports & Sockets](../03-tcp-udp-ports-and-sockets/README.md) and a Linux terminal with `ip`, `traceroute`, `iptables`/`nft`, and `nc`.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Cloud Infrastructure Engineers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 5 of 11** · Prerequisites: [03 — TCP, UDP, Ports & Sockets](../03-tcp-udp-ports-and-sockets/README.md) and a Linux terminal with `ip`, `traceroute`, `iptables`/`nft`, and `nc`
+
+> [!sixty]
+> 1. **Routing always picks the longest matching prefix.** `10.5.0.0/16` beats `10.0.0.0/8`, and `0.0.0.0/0` is the last-resort default route regardless of table row order.
+> 2. **SNAT (`MASQUERADE`) is outbound-friendly and inbound-hostile.** Private hosts can initiate outbound connections via PAT, but unsolicited inbound traffic needs explicit DNAT port forwarding.
+> 3. **Stateful firewalls track flows; stateless NACLs check every packet both ways.** A stateful security group allows return traffic automatically, whereas stateless NACLs require explicit ephemeral-port return rules.
+> 4. **Firewall `DROP` causes a slow timeout; `REJECT` or a closed port fails fast.** Check `iptables -L -n -v` byte/packet counters to see which rule is catching packets.
+> 5. **Overlapping RFC 1918 CIDRs break routing across VPNs and Docker bridges.** If both sides use `192.168.1.0/24`, packets loop locally instead of crossing the tunnel.
 
 > [!TIP]
 > **The Golden Rule of Packet Traversal:** Always trace a packet in strict kernel pipeline order: **Routing Table (Longest-Prefix Match) -> Outbound Firewall -> Source NAT (Masquerade/PAT) -> Network Hops -> Inbound Firewall / DNAT**. Outbound connectivity succeeding proves nothing about inbound reachability, and a timeout demands checking both `ip route get` and firewall drop counters.
+
+## Roadmap
+
+Every cloud VPC route table, NAT gateway, Docker bridge, and security group relies on longest-prefix routing, address translation, and stateful filtering—and a single overlapping CIDR or `DROP` rule can silently blackhole traffic.
+
+After this lecture you will be able to:
+- Predict kernel forwarding decisions using longest-prefix matching (`ip route get`) and default routes (`0.0.0.0/0`).
+- Contrast Source NAT (`SNAT`/`MASQUERADE`) with Destination NAT (`DNAT` port forwarding) in container and VPC gateways.
+- Distinguish stateful firewalls (`conntrack`, security groups) from stateless filters (NACLs) and `DROP` vs. `REJECT` vs. `RST` symptoms.
+- Inspect live Linux `iptables`/`nftables` packet counters and NAT tables to isolate silent cross-bridge drops.
+
+> [!key]
+> Trace packets in kernel order: `ip route get <dst>` proves the path, `iptables -L -n -v` proves whether a firewall dropped it, and `iptables -t nat -L -n` proves how addresses were rewritten.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -51,6 +72,12 @@ flowchart TD
     Routers["4. Internet Routers<br/>Hop-by-Hop LPM + TTL Decrement"] --> InFW["5. Server Inbound Firewall<br/>Port 443 Policy + DNAT"]
     InFW -->|"Matches Rule"| Server["6. Server Socket (0.0.0.0:443)<br/>Reply Retraces via Conntrack"]
 ```
+
+> [!model]
+> Think of packet traversal like **an international office mailroom**: the routing table is the mailroom sorter picking the most specific zip-code rule (longest prefix), the outbound firewall is security screening, SNAT stamps the building's single public return address on outbound envelopes, and DNAT forwards incoming mail for a public suite number to an internal desk.
+
+> [!pitfall]
+> **Assuming outbound `curl` working means inbound webhooks will work too.** Outbound requests populate the NAT/conntrack translation table automatically, whereas unsolicited inbound traffic has no mapping and is dropped unless explicit DNAT and inbound firewall rules exist.
 
 ---
 
@@ -500,6 +527,95 @@ Write down your answer to each question before expanding it—checking without a
 8. DNAT rewrites the *destination* of inbound packets to redirect an external `IP:port` to an internal host—it enables inbound access. Default source NAT (masquerade/PAT) rewrites the *source* of outbound packets so many private hosts share one public IP.
 
 </details>
+
+---
+
+> [!cheatsheet] Routing, NAT & Firewalls — Master Cheat Sheet
+> ### 1. Routing & NAT Fundamentals
+> - **Longest-Prefix Match (LPM)** — `/24` beats `/16` beats `/8` beats `0.0.0.0/0`
+> - **SNAT / PAT (`MASQUERADE`)** — Rewrites outbound source `IP:port` to share one public IP
+> - **DNAT (Port Forward)** — Rewrites inbound destination `IP:port` to reach private hosts
+> - **Stateful vs. Stateless** — `conntrack`/SGs track flows; NACLs filter both directions explicitly
+>
+> ### 2. Kernel Inspection Commands
+> - `ip route get <dst>` — Show exact outgoing interface, source IP, and next hop
+> - `sudo iptables -L -n -v` — List filter rules with live packet/byte hit counters
+> - `sudo iptables -t nat -L -n` — Inspect `MASQUERADE`, `SNAT`, and `DNAT` rules
+> - `sudo nft list ruleset` — View modern `nftables` chains and policies
+>
+> ### 3. Packet Drop Triage Checklist
+> - [ ] Run `ip route get <dst>` to confirm no overlapping subnet or wrong gateway
+> - [ ] Check `iptables -L -n -v` / `nft` counters for rising `DROP` counts
+> - [ ] Verify `DNAT` / port-publish rules exist for inbound services behind NAT
+> - [ ] Confirm stateless NACLs permit return ephemeral ports (`1024–65535` or `32768–60999`)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A route table contains `10.0.0.0/8 via gw1`, `10.5.0.0/16 via gw2`, and `0.0.0.0/0 via gw3` in that order. Where does a packet for `10.5.12.4` go?**  
+> It goes to `gw2`. Routers and the Linux kernel always select the **longest matching prefix** regardless of row order: `/16` (16 matching bits) is more specific than `/8` and `0.0.0.0/0`.
+
+> [!interview]
+> **Why can a container inside a private bridge `curl` external APIs immediately, yet external clients cannot connect to a web server inside that container without `-p 8080:80`?**  
+> Outbound traffic uses **Source NAT (`MASQUERADE`)**, which dynamically records a `conntrack` mapping so return packets rewrite back to the container. External clients have no pre-existing NAT entry and cannot route directly to private RFC 1918 container IPs, so an explicit **DNAT** rule (`-p 8080:80`) is required.
+
+> [!interview]
+> **What is the operational difference between a firewall `DROP`, a firewall `REJECT`, and a closed port?**  
+> A firewall `DROP` silently discards the packet, causing a slow client timeout (`SYN-SENT`). `REJECT` actively returns an ICMP Unreachable error (failing fast), and a closed port with no firewall returns a TCP `RST` (instant `Connection refused`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Routing, NAT & Firewalls Quiz](/practice/quiz/learn-net-05-routing-nat-firewalls/).
+
+<details>
+<summary><strong>1. When multiple routes match a destination IP, how does the kernel choose one?</strong></summary>
+
+Longest-prefix matching—the route with the most specific (highest) CIDR prefix length wins; `0.0.0.0/0` is only used if no more-specific route matches.
+</details>
+
+<details>
+<summary><strong>2. What does Source NAT (PAT / Masquerade) rewrite on outbound packets?</strong></summary>
+
+The source IP address (and source port if needed) to the gateway's public IP, tracking the flow so replies translate back.
+</details>
+
+<details>
+<summary><strong>3. What does Destination NAT (DNAT) enable?</strong></summary>
+
+Inbound access to a private host/container by rewriting the destination `IP:port` of incoming packets to an internal `IP:port`.
+</details>
+
+<details>
+<summary><strong>4. How does a stateful firewall differ from a stateless firewall (like a cloud NACL)?</strong></summary>
+
+A stateful firewall tracks active flows (`conntrack`) so permitting an outbound connection automatically allows return packets; a stateless filter evaluates every packet in both directions independently.
+</details>
+
+<details>
+<summary><strong>5. Why do `iptables -L -n -v` counters matter when debugging timeouts?</strong></summary>
+
+The `-v` flag prints packet and byte counters per rule, showing immediately whether a `DROP` rule is actually catching your traffic.
+</details>
+
+<details>
+<summary><strong>6. What happens when two networks connected by a VPN both use `192.168.1.0/24`?</strong></summary>
+
+Overlapping subnets create ambiguous local-vs-remote routing; traffic to `192.168.1.x` stays local instead of crossing the VPN unless one side is re-addressed or NATed.
+</details>
+
+---
+
+## Summary
+
+- **Longest-prefix routing:** Most specific CIDR prefix always wins; `0.0.0.0/0` is the catch-all default.
+- **SNAT vs. DNAT:** SNAT/PAT shares one public IP for outbound flows; DNAT exposes internal services to inbound traffic.
+- **Stateful vs. stateless:** `conntrack` security groups allow return flows automatically, whereas stateless NACLs require explicit bidirectional rules.
+- **Verify with kernel tools:** Use `ip route get`, `iptables -L -n -v`, and `iptables -t nat -L -n` to isolate routing vs. firewall vs. NAT faults.
+- **Next:** Move to [06 — Load Balancing Concepts](../06-load-balancing-concepts/README.md) to see how VIPs distribute traffic across healthy backend pools.
 
 ---
 

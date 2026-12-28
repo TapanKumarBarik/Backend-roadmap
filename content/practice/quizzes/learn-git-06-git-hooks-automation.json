@@ -1,0 +1,215 @@
+{
+  "title": "Git Hooks and Automation",
+  "topic": "git",
+  "difficulty": "intermediate",
+  "module": "learn/08-git-and-version-control/06-git-hooks-and-automation/README.md",
+  "description": "Client-side vs server-side hooks, core.hooksPath, --no-verify bypass, staged-only pre-commit checks, latency budgets, and pre-receive object quarantine.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can client-side `pre-commit` hooks NEVER serve as your sole security boundary against leaked secrets?",
+      "options": [
+        { "id": "a", "text": "pre-commit only runs on Windows" },
+        { "id": "b", "text": "Any developer can bypass client hooks with `git commit --no-verify` or `chmod -x`" },
+        { "id": "c", "text": "pre-commit cannot inspect staged files" },
+        { "id": "d", "text": "Git deletes pre-commit after the first commit" }
+      ],
+      "answer": ["b"],
+      "explanation": "Client hooks execute on untrusted workstations and can be skipped with --no-verify; mandatory security must live in server-side pre-receive hooks and CI."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does Git intentionally NOT track or execute `.git/hooks/` scripts automatically on `git clone`?",
+      "options": [
+        { "id": "a", "text": "To prevent Remote Code Execution (RCE) when cloning untrusted repositories" },
+        { "id": "b", "text": "Because Bash scripts cannot be stored in Git" },
+        { "id": "c", "text": "Because .git/hooks/ only supports C binaries" },
+        { "id": "d", "text": "To save disk space in packfiles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-executing repo-supplied scripts on clone or commit would be a severe security vulnerability."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do engineering teams safely share version-controlled hooks stored in `.githooks/`?",
+      "options": [
+        { "id": "a", "text": "Commit .git/hooks/ directly" },
+        { "id": "b", "text": "Run `git config core.hooksPath .githooks` (often via `make setup` or `npm prepare`)" },
+        { "id": "c", "text": "Store hooks in .git/HEAD" },
+        { "id": "d", "text": "Set `pull.rebase true`" }
+      ],
+      "answer": ["b"],
+      "explanation": "core.hooksPath redirects Git to a tracked directory like .githooks/ after the developer explicitly runs setup."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens to personal scripts inside `.git/hooks/` when you set `git config core.hooksPath .githooks`?",
+      "options": [
+        { "id": "a", "text": "Both directories run in sequence" },
+        { "id": "b", "text": "core.hooksPath completely replaces `.git/hooks/`, so scripts in `.git/hooks/` stop running" },
+        { "id": "c", "text": "Git merges them automatically" },
+        { "id": "d", "text": "Git deletes .git/hooks/" }
+      ],
+      "answer": ["b"],
+      "explanation": "core.hooksPath overrides the default .git/hooks/ path rather than appending to it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which client-side hook executes AFTER you save your commit message, receiving the temp message file path as `$1`?",
+      "options": [
+        { "id": "a", "text": "pre-commit" },
+        { "id": "b", "text": "commit-msg" },
+        { "id": "c", "text": "post-commit" },
+        { "id": "d", "text": "pre-receive" }
+      ],
+      "answer": ["b"],
+      "explanation": "commit-msg validates the finalized commit message (e.g., Conventional Commits regex) and aborts on non-zero exit."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which hook is ideal for automatically injecting a Jira ticket ID parsed from the branch name (`feat/PAY-123`) into the commit template?",
+      "options": [
+        { "id": "a", "text": "prepare-commit-msg" },
+        { "id": "b", "text": "post-receive" },
+        { "id": "c", "text": "pre-push" },
+        { "id": "d", "text": "update" }
+      ],
+      "answer": ["a"],
+      "explanation": "prepare-commit-msg runs after the default message is generated and before the editor opens."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should `pre-commit` hooks inspect `git diff --cached` instead of running linters blindly on working-directory files?",
+      "options": [
+        { "id": "a", "text": "Working-directory files may contain unstaged edits (from `git add -p`) that are not part of the commit" },
+        { "id": "b", "text": "git diff --cached runs on the remote server" },
+        { "id": "c", "text": "Working-directory files are zlib-compressed" },
+        { "id": "d", "text": "Linters cannot read disk files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scanning disk files fails on unstaged syntax errors or debug prints; always inspect only staged content or stash unstaged hunks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens to developer `--no-verify` bypass rates when a `pre-commit` hook takes 18 seconds to run?",
+      "options": [
+        { "id": "a", "text": "Bypass rates drop to 0%" },
+        { "id": "b", "text": "Bypass rates spike toward ~100% as developers alias `--no-verify` to avoid waiting" },
+        { "id": "c", "text": "Git automatically moves the hook to pre-push" },
+        { "id": "d", "text": "CI runners speed up" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keep pre-commit under ~2 seconds; move 15-second linters and test suites to pre-push or CI."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which server-side hook runs atomically across ALL pushed refs inside a temporary object quarantine directory?",
+      "options": [
+        { "id": "a", "text": "pre-commit" },
+        { "id": "b", "text": "pre-receive" },
+        { "id": "c", "text": "post-receive" },
+        { "id": "d", "text": "pre-push" }
+      ],
+      "answer": ["b"],
+      "explanation": "pre-receive receives all `<old_oid> <new_oid> <ref>` lines on stdin; exiting non-zero rejects the entire push and discards the quarantine."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does `pre-receive` differ from `update` on a Git server when pushing two branches (`git push origin main feat/a`)?",
+      "options": [
+        { "id": "a", "text": "pre-receive rejects all refs atomically on failure; update runs per-ref so one branch can succeed while the other fails" },
+        { "id": "b", "text": "update runs on the client" },
+        { "id": "c", "text": "pre-receive cannot read commit contents" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use pre-receive for atomic push-wide checks and update for per-branch authorization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of the server's temporary quarantine directory (`objects/incoming-*`) during `pre-receive`?",
+      "options": [
+        { "id": "a", "text": "It lets pre-receive inspect pushed objects and delete them cleanly if rejected without polluting .git/objects/" },
+        { "id": "b", "text": "It caches CI Docker images" },
+        { "id": "c", "text": "It stores .gitignore files" },
+        { "id": "d", "text": "It encrypts SSH keys" }
+      ],
+      "answer": ["a"],
+      "explanation": "If pre-receive exits non-zero, the quarantine directory is simply removed—no dangling blobs enter .git/objects/."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A developer used `--no-verify` to commit an AWS key, then deleted it in a second commit before opening a PR. How does CI still catch it?",
+      "options": [
+        { "id": "a", "text": "Run secret scanning across the full PR commit range (`origin/main..HEAD`), not just the final HEAD snapshot" },
+        { "id": "b", "text": "Run eslint on HEAD" },
+        { "id": "c", "text": "Check git status --porcelain" },
+        { "id": "d", "text": "Set fetch-depth: 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scanning the commit range catches secrets that were committed and subsequently deleted in the same PR."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which server-side hook is read-only (cannot abort the push) and is used to trigger CD webhooks or Slack release notifications?",
+      "options": [
+        { "id": "a", "text": "pre-receive" },
+        { "id": "b", "text": "post-receive" },
+        { "id": "c", "text": "pre-push" },
+        { "id": "d", "text": "commit-msg" }
+      ],
+      "answer": ["b"],
+      "explanation": "post-receive fires after all refs have been updated on the server."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: In Git hooks, returning exit code `0` allows the Git operation to proceed, while any non-zero exit code aborts it (for pre-action hooks).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Exit 0 = allow; non-zero exit = abort for pre-commit, commit-msg, pre-push, pre-receive, and update."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which client-side hook runs right before `git push` uploads objects over the network, making it suitable for fast (<15s) unit tests?",
+      "options": [
+        { "id": "a", "text": "pre-commit" },
+        { "id": "b", "text": "pre-push" },
+        { "id": "c", "text": "post-commit" },
+        { "id": "d", "text": "prepare-commit-msg" }
+      ],
+      "answer": ["b"],
+      "explanation": "pre-push runs once per push rather than per commit, making it the right place for fast unit tests."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a `pre-receive` hook on a bare server, how can you detect and block a non-fast-forward force-push to `refs/heads/main`?",
+      "options": [
+        { "id": "a", "text": "Check `git merge-base --is-ancestor \"$old_oid\" \"$new_oid\"` and exit 1 if false" },
+        { "id": "b", "text": "Check `git status -s`" },
+        { "id": "c", "text": "Run `git gc`" },
+        { "id": "d", "text": "Check `git diff --staged`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the old commit is not an ancestor of the new commit, the push is a non-fast-forward rewrite."
+    }
+  ]
+}

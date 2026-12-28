@@ -1,0 +1,211 @@
+{
+  "title": "ACA Concepts & Prerequisites",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/06-azure-container-apps/00-container-apps-concepts-and-prerequisites/README.md",
+  "description": "Managed Kubernetes, KEDA, Envoy, and Dapr foundation, ACI vs ACA vs AKS tradeoffs, resource hierarchy, and CLI/provider preflight checks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four open-source technologies power Azure Container Apps under the hood?",
+      "options": [
+        { "id": "a", "text": "Docker Swarm, Traefik, Consul, and Nomad" },
+        { "id": "b", "text": "Kubernetes, KEDA, Envoy, and Dapr" },
+        { "id": "c", "text": "OpenShift, Istio, Prometheus, and Helm" },
+        { "id": "d", "text": "Containerd, Calico, CoreDNS, and etcd only" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACA runs on a managed Kubernetes plane paired with KEDA for event-driven scaling, Envoy for L7 ingress and traffic splitting, and optional Dapr sidecars."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Azure container service is best when you need direct kubectl access, DaemonSets, and custom CNI plugins?",
+      "options": [
+        { "id": "a", "text": "Azure Container Instances (ACI)" },
+        { "id": "b", "text": "Azure Container Apps (ACA)" },
+        { "id": "c", "text": "Azure Kubernetes Service (AKS)" },
+        { "id": "d", "text": "Azure Functions Consumption" }
+      ],
+      "answer": ["c"],
+      "explanation": "AKS exposes the full Kubernetes API, DaemonSets, CRDs, and node/CNI control, whereas ACA hides the cluster plane."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which two Azure resource providers must be Registered before creating a Container Apps Environment?",
+      "options": [
+        { "id": "a", "text": "Microsoft.Compute and Microsoft.Network" },
+        { "id": "b", "text": "Microsoft.App and Microsoft.OperationalInsights" },
+        { "id": "c", "text": "Microsoft.ContainerService and Microsoft.Storage" },
+        { "id": "d", "text": "Microsoft.Web and Microsoft.KeyVault" }
+      ],
+      "answer": ["b"],
+      "explanation": "Microsoft.App provides Container Apps resources and Microsoft.OperationalInsights is required because Environments wire logs to a Log Analytics workspace."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the ACA resource hierarchy, which resource is analogous to a Kubernetes Namespace bundled with shared Envoy ingress and Log Analytics?",
+      "options": [
+        { "id": "a", "text": "Resource Group" },
+        { "id": "b", "text": "Container Apps Environment" },
+        { "id": "c", "text": "Container App" },
+        { "id": "d", "text": "Revision" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Container Apps Environment acts as the shared network, ingress, and logging boundary for one or more Container Apps."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In ACA, what is a Revision most analogous to in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "A ClusterRoleBinding" },
+        { "id": "b", "text": "A PersistentVolumeClaim" },
+        { "id": "c", "text": "An immutable ReplicaSet rollout of a Deployment" },
+        { "id": "d", "text": "A kube-proxy iptables rule" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each template change produces an immutable Revision snapshot, mirroring how a Deployment creates a new ReplicaSet on rollout."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Azure Container Apps lets you run kubectl get pods against the underlying cluster nodes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ACA intentionally hides the underlying Kubernetes API server and nodes; you manage apps through az containerapp, ARM/Bicep, or Terraform."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if a CI runner executes `az extension add --name containerapp` without `--upgrade` when an older version is already installed?",
+      "options": [
+        { "id": "a", "text": "It automatically upgrades to the latest version anyway" },
+        { "id": "b", "text": "It becomes a no-op and keeps the outdated extension, potentially breaking newer CLI flags" },
+        { "id": "c", "text": "It uninstalls the Azure CLI" },
+        { "id": "d", "text": "It deletes existing Container Apps" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without --upgrade, az extension add skips updating an already-installed extension, causing flag drift on newer ACA features."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Azure CLI command verifies whether Microsoft.App is registered on the active subscription?",
+      "options": [
+        { "id": "a", "text": "az provider show --namespace Microsoft.App --query registrationState -o tsv" },
+        { "id": "b", "text": "az containerapp env list" },
+        { "id": "c", "text": "az account list --locations" },
+        { "id": "d", "text": "az extension list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az provider show queries the registrationState (e.g., Registered or Registering) for a resource provider namespace."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is Azure Container Instances (ACI) a better fit than Azure Container Apps (ACA)?",
+      "options": [
+        { "id": "a", "text": "When you need canary traffic splitting across revisions" },
+        { "id": "b", "text": "When you need a simple one-off isolated batch container with zero orchestration or ingress" },
+        { "id": "c", "text": "When you need KEDA queue-depth autoscaling" },
+        { "id": "d", "text": "When you need Dapr pub/sub sidecars" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACI is ideal for simple, isolated one-off containers, whereas ACA adds KEDA, Envoy ingress, revisions, and Dapr."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Every Azure region that supports Virtual Machines automatically supports Azure Container Apps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ACA availability varies by region; always check supported locations for Microsoft.App/managedEnvironments before provisioning."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which component inside ACA handles TLS termination and weighted traffic splitting between Revisions?",
+      "options": [
+        { "id": "a", "text": "KEDA" },
+        { "id": "b", "text": "Envoy" },
+        { "id": "c", "text": "Dapr" },
+        { "id": "d", "text": "kube-scheduler" }
+      ],
+      "answer": ["b"],
+      "explanation": "Envoy serves as the managed L7 proxy for HTTPS/TCP ingress and revision traffic splitting."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You run `az containerapp list` and get `'containerapp' is misspelled or not recognized by the system`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The containerapp Azure CLI extension is not installed" },
+        { "id": "b", "text": "Your resource group is empty" },
+        { "id": "c", "text": "KEDA is scaled to zero" },
+        { "id": "d", "text": "Dapr is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Container Apps commands live in the containerapp CLI extension, which must be added via az extension add --name containerapp."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the primary operational benefit of ACA over self-managed or AKS Kubernetes for standard microservices?",
+      "options": [
+        { "id": "a", "text": "Unlimited privileged hostNetwork access" },
+        { "id": "b", "text": "Zero node OS patching, etcd management, or Kubernetes control-plane upgrade toil" },
+        { "id": "c", "text": "Free unlimited GPU compute" },
+        { "id": "d", "text": "Built-in relational database hosting" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACA eliminates cluster operations (node pools, upgrades, ingress controller setup) while preserving KEDA, Envoy, and Dapr capabilities."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Deleting a Resource Group deletes all ACA Environments, Container Apps, and auto-created Log Analytics workspaces inside it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A Resource Group is the lifecycle container in Azure; deleting it removes every resource inside it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which ACA building block provides optional sidecars for service invocation, state stores, and pub/sub messaging?",
+      "options": [
+        { "id": "a", "text": "Dapr" },
+        { "id": "b", "text": "KEDA" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "Helm" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dapr (Distributed Application Runtime) runs as an optional managed sidecar in ACA for microservice patterns."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Before running `az group create` in a multi-subscription Azure account, which command ensures you bill the right subscription?",
+      "options": [
+        { "id": "a", "text": "az account set --subscription \"<name-or-id>\"" },
+        { "id": "b", "text": "az extension upgrade --all" },
+        { "id": "c", "text": "az provider unregister --namespace Microsoft.App" },
+        { "id": "d", "text": "az containerapp revision list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az account set pins the active subscription context so subsequent resource creation targets the intended billing boundary."
+    }
+  ]
+}

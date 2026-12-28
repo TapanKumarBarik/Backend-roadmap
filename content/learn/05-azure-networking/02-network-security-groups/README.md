@@ -1,8 +1,29 @@
 # Network Security Groups
 
-> **Prerequisites:** Module 01 (VNets & subnets) and stateful firewall fundamentals from [networking-fundamentals module 05](../../04-networking-fundamentals/README.md).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Cloud Security Engineers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 3 of 9** · Prerequisites: Module 01 (VNets & subnets) and stateful firewall fundamentals
+
+> [!sixty]
+> 1. **NSGs are stateful packet filters.** Permitting an inbound flow automatically permits its return packets; you never write mirror outbound rules for responses.
+> 2. **Lowest priority number wins, and evaluation stops on the first match.** Custom rules run from `100` to `4096`, so a broad `Deny` at `200` silently shadows an `Allow` at `300`.
+> 3. **Subnet NSGs and NIC NSGs are independent gates.** Inbound traffic must pass the Subnet NSG *and then* the NIC NSG (outbound runs NIC then Subnet); a deny in either drops the packet.
+> 4. **Immutable default rules (`65000`–`65500`) allow all VNet and outbound internet traffic.** `AllowVnetInBound` (`65000`) and `AllowInternetOutBound` (`65001`) stay active unless overridden by a lower-numbered custom rule.
+> 5. **Use Service Tags and ASGs instead of hardcoded IPs.** Tags like `Internet`, `VirtualNetwork`, `AzureLoadBalancer`, and `Storage` stay updated by Azure, while ASGs group NICs by role.
+
+## Roadmap
+
+Without an NSG, Azure's default rules allow every subnet in your VNet to talk to every other subnet and allow all outbound internet traffic. Conversely, a single misordered priority number in a production NSG can drop 100% of customer HTTPS traffic while leaving health checks looking mysterious.
+
+After this lesson you will be able to:
+
+- trace NSG rule evaluation across priorities `100`–`4096`, default rules `65000`–`65500`, and dual Subnet/NIC gates
+- write stateful inbound and outbound rules using Service Tags and Application Security Groups (ASGs)
+- override default rules like `AllowVnetInBound` and `AllowInternetOutBound` without breaking Load Balancer probes
+- diagnose effective NSG verdicts and matching rule names using `az network watcher test-ip-flow`
+
+> [!key] Every NSG packet decision boils down to two rules: lowest priority wins on first match, and when both a Subnet NSG and NIC NSG exist, the packet must clear both gates.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of NSG Evaluation:** NSGs process rules strictly in ascending **priority** order (`100` to `4096`, then `65000+` defaults) and halt on the **first match**. When both a Subnet NSG and a NIC NSG exist, traffic must independently pass **both** gates (Subnet then NIC inbound; NIC then Subnet outbound). Always check lower-numbered `Deny` rules before trusting a higher-numbered `Allow`.
@@ -14,6 +35,9 @@
 An NSG is how you actually control traffic in Azure — without one, subnets rely only on default rules that allow all intra-VNet traffic and all outbound internet. Nearly every "why can't I reach my VM/app?" problem in Azure comes down to an NSG rule, its priority, or which resource it's attached to. This is the firewall concept from track 1, implemented as an Azure resource with some very specific ordering and default-rule behavior you must know cold.
 
 ### An NSG Is Azure's Stateful Firewall
+
+> [!model] Think of an NSG as a numbered bouncer checklist (`100` to `4096`) guarding a doorway: the bouncer reads from top to bottom and stops at the very first matching line. If both a Subnet NSG and a NIC NSG exist, a visitor must clear the building lobby bouncer *and* the apartment door bouncer—but once let in, their exit is remembered automatically (stateful).
+
 An NSG is Azure's implementation of the stateful packet-filtering firewall from [networking-fundamentals module 05](../../04-networking-fundamentals/README.md). It holds a prioritized list of allow/deny rules for inbound and outbound traffic, matching on source/destination IP (or tag), port, and protocol. Because it's **stateful**, you only write a rule for the initiating direction — if you allow inbound TCP 443, the return traffic is automatically permitted; you don't write a matching outbound rule for responses.
 
 ### Attachment: Subnet vs NIC
@@ -501,6 +525,8 @@ For the db rule, set `--source-address-prefixes` to the web subnet's CIDR (or be
 
 ## 7. Common Mistakes & Troubleshooting
 
+> [!pitfall] **Overriding `AllowAzureLoadBalancerInBound` (`65001`) with a catch-all `Deny *` at priority `4000`.** A broad `DenyAll` at priority `4000` sits above `65001`, silently blocking Azure Load Balancer health probes and marking all healthy backend VMs as dead. Always allow `AzureLoadBalancer` explicitly if you add a custom catch-all deny.
+
 - **Priority ordering.** Lowest number wins and first match stops evaluation. A broad deny at a low priority silently shadows specific allows above it in number. This is *the* NSG bug.
 - **Two NSGs on the same path.** Traffic must pass both the subnet NSG and the NIC NSG. If one allows and the other denies, it's denied — check both.
 - **Opening management ports to `Internet`.** Never open 22/3389 to `Internet`; scope to your IP or use a bastion.
@@ -511,6 +537,16 @@ For the db rule, set `--source-address-prefixes` to the web subnet's CIDR (or be
 ---
 
 ## 8. Operational Validation Checkpoints
+
+> [!cheatsheet] Network Security Groups — Master Cheat Sheet
+> ### Rule Priority & Evaluation Order
+> - [ ] Space custom priorities (`100`, `200`, `300`...) so emergency rules can be inserted between them
+> - [ ] Verify no lower-numbered `Deny` shadows a higher-numbered `Allow` (`az network nsg rule list --include-default -o table`)
+> - [ ] Attach NSGs at the **subnet** level by default; avoid mixing Subnet + NIC NSGs unless required
+> ### Tags, ASGs & Diagnostics
+> - [ ] Replace static Azure IP lists with Service Tags (`Internet`, `VirtualNetwork`, `Storage`, `AzureLoadBalancer`)
+> - [ ] Group same-VNet NICs by role with `az network asg create` instead of hardcoding VM IPs
+> - [ ] Verify effective verdicts and matching rule names with `az network watcher test-ip-flow`
 
 <details><summary><strong>Operational Checkpoint 1: Dual Subnet + NIC NSG Mystery Drop</strong></summary>
 
@@ -538,29 +574,69 @@ For the db rule, set `--source-address-prefixes` to the web subnet's CIDR (or be
 
 ---
 
-## 9. Checkpoint Quiz
+## Interview questions
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!interview] "An NSG has an Allow rule for TCP 443 at priority 300 and a Deny rule for TCP 80/443 at priority 200. What happens to HTTPS traffic and why?"
+> It is denied. NSGs evaluate rules in ascending numerical priority (`100` to `4096`) and stop on the first match. Priority 200 matches TCP 443 first, so priority 300 is never reached.
+
+> [!interview] "How do Subnet NSGs and NIC NSGs interact when both are attached?"
+> They are evaluated sequentially as two separate gates. Inbound packets must pass the Subnet NSG first and the NIC NSG second; outbound packets must pass the NIC NSG first and the Subnet NSG second. A deny in either drops the traffic.
+
+> [!interview] "Why should you be careful when adding a custom `Deny *` rule at priority 4000 to lock down a subnet?"
+> A custom rule at priority `4000` overrides Azure's default `AllowAzureLoadBalancerInBound` (`65001`) and `AllowVnetInBound` (`65000`), which breaks Load Balancer health probes and intra-VNet communication unless explicitly allowed at a lower priority number.
+
+## Quiz
 
 1. An NSG has an `Allow` rule for TCP 443 at priority 300 and a `Deny` rule for TCP 443 at priority 200. Is 443 allowed or denied? Why?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Denied. Priority 200 is evaluated before 300, and the first matching rule wins, so the deny fires and the allow is never reached.
+   </details>
+
 2. Why don't you need to write an outbound rule to permit the responses to an allowed inbound connection?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** NSGs are stateful; the return traffic of an allowed flow is automatically permitted.
+   </details>
+
 3. What's the difference between attaching an NSG to a subnet vs. a NIC, and what happens when both are present?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A subnet NSG applies to all resources in the subnet; a NIC NSG applies to one NIC. When both exist, traffic must pass both (subnet then NIC inbound; NIC then subnet outbound). If either denies, it is dropped.
+   </details>
+
 4. What is a service tag, and give two examples. Why prefer them over IP literals?
-5. Which default rule blocks inbound internet traffic, and at what priority range? Can you delete it?
-6. What problem do Application Security Groups solve?
-7. What single `az` command tells you both whether traffic is allowed and which rule decided it?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** A symbolic name for an Azure-maintained set of IP prefixes (e.g., `Internet`, `VirtualNetwork`, `Storage`, `AzureLoadBalancer`). Azure keeps their underlying IP ranges updated automatically.
+   </details>
 
-1. Denied. Priority 200 is evaluated before 300, and the first matching rule wins, so the deny fires and the allow is never reached.
-2. NSGs are stateful; the return traffic of an allowed flow is automatically permitted.
-3. Subnet NSG applies to all resources in the subnet; NIC NSG applies to one resource. When both exist, traffic must pass both (subnet then NIC inbound; reverse outbound). If either denies, it's denied.
-4. A symbolic name for an Azure-maintained set of IP ranges (e.g. `Internet`, `VirtualNetwork`, `Storage`, `AzureLoadBalancer`). They stay current automatically and are more readable than hardcoded CIDRs.
-5. `DenyAllInBound`, in the 65000–65500 default range. You can't delete it; you override it with a higher-priority custom allow.
-6. They let rules reference role-based groups of NICs instead of IP ranges, so rules stay stable as machines are added/removed.
-7. `az network watcher test-ip-flow`.
+5. Which default rule blocks inbound internet traffic, and at what priority? Can you delete it?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** `DenyAllInBound` at priority `65500`. You cannot delete default rules; you override them with higher-priority custom rules (`100`–`4096`).
+   </details>
+
+6. What single `az` command tells you both whether traffic is allowed and which rule decided it?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `az network watcher test-ip-flow`.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-02-network-security-groups/)
+
+## Summary
+
+- NSGs are stateful packet filters evaluated in ascending priority order (`100`–`4096`, then `65000`–`65500`), stopping at the first match.
+- When both a Subnet NSG and a NIC NSG are attached, traffic must pass both gates independently.
+- Service Tags (`Storage`, `AzureLoadBalancer`, `VirtualNetwork`, `Internet`) and ASGs keep rules readable and resilient to IP changes.
+- Use `az network nsg rule list --include-default` and `az network watcher test-ip-flow` to verify effective rule ordering instead of guessing.
 
 ---
 

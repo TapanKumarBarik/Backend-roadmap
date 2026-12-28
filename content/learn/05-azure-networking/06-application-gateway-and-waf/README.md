@@ -1,8 +1,29 @@
 # Module 06: Application Gateway & WAF
 
-> **Prerequisites:** Modules 01–05 (VNets/subnets, NSGs, DNS, Azure Load Balancer L4 vs L7 concepts), Azure CLI (`az`), and HTTP/TLS fundamentals.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Cloud Infrastructure Engineers, Platform Architects.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 7 of 9** · Prerequisites: Modules 01–05 (VNets/subnets, NSGs, DNS, Azure Load Balancer L4 vs L7 concepts), Azure CLI (`az`), and HTTP/TLS fundamentals
+
+> [!sixty]
+> 1. **Application Gateway is a Layer-7 HTTP/HTTPS reverse proxy.** Unlike L4 Azure Load Balancer, it terminates TLS to inspect URL paths (`/api/*`), host headers, and cookies.
+> 2. **v2 SKUs require a dedicated subnet and a Standard Static Public IP.** You cannot place VMs, containers, or Private Endpoints inside `appgw-subnet`.
+> 3. **Failed health probes cause `502 Bad Gateway` even when backends are up.** If a probe checks `/health` and backends return `404` (or an NSG blocks `appgw-subnet`), 100% of the pool goes unhealthy.
+> 4. **Always enable WAF in `Detection` mode before `Prevention`.** `Detection` logs OWASP Core Rule Set matches so you can tune false-positive exclusions before `Prevention` starts returning `403 Forbidden`.
+> 5. **`Standard_v2` and `WAF_v2` bill hourly plus capacity units even when idle.** Delete lab resource groups immediately after verifying your gateway.
+
+## Roadmap
+
+When you need URL path-based routing, host-based routing, TLS termination, or OWASP Web Application Firewall protection, Layer-4 Azure Load Balancer cannot help you—it never decrypts or reads HTTP. Application Gateway gives you full Layer-7 control, but a single mismatched health-probe path or un-tuned WAF rule will turn your frontend into a wall of `502` or `403` errors.
+
+After this lesson you will be able to:
+
+- contrast Layer-7 Application Gateway (`Standard_v2`, `WAF_v2`) with Layer-4 Azure Load Balancer
+- configure listeners, URL path maps (`/api/*`), HTTP settings, and custom health probes
+- diagnose `502 Bad Gateway` errors using `az network application-gateway show-backend-health`
+- roll out OWASP 3.2 WAF policies safely from `Detection` mode to `Prevention` mode
+
+> [!key] Application Gateway terminates TLS at the edge so it can route by URL path and run OWASP WAF rules—and whenever clients see `502 Bad Gateway`, `show-backend-health` almost always reveals a probe path, host-header, or NSG mismatch.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Application Gateway:** Application Gateway is a stateful Layer-7 reverse proxy that must terminate TLS to inspect URLs, host headers, and OWASP payloads—and if **every backend fails its health probe**, the gateway immediately serves `502 Bad Gateway` even when your app responds `200` directly. Because v2 SKUs bill hourly plus capacity units even while completely idle, always treat `az group delete` as non-negotiable after labs.
@@ -32,6 +53,9 @@ flowchart LR
 ```
 
 ### How the Pieces Wire Together (and Why 502 Happens)
+
+> [!model] Think of **Application Gateway** as an airport terminal security and gate agent: it unwraps HTTPS luggage (TLS termination), scans for banned payloads (WAF), and reads your boarding pass URL (`/api/*` vs `/`) to send you to the right concourse—provided the health probe confirms at least one gate agent is actually at the desk.
+
 App Gateway chains together six explicit objects, and deployment errors always reference them by name:
 1. **Frontend IP:** Public (`Standard` SKU required for v2) and/or private IP accepting connections.
 2. **Listener:** Binds Frontend IP + port + protocol (and optional hostname + TLS certificate).
@@ -508,6 +532,9 @@ Path-based routing (`/api/*` vs `/`) requires reading the URL, which lives at La
 ---
 
 ## 6. Common Mistakes & Troubleshooting
+
+> [!pitfall] **Switching `WAF_v2` straight to `Prevention` mode on live traffic.** Legitimate JSON fields (like `"1=1"` in notes or rich-text payloads) routinely trigger OWASP SQLi/XSS rules and fail with `403 Forbidden`. Always start in `Detection` mode, inspect `ApplicationGatewayFirewallLog`, add scoped exclusions, and only then switch to `Prevention`.
+
 - **Probe path mismatch → 502.** The most common App Gateway failure: the probe hits a path the backend doesn't serve (or wrong host/port), all backends go unhealthy, and clients get 502. Check `show-backend-health` first.
 - **Not giving App Gateway its own subnet.** It requires a dedicated subnet; sharing one with other resources fails or is unsupported.
 - **Using a Basic public IP.** v2 gateways require a Standard SKU public IP.
@@ -518,6 +545,17 @@ Path-based routing (`/api/*` vs `/`) requires reading the URL, which lives at La
 ---
 
 ## 7. Operational Validation Checkpoints
+
+> [!cheatsheet] Application Gateway & WAF — Master Cheat Sheet
+> ### Architecture & Provisioning
+> - [ ] Deploy into a **dedicated** `appgw-subnet` (`/24` recommended) with a **Standard Static** Public IP
+> - [ ] Choose `Standard_v2` for L7 routing/TLS or `WAF_v2` for OWASP 3.2 inspection
+> - [ ] Use `az network application-gateway url-path-map create` for `/api/*` vs default pool routing
+> ### Health Probes, WAF & Cost Hygiene
+> - [ ] Run `az network application-gateway show-backend-health` first on any `502 Bad Gateway`
+> - [ ] Match probe `--path`, port, and `Host` header to what the backend actually serves (`200`–`399`)
+> - [ ] Enable WAF in `Detection` mode first, tune exclusions, then switch to `Prevention`
+> - [ ] Run `az group delete -n <rg> --yes --no-wait` immediately after labs (v2 bills hourly when idle)
 
 ### Production Troubleshooting Scenarios
 
@@ -548,28 +586,69 @@ Path-based routing (`/api/*` vs `/`) requires reading the URL, which lives at La
 
 </details>
 
-### Core Concept Checkpoint Quiz
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+## Interview questions
 
-1. Give three things Application Gateway can do that the L4 Azure Load Balancer cannot, and say why (what layer).
-2. Your App Gateway frontend returns 502 Bad Gateway but the backend app is running fine when hit directly. What's the most likely cause and how do you confirm?
-3. What is the difference between WAF Detection and Prevention mode, and which should you enable first?
+> [!interview] "Your Application Gateway returns `502 Bad Gateway`, but hitting the backend VM directly returns `200 OK`. How do you diagnose it?"
+> Run `az network application-gateway show-backend-health`. Almost always, every backend is marked `Unhealthy` because the custom health probe targets a path (e.g. `/health`) or `Host` header the backend doesn't serve, or an NSG on the backend subnet blocks `appgw-subnet` / `GatewayManager`.
+
+> [!interview] "Why must Application Gateway terminate TLS at the listener for path-based routing and WAF to work?"
+> URL paths, host headers, and HTTP request bodies are encrypted inside TLS. Without terminating TLS at the listener, Application Gateway cannot inspect Layer-7 HTTP content to evaluate URL path maps or OWASP WAF rules.
+
+> [!interview] "How do you safely roll out a WAF policy on an existing production API?"
+> Enable `WAF_v2` in `Detection` mode first so OWASP rule matches are logged to `ApplicationGatewayFirewallLog` without blocking traffic. Review false positives, add scoped WAF exclusions for legitimate fields, and then switch `--firewall-mode` to `Prevention`.
+
+## Quiz
+
+1. Give three things Application Gateway can do that the L4 Azure Load Balancer cannot, and say why.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** URL path-based routing, host-header routing, TLS termination, and OWASP WAF inspection—all require inspecting Layer-7 (HTTP) content, which an L4 Load Balancer cannot see.
+   </details>
+
+2. Your App Gateway frontend returns `502 Bad Gateway` while the backend responds `200 OK` directly. What is the most likely cause and diagnostic command?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Every backend is failing the health probe (wrong path/port/Host header or NSG block). Confirm with `az network application-gateway show-backend-health`.
+   </details>
+
+3. What is the difference between WAF `Detection` and `Prevention` mode, and which should you enable first?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `Detection` logs rule matches without blocking; `Prevention` actively blocks (`403 Forbidden`). Enable `Detection` first to catch false positives, then switch to `Prevention`.
+   </details>
+
 4. Why must Application Gateway have its own dedicated subnet?
-5. What does "TLS termination at the gateway" enable that end-to-end pass-through TLS to the backend would not?
-6. Which tier gives you the Web Application Firewall, and what's the cost implication of running it idle?
-7. How does the WAF differ from an NSG in what it inspects?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** App Gateway v2 requires an exclusive subnet for its autoscaling instances and management plane; sharing it with VMs or Private Endpoints is unsupported.
+   </details>
 
-1. Path/URL-based routing, host header-based routing, TLS termination, and a WAF — all require reading Layer-7 (HTTP) content, which the L4 LB (transport layer) can't see.
-2. No backend is probe-healthy — usually the probe targets a path/port/host the backend doesn't serve, so it's marked unhealthy and the gateway has nowhere to send traffic. Confirm with `az network application-gateway show-backend-health`.
-3. Detection logs rule matches but blocks nothing; Prevention actively blocks. Enable Detection first to find false positives, then switch to Prevention.
-4. It needs an exclusive subnet for its own instances/infrastructure; sharing the subnet with other resources isn't supported.
-5. Terminating TLS lets the gateway decrypt and inspect the request, which is required for path-based routing and the WAF to work; pure pass-through would hide the content from the gateway.
-6. The WAF_v2 tier. It bills a fixed hourly charge plus capacity units even when idle — leaving it running costs money regardless of traffic.
-7. The WAF inspects L7 HTTP request content against OWASP rules (SQLi, XSS, etc.); an NSG filters L3/L4 on IP/port/protocol and has no HTTP awareness.
+5. What does TLS termination at the gateway enable that pass-through TLS would not?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** Decrypting at the gateway lets it inspect HTTP paths, headers, and bodies for path-based routing and WAF rules.
+   </details>
+
+6. How does the WAF differ from an NSG in what it inspects?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A WAF inspects Layer-7 HTTP payloads against OWASP rules (SQLi, XSS), whereas an NSG filters Layer-3/4 packets by IP, port, and protocol.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-06-app-gateway-waf/)
+
+## Summary
+
+- Application Gateway (`Standard_v2` / `WAF_v2`) provides Layer-7 HTTP/HTTPS load balancing, URL path-based routing, TLS termination, and OWASP WAF protection.
+- It requires a dedicated subnet (`appgw-subnet`) and a Standard Static Public IP.
+- `502 Bad Gateway` almost always means all backends are probe-unhealthy; diagnose immediately with `az network application-gateway show-backend-health`.
+- Roll out WAF in `Detection` mode before `Prevention`, and delete idle gateways promptly to avoid hourly + capacity-unit charges.
 
 ---
 

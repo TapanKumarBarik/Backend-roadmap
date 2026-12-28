@@ -1,0 +1,213 @@
+{
+  "title": "Network Troubleshooting Toolkit",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "learn/04-networking-fundamentals/07-network-troubleshooting-toolkit/README.md",
+  "description": "Six-rung bottom-up diagnostic ladder, fast bisection with curl -v, error-to-layer mapping, traceroute * * * interpretation, openssl s_client, and targeted tcpdump confirmation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct bottom-up order of the 6-rung network diagnostic ladder?",
+      "options": [
+        { "id": "a", "text": "Link/IP -> Routing -> DNS -> Transport -> TLS -> Application" },
+        { "id": "b", "text": "Application -> TLS -> Link -> DNS -> Transport -> Routing" },
+        { "id": "c", "text": "DNS -> Application -> Link -> TLS -> Routing -> Transport" },
+        { "id": "d", "text": "TLS -> Transport -> DNS -> Link -> Routing -> Application" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each rung depends on the one below it: Link/IP (`ip addr`), Routing (`ip route get`), DNS (`getent`/`dig`), Transport (`nc`/`ss`), TLS (`openssl`), Application (`curl`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is `curl -v https://svc.example` the fastest first bisection command for an unreachable HTTPS service?",
+      "options": [
+        { "id": "a", "text": "It exercises DNS, TCP, TLS, and HTTP in one ordered output, immediately naming the first failing layer" },
+        { "id": "b", "text": "It automatically repairs broken firewall rules" },
+        { "id": "c", "text": "It dumps every packet on eth0" },
+        { "id": "d", "text": "It bypasses DNS and TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "`curl -v` walks DNS -> TCP -> TLS -> HTTP sequentially, halving the search space on the first run."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A user sees `curl: (60) SSL certificate problem: certificate has expired`. Which layers are already proven working?",
+      "options": [
+        { "id": "a", "text": "Only Link and IP" },
+        { "id": "b", "text": "Link, IP routing, DNS resolution, and TCP 443 handshake" },
+        { "id": "c", "text": "None; the packet never left the client" },
+        { "id": "d", "text": "Only DNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "To receive and inspect the server's certificate, DNS, IP routing, and TCP 443 all succeeded; only TLS cert validation failed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You can `nc -zv api.example 443` successfully, but `curl https://api.example` fails. Which layer is suspect?",
+      "options": [
+        { "id": "a", "text": "DNS resolution" },
+        { "id": "b", "text": "TLS (certificate, SNI, CA trust, or cipher) or HTTP application layer" },
+        { "id": "c", "text": "Ethernet ARP" },
+        { "id": "d", "text": "IP default gateway" }
+      ],
+      "answer": ["b"],
+      "explanation": "`nc -zv` succeeding on 443 proves DNS, routing, and TCP are healthy; inspect TLS with `openssl s_client` or `curl -v`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `traceroute -n dest`, hops 3 and 4 print `* * *`, but hops 5 through 8 reply normally and reach the destination. What does this mean?",
+      "options": [
+        { "id": "a", "text": "Routers 3 and 4 are down and packets are lost" },
+        { "id": "b", "text": "Routers 3 and 4 suppress or rate-limit ICMP Time Exceeded replies while still forwarding traffic normally" },
+        { "id": "c", "text": "DNS failed on hops 3 and 4" },
+        { "id": "d", "text": "A routing loop occurred" }
+      ],
+      "answer": ["b"],
+      "explanation": "Middle `* * *` hops are normal ICMP suppression when later hops and the destination still respond."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "`traceroute -n 10.20.30.40` stops replying after hop 4 and prints `* * *` indefinitely. What single follow-up test distinguishes ICMP suppression from a real break after hop 4?",
+      "options": [
+        { "id": "a", "text": "Test the destination port directly with `nc -zv 10.20.30.40 <port>` or `curl`" },
+        { "id": "b", "text": "Run `ip link show` on localhost" },
+        { "id": "c", "text": "Flush `/etc/hosts`" },
+        { "id": "d", "text": "Re-run `traceroute` without `-n`" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the target service responds to `nc -zv` or `curl`, hops 5+ merely suppress ICMP; if it times out, the path genuinely drops packets past hop 4."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Starting an outage investigation with an unfiltered `tcpdump` capture is usually faster than running `curl -v` or `nc -zv`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`tcpdump` is best used as a targeted confirmation tool after the ladder and error message narrow down a specific hypothesis."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which error message immediately tells you to stop checking firewalls and inspect DNS / `/etc/hosts`?",
+      "options": [
+        { "id": "a", "text": "Connection refused" },
+        { "id": "b", "text": "Could not resolve host" },
+        { "id": "c", "text": "502 Bad Gateway" },
+        { "id": "d", "text": "Connection timed out" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Could not resolve host` fails at Rung 3 (DNS) before any TCP/IP packet is ever sent."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you pass `-servername api.example` to `openssl s_client -connect 10.0.0.5:443`?",
+      "options": [
+        { "id": "a", "text": "To send the TLS SNI hostname so a multi-tenant server or L7 LB returns the right certificate" },
+        { "id": "b", "text": "To bypass TCP handshakes" },
+        { "id": "c", "text": "To update `/etc/hosts`" },
+        { "id": "d", "text": "To switch from TCP to UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `-servername`, SNI is omitted and virtual-hosted TLS servers may return a default or wrong certificate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Host A reaches `https://api.example`, while Host B on the same VPC fails. What is the most disciplined next step?",
+      "options": [
+        { "id": "a", "text": "Compare one variable at a time between Host A and Host B (`getent hosts`, `ip route get`, `nc -zv`)" },
+        { "id": "b", "text": "Reboot both hosts and redeploy the database" },
+        { "id": "c", "text": "Change DNS TTL, firewall rules, and TLS certs simultaneously" },
+        { "id": "d", "text": "Disable iptables on Host A" }
+      ],
+      "answer": ["a"],
+      "explanation": "Varying one variable at a time between a working and failing host isolates the exact difference causing the fault."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "An L7 load balancer terminates TLS and talks plain HTTP to backends. A backend returns `500`, and the client sees `502`. Should you debug the backend's TLS certificate?",
+      "options": [
+        { "id": "a", "text": "No—the LB terminated TLS and speaks plain HTTP to the backend; debug the backend app/logs" },
+        { "id": "b", "text": "Yes—the client's browser is validating the backend's cert" },
+        { "id": "c", "text": "Yes—502 always means an expired cert" },
+        { "id": "d", "text": "Only if UDP is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "When TLS terminates at the L7 LB, the backend never presents the public certificate; debug the backend application or LB-to-backend hop."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `tcpdump` flags capture packets across all interfaces without slow DNS lookups on port 443?",
+      "options": [
+        { "id": "a", "text": "tcpdump -ni any port 443" },
+        { "id": "b", "text": "tcpdump -a" },
+        { "id": "c", "text": "tcpdump -r /etc/hosts" },
+        { "id": "d", "text": "tcpdump --resolve" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-n` disables name resolution, `-i any` listens on all interfaces, and `port 443` filters to the target port."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does an instant `Connection refused` at Rung 4 (`nc -zv`) tell you about Rungs 1–3?",
+      "options": [
+        { "id": "a", "text": "Rungs 1–3 (Link, IP routing, and DNS if used) worked—the target host received SYN and replied with TCP RST" },
+        { "id": "b", "text": "Rung 2 routing is broken" },
+        { "id": "c", "text": "Rung 3 DNS failed" },
+        { "id": "d", "text": "A firewall silently dropped the packet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Receiving a `RST` proves round-trip IP connectivity; the fault is specifically that no socket is listening on that port."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A pass at a lower rung of the diagnostic ladder rules out every layer below it when a higher layer fails.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If Rung 4 (`nc -zv 443`) passes, you can ignore Link, IP routing, and DNS and focus on TLS and Application."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Requests to a VIP return `504 Gateway Timeout` roughly 1 out of 3 times. Which tool confirms which specific backend is hanging?",
+      "options": [
+        { "id": "a", "text": "curl --resolve <host>:443:<backend_ip> against each backend directly" },
+        { "id": "b", "text": "dig +trace <host>" },
+        { "id": "c", "text": "ip neigh" },
+        { "id": "d", "text": "ping -c 1 <vip>" }
+      ],
+      "answer": ["a"],
+      "explanation": "`curl --resolve` bypasses the VIP to test each backend IP directly while preserving SNI and `Host`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which pair of commands verifies Rung 1 (Link/local IP & ARP) on Linux?",
+      "options": [
+        { "id": "a", "text": "ip -brief addr and ip neigh" },
+        { "id": "b", "text": "dig and host" },
+        { "id": "c", "text": "curl -v and openssl s_client" },
+        { "id": "d", "text": "ss -tlnp and nc -l" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ip -brief addr` checks local IP/prefix assignment and interface UP state; `ip neigh` checks local ARP neighbors."
+    }
+  ]
+}

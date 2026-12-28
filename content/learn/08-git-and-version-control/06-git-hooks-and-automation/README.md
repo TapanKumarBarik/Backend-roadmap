@@ -1,11 +1,29 @@
 # Module 06: Git Hooks and Automation
 
-> **Prerequisites:** [Module 01 (Basic Local Workflow)](../01-basic-local-workflow/README.md), Module 09 in Linux track (Bash Scripting).  
-> **Estimated Reading Time:** 26 minutes  
-> **Target Audience:** DevOps Engineers, Backend Developers, Security Engineers.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 7 of 9** · Prerequisites: [Module 01 (Basic Local Workflow)](../01-basic-local-workflow/README.md), Module 09 in Linux track (Bash Scripting)
 
-> [!NOTE]
-> **In one line:** Git hooks are lifecycle event scripts triggered automatically by local or server-side Git operations—use client-side hooks for sub-2-second developer feedback and server-side `pre-receive` hooks / CI gates for unbypassable security enforcement.
+> [!sixty]
+> 1. **Client hooks are for speed (< 2 s); server hooks are for security.** Any developer can bypass local hooks with `git commit --no-verify`, so mandatory gates must live in `pre-receive` or CI.
+> 2. **Share team hooks via `core.hooksPath .githooks`.** `.git/hooks/` is never committed to Git to prevent RCE on `git clone`; teams opt in explicitly via `core.hooksPath`.
+> 3. **Inspect only staged content (`git diff --cached`) in `pre-commit`.** Scanning files on disk causes false failures from unstaged working-directory edits.
+> 4. **Respect the latency budget.** Once `pre-commit` exceeds ~5 seconds, `--no-verify` bypass rates spike toward 100%; move heavy linters and tests to `pre-push` or CI.
+> 5. **`pre-receive` is atomic across all pushed refs.** Running in an object quarantine directory, a non-zero exit rejects every ref in the push before any pointer updates.
+
+## Roadmap
+
+Relying on local `pre-commit` hooks as a security boundary or stuffing 20-second linters into `pre-commit` leads to the exact same failure mode: developers alias `git commit --no-verify` and leaked credentials slip into `.git/objects`. Designing a fast local feedback loop paired with unbypassable server-side gates solves both.
+
+After this lecture you will be able to:
+- Map the client-side (`pre-commit`, `prepare-commit-msg`, `commit-msg`, `pre-push`) and server-side (`pre-receive`, `update`, `post-receive`) hook lifecycles.
+- Distribute version-controlled hooks safely using `.githooks/` and `git config core.hooksPath .githooks`.
+- Write `pre-commit` secret/format guards that inspect **only** staged changes (`git diff --cached`) within a $< 2\text{ s}$ latency budget.
+- Design unbypassable `pre-receive` quarantine checks and CI commit-range scans (`origin/main..HEAD`).
+
+> [!key]
+> Use **client-side hooks** for sub-2-second developer feedback on staged diffs, and **server-side `pre-receive` / CI gates** as your unbypassable security and quality boundary.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Git Hooks:** **Client-side hooks are for developer convenience; server-side hooks (and CI/CD gates) are for security and quality enforcement.** Because any developer can bypass client-side hooks with `git commit --no-verify`, never rely on local `pre-commit` hooks as your sole security boundary. Use local hooks to give fast developer feedback ($< 2$ seconds), but enforce mandatory `pre-receive` checks and push protection on the central Git server.
@@ -31,6 +49,12 @@ They are **not** a replacement for CI/CD or server-side branch protection. Becau
 1. **Shift-Left Feedback Loop:** Catching a formatting error or hardcoded `.env` secret in 300 ms locally avoids waiting 10 minutes for a CI runner to fail.
 2. **Zero-Friction Commit Standards:** Enforcing Conventional Commits (`feat:`, `fix:`, `BREAKING CHANGE:`) in `commit-msg` powers automated SemVer releases and changelog generation.
 3. **Immutable History Hygiene:** Once a secret enters a pushed commit, simply deleting it in the next commit leaves it in `.git/objects` forever—hooks prevent the secret from ever entering the DAG.
+
+> [!model]
+> Think of client hooks as **editor spellcheck** (fast, helpful, easy to override) and server-side `pre-receive` hooks as **airport security** (runs in an isolated quarantine before anything enters the terminal, and cannot be skipped with `--no-verify`).
+
+> [!pitfall]
+> **Scanning working-tree files on disk in `pre-commit` instead of `git diff --cached`.** If a developer uses `git add -p` and leaves syntax errors in unstaged lines, disk-based linters fail on code that isn't even being committed—and if `pre-commit` takes $> 5\text{ s}$, everyone turns on `--no-verify`.
 
 ---
 
@@ -658,30 +682,91 @@ cd ~ && rm -rf /tmp/git-hooks-lab
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Git Hooks & Automation — Master Cheat Sheet
+> ### 1. Client Hooks (Fast Feedback, Bypassable via `--no-verify`)
+> - `pre-commit` — Lint, format, and secret-scan **staged** diff (`git diff --cached`) in $< 2\text{ s}$
+> - `prepare-commit-msg` — Auto-inject Jira/Linear ticket ID parsed from branch name
+> - `commit-msg` — Validate Conventional Commits regex on the `$1` message file
+> - `pre-push` — Run fast unit tests ($< 15\text{ s}$) before objects leave the workstation
+>
+> ### 2. Server Hooks (Unbypassable Security Boundary)
+> - `pre-receive` — Inspect stdin (`old_oid new_oid ref`) in object quarantine; reject secrets/force-pushes atomically
+> - `update` — Per-branch authorization and fast-forward policy enforcement
+> - `post-receive` — Trigger Kubernetes CD, Slack, or release webhooks after refs update
+>
+> ### 3. Team Distribution & Hygiene Checklist
+> - [ ] Store shared hooks in `.githooks/` and activate via `git config core.hooksPath .githooks` + `chmod +x .githooks/*`
+> - [ ] Scan `git diff --cached` (or stash unstaged hunks) in `pre-commit`, never raw working-tree files
+> - [ ] Keep `pre-commit` p95 under 2 seconds; move heavy suites to `pre-push` or CI
+> - [ ] Enable server-side Push Protection and scan full PR commit ranges (`origin/main..HEAD`) in CI
 
-```text
-+-----------------------------------------------------------------------------+
-|                    MODULE 06: GIT HOOKS & AUTOMATION                        |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: Client hooks = fast feedback (<2s). Server hooks = security.   |
-+-----------------------------------------------------------------------------+
-| CLIENT HOOKS (Bypassable via --no-verify)                                   |
-|   pre-commit         -> Lint/format/secret-scan STAGED diff (git diff --cached)
-|   prepare-commit-msg -> Auto-inject Jira ticket ID from branch name         |
-|   commit-msg         -> Validate Conventional Commits regex on $1 file      |
-|   pre-push           -> Run fast unit tests (<15s); check for 40-zero delete|
-+-----------------------------------------------------------------------------+
-| SERVER HOOKS (Unbypassable)                                                 |
-|   pre-receive        -> Inspect stdin (old_oid new_oid ref); reject secrets |
-|   update             -> Per-branch authorization / fast-forward enforcement |
-|   post-receive       -> Trigger Kubernetes CD / Slack deployment webhooks   |
-+-----------------------------------------------------------------------------+
-| TEAM DISTRIBUTION                                                           |
-|   mkdir -p .githooks && git config core.hooksPath .githooks                 |
-|   chmod +x .githooks/*                                                      |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Git intentionally refuse to track `.git/hooks/` inside repositories, and how do teams share hooks safely?**  
+> If `git clone` automatically activated executable scripts from a repository's `.git/hooks/`, cloning any untrusted repo would immediately enable Remote Code Execution (RCE). Teams safely share hooks by committing them to a regular directory like `.githooks/` and having developers opt in via `git config core.hooksPath .githooks` (e.g., in `make setup`).
+
+> [!interview]
+> **What is the difference between `pre-receive` and `update` hooks on a Git server?**  
+> `pre-receive` runs once per `git push` and receives all updated refs on stdin inside a temporary object quarantine directory—if it exits non-zero, **all** refs in the push are rejected atomically. `update` runs once per pushed ref, so one branch can succeed while another is rejected.
+
+> [!interview]
+> **Why can a naive `pre-commit` hook fail even when all staged changes are valid, and how do you fix it?**  
+> If `pre-commit` runs a linter against files on disk, unstaged edits left behind after `git add -p` can trigger failures. Fix it by inspecting only staged content (`git diff --cached`) or stashing unstaged changes (`git stash push --keep-index --include-untracked`) before running checks.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Git Hooks & Automation Quiz](/practice/quiz/learn-git-06-git-hooks-automation/).
+
+<details>
+<summary><strong>1. Why can client-side <code>pre-commit</code> hooks never serve as your sole security boundary?</strong></summary>
+
+Developers can bypass client hooks with `git commit --no-verify` (`-n`), `chmod -x`, or by not setting `core.hooksPath`. Mandatory security checks must run server-side (`pre-receive` / Push Protection / CI).
+</details>
+
+<details>
+<summary><strong>2. Which Git config key redirects hook lookup from <code>.git/hooks</code> to a committed <code>.githooks/</code> folder?</strong></summary>
+
+`git config core.hooksPath .githooks` (note: this replaces `.git/hooks/` rather than merging with it).
+</details>
+
+<details>
+<summary><strong>3. Which client-side hook receives the temporary commit message file path as <code>$1</code> after the user saves their message?</strong></summary>
+
+`commit-msg` (ideal for validating Conventional Commits or ticket references).
+</details>
+
+<details>
+<summary><strong>4. What happens to incoming objects in the server's quarantine directory if <code>pre-receive</code> exits with code <code>1</code>?</strong></summary>
+
+The push is atomically rejected before any refs update, and Git deletes the temporary quarantine directory without polluting `.git/objects/`.
+</details>
+
+<details>
+<summary><strong>5. Why should <code>pre-commit</code> stay under ~2 seconds?</strong></summary>
+
+Bypass rates (`--no-verify`) rise sharply once hook latency crosses ~5 seconds; keeping `pre-commit` fast preserves developer adoption.
+</details>
+
+<details>
+<summary><strong>6. If a developer bypasses local hooks with <code>--no-verify</code>, commits a key, and deletes it in a second commit, how does CI catch it?</strong></summary>
+
+By scanning the full PR commit range (`origin/main..HEAD`) with `gitleaks` rather than scanning only the final `HEAD` snapshot.
+</details>
+
+---
+
+## Summary
+
+- **Defense in depth:** Client hooks (`pre-commit`, `commit-msg`, `pre-push`) give sub-2-second developer feedback; server hooks (`pre-receive`) and CI gates enforce unbypassable policy.
+- **Safe team distribution:** Commit hooks in `.githooks/` and activate them explicitly with `git config core.hooksPath .githooks`.
+- **Staged-only & fast:** Inspect `git diff --cached` in `pre-commit` and keep `p95 < 2s` so engineers never alias `--no-verify`.
+- **Atomic server quarantine:** `pre-receive` validates all pushed refs together before objects or branch pointers are committed on the server.
+- **Next:** Move to [07 · Troubleshooting and Recovery](../07-troubleshooting-and-recovery/README.md) to master `git reflog`, `git reset`, `git fsck`, recovering force-pushed branches, and bisecting regressions.
 
 ---
 

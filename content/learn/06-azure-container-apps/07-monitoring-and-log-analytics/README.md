@@ -1,11 +1,32 @@
 # Monitoring & Log Analytics
 
-> **Prerequisites:** ACA Environments, autoscaling rules, and revisions (Modules 01–06).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Operations Teams.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 8 of 9** · Prerequisites: Secrets, Managed Identity & Config (`learn/06-azure-container-apps/06-secrets-managed-identity-and-config`)
+
+> [!sixty]
+> 1. **Console logs vs. System logs live in separate tables.** `ContainerAppConsoleLogs_CL` holds container `stdout`/`stderr`; `ContainerAppSystemLogs_CL` holds platform events (image pulls, KEDA scaling, probes).
+> 2. **A container that never starts produces zero console logs.** Diagnose `ImagePullError`, crash-loops, and silent KEDA failures in system logs (`--type system` or `ContainerAppSystemLogs_CL`).
+> 3. **Live streaming (`logs show --follow`) beats KQL during active outages.** Log Analytics has a 2–5 minute ingestion delay, whereas live streaming is immediate.
+> 4. **`az monitor log-analytics query --workspace` requires the Customer ID (GUID).** Retrieve it from the Environment's `appLogsConfiguration`, not the workspace's ARM name.
+> 5. **Use Azure Monitor Metrics for cheap detection and Logs for root cause.** Metric alerts on `Replicas` or `Http5xx` cost far less than frequent scheduled KQL log-query alerts.
 
 > [!TIP]
 > **The Golden Rule of ACA Observability:** Use **Azure Monitor Metrics** to detect *that* a system condition changed cheaply in near real time, **System Logs** (`ContainerAppSystemLogs_CL`) to diagnose *why* revisions, image pulls, or KEDA rules failed, and **Console Logs** (`ContainerAppConsoleLogs_CL`) to trace your application code—and trim noisy `DEBUG` stdout before Log Analytics GiB ingestion balloons your bill.
+
+## Roadmap
+
+Observability in Azure Container Apps flows directly into the Log Analytics workspace and Azure Monitor pipeline you wired in Module 01. Knowing which stream to check—and how to avoid runaway GiB ingestion costs—keeps incident triage fast and predictable.
+
+After this lecture you will be able to:
+- Separate application `stdout`/`stderr` (`ContainerAppConsoleLogs_CL`) from platform events (`ContainerAppSystemLogs_CL`) during incident triage.
+- Choose between live CLI streaming (`az containerapp logs show --follow`) and historical KQL queries across replicas.
+- Query the Log Analytics workspace using its Customer ID GUID and correlate `Replicas` metrics with KEDA scaling events.
+- Design cost-effective Azure Monitor metric alerts instead of expensive high-frequency log-query alerts.
+
+> [!key]
+> Check `--type system` / `ContainerAppSystemLogs_CL` when containers fail to start or scale, use Metrics to see *that* something changed, and control `DEBUG` log volume to cap Log Analytics bills.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -38,6 +59,12 @@ flowchart TD
     Counters["Numeric Counters (Replicas, CPU, Latency)"] --> MetricsDB["Azure Monitor Metrics (Near Real-Time)"]
     MetricsDB --> MetricAlert["Metric Alert Rules (Low Cost)"]
 ```
+
+> [!model]
+> Think of ACA telemetry like **a car's dashboard gauges and black-box flight recorder**: **Azure Monitor Metrics** are the dashboard speedometer telling you *that* RPMs or replicas spiked right now, **Live Stream (`--follow`)** is listening under the hood in real time, and **Log Analytics (`ConsoleLogs_CL` / `SystemLogs_CL`)** is the black-box recorder you query minutes later with KQL to see *why*.
+
+> [!pitfall]
+> **Running `az containerapp logs show --follow` on a failing revision and concluding nothing is wrong because output is empty.** If an image pull or Key Vault reference fails before the container starts, zero console logs are emitted—you must check `--type system` or `ContainerAppSystemLogs_CL`.
 
 ### Core Concepts
 
@@ -469,30 +496,88 @@ The correlation trick is aligning timestamps: `az monitor metrics list ... --met
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] ACA Monitoring & Log Analytics — Master Cheat Sheet
+> ### 1. Live Streaming & KQL Queries
+> - `az containerapp logs show --name <app> -g <rg> --follow --tail 50`: Stream live container `stdout`/`stderr`.
+> - `az containerapp logs show --name <app> -g <rg> --type system --tail 50`: Inspect live platform/KEDA/pull events.
+> - `az monitor log-analytics query --workspace <customerId> --analytics-query "ContainerAppSystemLogs_CL | take 20"`: Query historical system logs via KQL.
+>
+> ### 2. Metrics & Cost-Aware Alerting
+> - `az monitor metrics list --resource <appId> --metric Replicas --interval PT1M -o table`: Check near-real-time replica counts.
+> - `az monitor metrics alert create ... --condition "avg Replicas >= 18"`: Cheap numeric alerting before hitting `--max-replicas`.
+>
+> ### 3. Observability Hygiene Checklist
+> - [ ] Workspace Customer ID (GUID) retrieved from Environment `appLogsConfiguration`
+> - [ ] `ContainerAppSystemLogs_CL` checked first for startup, ACR pull, or KEDA failures
+> - [ ] `DEBUG` log verbosity trimmed in production to control per-GiB ingestion billing
+> - [ ] Metric alerts preferred over 1-minute scheduled KQL log alerts for numeric thresholds
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Console logs vs. system logs — what's in each, and which do you check for a revision stuck provisioning?
-2. When would you use `logs show --follow` vs. a KQL query in Log Analytics?
-3. Name the two main Log Analytics tables ACA writes to and what each holds.
-4. What identifier does `az monitor log-analytics query --workspace` expect, and where do you get it?
-5. Metrics vs. logs: which answers "did it scale?" and which answers "why did it scale?"
-6. Give three things that increase your Log Analytics bill.
-7. Your KQL query returns nothing right after an incident. What are the two likely explanations?
+## Interview questions
+
+> [!interview]
+> **A newly deployed revision fails to serve traffic and `az containerapp logs show --follow` prints nothing. Where do you look next and why?**  
+> Check platform system logs via `az containerapp logs show --type system` or query `ContainerAppSystemLogs_CL` in Log Analytics. When a revision fails during image pull, Key Vault secret resolution, or startup probes, the container never starts and emits zero console `stdout`/`stderr`.
+
+> [!interview]
+> **How do you decide between an Azure Monitor Metric Alert and a KQL Log-Query Alert for detecting when an app hits `--max-replicas`?**  
+> Use a **Metric Alert** on `avg Replicas`. Metrics are pre-aggregated numeric time series with ~1-minute granularity and very low fixed cost, whereas scheduled KQL log alerts incur log ingestion/scan overhead and suffer from 2–5 minute Log Analytics ingestion delay.
+
+> [!interview]
+> **Why does `az monitor log-analytics query --workspace my-law-name` fail even when `my-law-name` exists?**  
+> The `--workspace` flag expects the Log Analytics workspace's **Customer ID (GUID)**, not its ARM resource name. You retrieve the GUID from `properties.appLogsConfiguration.logAnalyticsConfiguration.customerId` on the Environment.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Monitoring & Log Analytics Quiz](/practice/quiz/learn-aca-07-monitoring-log-analytics/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the difference between console logs and system logs in ACA?</strong></summary>
 
-1. Console = container stdout/stderr (your app output); system = platform events (provisioning, scaling, image pulls, probes). For a stuck/failed revision, check **system** logs — the container may never have produced console output.
-2. `--follow` for live, real-time debugging of a replica during an active incident; KQL for historical, aggregated, cross-replica analysis.
-3. `ContainerAppConsoleLogs_CL` (stdout/stderr) and `ContainerAppSystemLogs_CL` (platform/system events).
-4. The workspace's **customer ID** (a GUID), read from the Environment (`properties.appLogsConfiguration.logAnalyticsConfiguration.customerId`) — not the workspace resource name.
-5. Metrics answer "did it scale?" (replica-count time series); logs answer "why?" (system-log scaling reasons).
-6. Any three of: high log verbosity/volume, high app scale (many replicas logging), long retention, and frequent scheduled log-query alerts.
-7. Ingestion delay (data not yet queryable — wait a few minutes), or you're querying the wrong table/filter/time-range (or wrong workspace ID).
-
+Console logs (`ContainerAppConsoleLogs_CL`) are your container's `stdout`/`stderr`; system logs (`ContainerAppSystemLogs_CL`) are platform events such as revision provisioning, image pulls, probes, and KEDA scaling decisions.
 </details>
+
+<details>
+<summary><strong>2. When should you use <code>az containerapp logs show --follow</code> instead of a KQL query?</strong></summary>
+
+During active incidents for real-time per-replica debugging, because Log Analytics has a 2–5 minute ingestion delay.
+</details>
+
+<details>
+<summary><strong>3. What identifier does <code>az monitor log-analytics query --workspace</code> expect?</strong></summary>
+
+The workspace's **Customer ID (GUID)**, found on the Environment's `properties.appLogsConfiguration.logAnalyticsConfiguration.customerId`.
+</details>
+
+<details>
+<summary><strong>4. Metrics vs. logs: which answers "did it scale?" and which answers "why did it scale?"</strong></summary>
+
+**Metrics** (`Replicas`) answer "did it scale?" in near real time; **System Logs** (`ContainerAppSystemLogs_CL`) answer "why?" with KEDA scaler details.
+</details>
+
+<details>
+<summary><strong>5. Name three drivers of high Log Analytics bills in ACA.</strong></summary>
+
+Verbose `DEBUG` `stdout` across many replicas, long log retention periods, and frequent scheduled KQL log-query alerts.
+</details>
+
+<details>
+<summary><strong>6. Your KQL query returns zero rows 90 seconds after a deployment failure. Why?</strong></summary>
+
+Log Analytics ingestion delay (typically 2–5 minutes)—use `--type system` live streaming for immediate triage.
+</details>
+
+---
+
+## Summary
+
+- **Console (`ContainerAppConsoleLogs_CL`) and System (`ContainerAppSystemLogs_CL`) logs** separate app `stdout`/`stderr` from platform, ACR pull, and KEDA events.
+- **Live streaming bypasses the 2–5 minute KQL ingestion delay** during active incidents.
+- **Metrics detect; logs explain:** track `Replicas` and `Http5xx` with cheap Metric Alerts, and query KQL with the workspace Customer ID GUID for root cause.
+- **Control observability spend** by trimming `DEBUG` verbosity, setting sane retention, and preferring Metric Alerts over high-frequency KQL alerts.
 
 ---
 

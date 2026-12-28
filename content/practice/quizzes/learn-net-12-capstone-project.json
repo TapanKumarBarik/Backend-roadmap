@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Diagnose and Fix a Broken Multi-Host Network",
+  "topic": "networking",
+  "difficulty": "advanced",
+  "module": "learn/04-networking-fundamentals/12-capstone-project/README.md",
+  "description": "Strict bottom-up multi-fault triage (subnet mask, routing, DNS/hosts, iptables DROP, 127.0.0.1 bind, TLS SAN/CA) and end-to-end acceptance verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a multi-fault network outage, in what order should you diagnose and repair faults?",
+      "options": [
+        { "id": "a", "text": "Strictly bottom-up by layer: Mask/Link -> Routing -> DNS -> Firewall/Socket Bind -> TLS -> HTTP" },
+        { "id": "b", "text": "Top-down starting with TLS certificates and HTTP headers" },
+        { "id": "c", "text": "In the order listed in the incident ticket" },
+        { "id": "d", "text": "By running `tcpdump` first and guessing" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lower-layer fault invalidates every higher-layer test above it, so bottom-up repair unmasks each remaining fault cleanly."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On a `10.10.1.0/24` LAN, `client` (`10.10.1.10`) runs `ip route get 10.10.1.25` and sees `via 10.10.1.1 dev veth-c`. What is wrong?",
+      "options": [
+        { "id": "a", "text": "An overly narrow subnet mask (e.g., `/28`) on `client` makes it treat `.25` as remote and send traffic to the gateway" },
+        { "id": "b", "text": "TLS certificate SAN is missing" },
+        { "id": "c", "text": "DNS has a stale CNAME" },
+        { "id": "d", "text": "The server is bound to `127.0.0.1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`10.10.1.10/28` only covers `.0–.15`, so `.25` is classified as off-subnet and forwarded to the default gateway."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "`ping 10.10.2.20` succeeds, and `nc -zv 10.10.2.20 443 -w 3` fails in `0.002s` with `Connection refused`. Which fault is this?",
+      "options": [
+        { "id": "a", "text": "Firewall `DROP` rule" },
+        { "id": "b", "text": "No process listening on `10.10.2.20:443` (e.g., bound only to `127.0.0.1:443`), confirmed with `ss -tlnp`" },
+        { "id": "c", "text": "Missing gateway route" },
+        { "id": "d", "text": "Expired TLS certificate" }
+      ],
+      "answer": ["b"],
+      "explanation": "Instant `Connection refused` is a TCP `RST` from the reachable target kernel—check `ss -tlnp` on the server."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "`ping 10.10.2.20` succeeds, and `nc -zv 10.10.2.20 8443 -w 3` hangs for 3 seconds and exits with `Operation timed out`. Which command confirms a firewall `DROP`?",
+      "options": [
+        { "id": "a", "text": "`sudo iptables -L -n -v` (watching `DROP` packet counters increment)" },
+        { "id": "b", "text": "`dig +short api.lab.internal`" },
+        { "id": "c", "text": "`ipcalc 10.10.2.20/24`" },
+        { "id": "d", "text": "`curl -k https://10.10.2.20:8443`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow timeout after confirmed IP reachability points to a silent `DROP`; `-v` shows incrementing packet counters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which two commands prove whether a wrong IP comes from `/etc/hosts` versus the DNS server?",
+      "options": [
+        { "id": "a", "text": "`getent hosts <name>` vs `dig +short <name>`" },
+        { "id": "b", "text": "`ss -tlnp` vs `ip neigh`" },
+        { "id": "c", "text": "`ping` vs `traceroute`" },
+        { "id": "d", "text": "`openssl s_client` vs `curl -k`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`getent hosts` honors `/etc/hosts` via `/etc/nsswitch.conf`, whereas `dig` queries DNS directly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `curl -k https://api.lab.internal/health` unacceptable for capstone acceptance even if it returns `200 OK`?",
+      "options": [
+        { "id": "a", "text": "`-k` disables TLS certificate identity and chain verification, hiding SAN/CA bugs and leaving traffic open to MITM" },
+        { "id": "b", "text": "`-k` forces UDP instead of TCP" },
+        { "id": "c", "text": "`-k` bypasses DNS" },
+        { "id": "d", "text": "`-k` drops `iptables` rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Acceptance requires `curl https://<name>/` to succeed *without* `-k` after fixing the SAN or CA trust store."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What output from `openssl s_client -connect 10.10.2.20:443 -servername api.lab.internal` confirms a healthy TLS chain?",
+      "options": [
+        { "id": "a", "text": "`Verify return code: 0 (ok)`" },
+        { "id": "b", "text": "`Connection refused`" },
+        { "id": "c", "text": "`self-signed certificate`" },
+        { "id": "d", "text": "`SYN-SENT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Verify return code: 0 (ok)` confirms the certificate validates cleanly against the trusted CA."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If `client` (`10.10.1.10/24`) cannot ping `10.10.2.20/24` across `router-gw`, checking `router-gw`'s `ip_forward` sysctl and route table is a Layer 3 routing step.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Cross-subnet forwarding requires `net.ipv4.ip_forward=1` and valid routes on both the router and hosts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "During a multi-fault outage, why did an SRE waste 35 minutes checking TLS certificates first when `curl -v` timed out?",
+      "options": [
+        { "id": "a", "text": "Because `Connection timed out` happens at Layer 3/4 before any TLS handshake can even begin" },
+        { "id": "b", "text": "Because TLS uses UDP port 53" },
+        { "id": "c", "text": "Because `openssl` fixes `/28` subnet masks" },
+        { "id": "d", "text": "Because `curl -v` skips DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "A TCP timeout means `SYN` never completed—TLS certificates are never even exchanged until TCP connects."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On a Linux host, how do you permanently fix a `/28` mask typo on `veth-c` (`10.10.1.10/28` -> `/24`) at runtime?",
+      "options": [
+        { "id": "a", "text": "Delete the `/28` address (`ip addr del 10.10.1.10/28 dev veth-c`) and add `10.10.1.10/24`" },
+        { "id": "b", "text": "Add a `/etc/hosts` entry" },
+        { "id": "c", "text": "Run `curl -k`" },
+        { "id": "d", "text": "Flush `ip neigh` only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replacing the `/28` prefix with `/24` on the interface immediately updates the kernel's connected subnet route."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After fixing a `/28` mask and a missing route, `nc -zv api.lab.internal 443` fails with `Connection refused`. What did fixing the lower layers just unmask?",
+      "options": [
+        { "id": "a", "text": "A Layer 4 socket issue (nothing listening on `0.0.0.0:443`, e.g., bound to `127.0.0.1`)" },
+        { "id": "b", "text": "A Layer 1 cable unplug" },
+        { "id": "c", "text": "An expired TLS cert" },
+        { "id": "d", "text": "An HTTP 200 response" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once packets reach `api`, the kernel's `RST` immediately exposes the Layer 4 listener/bind fault."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `traceroute` flag avoids slow reverse-DNS lookups on intermediate hops when diagnosing Fault 2?",
+      "options": [
+        { "id": "a", "text": "`-n` (`traceroute -n 10.10.2.20`)" },
+        { "id": "b", "text": "`-k`" },
+        { "id": "c", "text": "`-l`" },
+        { "id": "d", "text": "`-v`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-n` prints numeric IPs directly without waiting for PTR lookups."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do you pass `-servername api.lab.internal` to `openssl s_client -connect 10.10.2.20:443`?",
+      "options": [
+        { "id": "a", "text": "To send the TLS SNI hostname so the server presents the matching certificate for `api.lab.internal`" },
+        { "id": "b", "text": "To disable certificate verification" },
+        { "id": "c", "text": "To bypass `iptables`" },
+        { "id": "d", "text": "To rewrite `/etc/hosts`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-servername` sets TLS SNI, matching what `curl https://api.lab.internal/` sends."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In `nc -zv 10.10.2.20 443 -w 3`, `-w 3` sets a 3-second connect timeout so `DROP` rules don't hang for minutes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`-w 3` bounds the wait to 3 seconds, making `DROP` timeouts fast and predictable to observe."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When using `tcpdump -n -i any port 443`, what confirms a silent `DROP` on the server's firewall?",
+      "options": [
+        { "id": "a", "text": "Incoming `SYN` packets arrive on the server interface, but neither `SYN-ACK` nor `RST` is sent back" },
+        { "id": "b", "text": "Immediate `SYN-ACK` followed by `HTTP 200`" },
+        { "id": "c", "text": "Immediate `RST` from the server" },
+        { "id": "d", "text": "ARP replies from `10.10.1.1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Seeing `SYN` arrive with zero reply (`SYN-ACK` or `RST`) confirms the packet reached the host and was silently dropped."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If `openssl s_client` fails with `unable to get local issuer certificate` for an internal CA, what fixes it cleanly on Debian/Ubuntu?",
+      "options": [
+        { "id": "a", "text": "Install the CA `.crt` into `/usr/local/share/ca-certificates/` and run `sudo update-ca-certificates`" },
+        { "id": "b", "text": "Use `curl -k` in production scripts" },
+        { "id": "c", "text": "Change the subnet mask to `/30`" },
+        { "id": "d", "text": "Bind the server to `127.0.0.1`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding the internal root CA to `/usr/local/share/ca-certificates/` and running `update-ca-certificates` restores full TLS trust."
+    }
+  ]
+}

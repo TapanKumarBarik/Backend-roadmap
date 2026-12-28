@@ -1,0 +1,215 @@
+{
+  "title": "Git Capstone & Release Engineering",
+  "topic": "git",
+  "difficulty": "advanced",
+  "module": "learn/08-git-and-version-control/08-capstone-project/README.md",
+  "description": "Multi-engineer bare remote simulation, annotated vs lightweight SemVer tags, --follow-tags, trunk-first hotfix backports with cherry-pick -x, and rerere.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do central Git remotes use `git init --bare` instead of a standard repository with a working directory?",
+      "options": [
+        { "id": "a", "text": "Bare repos contain only .git/ metadata with no working tree, preventing incoming pushes from colliding with checked-out disk files" },
+        { "id": "b", "text": "Bare repos automatically sign all commits with GPG" },
+        { "id": "c", "text": "Standard repos cannot store branches" },
+        { "id": "d", "text": "Bare repos skip SHA-1 hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a working directory, a bare repository safely accepts pushes to any branch ref."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the internal difference between a lightweight tag (`git tag v1.0.0`) and an annotated tag (`git tag -a v1.0.0 -m \"...\"`)?",
+      "options": [
+        { "id": "a", "text": "Lightweight tags are just ref files pointing to a commit; annotated tags create a full immutable `tag` object in .git/objects/ with tagger, date, and message" },
+        { "id": "b", "text": "Annotated tags cannot be pushed to GitHub" },
+        { "id": "c", "text": "Lightweight tags store GPG signatures" },
+        { "id": "d", "text": "There is no internal difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Annotated tags are full Git objects supporting metadata and cryptographic signing, making them mandatory for production releases."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How can a CI/CD release pipeline verify that `$TAG` is an annotated tag rather than a lightweight tag?",
+      "options": [
+        { "id": "a", "text": "Run `git cat-file -t \"$TAG\"` and assert the output is `tag` (not `commit`)" },
+        { "id": "b", "text": "Run `git status --porcelain`" },
+        { "id": "c", "text": "Run `git branch -vv`" },
+        { "id": "d", "text": "Run `git rev-list --count HEAD`" }
+      ],
+      "answer": ["a"],
+      "explanation": "git cat-file -t returns `tag` for annotated tags and `commit` for lightweight tags."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: Running `git push origin main` automatically pushes any annotated tags pointing to commits on `main`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "git push does not push tags by default; you must push the tag explicitly or pass `--follow-tags`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `git push --follow-tags` preferred over `git push --tags` in release workflows?",
+      "options": [
+        { "id": "a", "text": "--tags pushes every local tag including temporary lightweight bookmarks; --follow-tags pushes only annotated tags reachable from the pushed commits" },
+        { "id": "b", "text": "--follow-tags skips branch protection" },
+        { "id": "c", "text": "--tags deletes remote tags" },
+        { "id": "d", "text": "--follow-tags converts lightweight tags into branches" }
+      ],
+      "answer": ["a"],
+      "explanation": "--follow-tags keeps temporary local lightweight tags off the remote server while shipping annotated release tags."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `git describe` ignore lightweight tags by default unless you pass `--tags`?",
+      "options": [
+        { "id": "a", "text": "So temporary local lightweight bookmarks do not pollute build and release version strings" },
+        { "id": "b", "text": "Because lightweight tags have no SHA-1 hash" },
+        { "id": "c", "text": "Because git describe only works on bare repos" },
+        { "id": "d", "text": "Because lightweight tags are deleted on git gc" }
+      ],
+      "answer": ["a"],
+      "explanation": "git describe defaults to annotated tags to ensure version strings reflect official releases."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Production is running `v1.4.0` while `main` has 20 unreleased `v2.0.0` commits. What is the correct trunk-first hotfix workflow?",
+      "options": [
+        { "id": "a", "text": "Fix only on release/v1.4 and never merge to main" },
+        { "id": "b", "text": "Fix on main first, then `git cherry-pick -x <fix_sha>` onto `release/v1.4` and tag `v1.4.1`" },
+        { "id": "c", "text": "Merge main directly into release/v1.4" },
+        { "id": "d", "text": "Force-push release/v1.4 over main" }
+      ],
+      "answer": ["b"],
+      "explanation": "Trunk-first prevents v2.0.0 from regressing, and `cherry-pick -x` records the source commit SHA on the release branch."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the `-x` flag do in `git cherry-pick -x <sha>`?",
+      "options": [
+        { "id": "a", "text": "Appends `(cherry picked from commit <sha>)` to the new commit message for audit traceability" },
+        { "id": "b", "text": "Automatically resolves all merge conflicts" },
+        { "id": "c", "text": "Skips pre-commit hooks" },
+        { "id": "d", "text": "Deletes the original commit on main" }
+      ],
+      "answer": ["a"],
+      "explanation": "-x preserves a clear audit link between the release branch hotfix and the original commit on main."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you NEVER delete and re-push an already-published release tag like `v1.0.0`?",
+      "options": [
+        { "id": "a", "text": "Teammates and CI caches that already fetched v1.0.0 will not overwrite their local tag on `git pull` unless forced; cut `v1.0.1` instead" },
+        { "id": "b", "text": "Git refuses to delete tags" },
+        { "id": "c", "text": "Re-pushing a tag deletes .git/objects" },
+        { "id": "d", "text": "It converts the tag into a branch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Published release tags must be immutable; moving a tag creates split-brain builds across developer and CI caches."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do annotated SemVer tags directly reduce Rollback MTTR during a SEV-1 outage?",
+      "options": [
+        { "id": "a", "text": "They eliminate Release Identification Time by giving CD pipelines an exact, immutable previous version (`v1.4.1`) instead of hunting through raw SHAs" },
+        { "id": "b", "text": "They bypass Kubernetes health checks" },
+        { "id": "c", "text": "They double CI runner CPU" },
+        { "id": "d", "text": "They automatically revert database schemas" }
+      ],
+      "answer": ["a"],
+      "explanation": "Engineers can immediately roll back to the previous known-good SemVer tag in seconds rather than correlating unannotated commit SHAs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does `git rerere` (`rerere.enabled = true`) help during multi-week concurrent feature rebases?",
+      "options": [
+        { "id": "a", "text": "It hashes conflict hunks and your resolution in `.git/rr-cache/`, auto-applying the resolution if the same conflict recurs" },
+        { "id": "b", "text": "It disables all merge conflicts" },
+        { "id": "c", "text": "It automatically runs `git push --force`" },
+        { "id": "d", "text": "It squashes all branches into main" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reuse Recorded Resolution saves you from manually resolving the exact same conflict repeatedly across rebases."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What GitHub/GitLab setting prevents developers from accidentally deleting or overwriting published `v*` release tags?",
+      "options": [
+        { "id": "a", "text": "Tag Protection Rules matching `v*`" },
+        { "id": "b", "text": "pull.rebase true" },
+        { "id": "c", "text": "fetch.prune true" },
+        { "id": "d", "text": "core.bare true" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tag Protection Rules block force-pushes and deletions on matching release tag patterns."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the capstone simulation, Bob's `git push` is rejected after Alice merges to `main`. What is Bob's clean integration sequence?",
+      "options": [
+        { "id": "a", "text": "git fetch origin && git rebase origin/main && resolve conflicts && git add <file> && git rebase --continue" },
+        { "id": "b", "text": "git push --force origin main" },
+        { "id": "c", "text": "git reset --hard HEAD~5" },
+        { "id": "d", "text": "git gc --prune=now" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fetching, rebasing onto origin/main, and resolving conflicts locally keeps history linear and conflict-free for PR review."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Before opening a PR after 5 local WIP commits, how does an engineer collapse them into 1 clean Conventional Commit?",
+      "options": [
+        { "id": "a", "text": "git rebase -i HEAD~5 (keep first as pick, mark rest as squash/fixup)" },
+        { "id": "b", "text": "git tag -a v1.0.0" },
+        { "id": "c", "text": "git fsck --lost-found" },
+        { "id": "d", "text": "git bisect start" }
+      ],
+      "answer": ["a"],
+      "explanation": "Interactive rebase squashes noisy WIP commits into a single reviewable commit."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After intentionally running `git reset --hard HEAD~2` in Phase 5 of the capstone, how do you restore the lost commits?",
+      "options": [
+        { "id": "a", "text": "Inspect `git reflog` for the pre-reset `HEAD@{n}` hash and run `git reset --hard HEAD@{n}`" },
+        { "id": "b", "text": "Run `git pull --tags`" },
+        { "id": "c", "text": "Run `git gc --prune=now`" },
+        { "id": "d", "text": "Run `git init --bare`" }
+      ],
+      "answer": ["a"],
+      "explanation": "git reflog preserves the previous HEAD coordinate so `git reset --hard HEAD@{n}` restores the branch immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In DORA metrics, which rate measures the percentage of tagged `vX.Y.Z` releases that require a hotfix or rollback?",
+      "options": [
+        { "id": "a", "text": "Change Failure Rate" },
+        { "id": "b", "text": "Deployment Frequency" },
+        { "id": "c", "text": "Bisect Skip Rate" },
+        { "id": "d", "text": "Reflog Retention" }
+      ],
+      "answer": ["a"],
+      "explanation": "Change Failure Rate tracks the percentage of production deployments resulting in degraded service or requiring remediation."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "CDN & Reverse Proxy",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "learn/04-networking-fundamentals/10-cdn-and-reverse-proxy/README.md",
+  "description": "Forward vs reverse proxy, HTTP CONNECT tunneling, HTTPS_PROXY and NO_PROXY in containers, TLS interception, X-Forwarded-For right-to-left parsing, and CDNs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What single question distinguishes a forward proxy from a reverse proxy?",
+      "options": [
+        { "id": "a", "text": "Who is it working for? (Forward proxies work for clients; reverse proxies work for servers)" },
+        { "id": "b", "text": "Whether it runs on Linux or Windows" },
+        { "id": "c", "text": "Whether it uses TCP or UDP" },
+        { "id": "d", "text": "Whether it supports IPv4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forward proxies are configured on clients for egress; reverse proxies sit in front of servers transparently via DNS."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does an HTTPS client send encrypted traffic through a forward proxy?",
+      "options": [
+        { "id": "a", "text": "It sends `CONNECT host:443 HTTP/1.1` to open a TCP tunnel, then runs end-to-end TLS inside the tunnel" },
+        { "id": "b", "text": "It sends plaintext passwords in GET /" },
+        { "id": "c", "text": "It switches to ICMP" },
+        { "id": "d", "text": "It sends a DNS SOA query" }
+      ],
+      "answer": ["a"],
+      "explanation": "`CONNECT` asks the forward proxy to establish a raw TCP tunnel (`200 Connection established`) so TLS runs end-to-end."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is reading `X-Forwarded-For.split(',')[0]` (the leftmost IP) a security vulnerability?",
+      "options": [
+        { "id": "a", "text": "Clients can spoof arbitrary leading X-Forwarded-For values; you must parse right-to-left across trusted proxy hops only" },
+        { "id": "b", "text": "The leftmost IP is always 127.0.0.1" },
+        { "id": "c", "text": "X-Forwarded-For only contains MAC addresses" },
+        { "id": "d", "text": "NGINX deletes the leftmost IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxies append to the right, so an attacker can prepend a fake IP on the left to bypass IP rate limits or allow-lists."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A Docker build on a corporate network times out fetching packages while your laptop works fine. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The container did not inherit your shell's `HTTPS_PROXY` / `HTTP_PROXY` variables and direct egress is firewalled" },
+        { "id": "b", "text": "Docker disables DNS" },
+        { "id": "c", "text": "Reverse proxies block apt/npm" },
+        { "id": "d", "text": "Containers cannot use TCP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Containers do not inherit host proxy env vars automatically; pass `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do containers fail with `unable to get local issuer certificate` behind some corporate forward proxies?",
+      "options": [
+        { "id": "a", "text": "The corporate proxy performs TLS interception with an internal CA that is not installed in the container's trust store" },
+        { "id": "b", "text": "The container is missing iptables" },
+        { "id": "c", "text": "NO_PROXY is too short" },
+        { "id": "d", "text": "The server returned HTTP 502" }
+      ],
+      "answer": ["a"],
+      "explanation": "TLS-intercepting proxies re-sign traffic with a private corporate CA; containers need that CA added to their trust store."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the role of `NO_PROXY`?",
+      "options": [
+        { "id": "a", "text": "Lists hosts, suffixes, and IPs (e.g., `localhost,127.0.0.1,.internal`) that should connect directly instead of via `HTTPS_PROXY`" },
+        { "id": "b", "text": "Disables all networking in a container" },
+        { "id": "c", "text": "Strips X-Forwarded-For headers" },
+        { "id": "d", "text": "Turns a reverse proxy into a forward proxy" }
+      ],
+      "answer": ["a"],
+      "explanation": "`NO_PROXY` prevents internal service calls and localhost traffic from looping out through an external egress proxy."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a client end up using a reverse proxy?",
+      "options": [
+        { "id": "a", "text": "Transparently—the site's DNS resolves to the reverse proxy's IP without any client proxy configuration" },
+        { "id": "b", "text": "By setting `HTTPS_PROXY` in `/etc/environment`" },
+        { "id": "c", "text": "By sending `CONNECT` to port 3128" },
+        { "id": "d", "text": "By editing `/etc/nsswitch.conf`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverse proxies sit at the server's public DNS address, completely transparent to clients."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Behind a reverse proxy, your backend logs the proxy's IP for every request. Which header preserves the client's original protocol (`https`) and IP?",
+      "options": [
+        { "id": "a", "text": "`X-Forwarded-Proto` and `X-Forwarded-For` (or RFC 7239 `Forwarded`)" },
+        { "id": "b", "text": "`Cache-Control` and `ETag`" },
+        { "id": "c", "text": "`User-Agent` and `Accept`" },
+        { "id": "d", "text": "`NO_PROXY`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`X-Forwarded-For` records client/proxy IPs and `X-Forwarded-Proto` records whether the client used `http` or `https`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A user receives `502 Bad Gateway` with header `Server: nginx`. Who generated the `502`?",
+      "options": [
+        { "id": "a", "text": "NGINX (the reverse proxy), because it could not get a valid response from the upstream backend" },
+        { "id": "b", "text": "The client's browser" },
+        { "id": "c", "text": "The backend's PostgreSQL driver" },
+        { "id": "d", "text": "The corporate forward proxy's PAC file" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Server: nginx` with `502` means NGINX reached the client but failed to talk to the upstream backend."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How is a CDN related to a reverse proxy?",
+      "options": [
+        { "id": "a", "text": "A CDN is a globally distributed reverse proxy with an edge cache at Points of Presence (PoPs) close to users" },
+        { "id": "b", "text": "A CDN is a client-side forward proxy installed on laptops" },
+        { "id": "c", "text": "A CDN is an IPSec tunnel" },
+        { "id": "d", "text": "A CDN replaces TCP with ARP" }
+      ],
+      "answer": ["a"],
+      "explanation": "CDNs terminate TLS and shield origins like any reverse proxy while caching content at global edge PoPs."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When sending plain HTTP (not HTTPS) through a forward proxy, how does the HTTP request line differ?",
+      "options": [
+        { "id": "a", "text": "It includes the full absolute URL (`GET http://example.com/ HTTP/1.1`) instead of just `/`" },
+        { "id": "b", "text": "It uses `POST` for every request" },
+        { "id": "c", "text": "It omits the `Host` header" },
+        { "id": "d", "text": "It uses `CONNECT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In plain HTTP proxy requests, the request target is the absolute URI so the forward proxy knows which origin to contact."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A reverse proxy hides backend server IPs and topology from public clients.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Clients only connect to the reverse proxy's public IP; backend servers remain isolated on private subnets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which standard RFC header was created to unify `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host`?",
+      "options": [
+        { "id": "a", "text": "RFC 7239 `Forwarded`" },
+        { "id": "b", "text": "`X-Real-MAC`" },
+        { "id": "c", "text": "`Proxy-Connection`" },
+        { "id": "d", "text": "`Via-NAT`" }
+      ],
+      "answer": ["a"],
+      "explanation": "RFC 7239 defines the standardized `Forwarded` HTTP header."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of the following is a primary benefit of a forward proxy for corporate security teams?",
+      "options": [
+        { "id": "a", "text": "Domain allow-list egress control, centralized outbound audit logging, and a single allow-listed egress IP" },
+        { "id": "b", "text": "Terminating TLS for external visitors hitting your public website" },
+        { "id": "c", "text": "Replacing OSPF inside data centers" },
+        { "id": "d", "text": "Assigning DHCP leases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forward proxies centralize egress filtering, auditing, caching, and outbound IP identity for internal clients."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "All Linux CLI tools and language runtimes read `HTTPS_PROXY` and `https_proxy` identically with zero differences.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Different tools and runtimes handle uppercase vs. lowercase proxy variables and `NO_PROXY` CIDR/wildcard syntax inconsistently."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if an internal service calls another internal service (`http://auth.internal`) without `auth.internal` in `NO_PROXY`?",
+      "options": [
+        { "id": "a", "text": "The request is routed out to the corporate forward proxy, which may block it or cause a proxy loop" },
+        { "id": "b", "text": "The kernel automatically bypasses `HTTP_PROXY`" },
+        { "id": "c", "text": "DNS switches to `PTR` records" },
+        { "id": "d", "text": "TCP skips the 3-way handshake" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `NO_PROXY` exclusions, internal hostnames are sent to the egress proxy, often failing or looping."
+    }
+  ]
+}

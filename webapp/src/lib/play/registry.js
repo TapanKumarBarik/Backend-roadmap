@@ -867,7 +867,11 @@ export const PLAYS = {
   'nn-quant-amp-lab': { kind: 'Playground', title: 'Model precision and quantization: FP32 vs BF16 vs INT8 vs INT4 VRAM and speed' },
   'learn-chmod-lab': { kind: 'Playground', title: 'Linux permissions: interactive chmod octal, symbolic, and umask calculator' },
   'learn-docker-layer-lab': { kind: 'Playground', title: 'Docker layer cache and multi-stage image size explorer' },
-  'learn-k8s-rollout-lab': { kind: 'Playground', title: 'Kubernetes RollingUpdate maxSurge/maxUnavailable and HPA replica calculator' }
+  'learn-k8s-rollout-lab': { kind: 'Playground', title: 'Kubernetes RollingUpdate maxSurge/maxUnavailable and HPA replica calculator' },
+  'learn-dns-tcp-lab': { kind: 'Playground', title: 'Network handshake latency: DNS + TCP + TLS 1.2 vs TLS 1.3 vs Keep-Alive' },
+  'learn-cidr-route-lab': { kind: 'Playground', title: 'VNet & subnet CIDR calculator: usable IPs under Azure vs RFC rules' },
+  'learn-container-scale-lab': { kind: 'Playground', title: 'Container autoscaling: replicas, scale-to-zero cold starts, and idle cost' },
+  'learn-git-merge-lab': { kind: 'Playground', title: 'Git integration strategies: Merge (--no-ff) vs Rebase vs Squash commit graph' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

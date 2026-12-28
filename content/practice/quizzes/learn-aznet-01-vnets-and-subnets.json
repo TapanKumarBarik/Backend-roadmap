@@ -1,0 +1,211 @@
+{
+  "title": "Azure Virtual Networks & Subnets",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/05-azure-networking/01-virtual-networks-and-subnets/README.md",
+  "description": "VNet address space planning, Azure's 5-IP subnet reservation rule, NIC IP binding, subnet delegation, and dedicated service subnets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many usable host IP addresses does a `/24` subnet provide in Azure?",
+      "options": [
+        { "id": "a", "text": "251" },
+        { "id": "b", "text": "254" },
+        { "id": "c", "text": "256" },
+        { "id": "d", "text": "250" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure reserves 5 addresses in every subnet (`.0`, `.1`, `.2`, `.3`, and `.255`), leaving 256 - 5 = 251 usable host IPs."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which 5 addresses does Azure reserve in every subnet?",
+      "options": [
+        { "id": "a", "text": "Network (`.0`), default gateway (`.1`), Azure DNS (`.2`, `.3`), and broadcast (last IP)" },
+        { "id": "b", "text": "`.0` through `.4` only" },
+        { "id": "c", "text": "Only `.0` and `.255`" },
+        { "id": "d", "text": "`.1` through `.5`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure reserves the first four addresses (`.0` network, `.1` gateway, `.2`/`.3` DNS mapping) plus the final broadcast address."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the first assignable private IP address in a subnet defined as `10.0.1.0/24`?",
+      "options": [
+        { "id": "a", "text": "10.0.1.4" },
+        { "id": "b", "text": "10.0.1.1" },
+        { "id": "c", "text": "10.0.1.2" },
+        { "id": "d", "text": "10.0.1.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `.0`, `.1`, `.2`, and `.3` are reserved by Azure, `.4` is the first assignable NIC IP."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the smallest subnet CIDR prefix Azure allows, and how many usable host IPs does it yield?",
+      "options": [
+        { "id": "a", "text": "`/29` with 3 usable IPs" },
+        { "id": "b", "text": "`/30` with 2 usable IPs" },
+        { "id": "c", "text": "`/28` with 11 usable IPs" },
+        { "id": "d", "text": "`/31` with 1 usable IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `/30` only has 4 addresses and cannot satisfy Azure's 5-IP reservation; `/29` (8 total - 5 reserved = 3 usable) is the minimum."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: Two VNets that both use `10.0.0.0/16` can be peered as long as you create non-overlapping subnets inside them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "VNet peering checks the entire VNet address space; overlapping `10.0.0.0/16` spaces are rejected even if individual subnets do not overlap."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What exact name and minimum recommended size are required for Azure Firewall's subnet?",
+      "options": [
+        { "id": "a", "text": "`AzureFirewallSubnet`, `/26` or larger" },
+        { "id": "b", "text": "`firewall-subnet`, `/28` or larger" },
+        { "id": "c", "text": "`GatewaySubnet`, `/27` or larger" },
+        { "id": "d", "text": "`AzureFirewallSubnet`, `/29` or larger" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall requires a dedicated subnet named exactly `AzureFirewallSubnet` (case-sensitive) with at least a `/26` prefix."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You need to deploy 10 Private Endpoints in a dedicated subnet. Which minimum CIDR prefix satisfies Azure's 5-IP reservation rule?",
+      "options": [
+        { "id": "a", "text": "`/28` (11 usable IPs)" },
+        { "id": "b", "text": "`/29` (3 usable IPs)" },
+        { "id": "c", "text": "`/30` (invalid)" },
+        { "id": "d", "text": "Two `/29` subnets (6 usable IPs total)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `/28` has 16 total addresses minus 5 reserved = 11 usable IPs, which accommodates 10 Private Endpoints."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does `az network vnet subnet update --delegations Microsoft.DBforPostgreSQL/flexibleServers` fail if a jump-box VM is already in that subnet?",
+      "options": [
+        { "id": "a", "text": "A delegated subnet is reserved exclusively for that service and must be empty before applying delegation" },
+        { "id": "b", "text": "PostgreSQL Flexible Server requires a `/30` subnet" },
+        { "id": "c", "text": "Delegations can only be set on `GatewaySubnet`" },
+        { "id": "d", "text": "VMs cannot exist in the same VNet as delegated subnets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure blocks subnet delegation if any unrelated NIC or IP configuration already occupies the subnet."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a VM or Private Endpoint actually attach to a subnet in Azure?",
+      "options": [
+        { "id": "a", "text": "Through a Network Interface (NIC) whose IP configuration binds to the subnet" },
+        { "id": "b", "text": "Directly by assigning the subnet name in the VM's OS `/etc/hosts` file" },
+        { "id": "c", "text": "Through a Public DNS zone record" },
+        { "id": "d", "text": "By delegating the subnet to `Microsoft.Compute/virtualMachines`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resources connect via a NIC with an IP configuration bound to a specific subnet."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which exact subnet name is required for a VPN or ExpressRoute gateway?",
+      "options": [
+        { "id": "a", "text": "`GatewaySubnet`" },
+        { "id": "b", "text": "`AzureGatewaySubnet`" },
+        { "id": "c", "text": "`VpnSubnet`" },
+        { "id": "d", "text": "`appgw-subnet`" }
+      ],
+      "answer": ["a"],
+      "explanation": "VPN and ExpressRoute gateways require a dedicated subnet named `GatewaySubnet` (`/27` or larger recommended)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Application Gateway can share its subnet with backend application VMs as long as the subnet is `/24`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Application Gateway requires a dedicated subnet that does not contain VMs or other unrelated NICs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command adds a new `app-subnet` (`10.0.2.0/24`) to an existing VNet named `hub-vnet`?",
+      "options": [
+        { "id": "a", "text": "az network vnet subnet create -g vnet-lab-rg --vnet-name hub-vnet -n app-subnet --address-prefixes 10.0.2.0/24" },
+        { "id": "b", "text": "az network vnet create -g vnet-lab-rg -n hub-vnet --subnet-name app-subnet" },
+        { "id": "c", "text": "az network nic create -g vnet-lab-rg --subnet app-subnet" },
+        { "id": "d", "text": "az network subnet add --vnet hub-vnet --cidr 10.0.2.0/24" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az network vnet subnet create` adds a non-overlapping subnet inside an existing VNet's address space."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Two subsidiaries both deployed `10.10.0.0/16` VNets. One team adds `10.20.0.0/16` via `az network vnet update` while keeping `10.10.0.0/16`. Can they now peer?",
+      "options": [
+        { "id": "a", "text": "No, because VNet peering validates all address spaces on both VNets and still sees `10.10.0.0/16` overlapping" },
+        { "id": "b", "text": "Yes, Azure automatically routes using only the second address space" },
+        { "id": "c", "text": "Yes, if `--allow-forwarded-traffic` is enabled" },
+        { "id": "d", "text": "Yes, if both VNets are in the same resource group" }
+      ],
+      "answer": ["a"],
+      "explanation": "Peering rejects any VNet pair that shares any overlapping address space prefix."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if you try to create a subnet `10.0.1.128/25` inside a VNet that already has `10.0.1.0/24`?",
+      "options": [
+        { "id": "a", "text": "ARM rejects it with an overlap error (`NetcfgInvalidSubnet`)" },
+        { "id": "b", "text": "Azure automatically shrinks `10.0.1.0/24` to `10.0.1.0/25`" },
+        { "id": "c", "text": "Both subnets coexist and share `.128–.255`" },
+        { "id": "d", "text": "It succeeds only if an NSG is attached" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subnets within the same VNet cannot overlap each other."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the scope of an Azure Virtual Network (VNet)?",
+      "options": [
+        { "id": "a", "text": "Single subscription and single Azure region" },
+        { "id": "b", "text": "Global across all Azure regions by default" },
+        { "id": "c", "text": "Shared across all subscriptions in a tenant automatically" },
+        { "id": "d", "text": "Bound to a single availability zone only" }
+      ],
+      "answer": ["a"],
+      "explanation": "A VNet is scoped to one subscription and one region, though it spans all availability zones within that region."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Virtual Networks and subnets themselves incur no hourly charge; costs come from resources attached to them (like Public IPs, gateways, and firewalls).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "VNets and subnets are free; billable charges come from attached resources and cross-region/peering data transfer."
+    }
+  ]
+}

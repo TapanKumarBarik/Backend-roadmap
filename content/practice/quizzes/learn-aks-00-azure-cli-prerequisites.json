@@ -1,0 +1,211 @@
+{
+  "title": "AKS Azure CLI & Prerequisites",
+  "topic": "kubernetes",
+  "difficulty": "beginner",
+  "module": "learn/07-aks/00-azure-cli-and-prerequisites/README.md",
+  "description": "Azure subscription vs resource group vs MC_* managed RG, AKS Free tier pricing reality, az aks install-cli, and Microsoft.ContainerService registration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary architectural difference between an Azure Subscription and a Resource Group?",
+      "options": [
+        { "id": "a", "text": "A Subscription is the billing and access boundary; a Resource Group is a logical container within a subscription" },
+        { "id": "b", "text": "A Resource Group is a billing boundary; a Subscription is a VNet" },
+        { "id": "c", "text": "They are identical" },
+        { "id": "d", "text": "Resource Groups only hold AKS clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subscriptions govern billing, quotas, and IAM scope; Resource Groups group related resources inside a subscription for lifecycle management."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you always run `az account show` before creating an AKS cluster or resource group?",
+      "options": [
+        { "id": "a", "text": "To verify which subscription is currently active so you don't provision billable resources in the wrong subscription" },
+        { "id": "b", "text": "To upgrade kubectl" },
+        { "id": "c", "text": "To start stopped VMs" },
+        { "id": "d", "text": "To register Microsoft.ContainerService" }
+      ],
+      "answer": ["a"],
+      "explanation": "All az commands execute against the active subscription; verifying it prevents accidental billing or deployment in the wrong account."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the AKS Free tier (`--tier free`), which part of the cluster costs $0/hr?",
+      "options": [
+        { "id": "a", "text": "The entire cluster including worker VMs and disks" },
+        { "id": "b", "text": "Only the managed Kubernetes control plane (API server, etcd, scheduler)" },
+        { "id": "c", "text": "Only Load Balancers and Public IPs" },
+        { "id": "d", "text": "Only egress bandwidth" }
+      ],
+      "answer": ["b"],
+      "explanation": "Free tier waives the control-plane fee; worker node VMs, managed disks, Load Balancers, and egress still bill at normal Azure rates."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: An idle AKS cluster with zero application pods deployed still incurs hourly VM charges for its worker nodes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Worker nodes are ordinary Azure VMs billed hourly as long as they exist, regardless of whether any pods are scheduled."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `az aks install-cli` install on your workstation?",
+      "options": [
+        { "id": "a", "text": "kubectl and kubelogin" },
+        { "id": "b", "text": "Docker Desktop and Kind" },
+        { "id": "c", "text": "Terraform and Helm" },
+        { "id": "d", "text": "The Azure Container Apps extension" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks install-cli downloads kubectl and kubelogin (used for Entra ID authentication in AKS)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Azure resource provider must be `Registered` on your subscription before `az aks create` can succeed?",
+      "options": [
+        { "id": "a", "text": "Microsoft.ContainerService" },
+        { "id": "b", "text": "Microsoft.App" },
+        { "id": "c", "text": "Microsoft.Web" },
+        { "id": "d", "text": "Microsoft.Sql" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS clusters are provisioned under the Microsoft.ContainerService resource provider."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What do the `--yes` and `--no-wait` flags do in `az group delete --name rg-aks-learn --yes --no-wait`?",
+      "options": [
+        { "id": "a", "text": "--yes skips interactive confirmation (preventing CI hangs) and --no-wait returns immediately while deletion runs asynchronously" },
+        { "id": "b", "text": "--yes keeps VMs running and --no-wait pauses billing" },
+        { "id": "c", "text": "They delete only empty resource groups" },
+        { "id": "d", "text": "They unregister Microsoft.ContainerService" }
+      ],
+      "answer": ["a"],
+      "explanation": "In scripts and CI/CD, --yes avoids stdin confirmation prompts and --no-wait avoids blocking for 5-15 minutes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where do the worker node VMs, OS disks, NICs, and Load Balancers of an AKS cluster physically reside?",
+      "options": [
+        { "id": "a", "text": "Inside the AKS-managed MC_<rg>_<cluster>_<region> resource group" },
+        { "id": "b", "text": "Inside your local ~/.kube directory" },
+        { "id": "c", "text": "Inside Microsoft Entra ID" },
+        { "id": "d", "text": "Inside Azure Container Registry" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS creates a companion MC_* resource group to hold the cluster's runtime infrastructure."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You created `rg-aks-learn` yesterday, but today `az group list --output table` shows nothing. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Your Azure CLI session is pointed at a different active subscription" },
+        { "id": "b", "text": "Azure automatically deletes empty resource groups overnight" },
+        { "id": "c", "text": "kubectl deleted it" },
+        { "id": "d", "text": "Microsoft.ContainerService expired" }
+      ],
+      "answer": ["a"],
+      "explanation": "Resource groups are scoped to a single subscription; check az account show and switch back with az account set."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command switches your active Azure CLI subscription?",
+      "options": [
+        { "id": "a", "text": "az account set --subscription \"<name-or-id>\"" },
+        { "id": "b", "text": "az group set --subscription" },
+        { "id": "c", "text": "kubectl config use-subscription" },
+        { "id": "d", "text": "az login --switch" }
+      ],
+      "answer": ["a"],
+      "explanation": "az account set selects the active subscription for subsequent az CLI commands."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which responsibility remains YOURS (not Azure's) even when using AKS?",
+      "options": [
+        { "id": "a", "text": "Node pool sizing, OS patching/upgrade cadence, workload configuration, RBAC, and VM cost" },
+        { "id": "b", "text": "Hosting etcd Raft quorum disks on your laptop" },
+        { "id": "c", "text": "Replacing Azure's regional fiber network" },
+        { "id": "d", "text": "Writing the Kubernetes API server source code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure manages the control plane's availability, while you own node pool sizing, upgrades, networking, RBAC, and cost."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: An empty Azure Resource Group with no resources inside it incurs a monthly fee.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Empty resource groups are free; charges come from the billable resources (VMs, disks, LBs) inside them."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the main difference between AKS Free tier and AKS Standard tier?",
+      "options": [
+        { "id": "a", "text": "Standard tier adds a contractually backed control-plane uptime SLA (99.95% with AZs) for an hourly fee" },
+        { "id": "b", "text": "Free tier limits clusters to 1 pod" },
+        { "id": "c", "text": "Standard tier makes worker VMs free" },
+        { "id": "d", "text": "Free tier disables kubectl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard tier provides a production control-plane SLA for an hourly fee, whereas Free tier has $0 control-plane cost and no SLA."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command verifies that `Microsoft.ContainerService` has finished registering?",
+      "options": [
+        { "id": "a", "text": "az provider show --namespace Microsoft.ContainerService --query registrationState" },
+        { "id": "b", "text": "kubectl get providers" },
+        { "id": "c", "text": "az aks list" },
+        { "id": "d", "text": "az group show" }
+      ],
+      "answer": ["a"],
+      "explanation": "az provider show checks whether registrationState is Registered."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After running `az aks install-cli`, `kubectl version --client` fails with 'command not found'. What should you check?",
+      "options": [
+        { "id": "a", "text": "Whether the install directory printed by az aks install-cli is on your shell PATH (and restart your terminal)" },
+        { "id": "b", "text": "Whether your AKS cluster is stopped" },
+        { "id": "c", "text": "Whether Docker Desktop is running" },
+        { "id": "d", "text": "Whether --tier standard is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks install-cli prints the target directory and prompts you to add it to PATH if not already included."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Should you manually delete individual VMs or NICs inside the `MC_*` resource group to save money?",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never modify MC_* resources manually; AKS reconciles that group automatically. Use az aks scale, az aks stop, or az group delete."
+    }
+  ]
+}

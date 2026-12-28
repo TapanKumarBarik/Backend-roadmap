@@ -1,8 +1,29 @@
 # Module 08: Capstone Project
 
-> **Prerequisites:** Completion of Modules 01–07 (`01-vnets-and-subnets` through `07-azure-firewall-and-hub-spoke`) and Azure CLI (`az`).  
-> **Estimated Reading Time:** 20 minutes reading + 60–90 minutes focused build, verification, and teardown  
-> **Target Audience:** Backend Engineers, Cloud Infrastructure Engineers, Platform Architects.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 9 of 9** · Prerequisites: Completion of Modules 01–07 (`01-vnets-and-subnets` through `07-azure-firewall-and-hub-spoke`) and Azure CLI (`az`)
+
+> [!sixty]
+> 1. **Build from the core outward.** Provision VNets/subnets first, then Hub Firewall (capture its private IP), then UDRs and peerings, then Private DNS, then container backends, and Application Gateway last.
+> 2. **Keep `appgw-subnet` isolated from spoke `0.0.0.0/0 -> Firewall` UDRs.** Application Gateway v2 requires direct `GatewayManager` control-plane routing to `Internet`.
+> 3. **Verify both positive paths and intentional negative denials.** Test that allowed FQDNs succeed *and* disallowed FQDNs fail, and test that allowed ports pass *and* unpermitted ports are blocked by NSGs.
+> 4. **Diagnose by layer when something fails.** `502` on App Gateway = `show-backend-health`; `NXDOMAIN` = Private DNS VNet link; firewall bypassed = missing subnet UDR.
+> 5. **Put everything in one resource group (`capstone-rg`) and delete it immediately.** Running Azure Firewall and Application Gateway together bills hourly even while idle.
+
+## Roadmap
+
+In real production Azure landing zones, VNets, non-transitive peerings, NSGs, Private DNS, UDRs, Azure Firewall, and Application Gateway all operate together as one cohesive system. This capstone challenges you to assemble the full hub-and-spoke topology from memory, prove both positive connectivity and negative security enforcement at every layer, and tear it down cleanly.
+
+After this lesson you will be able to:
+
+- sequence a multi-layer hub-and-spoke deployment without circular dependency errors
+- isolate `appgw-subnet` control-plane routing from spoke workload UDRs
+- validate L7 ingress, spoke-to-spoke firewall inspection, FQDN egress blocking, Private DNS, and NSG enforcement end to end
+- execute a complete single-resource-group teardown and verify zero lingering billable assets
+
+> [!key] A production hub-and-spoke landing zone succeeds only when build order, UDR isolation (`appgw-subnet` vs. `workload-subnet`), and negative security tests (blocked FQDNs and blocked ports) are all verified before teardown.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of the Capstone Architecture:** Build from the core outward—VNets and Subnets first, then Hub Firewall (capture its private IP), then UDRs and Peerings, then Private DNS, then container backends, and Application Gateway last. Never trust silent provisioning alone: verify **both** positive traffic paths and intentional negative denials at every layer (L7 probe/WAF, L4 NSG, L3/L7 Firewall, Private DNS), then delete the single resource group immediately.
@@ -37,6 +58,9 @@ flowchart TD
 ```
 
 ### Build Dependency Order
+
+> [!model] Think of the Capstone build like constructing an airport hub: pour the concrete first (VNets/subnets), install the central customs tower and get its street address (Azure Firewall private IP), lay the one-way roads and bridges (UDRs and peerings), hang the internal directories (Private DNS), open the terminal gates (containers), and finally open the passenger check-in counter (Application Gateway).
+
 Provisioning in the wrong order causes circular errors (creating UDRs before knowing the Firewall's private IP) or slow troubleshooting loops:
 
 **Build Order: Foundation (Steps 1-4)**
@@ -525,6 +549,9 @@ az group show -n capstone-rg
 ---
 
 ## 6. Common Mistakes & Troubleshooting
+
+> [!pitfall] **Only testing positive connectivity ("happy path") during verification.** If `curl https://archive.ubuntu.com` succeeds, you haven't proven the firewall is in the path—you only prove outbound internet works. Always test a disallowed FQDN (`https://example.com`) and an unpermitted NSG port (`2222`) to prove enforcement is active.
+
 - **Attaching the firewall UDR to `appgw-subnet`:** `ApplicationGateway` v2 requires direct `GatewayManager` control-plane connectivity to `Internet`. Only attach `0.0.0.0/0 -> Firewall IP` to workload subnets (`workload-subnet`), or add an explicit `GatewayManager` service-tag route with next hop `Internet`.
 - **Testing only the allowed FQDN:** If you never test a disallowed URL, you cannot prove the UDR is even sending traffic through the firewall.
 - **Forgetting to link `corp.internal` to BOTH spokes (plus hub):** Missing a VNet link causes `NXDOMAIN` in the unlinked VNet even when the A record exists.
@@ -533,6 +560,18 @@ az group show -n capstone-rg
 ---
 
 ## 7. Operational Validation Checkpoints
+
+> [!cheatsheet] Hub-and-Spoke Capstone — Master Cheat Sheet
+> ### Dependency Build Order
+> - [ ] 1. Single RG (`capstone-rg`) + non-overlapping Hub/Spoke VNets + `AzureFirewallSubnet` (`/26`+) + `appgw-subnet`
+> - [ ] 2. Hub Azure Firewall + PIP (record Firewall private IP, e.g. `10.0.1.4`)
+> - [ ] 3. Workload UDRs (`0.0.0.0/0` → `10.0.1.4`) on **workload subnets only** (never `appgw-subnet` or `AzureFirewallSubnet`)
+> - [ ] 4. Bidirectional hub ↔ spoke peerings (`--allow-forwarded-traffic`), zero direct spoke ↔ spoke peering
+> - [ ] 5. NSGs + `corp.internal` Private DNS linked to Hub + Spoke A + Spoke B
+> - [ ] 6. Container backends (`:80`) + Application Gateway (`WAF_v2` `Detection`)
+> ### Positive & Negative Verification + Teardown
+> - [ ] App Gateway returns `200 OK` (`show-backend-health` = `Up`); allowed FQDN passes; disallowed FQDN fails
+> - [ ] `az group delete -n capstone-rg --yes --no-wait` + confirm `ResourceGroupNotFound`
 
 <details>
 <summary><strong>Scenario 1: App Gateway Health Probe Fails After Adding Spoke A Route Table</strong></summary>
@@ -562,6 +601,70 @@ az group show -n capstone-rg
 </details>
 
 ---
+
+## Interview questions
+
+> [!interview] "Why should you deploy the Hub Azure Firewall before creating spoke Route Tables (UDRs), and why should Application Gateway be deployed last?"
+> Spoke UDRs require `--next-hop-ip-address` set to the Azure Firewall's private IP, which isn't known until the firewall is provisioned. Application Gateway goes last because its backend pools and health probes validate against running backend endpoints.
+
+> [!interview] "What breaks if you attach the spoke `0.0.0.0/0 -> Firewall` UDR to `appgw-subnet`?"
+> Application Gateway v2's `GatewayManager` control-plane traffic requires symmetric direct routing to `Internet`. Routing `0.0.0.0/0` from `appgw-subnet` through the firewall breaks management-plane health and stalls provisioning or updates.
+
+> [!interview] "In your capstone, `nslookup api.corp.internal` succeeds from Spoke A, yet `curl http://api.corp.internal/` hangs. How do you systematically isolate the failure?"
+> Because DNS works, check the L3/L4 path in order: (1) verify both hub ↔ spoke peerings are `Connected` with `AllowForwardedTraffic = True`; (2) verify **both** spoke workload subnets have UDRs pointing to the firewall IP to prevent asymmetric routing; (3) verify the Hub Firewall Network Rule and Spoke B's NSG both allow TCP port 80.
+
+## Quiz
+
+1. Why must `AzureFirewall` be provisioned before you create the spoke User-Defined Routes (UDRs)?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** The spoke UDRs need the Firewall's private IP address (`--next-hop-ip-address`), which is assigned when the firewall IP configuration is created.
+   </details>
+
+2. What happens if you attach `0.0.0.0/0 -> VirtualAppliance (<fw-ip>)` to `appgw-subnet`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Application Gateway v2 control-plane traffic (`GatewayManager`) loses symmetric direct Internet return routing, causing provisioning or management health failures.
+   </details>
+
+3. Why must you test a **disallowed** FQDN (like `https://example.com`) in addition to your allowed FQDN?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Testing only an allowed FQDN cannot prove traffic is passing through the firewall; testing a disallowed FQDN proves the UDR and Firewall Application Rule are actively enforcing egress policy.
+   </details>
+
+4. You ran `az network application-gateway show-backend-health` and saw `Unhealthy` while the container responds `200 OK` on its private IP. What is the usual cause?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A health-probe path/port/`Host` mismatch or an NSG blocking `appgw-subnet` / `GatewayManager` on the backend subnet.
+   </details>
+
+5. How do you verify that spoke-to-spoke traffic is traversing the Hub Firewall rather than a direct peering?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Confirm `az network vnet peering list` shows only the hub peering (no spoke-to-spoke peering) and `az network nic show-effective-route-table` shows `0.0.0.0/0` (and the other spoke's CIDR) pointing to `VirtualAppliance <fw-ip>`.
+   </details>
+
+6. What is the single most important final step after completing the capstone verification checklist?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Run `az group delete --name capstone-rg --yes --no-wait` and confirm `az group show -n capstone-rg` returns `ResourceGroupNotFound` so Azure Firewall and Application Gateway do not continue billing hourly.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-08-capstone-project/)
+
+## Summary
+
+- A production hub-and-spoke landing zone builds cleanly from the core outward: VNets/subnets → Hub Firewall → UDRs → Peerings → NSGs & Private DNS → Backends → Application Gateway.
+- Keep `0.0.0.0/0 -> Firewall` UDRs strictly on spoke workload subnets—never on `appgw-subnet` or `AzureFirewallSubnet`.
+- Validate every layer with both positive tests (App Gateway 200, allowed FQDN, Private DNS resolution) and negative tests (blocked FQDN, blocked NSG port).
+- Always finish with `az group delete` on `capstone-rg` and verify `ResourceGroupNotFound` to stop hourly Firewall and App Gateway charges.
 
 ## Next Step
 

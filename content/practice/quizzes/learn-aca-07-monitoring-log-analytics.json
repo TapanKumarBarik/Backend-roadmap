@@ -1,0 +1,211 @@
+{
+  "title": "ACA Monitoring & Log Analytics",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/06-azure-container-apps/07-monitoring-and-log-analytics/README.md",
+  "description": "Console vs System logs, live streaming vs KQL ingestion delay, workspace Customer ID GUIDs, Azure Monitor metrics, and alerting costs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Log Analytics table records ACA platform events such as image pull failures, readiness probe failures, and KEDA scaling decisions?",
+      "options": [
+        { "id": "a", "text": "ContainerAppConsoleLogs_CL" },
+        { "id": "b", "text": "ContainerAppSystemLogs_CL" },
+        { "id": "c", "text": "AzureActivity" },
+        { "id": "d", "text": "Perf" }
+      ],
+      "answer": ["b"],
+      "explanation": "ContainerAppSystemLogs_CL stores platform/system events, whereas ContainerAppConsoleLogs_CL stores container stdout/stderr."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A revision fails to pull its image (`ImagePullError`), and `az containerapp logs show --follow` prints nothing. Why?",
+      "options": [
+        { "id": "a", "text": "The container never started, so zero console stdout was emitted; check --type system or ContainerAppSystemLogs_CL" },
+        { "id": "b", "text": "logs show --follow only works on Windows" },
+        { "id": "c", "text": "Envoy deletes all logs on 500 errors" },
+        { "id": "d", "text": "Log Analytics is disabled during rollouts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Console logs require a running container; pre-start failures like ImagePullError appear in system logs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which command streams live platform/system logs during an active incident without waiting for Log Analytics ingestion?",
+      "options": [
+        { "id": "a", "text": "az containerapp logs show --name web -g rg --type system --tail 50" },
+        { "id": "b", "text": "az monitor log-analytics query --live" },
+        { "id": "c", "text": "az containerapp env show --logs" },
+        { "id": "d", "text": "kubectl logs --system" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding --type system to az containerapp logs show surfaces platform events immediately."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What identifier must you pass to `az monitor log-analytics query --workspace`?",
+      "options": [
+        { "id": "a", "text": "The workspace's ARM resource name" },
+        { "id": "b", "text": "The workspace's Customer ID (GUID) from Environment appLogsConfiguration" },
+        { "id": "c", "text": "The Container App's FQDN" },
+        { "id": "d", "text": "The Subscription display name" }
+      ],
+      "answer": ["b"],
+      "explanation": "az monitor log-analytics query --workspace requires the workspace Customer ID GUID, not its resource name."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why might a KQL query return zero rows 60 seconds after a broken revision deployment?",
+      "options": [
+        { "id": "a", "text": "Log Analytics has a typical 2-5 minute ingestion delay before logs become queryable" },
+        { "id": "b", "text": "KQL only retains logs for 30 seconds" },
+        { "id": "c", "text": "Consumption apps do not emit logs" },
+        { "id": "d", "text": "You must restart the Environment to flush logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Log Analytics ingestion typically takes 2-5 minutes; use live streaming for immediate incident triage."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which telemetry surface is best for answering 'did my app scale up under load?' in near real time at low cost?",
+      "options": [
+        { "id": "a", "text": "Azure Monitor Metrics (Replicas metric)" },
+        { "id": "b", "text": "1-minute scheduled KQL log-query alerts" },
+        { "id": "c", "text": "ContainerAppConsoleLogs_CL" },
+        { "id": "d", "text": "az group list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Monitor Metrics (like Replicas) are pre-aggregated numeric time series with ~1-minute granularity and minimal cost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "To alert when an app approaches its `--max-replicas 20` cap (`avg Replicas >= 18`), which alert type is cheaper and more reliable?",
+      "options": [
+        { "id": "a", "text": "Azure Monitor Metric Alert on Replicas" },
+        { "id": "b", "text": "1-minute scheduled KQL Log-Query Alert on ContainerAppSystemLogs_CL" },
+        { "id": "c", "text": "Manual curl cron job" },
+        { "id": "d", "text": "Dapr sidecar webhook" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metric Alerts evaluate numeric counters cheaply without Log Analytics ingestion delay or KQL query billing."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Leaving `DEBUG`-level HTTP request logging enabled on high-scale ACA replicas can significantly increase your monthly Log Analytics bill.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Log Analytics bills per GiB ingested and retained; verbose stdout at scale directly drives ingestion charges."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which KQL column filters `ContainerAppConsoleLogs_CL` to a specific Container App?",
+      "options": [
+        { "id": "a", "text": "ContainerAppName_s" },
+        { "id": "b", "text": "PodName" },
+        { "id": "c", "text": "ResourceGroup" },
+        { "id": "d", "text": "VNetId_g" }
+      ],
+      "answer": ["a"],
+      "explanation": "ContainerAppName_s (with the _s string suffix) identifies the Container App in ACA Log Analytics tables."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you retrieve the Log Analytics Customer ID GUID directly from an ACA Environment?",
+      "options": [
+        { "id": "a", "text": "az containerapp env show --name env -g rg --query properties.appLogsConfiguration.logAnalyticsConfiguration.customerId -o tsv" },
+        { "id": "b", "text": "az containerapp ingress show --query workspaceId" },
+        { "id": "c", "text": "az containerapp replica list --query customerId" },
+        { "id": "d", "text": "az account show --query id" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Environment stores the linked workspace's customerId under properties.appLogsConfiguration.logAnalyticsConfiguration.customerId."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In ACA canary testing (`50/50`), how can you isolate console logs from only the canary revision in KQL?",
+      "options": [
+        { "id": "a", "text": "Filter by RevisionName_s == '<app>--v2'" },
+        { "id": "b", "text": "Create a separate Azure Subscription" },
+        { "id": "c", "text": "Disable console logging on v1" },
+        { "id": "d", "text": "Use az containerapp logs show without filters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both console and system tables include RevisionName_s so you can isolate telemetry per revision."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: `az containerapp logs show --follow` can aggregate historical logs from the past 7 days across all terminated replicas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Live streaming is ephemeral and per-replica; durable cross-replica historical queries require KQL in Log Analytics."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which CLI command lists per-minute `Replicas` metric values for a Container App?",
+      "options": [
+        { "id": "a", "text": "az monitor metrics list --resource <appId> --metric Replicas --interval PT1M -o table" },
+        { "id": "b", "text": "az containerapp scale show" },
+        { "id": "c", "text": "az containerapp revision list" },
+        { "id": "d", "text": "az monitor log-analytics workspace list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az monitor metrics list queries Azure Monitor numeric time series such as Replicas at PT1M granularity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which three factors primarily drive Log Analytics costs for ACA?",
+      "options": [
+        { "id": "a", "text": "Log ingestion volume (GiB), retention duration, and frequent scheduled log-query alerts" },
+        { "id": "b", "text": "Number of --revision-suffix flags" },
+        { "id": "c", "text": "Number of --target-port mappings" },
+        { "id": "d", "text": "Using --min-replicas 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ingestion GiB, data retention beyond the free window, and scheduled log-query alert evaluations drive Log Analytics spend."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When correlating a scaling spike, how do you combine Metrics and System Logs?",
+      "options": [
+        { "id": "a", "text": "Align per-minute Replicas timestamps from az monitor metrics list with TimeGenerated scaling events in ContainerAppSystemLogs_CL" },
+        { "id": "b", "text": "Replace Metrics with console printf statements" },
+        { "id": "c", "text": "Check az account list" },
+        { "id": "d", "text": "Run docker stats on your laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aligning timestamps between Replicas metrics and ContainerAppSystemLogs_CL shows both the KEDA decision and the resulting replica count."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: An Action Group is used by Azure Monitor alert rules to route notifications to email, webhooks, or PagerDuty.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Azure Monitor alert rules target an Action Group (--action) to deliver notifications."
+    }
+  ]
+}

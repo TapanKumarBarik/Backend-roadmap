@@ -1,0 +1,213 @@
+{
+  "title": "Routing, NAT & Firewalls",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "learn/04-networking-fundamentals/05-routing-nat-and-firewalls/README.md",
+  "description": "Longest-prefix routing, default route 0.0.0.0/0, SNAT/PAT vs DNAT, stateful conntrack vs stateless NACLs, DROP vs REJECT vs RST, and overlapping CIDRs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A routing table contains `10.0.0.0/8 via gw1`, `10.5.0.0/16 via gw2`, and `0.0.0.0/0 via gw3`. Which gateway is chosen for `10.5.1.1`?",
+      "options": [
+        { "id": "a", "text": "gw1" },
+        { "id": "b", "text": "gw2" },
+        { "id": "c", "text": "gw3" },
+        { "id": "d", "text": "Packets are load-balanced across all three" }
+      ],
+      "answer": ["b"],
+      "explanation": "Routers use longest-prefix matching: `/16` is more specific than `/8` and `0.0.0.0/0`, so `gw2` always wins."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where does the default route `0.0.0.0/0` rank in longest-prefix matching?",
+      "options": [
+        { "id": "a", "text": "Highest priority (32 bits)" },
+        { "id": "b", "text": "Least specific (0 bits)—used only when no more-specific route matches" },
+        { "id": "c", "text": "Equal to /24" },
+        { "id": "d", "text": "Only used for localhost" }
+      ],
+      "answer": ["b"],
+      "explanation": "`0.0.0.0/0` matches 0 prefix bits, making it the catch-all fallback when no specific subnet route applies."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can a private container reach the public internet via SNAT (`MASQUERADE`), yet external clients cannot initiate connections into the container?",
+      "options": [
+        { "id": "a", "text": "SNAT only creates translation entries on outbound initiation; unsolicited inbound traffic has no mapping without DNAT" },
+        { "id": "b", "text": "SNAT blocks TCP ports below 1024 outbound" },
+        { "id": "c", "text": "Private IPs only support UDP" },
+        { "id": "d", "text": "Containers do not have MAC addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "SNAT/PAT is outbound-friendly and inbound-hostile; inbound access requires explicit Destination NAT (DNAT / port forwarding)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does Destination NAT (DNAT) rewrite on an inbound packet?",
+      "options": [
+        { "id": "a", "text": "The source MAC address only" },
+        { "id": "b", "text": "The destination IP and/or port to forward external traffic to an internal host/container" },
+        { "id": "c", "text": "The DNS TTL" },
+        { "id": "d", "text": "The HTTP User-Agent header" }
+      ],
+      "answer": ["b"],
+      "explanation": "DNAT rewrites the destination `IP:port` on inbound packets so external connections land on an internal server."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a stateful firewall (like `conntrack` or AWS/Azure security groups) differ from a stateless firewall (like a cloud NACL)?",
+      "options": [
+        { "id": "a", "text": "Stateful firewalls track active flows so permitting outbound traffic automatically allows return replies; stateless filters check every packet in both directions" },
+        { "id": "b", "text": "Stateless firewalls only filter UDP" },
+        { "id": "c", "text": "Stateful firewalls ignore ports" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stateless NACLs require explicit rules for both inbound requests and outbound ephemeral return ports; stateful firewalls track connections automatically."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What client symptom distinguishes a firewall `DROP` from a closed port (`RST`) or firewall `REJECT`?",
+      "options": [
+        { "id": "a", "text": "DROP fails instantly; RST times out" },
+        { "id": "b", "text": "DROP silently discards packets causing a slow timeout; RST/REJECT fail fast" },
+        { "id": "c", "text": "DROP returns HTTP 502" },
+        { "id": "d", "text": "Both produce identical instant errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "Silent `DROP` leaves the client retrying `SYN` until timeout, whereas `RST` (`Connection refused`) and `REJECT` (ICMP unreachable) fail immediately."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `iptables` command prints filter rules with numeric IPs and live packet/byte counters?",
+      "options": [
+        { "id": "a", "text": "sudo iptables -L -n -v" },
+        { "id": "b", "text": "sudo iptables -F" },
+        { "id": "c", "text": "ip neigh show" },
+        { "id": "d", "text": "dig +trace" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-L` lists rules, `-n` skips slow DNS/port lookups, and `-v` shows packet/byte counters to see which rule is hitting."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command inspects Linux `MASQUERADE`, `SNAT`, and `DNAT` rules in `iptables`?",
+      "options": [
+        { "id": "a", "text": "sudo iptables -t nat -L -n" },
+        { "id": "b", "text": "ip link show" },
+        { "id": "c", "text": "ss -tlnp" },
+        { "id": "d", "text": "traceroute -n" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-t nat` selects the NAT table rather than the default `filter` table."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when two networks connected via a VPN or tunnel both use `192.168.1.0/24`?",
+      "options": [
+        { "id": "a", "text": "Overlapping subnets cause packets to stay local or route ambiguously instead of crossing the tunnel" },
+        { "id": "b", "text": "The kernel automatically renumbers one side" },
+        { "id": "c", "text": "Throughput doubles" },
+        { "id": "d", "text": "DNS merges both zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overlapping RFC 1918 CIDRs make local vs. remote prefixes indistinguishable; one side must be re-addressed or NATed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the Linux kernel outbound packet pipeline, what is the order of routing vs. SNAT?",
+      "options": [
+        { "id": "a", "text": "SNAT -> Routing Table -> App" },
+        { "id": "b", "text": "Routing Table (LPM) -> Outbound Firewall -> SNAT (postrouting)" },
+        { "id": "c", "text": "Inbound DNAT -> Routing Table -> App" },
+        { "id": "d", "text": "ARP -> DNS -> Routing Table" }
+      ],
+      "answer": ["b"],
+      "explanation": "The kernel selects the route first, checks outbound filter rules, and performs SNAT (`POSTROUTING`) as the packet exits."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If outbound `curl https://example.com` succeeds from a server, inbound connections on port 443 to that server are guaranteed to work too.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Outbound connectivity via SNAT/stateful firewall proves nothing about inbound firewall rules, DNAT, or listening sockets."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does `ip route get <dest>` help separate a routing bug from a firewall bug?",
+      "options": [
+        { "id": "a", "text": "It prints the exact outgoing interface and next-hop gateway the kernel picks; if the route is right and traffic still times out, suspect a firewall" },
+        { "id": "b", "text": "It disables iptables temporarily" },
+        { "id": "c", "text": "It captures packets like tcpdump" },
+        { "id": "d", "text": "It flushes DNS caches" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ip route get` verifies the kernel's LPM forwarding decision before you inspect firewall counters."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `sudo nft list ruleset` display on modern Linux distributions?",
+      "options": [
+        { "id": "a", "text": "Active nftables firewall tables, chains, and rules" },
+        { "id": "b", "text": "Open TCP sockets" },
+        { "id": "c", "text": "ARP cache entries" },
+        { "id": "d", "text": "Systemd DNS resolvers" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nftables` (`nft`) is the modern replacement for legacy `iptables`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is `-n` recommended in `traceroute -n example.com` during an outage?",
+      "options": [
+        { "id": "a", "text": "It prints numeric IPs without waiting for slow reverse-DNS PTR lookups on every hop" },
+        { "id": "b", "text": "It bypasses the default gateway" },
+        { "id": "c", "text": "It enables NAT traversal" },
+        { "id": "d", "text": "It switches traceroute to HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-n` avoids reverse-DNS timeouts per hop, giving faster and cleaner routing diagnostics."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `sudo ip route add 10.9.0.0/24 via 10.0.0.1` configure?",
+      "options": [
+        { "id": "a", "text": "A static route sending packets destined for 10.9.0.0/24 to next-hop router 10.0.0.1" },
+        { "id": "b", "text": "A DNAT rule rewriting 10.9.0.0/24" },
+        { "id": "c", "text": "A firewall DROP rule for 10.9.0.0/24" },
+        { "id": "d", "text": "A new IP address on eth0" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ip route add <prefix> via <gateway>` inserts a static route for that destination prefix."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In `iptables`, changing the order of rows in a routing table overrides longest-prefix matching.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Routing tables always use longest-prefix match regardless of row order (whereas firewall chains are evaluated top-to-bottom)."
+    }
+  ]
+}

@@ -1,11 +1,32 @@
 # AKS Networking: LoadBalancer and Ingress
 
-> **Prerequisites:** Completed Module 03 with an active `aks-learn` cluster context, `kubectl` and `az` CLI configured, and optionally `helm` if comparing self-managed `ingress-nginx` against the AKS App Routing add-on.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Cloud Network Engineers.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 5 of 10** · Prerequisites: ACR Integration with AKS (`learn/07-aks/03-acr-integration-with-aks`), Azure Networking (`learn/05-azure-networking`)
+
+> [!sixty]
+> 1. **`Service` `type: LoadBalancer` on AKS is real, billable Azure infrastructure.** Cloud Controller Manager provisions an actual Azure Load Balancer frontend and Public IP inside the `MC_*` resource group.
+> 2. **Prefer one Ingress controller fronting `N` `ClusterIP` Services.** Sharing one L7 Ingress (`az aks approuting enable` or `ingress-nginx`) requires only 1 Public IP instead of `N` separate `LoadBalancer` IPs.
+> 3. **Managed App Routing (`webapprouting.kubernetes.azure.com`) vs. Helm `ingress-nginx`:** App Routing is Azure-managed and upgraded for you; Helm `ingress-nginx` gives you full controller customization.
+> 4. **Empty `Ingress` `ADDRESS` usually means a mismatched `ingressClassName`.** Always match `spec.ingressClassName` to `kubectl get ingressclass`.
+> 5. **Audit `kubectl get service --all-namespaces` and `az network public-ip list` in `MC_*`** at the end of every session so forgotten Public IPs don't bill overnight.
 
 > [!TIP]
 > **The Golden Rule of AKS Ingress Economics:** Every Kubernetes `Service` with `type: LoadBalancer` provisions a real, billable Azure Public IP and Load Balancer frontend inside the `MC_*` node resource group—prefer a single Ingress Controller (`az aks approuting enable` or `ingress-nginx`) fronting multiple `ClusterIP` Services, and routinely audit `kubectl get service --all-namespaces` alongside `az network public-ip list` before ending a session.
+
+## Roadmap
+
+Unlike local `kind` clusters where `LoadBalancer` Services are simulated, AKS provisions real Azure Load Balancers and Public IPs in `MC_*`. In this lesson you compare L4 `LoadBalancer` exposure against L7 shared `Ingress` routing so your architecture scales cleanly without multiplying Public IP charges.
+
+After this lecture you will be able to:
+- Trace how AKS Cloud Controller Manager provisions real Azure Load Balancers and Public IPs in `MC_*` for `type: LoadBalancer` Services.
+- Consolidate multiple `ClusterIP` Services behind one shared L7 Ingress controller (`az aks approuting enable` or Helm `ingress-nginx`).
+- Compare managed App Routing (`webapprouting.kubernetes.azure.com`) against self-managed `ingress-nginx` (`nginx`).
+- Diagnose empty `Ingress` `ADDRESS` fields and audit `MC_*` for orphaned Public IPs.
+
+> [!key]
+> Expose HTTP workloads through `ClusterIP` Services behind a single Ingress controller (1 shared Public IP), and verify `spec.ingressClassName` against `kubectl get ingressclass`.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -48,6 +69,12 @@ flowchart TD
     IngCtrl -->|/app1| SvcA
     IngCtrl -->|/app2| SvcB
 ```
+
+> [!model]
+> Think of `LoadBalancer` vs `Ingress` like **giving every shop in a strip mall its own private highway exit (`LoadBalancer`) versus building one shared mall entrance (`Ingress`) with a directory sign**: `N` `LoadBalancer` Services buy `N` Azure Public IPs, whereas one Ingress controller buys a single Public IP and routes HTTP `Host`/path rules internally to `ClusterIP` Services.
+
+> [!pitfall]
+> **Creating an `Ingress` without checking `kubectl get ingressclass` (or leaving backend Services as `type: LoadBalancer`).** A mistyped `ingressClassName` leaves `ADDRESS` blank indefinitely, while backend `LoadBalancer` Services quietly bill extra Public IPs in `MC_*`.
 
 ### Core Concepts
 
@@ -767,28 +794,90 @@ Fetch the node resource group (`az aks show -g rg-aks-learn -n aks-learn --query
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] AKS LoadBalancer & Ingress — Master Cheat Sheet
+> ### 1. Managed App Routing & Ingress
+> - `az aks approuting enable -g rg-aks-learn -n aks-learn`: Enable managed `ingress-nginx` add-on.
+> - `kubectl get ingressclass`: Check exact class name (`webapprouting.kubernetes.azure.com` or `nginx`).
+> - `kubectl get ingress -w`: Watch `ADDRESS` populate with the shared controller IP.
+> - `curl -H "Host: demo.example.com" http://<ingress-ip>/`: Test host-based L7 routing without DNS.
+>
+> ### 2. Public IP & Cost Auditing
+> - `kubectl get service --all-namespaces`: Spot any unintended `type: LoadBalancer` Services.
+> - `az network public-ip list --resource-group <MC_rg> -o table`: Ground-truth audit of billed Public IPs.
+> - `az aks approuting disable -g rg-aks-learn -n aks-learn`: Remove managed App Routing controller & IP.
+>
+> ### 3. Networking Economics Checklist
+> - [ ] Backend HTTP Services behind Ingress use `type: ClusterIP` (never `LoadBalancer`)
+> - [ ] `spec.ingressClassName` matches `kubectl get ingressclass`
+> - [ ] Only 1 Public IP provisioned per Ingress controller in `MC_*`
+> - [ ] Test `LoadBalancer` Services and `Ingress`es deleted before session end
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What real Azure resources get created when you apply a Service with `type: LoadBalancer` on AKS, and how is that different from a local kind/minikube cluster?
-2. Why is Ingress generally cheaper than N `LoadBalancer` Services for N apps?
-3. What's the difference between the App Routing add-on and installing ingress-nginx yourself via Helm?
-4. If `kubectl get ingress` shows an empty `ADDRESS` column, what are two things you'd check?
-5. Why does an Ingress route to a `ClusterIP` Service rather than a `LoadBalancer` Service?
-6. What command would you run to make sure you haven't left any public IPs behind after cleaning up Services?
+## Interview questions
+
+> [!interview]
+> **Why does an Ingress controller cost less than creating one `type: LoadBalancer` Service per microservice on AKS?**  
+> Each `type: LoadBalancer` Service instructs AKS Cloud Controller Manager to provision a separate Azure Public IP and Load Balancer frontend in `MC_*`. An Ingress controller uses only **one** `LoadBalancer` Service (one Public IP) and routes L7 HTTP/HTTPS traffic by `Host` and path to any number of `type: ClusterIP` backend Services.
+
+> [!interview]
+> **You apply an `Ingress` manifest, and `kubectl get ingress` shows an empty `ADDRESS` column after 2 minutes. How do you debug it?**  
+> First, run `kubectl get ingressclass` and verify `spec.ingressClassName` matches an active controller (`webapprouting.kubernetes.azure.com` for App Routing or `nginx` for Helm). Second, check `kubectl get service -n app-routing-system` (or `-n ingress-nginx`) and controller pod logs to confirm the controller's own `LoadBalancer` Service received an `EXTERNAL-IP`.
+
+> [!interview]
+> **How do you choose between the AKS App Routing add-on and self-managed `ingress-nginx` via Helm?**  
+> Choose **App Routing** when you want Azure to install, patch, and upgrade `ingress-nginx` with native Azure DNS and Key Vault TLS integration. Choose **self-managed Helm `ingress-nginx`** when you need custom `ConfigMap` tuning, Lua plugins, or full control over controller versions.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question AKS Networking: LoadBalancer & Ingress Quiz](/practice/quiz/learn-aks-04-aks-networking-ingress/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What real Azure resources are created when you apply a <code>type: LoadBalancer</code> Service on AKS?</strong></summary>
 
-1. An Azure Load Balancer and a public IP address resource, both real and billed. Locally, `type: LoadBalancer` typically had no real cloud infrastructure behind it at all (often just simulated or requiring port-forwarding/NodePort workarounds).
-2. Because one ingress controller (and its one `LoadBalancer` Service/public IP) can route to many backend Services by host/path, so you pay for one IP+LB regardless of how many apps sit behind it, instead of one IP+LB per app.
-3. The App Routing add-on is a version of ingress-nginx that Azure installs, manages, and upgrades for you as part of the cluster; installing ingress-nginx yourself via Helm gives you the same functionality but you own its lifecycle (upgrades, configuration, troubleshooting its pods) directly.
-4. Whether the `ingressClassName` on the Ingress actually matches an existing `IngressClass` (`kubectl get ingressclass`), and whether the ingress controller's own Service has successfully gotten an external IP (`kubectl get service -n <ingress-namespace>`).
-5. Because the ingress controller itself is the single externally-exposed entry point (it owns the `LoadBalancer` Service/public IP); it then routes internally to backend Services, which only need to be reachable inside the cluster, i.e. `ClusterIP`.
-6. `az network public-ip list --resource-group <MC_* resource group> --output table`, compared against `kubectl get service --all-namespaces` to confirm every remaining public IP is backing a Service you still intend to keep.
-
+An Azure Load Balancer frontend/rule and an Azure Public IP address resource inside the `MC_*` node resource group, both billable.
 </details>
+
+<details>
+<summary><strong>2. Why is Ingress cheaper than N <code>LoadBalancer</code> Services for N HTTP apps?</strong></summary>
+
+One Ingress controller owns a single Public IP and routes to N `ClusterIP` Services by host/path, instead of provisioning N separate Public IPs and LBs.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between the AKS App Routing add-on and installing <code>ingress-nginx</code> via Helm?</strong></summary>
+
+App Routing is an Azure-managed `ingress-nginx` (`webapprouting.kubernetes.azure.com`) upgraded by AKS; Helm `ingress-nginx` (`nginx`) is self-managed with full customization.
+</details>
+
+<details>
+<summary><strong>4. If <code>kubectl get ingress</code> shows an empty <code>ADDRESS</code> column, what are two things to check?</strong></summary>
+
+Verify `spec.ingressClassName` matches `kubectl get ingressclass`, and check whether the controller's `LoadBalancer` Service has an `EXTERNAL-IP`.
+</details>
+
+<details>
+<summary><strong>5. Why should backend Services behind an Ingress be <code>ClusterIP</code> rather than <code>LoadBalancer</code>?</strong></summary>
+
+The Ingress controller already owns the external Public IP; backend Services only need internal cluster routing (`ClusterIP`), avoiding extra Public IP charges and L4 bypass.
+</details>
+
+<details>
+<summary><strong>6. Which command gives ground-truth verification that no Public IPs were left behind in Azure?</strong></summary>
+
+`az network public-ip list --resource-group <MC_* resource group> --output table`, cross-checked against `kubectl get service --all-namespaces`.
+</details>
+
+---
+
+## Summary
+
+- **`type: LoadBalancer` on AKS provisions real Azure Load Balancers and Public IPs** inside the `MC_*` resource group.
+- **Consolidate HTTP workloads behind one Ingress controller** routing to `ClusterIP` backend Services to pay for 1 Public IP instead of `N`.
+- **Match `spec.ingressClassName`** to `kubectl get ingressclass` (`webapprouting.kubernetes.azure.com` for App Routing or `nginx` for Helm).
+- **Audit `kubectl get service --all-namespaces` and `az network public-ip list`** before ending sessions to catch lingering Public IPs.
 
 ---
 

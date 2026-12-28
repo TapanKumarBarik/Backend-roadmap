@@ -1,0 +1,213 @@
+{
+  "title": "Security on AKS: AAD, RBAC & Key Vault",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/07-aks/07-security-aks-aad-rbac-and-keyvault/README.md",
+  "description": "Entra ID-integrated Kubernetes RBAC vs Azure RBAC for K8s, lockout prevention, Azure Key Vault Secrets Store CSI Driver, and soft-delete purging.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key difference between plain Kubernetes RBAC and Entra ID-integrated Kubernetes RBAC (`--enable-aad`)?",
+      "options": [
+        { "id": "a", "text": "Entra ID RBAC binds Role/RoleBinding subjects to real Entra ID users/groups so disabling an account revokes cluster access automatically" },
+        { "id": "b", "text": "Entra ID RBAC disables kubectl completely" },
+        { "id": "c", "text": "Plain K8s RBAC automatically syncs with Microsoft Entra ID" },
+        { "id": "d", "text": "Entra ID RBAC only works on Docker Desktop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entra ID integration ties cluster authentication and RoleBindings to your central corporate directory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "After running `az aks update --enable-aad --enable-azure-rbac`, a team applies a Kubernetes `RoleBinding` YAML, yet members still get `Forbidden`. Why?",
+      "options": [
+        { "id": "a", "text": "--enable-azure-rbac switches authorization to Azure IAM roles (az role assignment create) and ignores K8s RoleBinding YAML" },
+        { "id": "b", "text": "RoleBindings require --tier standard" },
+        { "id": "c", "text": "Entra ID does not support groups" },
+        { "id": "d", "text": "kubelogin blocks apply commands" }
+      ],
+      "answer": ["a"],
+      "explanation": "With --enable-azure-rbac, permissions must be granted via Azure RBAC roles such as Azure Kubernetes Service RBAC Writer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which two GUIDs from `addonProfiles.azureKeyvaultSecretsProvider.identity` must you NOT swap when wiring Key Vault CSI?",
+      "options": [
+        { "id": "a", "text": "SecretProviderClass uses clientId (userAssignedIdentityID), whereas az keyvault set-policy --object-id uses objectId" },
+        { "id": "b", "text": "Both use subscriptionId" },
+        { "id": "c", "text": "SecretProviderClass uses tenantId for userAssignedIdentityID" },
+        { "id": "d", "text": "az keyvault set-policy uses clientId" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swapping clientId and objectId breaks MSI token lookup and Key Vault authorization, leaving pods in ContainerCreating."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is mounting secrets from Azure Key Vault via the CSI driver preferable to `kubectl create secret`?",
+      "options": [
+        { "id": "a", "text": "Key Vault stays the audited, rotatable source of truth instead of duplicating static base64-encoded values inside etcd" },
+        { "id": "b", "text": "Kubernetes Secrets cannot be read by containers" },
+        { "id": "c", "text": "Key Vault CSI is the only way to use ConfigMaps" },
+        { "id": "d", "text": "CSI driver deletes Key Vault after mounting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Key Vault provides centralized audit logs, access policies/RBAC, and rotation without freezing secrets in etcd."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you enable `--enable-azure-rbac` on a cluster without first binding an admin role to your own Entra identity?",
+      "options": [
+        { "id": "a", "text": "Authentication succeeds via kubelogin, but every kubectl command returns Forbidden (admin lockout)" },
+        { "id": "b", "text": "AKS automatically grants Owner to everyone" },
+        { "id": "c", "text": "kubectl falls back to local kind" },
+        { "id": "d", "text": "The cluster deletes itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "You authenticate successfully yet have zero authorization bindings, locking yourself out until an Azure RBAC Admin role is assigned."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A Pod using Key Vault CSI fails in `ContainerCreating` with `MountVolume.SetUp failed ... AccessDenied / Forbidden`. What is missing?",
+      "options": [
+        { "id": "a", "text": "The CSI add-on identity lacks get permission on the Key Vault (set-policy or Key Vault Secrets User RBAC)" },
+        { "id": "b", "text": "The container image tag is wrong" },
+        { "id": "c", "text": "IngressClass is mismatched" },
+        { "id": "d", "text": "HPA requests.cpu is missing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enabling the CSI add-on does not automatically grant access to your Key Vault; you must grant get/list permissions explicitly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You rotated `db-password` in Key Vault 30 minutes ago, yet a running Pod still fails DB auth with the old password. What are the two common reasons?",
+      "options": [
+        { "id": "a", "text": "--enable-secret-rotation isn't enabled on the CSI add-on, and/or the app only read the credential once at startup" },
+        { "id": "b", "text": "Key Vault secrets can never be rotated" },
+        { "id": "c", "text": "Entra ID caches passwords for 7 days" },
+        { "id": "d", "text": "Kubernetes deletes rotated secrets" }
+      ],
+      "answer": ["a"],
+      "explanation": "CSI mounts at pod start unless --enable-secret-rotation is set, and apps reading env vars/startup files need a reload or rollout restart."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Key Vault's default soft-delete behavior mean when tearing down a lab?",
+      "options": [
+        { "id": "a", "text": "az keyvault delete leaves the vault in a recoverable state holding its globally unique name until you run az keyvault purge" },
+        { "id": "b", "text": "az keyvault delete permanently destroys the vault in 1 second" },
+        { "id": "c", "text": "Soft-deleted vaults keep running AKS nodes" },
+        { "id": "d", "text": "You cannot delete a Key Vault via CLI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft-delete retains deleted vaults for their retention window; run az keyvault purge if permanently cleaning up and purge protection is off."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which tool installed by `az aks install-cli` handles the Entra ID OIDC login flow when `kubectl` talks to an AAD-enabled AKS cluster?",
+      "options": [
+        { "id": "a", "text": "kubelogin" },
+        { "id": "b", "text": "helm" },
+        { "id": "c", "text": "docker-credential-acr" },
+        { "id": "d", "text": "keda" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubelogin exchanges Entra ID auth code / device flow / service principal tokens for JWTs accepted by the AKS API server."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `kubectl` command lets you test whether a specific Entra Object ID can list or delete pods without logging in as that user?",
+      "options": [
+        { "id": "a", "text": "kubectl auth can-i list pods --as=\"$USER_OID\"" },
+        { "id": "b", "text": "kubectl describe rolebinding" },
+        { "id": "c", "text": "az role assignment test" },
+        { "id": "d", "text": "kubectl top pods --as=\"$USER_OID\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl auth can-i --as=<oid> evaluates RBAC authorization for that subject."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Kubernetes custom resource defines the Key Vault name, identity `clientId`, and secret names to mount into a Pod?",
+      "options": [
+        { "id": "a", "text": "SecretProviderClass" },
+        { "id": "b", "text": "HorizontalPodAutoscaler" },
+        { "id": "c", "text": "StorageClass" },
+        { "id": "d", "text": "IngressClass" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Secrets Store CSI Driver reads a SecretProviderClass resource referenced by the Pod's CSI volume."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Plain Kubernetes `Secret` objects are strongly encrypted at rest by default in every Kubernetes cluster.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Kubernetes Secrets are only base64-encoded in etcd unless KMS encryption is explicitly configured, and they lack built-in rotation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which add-on name enables the Azure Key Vault Secrets Store CSI Driver on AKS?",
+      "options": [
+        { "id": "a", "text": "azure-keyvault-secrets-provider" },
+        { "id": "b", "text": "monitoring" },
+        { "id": "c", "text": "web_application_routing" },
+        { "id": "d", "text": "virtual-node" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks enable-addons --addons azure-keyvault-secrets-provider installs the CSI driver and Azure Key Vault provider."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How does **Azure AD Workload Identity** improve upon sharing the single cluster-wide CSI add-on identity?",
+      "options": [
+        { "id": "a", "text": "It lets each individual Pod/ServiceAccount federate to its own scoped Entra identity for least-privilege access" },
+        { "id": "b", "text": "It disables RBAC on Key Vault" },
+        { "id": "c", "text": "It stores secrets in GitHub" },
+        { "id": "d", "text": "It removes the need for namespaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workload Identity gives individual workloads their own scoped Entra identity via OIDC federation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where inside the `kv-csi-demo` Pod does the CSI volume mount `db-password` by default in the lab?",
+      "options": [
+        { "id": "a", "text": "/mnt/secrets-store/db-password (tmpfs)" },
+        { "id": "b", "text": "/etc/kubernetes/secrets" },
+        { "id": "c", "text": "/var/run/docker.sock" },
+        { "id": "d", "text": "/root/.kube/config" }
+      ],
+      "answer": ["a"],
+      "explanation": "The CSI driver mounts Key Vault objects as in-memory tmpfs files at the configured mountPath (/mnt/secrets-store)."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: If a Key Vault uses Azure RBAC permission mode instead of Vault Access Policies, you grant the CSI identity `Key Vault Secrets User` via `az role assignment create` instead of `az keyvault set-policy`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RBAC-mode Key Vaults ignore Vault Access Policies and require Azure RBAC role assignments like Key Vault Secrets User."
+    }
+  ]
+}

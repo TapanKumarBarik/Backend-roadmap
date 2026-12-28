@@ -1,11 +1,29 @@
 # Module 03: Rebasing and History Rewriting
 
-> **Prerequisites:** Module 00 (Git Object Model), Module 02 (Branching and Merging).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, GitOps Practitioners.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 4 of 9** · Prerequisites: Module 00 (Git Object Model), Module 02 (Branching and Merging)
 
-> [!NOTE]
-> **In one line:** Rebasing is a deterministic commit-replay engine that lifts private commits, resets the branch pointer to a new base, and writes brand-new SHA-1 commits in a clean linear sequence—never use it on shared branches.
+> [!sixty]
+> 1. **Rebasing is a commit-replay engine, not a merge.** It lifts your branch's commits, resets the pointer to a new base, and writes brand-new SHA-1 commits in a linear sequence.
+> 2. **Never rebase commits already pushed to a shared branch.** Changing parent pointers rewrites every descendant SHA-1, breaking teammates' local tracking branches.
+> 3. **Use `git rebase -i` + `--autosquash` to polish PRs before review.** Combine `pick`, `reword`, `edit`, `squash`, `fixup`, and `drop` to turn messy WIP commits into atomic history.
+> 4. **Use `git rebase --onto <newbase> <oldbase> <branch>` for stacked PRs.** When a parent PR is squash-merged into `main`, `--onto` moves only the child branch's unique commits cleanly.
+> 5. **Always push rebased private branches with `--force-with-lease`.** It performs an atomic Compare-and-Swap so you never silently overwrite a teammate's new commits.
+
+## Roadmap
+
+Rewriting history without understanding parent-hash cascades or remote leases is how shared staging branches get corrupted during sprint freeze. Used on private branches, however, rebasing gives you crystal-clear `git bisect` debugging and effortless code reviews.
+
+After this lecture you will be able to:
+- Explain why `git rebase` generates new SHA-1 hashes and enforce the Golden Rule of Rebasing.
+- Clean up local commit series with `git rebase -i` (`reword`, `edit`, `squash`, `fixup`, `--autosquash`).
+- Extract stacked branches with `git rebase --onto` and push safely using `git push --force-with-lease`.
+- Pinpoint regressions in $O(\log N)$ steps using `git bisect run` and recover from botched rebases via `ORIG_HEAD` and `git reflog`.
+
+> [!key]
+> Rebase **private** branches to create linear, `bisect`-friendly history, push with `--force-with-lease` for Compare-and-Swap safety, and **never** rewrite commits already shared on `main` or `staging`.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Rebasing:** **Never rebase commits that have already been pushed to a public or shared branch.** Rebasing changes the parent commit pointer, which fundamentally computes brand-new SHA-1 hashes for every replayed commit. If you rewrite shared history, you break your teammates' local DAG tracking branches. Use rebasing exclusively on **private local feature branches** to clean up commits before opening a Pull Request, and always use `git push --force-with-lease` rather than raw `--force`.
@@ -50,6 +68,12 @@ flowchart TD
 In Git's cryptographic model, a commit hash is computed from:
 `sha1(tree_hash + parent_commit_hash + author + committer + timestamps + message)`
 When you rebase `feature` onto `main`, the parent of `F1` changes from `Commit B` to `Commit M2`. Because the parent hash changed, `F1'` gets a brand-new SHA-1 (`e5f6`), which in turn forces `F2'` (`89ab`) and every subsequent descendant to get a new SHA-1.
+
+> [!model]
+> Think of `git rebase` as **transplanting a chapter onto a newer edition of a book**: the page numbers (parent hashes) change, so every cross-reference (commit SHA-1) has to be reprinted from the point of attachment forward.
+
+> [!pitfall]
+> **Running `git fetch` blindly right before `git push --force-with-lease` without inspecting `origin/<branch>`.** Updating your local `origin/feature` ref makes the lease check pass even if a teammate pushed commits you haven't rebased onto yet—always check `git log HEAD..origin/<branch>` first.
 
 ---
 
@@ -466,32 +490,93 @@ Git binary-searches the 200 commits in ~8 automated runs and prints the exact fi
 
 ---
 
-## 10. One-Page Master Cheat Sheet
+> [!cheatsheet] Rebasing & History Rewriting — Master Cheat Sheet
+> ### 1. Rebase & Interactive Cleanup
+> - `git rebase main` — Replay private branch commits linearly onto latest `main`
+> - `git rebase -i HEAD~4` — Interactive todo list (`pick`, `reword`, `edit`, `squash`, `fixup`, `drop`)
+> - `git commit --fixup <sha>` + `git rebase -i --autosquash main` — Auto-group fixups into target commits
+> - `git rebase --onto main A B` — Move only `B`'s commits (after `A`) onto `main`
+> - `git rebase --continue` / `git rebase --abort` — Advance or cancel an in-progress rebase
+>
+> ### 2. Safe Force-Push, Recovery & Regression Hunting
+> - `git push --force-with-lease` — Atomic Compare-and-Swap push (never use raw `--force` on shared/paired branches)
+> - `git reset --hard ORIG_HEAD` — Undo a just-completed rebase immediately
+> - `git reflog` — 30-day local audit trail of every `HEAD` position
+> - `git bisect start HEAD <good_sha>` + `git bisect run <script>` — Find breaking commit in $O(\log N)$ steps
+>
+> ### 3. Production Hygiene Checklist
+> - [ ] Never rebase commits already pushed to `main`, `staging`, or shared release branches
+> - [ ] Enable branch protection blocking force-pushes on all shared branches
+> - [ ] Run `git bisect reset` after debugging so `HEAD` does not remain detached
+> - [ ] Use `git filter-repo` (never legacy `git filter-branch`) if purging secrets from history
 
-```text
-+-----------------------------------------------------------------------------+
-|             MODULE 03: REBASING & HISTORY REWRITING CHEAT SHEET             |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: NEVER rebase commits already pushed to a shared branch!        |
-|                                                                             |
-| REBASE ESSENTIALS:                                                          |
-|   git rebase main                    Replay local branch onto latest main   |
-|   git rebase -i HEAD~4               Interactive: pick/reword/squash/fixup  |
-|   git rebase --onto main A B         Move B's commits (after A) onto main   |
-|   git commit --fixup <sha>           Tag commit for --autosquash            |
-|   git rebase --continue / --abort    Advance or abort paused rebase         |
-|                                                                             |
-| SAFE FORCE-PUSH & RECOVERY:                                                 |
-|   git push --force-with-lease        Atomic CAS push (blocks overwrites!)   |
-|   git reset --hard ORIG_HEAD         Undo just-completed rebase             |
-|   git reflog                         30-day local audit trail of HEAD       |
-|                                                                             |
-| REGRESSION DEBUGGING:                                                       |
-|   git bisect start HEAD <good_sha>   Binary search history in O(log N)      |
-|   git bisect run <test_script>       Fully automated regression finder      |
-|   git bisect reset                   Exit bisect and restore branch         |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is `git push --force-with-lease` safer than `git push --force`, and what is the subtle trap with `git fetch`?**  
+> `--force-with-lease` performs a Compare-and-Swap: the remote rejects the push if `origin/<branch>` moved since your last fetch. The trap is running `git fetch` immediately before `--force-with-lease` without rebasing onto or inspecting `HEAD..origin/<branch>`, which updates your local lease and defeats the protection.
+
+> [!interview]
+> **You branched `feature-ui` off `feature-api`, and `feature-api` was squash-merged into `main`. Why does `git rebase main` cause conflicts, and how do you fix it?**  
+> Squash-merging gave `feature-api` a new single commit hash on `main`, so `git rebase main` tries to replay the old `feature-api` commits on top of the squashed version. Use `git rebase --onto main feature-api feature-ui` to replay only `feature-ui`'s unique commits onto `main`.
+
+> [!interview]
+> **How do you recover if a `git rebase -i` goes horribly wrong after it has already finished?**  
+> Because Git objects are immutable, the pre-rebase commits still exist in `.git/objects`. Run `git reset --hard ORIG_HEAD` immediately after the rebase, or inspect `git reflog` to find the pre-rebase `HEAD@{N}` hash and reset to it.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rebasing & History Rewriting Quiz](/practice/quiz/learn-git-03-rebasing-history-rewriting/).
+
+<details>
+<summary><strong>1. Why does rebasing a branch change the SHA-1 hash of every replayed commit?</strong></summary>
+
+A commit's SHA-1 hash includes its `parent` commit hash; changing the base commit changes the first replayed commit's parent hash, cascading new hashes to all descendants.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between <code>squash</code> and <code>fixup</code> in <code>git rebase -i</code>?</strong></summary>
+
+Both meld the commit into the previous commit, but `squash` lets you combine commit messages whereas `fixup` discards the child commit's message automatically.
+</details>
+
+<details>
+<summary><strong>3. Which command automatically groups <code>fixup!</code> commits into their target commits during interactive rebase?</strong></summary>
+
+`git rebase -i --autosquash <base>` (paired with `git commit --fixup <sha>`).
+</details>
+
+<details>
+<summary><strong>4. Which pointer does Git save right before a rebase so you can undo it in one command if it finishes badly?</strong></summary>
+
+`ORIG_HEAD` (`git reset --hard ORIG_HEAD`).
+</details>
+
+<details>
+<summary><strong>5. How many steps does <code>git bisect</code> need at most to find a regression across 128 linear commits?</strong></summary>
+
+$\log_2(128) = 7$ steps.
+</details>
+
+<details>
+<summary><strong>6. Why should <code>git filter-repo</code> be used instead of <code>git filter-branch</code> when purging a leaked secret?</strong></summary>
+
+`git filter-repo` uses fast streaming (`fast-export`/`fast-import`) instead of spawning per-commit shells and automatically cleans up backup refs so purged secrets aren't retained.
+</details>
+
+---
+
+## Summary
+
+- **Replay engine, not merge:** `git rebase` lifts private commits and replays them onto a new base, generating new SHA-1 hashes and linear history.
+- **Golden Rule:** Never rebase commits pushed to shared branches (`main`, `staging`); use `--force-with-lease` on private branches.
+- **Surgical history tools:** Use `rebase -i` (`fixup`, `squash`, `reword`, `edit`), `--autosquash`, and `rebase --onto` for clean PRs and stacked branches.
+- **Fast debugging & recovery:** `git bisect run` finds regressions in $O(\log N)$ steps, while `ORIG_HEAD` and `git reflog` protect against bad rebases.
+- **Next:** Move to [04 · Remotes and Collaboration](../04-remotes-and-collaboration/README.md) to master remote-tracking refs, `fetch` vs. `pull --rebase`, and push rejection recovery.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Azure DNS & Private DNS",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/05-azure-networking/03-azure-dns-and-private-dns/README.md",
+  "description": "Public vs Private DNS zones, Virtual Network Links, single-VNet auto-registration, 168.63.129.16 resolution, registrar NS delegation, and DNS vs NSG layer separation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A Private DNS zone `corp.internal` and its `A` record `db -> 10.0.2.10` exist, yet a VM in `lab-vnet` gets `NXDOMAIN`. What is most likely missing?",
+      "options": [
+        { "id": "a", "text": "A Virtual Network Link connecting `corp.internal` to `lab-vnet`" },
+        { "id": "b", "text": "A Public IP on the Private DNS zone" },
+        { "id": "c", "text": "An outbound NSG rule to port 443" },
+        { "id": "d", "text": "Registrar NS delegation at GoDaddy or Route53" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private DNS zones resolve nothing until a Virtual Network Link joins the zone to each querying VNet."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What IP address does Azure's default platform DNS resolver use inside VNets?",
+      "options": [
+        { "id": "a", "text": "168.63.129.16" },
+        { "id": "b", "text": "169.254.169.254" },
+        { "id": "c", "text": "8.8.8.8" },
+        { "id": "d", "text": "10.0.0.1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure's platform virtual IP `168.63.129.16` serves DNS resolution (checking linked Private DNS zones first) and LB health probes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How many linked VNets per Private DNS zone can have auto-registration (`--registration-enabled true`) enabled?",
+      "options": [
+        { "id": "a", "text": "At most 1" },
+        { "id": "b", "text": "Up to 10" },
+        { "id": "c", "text": "Up to 1,000" },
+        { "id": "d", "text": "Unlimited" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure permits at most one auto-registering VNet link per Private DNS zone (and up to 1,000 resolution-only links)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does enabling `--registration-enabled true` on a Private DNS VNet link do?",
+      "options": [
+        { "id": "a", "text": "Azure automatically creates and maintains `A` records for VMs deployed in that VNet" },
+        { "id": "b", "text": "It registers the domain with ICANN" },
+        { "id": "c", "text": "It automatically opens NSG port 53 to the internet" },
+        { "id": "d", "text": "It copies all public DNS records into the VNet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-registration dynamically creates and updates VM hostname `A` records inside the linked Private DNS zone."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Azure CLI command tree manages Public DNS zones vs. Private DNS zones?",
+      "options": [
+        { "id": "a", "text": "`az network dns ...` for public zones and `az network private-dns ...` for private zones" },
+        { "id": "b", "text": "`az network private-dns ...` for both, using `--public true`" },
+        { "id": "c", "text": "`az dns ...` for public and `az vnet dns ...` for private" },
+        { "id": "d", "text": "`az network dns ...` for both, using `--private true`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public and Private DNS zones use separate CLI command trees: `az network dns` and `az network private-dns`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Inside `lab-vnet`, `nslookup db.corp.internal` returns `10.0.2.10`, yet `curl http://db.corp.internal:5432` hangs. Which layer can you rule out immediately?",
+      "options": [
+        { "id": "a", "text": "Private DNS zone and VNet link resolution" },
+        { "id": "b", "text": "Subnet or NIC NSG rules" },
+        { "id": "c", "text": "Target service process listening on port 5432" },
+        { "id": "d", "text": "OS-level firewall inside the target VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nslookup` returning `10.0.2.10` proves Private DNS and the VNet link work; the block is at the NSG, route, or service listener layer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You created a Public DNS zone `example.com` in Azure DNS and added an `A` record for `www`, but public resolvers still hit your old host. What step is missing?",
+      "options": [
+        { "id": "a", "text": "Updating your domain registrar's `NS` records to point to Azure's four name servers" },
+        { "id": "b", "text": "Linking the public zone to a VNet" },
+        { "id": "c", "text": "Enabling `--registration-enabled true`" },
+        { "id": "d", "text": "Attaching a NAT Gateway to the DNS zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public DNS zones only become authoritative globally once your domain registrar delegates `NS` records to Azure's four name servers."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: If `spoke1-vnet` is peered with `spoke2-vnet` and only `spoke1-vnet` is linked to `corp.internal`, VMs in `spoke2-vnet` automatically resolve `corp.internal`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "VNet peering does not share Private DNS visibility; `spoke2-vnet` must also be explicitly linked to `corp.internal`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command lists all VNet links attached to the Private DNS zone `corp.internal`?",
+      "options": [
+        { "id": "a", "text": "az network private-dns link vnet list -g dns-lab-rg -z corp.internal -o table" },
+        { "id": "b", "text": "az network dns record-set ns list -g dns-lab-rg -z corp.internal" },
+        { "id": "c", "text": "az network vnet peering list" },
+        { "id": "d", "text": "az network private-dns zone show --links" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az network private-dns link vnet list` shows all VNet links and their `VirtualNetworkLinkState`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when a VM in an unlinked VNet queries `db.corp.internal` via `168.63.129.16`?",
+      "options": [
+        { "id": "a", "text": "Azure DNS finds no matching linked Private DNS zone, falls back to public DNS, and returns `NXDOMAIN`" },
+        { "id": "b", "text": "Azure DNS automatically links the VNet on first query" },
+        { "id": "c", "text": "Azure DNS returns `10.0.0.4` by default" },
+        { "id": "d", "text": "The VM's NIC is disabled by the NSG" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a VNet link, `168.63.129.16` falls back to public DNS, which returns `NXDOMAIN` for internal domains like `corp.internal`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Private DNS zones control which subnets are allowed to send TCP packets to the resolved IP address.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DNS only translates names to IPs; packet filtering and reachability are enforced by NSGs and route tables."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You already have `hub-vnet` linked to `corp.internal` with `--registration-enabled true`. How should you link `spoke2-vnet` to the same zone?",
+      "options": [
+        { "id": "a", "text": "Link `spoke2-vnet` with `--registration-enabled false` for resolution-only access" },
+        { "id": "b", "text": "Link `spoke2-vnet` with `--registration-enabled true` as well" },
+        { "id": "c", "text": "Create a Public DNS zone named `corp.internal`" },
+        { "id": "d", "text": "Peer `spoke2-vnet` to `hub-vnet` without linking the zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only one link per Private DNS zone can auto-register, so additional VNets must link with `--registration-enabled false`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command retrieves the four authoritative Azure name servers for a Public DNS zone `example.com`?",
+      "options": [
+        { "id": "a", "text": "az network dns zone show -g dns-lab-rg -n example.com --query nameServers" },
+        { "id": "b", "text": "az network private-dns zone show -g dns-lab-rg -n example.com" },
+        { "id": "c", "text": "az network vnet show --query dnsServers" },
+        { "id": "d", "text": "az account show --query nameServers" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az network dns zone show --query nameServers` lists the four Azure DNS name servers to configure at your registrar."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For PaaS Private Endpoints (`privatelink.*` zones), what should `--registration-enabled` be set to on the VNet link?",
+      "options": [
+        { "id": "a", "text": "`false`, because Private Endpoint records are managed explicitly or via DNS zone groups, not VM auto-registration" },
+        { "id": "b", "text": "`true` on every linked VNet" },
+        { "id": "c", "text": "`true`, otherwise Private Endpoints cannot create `A` records" },
+        { "id": "d", "text": "Private Endpoints do not use VNet links" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leave auto-registration `false` on `privatelink.*` zones so multiple VNets can link for resolution while DNS zone groups manage the endpoint `A` records."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does split-horizon DNS mean in Azure?",
+      "options": [
+        { "id": "a", "text": "The same domain name resolves to a private `10.x` IP inside linked VNets and a public IP (or NXDOMAIN) on the internet" },
+        { "id": "b", "text": "Splitting a `/24` subnet into two `/25` subnets" },
+        { "id": "c", "text": "Running two Load Balancers in active-passive mode" },
+        { "id": "d", "text": "Using both TCP and UDP on port 53" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private DNS zones allow internal VNet clients to resolve private IPs for names that resolve differently (or not at all) on the public internet."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the maximum number of resolution-only (`--registration-enabled false`) VNet links supported on a single Private DNS zone?",
+      "options": [
+        { "id": "a", "text": "1,000" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "50" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single Azure Private DNS zone supports up to 1,000 virtual network links (with at most 1 having auto-registration enabled)."
+    }
+  ]
+}

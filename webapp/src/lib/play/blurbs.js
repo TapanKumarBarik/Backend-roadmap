@@ -302,5 +302,9 @@ export const BLURBS = {
   'nn-quant-amp-lab': "Switch between FP32, BF16, FP16, INT8, and INT4 across model sizes to compare weight VRAM footprint, dynamic range, and speedup.",
   'learn-chmod-lab': "Toggle owner, group, and other read, write, and execute bits plus umask presets to compute octal modes and symbolic permission strings.",
   'learn-docker-layer-lab': "Switch Dockerfile instruction order and single-stage vs multi-stage builds to see layer cache hits and final image size.",
-  'learn-k8s-rollout-lab': "Adjust replicas, maxSurge, maxUnavailable, and CPU utilization to see rollout pod bounds and HPA target scaling."
+  'learn-k8s-rollout-lab': "Adjust replicas, maxSurge, maxUnavailable, and CPU utilization to see rollout pod bounds and HPA target scaling.",
+  'learn-dns-tcp-lab': "Switch between cold TLS 1.2, cold TLS 1.3, and warm Keep-Alive connections and slide RTT to compute total handshake rounds and TTFB.",
+  'learn-cidr-route-lab': "Adjust VNet and subnet CIDR prefixes and toggle Azure's 5-IP reservation against RFC standard rules to count usable host addresses.",
+  'learn-container-scale-lab': "Slide incoming RPS and toggle minReplicas=0 vs minReplicas=1 to see active replicas, cold-start behavior, and idle cost.",
+  'learn-git-merge-lab': "Compare Merge (--no-ff), Rebase, and Squash Merge to see commit graph topology, SHA preservation, and shared-branch safety."
 };

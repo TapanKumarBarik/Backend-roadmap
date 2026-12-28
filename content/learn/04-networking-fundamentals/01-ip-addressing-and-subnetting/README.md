@@ -1,12 +1,34 @@
 # IP Addressing & Subnetting
 
-> **Prerequisites:** [00 — Networking Mental Model & OSI/TCP/IP](../00-networking-mental-model-and-osi-tcpip/README.md) and a Linux terminal with `ip` and `ipcalc` (`sudo apt install ipcalc`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Network/Cloud Engineers, Site Reliability Engineers.  
-> **Free PDF Notes:** [SD-B-006: IP Addresses, Subnets & CIDR](https://backendroadmap.com/notes/system-design/SD-B-006.pdf), [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 2 of 11** · Prerequisites: [00 — Networking Mental Model & OSI/TCP/IP](../00-networking-mental-model-and-osi-tcpip/README.md) and a Linux terminal with `ip` and `ipcalc` (`sudo apt install ipcalc`)
+
+> [!sixty]
+> 1. **An IP address is meaningless without its subnet mask.** Hosts bitwise-AND (`IP & Mask`) both source and destination IPs to decide whether to ARP locally or forward to the default gateway.
+> 2. **Usable hosts equal `2^(32 - prefix) - 2`.** Network (all host bits `0`) and broadcast (all host bits `1`) addresses are reserved in standard IPv4 subnets (except `/31` point-to-point and `/32` host routes).
+> 3. **Block size in the interesting octet is `256 - mask_octet`.** For `10.0.4.7/22` (`255.255.252.0`), block size `4` places it in `10.0.4.0/22` with usable hosts `10.0.4.1`–`10.0.7.254`.
+> 4. **RFC 1918 private space is `10/8`, `172.16/12`, and `192.168/16`.** `172.32.x.x` is public Internet space, and `169.254.0.0/16` signals link-local fallback (often DHCP failure or cloud metadata).
+> 5. **VLSM carves right-sized subnets; supernetting aggregates contiguous aligned blocks.** Aggregation requires zero gaps and alignment on the wider prefix boundary.
+
+> **Free PDF Notes:** [SD-B-006: IP Addresses, Subnets & CIDR](/notes/system-design/SD-B-006.pdf), [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
 
 > [!TIP]
 > **The Golden Rule of Subnetting:** An IP address without a subnet mask is incomplete. Before transmitting any packet, a host performs a bitwise AND (`IP & Mask`) on both its own address and the destination: **identical network bits mean local Link-layer delivery (ARP); differing network bits mean forward to the Default Gateway**.
+
+## Roadmap
+
+A single wrong CIDR prefix—like configuring `/28` instead of `/24` on a server NIC—can silently split a subnet in half and send local database traffic into a gateway black hole.
+
+After this lecture you will be able to:
+- Compute network, broadcast, and usable host ranges from any IPv4 CIDR prefix using the block-size method.
+- Trace the kernel's bitwise-AND "local vs. gateway" routing decision with `ip route get`.
+- Distinguish RFC 1918 private blocks, loopback (`127.0.0.0/8`), link-local (`169.254.0.0/16`), and public IPv4 ranges.
+- Design non-overlapping VLSM subnet plans and validate CIDR route aggregation (supernetting) boundaries.
+
+> [!key]
+> Every host asks one binary question before sending a packet: `(SrcIP & Mask) == (DstIP & Mask)`—true means local ARP on the wire, false means hand the packet to the default gateway.
+
+<!-- play: cidr-subnet -->
 
 ---
 
@@ -58,6 +80,12 @@ Private ranges can be reused inside any organization or VPC, but are never route
 
 ### IPv6 in One Breath
 IPv4's 32 bits (~4.3 billion addresses) ran out, so IPv6 uses **128 bits** in eight 4-hex-digit groups (`2001:0db8:0000:0000:0000:ff00:0042:8329`). Dropping leading zeros and collapsing one contiguous run of all-zero groups to `::` yields `2001:db8::ff00:42:8329`. Prefix notation works identically (`/64` is standard subnet size; `fe80::/10` is link-local; `::1` is loopback).
+
+> [!model]
+> Think of a subnet mask as **a street-vs-house divider on an envelope**: the network bits name the street (`10.0.4.0/22`) and the host bits name the house; if your neighbor shares your street prefix, you walk next door (ARP), otherwise you drop the letter at the post office (default gateway).
+
+> [!pitfall]
+> **Assuming all `172.x.x.x` addresses are private RFC 1918 space.** Only `172.16.0.0/12` (`172.16.0.0`–`172.31.255.255`) is private; `172.32.0.1` is a public Internet IP, and mistaking it in firewall rules or NAT configs leaks internal traffic or blocks real clients.
 
 ---
 
@@ -516,9 +544,99 @@ Write down your answer to each question before expanding it—checking without a
 
 ---
 
+> [!cheatsheet] IP Addressing & Subnetting — Master Cheat Sheet
+> ### 1. Quick CIDR Math & Common Prefixes
+> - `/24` (`255.255.255.0`) — 256 total, **254** usable hosts
+> - `/25` (`255.255.255.128`) — 128 total, **126** usable hosts (block size `128`)
+> - `/26` (`255.255.255.192`) — 64 total, **62** usable hosts (block size `64`)
+> - `/27` (`255.255.255.224`) — 32 total, **30** usable hosts (block size `32`)
+> - `/28` (`255.255.255.240`) — 16 total, **14** usable hosts (block size `16`)
+> - `/30` (`255.255.255.252`) — 4 total, **2** usable hosts (point-to-point links)
+>
+> ### 2. Private & Special IPv4 Ranges
+> - `10.0.0.0/8`, `172.16.0.0/12` (`172.16`–`172.31`), `192.168.0.0/16` — RFC 1918 private
+> - `127.0.0.0/8` — Loopback (local host only)
+> - `169.254.0.0/16` — Link-local APIPA (DHCP failure) & cloud metadata (`169.254.169.254`)
+>
+> ### 3. Subnetting & VPC Design Checklist
+> - [ ] Verify interface prefix (`ip -brief addr`) matches the switch/VPC subnet mask
+> - [ ] Use `ip route get <dst>` to confirm whether the kernel treats a destination as local or gateway
+> - [ ] Check VLSM allocations for zero overlap and boundary alignment (`256 - mask_octet`)
+> - [ ] Confirm supernet aggregation has contiguous blocks and starts on a valid wider boundary
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Two hosts on the same VLAN (`10.50.0.10/28` and `10.50.0.200/24`) cannot communicate. What happens at the IP layer?**  
+> Host A (`10.50.0.10/28`) believes its local subnet is `10.50.0.0`–`10.50.0.15`, so it classifies `10.50.0.200` as remote and sends packets to the default gateway instead of ARPing directly. Even if the gateway forwards or redirects, Host B (`10.50.0.200/24`) considers `.10` local and ARPs on the wire—creating asymmetric routing and silent drops.
+
+> [!interview]
+> **Why can `192.168.1.0/24` and `192.168.2.0/24` NOT be summarized into `192.168.1.0/23`?**  
+> A `/23` block has a block size of `2` in the third octet, so valid `/23` network boundaries are even numbers (`192.168.0.0/23`, `192.168.2.0/23`). `192.168.1.0` and `192.168.2.0` straddle two different `/23` boundaries and cannot be aggregated into a single CIDR route.
+
+> [!interview]
+> **You see a Linux server with IP `169.254.42.19/16` after a reboot. What does that indicate?**  
+> `169.254.0.0/16` is the link-local (APIPA) range. The host attempted DHCP lease discovery, received no response, and self-assigned a link-local address—meaning it has no default gateway or off-subnet connectivity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question IP Addressing & Subnetting Quiz](/practice/quiz/learn-net-01-ip-addressing-subnetting/).
+
+<details>
+<summary><strong>1. How many usable host addresses does a <code>/26</code> IPv4 subnet provide?</strong></summary>
+
+`62` usable hosts (`2^6 - 2 = 64 - 2`), with dotted-decimal mask `255.255.255.192`.
+</details>
+
+<details>
+<summary><strong>2. What are the network and broadcast addresses for <code>10.20.30.200/27</code>?</strong></summary>
+
+`/27` has block size `32`, so `200` falls in `10.20.30.192/27`: network `10.20.30.192`, broadcast `10.20.30.223`, usable hosts `.193`–`.222`.
+</details>
+
+<details>
+<summary><strong>3. Which of <code>172.16.5.1</code>, <code>172.31.255.1</code>, and <code>172.32.0.1</code> is a public IPv4 address?</strong></summary>
+
+`172.32.0.1` is public; RFC 1918 `172.16.0.0/12` ends at `172.31.255.255`.
+</details>
+
+<details>
+<summary><strong>4. Which Linux command shows the exact route and gateway the kernel chooses for a destination IP?</strong></summary>
+
+`ip route get <destination-ip>` (e.g., `ip route get 8.8.8.8`).
+</details>
+
+<details>
+<summary><strong>5. Why is a <code>/30</code> subnet commonly used on point-to-point router links?</strong></summary>
+
+It provides `2^2 - 2 = 2` usable host addresses—exactly enough for the two router interfaces on each end of the link.
+</details>
+
+<details>
+<summary><strong>6. What two conditions are required to aggregate multiple subnets into one supernet route?</strong></summary>
+
+The subnets must be contiguous with no gaps, and the first subnet must align on a valid boundary for the shorter (wider) prefix.
+</details>
+
+---
+
+## Summary
+
+- **Bitwise-AND routing:** Hosts compare `SrcIP & Mask` with `DstIP & Mask` to choose local ARP delivery vs. default gateway forwarding.
+- **Fast CIDR calculation:** Block size `256 - mask_octet` finds the network boundary; usable hosts equal `2^(host bits) - 2`.
+- **Know special ranges:** RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), loopback (`127/8`), and link-local (`169.254/16`).
+- **Plan cleanly with VLSM and supernetting:** Keep blocks aligned on power-of-two boundaries and free of overlaps.
+- **Next:** Move to [02 — DNS Fundamentals](../02-dns-fundamentals/README.md) to see how hostnames resolve to IPs before packets are sent.
+
+---
+
 ## 10. Free PDF Notes & Sources
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-B-006: IP Addresses, Subnets & CIDR](https://backendroadmap.com/notes/system-design/SD-B-006.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-B-006: IP Addresses, Subnets & CIDR](/notes/system-design/SD-B-006.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

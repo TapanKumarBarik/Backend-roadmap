@@ -1,11 +1,32 @@
 # Scaling with KEDA
 
-> **Prerequisites:** Completion of [Module 02: Deploying Your First Container App](../02-deploying-your-first-container-app/README.md) (deploying, updating, and inspecting revisions/replicas).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Distributed Systems Engineers, Platform Engineers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 4 of 9** · Prerequisites: Deploying Your First Container App (`learn/06-azure-container-apps/02-deploying-your-first-container-app`)
+
+> [!sixty]
+> 1. **KEDA is built into ACA—no `ScaledObject` YAML or operator install needed.** You configure HTTP, TCP, Storage Queue, Service Bus, CPU/memory, or Cron rules directly on the Container App.
+> 2. **KEDA fails closed and silent.** If trigger metadata has a typo (`queueName=jobsss`) or `--scale-rule-auth` references a missing/stale secret, the app does not crash—it freezes at `--min-replicas`.
+> 3. **HTTP/TCP and event rules scale from `0 -> 1`, while CPU/memory rules cannot.** Envoy buffers waking HTTP/TCP requests and queue scalers poll externally; zero replicas emit zero CPU/memory metrics.
+> 4. **Formula: `ceil(Metric / Threshold)` clamped to `[--min-replicas, --max-replicas]`.** `--min-replicas 0` is your idle cost floor; `--max-replicas` is your spike/retry-storm blast-radius ceiling.
+> 5. **Diagnose stuck workers in `ContainerAppSystemLogs`, not app logs.** When a worker is stuck at 0 replicas, no application container exists to emit logs.
 
 > [!TIP]
 > **The Golden Rule of KEDA Scaling in ACA:** KEDA fails **closed and silent**—if trigger metadata has a typo or the `--scale-rule-auth` secret reference is broken, your app will not crash or alert loudly; it simply freezes at `--min-replicas`. Always verify scale-rule metadata against real resource names, remember that CPU/memory rules cannot scale to zero, and size `--min-replicas` vs `--max-replicas` as your dual cost-floor and blast-radius ceiling.
+
+## Roadmap
+
+Autoscaling is what makes Azure Container Apps both \$0-when-idle and resilient under flash-sale traffic—provided your scale rules, auth secrets, and bounds are wired accurately.
+
+After this lecture you will be able to:
+- Configure HTTP concurrency (`concurrentRequests`) and event-driven (`azure-queue`, `azure-servicebus`) KEDA scale rules.
+- Explain why HTTP/TCP and external queue triggers support scale-to-zero (`--min-replicas 0`) while CPU/memory rules require `--min-replicas >= 1`.
+- Wire `--scale-rule-auth` to Container App secrets (or Managed Identity) so KEDA can poll external queues securely.
+- Diagnose silent fail-closed scaling failures caused by metadata typos, rotated keys, or `--min-replicas == --max-replicas`.
+
+> [!key]
+> KEDA scales replicas as `ceil(metric / threshold)` clamped to `[min, max]`, and any metadata or auth error fails closed at `--min-replicas` with errors logged only to `ContainerAppSystemLogs`.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -37,6 +58,12 @@ flowchart TD
     Clamp -->|Metric == 0 and min == 0| Zero
     Clamp -->|Metric > 0| Active["1..N Active Replicas<br/>Process Requests or Jobs"]
 ```
+
+> [!model]
+> Think of KEDA in ACA like **an automated restaurant host standing outside a closed kitchen**: for HTTP or queue triggers, the host watches the line outside (`concurrentRequests` or `queueLength`) and calls cooks in from home (`0 -> 1..N`), whereas a CPU/memory rule is like a thermometer inside the kitchen—if zero cooks are inside, there is no heat to measure.
+
+> [!pitfall]
+> **Assuming a broken KEDA queue rule will throw an application exception.** When `--scale-rule-auth` points to a rotated Storage key or misspelled `queueName`, the worker stays at `0` replicas with zero app logs—you must inspect `ContainerAppSystemLogs_CL` and `properties.template.scale.rules`.
 
 ### Core Scaling Mechanics
 
@@ -611,29 +638,89 @@ Build a single Container App that is a pure background worker (no ingress, scale
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] KEDA Scaling in ACA — Master Cheat Sheet
+> ### 1. HTTP & Queue Scale Rules
+> - `az containerapp update --name <app> -g <rg> --min-replicas 0 --max-replicas 10`: Set idle floor and spike ceiling.
+> - `--scale-rule-type http --scale-rule-http-concurrency 20`: Scale HTTP apps on concurrent requests per replica.
+> - `--scale-rule-type azure-queue --scale-rule-metadata queueName=jobs queueLength=5 --scale-rule-auth connection=queue-conn`: Scale ingress-less workers on queue depth.
+>
+> ### 2. Diagnostics & Verification
+> - `az containerapp show --name <app> -g <rg> --query properties.template.scale -o jsonc`: Inspect active scale rules and bounds.
+> - `az containerapp replica list --name <app> -g <rg> -o table`: Observe live replica count (empty at 0).
+> - `az storage queue list --connection-string $conn -o table`: Cross-check real queue names against `metadata.queueName`.
+>
+> ### 3. Scaling Safety Checklist
+> - [ ] `--min-replicas < --max-replicas` (otherwise scaling is inert)
+> - [ ] Scale-to-zero (`--min-replicas 0`) paired with HTTP/TCP or event trigger (never CPU/memory alone)
+> - [ ] `--scale-rule-auth` secret name matches `az containerapp secret list`
+> - [ ] `--max-replicas` capped to protect downstream databases from connection exhaustion
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Which autoscaler powers ACA, and how does using it here differ from using it on a Kubernetes cluster you run yourself?
-2. What does `--scale-rule-http-concurrency 50` actually target?
-3. Why can't a CPU-only scale rule scale an app to zero?
-4. A queue worker with a full queue stays at zero replicas. Name two distinct root causes and how you'd tell them apart.
-5. What's the cost/latency trade-off between `--min-replicas 0` and `--min-replicas 1`?
-6. In `--scale-rule-auth "connection=queue-conn"`, what is `queue-conn`?
-7. You set `queueLength=5` and push 50 messages with max-replicas 10. Roughly how many replicas do you expect, and why not more?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why can an HTTP or `azure-queue` scale rule scale an app from `0 -> 1` replicas, while a CPU/memory rule cannot?**  
+> At `0` replicas no container is running, so there is no CPU or memory telemetry to evaluate. HTTP/TCP rules rely on the Envoy ingress proxy buffering the waking request to signal KEDA, and queue rules let KEDA poll the external queue depth directly.
 
-1. **KEDA.** On a Kubernetes cluster you run yourself you install KEDA and write `ScaledObject` YAML; on ACA it's built in and configured via the app's scale rules—same engine, no installation or cluster.
-2. Target concurrent requests **per replica**; KEDA adds replicas when actual concurrency exceeds it (200 concurrent / 50 ≈ 4 replicas, up to max).
-3. At zero replicas there's no container producing CPU/memory metrics, so there's no signal to scale *up from* zero. Only external/request triggers (`http`/`tcp`/queue) provide a signal at zero.
-4. Any two of: wrong trigger metadata (e.g. misspelled `queueName`); broken auth secret ref so KEDA can't read depth; `queueLength` threshold never crossed; `min==max`. Tell apart by checking the rule's metadata/auth against the real resources and reading system logs.
-5. Min 0 = no compute cost when idle but cold-start latency on first request; min 1 = no cold start but continuous billing for the warm replica.
-6. The name of a **secret** on the app holding the storage connection string; the scaler's `connection` auth parameter is mapped to it.
-7. About **10** replicas (50 messages ÷ 5 per replica), but capped at `max-replicas 10`—the cap prevents more even if the math suggested it.
+> [!interview]
+> **A background queue worker has 50,000 messages waiting in Azure Storage Queue, yet `az containerapp replica list` is empty. How do you debug it?**  
+> Because KEDA fails closed and silent, check: (1) `properties.template.scale.rules` for metadata typos like `queueName`, (2) `--scale-rule-auth` secret references and rotated connection strings, (3) whether `--min-replicas == --max-replicas`, and (4) `ContainerAppSystemLogs_CL` in Log Analytics for KEDA `403` or `QueueNotFound` errors.
 
+> [!interview]
+> **If `concurrentRequests=20` and 100 concurrent requests hit an app with `--min-replicas 0 --max-replicas 3`, how many replicas run and why?**  
+> KEDA calculates `ceil(100 / 20) = 5` desired replicas, then clamps to `--max-replicas 3`, so **3 replicas** run—capping both spike cost and downstream load.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling with KEDA Quiz](/practice/quiz/learn-aca-03-scaling-with-keda/).
+
+<details>
+<summary><strong>1. Which autoscaler powers ACA, and how does using it here differ from self-managed Kubernetes?</strong></summary>
+
+**KEDA.** On self-managed Kubernetes you install the KEDA operator and author `ScaledObject` YAML; in ACA it is built in and configured directly via app scale rules.
 </details>
+
+<details>
+<summary><strong>2. What does <code>--scale-rule-http-concurrency 50</code> target?</strong></summary>
+
+Target concurrent requests **per replica**; 200 concurrent requests drives KEDA toward `ceil(200 / 50) = 4` replicas (clamped by `--max-replicas`).
+</details>
+
+<details>
+<summary><strong>3. Why can't a CPU-only scale rule scale an app to zero?</strong></summary>
+
+At zero replicas there is no running container emitting CPU metrics, so KEDA has no signal to scale back up from zero.
+</details>
+
+<details>
+<summary><strong>4. A queue worker with a full queue stays at zero replicas. Name two distinct root causes.</strong></summary>
+
+A misspelled `queueName` in `--scale-rule-metadata`, or a broken/rotated `--scale-rule-auth` secret reference so KEDA gets `403` when polling queue depth.
+</details>
+
+<details>
+<summary><strong>5. In <code>--scale-rule-auth "connection=queue-conn"</code>, what is <code>queue-conn</code>?</strong></summary>
+
+The name of a Container App **secret** holding the Storage connection string, mapped to the scaler's `connection` auth parameter.
+</details>
+
+<details>
+<summary><strong>6. You set <code>queueLength=5</code> and push 50 messages with <code>--max-replicas 10</code>. How many replicas are targeted?</strong></summary>
+
+`ceil(50 / 5) = 10` replicas, which hits the `--max-replicas 10` ceiling.
+</details>
+
+---
+
+## Summary
+
+- **KEDA is native to ACA**, evaluating `ceil(metric / threshold)` clamped between `--min-replicas` and `--max-replicas`.
+- **HTTP/TCP and event scalers wake from zero;** CPU/memory rules require `--min-replicas >= 1`.
+- **Failures are silent and fail-closed:** metadata typos and broken `--scale-rule-auth` secrets freeze replicas at `--min-replicas` and log only to `ContainerAppSystemLogs`.
+- **Bounds control cost and blast radius:** `--min-replicas 0` saves idle money, while `--max-replicas` caps spike spend and downstream database load.
 
 ---
 

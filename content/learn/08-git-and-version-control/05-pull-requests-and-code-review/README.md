@@ -1,11 +1,29 @@
 # Module 05: Pull Requests and Code Review
 
-> **Prerequisites:** [Module 02 (Branching and Merging)](../02-branching-and-merging/README.md), [Module 04 (Remotes and Collaboration)](../04-remotes-and-collaboration/README.md).  
-> **Estimated Reading Time:** 26 minutes  
-> **Target Audience:** Backend Developers, Engineering Leads, DevOps Practitioners.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 6 of 9** · Prerequisites: [Module 02 (Branching and Merging)](../02-branching-and-merging/README.md), [Module 04 (Remotes and Collaboration)](../04-remotes-and-collaboration/README.md)
 
-> [!NOTE]
-> **In one line:** A Pull Request (PR) is a formal asynchronous quality gate that combines automated CI verification, `CODEOWNERS` domain review, and explicit merge-strategy semantics before mutating the shared production trunk.
+> [!sixty]
+> 1. **A Pull Request is a forging-layer quality gate, not a core Git primitive.** It wraps `git diff <base>...<head>` (three-dot diff from `merge-base`) with CI checks, `CODEOWNERS` sign-off, and branch protection.
+> 2. **Keep PRs under 400 LOC.** Defect-detection drops sharply above 400 lines while review time and WIP queue depth ($L = \lambda \cdot W$) explode.
+> 3. **Choose the right merge strategy.** Use **Squash & Merge** for noisy feature branches, **Rebase & Merge** for bisectable atomic commits, and **`--no-ff`** for long-lived release branches so `merge-base` advances.
+> 4. **Stale CI is a silent trunk-breaker.** Always enable *"Require branches to be up to date before merging"* or a **Merge Queue** so PRs are tested against the latest `main`.
+> 5. **Standardize review prefixes (`blocking:`, `nit:`, `question:`).** Clear intent eliminates review ping-pong and prevents blocking merges over style preferences.
+
+## Roadmap
+
+Dropping 1,400-line PRs, bypassing branch protection with admin overrides, or merging stale green CI checks after `main` has moved are the fastest ways to break production trunk. Treating PRs as small, verifiable engineering publications keeps review throughput high and regressions low.
+
+After this lecture you will be able to:
+- Explain how three-dot PR diffs (`main...feat/x`), `CODEOWNERS`, and branch protection rules enforce trunk integrity.
+- Model review queue latency with Little's Law ($L = \lambda \cdot W$) and decompose large changes into stacked PRs.
+- Compare **Squash & Merge**, **Rebase & Merge**, and **`--no-ff`** merge commits—including their rollback and long-lived branch trade-offs.
+- Prevent stale-CI breaks and post-approval unreviewed pushes using Merge Queues and *"Dismiss stale approvals"*.
+
+> [!key]
+> A Pull Request is an **engineering publication and quality gate**: keep diffs under 400 LOC, enforce `CODEOWNERS` and up-to-date CI via branch protection, and never use admin overrides to bypass failing checks.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Pull Requests:** A Pull Request is not a code dumping ground; it is an **engineering publication**. Keep PRs small and focused ($< 400$ lines of code). Provide a clear problem statement, testing evidence, and architectural justification. Never bypass branch protection rules with administrative privileges; an automated test failure in CI is not an obstacle to be bypassed, but a production incident prevented.
@@ -31,6 +49,12 @@ Consider a backend payments team deploying 25 times per day. Without PR gates, a
 1. **Defect Containment Before Trunk Pollution:** Catching a bug in PR review costs ~15 minutes of local context switching; catching it after merge to `main` triggers rollbacks, incident bridges, and blocked teammates.
 2. **Knowledge Distribution & Bus Factor:** Structured code review spreads architectural context across the team so no single engineer owns a "black box" microservice.
 3. **Auditability & Compliance (SOC 2 / ISO 27001):** Branch protection rules enforce separation of duties—no single engineer can author, approve, and deploy unreviewed code to production.
+
+> [!model]
+> Think of a Pull Request as a **pre-flight airworthiness gate**: `git diff main...feat` is the manifest, CI is the automated instrument check, `CODEOWNERS` are the domain inspectors, and a Merge Queue ensures two planes aren't cleared onto the same runway using stale weather data.
+
+> [!pitfall]
+> **Squash-merging long-lived branches (`develop` -> `main`).** Because Squash & Merge writes a brand-new single commit on `main` without `develop` as a second parent, Git's `merge-base` never advances—causing the exact same merge conflicts to reappear on every future release. Always use `--no-ff` for long-lived branches.
 
 ---
 
@@ -699,33 +723,92 @@ cd ~ && rm -rf /tmp/pr-lab
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Pull Requests & Code Review — Master Cheat Sheet
+> ### 1. Merge Strategy Matrix
+> - **Squash & Merge** — Feature PRs (collapses WIP into 1 clean commit on `main`; easy `git revert <sha>`)
+> - **Rebase & Merge** — Granular bisectable PRs (requires clean atomic commits on the branch)
+> - **Create a Merge Commit (`--no-ff`)** — Long-lived release/epic branches (advances `merge-base`; revert via `git revert -m 1`)
+>
+> ### 2. Essential CLI Commands
+> - `gh pr create --draft --title "feat(x): ..."` — Open a Draft PR for early feedback
+> - `git diff main...feat/x` — Inspect the exact three-dot PR diff from `merge-base`
+> - `gh pr checkout 142` — Check out a teammate's PR locally to test edge cases
+> - `gh pr merge 142 --squash --delete-branch` — Squash-merge and delete the remote branch
+>
+> ### 3. Branch Protection Checklist
+> - [ ] Require Pull Request before merging (zero direct pushes to `main`)
+> - [ ] Require 1–2 approvals and **Dismiss stale pull request approvals when new commits are pushed**
+> - [ ] Require `CODEOWNERS` review for `/db/migrations/`, `/services/auth/`, and `/.github/workflows/`
+> - [ ] Require status checks + **Require branches to be up to date** (or Merge Queue)
+> - [ ] Do not allow admin overrides (`Include administrators`)
 
-```text
-+-----------------------------------------------------------------------------+
-|                 MODULE 05: PULL REQUESTS & CODE REVIEW                      |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: Keep PRs < 400 LOC. Never use Admin Override on protected main.|
-+-----------------------------------------------------------------------------+
-| MERGE STRATEGY MATRIX                                                       |
-|   Squash & Merge  -> Feature PRs (1 clean commit on main, easy git revert)  |
-|   Rebase & Merge  -> Granular bisectable PRs (must have clean commits)      |
-|   Merge (--no-ff) -> Long-lived release/epic branches (preserves merge-base)|
-+-----------------------------------------------------------------------------+
-| BRANCH PROTECTION CHECKLIST                                                 |
-|   [x] Require PR before merging (0 direct pushes)                           |
-|   [x] Require 1-2 approvals + Dismiss stale approvals on new push           |
-|   [x] Require CODEOWNERS review for /db/migrations, /auth, /.github         |
-|   [x] Require status checks + Require branch up-to-date (or Merge Queue)    |
-|   [x] Do not allow bypassing the above settings (Admins included!)          |
-+-----------------------------------------------------------------------------+
-| ESSENTIAL CLI COMMANDS                                                      |
-|   gh pr create --draft --title "feat(x): ..."   Open draft PR               |
-|   git diff main...feat/x                        Exact PR three-dot diff     |
-|   gh pr checkout 142                            Test teammate PR locally    |
-|   gh pr merge 142 --squash --delete-branch      Squash-merge & clean branch |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does squash-merging a long-lived `develop` branch into `main` cause recurring merge conflicts on every release?**  
+> Squash & Merge creates a brand-new commit on `main` whose only parent is `main`, not `develop`. Because `develop`'s commits are not ancestors of `main`, Git's `merge-base` stays pinned in the past and replays old diffs on the next merge. Long-lived branches must be integrated with `--no-ff` merge commits to advance the shared `merge-base`.
+
+> [!interview]
+> **How can two PRs both have green CI checks individually, yet break `main` when merged?**  
+> Semantic drift from stale CI: PR #1 passed CI against an older `main`, then PR #2 merged and changed a shared helper or interface. Without **"Require branches to be up to date before merging"** or a **Merge Queue** (which speculatively tests PR #1 + PR #2 together), PR #1 merges with a stale green status.
+
+> [!interview]
+> **How do you design `CODEOWNERS` for a growing backend org without turning a principal engineer into a 3-day bottleneck?**  
+> Assign ownership to **GitHub Teams** (with round-robin review assignment) instead of individuals, and scope mandatory specialist teams (DBA, Security, DevSecOps) strictly to sensitive paths like `/db/migrations/`, `/pkg/crypto/`, and `/.github/workflows/`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Pull Requests & Code Review Quiz](/practice/quiz/learn-git-05-pull-requests-code-review/).
+
+<details>
+<summary><strong>1. What is the difference between <code>git diff main feat/x</code> (two-dot) and <code>git diff main...feat/x</code> (three-dot)?</strong></summary>
+
+Two-dot compares the two branch tips directly (showing unrelated changes on `main`), whereas three-dot compares `merge-base(main, feat/x)` to `feat/x`—showing only what the PR introduced.
+</details>
+
+<details>
+<summary><strong>2. Above roughly how many lines of code (LOC) does reviewer defect-detection effectiveness drop sharply?</strong></summary>
+
+Around **400 LOC** (per the SmartBear/Cisco code review study).
+</details>
+
+<details>
+<summary><strong>3. Which branch protection setting prevents an author from pushing unreviewed code after receiving PR approvals?</strong></summary>
+
+**"Dismiss stale pull request approvals when new commits are pushed."**
+</details>
+
+<details>
+<summary><strong>4. Which PR merge strategy is best when a feature branch has 12 noisy <code>wip</code> and <code>fix typo</code> commits?</strong></summary>
+
+**Squash and Merge**, which collapses all 12 commits into a single clean commit on `main`.
+</details>
+
+<details>
+<summary><strong>5. How do modern Merge Queues avoid O(N · T) starvation when 40 PRs are queued?</strong></summary>
+
+Using **speculative (pipelined) checks**: testing PR #1, PR #1+#2, and PR #1+#2+#3 in parallel so total wait time scales closer to $O(T)$.
+</details>
+
+<details>
+<summary><strong>6. Which review comment prefix signals a mandatory fix required before merge?</strong></summary>
+
+`blocking:` (as opposed to optional `nit:` or `suggestion:` comments).
+</details>
+
+---
+
+## Summary
+
+- **Forging-layer quality gate:** PRs wrap three-dot diffs (`main...feat`) with CI checks, `CODEOWNERS` reviews, and branch protection.
+- **Small batch sizes win:** Keeping PRs under 400 LOC (using stacked PRs if needed) reduces WIP queue depth ($L = \lambda \cdot W$) and improves defect detection.
+- **Right merge strategy:** Use Squash & Merge for feature branches, Rebase & Merge for clean atomic histories, and `--no-ff` for long-lived release branches.
+- **Prevent stale merges:** Enforce *"Require branches to be up to date"* (or Merge Queues) and *"Dismiss stale approvals"* with zero admin overrides.
+- **Next:** Move to [06 · Git Hooks and Automation](../06-git-hooks-and-automation/README.md) to master client-side `pre-commit` / `commit-msg` hooks and unbypassable server-side `pre-receive` gates.
 
 ---
 

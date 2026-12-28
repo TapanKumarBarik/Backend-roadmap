@@ -1,12 +1,34 @@
 # Networking Mental Model & OSI/TCP/IP
 
-> **Prerequisites:** Linux terminal environment (Ubuntu/WSL2, native Linux, or macOS) with `ip`, `ping`, `traceroute`, and `curl`.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud & Platform Engineers.  
-> **Free PDF Notes:** [SD-B-001: OSI Model for System Design](https://backendroadmap.com/notes/system-design/SD-B-001.pdf), [SD-B-002: TCP/IP Model](https://backendroadmap.com/notes/system-design/SD-B-002.pdf), [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 1 of 11** · Prerequisites: Linux terminal environment (Ubuntu/WSL2, native Linux, or macOS) with `ip`, `ping`, `traceroute`, and `curl`
+
+> [!sixty]
+> 1. **Debug with the 4-layer TCP/IP stack, not the 7-layer OSI textbook.** Link (MACs, same wire), Internet/IP (IPs, TTL, routing), Transport (ports, TCP/UDP), and Application (DNS/HTTP/TLS) map directly to Linux tools.
+> 2. **IP addresses stay constant end-to-end; MAC addresses change at every hop.** Routers strip the incoming Link frame, decrement TTL, and wrap the unchanged IP packet in a new frame for the next hop.
+> 3. **IP is best-effort ("smart edges, dumb core").** The network core can drop, delay, or reorder packets; endpoints add reliability via TCP when needed or keep low overhead with UDP.
+> 4. **IP TTL counts router hops, not seconds.** Each router decrements TTL by 1 and drops the packet at 0 with ICMP Time Exceeded—which `traceroute` exploits to map every hop.
+> 5. **ICMP silence does not mean a service is down.** Firewalls often drop `ping` (ICMP) while permitting TCP `80`/`443`, so always verify the target port with `curl` or `nc`.
+
+> **Free PDF Notes:** [SD-B-001: OSI Model for System Design](/notes/system-design/SD-B-001.pdf), [SD-B-002: TCP/IP Model](/notes/system-design/SD-B-002.pdf), [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
 
 > [!TIP]
 > **The Golden Rule of Network Layering:** Never troubleshoot all layers at once. Always anchor every symptom to one of the four operational layers: **Link** (same wire, MAC addresses), **Internet/IP** (across networks, IP addresses and hop TTL), **Transport** (which process and how reliably, ports and TCP/UDP), or **Application** (what the bytes mean, DNS/HTTP/TLS).
+
+## Roadmap
+
+When a production API request stalls or times out, guessing randomly between DNS, firewalls, and application code wastes hours; isolating the exact failing layer turns mystery outages into a 60-second diagnosis.
+
+After this lecture you will be able to:
+- Map every packet header and Linux diagnostic tool (`ip neigh`, `ip route`, `ss`, `curl`) to the 4-layer TCP/IP stack.
+- Trace encapsulation and decapsulation across multiple router hops, distinguishing end-to-end IP addresses from hop-local MAC addresses.
+- Explain how IP TTL prevents routing loops and how `traceroute` uses TTL=1, 2, 3 probes to reveal network paths.
+- Separate ICMP reachability (`ping`) from TCP/Application availability so firewall drops do not mislead incident triage.
+
+> [!key]
+> Isolate failures bottom-up—Link (`ip link`/`ip neigh`), IP (`ip addr`/`ip route`), Transport (`ss`/`nc`), Application (`dig`/`curl`)—because every layer only trusts the contract of the layer directly beneath it.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -68,6 +90,12 @@ Every IP header carries a **TTL (Time To Live)** byte—not a clock, but a **hop
 
 ### Best-Effort Below, Reliability Above ("Smart Edges, Dumb Core")
 The IP layer is strictly **best-effort**: packets can be dropped, duplicated, delayed, or reordered without recovery inside the network core. Keeping the core simple allowed the internet to scale globally. When an application needs guaranteed, ordered bytes (HTTP, SSH, databases), **TCP** adds reliability at the endpoints; when timeliness beats perfection (video calls, gaming, DNS queries), **UDP** preserves IP's low-overhead best-effort delivery.
+
+> [!model]
+> Think of packet travel like **mailing a sealed letter inside reusable courier pouches**: your letter (Application) sits inside a numbered envelope (TCP/UDP) inside a addressed shipping box (IP); each local delivery truck (Link/MAC) swaps the outer truck manifest at every depot, while the sender and recipient addresses on the box stay untouched until arrival.
+
+> [!pitfall]
+> **Declaring a service "down" because `ping` returns 100% packet loss.** `ping` uses ICMP Echo, which cloud security groups and host firewalls routinely block while allowing TCP `80`/`443`; always test the actual application port (`curl -v` or `nc -zv`) before escalating.
 
 ---
 
@@ -612,9 +640,98 @@ Write down your answer to each question before expanding it—checking without a
 
 ---
 
+> [!cheatsheet] Networking Mental Model & OSI/TCP/IP — Master Cheat Sheet
+> ### 1. The 4-Layer TCP/IP Stack
+> - **4. Application** (`Message`) — DNS, HTTP/HTTPS, SSH; hostname, URI, and payload semantics
+> - **3. Transport** (`Segment`/`Datagram`) — TCP/UDP/QUIC; ports (`0–65535`) and reliability
+> - **2. Internet / IP** (`Packet`) — IPv4/IPv6, ICMP, TTL; end-to-end routing across networks
+> - **1. Link** (`Frame`) — Ethernet, Wi-Fi, ARP; 48-bit MAC addresses on one local wire
+>
+> ### 2. Layer-by-Layer Inspection Commands
+> - `ip link` / `ip neigh` — Inspect local Link interfaces and IP-to-MAC ARP neighbors
+> - `ip addr` / `ip route` — Inspect host IPs, subnet masks, and default gateway routes
+> - `traceroute <host>` — Probe hop-by-hop routers via incrementing IP TTL (`1, 2, 3...`)
+> - `curl -v http://<host>` — Verify DNS, TCP handshake, and HTTP headers together
+>
+> ### 3. Triage Verification Checklist
+> - [ ] Confirm local interface and ARP neighbor (`ip link`, `ip neigh`) before blaming routing
+> - [ ] Verify default route (`ip route`) and hop path (`traceroute`) for cross-network traffic
+> - [ ] Never rely on ICMP `ping` alone to judge TCP `80`/`443` service health
+> - [ ] Distinguish end-to-end IP addresses from hop-local MAC addresses in packet captures
+
+---
+
+## Interview questions
+
+> [!interview]
+> **As an HTTP packet travels from your laptop through five routers to a web server, what changes in the headers at each hop and what stays the same?**  
+> The source and destination **IP addresses** and **TCP ports** remain unchanged end-to-end (unless NAT rewrites them). At each router hop, the **IP TTL** is decremented by 1, the IP header checksum is updated, and the **Link-layer (Ethernet/Wi-Fi) frame** is stripped and replaced with new source/destination **MAC addresses** for the next physical link.
+
+> [!interview]
+> **Why does `ping` sometimes fail 100% against a server that is actively serving HTTPS traffic?**  
+> `ping` sends ICMP Echo Request packets (Layer 3), whereas HTTPS runs over TCP port `443` (Layer 4). Firewalls and cloud security groups frequently drop ICMP while permitting TCP `443`. Diagnosing service health requires testing the actual transport port with `nc -zv` or `curl -v`.
+
+> [!interview]
+> **How does `traceroute` discover every router along a path without any special router cooperation protocol?**  
+> `traceroute` sends probes with IP `TTL=1`, `TTL=2`, `TTL=3`, and so on. Each router decrements TTL by 1; when TTL reaches `0`, the router drops the packet and returns an ICMP `Time Exceeded` message from its own IP, revealing that hop's identity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Networking Mental Model & OSI/TCP/IP Quiz](/practice/quiz/learn-net-00-osi-tcpip-mental-model/).
+
+<details>
+<summary><strong>1. Which four layers make up the practical TCP/IP model from top to bottom?</strong></summary>
+
+Application, Transport, Internet/IP, and Link.
+</details>
+
+<details>
+<summary><strong>2. Which address stays the same end-to-end across routers, and which changes at every hop?</strong></summary>
+
+IP addresses stay the same end-to-end (barring NAT), while Link-layer MAC addresses are rewritten at every router hop.
+</details>
+
+<details>
+<summary><strong>3. What does "best-effort" mean at the IP layer?</strong></summary>
+
+IP attempts delivery without guaranteeing it—packets may be dropped, duplicated, delayed, or reordered, leaving reliability to Transport protocols like TCP.
+</details>
+
+<details>
+<summary><strong>4. In what order does a receiving host unwrap headers from an incoming frame?</strong></summary>
+
+Reverse order of encapsulation: Link frame first, then IP header, then Transport (TCP/UDP) header, then Application payload.
+</details>
+
+<details>
+<summary><strong>5. Which layer resolves <code>example.com</code> to an IP address before <code>curl</code> opens a TCP socket?</strong></summary>
+
+The Application layer via DNS.
+</details>
+
+<details>
+<summary><strong>6. What happens when a router decrements an IP packet's TTL to zero?</strong></summary>
+
+The router drops the packet and sends an ICMP `Time Exceeded` message back to the sender, preventing infinite routing loops.
+</details>
+
+---
+
+## Summary
+
+- **Four practical layers:** Anchor every debugging step to Link (MAC), Internet/IP (IP + TTL), Transport (ports + TCP/UDP), or Application (DNS/HTTP/TLS).
+- **End-to-end IP vs. hop-by-hop MAC:** Routers preserve IP headers (decrementing TTL) while replacing Link frames on every hop.
+- **Smart edges, dumb core:** IP is best-effort; TCP adds ordered reliability at the endpoints while UDP keeps overhead minimal.
+- **Verify the real protocol:** `ping` tests ICMP, not TCP—always confirm application ports with `curl` or `nc` and trace paths with `traceroute`.
+- **Next:** Move to [01 — IP Addressing & Subnetting](../01-ip-addressing-and-subnetting/README.md) to learn CIDR masks and the "local or gateway?" decision.
+
+---
+
 ## 10. Free PDF Notes & Sources
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-001: OSI Model for System Design](https://backendroadmap.com/notes/system-design/SD-B-001.pdf), [SD-B-002: TCP/IP Model](https://backendroadmap.com/notes/system-design/SD-B-002.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-001: OSI Model for System Design](/notes/system-design/SD-B-001.pdf), [SD-B-002: TCP/IP Model](/notes/system-design/SD-B-002.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

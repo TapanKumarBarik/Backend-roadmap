@@ -1,8 +1,29 @@
 # Virtual Networks & Subnets
 
-> **Prerequisites:** Module 00 (`az` CLI authenticated with an active subscription) and binary/CIDR IPv4 subnetting fundamentals.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Cloud Architects, Platform / SRE Teams.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 2 of 9** · Prerequisites: Module 00 (`az` CLI authenticated with an active subscription) and binary/CIDR IPv4 subnetting fundamentals
+
+> [!sixty]
+> 1. **Azure reserves 5 IP addresses in every subnet—not 2.** The first four (`.0` network, `.1` default gateway, `.2` and `.3` Azure DNS) and the last (broadcast) are reserved, so a `/24` yields 251 usable IPs and `/29` (3 usable) is the minimum allowed size.
+> 2. **Overlapping VNet address spaces cannot be peered.** Plan non-overlapping RFC 1918 `/16` blocks up front (e.g., `10.0.0.0/16`, `10.1.0.0/16`, `10.2.0.0/16`) as if every VNet will eventually connect.
+> 3. **Subnets are policy, routing, and delegation boundaries.** NSGs, Route Tables (UDRs), service endpoints, and PaaS delegations attach at the subnet level.
+> 4. **Certain Azure services demand exact subnet names or dedicated subnets.** Azure Firewall requires `AzureFirewallSubnet` (`/26`+), VPN/ExpressRoute requires `GatewaySubnet` (`/27`+), and Application Gateway requires its own dedicated subnet.
+> 5. **Resources bind to subnets through NICs and IP configurations.** A VM, Load Balancer backend, or Private Endpoint gets its private IP from a NIC's IP configuration inside a subnet, starting at `.4`.
+
+## Roadmap
+
+Every Azure workload—VMs, Private Endpoints, Application Gateways, and Firewalls—lives inside a Virtual Network subnet. If you size subnets with standard `/30` math or reuse `10.0.0.0/16` across teams, you hit hard deployment rejections and unpeerable networks that require rebuilding resources from scratch.
+
+After this lesson you will be able to:
+
+- calculate usable host capacity using Azure's 5-IP subnet reservation rule (`2^(32 - prefix) - 5`)
+- design non-overlapping RFC 1918 VNet address spaces for hub-and-spoke topologies
+- provision VNets, subnets, and PaaS subnet delegations with `az network vnet`
+- size and name dedicated service subnets (`AzureFirewallSubnet`, `GatewaySubnet`, `appgw-subnet`)
+
+> [!key] Azure VNet design comes down to two invariants: plan non-overlapping `/16` spaces before deploying anything, and subtract 5 reserved IPs from every subnet so `.4` is always your first assignable host.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Azure VNet Planning:** Plan non-overlapping RFC 1918 `/16` address spaces from day one as if **every VNet will eventually peer**, and always subtract **5** (not 2) from every subnet's address capacity (`2^(32 - prefix) - 5`) because Azure reserves `.0`, `.1`, `.2`, `.3`, and the broadcast IP in every subnet.
@@ -14,6 +35,9 @@
 A Virtual Network (VNet) is the foundation every other Azure networking resource attaches to — NSGs, load balancers, private endpoints, and Container Apps environments all live inside or connect to VNets. Get the address-space and subnet decisions wrong and you'll be renumbering later, which in Azure often means recreating resources. This module is the "IP planning + subnetting" you know from track 1, applied to Azure's specific rules.
 
 ### What a VNet Is
+
+> [!model] Think of a **VNet** as a private office building with its own internal street-address block (`10.0.0.0/16`), **subnets** as individual floors carved from that block, and **NICs** as the desk jacks where VMs and Private Endpoints plug in—with the first four jacks (`.0–.3`) and the last jack permanently reserved by building facilities.
+
 A VNet is Azure's implementation of the private network you carve into subnets in track 1. It is defined by one or more **address spaces** in CIDR notation (e.g. `10.0.0.0/16`), it is scoped to a single region and subscription, and it is isolated by default — nothing outside it can reach in, and (with default system routes) resources inside can reach the internet outbound and each other. You subdivide the address space into **subnets**, each its own CIDR range that must fit within the VNet's address space and must not overlap other subnets in the same VNet.
 
 ### Address Space Planning (and Why Overlap is Fatal)
@@ -554,6 +578,8 @@ Azure Firewall requires a subnet named **exactly** `AzureFirewallSubnet` (case-s
 
 ## 7. Common Mistakes & Troubleshooting
 
+> [!pitfall] **Deploying every VNet with `10.0.0.0/16` and sizing subnets with `- 2` math.** Overlapping `/16` ranges block VNet peering completely (`VnetAddressSpacesOverlap`), and assuming only 2 reserved IPs causes `/30` subnets to fail ARM validation and `/29` subnets to run out of IPs after just 3 hosts.
+
 - **Overlapping address spaces across VNets.** Fine until you try to peer, then unfixable without renumbering. Plan non-overlapping `/16`s up front.
 - **Forgetting Azure reserves five IPs per subnet.** Your first host is `.4`, and a `/29` gives only 3 usable addresses.
 - **Wrong name for special subnets.** `AzureFirewallSubnet` and (later) `GatewaySubnet` must be named exactly; App Gateway needs its own dedicated subnet with nothing else in it.
@@ -563,6 +589,16 @@ Azure Firewall requires a subnet named **exactly** `AzureFirewallSubnet` (case-s
 ---
 
 ## 8. Operational Validation Checkpoints
+
+> [!cheatsheet] Virtual Networks & Subnets — Master Cheat Sheet
+> ### Address Space & Subnet Math
+> - [ ] Allocate non-overlapping RFC 1918 `/16` blocks per VNet (`10.0.0.0/16`, `10.1.0.0/16`, `10.2.0.0/16`)
+> - [ ] Calculate usable IPs as `2^(32 - prefix) - 5` (`.0` network, `.1` gateway, `.2/.3` DNS, last broadcast)
+> - [ ] Confirm first assignable host IP is `.4` (minimum allowed subnet `/29` = 3 usable IPs)
+> ### Dedicated Subnets & CLI Operations
+> - [ ] `az network vnet create -g <rg> -n <vnet> --address-prefixes 10.0.0.0/16 --subnet-name web-subnet --subnet-prefixes 10.0.1.0/24`
+> - [ ] `az network vnet subnet create` — add non-overlapping subnets (`AzureFirewallSubnet` `/26`+, `GatewaySubnet` `/27`+)
+> - [ ] Ensure a subnet is empty before applying `--delegations` or resizing its CIDR prefix
 
 <details><summary><strong>Operational Checkpoint 1: Delegating an Active Workload Subnet to Managed PostgreSQL</strong></summary>
 
@@ -590,29 +626,69 @@ Azure Firewall requires a subnet named **exactly** `AzureFirewallSubnet` (case-s
 
 ---
 
-## 9. Checkpoint Quiz
+## Interview questions
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!interview] "How many usable IP addresses does an Azure `/24` subnet have, and what are the reserved addresses?"
+> 251 usable addresses, not 254. Azure reserves 5 addresses in every subnet: `.0` (network address), `.1` (default gateway), `.2` and `.3` (mapped to Azure DNS IPs), and `.255` (broadcast). The first assignable NIC IP is `.4`.
+
+> [!interview] "Two teams both deployed their VNets with `10.0.0.0/16` and now need to connect them. Can you add a second non-overlapping prefix to one VNet and peer them?"
+> No. VNet peering checks all address spaces on both VNets and rejects any overlap (`VnetAddressSpacesOverlap`). You must migrate workloads out of `10.0.0.0/16` on one VNet and remove the overlapping prefix, or rebuild one VNet.
+
+> [!interview] "Why does `az network vnet subnet update --delegations` fail on a subnet that already has a jump-box VM?"
+> Subnet delegation reserves the subnet exclusively for that PaaS service's managed NICs. Azure blocks delegation if any unrelated NIC or IP configuration already exists in the subnet.
+
+## Quiz
 
 1. How many usable host IPs does a `/24` subnet give you in Azure, and why not 254?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** 251. Azure reserves five addresses per subnet: `.0` (network), `.1` (gateway), `.2` and `.3` (Azure DNS mapping), and `.255` (broadcast).
+   </details>
+
 2. Two teams each built a VNet using `10.0.0.0/16`. What breaks when they try to connect them, and why?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Peering breaks — you cannot route between two networks with overlapping address ranges. There is no fix short of renumbering one VNet.
+   </details>
+
 3. What is the smallest subnet size Azure allows, and how many usable addresses does it have?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `/29`, which yields 3 usable addresses (8 total minus 5 reserved).
+   </details>
+
 4. Where must Azure Firewall's subnet live, and what must it be named?
-5. What's the difference between a VNet's address space and a subnet's address prefix?
-6. Can you shrink or delegate a subnet that already contains a running resource? What do you do instead?
-7. What's the first assignable private IP in a subnet defined as `10.0.1.0/24`?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** In the hub VNet, in a subnet named exactly `AzureFirewallSubnet` (case-sensitive), recommended `/26` or larger.
+   </details>
 
-1. 251. Azure reserves five addresses per subnet: `.0` (network), `.1` (gateway), `.2` and `.3` (Azure DNS mapping), and `.255` (broadcast).
-2. Peering breaks — you can't route between two networks with overlapping address ranges. There's no fix short of renumbering one VNet.
-3. `/29`, which yields 3 usable addresses (8 total minus 5 reserved).
-4. In the same VNet, in a subnet named exactly `AzureFirewallSubnet` (case-sensitive), recommended `/26` or larger.
-5. The address space is the full CIDR range(s) the VNet owns; a subnet prefix is a smaller CIDR carved out of that space. Subnets must fit inside the address space and not overlap each other.
-6. No. You must remove the resources from the subnet first, then modify or delegate it.
-7. `10.0.1.4` (`.0`–`.3` are reserved).
+5. Can you shrink or delegate a subnet that already contains a running resource? What do you do instead?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** No. You must remove the resources from the subnet first, then resize or delegate it.
+   </details>
+
+6. What is the first assignable private IP in a subnet defined as `10.0.1.0/24`?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `10.0.1.4` (`.0`–`.3` are reserved by Azure).
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-01-vnets-and-subnets/)
+
+## Summary
+
+- Azure reserves 5 IPs in every subnet (`.0`, `.1`, `.2`, `.3`, and broadcast), making `/29` (3 usable) the minimum subnet and `.4` the first assignable IP.
+- Plan non-overlapping RFC 1918 `/16` address spaces per VNet from the start so future VNet peering is never blocked.
+- Subnets act as attachment points for NSGs, route tables, and PaaS delegations, and dedicated services like Azure Firewall (`AzureFirewallSubnet`) and Application Gateway require isolated subnets.
+- Empty a subnet before delegating or resizing it, and verify layouts with `az network vnet subnet list`.
 
 ---
 

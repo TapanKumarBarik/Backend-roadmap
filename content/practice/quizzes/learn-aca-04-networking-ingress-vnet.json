@@ -1,0 +1,211 @@
+{
+  "title": "ACA Networking, Ingress & VNet Integration",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/06-azure-container-apps/04-networking-ingress-and-vnet-integration/README.md",
+  "description": "Public vs internal-only Environments, dedicated subnet sizing (/23 vs /27), Private DNS Zones across peered VNets, and L4 NSGs vs L7 Envoy restrictions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "An app is deployed with `--ingress external` inside an `--internal-only true` Environment. Who can reach it?",
+      "options": [
+        { "id": "a", "text": "Anyone on the public internet" },
+        { "id": "b", "text": "Only clients inside the Environment's VNet (and peered/DNS-linked VNets)" },
+        { "id": "c", "text": "No one, not even sibling apps" },
+        { "id": "d", "text": "Only the Azure Portal" }
+      ],
+      "answer": ["b"],
+      "explanation": "App --ingress external means external to the Environment; when the Environment is --internal-only true, its static IP is private to the VNet."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the minimum dedicated subnet size for a Consumption-only ACA Environment?",
+      "options": [
+        { "id": "a", "text": "/27 (32 IPs)" },
+        { "id": "b", "text": "/23 (512 IPs)" },
+        { "id": "c", "text": "/28 (16 IPs)" },
+        { "id": "d", "text": "/24 (256 IPs)" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consumption-only custom-VNet Environments require at least a /23 dedicated subnet; Workload-Profiles Environments require at least /27."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Can you share an ACA Environment's infrastructure subnet with Azure VMs or an Application Gateway?",
+      "options": [
+        { "id": "a", "text": "Yes, if there are free IPs" },
+        { "id": "b", "text": "No, the subnet must be dedicated exclusively to the ACA Environment" },
+        { "id": "c", "text": "Only in Workload-Profiles Environments" },
+        { "id": "d", "text": "Only for jumpbox VMs" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACA requires a dedicated (delegated) subnet with no other Azure resources or NICs inside it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You peer `vnet-hub` to `vnet-aca` where an internal Environment lives. A hub VM can reach the private IP, but `curl https://<app-fqdn>` fails with `Could not resolve host`. Why?",
+      "options": [
+        { "id": "a", "text": "VNet peering does not share Private DNS; you must link the Environment's Private DNS Zone to vnet-hub" },
+        { "id": "b", "text": "Internal Environments do not support HTTPS" },
+        { "id": "c", "text": "The VM needs the containerapp CLI extension" },
+        { "id": "d", "text": "Envoy blocks peered VNets by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "VNet peering connects L3 routing only; Private DNS resolution requires a Virtual Network Link on the Private DNS Zone to vnet-hub."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A client receives `HTTP 403 Forbidden` from a public Container App, while office IPs receive `HTTP 200`. Which layer blocked the client?",
+      "options": [
+        { "id": "a", "text": "An L4 subnet NSG rule" },
+        { "id": "b", "text": "An L7 Envoy `ingress access-restriction` IP rule on the Container App" },
+        { "id": "c", "text": "A UDR route to nowhere" },
+        { "id": "d", "text": "Private DNS Zone misconfiguration" }
+      ],
+      "answer": ["b"],
+      "explanation": "Receiving HTTP 403 proves TCP/TLS reached Envoy at Layer 7; an L4 NSG block causes a silent TCP timeout."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: You can flip an existing ACA Environment from `--internal-only true` to public without recreating it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Custom VNet integration and --internal-only are immutable after Environment creation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Environment plan is required if you only have a `/26` subnet available and need full `0.0.0.0/0` UDR egress to an Azure Firewall?",
+      "options": [
+        { "id": "a", "text": "Consumption-only Environment" },
+        { "id": "b", "text": "Workload-Profiles Environment (--enable-workload-profiles)" },
+        { "id": "c", "text": "Azure-managed VNet Environment" },
+        { "id": "d", "text": "ACI Container Group" }
+      ],
+      "answer": ["b"],
+      "explanation": "Workload-Profiles Environments support subnets as small as /27 (so /26 fits) and full UDR firewall egress."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command inspects whether an Environment's load balancer holds a public IP or a private `10.x` IP?",
+      "options": [
+        { "id": "a", "text": "az containerapp env show --name <env> -g <rg> --query properties.staticIp -o tsv" },
+        { "id": "b", "text": "az containerapp revision list" },
+        { "id": "c", "text": "az containerapp logs show" },
+        { "id": "d", "text": "az account show" }
+      ],
+      "answer": ["a"],
+      "explanation": "properties.staticIp returns the Environment's load balancer IP (public or private 10.x/172.x/192.168.x)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if you attach an NSG to an ACA subnet that blanket-denies all outbound internet traffic?",
+      "options": [
+        { "id": "a", "text": "Apps run faster" },
+        { "id": "b", "text": "Apps fail to start or scale because ACA needs outbound access to registries, control-plane endpoints, and Log Analytics" },
+        { "id": "c", "text": "Envoy automatically switches to internal mode" },
+        { "id": "d", "text": "Nothing, ACA uses no outbound network" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACA requires documented outbound connectivity for container image pulls, control-plane management, and log shipping."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a public Environment, which app `--ingress` setting restricts an app so only sibling apps in the same Environment can call it?",
+      "options": [
+        { "id": "a", "text": "--ingress external" },
+        { "id": "b", "text": "--ingress internal" },
+        { "id": "c", "text": "Omit --ingress completely" },
+        { "id": "d", "text": "--transport tcp" }
+      ],
+      "answer": ["b"],
+      "explanation": "--ingress internal exposes the app only within the Environment's boundary (sibling apps), never to the public endpoint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `--transport` option should you use for a non-HTTP raw TCP protocol exposed via ACA ingress?",
+      "options": [
+        { "id": "a", "text": "--transport tcp" },
+        { "id": "b", "text": "--transport http2" },
+        { "id": "c", "text": "--transport auto" },
+        { "id": "d", "text": "--transport udp" }
+      ],
+      "answer": ["a"],
+      "explanation": "--transport tcp configures Envoy for raw TCP proxying rather than HTTP/1.1 or HTTP/2."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Two separate ACA Environments in the same VNet can share the exact same delegated `/23` subnet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each ACA Environment requires its own dedicated subnet; a second Environment in the same VNet needs a separate subnet."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Azure CLI command configures L7 IP allow/deny rules on a Container App's Envoy ingress?",
+      "options": [
+        { "id": "a", "text": "az containerapp ingress access-restriction set" },
+        { "id": "b", "text": "az network nsg rule create" },
+        { "id": "c", "text": "az containerapp env update --ip-filter" },
+        { "id": "d", "text": "az network route-table route create" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp ingress access-restriction set manages Envoy-level CIDR allow/deny rules per app."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which error occurs if you try to create a Consumption-only Environment on a `/27` subnet?",
+      "options": [
+        { "id": "a", "text": "ManagedEnvironmentSubnetTooSmall" },
+        { "id": "b", "text": "InvalidResourceGroup" },
+        { "id": "c", "text": "MissingSubscriptionRegistration" },
+        { "id": "d", "text": "ContainerAppInvalidResourceAllocation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consumption-only Environments require at least a /23 subnet, rejecting /27 with ManagedEnvironmentSubnetTooSmall."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the Private DNS Zone named after for an `--internal-only true` ACA Environment?",
+      "options": [
+        { "id": "a", "text": "The Environment's default domain (<env-unique-id>.<region>.azurecontainerapps.io)" },
+        { "id": "b", "text": "privatelink.blob.core.windows.net" },
+        { "id": "c", "text": "internal.local" },
+        { "id": "d", "text": "The Resource Group name" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Private DNS Zone matches the Environment's default domain so app FQDNs resolve to the internal static IP."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Leaving a jumpbox VM, NAT Gateway, or Azure Firewall running after tearing down your ACA app still incurs hourly Azure charges unless deleted.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "VMs, NAT Gateways, and Azure Firewalls bill continuously per hour until deleted (e.g., via az group delete)."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Networking Mental Model & OSI/TCP/IP",
+  "topic": "networking",
+  "difficulty": "beginner",
+  "module": "learn/04-networking-fundamentals/00-networking-mental-model-and-osi-tcpip/README.md",
+  "description": "Four-layer TCP/IP stack vs OSI, encapsulation/decapsulation, end-to-end IP vs hop-local MAC addresses, IP TTL, traceroute, and ICMP vs TCP triage.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four layers make up the practical TCP/IP model from top to bottom?",
+      "options": [
+        { "id": "a", "text": "Application, Transport, Internet/IP, Link" },
+        { "id": "b", "text": "Presentation, Session, Network, Physical" },
+        { "id": "c", "text": "Link, Internet/IP, Transport, Application" },
+        { "id": "d", "text": "HTTP, TCP, DNS, Ethernet" }
+      ],
+      "answer": ["a"],
+      "explanation": "From top to bottom, the practical TCP/IP stack is Application, Transport, Internet/IP, and Link."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three OSI layers are combined into the TCP/IP Application layer?",
+      "options": [
+        { "id": "a", "text": "Physical, Data Link, and Network" },
+        { "id": "b", "text": "Session, Presentation, and Application" },
+        { "id": "c", "text": "Transport, Session, and Network" },
+        { "id": "d", "text": "Data Link, Transport, and Presentation" }
+      ],
+      "answer": ["b"],
+      "explanation": "OSI Layers 5 (Session), 6 (Presentation), and 7 (Application) map together into the TCP/IP Application layer."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "As an IP packet crosses multiple routers on the internet, which addresses change at every hop?",
+      "options": [
+        { "id": "a", "text": "Source and destination IP addresses" },
+        { "id": "b", "text": "Source and destination TCP port numbers" },
+        { "id": "c", "text": "Source and destination Link-layer MAC addresses" },
+        { "id": "d", "text": "The HTTP Host header" }
+      ],
+      "answer": ["c"],
+      "explanation": "Routers strip the incoming Link frame and wrap the IP packet in a new frame with next-hop MAC addresses, while IP addresses stay end-to-end (barring NAT)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the Protocol Data Unit (PDU) name at the Internet/IP layer?",
+      "options": [
+        { "id": "a", "text": "Frame" },
+        { "id": "b", "text": "Segment" },
+        { "id": "c", "text": "Packet" },
+        { "id": "d", "text": "Message" }
+      ],
+      "answer": ["c"],
+      "explanation": "Link uses frames, Internet/IP uses packets, Transport uses segments (TCP) or datagrams (UDP), and Application uses messages."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the TTL field in an IP header actually measure?",
+      "options": [
+        { "id": "a", "text": "Seconds before DNS cache expiration" },
+        { "id": "b", "text": "Maximum number of router hops before the packet is dropped" },
+        { "id": "c", "text": "Milliseconds of TCP keepalive timeout" },
+        { "id": "d", "text": "Maximum Ethernet frame size in bytes" }
+      ],
+      "answer": ["b"],
+      "explanation": "IP TTL is a hop counter decremented by 1 at each router to prevent infinite routing loops."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does `traceroute` discover each intermediate router along a network path?",
+      "options": [
+        { "id": "a", "text": "It sends probes with TTL=1, 2, 3... and collects ICMP Time Exceeded replies" },
+        { "id": "b", "text": "It queries BGP tables from every ISP via HTTP" },
+        { "id": "c", "text": "It broadcasts ARP requests to the remote subnet" },
+        { "id": "d", "text": "It reads the server's /etc/hosts file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Incrementing IP TTL causes each probe to expire one hop further along, prompting each router to return an ICMP Time Exceeded message."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If `ping example.com` shows 100% packet loss, the web server on port 443 is guaranteed to be down.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Firewalls frequently drop ICMP Echo (`ping`) while allowing TCP ports 80 and 443. Always test the target port with `curl` or `nc`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does 'best-effort delivery' mean at the IP layer?",
+      "options": [
+        { "id": "a", "text": "IP guarantees zero packet loss over fiber links" },
+        { "id": "b", "text": "IP attempts delivery without guaranteeing against drops, duplication, or reordering" },
+        { "id": "c", "text": "IP encrypts payloads automatically with TLS" },
+        { "id": "d", "text": "IP retries every lost packet in hardware switches" }
+      ],
+      "answer": ["b"],
+      "explanation": "IP follows the 'smart edges, dumb core' principle: IP is best-effort, and endpoints add reliability via TCP when required."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In what order does a receiving host strip headers during decapsulation?",
+      "options": [
+        { "id": "a", "text": "Application -> Transport -> IP -> Link" },
+        { "id": "b", "text": "IP -> Link -> Application -> Transport" },
+        { "id": "c", "text": "Link -> IP -> Transport -> Application" },
+        { "id": "d", "text": "Transport -> IP -> Link -> Application" }
+      ],
+      "answer": ["c"],
+      "explanation": "Decapsulation unwraps headers in reverse order of encapsulation: Link frame first, then IP header, then Transport header, then Application payload."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Linux command displays the local ARP/neighbor table mapping IP addresses to MAC addresses?",
+      "options": [
+        { "id": "a", "text": "ip neigh" },
+        { "id": "b", "text": "ip route" },
+        { "id": "c", "text": "dig +short" },
+        { "id": "d", "text": "curl -v" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ip neigh` inspects the kernel's ARP/neighbor cache on the local link."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When your host sends a packet to a destination IP outside its local subnet, whose MAC address goes into the Ethernet frame?",
+      "options": [
+        { "id": "a", "text": "The remote web server's MAC address" },
+        { "id": "b", "text": "The local default gateway's MAC address" },
+        { "id": "c", "text": "The DNS root server's MAC address" },
+        { "id": "d", "text": "The broadcast MAC ff:ff:ff:ff:ff:ff" }
+      ],
+      "answer": ["b"],
+      "explanation": "MAC addresses only work on the local wire, so off-subnet IP packets are framed to the default gateway's MAC address."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which layer is responsible for turning `example.com` into `93.184.216.34` when you run `curl http://example.com`?",
+      "options": [
+        { "id": "a", "text": "Link layer via ARP" },
+        { "id": "b", "text": "Internet layer via ICMP" },
+        { "id": "c", "text": "Transport layer via TCP SYN" },
+        { "id": "d", "text": "Application layer via DNS" }
+      ],
+      "answer": ["d"],
+      "explanation": "DNS is an Application-layer protocol that resolves hostnames to IP addresses before any TCP connection is opened."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which identifier does the Transport layer use to demultiplex incoming packets to the right process on a host?",
+      "options": [
+        { "id": "a", "text": "MAC address" },
+        { "id": "b", "text": "Port number (0-65535)" },
+        { "id": "c", "text": "IP TTL" },
+        { "id": "d", "text": "VLAN ID" }
+      ],
+      "answer": ["b"],
+      "explanation": "Port numbers (0-65535) identify specific listening or client processes on a host."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A packet's return path from server to client is guaranteed to traverse the exact same routers as the outbound path.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Internet routing can be asymmetric; outbound and return packets are routed independently based on each router's forwarding table."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `ping -c 4 example.com` do that plain `ping example.com` does not?",
+      "options": [
+        { "id": "a", "text": "Tests TCP port 443 instead of ICMP" },
+        { "id": "b", "text": "Stops automatically after sending 4 echo requests" },
+        { "id": "c", "text": "Bypasses DNS resolution" },
+        { "id": "d", "text": "Sets IP TTL to 4" }
+      ],
+      "answer": ["b"],
+      "explanation": "`-c 4` limits `ping` to 4 packets on Linux instead of running indefinitely until Ctrl-C."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `curl -v http://example.com` reveal that plain `curl` hides?",
+      "options": [
+        { "id": "a", "text": "Local switch MAC tables" },
+        { "id": "b", "text": "Resolved IP, TCP connection progress, and sent/received HTTP headers" },
+        { "id": "c", "text": "Every intermediate router's IP address" },
+        { "id": "d", "text": "Kernel iptables rules" }
+      ],
+      "answer": ["b"],
+      "explanation": "Verbose `-v` mode prints connection setup, TLS/TCP details, and full HTTP request/response headers."
+    }
+  ]
+}

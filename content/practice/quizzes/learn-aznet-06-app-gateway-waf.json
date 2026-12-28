@@ -1,0 +1,213 @@
+{
+  "title": "Azure Application Gateway & WAF",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/05-azure-networking/06-application-gateway-and-waf/README.md",
+  "description": "Layer-7 reverse proxy routing, TLS termination, dedicated appgw-subnet requirements, health probes & 502 diagnosis, and OWASP WAF Detection vs Prevention mode.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At which OSI layer does Azure Application Gateway operate?",
+      "options": [
+        { "id": "a", "text": "Layer 7 (HTTP/HTTPS)" },
+        { "id": "b", "text": "Layer 4 (TCP/UDP only)" },
+        { "id": "c", "text": "Layer 3 (IP routing only)" },
+        { "id": "d", "text": "Layer 2 (Data Link)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application Gateway is a Layer-7 reverse proxy capable of URL path routing, host-based routing, TLS termination, and WAF inspection."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your Application Gateway returns `502 Bad Gateway`, even though curling the backend VM's private IP directly returns `200 OK`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "All backends are marked Unhealthy due to a health-probe path/port/Host mismatch or an NSG blocking the probe" },
+        { "id": "b", "text": "The backend VM lacks a Public IP" },
+        { "id": "c", "text": "VNet peering is transitive" },
+        { "id": "d", "text": "NAT Gateway ran out of SNAT ports" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application Gateway serves `502 Bad Gateway` when zero backends pass the health probe."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Azure CLI command immediately shows why Application Gateway marked its backends Unhealthy?",
+      "options": [
+        { "id": "a", "text": "az network application-gateway show-backend-health -g <rg> -n <agw>" },
+        { "id": "b", "text": "az network lb probe list" },
+        { "id": "c", "text": "az network private-dns link vnet list" },
+        { "id": "d", "text": "az network vnet peering show" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az network application-gateway show-backend-health` reports each backend's health status and exact probe failure reason."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the difference between WAF `Detection` mode and `Prevention` mode?",
+      "options": [
+        { "id": "a", "text": "`Detection` logs OWASP rule matches without blocking; `Prevention` actively drops and blocks matching requests (`403 Forbidden`)" },
+        { "id": "b", "text": "`Detection` blocks SQL injection while `Prevention` only blocks XSS" },
+        { "id": "c", "text": "`Detection` only runs on `Standard_v2`" },
+        { "id": "d", "text": "`Prevention` disables TLS termination" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always enable `Detection` mode first to identify false positives in logs before switching to `Prevention`."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: You should deploy Application Gateway `WAF_v2` directly into `Prevention` mode on live production traffic without testing in `Detection` mode first.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Legitimate JSON or rich-text payloads can trigger OWASP rules and fail with `403`; start in `Detection` mode, tune exclusions, then switch to `Prevention`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must Application Gateway v2 be deployed into its own dedicated subnet (`appgw-subnet`)?",
+      "options": [
+        { "id": "a", "text": "Application Gateway v2 requires an exclusive subnet for its autoscaling instances and management plane; mixing VMs or Private Endpoints is unsupported" },
+        { "id": "b", "text": "Because `appgw-subnet` uses `/30` addressing" },
+        { "id": "c", "text": "Because NSGs cannot attach to subnets with VMs" },
+        { "id": "d", "text": "Because App Gateway does not use private IPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sharing `appgw-subnet` with other resources causes `SubnetInUse` or `ApplicationGatewaySubnetCannotContainOtherResources` deployment failures."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does TLS termination at Application Gateway enable that pure TLS pass-through would prevent?",
+      "options": [
+        { "id": "a", "text": "Inspecting decrypted HTTP URLs, host headers, and bodies for path-based routing and WAF rules" },
+        { "id": "b", "text": "Bypassing all NSGs in the VNet" },
+        { "id": "c", "text": "Eliminating the need for a health probe" },
+        { "id": "d", "text": "Using a Basic Dynamic Public IP with `WAF_v2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application Gateway must decrypt TLS at the listener to read Layer-7 paths, headers, and payloads for routing and WAF."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Public IP SKU is required for `Standard_v2` and `WAF_v2` Application Gateways?",
+      "options": [
+        { "id": "a", "text": "Standard SKU (Static)" },
+        { "id": "b", "text": "Basic SKU (Dynamic)" },
+        { "id": "c", "text": "Basic SKU (Static)" },
+        { "id": "d", "text": "Any SKU works with v2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application Gateway v2 SKUs require a Standard Static Public IP."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Application Gateway resource maps `/api/*` to `api-pool` while sending `/*` to `appGatewayBackendPool`?",
+      "options": [
+        { "id": "a", "text": "URL Path Map (`az network application-gateway url-path-map create`)" },
+        { "id": "b", "text": "Load-balancing rule" },
+        { "id": "c", "text": "Network Security Group" },
+        { "id": "d", "text": "Private DNS zone group" }
+      ],
+      "answer": ["a"],
+      "explanation": "A URL Path Map on a path-based routing rule routes different URL paths to different backend pools."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which HTTP status codes does an Application Gateway HTTP health probe consider healthy by default?",
+      "options": [
+        { "id": "a", "text": "200–399" },
+        { "id": "b", "text": "200–404" },
+        { "id": "c", "text": "Only 200 and 502" },
+        { "id": "d", "text": "Any non-timeout response including 500" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default, Application Gateway treats HTTP 200–399 responses as healthy; 401, 404, or 500+ mark the backend unhealthy."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does a WAF differ from an NSG in what it inspects?",
+      "options": [
+        { "id": "a", "text": "A WAF inspects Layer-7 HTTP payloads against OWASP rules (SQLi, XSS); an NSG filters Layer-3/4 IP, port, and protocol" },
+        { "id": "b", "text": "An NSG inspects HTTP headers while a WAF filters MAC addresses" },
+        { "id": "c", "text": "They inspect the exact same OSI layers" },
+        { "id": "d", "text": "A WAF only filters outbound DNS queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "NSGs filter at L3/L4 and have no HTTP awareness; WAFs inspect L7 HTTP content."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if an Application Gateway probe sets `--host 127.0.0.1`, but your backend virtual host only responds `200` to `api.example.com`?",
+      "options": [
+        { "id": "a", "text": "The probe fails (e.g., 404/400), marking the backend Unhealthy and causing 502 Bad Gateway" },
+        { "id": "b", "text": "App Gateway automatically ignores the Host header" },
+        { "id": "c", "text": "Traffic routes directly over Layer 4 instead" },
+        { "id": "d", "text": "The WAF rewrites the Host header to `200 OK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Probes must send a `Host` header that the backend virtual host accepts (or use `--host-name-from-http-settings true`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which service tag must be permitted inbound if you attach an NSG to `appgw-subnet`?",
+      "options": [
+        { "id": "a", "text": "`GatewayManager` (on ports 65200–65535 for v2 control-plane management)" },
+        { "id": "b", "text": "`Sql`" },
+        { "id": "c", "text": "`Storage`" },
+        { "id": "d", "text": "`AzureContainerRegistry`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application Gateway v2 requires `GatewayManager` inbound on ports 65200–65535 for Azure management-plane health."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: `Standard_v2` and `WAF_v2` Application Gateways bill a fixed hourly rate plus capacity units even when zero client traffic arrives.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Both v2 SKUs accrue fixed hourly and capacity-unit charges while provisioned, so delete lab resource groups immediately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended minimum subnet size for an autoscaling Application Gateway v2?",
+      "options": [
+        { "id": "a", "text": "`/24` (251 usable IPs)" },
+        { "id": "b", "text": "`/30` (invalid)" },
+        { "id": "c", "text": "`/29` (3 usable IPs)" },
+        { "id": "d", "text": "`/28` (11 usable IPs)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Microsoft recommends `/24` for autoscaling Application Gateway v2 deployments."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "After identifying a false-positive OWASP 942 SQLi block on a legitimate JSON field in `ApplicationGatewayFirewallLog`, what is the right fix?",
+      "options": [
+        { "id": "a", "text": "Add a scoped WAF Exclusion for that specific JSON attribute, then switch to `Prevention` mode" },
+        { "id": "b", "text": "Delete the Application Gateway and use a Basic Load Balancer" },
+        { "id": "c", "text": "Disable TLS termination" },
+        { "id": "d", "text": "Change the subnet to `/29`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoped WAF exclusions suppress false positives on specific request attributes while keeping full OWASP protection active."
+    }
+  ]
+}

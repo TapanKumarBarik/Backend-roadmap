@@ -1,11 +1,32 @@
 # VPN & IPSec
 
-> **Prerequisites:** Module 01 (Private IPv4 & CIDR), Module 05 (Routing, NAT & Firewalls), [TLS, SSL and HTTPS](../../../backend/01-request-response-fundamentals/09-tls-ssl-and-https/README.md), and Linux namespaces with `strongswan` (`ipsec`, `ip xfrm`, `tcpdump`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Network Architects.
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 9 of 11** · Prerequisites: Module 01 (Private IPv4 & CIDR), Module 05 (Routing, NAT & Firewalls), [TLS, SSL and HTTPS](../../../backend/01-request-response-fundamentals/09-tls-ssl-and-https/README.md), and Linux namespaces with `strongswan` (`ipsec`, `ip xfrm`, `tcpdump`)
+
+> [!sixty]
+> 1. **Tunneling wraps private packets inside routable outer IP headers; encryption hides the payload.** Together they let private RFC 1918 networks communicate securely across the public internet.
+> 2. **Use IPSec ESP Tunnel Mode, not AH or Transport Mode, for site-to-site VPNs.** ESP encrypts and authenticates the entire inner packet inside a new outer IP header (UDP `4500` when NAT-T is active).
+> 3. **Separate IKE Phase 1 (`IKE_SA`) from Phase 2 (`CHILD_SA`) when debugging.** Auth/PSK/cipher mismatches fail Phase 1; subnet/traffic-selector mismatches fail Phase 2 even when `IKE_SA` is green.
+> 4. **Overlapping private CIDRs break site-to-site tunnels.** If both sides use `192.168.10.0/24`, packets stay local until one side re-addresses or applies 1:1 boundary NAT (`NETMAP`).
+> 5. **SSL/TLS VPNs on TCP `443` survive restrictive firewalls.** Remote-access users behind hotel or corporate proxies often succeed on TLS VPNs when IKE/ESP is blocked.
 
 > [!TIP]
 > **The Golden Rule of VPN & IPSec Operations:** Never treat "the VPN is down" as a single undifferentiated problem. Separate **IKE Phase 1 (`IKE_SA`)** authentication failures from **IPSec Phase 2 (`CHILD_SA`)** traffic-selector/encryption failures, and audit both sides for **overlapping private CIDR ranges** before building a single tunnel.
+
+## Roadmap
+
+Connecting an on-premises network to a cloud VNet—or debugging why a site-to-site VPN shows `ESTABLISHED` yet passes zero traffic—requires understanding IPSec encapsulation, two-phase IKE negotiation, and CIDR overlap traps.
+
+After this lecture you will be able to:
+- Explain how tunneling and encryption work together in IPSec ESP Tunnel Mode to carry private RFC 1918 packets across public networks.
+- Contrast IPSec `AH` vs. `ESP`, `Transport` vs. `Tunnel` mode, and site-to-site IPSec vs. remote-access SSL/TLS VPNs.
+- Isolate IKE Phase 1 (`IKE_SA`) authentication/proposal failures from Phase 2 (`CHILD_SA`) traffic-selector mismatches using `ipsec statusall` and `ip xfrm state`.
+- Account for ESP encapsulation MTU overhead and resolve overlapping-CIDR conflicts with re-addressing or boundary NAT.
+
+> [!key]
+> A green `IKE_SA` only proves the two VPN gateways authenticated each other—actual traffic only flows when `CHILD_SA` traffic selectors match on both sides and `ip xfrm` policies exist without CIDR overlap.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -61,6 +82,12 @@ Before ESP can encrypt anything, both VPN endpoints need to agree on encryption 
 
 * **SSL/TLS VPNs (browser-friendly alternative):** Not every VPN uses IPSec. **SSL VPNs** (sometimes marketed as "TLS VPN") use the same TLS mechanism that HTTPS uses instead of IPSec's separate IKE/ESP machinery — commonly delivered as a browser-accessible portal (clientless, reaching specific internal web apps through a gateway) or a lightweight client that tunnels traffic over a standard TLS connection. The practical advantage: TLS traffic on port 443 passes through far more restrictive firewalls/proxies than IPSec's protocols and ports typically do, since it's indistinguishable at the network level from ordinary HTTPS traffic — a real, common reason organizations choose SSL VPN specifically for remote-access scenarios where users connect from unpredictable, locked-down networks (hotel wifi, a client's corporate firewall).
 * **The classic VPN failure mode: overlapping private ranges:** Module 05 already warned about this in passing; it's worth stating directly here because VPNs are where it bites hardest. Two private networks connected by a VPN — say, your office (`192.168.1.0/24`) and a partner's office (also, coincidentally, `192.168.1.0/24`) — cannot be unambiguously routed once tunneled together: a packet destined for `192.168.1.50` could mean either network's host. This is not a VPN misconfiguration to "fix" with a setting — it requires re-addressing one of the two networks (or, in some products, NAT applied specifically at the VPN boundary to translate the overlap away) before the tunnel can work correctly. Always check both sides' address ranges *before* building a site-to-site VPN, not after it mysteriously misroutes.
+
+> [!model]
+> Think of IPSec Tunnel Mode like **armored courier transit between two private campuses**: your internal memo (private RFC 1918 packet) is locked inside a tamper-proof safe (ESP encryption) and loaded onto an armored truck (new outer IP header with public gateway IPs) that drives over public highways without anyone seeing the sender, recipient, or contents inside.
+
+> [!pitfall]
+> **Seeing `IKE_SA` as `ESTABLISHED` and assuming the VPN tunnel is working.** If Phase 2 (`CHILD_SA`) traffic selectors (`leftsubnet`/`rightsubnet`) disagree by even one CIDR bit, Phase 1 stays green while zero application packets are encrypted or forwarded.
 
 ---
 
@@ -481,6 +508,94 @@ Write down your answer to each question before expanding it — checking without
 7. Because SSL/TLS VPN traffic rides over a standard TLS connection, typically on port 443, which is indistinguishable at the network level from ordinary HTTPS browsing traffic — restrictive networks (hotels, guest wifi, locked-down corporate firewalls) that block IPSec's IKE/ESP traffic specifically usually still allow standard HTTPS traffic through, so the SSL VPN survives filtering the IPSec VPN does not.
 
 </details>
+
+---
+
+> [!cheatsheet] VPN & IPSec — Master Cheat Sheet
+> ### 1. IPSec Protocols, Modes & Ports
+> - **ESP (IP Proto `50`, or `UDP 4500` NAT-T)** — Confidentiality + integrity + auth (standard)
+> - **AH (IP Proto `51`)** — Integrity + auth only, **no encryption** (rare; breaks behind NAT)
+> - **Tunnel Mode** — Encrypts entire inner packet + adds outer gateway IP (site-to-site VPNs)
+> - **IKE Phase 1 (`UDP 500/4500`)** -> `IKE_SA` (auth + DH); **Phase 2** -> `CHILD_SA` (ESP keys + subnets)
+>
+> ### 2. Linux / strongSwan Diagnostic Commands
+> - `ipsec statusall` — Verify both `IKE_SA` (Phase 1) and `CHILD_SA` (Phase 2) + traffic selectors
+> - `ip xfrm state` & `ip xfrm policy` — Inspect kernel ESP SAs, SPIs, and packet selectors
+> - `tcpdump -ni eth0 esp or port 500 or port 4500` — Confirm encrypted ESP / NAT-T frames on the wire
+>
+> ### 3. Tunnel Pre-Flight Checklist
+> - [ ] Audit both sites for non-overlapping private CIDRs before provisioning
+> - [ ] Permit `UDP 500`, `UDP 4500`, and `ESP` (protocol `50`) on perimeter firewalls
+> - [ ] Match `leftsubnet`/`rightsubnet` traffic selectors identically on both gateways
+> - [ ] Account for ~50–80 bytes of ESP overhead (clamp TCP MSS / lower MTU if needed)
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Your site-to-site IPSec VPN shows `IKE_SA ESTABLISHED` in `ipsec statusall`, yet pings between `10.10.1.0/24` and `10.20.2.0/24` fail. What are the top suspects?**  
+> A green `IKE_SA` only proves Phase 1 peer authentication succeeded. Check Phase 2 (`CHILD_SA`): most commonly, `leftsubnet`/`rightsubnet` traffic selectors do not match on both gateways, a perimeter firewall blocks IP protocol `50` (`ESP`) or `UDP 4500`, or the kernel `ip xfrm policy` / routing table is missing the tunnel selector.
+
+> [!interview]
+> **Why do site-to-site VPNs use IPSec ESP in Tunnel Mode instead of AH or Transport Mode?**  
+> **AH** does not encrypt payloads and breaks behind NAT. **Transport Mode** leaves the original IP header unencrypted, which fails when inner hosts use non-routable RFC 1918 private IPs. **ESP Tunnel Mode** encrypts the entire original packet and wraps it in a publicly routable outer IP header between the two VPN gateways.
+
+> [!interview]
+> **Two companies merge and both offices use `192.168.10.0/24`. Why can't a site-to-site VPN connect them directly, and how do you solve it?**  
+> Identical subnets make routing ambiguous—both gateways treat `192.168.10.x` as directly connected on their local LAN. The permanent fix is re-addressing one office to a unique CIDR (e.g., `10.88.10.0/24`); a temporary workaround is 1:1 boundary NAT (`NETMAP`) at the VPN gateway.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question VPN & IPSec Quiz](/practice/quiz/learn-net-09-vpn-and-ipsec/).
+
+<details>
+<summary><strong>1. How does tunneling differ from encryption in a VPN?</strong></summary>
+
+Tunneling encapsulates an entire private packet inside a new routable outer IP packet; encryption scrambles the payload so third parties on the public internet cannot read it.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between IPSec AH and ESP?</strong></summary>
+
+AH provides authentication and integrity without encryption; ESP provides authentication, integrity, and encryption (and works with NAT-T over `UDP 4500`).
+</details>
+
+<details>
+<summary><strong>3. Why do site-to-site VPNs use Tunnel Mode rather than Transport Mode?</strong></summary>
+
+Tunnel Mode encrypts the entire inner IP packet (including private RFC 1918 headers) and wraps it in a new outer IP header addressed to the public VPN gateways.
+</details>
+
+<details>
+<summary><strong>4. What do IKE Phase 1 and Phase 2 each negotiate?</strong></summary>
+
+Phase 1 (`IKE_SA`) authenticates peers and builds a secure control channel via Diffie-Hellman; Phase 2 (`CHILD_SA`) negotiates ESP encryption keys and subnet traffic selectors.
+</details>
+
+<details>
+<summary><strong>5. Which ports and IP protocol does IPSec use across the internet (including behind NAT)?</strong></summary>
+
+`UDP 500` (IKE), `IP Protocol 50` (ESP), and `UDP 4500` (NAT-Traversal encapsulating ESP).
+</details>
+
+<details>
+<summary><strong>6. Why do remote-access SSL/TLS VPNs often work on hotel or corporate Wi-Fi where IPSec fails?</strong></summary>
+
+SSL/TLS VPNs tunnel over TCP port `443`, looking like standard HTTPS traffic, whereas restrictive firewalls often block `UDP 500/4500` or `ESP`.
+</details>
+
+---
+
+## Summary
+
+- **Tunneling + encryption:** IPSec ESP Tunnel Mode wraps private RFC 1918 packets inside encrypted, publicly routable outer packets.
+- **Two-phase IKE debugging:** Separate Phase 1 (`IKE_SA` auth/ciphers) from Phase 2 (`CHILD_SA` subnet selectors) via `ipsec statusall` and `ip xfrm`.
+- **Avoid CIDR overlap:** Verify non-overlapping subnets before building a site-to-site tunnel, or apply boundary `NETMAP` NAT.
+- **Choose the right VPN:** Site-to-site IPSec links whole networks; remote-access SSL/TLS VPNs on `443` traverse restrictive client firewalls.
+- **Next:** Move to [10 — CDN & Reverse Proxy](../10-cdn-and-reverse-proxy/README.md) to explore public edge caching, proxy headers, and origin shielding.
 
 ---
 

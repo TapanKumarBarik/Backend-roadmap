@@ -1,11 +1,32 @@
 # Monitoring AKS: Azure Monitor & Container Insights
 
-> **Prerequisites:** Running AKS cluster (Module 01), sample workload deployed (Module 02 or 04), Azure CLI authenticated, and `kubectl` configured for your cluster.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, SREs, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 7 of 10** · Prerequisites: Scaling AKS: CA & HPA (`learn/07-aks/05-scaling-aks-cluster-autoscaler-and-hpa`)
+
+> [!sixty]
+> 1. **Container Insights complements—never replaces—live `kubectl` debugging.** Use `kubectl logs`/`describe` for zero-lag live triage and Container Insights + KQL for historical post-mortems across deleted pods.
+> 2. **A DaemonSet (`oms-agent` / `ama-logs`) ships node metrics and container `stdout`/`stderr` to Log Analytics.** Expect a 2–5 minute ingestion delay before rows appear in `ContainerLogV2`.
+> 3. **Key tables: `ContainerLogV2`, `KubePodInventory`, `KubeEvents`, and `InsightsMetrics`.** Use `KubePodInventory` + `ContainerLogV2` to reconstruct `OOMKilled` (`ExitCode 137`) crashes after pods are deleted.
+> 4. **Verbose `DEBUG` logging in production becomes billable per-GB Log Analytics ingestion.** A log flood can also hit daily workspace caps and drop critical error logs.
+> 5. **Log Analytics workspaces can outlive `az group delete` on the cluster's RG.** Always check `az aks show --query addonProfiles.omsagent.config` and `az monitor log-analytics workspace list` during teardown.
 
 > [!TIP]
 > **The Golden Rule of AKS Observability:** Container Insights complements—never replaces—live `kubectl` debugging, and every stdout/stderr line printed by your pods becomes billable ingestion inside a Log Analytics workspace; enforce structured `INFO`/`WARN` log levels in production, inspect `az aks show --query addonProfiles.omsagent.config` to confirm the exact workspace ID, and run `az monitor log-analytics workspace list` during teardown because workspaces often outlive `az group delete`.
+
+## Roadmap
+
+When a pod `OOMKilled` at 2:30 AM and ReplicaSet replaced it before you woke up, `kubectl logs --previous` returns `pod not found`. In this lesson you wire Container Insights into Log Analytics, query historical telemetry with KQL, and control ingestion costs and orphaned workspaces.
+
+After this lecture you will be able to:
+- Explain how the Container Insights DaemonSet (`oms-agent` / `ama-logs`) ships logs and metrics to Log Analytics.
+- Choose between zero-lag `kubectl` triage and persistent KQL queries (`ContainerLogV2`, `KubePodInventory`, `KubeEvents`, `InsightsMetrics`).
+- Reconstruct deleted-pod crash histories and `OOMKilled` events with KQL.
+- Identify the linked workspace via `addonProfiles.omsagent.config` and prevent orphaned workspace billing after cluster teardown.
+
+> [!key]
+> Container Insights persists cluster logs and pod inventory beyond pod deletion (with a 2–5 min ingestion lag), but its Log Analytics workspace bills per GB and can outlive `az group delete` if located in another resource group.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -48,6 +69,12 @@ flowchart TD
     Tables --> Dash
     Tables --> Alerts
 ```
+
+> [!model]
+> Think of `kubectl` vs Container Insights like **a live stethoscope versus a hospital EHR chart**: `kubectl logs` / `describe` lets you listen to a pod's heartbeat right now with zero lag, while the Container Insights DaemonSet (`ama-logs`) writes every heartbeat and crash note into the permanent Log Analytics chart (`ContainerLogV2` / `KubePodInventory`) so you can investigate hours after the pod is gone.
+
+> [!pitfall]
+> **Enabling `-a monitoring` without `--workspace-resource-id` and later deleting only `rg-aks-learn`.** Azure often auto-creates the workspace in `DefaultResourceGroup-<region>`, leaving it behind to bill for retained logs after `az group delete -n rg-aks-learn`.
 
 ### Core Concepts
 
@@ -664,28 +691,89 @@ The workspace wiring is visible under `az aks show --query addonProfiles.omsagen
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] AKS Container Insights & Log Analytics — Master Cheat Sheet
+> ### 1. Enable, Inspect & Disable
+> - `az aks enable-addons -g rg-aks-learn -n aks-learn -a monitoring`: Deploy Container Insights DaemonSet.
+> - `az aks show -g rg-aks-learn -n aks-learn --query addonProfiles.omsagent.config`: Find exact linked Log Analytics workspace ID.
+> - `az aks disable-addons -g rg-aks-learn -n aks-learn -a monitoring`: Stop new telemetry shipping.
+>
+> ### 2. Core KQL Tables
+> - `ContainerLogV2 | where PodNamespace == "demo"`: Container `stdout`/`stderr` surviving pod deletion.
+> - `KubePodInventory | where ContainerStatusReason == "OOMKilled"`: Historical pod states & exit codes.
+> - `KubeEvents | where ObjectKind == "Pod"`: Persistent cluster events (`FailedScheduling`, `BackOff`).
+>
+> ### 3. Observability & Cost Hygiene Checklist
+> - [ ] Wait 2–5 minutes for ingestion lag before assuming KQL is broken
+> - [ ] Production apps log at `INFO`/`WARN` (avoid `DEBUG` floods hitting daily caps)
+> - [ ] Exact workspace RG verified via `addonProfiles.omsagent.config`
+> - [ ] `az monitor log-analytics workspace list -o table` checked after teardown
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the relationship between Azure Monitor, Container Insights, and a Log Analytics workspace?
-2. What does Container Insights give you that `kubectl logs`/`kubectl top` alone don't?
-3. Why might data not appear in the portal the instant you generate it?
-4. Name one situation where you'd still prefer `kubectl describe pod` over a KQL query, and one where you'd prefer the KQL query.
-5. Why can a Log Analytics workspace outlive the AKS cluster it was monitoring, cost-wise?
-6. What table would you query in Log Analytics to see shipped container log lines?
+## Interview questions
+
+> [!interview]
+> **A pod `OOMKilled` and was replaced by its ReplicaSet 4 hours ago, so `kubectl logs --previous` returns `pod not found`. How do you investigate?**  
+> Query the cluster's Log Analytics workspace via KQL: filter `KubePodInventory` for `ContainerStatusReason == "OOMKilled"` (or `ExitCode 137`) in the incident window, and join/filter `ContainerLogV2` by `PodName` prefix to recover the pod's final `stdout`/`stderr` lines.
+
+> [!interview]
+> **You ran `az aks enable-addons -a monitoring`, deployed a noisy pod, and queried `ContainerLogV2` 30 seconds later—getting 0 rows. What are the two most likely reasons?**  
+> First, Log Analytics has a **2–5 minute ingestion pipeline lag**. Second, if you omitted `--workspace-resource-id`, AKS may have wired monitoring to an auto-created `DefaultResourceGroup-*` workspace instead of the workspace in your cluster's RG—verify with `az aks show --query addonProfiles.omsagent.config`.
+
+> [!interview]
+> **Why did Log Analytics charges continue after running `az group delete --name rg-aks-learn`?**  
+> A Log Analytics workspace is an independent Azure resource that can live in a separate resource group (such as `DefaultResourceGroup-<region>`). Deleting the cluster's RG does not delete a workspace in another RG—always run `az monitor log-analytics workspace list` and delete unused workspaces explicitly.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Monitoring AKS: Container Insights Quiz](/practice/quiz/learn-aks-06-monitoring-container-insights/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the relationship between Azure Monitor, Container Insights, and a Log Analytics workspace?</strong></summary>
 
-1. Azure Monitor is the overall observability platform; Container Insights is its AKS/Kubernetes-specific feature that collects cluster logs/metrics; the collected data is stored in and queried from a Log Analytics workspace.
-2. Historical retention (data survives pod restarts/deletion), the ability to query across many pods/namespaces at once with KQL, portal dashboards, and the ability to configure alerts — none of which `kubectl logs`/`kubectl top` provide on their own (they're live-only, single-resource views).
-3. Because there's an ingestion lag between data being generated on the node and it being shipped, processed, and indexed in the workspace — typically a few minutes, not instant.
-4. `kubectl describe pod` is faster for "what's wrong with this specific pod right now" while it's still running/recent; a KQL query is better for "show me this failure pattern across time or across many pods," especially once a pod has already been deleted and `kubectl logs --previous` has nothing left to show.
-5. Because the Log Analytics workspace is its own Azure resource (potentially in its own resource group) with its own billing for ingestion and retention — deleting the AKS cluster's resource group doesn't automatically delete a workspace living elsewhere.
-6. `ContainerLogV2` (the current container log table used by Container Insights).
-
+Azure Monitor is the umbrella observability platform; Container Insights is its Kubernetes/AKS feature; Log Analytics is the persistent workspace where telemetry is stored and queried with KQL.
 </details>
+
+<details>
+<summary><strong>2. What does Container Insights give you that <code>kubectl logs</code> and <code>kubectl top</code> alone do not?</strong></summary>
+
+Historical retention surviving pod deletion, fleet-wide KQL aggregation across pods/namespaces, portal dashboards, and automated alert rules.
+</details>
+
+<details>
+<summary><strong>3. Why might telemetry not appear in Log Analytics the instant a pod prints it?</strong></summary>
+
+Batch shipping and indexing introduce a typical 2–5 minute ingestion lag.
+</details>
+
+<details>
+<summary><strong>4. When is <code>kubectl describe pod</code> better than KQL, and when is KQL better?</strong></summary>
+
+`kubectl describe pod` is faster and zero-lag for live pods failing right now; KQL is better for historical patterns or pods already deleted by ReplicaSets.
+</details>
+
+<details>
+<summary><strong>5. Why can a Log Analytics workspace outlive <code>az group delete</code> on the cluster's resource group?</strong></summary>
+
+If auto-created in `DefaultResourceGroup-*` or placed in a shared monitoring RG, it lives outside the cluster's RG and continues billing for retained data.
+</details>
+
+<details>
+<summary><strong>6. Which Log Analytics table holds shipped container <code>stdout</code>/<code>stderr</code> lines?</strong></summary>
+
+`ContainerLogV2` (paired with `KubePodInventory` and `KubeEvents` for pod lifecycle and events).
+</details>
+
+---
+
+## Summary
+
+- **Container Insights DaemonSets (`oms-agent` / `ama-logs`)** persist container logs, pod inventory, events, and metrics into Log Analytics.
+- **Expect a 2–5 minute ingestion lag** for KQL (`ContainerLogV2`, `KubePodInventory`), and keep using `kubectl` for zero-lag live triage.
+- **Control ingestion costs** by keeping production log levels at `INFO`/`WARN` rather than verbose `DEBUG` floods.
+- **Verify `addonProfiles.omsagent.config`** and audit `az monitor log-analytics workspace list` during teardown so no workspace lingers.
 
 ---
 

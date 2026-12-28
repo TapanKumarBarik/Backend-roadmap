@@ -1,11 +1,32 @@
 # Routing Protocols
 
-> **Prerequisites:** Module 01 (CIDR & Subnets), Module 05 (Routing Tables, Static Routes, NAT & Firewalls), and a Linux environment with FRRouting (`frr`, `vtysh`, `ip route`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Network Architects.
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 8 of 11** · Prerequisites: Module 01 (CIDR & Subnets), Module 05 (Routing Tables, Static Routes, NAT & Firewalls), and a Linux environment with FRRouting (`frr`, `vtysh`, `ip route`)
+
+> [!sixty]
+> 1. **Routers pick paths in strict order: Longest Prefix -> Lowest AD -> Protocol Metric.** A stale static route (AD `1`) silently overrides OSPF (AD `110`) or eBGP (AD `20`) for the same prefix.
+> 2. **IGPs (RIP, OSPF) route inside one Autonomous System; EGPs (BGP) route between ASes.** Enterprises run OSPF internally and eBGP at the edge to peers and ISPs.
+> 3. **Distance-vector (RIP) uses hop-count gossip; Link-state (OSPF) builds a shared map.** OSPF floods LSAs so every router runs Dijkstra SPF on identical topology data and converges fast by bandwidth cost.
+> 4. **BGP is a policy-driven path-vector protocol.** BGP prevents loops by rejecting any route whose `AS-path` already contains its own ASN, and weighs commercial policy (`Local_Preference`) before path length.
+> 5. **CIDR route summarization keeps the global BGP table scalable.** ISPs aggregate contiguous customer prefixes into shorter supernets advertised upstream.
 
 > [!TIP]
 > **The Golden Rule of Dynamic Routing:** A router selects a route in strict hierarchy: **Longest Prefix Match** first, then **lowest Administrative Distance (AD)** across protocol sources, and only *then* the protocol's internal metric (cost, hop count, or BGP attributes). When dynamic routing ignores an obviously better path, check for a stale lower-AD static route overriding it.
+
+## Roadmap
+
+In production networks and cloud interconnects, manual static routes cannot heal around failed links—yet a single low-AD static route or AS-path loop can silently override OSPF or BGP and blackhole traffic.
+
+After this lecture you will be able to:
+- Apply the router RIB selection hierarchy (Longest Prefix Match -> Administrative Distance -> Protocol Metric) to predict active forwarding paths.
+- Contrast distance-vector (RIP) hop-count routing with link-state (OSPF) LSA flooding and Dijkstra cost calculation.
+- Explain how BGP connects Autonomous Systems using `AS-path` loop prevention, commercial policy attributes, and CIDR aggregation.
+- Inspect FRRouting (`vtysh`) RIB/FIB tables (`show ip route`, `show ip ospf neighbor`, `show ip bgp`) to diagnose stale static overrides and convergence failures.
+
+> [!key]
+> A dynamic routing protocol's metric only matters *after* Longest Prefix Match and Administrative Distance tie—always check `show ip route` for a lower-AD static route (`[1/0]`) before blaming OSPF or BGP.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -78,6 +99,12 @@ flowchart TD
 ### Administrative Distance: When a Router Hears About the Same Route Twice
 
 A router can learn a route to the same destination from more than one source — a static route you configured *and* OSPF learning the same prefix dynamically, for instance. **Administrative distance (AD)** is the tie-breaker: a lower AD wins, regardless of the metric either source would otherwise use.
+
+> [!model]
+> Think of the router's RIB decision like **choosing directions from different apps**: first you pick the map with the most exact street address (Longest Prefix Match); if two maps cover the exact same block, you trust your most authoritative source (lowest Administrative Distance: Connected `0` < Static `1` < eBGP `20` < OSPF `110` < RIP `120`); only if the same source offers two paths do you compare travel time (protocol metric).
+
+> [!pitfall]
+> **Leaving a temporary static route (`AD 1`) behind after enabling OSPF (`AD 110`).** Even if the static route's next hop dies or is suboptimal, its lower AD (`1 < 110`) prevents OSPF from installing the healthy dynamic path into the forwarding table.
 
 A static route (AD 1) overrides an OSPF-learned route to the same destination (AD 110) even if OSPF's path is objectively better by its own cost metric — this is a common, very real source of "why is traffic taking the path I *didn't* configure OSPF to prefer" confusion, and the fix is almost always "a leftover static route is winning by AD, delete it or raise its AD" rather than anything wrong with the dynamic protocol itself.
 
@@ -556,6 +583,93 @@ Write down your answer to each question before expanding it — checking without
 6. Because BGP connects independently-operated networks with real business relationships (transit customers, peers, paid agreements) — route selection has to reflect policy (who's willing/paid to carry the traffic) in addition to path length, unlike RIP/OSPF which operate within one organization's network where "shortest/cheapest technical path" is the only consideration that matters.
 
 </details>
+
+---
+
+> [!cheatsheet] Routing Protocols — Master Cheat Sheet
+> ### 1. Route Selection & Default Administrative Distances
+> - **Decision Order:** 1. Longest Prefix Match -> 2. Lowest Administrative Distance (AD) -> 3. Protocol Metric
+> - **Default ADs:** Connected (`0`) < Static (`1`) < eBGP (`20`) < OSPF (`110`) < RIP (`120`) < iBGP (`200`)
+>
+> ### 2. Protocol Comparison
+> - **RIP (IGP, Distance-Vector):** Hop count metric (max 15 hops); slow convergence; legacy/teaching
+> - **OSPF (IGP, Link-State):** Bandwidth-based cost; floods LSAs in Area 0 + Dijkstra SPF; fast convergence
+> - **BGP (EGP, Path-Vector):** Connects Autonomous Systems; `AS-path` loop prevention; policy-driven
+>
+> ### 3. FRRouting (`vtysh`) & Linux Verification
+> - `show ip route` — Inspect RIB entries with `[AD/Metric]` tags (e.g., `[110/20]`)
+> - `show ip ospf neighbor` — Verify OSPF adjacency reaches `FULL` state
+> - `show ip bgp summary` / `show ip bgp` — Check BGP peer state and `AS-path` attributes
+> - [ ] Check for stale static routes (`[1/0]`) whenever OSPF/BGP fails to install a path
+> - [ ] Verify OSPF areas connect to backbone `Area 0` and BGP peers filter own ASN loops
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A router learns `10.20.0.0/24` both from a static route (`AD 1`) pointing to a dead interface and from OSPF (`AD 110`) over a healthy fiber link. Which route enters the forwarding table and why?**  
+> Both routes have the exact same prefix length (`/24`), so Longest Prefix Match ties. The router next compares **Administrative Distance**, where Static (`1`) beats OSPF (`110`) unconditionally—even though the OSPF path is healthier. Removing the stale static route allows OSPF to take over.
+
+> [!interview]
+> **Contrast how RIP and OSPF discover topology and react when a core link fails.**  
+> RIP is a **distance-vector** protocol that exchanges hop-count tables periodically with direct neighbors ("gossip"), capping at 15 hops and converging slowly. OSPF is a **link-state** protocol that floods Link-State Advertisements (LSAs) across an area so every router holds an identical topology map and independently runs Dijkstra's SPF algorithm using bandwidth cost, converging in seconds.
+
+> [!interview]
+> **How does eBGP prevent routing loops across the global internet, and why doesn't it always pick the shortest AS-path?**  
+> Each eBGP update carries the full list of Autonomous System numbers traversed (`AS-path`); a router immediately rejects any advertisement containing its own ASN. On valid paths, BGP evaluates commercial policy attributes like `Local_Preference` (preferring paid peering or customer routes over expensive transit) before comparing AS-path length.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Routing Protocols Quiz](/practice/quiz/learn-net-08-routing-protocols/).
+
+<details>
+<summary><strong>1. In what order does a router resolve competing routes to the same destination?</strong></summary>
+
+1. Longest Prefix Match, 2. Lowest Administrative Distance (AD), 3. Protocol-specific metric (cost, hops, or BGP attributes).
+</details>
+
+<details>
+<summary><strong>2. What is the difference between an IGP and an EGP?</strong></summary>
+
+An IGP (RIP, OSPF) routes within a single Autonomous System (organization); an EGP (BGP) routes between different Autonomous Systems across the internet.
+</details>
+
+<details>
+<summary><strong>3. Why does OSPF outperform RIP on networks with mixed 100 Mbps and 10 Gbps links?</strong></summary>
+
+RIP counts router hops and ignores link speed (max 15 hops), whereas OSPF uses a bandwidth-derived cost metric and Dijkstra SPF over a full link-state map.
+</details>
+
+<details>
+<summary><strong>4. What is the default Administrative Distance of Connected, Static, eBGP, OSPF, and RIP routes?</strong></summary>
+
+Connected `0`, Static `1`, eBGP `20`, OSPF `110`, RIP `120`.
+</details>
+
+<details>
+<summary><strong>5. How does BGP detect and prevent routing loops between Autonomous Systems?</strong></summary>
+
+Every route carries an `AS-path` list of traversed ASNs; a BGP speaker drops any incoming route that already contains its own ASN.
+</details>
+
+<details>
+<summary><strong>6. What role does Area 0 play in multi-area OSPF designs?</strong></summary>
+
+Area 0 is the OSPF backbone area to which all non-backbone areas must connect, preventing topology flood domains from growing unbounded.
+</details>
+
+---
+
+## Summary
+
+- **RIB decision hierarchy:** Longest Prefix Match -> lowest Administrative Distance -> protocol metric.
+- **IGP vs. EGP:** Run link-state OSPF inside an Autonomous System and path-vector BGP between Autonomous Systems.
+- **OSPF vs. RIP:** OSPF floods LSAs for a full topology map and bandwidth-cost SPF, avoiding RIP's 15-hop limit and slow gossip convergence.
+- **BGP policy & loops:** BGP rejects routes containing its own ASN in `AS-path` and enforces commercial policy (`Local_Preference`) alongside CIDR aggregation.
+- **Next:** Move to [09 — VPN & IPSec](../09-vpn-and-ipsec/README.md) to learn how private networks connect securely over untrusted public infrastructure.
 
 ---
 

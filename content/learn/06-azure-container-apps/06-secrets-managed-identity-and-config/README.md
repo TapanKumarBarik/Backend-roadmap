@@ -1,11 +1,32 @@
 # Secrets, Managed Identity & Config
 
-> **Prerequisites:** Container App creation, environment variables, and revision updates (Modules 01–05).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Security Engineers, Cloud Platform Architects.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 7 of 9** · Prerequisites: Revisions, Traffic Splitting & Dapr (`learn/06-azure-container-apps/05-revisions-traffic-splitting-and-dapr`)
+
+> [!sixty]
+> 1. **App secrets use `secretref:` instead of plaintext env vars.** Secrets are stored encrypted in ACA and injected at runtime via `--env-vars "DB_CONN=secretref:db-conn"`.
+> 2. **Key Vault references (`keyvaultref:`) keep secret values out of ACA completely.** ACA resolves the Key Vault secret URI at runtime using the app's Managed Identity, so Key Vault rotations propagate without storing passwords in the app template.
+> 3. **System-assigned vs. User-assigned Managed Identity:** System-assigned is 1-to-1 and lifecycle-tied to the app; User-assigned (`Microsoft.ManagedIdentity`) can be shared across apps and granted RBAC **before** app creation (solving the ACR pull chicken-and-egg).
+> 4. **Identity without RBAC fails with `403 Forbidden`.** Grant `Key Vault Secrets User` scoped to the vault and `AcrPull` scoped to the registry—and wait 60–90 seconds for RBAC propagation.
+> 5. **RBAC-authorized Key Vaults ignore legacy Vault Access Policies.** Prefer `--enable-rbac-authorization true` for consistent Azure RBAC.
 
 > [!TIP]
 > **The Golden Rule of Zero-Secret Configuration:** Never bake static credentials into container images, template environment variables, or shell history—bind an Entra Managed Identity to every app, assign least-privilege RBAC roles scoped strictly to the target vault or registry, and recognize `403 Forbidden` during startup as a missing or still-propagating role assignment rather than a missing secret.
+
+## Roadmap
+
+Hardcoded connection strings and registry passwords are one of the fastest ways to leak production access. Here you replace static credentials with encrypted `secretref:` bindings, Key Vault references, and Entra Managed Identities with scoped RBAC.
+
+After this lecture you will be able to:
+- Store encrypted Container App secrets and inject them at runtime using `secretref:` environment variables.
+- Configure Key Vault references (`keyvaultref:`) resolved via Managed Identity so secret values never live in the app resource.
+- Choose between System-Assigned and User-Assigned Managed Identities (especially to avoid initial ACR pull chicken-and-egg failures).
+- Diagnose `403 Forbidden` authorization errors, RBAC propagation lag, and Vault Access Policy vs. RBAC mismatches.
+
+> [!key]
+> A Managed Identity only proves *who* the app is; you must still assign least-privilege RBAC (`Key Vault Secrets User`, `AcrPull`) at the target resource scope and allow time for propagation.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -37,6 +58,12 @@ flowchart TD
     Identity["Managed Identity (Principal ID)"] -->|Token + AcrPull| ACR["Azure Container Registry"]
     ACR -->|Stream Image Layers| RegAuth["Registry Pull Auth (--identity)"]
 ```
+
+> [!model]
+> Think of Managed Identity + RBAC like **a company badge plus door permissions**: assigning `--system-assigned` or `--user-assigned` prints the employee's photo badge (`principalId`), while `az role assignment create` programs the badge reader on a specific vault or registry (`Key Vault Secrets User` or `AcrPull`)—without the role assignment, the guard knows who you are and still says `403 Forbidden`.
+
+> [!pitfall]
+> **Assigning `--system-assigned` identity and immediately deploying a private ACR image without pre-granting `AcrPull`.** A system-assigned identity does not exist until the app is created, creating a chicken-and-egg pull failure; use a User-Assigned Managed Identity with `AcrPull` pre-assigned before `az containerapp create`.
 
 ### Core Concepts
 
@@ -480,30 +507,89 @@ The tell for "missing role assignment" vs "wrong secret" is in the logs/provisio
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] Secrets, Managed Identity & Config — Master Cheat Sheet
+> ### 1. App Secrets & Key Vault References
+> - `az containerapp secret set --name <app> -g <rg> --secrets "db-conn=Server=..."`: Store encrypted app secret.
+> - `--set-env-vars "DB_CONN=secretref:db-conn"`: Inject secret into runtime env var.
+> - `--secrets "db-conn=keyvaultref:https://<vault>.vault.azure.net/secrets/<name>,identityref:<uami-id|system>"`: Resolve secret from Key Vault at runtime.
+>
+> ### 2. Managed Identity & RBAC
+> - `az containerapp identity assign --name <app> -g <rg> --system-assigned`: Attach system-assigned identity.
+> - `az role assignment create --assignee <principalId> --role "Key Vault Secrets User" --scope <vaultId>`: Grant least-privilege vault read access.
+> - `az containerapp registry set --name <app> -g <rg> --server <acr>.azurecr.io --identity system`: Pull private ACR images without passwords.
+>
+> ### 3. Zero-Secret Security Checklist
+> - [ ] Zero plaintext passwords/keys in `properties.template.containers[].env`
+> - [ ] Key Vault uses `--enable-rbac-authorization true` (not mixed with legacy access policies)
+> - [ ] RBAC scoped to specific Key Vault / ACR resource ID (never subscription-wide)
+> - [ ] User-Assigned Identity used when `AcrPull` or `Key Vault Secrets User` is needed at initial creation
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the `secretref:` syntax for and what Kubernetes construct is it like?
-2. Why is a Key Vault reference better than storing the secret value directly on the app?
-3. System-assigned vs user-assigned identity — give one reason to pick each.
-4. You attached a managed identity and referenced a Key Vault secret, but the app crash-loops with a "forbidden" error. What's missing?
-5. How do you get the principal ID needed for a role assignment on a system-assigned identity?
-6. How does an app pull from a private ACR without storing a registry password?
-7. You fixed a missing role assignment but the next revision still fails immediately. Most likely reason?
+## Interview questions
+
+> [!interview]
+> **A Container App has a Managed Identity and a Key Vault reference, but new revisions crash-loop with `403 Forbidden`. How do you diagnose it?**  
+> `403 Forbidden` means Entra authentication succeeded, but authorization failed. Check: (1) `az role assignment list --assignee <principalId> --scope <vaultId>` for `Key Vault Secrets User`, (2) whether the vault uses legacy Access Policies instead of `--enable-rbac-authorization true`, and (3) whether RBAC propagation lag (1–2 minutes) hasn't completed yet.
+
+> [!interview]
+> **Why would you choose a User-Assigned Managed Identity over a System-Assigned Managed Identity for private ACR image pulls?**  
+> A System-Assigned identity is created alongside the Container App, so you cannot grant `AcrPull` to its `principalId` before `az containerapp create` attempts the first image pull. A User-Assigned Managed Identity can be created and granted `AcrPull` beforehand, and shared across a microservice fleet without hitting subscription role-assignment limits.
+
+> [!interview]
+> **How does `secretref:` differ from a Key Vault reference (`keyvaultref:`) in Azure Container Apps?**  
+> `secretref:` injects an encrypted secret stored inside the Container App resource itself, requiring a `secret set` update to rotate. A Key Vault reference stores only a URI pointer in ACA and resolves the value from Azure Key Vault at runtime via Managed Identity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Secrets, Managed Identity & Config Quiz](/practice/quiz/learn-aca-06-secrets-managed-identity/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the <code>secretref:</code> syntax for, and what Kubernetes construct is it like?</strong></summary>
 
-1. It injects the value of a named app secret into an environment variable at runtime; like a pod referencing a Kubernetes Secret via `valueFrom.secretKeyRef`.
-2. The app config holds only a pointer (the Key Vault secret URI) resolved via managed identity — the secret value never lives in the app resource, and rotating it in Key Vault propagates without editing the app.
-3. System-assigned: simplest, lifecycle tied to the app, unique to it. User-assigned: reusable across multiple apps and outlives any single app; good for shared permissions.
-4. A **role assignment** granting that identity access to the vault (e.g. *Key Vault Secrets User* scoped to the vault). Identity present but unauthorized = forbidden.
-5. `az containerapp identity show --name <app> --resource-group <rg> --query principalId -o tsv`.
-6. Attach a managed identity with **AcrPull** on the registry and configure `az containerapp registry set --identity <system|user-id>`; no password is stored.
-7. RBAC **propagation lag** — the new assignment hasn't taken effect yet. Wait a minute or two and roll another revision.
-
+It injects the value of a named encrypted ACA secret into an environment variable at runtime, analogous to a Pod's `valueFrom.secretKeyRef`.
 </details>
+
+<details>
+<summary><strong>2. Why is a Key Vault reference better than storing the secret value directly on the app?</strong></summary>
+
+ACA holds only the Key Vault URI pointer and resolves the secret via Managed Identity at runtime, so the value never sits in the app resource and rotations in Key Vault propagate cleanly.
+</details>
+
+<details>
+<summary><strong>3. Give one reason to pick System-Assigned vs. User-Assigned Managed Identity.</strong></summary>
+
+System-assigned is simplest and lifecycle-tied to one app; User-assigned can be pre-granted RBAC (`AcrPull`, `Key Vault Secrets User`) before app creation and shared across multiple apps.
+</details>
+
+<details>
+<summary><strong>4. You attached a Managed Identity and referenced a Key Vault secret, but the app fails with <code>403 Forbidden</code>. What is missing?</strong></summary>
+
+An RBAC role assignment (such as `Key Vault Secrets User`) scoped to that Key Vault (or the vault is using legacy Access Policies instead of RBAC).
+</details>
+
+<details>
+<summary><strong>5. How do you retrieve the <code>principalId</code> of a System-Assigned Managed Identity?</strong></summary>
+
+`az containerapp identity show --name <app> --resource-group <rg> --query principalId -o tsv`
+</details>
+
+<details>
+<summary><strong>6. You just granted <code>Key Vault Secrets User</code>, but an immediate revision rollout still fails with 403. Why?</strong></summary>
+
+RBAC propagation lag—Azure role assignments can take 60–90 seconds to propagate before a new revision can resolve the secret.
+</details>
+
+---
+
+## Summary
+
+- **Never store plaintext credentials in env vars:** use `secretref:` for app-scoped encrypted secrets and `keyvaultref:` for Key Vault-backed secrets.
+- **Managed Identities eliminate static passwords** for both Key Vault secret resolution and private ACR image pulls (`AcrPull`).
+- **User-Assigned Identities solve fleet scale and chicken-and-egg pulls** by decoupling RBAC grants from individual app creation.
+- **Always check RBAC scope, vault auth mode, and propagation lag** when diagnosing `403 Forbidden` startup errors.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Monitoring AKS: Container Insights",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/07-aks/06-monitoring-aks-azure-monitor-container-insights/README.md",
+  "description": "Container Insights DaemonSet architecture, Log Analytics tables (ContainerLogV2, KubePodInventory, KubeEvents), ingestion lag, and workspace cleanup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the relationship between Azure Monitor, Container Insights, and a Log Analytics workspace?",
+      "options": [
+        { "id": "a", "text": "Azure Monitor is the umbrella observability platform; Container Insights is its AKS collector feature; Log Analytics stores and queries the data via KQL" },
+        { "id": "b", "text": "They are three unrelated third-party SaaS tools" },
+        { "id": "c", "text": "Container Insights replaces Azure Monitor completely" },
+        { "id": "d", "text": "Log Analytics runs inside each application Pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Container Insights is an Azure Monitor feature that ships AKS telemetry to a Log Analytics workspace."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "At 02:30 UTC an autoscaled pod OOMKills and is replaced by its ReplicaSet, so `kubectl logs --previous` returns `pod not found`. How do you investigate?",
+      "options": [
+        { "id": "a", "text": "Query KubePodInventory (ContainerStatusReason == 'OOMKilled') and ContainerLogV2 in Log Analytics" },
+        { "id": "b", "text": "Run kubectl top nodes" },
+        { "id": "c", "text": "Restart the AKS cluster" },
+        { "id": "d", "text": "Run az acr login" }
+      ],
+      "answer": ["a"],
+      "explanation": "Container Insights persists pod inventory and stdout/stderr in Log Analytics beyond pod deletion."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Log Analytics table holds shipped container `stdout` and `stderr` log lines in modern Container Insights?",
+      "options": [
+        { "id": "a", "text": "ContainerLogV2" },
+        { "id": "b", "text": "KubeEvents" },
+        { "id": "c", "text": "AzureActivity" },
+        { "id": "d", "text": "ContainerAppConsoleLogs_CL" }
+      ],
+      "answer": ["a"],
+      "explanation": "ContainerLogV2 stores structured container stdout/stderr logs in AKS Container Insights."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You enabled Container Insights 30 seconds ago and queried `ContainerLogV2`, getting 0 rows. What are the two most likely causes?",
+      "options": [
+        { "id": "a", "text": "2-5 minute ingestion lag, or querying a different workspace than the auto-created DefaultResourceGroup-* workspace" },
+        { "id": "b", "text": "KQL only works on Windows nodes" },
+        { "id": "c", "text": "Container Insights only runs on --tier standard" },
+        { "id": "d", "text": "kubectl delete removed the table" }
+      ],
+      "answer": ["a"],
+      "explanation": "Expect a 2-5 minute ingestion delay, and verify the exact workspace ID via az aks show --query addonProfiles.omsagent.config."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which command reveals the exact Log Analytics workspace resource ID that Container Insights is shipping to?",
+      "options": [
+        { "id": "a", "text": "az aks show -g rg-aks-learn -n aks-learn --query addonProfiles.omsagent.config" },
+        { "id": "b", "text": "kubectl get configmaps" },
+        { "id": "c", "text": "az group list" },
+        { "id": "d", "text": "kubectl describe hpa" }
+      ],
+      "answer": ["a"],
+      "explanation": "addonProfiles.omsagent.config.logAnalyticsWorkspaceResourceID shows the exact linked workspace."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why can Log Analytics charges continue after running `az group delete --name rg-aks-learn`?",
+      "options": [
+        { "id": "a", "text": "An auto-created workspace often lives in DefaultResourceGroup-<region>, outside rg-aks-learn, and survives cluster deletion" },
+        { "id": "b", "text": "az group delete leaves Worker VMs running" },
+        { "id": "c", "text": "Container Insights bills even when deleted" },
+        { "id": "d", "text": "Kubernetes Secrets bill per GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "A workspace in another resource group is not deleted with rg-aks-learn; check az monitor log-analytics workspace list."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does Container Insights collect logs and metrics from every AKS worker node?",
+      "options": [
+        { "id": "a", "text": "An Azure-managed DaemonSet (oms-agent / ama-logs) running one pod per node" },
+        { "id": "b", "text": "A sidecar injected into every user Pod" },
+        { "id": "c", "text": "Your laptop running kubectl logs -f" },
+        { "id": "d", "text": "Azure DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Container Insights deploys a privileged DaemonSet across all nodes to tail container logs and scrape kubelet/cAdvisor."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Enabling Container Insights makes `kubectl describe pod` and `kubectl logs` obsolete.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "They are complementary: kubectl is zero-lag for live pod triage right now, while Container Insights provides persistent history and alerts."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happened in the SEV-2 war story when a `DEBUG` log flag spiked ingestion from 8 GB/day to 190 GB/day?",
+      "options": [
+        { "id": "a", "text": "It hit the 50 GB daily workspace cap at 01:30 UTC, causing Azure to drop critical OOMKill logs at 02:15 UTC" },
+        { "id": "b", "text": "It scaled the AKS cluster to 100 nodes" },
+        { "id": "c", "text": "It deleted the ACR" },
+        { "id": "d", "text": "It disabled Ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verbose DEBUG logging drove unexpected ingestion spend and exhausted the daily cap, blinding telemetry during an incident."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Log Analytics table stores Kubernetes API events such as `FailedScheduling` and `BackOff`?",
+      "options": [
+        { "id": "a", "text": "KubeEvents" },
+        { "id": "b", "text": "ContainerLogV2" },
+        { "id": "c", "text": "InsightsMetrics" },
+        { "id": "d", "text": "AzureMetrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "KubeEvents persists cluster-wide Kubernetes event records beyond their short etcd TTL."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Log Analytics table records node and container CPU/memory working set metrics over time?",
+      "options": [
+        { "id": "a", "text": "InsightsMetrics" },
+        { "id": "b", "text": "KubeEvents" },
+        { "id": "c", "text": "ContainerLogV2" },
+        { "id": "d", "text": "RoleAssignments" }
+      ],
+      "answer": ["a"],
+      "explanation": "InsightsMetrics (and Perf) stores historical node and container CPU/memory/disk/network metrics."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `az aks disable-addons -g rg-aks-learn -n aks-learn -a monitoring` do?",
+      "options": [
+        { "id": "a", "text": "Stops new telemetry collection from the cluster, but does NOT delete the Log Analytics workspace or existing data" },
+        { "id": "b", "text": "Deletes the entire Resource Group" },
+        { "id": "c", "text": "Deletes all user Deployments" },
+        { "id": "d", "text": "Purges Key Vault" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disabling the add-on removes the DaemonSet; you must explicitly delete the workspace if you want retention billing stopped."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the default free data retention period in Log Analytics before extended retention charges apply?",
+      "options": [
+        { "id": "a", "text": "31 days" },
+        { "id": "b", "text": "1 hour" },
+        { "id": "c", "text": "365 days" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Log Analytics includes 31 days of retention by default; longer retention incurs per-GB monthly fees."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `KubePodInventory` field helps you find pods that were `OOMKilled`?",
+      "options": [
+        { "id": "a", "text": "ContainerStatusReason == 'OOMKilled'" },
+        { "id": "b", "text": "PodLabel == 'OOM'" },
+        { "id": "c", "text": "IngressClass == 'nginx'" },
+        { "id": "d", "text": "StorageClass == 'managed-csi'" }
+      ],
+      "answer": ["a"],
+      "explanation": "KubePodInventory tracks ContainerStatusReason and ContainerRestartCount across pod lifecycles."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: On newer AKS clusters using Azure Monitor Agent, monitoring pods in `kube-system` may be named `ama-logs-*` rather than `oms-agent-*`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Newer AKS versions use ama-logs (Azure Monitor Agent) pods in kube-system."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command lists all Log Analytics workspaces across your active subscription during teardown?",
+      "options": [
+        { "id": "a", "text": "az monitor log-analytics workspace list --output table" },
+        { "id": "b", "text": "kubectl get workspaces" },
+        { "id": "c", "text": "az aks nodepool list" },
+        { "id": "d", "text": "az network public-ip list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az monitor log-analytics workspace list surfaces any workspaces living in DefaultResourceGroup-* or other RGs."
+    }
+  ]
+}

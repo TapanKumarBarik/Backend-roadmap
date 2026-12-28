@@ -1,0 +1,213 @@
+{
+  "title": "Scaling AKS: Cluster Autoscaler & HPA",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/07-aks/05-scaling-aks-cluster-autoscaler-and-hpa/README.md",
+  "description": "Two-layer autoscaling with HPA and Cluster Autoscaler, Pending pods trigger, requests.cpu denominator, --max-count cost guardrails, and scale-down cooldowns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the distinct responsibility of HPA versus AKS Cluster Autoscaler?",
+      "options": [
+        { "id": "a", "text": "HPA scales pod replicas based on metrics; Cluster Autoscaler scales VM nodes in a node pool when pods are unschedulable (Pending)" },
+        { "id": "b", "text": "HPA scales VM nodes; Cluster Autoscaler scales pod replicas" },
+        { "id": "c", "text": "Both scale only pods" },
+        { "id": "d", "text": "Cluster Autoscaler replaces metrics-server" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA adjusts Deployment replicas; Cluster Autoscaler adds/removes VMSS nodes in the pool."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your HPA reports `TARGETS: <unknown>/60%` even though `kubectl top pods` shows live CPU usage. What is the cause?",
+      "options": [
+        { "id": "a", "text": "At least one container in the scaled Deployment is missing resources.requests.cpu" },
+        { "id": "b", "text": "metrics-server is broken" },
+        { "id": "c", "text": "Cluster Autoscaler is disabled" },
+        { "id": "d", "text": "The node pool is at --max-count" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA needs resources.requests.cpu as the denominator to compute utilization %; missing requests yield <unknown>."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the visible trigger in `kubectl get pods` that tells AKS Cluster Autoscaler to provision a new node?",
+      "options": [
+        { "id": "a", "text": "Unschedulable Pending pods (e.g., FailedScheduling: Insufficient cpu)" },
+        { "id": "b", "text": "Pods in CrashLoopBackOff" },
+        { "id": "c", "text": "Pods in ImagePullBackOff" },
+        { "id": "d", "text": "Completed Job pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cluster Autoscaler scans for Pending pods that cannot fit on existing nodes and adds a VMSS node."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "HPA scaled a Deployment to 10 replicas, 4 pods are `Pending`, and Cluster Autoscaler (`min: 1, max: 3`) stays at 3 nodes after 10 minutes. Why?",
+      "options": [
+        { "id": "a", "text": "Cluster Autoscaler reached its configured --max-count 3 ceiling" },
+        { "id": "b", "text": "CA takes 2 hours to scale up" },
+        { "id": "c", "text": "HPA blocked CA" },
+        { "id": "d", "text": "metrics-server crashed" }
+      ],
+      "answer": ["a"],
+      "explanation": "--max-count is a hard upper limit on node count; CA will never provision beyond it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is Cluster Autoscaler's `--max-count` a critical cost control as well as a capacity setting?",
+      "options": [
+        { "id": "a", "text": "Every added node is a billable Azure VM, so --max-count caps runaway spend from spikes or misconfigured HPAs" },
+        { "id": "b", "text": "--max-count caps pod memory" },
+        { "id": "c", "text": "--max-count disables Public IPs" },
+        { "id": "d", "text": "--max-count makes VMs free" }
+      ],
+      "answer": ["a"],
+      "explanation": "A tightly bounded --max-count acts as a financial circuit breaker against runaway VM provisioning."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How long does AKS Cluster Autoscaler typically wait on scale-up vs. scale-down?",
+      "options": [
+        { "id": "a", "text": "Scale-up takes ~2-5 minutes (booting an Azure VM); scale-down waits ~10 minutes of sustained low utilization" },
+        { "id": "b", "text": "Scale-up is 1 second; scale-down is 1 second" },
+        { "id": "c", "text": "Scale-down is instant; scale-up takes 1 hour" },
+        { "id": "d", "text": "Neither scales automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scale-up boots a real VM in 2-5 min; scale-down waits ~10 min to prevent node flapping."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Traffic dropped 20 minutes ago and HPA returned to 1 replica, yet an extra node has not scaled down. Which pod-level blocker can prevent CA from draining it?",
+      "options": [
+        { "id": "a", "text": "A standalone pod without a controller, local-storage emptyDir, or a strict PodDisruptionBudget" },
+        { "id": "b", "text": "A ClusterIP Service" },
+        { "id": "c", "text": "A ConfigMap in another namespace" },
+        { "id": "d", "text": "An attached ACR" }
+      ],
+      "answer": ["a"],
+      "explanation": "CA refuses to drain nodes hosting standalone pods, unannotated emptyDir storage, or blocking PDBs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command changes Cluster Autoscaler's `--min-count` and `--max-count` without disabling and re-enabling it?",
+      "options": [
+        { "id": "a", "text": "az aks nodepool update ... --update-cluster-autoscaler --min-count 1 --max-count 4" },
+        { "id": "b", "text": "kubectl edit hpa" },
+        { "id": "c", "text": "az aks scale --autoscaler" },
+        { "id": "d", "text": "kubectl autoscale nodepool" }
+      ],
+      "answer": ["a"],
+      "explanation": "--update-cluster-autoscaler modifies min/max bounds live on an already-enabled node pool."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: You can set `--min-count 0` on a System Node Pool when enabling Cluster Autoscaler.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "System Node Pools require --min-count >= 1; only User Node Pools can scale down to 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What formula does HPA use to calculate desired replica count?",
+      "options": [
+        { "id": "a", "text": "ceil(currentReplicas * (currentMetric / targetMetric))" },
+        { "id": "b", "text": "currentReplicas + maxCount" },
+        { "id": "c", "text": "nodeCount * 2" },
+        { "id": "d", "text": "limits.cpu / requests.memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA scales proportionally to the ratio of current metric value to target metric value."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which component provides live CPU and memory metrics to HPA on AKS?",
+      "options": [
+        { "id": "a", "text": "metrics-server (preinstalled on AKS)" },
+        { "id": "b", "text": "Envoy" },
+        { "id": "c", "text": "kubelogin" },
+        { "id": "d", "text": "Azure DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "metrics-server scrapes kubelet/cAdvisor and serves the Kubernetes metrics API used by HPA and kubectl top."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command creates an HPA targeting 50% CPU utilization between 1 and 15 replicas?",
+      "options": [
+        { "id": "a", "text": "kubectl autoscale deployment php-apache --cpu-percent=50 --min=1 --max=15" },
+        { "id": "b", "text": "az aks nodepool update --cpu-percent 50" },
+        { "id": "c", "text": "kubectl scale deployment php-apache --replicas=15" },
+        { "id": "d", "text": "kubectl top pods --autoscale" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl autoscale creates a HorizontalPodAutoscaler resource with min/max replicas and CPU target."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the typical HPA scale-down stabilization window in `autoscaling/v2`?",
+      "options": [
+        { "id": "a", "text": "~5 minutes" },
+        { "id": "b", "text": "2 seconds" },
+        { "id": "c", "text": "24 hours" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA uses a ~5-minute stabilization window by default to avoid thrashing replica counts."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Leaving a busybox `load-generator` pod running after a scaling lab can keep HPA and Cluster Autoscaler scaled out to `--max-count` overnight.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Continuous synthetic load keeps CPU above the HPA target, preventing both HPA and CA from scaling down."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command disables Cluster Autoscaler on `nodepool1`?",
+      "options": [
+        { "id": "a", "text": "az aks nodepool update --resource-group rg --cluster-name aks-learn --name nodepool1 --disable-cluster-autoscaler" },
+        { "id": "b", "text": "kubectl delete nodepool nodepool1" },
+        { "id": "c", "text": "kubectl delete hpa --all" },
+        { "id": "d", "text": "az aks stop" }
+      ],
+      "answer": ["a"],
+      "explanation": "--disable-cluster-autoscaler turns off automatic node pool scaling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `az aks nodepool show ... --query \"[autoScalerProfile,maxCount,minCount]\"` help you verify?",
+      "options": [
+        { "id": "a", "text": "The node pool's active Cluster Autoscaler min/max node bounds" },
+        { "id": "b", "text": "The Ingress EXTERNAL-IP" },
+        { "id": "c", "text": "The ACR login server" },
+        { "id": "d", "text": "The PodDisruptionBudget" }
+      ],
+      "answer": ["a"],
+      "explanation": "It inspects the node pool's configured minCount and maxCount limits."
+    }
+  ]
+}

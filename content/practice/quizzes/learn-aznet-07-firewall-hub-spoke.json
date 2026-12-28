@@ -1,0 +1,213 @@
+{
+  "title": "Azure Firewall & Hub-Spoke Architecture",
+  "topic": "azure",
+  "difficulty": "advanced",
+  "module": "learn/05-azure-networking/07-azure-firewall-and-hub-spoke/README.md",
+  "description": "Hub-and-spoke inspection, User-Defined Routes (0.0.0.0/0 -> VirtualAppliance), symmetric routing, AzureFirewallSubnet, and NAT/Network/Application rule hierarchy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You deployed Azure Firewall with an Application Rule allowing only `*.ubuntu.com`, yet a spoke VM can still curl `https://example.com`. What is most likely missing?",
+      "options": [
+        { "id": "a", "text": "A Route Table (UDR) on the spoke subnet routing `0.0.0.0/0` to the Firewall's private IP (`VirtualAppliance`)" },
+        { "id": "b", "text": "A Public IP on the spoke VM" },
+        { "id": "c", "text": "An Application Gateway in `AzureFirewallSubnet`" },
+        { "id": "d", "text": "Auto-registration on a Private DNS zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a UDR overriding Azure's default system routes, spoke traffic goes straight to the internet and bypasses the firewall completely."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three conditions must all align for Spoke A to reach Spoke B through a Hub Azure Firewall?",
+      "options": [
+        { "id": "a", "text": "UDRs on both spoke subnets pointing to the firewall IP, `--allow-forwarded-traffic` on all peering links, and a Firewall Network Rule" },
+        { "id": "b", "text": "Direct peering between Spoke A and Spoke B, a NAT Gateway, and an Application Rule" },
+        { "id": "c", "text": "Only a UDR on Spoke A and an NSG on Spoke B" },
+        { "id": "d", "text": "A `GatewaySubnet` and `WAF_v2` Application Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "All three layers must align: symmetric UDRs to the firewall, `--allow-forwarded-traffic` on peerings, and an allowing Network Rule."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In what order does Azure Firewall evaluate its three rule collections, and what happens if nothing matches?",
+      "options": [
+        { "id": "a", "text": "NAT rules -> Network rules -> Application rules -> implicit default Deny" },
+        { "id": "b", "text": "Application rules -> Network rules -> NAT rules -> implicit default Allow" },
+        { "id": "c", "text": "Network rules -> NAT rules -> Application rules -> implicit default Allow" },
+        { "id": "d", "text": "Only Application rules are evaluated for TCP 443" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall evaluates NAT (DNAT) first, then Network (L3/L4), then Application (L7 FQDN), and denies anything unmatched."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Azure Firewall rule type filters outbound traffic by destination FQDN (such as `*.ubuntu.com`)?",
+      "options": [
+        { "id": "a", "text": "Application rule" },
+        { "id": "b", "text": "Network rule" },
+        { "id": "c", "text": "NAT rule" },
+        { "id": "d", "text": "NSG Service Tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application rules operate at Layer 7 and filter outbound HTTP/HTTPS traffic by target FQDN."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Spoke A has a UDR `0.0.0.0/0 -> 10.0.1.4`, and the firewall Network Rule allows `10.1.0.0/16 -> 10.2.0.0/16:443`. Logs show `Allow`, yet TCP handshakes time out because Spoke B has no UDR. Why?",
+      "options": [
+        { "id": "a", "text": "Asymmetric routing: Spoke B's reply packets bypass the firewall and stateful inspection drops the flow" },
+        { "id": "b", "text": "Azure Firewall blocks TCP 443 in Network rules" },
+        { "id": "c", "text": "VNet peering is transitive for return packets only" },
+        { "id": "d", "text": "Spoke B needs a Basic Public IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "When Spoke B lacks a UDR to the firewall, return traffic takes a different path than forward traffic, breaking stateful inspection."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if you attach a UDR with `0.0.0.0/0 -> VirtualAppliance (10.0.1.4)` directly onto `AzureFirewallSubnet`?",
+      "options": [
+        { "id": "a", "text": "A self-routing loop breaks outbound traffic and blocks platform control-plane connectivity" },
+        { "id": "b", "text": "It doubles firewall throughput" },
+        { "id": "c", "text": "It automatically enables threat intelligence" },
+        { "id": "d", "text": "Nothing changes because `AzureFirewallSubnet` ignores UDRs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never point `AzureFirewallSubnet`'s default route at itself (`VirtualAppliance`); it must keep its direct `Internet` next hop."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What exact subnet name and minimum recommended prefix size does Azure Firewall require?",
+      "options": [
+        { "id": "a", "text": "`AzureFirewallSubnet`, `/26` or larger" },
+        { "id": "b", "text": "`FirewallSubnet`, `/28` or larger" },
+        { "id": "c", "text": "`GatewaySubnet`, `/27` or larger" },
+        { "id": "d", "text": "`AzureFirewallSubnet`, `/29`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall requires a dedicated subnet named `AzureFirewallSubnet` (case-sensitive) with at least a `/26` prefix."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `az network route-table route create`, which `--next-hop-type` and `--next-hop-ip-address` steer traffic to Azure Firewall?",
+      "options": [
+        { "id": "a", "text": "`--next-hop-type VirtualAppliance` and `--next-hop-ip-address <firewall-private-ip>`" },
+        { "id": "b", "text": "`--next-hop-type Internet` and `--next-hop-ip-address 0.0.0.0`" },
+        { "id": "c", "text": "`--next-hop-type VnetLocal` and `--next-hop-ip-address 10.0.1.4`" },
+        { "id": "d", "text": "`--next-hop-type None`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sending traffic to an Azure Firewall or NVA uses `--next-hop-type VirtualAppliance` with the appliance's private IP."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which CLI command lets you inspect the actual winning routes (system + UDRs) on a VM's network interface?",
+      "options": [
+        { "id": "a", "text": "az network nic show-effective-route-table -g <rg> -n <nic-name> -o table" },
+        { "id": "b", "text": "az network firewall show" },
+        { "id": "c", "text": "az network nsg rule list" },
+        { "id": "d", "text": "az network vnet list" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az network nic show-effective-route-table` displays the exact effective routes applied to a NIC."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `--next-hop-type None` do in an Azure Route Table?",
+      "options": [
+        { "id": "a", "text": "Blackholes (drops) traffic matching that address prefix" },
+        { "id": "b", "text": "Sends traffic to Azure's default internet edge" },
+        { "id": "c", "text": "Forwards traffic to a VPN Gateway" },
+        { "id": "d", "text": "Routes traffic within the local VNet" }
+      ],
+      "answer": ["a"],
+      "explanation": "`None` drops packets matching the route prefix."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you choose between NAT Gateway and Azure Firewall for a spoke subnet's outbound internet access?",
+      "options": [
+        { "id": "a", "text": "Use NAT Gateway when you only need predictable high-scale outbound SNAT IPs; use Azure Firewall when you need L7 FQDN filtering and centralized audit logging" },
+        { "id": "b", "text": "Use NAT Gateway for FQDN filtering and Azure Firewall for free SNAT" },
+        { "id": "c", "text": "NAT Gateway replaces VNet peering" },
+        { "id": "d", "text": "Azure Firewall cannot perform outbound SNAT" }
+      ],
+      "answer": ["a"],
+      "explanation": "NAT Gateway handles pure outbound SNAT without filtering; Azure Firewall adds L7 FQDN allow-listing, inter-spoke inspection, and centralized logs."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Network Security Groups (NSGs) can filter outbound traffic by destination FQDN such as `*.ubuntu.com`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "NSGs filter only by IP/CIDR, Service Tag, port, and protocol; FQDN filtering requires Azure Firewall Application Rules."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is it good practice to use NSGs for basic subnet micro-segmentation instead of relying solely on Azure Firewall?",
+      "options": [
+        { "id": "a", "text": "NSGs are free and enforce defense-in-depth at the subnet boundary, while Azure Firewall bills hourly and per-GB" },
+        { "id": "b", "text": "Azure Firewall cannot inspect TCP traffic" },
+        { "id": "c", "text": "NSGs support FQDN rules" },
+        { "id": "d", "text": "Azure Firewall only works inside a single subnet" }
+      ],
+      "answer": ["a"],
+      "explanation": "NSGs provide zero-cost subnet-level L3/L4 filtering alongside centralized Azure Firewall inspection."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Azure Firewall, at what level are `--priority` and `--action` (`Allow`/`Deny`) configured?",
+      "options": [
+        { "id": "a", "text": "At the rule collection level" },
+        { "id": "b", "text": "On the VNet peering link" },
+        { "id": "c", "text": "On the route table" },
+        { "id": "d", "text": "On `AzureFirewallSubnet` itself" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall rules live inside rule collections, and `--priority` and `--action` apply to the entire collection."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two resources in Track 05 bill substantial fixed hourly charges even when completely idle?",
+      "options": [
+        { "id": "a", "text": "Azure Firewall and Application Gateway (v2)" },
+        { "id": "b", "text": "VNets and NSGs" },
+        { "id": "c", "text": "Route Tables and ASGs" },
+        { "id": "d", "text": "VNet peering and Private DNS links" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall and Application Gateway v2 both accrue significant hourly charges even with zero traffic."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: If a Network Rule allows outbound TCP 443 to `*`, it matches before Application Rules are ever evaluated.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Network rules are evaluated before Application rules; an overly broad Network rule on 443 bypasses FQDN Application rule enforcement."
+    }
+  ]
+}

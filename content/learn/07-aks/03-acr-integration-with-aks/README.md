@@ -1,11 +1,32 @@
 # ACR Integration with AKS
 
-> **Prerequisites:** Completed Module 02 with a running `aks-learn` cluster context, local Docker CLI installed, and `az` CLI authenticated with `Owner` or `User Access Administrator` + `Contributor` permissions to create registries and Azure RBAC role assignments.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Cloud Platform Engineers.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 4 of 10** · Prerequisites: Deploying Workloads to AKS (`learn/07-aks/02-deploying-workloads-to-aks`)
+
+> [!sixty]
+> 1. **`az acr login` only authenticates your laptop to push—not AKS nodes to pull.** Node kubelets authenticate separately using the cluster's kubelet Managed Identity.
+> 2. **`az aks update --attach-acr <acr>` grants `AcrPull` RBAC automatically.** No `imagePullSecrets`, no per-namespace YAML, and no static passwords to rotate.
+> 3. **Distinguish pull errors in `kubectl describe pod` `Events`:** `401 unauthorized: authentication required` = missing `AcrPull` RBAC; `manifest unknown` = wrong image name or tag.
+> 4. **Use `imagePullSecrets` (`docker-registry`) only for cross-tenant or external registries.** Never leave the ACR `--admin-enabled true` user turned on in production.
+> 5. **RBAC propagation takes 30–90 seconds.** If a pod created immediately after `--attach-acr` still hits `ImagePullBackOff`, wait briefly and delete the failed pod to force a fresh pull.
 
 > [!TIP]
 > **The Golden Rule of AKS-to-ACR Authentication:** Always bind your Azure Container Registry to AKS using Managed Identity (`az aks update --attach-acr`) rather than enabling the ACR admin account or distributing static `imagePullSecrets`—`az acr login` only authenticates your local Docker CLI for *pushing*, whereas node kubelets require an `AcrPull` Azure RBAC assignment on the cluster's kubelet identity to *pull* private images.
+
+## Roadmap
+
+In this lesson you connect a private Azure Container Registry (ACR) to your AKS cluster using Managed Identity (`--attach-acr`), diagnose `ImagePullBackOff` events systematically, and compare Managed Identity against legacy `imagePullSecrets`.
+
+After this lecture you will be able to:
+- Separate local `docker push` authentication (`az acr login`) from node-level `kubelet` pull authentication (`--attach-acr`).
+- Bind an ACR to an AKS cluster via `az aks update --attach-acr` and verify the `AcrPull` RBAC role assignment on the registry scope.
+- Diagnose `401 unauthorized` vs `404 manifest unknown` vs `403 forbidden` pull errors in `kubectl describe pod` `Events`.
+- Explain when `imagePullSecrets` is still required (cross-tenant/external registries) and why the ACR admin user must remain disabled.
+
+> [!key]
+> Use `az aks update --attach-acr` so AKS's kubelet Managed Identity receives `AcrPull` across all namespaces without static `imagePullSecrets`.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -46,6 +67,12 @@ flowchart TD
     K8sSecret -->|Static username & password| Kubelet
     Kubelet -->|Basic auth pull| ACR
 ```
+
+> [!model]
+> Think of ACR integration like **a private warehouse with two separate doors**: `az acr login` gives *your delivery truck* (laptop Docker CLI) a badge to drop off crates (`docker push`), while `az aks update --attach-acr` programs the warehouse's loading dock to recognize *the factory's forklifts* (AKS kubelet Managed Identity) with `AcrPull` so pods don't need paper keys (`imagePullSecrets`).
+
+> [!pitfall]
+> **Enabling `--admin-enabled true` on ACR and pasting admin passwords into `imagePullSecrets` across namespaces.** Rotating or disabling that shared admin password breaks every newly scheduled pod cluster-wide with `ImagePullBackOff` during the next node upgrade.
 
 ### Core Concepts
 
@@ -676,28 +703,90 @@ No—that is the exact intended design of managed-identity ACR integration. Node
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] ACR Integration with AKS — Master Cheat Sheet
+> ### 1. Registry & Managed Identity Attachment
+> - `az acr create -g rg-aks-learn -n <acr> --sku Basic`: Provision a private registry.
+> - `az acr login -n <acr> && docker push <acr>.azurecr.io/demo-app:v1`: Authenticate local Docker CLI and push.
+> - `az aks update -g rg-aks-learn -n aks-learn --attach-acr <acr>`: Grant AKS kubelet identity `AcrPull`.
+> - `az aks update -g rg-aks-learn -n aks-learn --detach-acr <acr>`: Revoke `AcrPull` cleanly.
+>
+> ### 2. RBAC & Pull Diagnostics
+> - `az role assignment list --scope $(az acr show -n <acr> --query id -o tsv) -o table`: Confirm `AcrPull` exists.
+> - `kubectl describe pod <name>`: Check `Events` (`401 unauthorized` vs `manifest unknown`).
+> - `az acr update -n <acr> --admin-enabled false`: Keep shared admin user disabled.
+>
+> ### 3. Registry Security Checklist
+> - [ ] `az aks update --attach-acr` used for same-tenant ACRs (no `imagePullSecrets` in YAML)
+> - [ ] `AcrPull` role verified at ACR resource scope
+> - [ ] ACR admin user disabled (`--admin-enabled false`)
+> - [ ] `401` vs `404 manifest unknown` checked in `kubectl describe pod` before changing RBAC
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Why does a private ACR registry need explicit authentication for AKS to pull from it, unlike a public registry?
-2. What role does `az aks update --attach-acr` actually grant, and to whom?
-3. What's the concrete symptom in `kubectl describe pod` output when a pull fails due to missing authentication, versus a pull failure from a typo'd image name?
-4. Why is `--attach-acr` preferred over `imagePullSecrets` when both the ACR and AKS cluster are in a subscription you control?
-5. When might you still need `imagePullSecrets` instead of `--attach-acr`?
-6. What Kubernetes Secret type does `kubectl create secret docker-registry` produce, and where does a Pod reference it?
+## Interview questions
+
+> [!interview]
+> **A developer ran `az acr login` and `docker push` succeeded, yet AKS pods fail with `ImagePullBackOff`. Why?**  
+> `az acr login` only authenticates the developer's local Docker daemon for pushing images. AKS worker nodes pull images via the cluster's kubelet Managed Identity, which requires the `AcrPull` RBAC role on the registry (`az aks update --attach-acr`).
+
+> [!interview]
+> **How do you tell from `kubectl describe pod` whether `ImagePullBackOff` is an authentication problem versus a missing tag?**  
+> Authentication failures log `401 unauthorized: authentication required` in `Events`. Missing repositories or mistyped tags log `manifest unknown` or `not found` (meaning authentication succeeded, but the tag doesn't exist).
+
+> [!interview]
+> **Why is `--attach-acr` preferred over `imagePullSecrets`, and when would you still use `imagePullSecrets`?**  
+> `--attach-acr` uses Entra Managed Identity with automatic token rotation, zero stored credentials, and cluster-wide scope across all namespaces. You still use `imagePullSecrets` (`kubernetes.io/dockerconfigjson`) when pulling from cross-tenant ACRs or external third-party registries where Azure RBAC cannot be granted.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ACR Integration with AKS Quiz](/practice/quiz/learn-aks-03-acr-integration/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Why does a private ACR need explicit authentication for AKS pulls unlike Docker Hub public images?</strong></summary>
 
-1. Because ACR registries are private by default — pulling requires a credential of some kind, whereas a public registry allows anonymous pulls.
-2. It grants the AKS cluster's managed identity the `AcrPull` role, scoped to that specific ACR registry — pull-only access, nothing else.
-3. Missing authentication shows an `Events` message like `unauthorized: authentication required` / `401 Unauthorized`; a typo'd image name or tag typically shows a `manifest unknown` / `not found` style error instead — both surface as `ImagePullBackOff`/`ErrImagePull` states, but the underlying message differs.
-4. Because it needs no stored credential, nothing to rotate or leak, and is managed automatically by Azure via the role assignment — strictly less operational burden for the common single-subscription case.
-5. When the ACR and AKS cluster live in different tenants/subscriptions where you can't or don't want to grant a cross-boundary role assignment, or in automation contexts that specifically require an explicit credential.
-6. `docker-registry` type Secret; a Pod (or its Deployment's pod template) references it via `spec.imagePullSecrets: [{name: <secret-name>}]`.
-
+ACR registries are private by default, so every node's kubelet must present valid pull credentials (`AcrPull` via Managed Identity or `imagePullSecrets`).
 </details>
+
+<details>
+<summary><strong>2. What RBAC role does <code>az aks update --attach-acr</code> grant, and to whom?</strong></summary>
+
+It grants the **AcrPull** role (pull-only) to the AKS cluster's **kubelet Managed Identity**, scoped to that specific ACR.
+</details>
+
+<details>
+<summary><strong>3. What is the concrete symptom in <code>kubectl describe pod</code> for missing auth vs. a mistyped image tag?</strong></summary>
+
+Missing auth reports `unauthorized: authentication required` (`401`); a mistyped image/tag reports `manifest unknown` / `not found` (`404`).
+</details>
+
+<details>
+<summary><strong>4. Why is <code>--attach-acr</code> preferred over <code>imagePullSecrets</code> in a single tenant?</strong></summary>
+
+No static credentials are stored or rotated, and it works transparently across all namespaces without adding `imagePullSecrets` to Pod specs.
+</details>
+
+<details>
+<summary><strong>5. When is <code>imagePullSecrets</code> still required instead of <code>--attach-acr</code>?</strong></summary>
+
+When pulling from an ACR in a different Entra tenant or an external third-party private registry where Azure RBAC cannot be assigned.
+</details>
+
+<details>
+<summary><strong>6. What Kubernetes Secret type does <code>kubectl create secret docker-registry</code> create, and where is it referenced?</strong></summary>
+
+A `kubernetes.io/dockerconfigjson` (`docker-registry`) Secret, referenced in `spec.imagePullSecrets` on a Pod or Deployment template.
+</details>
+
+---
+
+## Summary
+
+- **`az acr login` pushes from your workstation; `--attach-acr` pulls from AKS nodes** via the kubelet Managed Identity (`AcrPull`).
+- **No `imagePullSecrets` are needed** for `--attach-acr`—authentication happens transparently at the node level across all namespaces.
+- **Inspect `kubectl describe pod` `Events`** to separate `401 unauthorized` (RBAC/auth) from `manifest unknown` (bad tag) and wait 30–90s for RBAC propagation.
+- **Keep ACR `--admin-enabled false`** and reserve `imagePullSecrets` strictly for cross-tenant or external registries.
 
 ---
 

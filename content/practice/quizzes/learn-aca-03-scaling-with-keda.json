@@ -1,0 +1,211 @@
+{
+  "title": "Scaling with KEDA in ACA",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/06-azure-container-apps/03-scaling-with-keda/README.md",
+  "description": "KEDA HTTP/TCP/Queue scale rules, scale-to-zero mechanics, fail-closed silent failures, and min/max replica clamping.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which autoscaling engine powers Azure Container Apps under the hood?",
+      "options": [
+        { "id": "a", "text": "KEDA (Kubernetes Event-driven Autoscaling)" },
+        { "id": "b", "text": "AWS Karpenter" },
+        { "id": "c", "text": "Docker Swarm Replicator" },
+        { "id": "d", "text": "Azure VM Scale Sets Classic" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACA embeds KEDA natively so you configure HTTP, TCP, Queue, Service Bus, CPU/memory, and Cron scale rules directly on the Container App."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can an HTTP or `azure-queue` scale rule scale from 0 to 1 replicas, whereas a CPU-only rule cannot?",
+      "options": [
+        { "id": "a", "text": "CPU rules are disabled in Consumption plans" },
+        { "id": "b", "text": "At 0 replicas no container emits CPU metrics; Envoy buffers HTTP requests and KEDA polls queues externally" },
+        { "id": "c", "text": "CPU rules only work on Windows containers" },
+        { "id": "d", "text": "Envoy blocks CPU metrics" }
+      ],
+      "answer": ["b"],
+      "explanation": "Zero replicas produce zero CPU/memory telemetry, so only external triggers (HTTP/TCP via Envoy or queue/event scalers) can wake an app from zero."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does KEDA behave in ACA when an `azure-queue` rule has a misspelled `queueName` or a broken `--scale-rule-auth` secret?",
+      "options": [
+        { "id": "a", "text": "It crashes the Container App immediately" },
+        { "id": "b", "text": "It fails closed and silent, holding the app at --min-replicas while logging errors only to ContainerAppSystemLogs" },
+        { "id": "c", "text": "It scales to --max-replicas as a safety fallback" },
+        { "id": "d", "text": "It deletes the Storage Queue" }
+      ],
+      "answer": ["b"],
+      "explanation": "KEDA fails closed at --min-replicas without crashing the app; diagnostic errors appear in ContainerAppSystemLogs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You set `--min-replicas 1 --max-replicas 6` and `queueLength=25` on an `azure-queue` rule. If 500 messages arrive at once, how many replicas launch?",
+      "options": [
+        { "id": "a", "text": "20 replicas" },
+        { "id": "b", "text": "6 replicas" },
+        { "id": "c", "text": "1 replica" },
+        { "id": "d", "text": "25 replicas" }
+      ],
+      "answer": ["b"],
+      "explanation": "KEDA computes ceil(500 / 25) = 20 desired replicas, then clamps to --max-replicas 6."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `--scale-rule-http-concurrency 20`, what does `20` represent?",
+      "options": [
+        { "id": "a", "text": "Maximum total requests per day" },
+        { "id": "b", "text": "Target concurrent HTTP requests per replica" },
+        { "id": "c", "text": "Maximum replicas allowed" },
+        { "id": "d", "text": "Cooldown seconds before scaling down" }
+      ],
+      "answer": ["b"],
+      "explanation": "concurrentRequests sets the target number of concurrent requests handled by each replica before KEDA adds another."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In `--scale-rule-auth \"connection=queue-conn\"`, what does `queue-conn` refer to?",
+      "options": [
+        { "id": "a", "text": "The Storage Account name" },
+        { "id": "b", "text": "A Container App secret holding the connection string" },
+        { "id": "c", "text": "The Azure Queue name" },
+        { "id": "d", "text": "A Log Analytics workspace ID" }
+      ],
+      "answer": ["b"],
+      "explanation": "--scale-rule-auth maps the scaler's auth parameter (connection) to a named secret defined on the Container App."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: If `--min-replicas` equals `--max-replicas`, KEDA scale rules are effectively inert.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When min equals max, there is zero room to scale up or down regardless of trigger metrics."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why did a Storage Account key rotation cause `order-worker` (`--min-replicas 0`) to stay stuck at 0 replicas with zero application logs?",
+      "options": [
+        { "id": "a", "text": "No containers were running to emit app logs, and KEDA got HTTP 403 polling the queue with the stale secret" },
+        { "id": "b", "text": "Azure deleted the Container App on key rotation" },
+        { "id": "c", "text": "Storage Queues do not support key rotation" },
+        { "id": "d", "text": "Envoy blocked outbound Storage traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 0 replicas only KEDA polls the queue; a stale secret triggers HTTP 403 in ContainerAppSystemLogs while leaving replicas at 0."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command inspects the scale rules and min/max replica bounds currently configured on a Container App?",
+      "options": [
+        { "id": "a", "text": "az containerapp show --name web -g rg --query properties.template.scale -o jsonc" },
+        { "id": "b", "text": "az containerapp env list" },
+        { "id": "c", "text": "az containerapp ingress show" },
+        { "id": "d", "text": "az storage queue list" }
+      ],
+      "answer": ["a"],
+      "explanation": "properties.template.scale contains minReplicas, maxReplicas, and the rules array."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which KEDA scale rule type allows predictable pre-warming of replicas during business hours and scaling to zero overnight?",
+      "options": [
+        { "id": "a", "text": "cron" },
+        { "id": "b", "text": "cpu" },
+        { "id": "c", "text": "memory" },
+        { "id": "d", "text": "http" }
+      ],
+      "answer": ["a"],
+      "explanation": "The KEDA cron scaler scales to desiredReplicas inside a scheduled start/end window and allows scale-to-zero outside it."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: A background queue worker using an `azure-queue` scale rule requires `--ingress external` so KEDA can wake it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Queue workers should omit ingress completely; KEDA polls the external queue directly and scales replicas from 0."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you tighten `--scale-rule-http-concurrency` from `20` to `5` under the same traffic load, what happens?",
+      "options": [
+        { "id": "a", "text": "Fewer replicas run" },
+        { "id": "b", "text": "More replicas run (up to --max-replicas)" },
+        { "id": "c", "text": "Scale-to-zero is disabled" },
+        { "id": "d", "text": "Ingress switches to TCP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lowering the per-replica concurrency threshold increases ceil(load / threshold), provisioning more replicas for the same load."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should you look first when diagnosing why a KEDA scale rule is not scaling up a worker from 0 replicas?",
+      "options": [
+        { "id": "a", "text": "ContainerAppSystemLogs_CL in Log Analytics plus properties.template.scale.rules" },
+        { "id": "b", "text": "Local Docker Desktop logs" },
+        { "id": "c", "text": "The app's HTTP 200 access logs" },
+        { "id": "d", "text": "kubectl describe node" }
+      ],
+      "answer": ["a"],
+      "explanation": "KEDA scaler errors (auth failures, missing queues) are written to ContainerAppSystemLogs_CL, not container stdout."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What role does `--max-replicas` play beyond limiting cost during a traffic spike?",
+      "options": [
+        { "id": "a", "text": "It caps the blast radius on downstream databases and APIs (e.g., preventing connection-pool exhaustion)" },
+        { "id": "b", "text": "It sets the container's memory limit" },
+        { "id": "c", "text": "It enables Dapr sidecars" },
+        { "id": "d", "text": "It creates a Private DNS Zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "--max-replicas acts as a protective ceiling against runaway scaling and downstream database connection exhaustion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two scale rule types rely on Envoy's activator to buffer incoming connections and wake an app from 0 replicas?",
+      "options": [
+        { "id": "a", "text": "http and tcp" },
+        { "id": "b", "text": "cpu and memory" },
+        { "id": "c", "text": "azure-queue and cron" },
+        { "id": "d", "text": "cpu and http" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envoy intercepts and buffers incoming HTTP or TCP traffic at 0 replicas to trigger KEDA scale-from-zero."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Setting `--min-replicas 1` eliminates cold-start latency at the cost of 24/7 compute billing for that warm replica.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Keeping at least 1 replica warm prevents cold starts while incurring continuous vCPU/memory charges."
+    }
+  ]
+}

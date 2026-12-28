@@ -1,8 +1,29 @@
 # Azure Networking Overview & CLI Setup
 
-> **Prerequisites:** Active Azure subscription (`Contributor` or `Network Contributor` role), Azure CLI (`az` >= 2.50), and foundational networking concepts (CIDR, TCP/UDP, DNS, NAT, stateful firewalls).  
-> **Estimated Reading Time:** 20 minutes  
-> **Target Audience:** Backend Engineers, Cloud Infrastructure Engineers, Platform / SRE Teams.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 1 of 9** · Prerequisites: Active Azure subscription (`Contributor` or `Network Contributor` role), Azure CLI (`az` >= 2.50), and foundational networking concepts (CIDR, TCP/UDP, DNS, NAT, stateful firewalls)
+
+> [!sixty]
+> 1. **Every Azure networking resource lives in one Resource Group inside one Subscription.** Deleting a resource group (`az group delete`) purges every child resource inside it, making it your primary cost-control and cleanup boundary.
+> 2. **Most `az network ... create` commands are not idempotent.** Running `create` twice either errors or mutates state unexpectedly; always inspect existing state with `show` and modify with `update`.
+> 3. **Pin your subscription before every session.** A `ResourceGroupNotFound` error is most often an unpinned `az account set` pointing at the wrong subscription rather than a deleted resource.
+> 4. **Keep each module's resources in a single region.** Cross-region NIC-to-VNet attachments fail, and cross-region traffic adds latency, peering complexity, and egress charges.
+> 5. **`az network` ships in the core Azure CLI.** No separate extension is required for VNets, NSGs, Load Balancers, NAT Gateways, or Private DNS; verify anytime with `az network -h`.
+
+## Roadmap
+
+Before you carve subnets, attach NSGs, or deploy Load Balancers, your `az` CLI context must point to the right subscription, resource group, and region. In Azure, a single unpinned CLI session can silently provision billable gateways into a sandbox subscription while leaving staging deployments broken.
+
+After this lesson you will be able to:
+
+- authenticate the Azure CLI and pin your active subscription with `az account set`
+- explain the ARM hierarchy across Tenant, Subscription, Resource Group, and Region
+- map general networking primitives (CIDR, stateful firewall, L4/L7 LB, SNAT) onto Azure resources
+- create, inspect, and cleanly tear down lab resource groups without leaving orphaned billable assets
+
+> [!key] Azure Resource Manager enforces a strict containment hierarchy—Tenant → Subscription → Resource Group → Resource—so verifying `az account show` and keeping each lab in one regional resource group prevents both `ResourceGroupNotFound` errors and orphaned billing.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Azure CLI & ARM Networking:** Every Azure networking resource belongs to **one Resource Group** inside **one Subscription**, and most `az network ... create` commands are **not idempotent**. Always verify `az account show` before mutating infrastructure, keep each module's resources inside a single region, and inspect existing state with `show` before running `create` or `update`.
@@ -14,6 +35,9 @@
 Every command in this track runs against your real subscription, so before you create anything you need a working, authenticated `az` CLI pointed at the right subscription in the right region. This module also gives you the mental map — which Azure resource is the implementation of each general-networking concept you already know — so the rest of the track is translation, not relearning.
 
 ### The Azure Resource Manager Model
+
+> [!model] Think of an Azure **Subscription** as a billing ledger, a **Resource Group** as a labeled project folder with a single "shred everything inside" button (`az group delete`), and a **Region** as the physical datacenter campus where those networking cables actually plug in.
+
 Everything in Azure is a *resource* (a VNet, a public IP, an NSG), every resource lives in exactly one *resource group*, and every resource group lives in one *subscription*. A resource group is a management and lifecycle boundary: deleting the group deletes everything in it, which is exactly why `az group delete` is your cleanup button throughout this track. Resources also have a *location* (region, e.g. `eastus`); most networking resources are regional, meaning a VNet in `eastus` cannot directly contain a NIC in `westus`.
 
 **Part 1: ARM Control Plane & Scope Hierarchy**
@@ -456,6 +480,8 @@ The four verbs you need, in order, are `login`, `set` (on `az account`), `create
 
 ## 7. Common Mistakes & Troubleshooting
 
+> [!pitfall] **Assuming `az group delete` or `az network ... create` behaves like Terraform.** `az network ... create` is imperative and generally non-idempotent—re-running it on an existing resource can fail or overwrite settings. Likewise, omitting `--yes --no-wait` on `az group delete` hangs CI pipelines on an interactive prompt and blocks until Azure finishes deprovisioning.
+
 - **Operating in the wrong subscription.** The single most common Azure CLI mistake. Always confirm with `az account show` before creating resources.
 - **Region sprawl.** Creating resources in mixed regions makes peering and cost tracking harder. Pick one region per module.
 - **Assuming `create` is idempotent.** Re-running a create can error or silently change configuration. When unsure of current state, use `show` first.
@@ -465,6 +491,17 @@ The four verbs you need, in order, are `login`, `set` (on `az account`), `create
 ---
 
 ## 8. Operational Validation Checkpoints
+
+> [!cheatsheet] Azure Networking & CLI Setup — Master Cheat Sheet
+> ### Subscription & Context Verification
+> - [ ] `az login` — authenticate CLI session to Entra ID tenant
+> - [ ] `az account list --output table` — list all accessible subscriptions
+> - [ ] `az account show --output table` — verify active default subscription before mutating resources
+> - [ ] `az account set --subscription "<name-or-id>"` — pin the target subscription
+> ### Resource Group & Cleanup Hygiene
+> - [ ] `az group create -n net-lab-rg -l eastus` — create a single-region lab boundary
+> - [ ] `az resource list -g net-lab-rg --output table` — audit every live resource before ending a session
+> - [ ] `az group delete -n net-lab-rg --yes --no-wait` — purge all lab resources cleanly without blocking
 
 <details><summary><strong>Operational Checkpoint 1: CI Pipeline Reports ResourceGroupNotFound Mid-Deploy</strong></summary>
 
@@ -492,27 +529,69 @@ The four verbs you need, in order, are `login`, `set` (on `az account`), `create
 
 ---
 
-## 9. Checkpoint Quiz
+## Interview questions
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!interview] "How does Azure Resource Manager organize networking resources, and why do teams isolate environments by Subscription or Resource Group?"
+> ARM scopes every resource inside exactly one Resource Group, which lives inside one Subscription. A Resource Group is a lifecycle and RBAC boundary—deleting it deletes every child resource—while a Subscription is the billing, quota, and blast-radius boundary.
+
+> [!interview] "A teammate says `az network vnet create` succeeded in CI, but the next step fails with `ResourceGroupNotFound`. What is the first thing you check?"
+> Whether both steps ran against the same active subscription (`az account show`). In multi-subscription environments, a fresh shell or runner context can default to a different subscription, causing `show`/`create` calls to look in the wrong ledger.
+
+> [!interview] "How do general networking primitives—private networks, stateful firewalls, L4/L7 load balancers, and SNAT—map to Azure resources?"
+> Private networks map to VNets and subnets; stateful firewalls map to Network Security Groups (NSGs); L4 load balancing maps to Azure Load Balancer (Standard SKU); L7 HTTP/TLS reverse proxying maps to Application Gateway; and outbound SNAT maps to NAT Gateway.
+
+## Quiz
 
 1. What is the relationship between a subscription, a resource group, and a resource?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A resource belongs to exactly one resource group; a resource group belongs to exactly one subscription. Deleting a resource group deletes all resources in it.
+   </details>
+
 2. Which Azure resource is the implementation of "a stateful firewall"? Which is the L7 load balancer?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Stateful firewall → **Network Security Group (NSG)**. L7 load balancer → **Application Gateway**.
+   </details>
+
 3. Do you need to install a separate CLI extension to run `az network vnet create`? How would you confirm?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** No — the `network` command group is part of the CLI core. Confirm with `az network -h` (it lists subgroups like `vnet`, `nsg`, `lb`) or run `az network vnet list`.
+   </details>
+
 4. What does `az group delete --name X --yes --no-wait` do, flag by flag?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** `--name X` selects the target resource group; `--yes` skips the interactive confirmation prompt; `--no-wait` returns immediately while deletion continues server-side.
+   </details>
+
 5. You run `az group show -n myrg` and get `"ResourceGroupNotFound"` even though you're sure you created it. What's the most likely cause and how do you confirm?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Most likely your CLI is pointing to the wrong active subscription. Confirm with `az account show` and `az account list --output table`, then run `az account set` to switch to the right subscription.
+   </details>
+
 6. Why does this track tell you to keep all resources in one region per module?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** Cross-region resources add latency and egress cost, prevent regional attachments like NIC-to-VNet binding across regions, and complicate VNet peering and cleanup tracking.
+   </details>
 
-1. A resource belongs to exactly one resource group; a resource group belongs to exactly one subscription. Deleting a resource group deletes all resources in it.
-2. Stateful firewall → **Network Security Group (NSG)**. L7 load balancer → **Application Gateway**.
-3. No — the `network` command group is part of the CLI core. Confirm with `az network -h` (it lists subgroups like `vnet`, `nsg`, `lb`) or just run an `az network vnet list`.
-4. `--name X`: target group; `--yes`: skip the confirmation prompt; `--no-wait`: return immediately and let deletion continue server-side.
-5. Most likely you're in the wrong active subscription (or the group is in a different subscription). Confirm with `az account show` and `az account list --output table`, then `az account set` to the right one.
-6. Cross-region resources add latency and cost, complicate VNet peering, and make cleanup/cost tracking harder — regional co-location keeps the lab simple.
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-00-overview-cli-setup/)
 
-</details>
+## Summary
+
+- Every Azure networking resource belongs to one Resource Group inside one Subscription, and `az group delete --yes --no-wait` tears down the entire group cleanly.
+- Verify `az account show` before mutating resources, keep each lab in a single region, and inspect state with `show` before running non-idempotent `create` commands.
+- The `az network` command group ships in the core Azure CLI and translates general networking primitives directly to VNets, NSGs, Load Balancers, NAT Gateways, Application Gateways, and Azure Firewall.
+- End every lab session with `az resource list -g <rg> --output table` so no billable resources are left running overnight.
 
 ---
 

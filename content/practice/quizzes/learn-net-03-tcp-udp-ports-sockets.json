@@ -1,0 +1,213 @@
+{
+  "title": "TCP, UDP, Ports & Sockets",
+  "topic": "networking",
+  "difficulty": "intermediate",
+  "module": "learn/04-networking-fundamentals/03-tcp-udp-ports-and-sockets/README.md",
+  "description": "Port ranges, TCP 4-tuple multiplexing, listening vs connected sockets, 3-way handshake, 4-way teardown, TIME-WAIT vs CLOSE-WAIT FD leaks, and TCP vs UDP triage.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What four fields uniquely identify a TCP connection (its 4-tuple)?",
+      "options": [
+        { "id": "a", "text": "Source MAC, Destination MAC, VLAN ID, Port" },
+        { "id": "b", "text": "Source IP, Source Port, Destination IP, Destination Port" },
+        { "id": "c", "text": "Hostname, Path, Method, Status Code" },
+        { "id": "d", "text": "IP TTL, DNS TTL, Subnet Mask, Gateway IP" }
+      ],
+      "answer": ["b"],
+      "explanation": "A TCP connection is keyed by `(srcIP, srcPort, dstIP, dstPort)`, allowing one server on port 443 to serve thousands of clients."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which port range requires root or `CAP_NET_BIND_SERVICE` privileges to bind on Linux?",
+      "options": [
+        { "id": "a", "text": "0–1023 (well-known ports)" },
+        { "id": "b", "text": "1024–49151 (registered ports)" },
+        { "id": "c", "text": "32768–60999 (ephemeral ports)" },
+        { "id": "d", "text": "8000–9000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ports `0–1023` (HTTP 80, HTTPS 443, SSH 22, DNS 53) are privileged well-known ports."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the exact packet sequence of the TCP 3-way handshake?",
+      "options": [
+        { "id": "a", "text": "ACK -> SYN -> FIN" },
+        { "id": "b", "text": "SYN -> SYN-ACK -> ACK" },
+        { "id": "c", "text": "FIN -> ACK -> RST" },
+        { "id": "d", "text": "SYN -> RST -> ACK" }
+      ],
+      "answer": ["b"],
+      "explanation": "The client sends `SYN`, the server replies `SYN-ACK`, and the client completes the handshake with `ACK`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You run `nc -zv db.internal 5432` and get an instant `Connection refused` in 2 ms. What happened?",
+      "options": [
+        { "id": "a", "text": "A firewall silently dropped the SYN packet" },
+        { "id": "b", "text": "The host is reachable, but nothing is listening on port 5432 so it replied with TCP RST" },
+        { "id": "c", "text": "DNS resolution failed" },
+        { "id": "d", "text": "The connection is stuck in CLOSE-WAIT" }
+      ],
+      "answer": ["b"],
+      "explanation": "An immediate `Connection refused` means the target kernel received the `SYN` and actively returned a TCP `RST` because no socket is listening there."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A connection attempt hangs for 30 seconds and fails with `Connection timed out`, while `ss -tan` shows it stuck in `SYN-SENT`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "A firewall silently dropping the SYN or SYN-ACK, or a dead/unroutable host" },
+        { "id": "b", "text": "The server sent a TCP RST" },
+        { "id": "c", "text": "The local app forgot to call close()" },
+        { "id": "d", "text": "The server is bound to 0.0.0.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "`SYN-SENT` means `SYN` left the host and no `SYN-ACK` or `RST` ever returned—classic silent firewall `DROP` or unreachable host."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Your service has 15,000 sockets stuck in `CLOSE-WAIT` and starts throwing `Too many open files`. What does `CLOSE-WAIT` mean?",
+      "options": [
+        { "id": "a", "text": "The kernel is waiting 60s for stray packets after your app closed the socket" },
+        { "id": "b", "text": "The remote peer sent FIN, but your local application has not called close() on the socket" },
+        { "id": "c", "text": "The client never sent SYN" },
+        { "id": "d", "text": "UDP datagrams are queued in memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "`CLOSE-WAIT` indicates an application file-descriptor leak: the peer closed its side (`FIN`), and the local process never closed its socket."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "`TIME-WAIT` sockets (lasting ~60 seconds on the active closer) are a normal part of TCP teardown and clear automatically.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`TIME-WAIT` protects against delayed duplicate segments from a recently closed 4-tuple and expires automatically."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which `ss` command lists all listening TCP sockets with numeric ports and owning process names/PIDs?",
+      "options": [
+        { "id": "a", "text": "ss -tlnp" },
+        { "id": "b", "text": "ss -u" },
+        { "id": "c", "text": "ss -s" },
+        { "id": "d", "text": "ss --help" }
+      ],
+      "answer": ["a"],
+      "explanation": "`-t` (TCP), `-l` (listening), `-n` (numeric), `-p` (processes/PIDs) is the standard listener inspection command."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A server prints `Listening on port 8080`, works via `curl localhost:8080`, but refuses connections from another host. `ss -tlnp` shows `127.0.0.1:8080`. Why?",
+      "options": [
+        { "id": "a", "text": "127.0.0.1 only accepts local loopback traffic; external traffic requires binding to 0.0.0.0 or the LAN IP" },
+        { "id": "b", "text": "Port 8080 is privileged" },
+        { "id": "c", "text": "UDP is blocking TCP" },
+        { "id": "d", "text": "DNS returned a CNAME" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding to `127.0.0.1` restricts the socket to the loopback interface; use `0.0.0.0` to listen on all interfaces."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why do real-time audio/video calls and DNS queries prefer UDP over TCP?",
+      "options": [
+        { "id": "a", "text": "UDP guarantees ordered delivery of every byte" },
+        { "id": "b", "text": "UDP has zero handshake RTT and avoids TCP head-of-line blocking when a packet is lost" },
+        { "id": "c", "text": "UDP automatically encrypts payloads" },
+        { "id": "d", "text": "UDP uses 6-tuple routing" }
+      ],
+      "answer": ["b"],
+      "explanation": "UDP sends datagrams immediately without a 3-way handshake or stalling later packets for retransmissions."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Running `nc -zv -u host 5353` reliably proves a UDP service is listening if it exits without an error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "UDP has no handshake; if a firewall drops ICMP Port Unreachable, `nc -u` may report success even when nothing is listening."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens to a server's `LISTEN` socket when it accepts a new client connection?",
+      "options": [
+        { "id": "a", "text": "The listening socket closes immediately" },
+        { "id": "b", "text": "The kernel creates a new connected socket for that client's 4-tuple while the listening socket stays in LISTEN" },
+        { "id": "c", "text": "The server switches to UDP" },
+        { "id": "d", "text": "The server changes its listening port to an ephemeral port" }
+      ],
+      "answer": ["b"],
+      "explanation": "Accepting a connection spawns a dedicated connected socket FD for that 4-tuple while the listener keeps accepting new clients."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the typical Linux ephemeral port range used for outbound client connections?",
+      "options": [
+        { "id": "a", "text": "0–1023" },
+        { "id": "b", "text": "32768–60999" },
+        { "id": "c", "text": "1024–2048" },
+        { "id": "d", "text": "65000–65535" }
+      ],
+      "answer": ["b"],
+      "explanation": "Linux defaults `ip_local_port_range` to `32768–60999` (while IANA defines `49152–65535`)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `ss` filter shows only established TCP connections?",
+      "options": [
+        { "id": "a", "text": "ss -tan state established" },
+        { "id": "b", "text": "ss -tlnp" },
+        { "id": "c", "text": "ss -tan state syn-sent" },
+        { "id": "d", "text": "ss -u state listen" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ss -tan state established` filters active TCP sockets in the `ESTABLISHED` state."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a `tcpdump` capture, you see `SYN` leaving the client and `RST` returning immediately from the server. What does `RST` tell you?",
+      "options": [
+        { "id": "a", "text": "The path works both ways, and the server rejected the connection (usually no listener on that port)" },
+        { "id": "b", "text": "A firewall silently dropped the SYN" },
+        { "id": "c", "text": "The server is powered off" },
+        { "id": "d", "text": "DNS failed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Receiving `RST` proves L2/L3 reachability in both directions and indicates an active refusal (closed port or forced reset)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `nc -l 9000` do?",
+      "options": [
+        { "id": "a", "text": "Scans 9000 ports on localhost" },
+        { "id": "b", "text": "Starts a simple TCP listener on port 9000 for testing" },
+        { "id": "c", "text": "Lists all Linux sockets" },
+        { "id": "d", "text": "Flushes TIME-WAIT sockets" }
+      ],
+      "answer": ["b"],
+      "explanation": "`nc -l <port>` opens a listening socket on that port, useful for quick connectivity and firewall testing."
+    }
+  ]
+}

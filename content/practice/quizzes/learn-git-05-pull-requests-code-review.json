@@ -1,0 +1,215 @@
+{
+  "title": "Pull Requests and Code Review",
+  "topic": "git",
+  "difficulty": "intermediate",
+  "module": "learn/08-git-and-version-control/05-pull-requests-and-code-review/README.md",
+  "description": "Three-dot PR diffs, CODEOWNERS, Squash vs Rebase vs --no-ff merges, Little's Law review queues, Merge Queues, stacked PRs, and branch protection.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the three-dot diff `git diff main...feat/payments` (which Pull Requests display) compare?",
+      "options": [
+        { "id": "a", "text": "The tip of main directly against the tip of feat/payments" },
+        { "id": "b", "text": "The merge-base of main and feat/payments against the tip of feat/payments" },
+        { "id": "c", "text": "The last 3 commits of feat/payments" },
+        { "id": "d", "text": "The working directory against the stash" }
+      ],
+      "answer": ["b"],
+      "explanation": "Three-dot diff isolates only the changes introduced on feat/payments since it diverged from main."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Above roughly what Pull Request size (in LOC changed) does reviewer defect-detection effectiveness drop sharply?",
+      "options": [
+        { "id": "a", "text": "50 LOC" },
+        { "id": "b", "text": "400 LOC" },
+        { "id": "c", "text": "2,000 LOC" },
+        { "id": "d", "text": "5,000 LOC" }
+      ],
+      "answer": ["b"],
+      "explanation": "Empirical studies (SmartBear/Cisco) show defect detection drops steeply once PRs exceed ~400 lines of code."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "By Little's Law (L = lambda * W), if a team opens 12 PRs/day and average review cycle time drops from 2.0 days to 0.25 days, what happens to open WIP PRs (L)?",
+      "options": [
+        { "id": "a", "text": "L drops from 24 open PRs to 3 open PRs" },
+        { "id": "b", "text": "L increases from 12 to 48" },
+        { "id": "c", "text": "L stays constant at 24" },
+        { "id": "d", "text": "L drops to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "12 * 2.0 = 24 open PRs vs. 12 * 0.25 = 3 open PRs, dramatically reducing stale branches and merge conflicts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which merge method is best suited for a feature PR containing 12 noisy `wip` and `fix typo` commits?",
+      "options": [
+        { "id": "a", "text": "Rebase and Merge" },
+        { "id": "b", "text": "Squash and Merge" },
+        { "id": "c", "text": "Fast-forward without PR" },
+        { "id": "d", "text": "git push --force" }
+      ],
+      "answer": ["b"],
+      "explanation": "Squash and Merge collapses noisy WIP commits into one clean atomic commit on main, keeping trunk history bisectable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does using Squash and Merge on a long-lived `develop` -> `main` release branch cause repeated merge conflicts?",
+      "options": [
+        { "id": "a", "text": "Squash and Merge deletes develop" },
+        { "id": "b", "text": "Squashing creates a single-parent commit on main, so Git's merge-base never advances past develop's old commits" },
+        { "id": "c", "text": "GitHub limits squash commits to 100 files" },
+        { "id": "d", "text": "Squash commits cannot be reverted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Long-lived branches must be merged with `--no-ff` merge commits so the shared merge-base advances."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How can two PRs both pass CI individually yet break `main` when merged?",
+      "options": [
+        { "id": "a", "text": "PR #1's green CI was run against an older main before PR #2 merged and changed a shared interface (stale CI)" },
+        { "id": "b", "text": "GitHub deletes unit tests during merge" },
+        { "id": "c", "text": "CODEOWNERS disables CI" },
+        { "id": "d", "text": "Squash merges strip type annotations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without 'Require branches to be up to date before merging' or a Merge Queue, stale green CI checks can merge incompatible changes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do modern Merge Queues avoid O(N * T) starvation when dozens of PRs are waiting to merge?",
+      "options": [
+        { "id": "a", "text": "They skip CI checks after 5 PRs" },
+        { "id": "b", "text": "Speculative (pipelined) execution tests PR #1, PR #1+#2, and PR #1+#2+#3 in parallel" },
+        { "id": "c", "text": "They auto-enable admin overrides" },
+        { "id": "d", "text": "They convert all PRs to Drafts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Speculative execution pipelines combined future states in parallel, only re-testing downstream PRs if an earlier PR fails."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which branch protection setting prevents an author from pushing unreviewed code after receiving 2 approvals?",
+      "options": [
+        { "id": "a", "text": "Allow force pushes" },
+        { "id": "b", "text": "Dismiss stale pull request approvals when new commits are pushed" },
+        { "id": "c", "text": "Allow auto-merge" },
+        { "id": "d", "text": "Require linear history only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dismissing stale approvals invalidates prior LGTMs whenever new commits are pushed to the PR branch."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you configure `.github/CODEOWNERS` so mandatory reviews don't create a single-person bottleneck?",
+      "options": [
+        { "id": "a", "text": "Assign `*` to the CTO's personal username" },
+        { "id": "b", "text": "Assign ownership to GitHub Teams with round-robin balancing and scope specialist teams strictly to sensitive paths" },
+        { "id": "c", "text": "Disable CODEOWNERS on /db/migrations/" },
+        { "id": "d", "text": "Allow authors to approve their own PRs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Team-based CODEOWNERS entries distribute review load while keeping DBA/Security sign-off on high-risk directories."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the purpose of a Draft Pull Request (`gh pr create --draft`)?",
+      "options": [
+        { "id": "a", "text": "To bypass CI checks" },
+        { "id": "b", "text": "To share early WIP for architectural feedback while disabling the merge button and heavy non-draft CI jobs" },
+        { "id": "c", "text": "To force-push to main" },
+        { "id": "d", "text": "To delete the remote branch automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Draft PRs invite early design feedback without allowing accidental merges."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which code review comment prefix indicates a mandatory issue that must be fixed before merging?",
+      "options": [
+        { "id": "a", "text": "nit:" },
+        { "id": "b", "text": "blocking:" },
+        { "id": "c", "text": "suggestion:" },
+        { "id": "d", "text": "praise:" }
+      ],
+      "answer": ["b"],
+      "explanation": "`blocking:` marks critical bugs, security flaws, or architectural issues that block approval."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you check out PR #142 locally to run tests and reproduce edge cases?",
+      "options": [
+        { "id": "a", "text": "gh pr checkout 142" },
+        { "id": "b", "text": "git init 142" },
+        { "id": "c", "text": "git bisect 142" },
+        { "id": "d", "text": "git cat-file -p 142" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitHub CLI's `gh pr checkout <num>` fetches and checks out the PR branch locally."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the recommended way to handle a 1,400-LOC feature before opening a single giant PR?",
+      "options": [
+        { "id": "a", "text": "Split it into Stacked PRs (e.g., schema, core logic, API handler) so each slice is under 400 LOC" },
+        { "id": "b", "text": "Push directly to main without a PR" },
+        { "id": "c", "text": "Add [skip ci] to the commit message" },
+        { "id": "d", "text": "Merge without reviewers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stacked PRs keep each review small, fast, and thorough while maintaining forward progress."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Enabling Admin Override (`Allow administrators to bypass branch protection`) is recommended for routine hotfixes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Admin overrides bypass CI and peer review; teams should instead maintain a fast-lane CI profile while keeping protection enforced for everyone."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does reverting a Squash-Merged PR commit differ from reverting a `--no-ff` Merge Commit?",
+      "options": [
+        { "id": "a", "text": "Squashed commits have 1 parent (`git revert <sha>`); `--no-ff` merge commits have 2 parents (`git revert -m 1 <sha>`)" },
+        { "id": "b", "text": "Squashed commits cannot be reverted" },
+        { "id": "c", "text": "Both require `-m 2`" },
+        { "id": "d", "text": "Reverting a merge commit deletes the branch" }
+      ],
+      "answer": ["a"],
+      "explanation": "A squashed commit is a normal single-parent commit, whereas a 2-parent merge commit requires `-m 1` to identify the mainline."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does GitHub determine a PR's `mergeable` status before you click Merge?",
+      "options": [
+        { "id": "a", "text": "By running an asynchronous background trial merge into `refs/pull/<id>/merge`" },
+        { "id": "b", "text": "By counting the number of files changed" },
+        { "id": "c", "text": "By checking if the PR title uses Conventional Commits" },
+        { "id": "d", "text": "By running `git fsck`" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitHub computes a background trial merge ref whenever the PR or base branch updates to detect conflicts."
+    }
+  ]
+}

@@ -1,11 +1,29 @@
 # Module 08: Capstone Project — Realistic Collaboration History
 
-> **Prerequisites:** Modules [00](../00-git-object-model-and-mental-model/README.md) through [07](../07-troubleshooting-and-recovery/README.md) (Object Model, Local Workflow, Branching, Rebasing, Remotes, PRs, Hooks, Recovery).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, Team Leads.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 9 of 9** · Prerequisites: Modules [00](../00-git-object-model-and-mental-model/README.md) through [07](../07-troubleshooting-and-recovery/README.md) (Object Model, Local Workflow, Branching, Rebasing, Remotes, PRs, Hooks, Recovery)
 
-> [!NOTE]
-> **In one line:** This capstone synthesizes the entire Git curriculum into a multi-week, multi-engineer enterprise simulation—combining bare upstream remotes, concurrent feature branches, rebase conflict triage, interactive squashing, annotated SemVer release tags, and reflog disaster recovery.
+> [!sixty]
+> 1. **Simulate real team collaboration with a `--bare` upstream remote.** Two isolated clones (`alice-repo` and `bob-repo`) pushing to `remote.git` reproduce real-world divergence and rebase triage.
+> 2. **Integrate concurrent work linearly with `fetch` + `rebase`.** Resolve conflicts locally against `origin/main` and squash WIP commits with `rebase -i` before PR merge.
+> 3. **Use annotated SemVer tags (`git tag -a v1.0.0 -m "..."`) for production releases.** Unlike lightweight tags, annotated tags create full cryptographic `tag` objects in `.git/objects/`.
+> 4. **Push tags explicitly (`--follow-tags`), never rely on bare `git push`.** `git push origin main` skips tags by default; `--follow-tags` pushes only annotated tags reachable from your commits.
+> 5. **Backport hotfixes trunk-first with `git cherry-pick -x`.** Fix `main` first, then cherry-pick onto `release/v1.4` and verify tag integrity in CI with `git cat-file -t`.
+
+## Roadmap
+
+Knowing individual Git commands in isolation is different from steering a multi-engineer release lifecycle under pressure. This capstone brings together bare remotes, concurrent feature branches, conflict triage, interactive squashing, annotated SemVer tags, trunk-first hotfix backports, and reflog recovery in one end-to-end simulation.
+
+After this lecture you will be able to:
+- Stand up a multi-engineer simulation with a `--bare` upstream remote and concurrent developer clones.
+- Triage upstream divergence with `git fetch`, `git rebase origin/main`, `git rerere`, and `git rebase -i`.
+- Cut and verify immutable annotated SemVer tags (`git tag -a`, `git cat-file -t`, `git push --follow-tags`) to minimize rollback MTTR.
+- Backport production hotfixes from `main` to `release/*` via `git cherry-pick -x` and recover from simulated `reset --hard` disasters with `git reflog`.
+
+> [!key]
+> Treat `main` as an **always-deployable trunk**: integrate short-lived branches via `fetch` + `rebase`, seal every production release with an **annotated SemVer tag** (`git tag -a`), and backport hotfixes trunk-first with `git cherry-pick -x`.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Git Collaboration:** Real version control fluency is not about memorizing commands—it is about **navigating the Directed Acyclic Graph (DAG) with complete mental clarity**. Treat `main` as an immutable, always-deployable trunk, isolate work on short-lived branches, enforce quality via hooks and PR gates, and tag every production release with an annotated SemVer object.
@@ -31,6 +49,12 @@ In this capstone, you will build and operate a self-contained distributed topolo
 1. **End-to-End Muscle Memory:** Executing a full multi-week lifecycle (branch -> conflict -> rebase -> squash -> tag -> reset -> reflog rescue) cements how all 8 modules fit together.
 2. **Instant Rollback Readiness:** Annotated SemVer tags (`v1.0.0`, `v1.0.1`) give Kubernetes/CD pipelines an exact, immutable commit target during a SEV-1 rollback.
 3. **Zero-Fear Recovery:** Intentionally breaking `main` with `git reset --hard HEAD~2` and rescuing it via `git reflog` proves you can handle real production emergencies calmly.
+
+> [!model]
+> Think of annotated SemVer tags (`v1.4.0`) as **wax-sealed milestones along a railway trunk**: `main` keeps moving forward, while every production deployment points to an immutable, signed `tag` object so rollbacks take seconds instead of 50 minutes of SHA hunting.
+
+> [!pitfall]
+> **Pushing `main` without `--follow-tags` (or moving an already-pushed tag).** Bare `git push origin main` never uploads tags, leaving tag-triggered CD pipelines idle—and deleting/re-pushing an existing tag (`v1.0.0`) won't update teammates' local caches unless they pass `--tags --force`. Always cut `v1.0.1` instead.
 
 ---
 
@@ -658,28 +682,93 @@ cd ~ && rm -rf /tmp/capstone-sim
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Capstone & Release Engineering — Master Cheat Sheet
+> ### 1. Multi-Engineer Release Workflow
+> - `git init --bare remote.git` — Initialize central bare upstream repository
+> - `git switch -c feat/payments origin/main` — Start short-lived feature branch from latest trunk
+> - `git fetch origin && git rebase origin/main` — Sync and resolve conflicts linearly before PR
+> - `git rebase -i HEAD~N` — Squash noisy WIP commits into clean Conventional Commits
+> - `git tag -a v1.0.0 -m "release: v1.0.0"` — Create immutable annotated SemVer release tag
+> - `git push origin main --follow-tags` — Push commits and reachable annotated tags together
+>
+> ### 2. Hotfix Backport & Recovery
+> - `git cherry-pick -x <main_fix_sha>` — Backport trunk fix onto `release/*` with source SHA attribution
+> - `git cat-file -t v1.0.0` — Verify tag is annotated (`tag`, not `commit`) in CI
+> - `git reflog` + `git reset --hard HEAD@{n}` — Rescue lost commits after accidental `--hard` reset
+>
+> ### 3. Production Release Checklist
+> - [ ] Commit hotfixes to `main` first before cherry-picking onto `release/*`
+> - [ ] Enforce annotated-only tags (`git cat-file -t` == `tag`) and Tag Protection Rules (`v*`)
+> - [ ] Use `--follow-tags` instead of `--tags` so temporary lightweight tags stay local
+> - [ ] Never mutate a published tag; cut the next patch version (`v1.0.1`) instead
 
-```text
-+-----------------------------------------------------------------------------+
-|                MODULE 08: CAPSTONE & RELEASE ENGINEERING                    |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: Bare remotes, linear PRs, annotated SemVer tags, trunk-first.  |
-+-----------------------------------------------------------------------------+
-| MULTI-ENGINEER WORKFLOW                                                     |
-|   1. Central remote   : git init --bare remote.git                          |
-|   2. Feature branch   : git switch -c feat/payments origin/main             |
-|   3. Sync & rebase    : git fetch origin && git rebase origin/main          |
-|   4. Squash WIP       : git rebase -i HEAD~N                                |
-|   5. Release tag      : git tag -a v1.0.0 -m "release: v1.0.0"              |
-|   6. Push with tags   : git push origin main --follow-tags                  |
-+-----------------------------------------------------------------------------+
-| HOTFIX BACKPORT & RECOVERY                                                  |
-|   Backport fix        : git cherry-pick -x <main_fix_sha>                   |
-|   Verify annotated    : git cat-file -t v1.0.0   (must output: tag)         |
-|   Disaster rescue     : git reflog -> git reset --hard HEAD@{n}             |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `git push --tags` and `git push --follow-tags`, and which should you use in release automation?**  
+> `--tags` pushes *every* local tag in `.git/refs/tags/`, including temporary lightweight bookmarks you created for local debugging. `--follow-tags` pushes *only annotated tags* that are reachable from the commits being pushed, keeping the remote tag namespace clean.
+
+> [!interview]
+> **How can a CI/CD pipeline verify that a release tag is an annotated tag object rather than a lightweight tag?**  
+> Run `git cat-file -t "$TAG"`. An annotated tag returns `tag` (an immutable tag object in `.git/objects/`), whereas a lightweight tag returns `commit` (a plain ref pointing straight to a commit).
+
+> [!interview]
+> **Production is running `v1.4.0` while `main` has 20 unreleased `v2.0.0` commits. How do you ship a critical `v1.4.1` hotfix without regressing `main`?**  
+> Fix the bug on `main` first (trunk-first) so `v2.0.0` also gets the fix, then check out `release/v1.4` from `v1.4.0`, run `git cherry-pick -x <main_fix_sha>`, tag `git tag -a v1.4.1 -m "release: v1.4.1"`, and push `release/v1.4` with `--follow-tags`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Git Capstone & Release Engineering Quiz](/practice/quiz/learn-git-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why do central Git remotes use <code>git init --bare</code> instead of a standard repository with a working tree?</strong></summary>
+
+A bare repo stores only `.git/` metadata with no checked-out working directory, preventing incoming `git push` updates from colliding with files on disk.
+</details>
+
+<details>
+<summary><strong>2. What does <code>git cat-file -t v1.0.0</code> output for an annotated tag versus a lightweight tag?</strong></summary>
+
+`tag` for an annotated tag, and `commit` for a lightweight tag.
+</details>
+
+<details>
+<summary><strong>3. Why should you never delete and re-push an already-published release tag like <code>v1.0.0</code>?</strong></summary>
+
+Teammates and CI caches that already fetched `v1.0.0` will not overwrite their local tag on `git pull` unless they pass `--tags --force`; always increment to `v1.0.1`.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>git describe</code> ignore lightweight tags unless you pass <code>--tags</code>?</strong></summary>
+
+By design, `git describe` only considers annotated tags so temporary local lightweight bookmarks don't pollute release version strings.
+</details>
+
+<details>
+<summary><strong>5. What is the advantage of <code>git cherry-pick -x &lt;sha&gt;</code> when backporting a hotfix to <code>release/v1.4</code>?</strong></summary>
+
+`-x` appends `(cherry picked from commit <sha>)` to the commit message, preserving an explicit audit trail back to `main`.
+</details>
+
+<details>
+<summary><strong>6. How does <code>git rerere</code> speed up multi-week rebase workflows?</strong></summary>
+
+When `rerere.enabled = true`, Git hashes conflict hunks before and after resolution in `.git/rr-cache/` and auto-applies your resolution if the same conflict recurs.
+</details>
+
+---
+
+## Summary
+
+- **End-to-end DAG mastery:** Simulate real team workflows with a `--bare` upstream remote, isolated clones, `fetch` + `rebase`, and `rebase -i` squashing.
+- **Annotated SemVer releases:** Use `git tag -a` + `git push --follow-tags` (and verify with `git cat-file -t`) so rollbacks take seconds instead of SHA hunting.
+- **Trunk-first hotfixes:** Commit fixes to `main` first, then backport to `release/*` with `git cherry-pick -x`.
+- **Resilient recovery:** Combine `git rerere` for recurring conflicts with `git reflog` for calm recovery from accidental `reset --hard` events.
+- **Next:** Congratulations on completing Track 08! Test your mastery with the [Capstone Quiz](/practice/quiz/learn-git-08-capstone-project/) or explore the rest of the [Learn Curriculum](/learn/).
 
 ---
 

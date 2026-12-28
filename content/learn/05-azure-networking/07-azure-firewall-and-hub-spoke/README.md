@@ -1,8 +1,29 @@
 # Module 07: Azure Firewall & Hub-Spoke
 
-> **Prerequisites:** Modules 01–06 (VNets/subnets, NSGs, Private DNS, NAT Gateway, non-transitive VNet peering, L7 routing), and Azure CLI (`az`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Cloud Infrastructure Engineers, Platform Architects.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 8 of 9** · Prerequisites: Modules 01–06 (VNets/subnets, NSGs, Private DNS, NAT Gateway, non-transitive VNet peering, L7 routing), and Azure CLI (`az`)
+
+> [!sixty]
+> 1. **Azure Firewall only inspects traffic routed to its private IP.** Without a User-Defined Route (`0.0.0.0/0 -> VirtualAppliance`) attached to spoke subnets, Azure's system routes bypass the firewall completely.
+> 2. **Spoke-to-spoke through a hub firewall requires three aligned layers.** You need (1) UDRs on **both** spokes pointing to the firewall IP, (2) `--allow-forwarded-traffic` on all peering links, and (3) a matching Firewall Network Rule.
+> 3. **Azure Firewall must live in `AzureFirewallSubnet` (`/26` or larger).** The subnet name is exact and case-sensitive, and must never have a `0.0.0.0/0 -> VirtualAppliance` self-route attached.
+> 4. **Rule hierarchy runs NAT → Network (L3/L4) → Application (L7 FQDN) → Implicit Deny.** Application rules filter outbound traffic by destination FQDN (e.g. `*.ubuntu.com`), which NSGs cannot do.
+> 5. **Azure Firewall is the priciest resource in this track and bills hourly even when idle.** Reserve it for centralized FQDN egress and inter-spoke inspection, and run `az group delete` immediately after labs.
+
+## Roadmap
+
+In production, enterprises centralize egress filtering, FQDN allow-listing, and inter-spoke inspection in a **hub-and-spoke** topology with **Azure Firewall**. Yet two subtle mistakes break almost every first deployment: forgetting the spoke User-Defined Route (so traffic bypasses the firewall) or attaching a UDR to only one spoke (causing asymmetric routing drops).
+
+After this lesson you will be able to:
+
+- deploy Azure Firewall into `AzureFirewallSubnet` and configure NAT, Network, and Application rules
+- override Azure system routes with UDRs (`0.0.0.0/0 -> VirtualAppliance`) on spoke subnets
+- enable stateful spoke-to-spoke inspection without asymmetric routing or self-routing loops
+- choose cleanly between free distributed NSGs, NAT Gateway, and centralized Azure Firewall
+
+> [!key] Azure Firewall enforces zero rules unless spoke UDRs steer `0.0.0.0/0` to its private IP—and symmetric spoke-to-spoke inspection requires UDRs on both spokes, `--allow-forwarded-traffic` on all peerings, and a Network Rule.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Hub-and-Spoke Routing:** Azure Firewall only filters traffic that **actually reaches its private IP**—deploying a firewall with flawless rules does nothing unless User-Defined Routes (`0.0.0.0/0 -> VirtualAppliance`) override Azure's default system routes on spoke subnets. For spoke-to-spoke traffic to traverse the hub, **all three layers must align**: UDRs targeting the firewall IP, `--allow-forwarded-traffic` on every peering link, and a matching Firewall Network Rule.
@@ -21,6 +42,9 @@ flowchart TD
 ```
 
 ### The Three-Gate Packet Journey
+
+> [!model] Think of **Azure Firewall** as a central customs checkpoint in the Hub building: **UDRs** (`0.0.0.0/0 -> 10.0.1.4`) are the one-way turnstiles forcing every spoke packet through customs instead of out the back door, **`--allow-forwarded-traffic`** stamps the transit visa at the peering gate, and **Network/Application Rules** decide whether the cargo passes.
+
 When a VM in `spokeA-vnet` (`10.1.1.4`) calls `spokeB-vnet` (`10.2.1.4`) or an external HTTPS endpoint, Azure enforces three sequential gates. Missing **any one** silently drops packets or lets traffic bypass inspection completely:
 
 **Part 1: UDR & Peering Forwarding Gates**
@@ -586,6 +610,9 @@ The firewall only sees traffic a UDR sends it (`0.0.0.0/0 → firewall private I
 ---
 
 ## 6. Common Mistakes & Troubleshooting
+
+> [!pitfall] **Attaching a `0.0.0.0/0 -> VirtualAppliance` UDR to only Spoke A—or worse, to `AzureFirewallSubnet`.** Leaving Spoke B without a UDR causes **asymmetric routing** (return packets bypass the firewall and get dropped), while putting `0.0.0.0/0 -> 10.0.1.4` on `AzureFirewallSubnet` creates a self-routing loop that breaks all outbound traffic.
+
 - **Firewall deployed but bypassed.** No UDR means traffic never routes to the firewall — the rules look inert. Attach a route table with `0.0.0.0/0 → fw private IP` to each subnet whose traffic must be inspected.
 - **Spoke-to-spoke silently fails.** Needs all three: peering with forwarded traffic, a UDR to the firewall, and a firewall network rule allowing it.
 - **Wrong firewall subnet name.** Must be exactly `AzureFirewallSubnet`, recommended `/26`.
@@ -595,6 +622,17 @@ The firewall only sees traffic a UDR sends it (`0.0.0.0/0 → firewall private I
 ---
 
 ## 7. Operational Validation Checkpoints & Cumulative Review
+
+> [!cheatsheet] Azure Firewall & Hub-Spoke — Master Cheat Sheet
+> ### Hub-Spoke Topology & UDRs
+> - [ ] Deploy Azure Firewall into exact `AzureFirewallSubnet` (`/26` or larger)
+> - [ ] Attach UDR (`0.0.0.0/0` → `VirtualAppliance` `<fw-private-ip>`) to **both** spoke workload subnets
+> - [ ] Never attach a `0.0.0.0/0 -> VirtualAppliance` UDR to `AzureFirewallSubnet`
+> - [ ] Enable `--allow-forwarded-traffic` on every hub ↔ spoke peering link
+> ### Rules, Diagnostics & Cost
+> - [ ] Use Network rules (L3/L4) for spoke-to-spoke and Application rules (L7) for `--target-fqdns` egress
+> - [ ] Verify effective routing with `az network nic show-effective-route-table`
+> - [ ] Delete `hub-lab-rg` immediately after labs (`az group delete -n hub-lab-rg --yes --no-wait`)
 
 ### Production Troubleshooting Scenarios
 
@@ -625,28 +663,69 @@ The firewall only sees traffic a UDR sends it (`0.0.0.0/0 → firewall private I
 
 </details>
 
-### Core Concept Checkpoint Quiz
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+## Interview questions
+
+> [!interview] "You deployed Azure Firewall with an Application Rule allowing only `*.ubuntu.com`, yet a spoke VM can still curl `https://example.com`. What is the first thing you check?"
+> Effective routes on the spoke VM's NIC (`az network nic show-effective-route-table`). Almost certainly the spoke subnet is missing its User-Defined Route (`0.0.0.0/0 -> VirtualAppliance <fw-private-ip>`), so system routes send internet traffic straight out, bypassing the firewall.
+
+> [!interview] "Spoke A sends traffic to Spoke B through the Hub Firewall, and firewall logs show `Allow`, yet TCP connections time out. Why?"
+> Asymmetric routing. If Spoke A has a UDR pointing to the firewall (`10.0.1.4`) while Spoke B lacks a matching UDR, Spoke B's reply packets bypass the firewall or hit a missing forwarding path, causing stateful inspection to drop the flow. Both spokes need UDRs pointing to the firewall IP and `--allow-forwarded-traffic` on all peerings.
+
+> [!interview] "When would you use an NSG, a NAT Gateway, and Azure Firewall in the same architecture?"
+> Use free distributed NSGs on every subnet for L3/L4 micro-segmentation, NAT Gateway when a subnet only needs high-scale predictable outbound SNAT IPs without L7 filtering, and centralized Azure Firewall in the hub for L7 FQDN egress allow-listing, inter-spoke inspection, and unified audit logging.
+
+## Quiz
 
 1. You deployed an Azure Firewall with correct rules, but your spoke traffic goes straight to the internet and never hits the firewall. What's missing?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A route table (UDR) on the spoke subnet with `0.0.0.0/0 -> <firewall private IP>` (`--next-hop-type VirtualAppliance`). The firewall only filters traffic routed to it.
+   </details>
+
 2. What are the three rule types Azure Firewall supports, and which one filters by destination FQDN?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** NAT rules (DNAT), Network rules (L3/L4 IP/port/protocol), and Application rules (L7 FQDN). Application rules filter by destination FQDN.
+   </details>
+
 3. Name the three things that must all be in place for spoke-A to reach spoke-B through the hub firewall.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** (1) Both spoke ↔ hub peerings with `--allow-forwarded-traffic`, (2) UDRs on **both** spoke subnets routing traffic to the firewall private IP, and (3) a firewall Network rule allowing the flow.
+   </details>
+
 4. What must the firewall's subnet be named, and what's the recommended size?
-5. Give two ways Azure Firewall differs from an NSG.
-6. In a route table, what `--next-hop-type` and `--next-hop-ip-address` do you use to send `0.0.0.0/0` through the firewall?
-7. Why is "use an NSG instead of the Firewall where possible" good advice?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** `AzureFirewallSubnet` (exact, case-sensitive), recommended `/26` or larger.
+   </details>
 
-1. A route table (UDR) on the spoke subnet with `0.0.0.0/0 → firewall private IP` (next hop `VirtualAppliance`). The firewall only filters traffic that's routed to it.
-2. Network rules (L3/L4 by IP/port/protocol), application rules (L7 by FQDN), and NAT rules (DNAT). Application rules filter by FQDN.
-3. (1) Both spoke↔hub peerings with `--allow-forwarded-traffic`, (2) a UDR on each spoke routing the other spoke (or `0.0.0.0/0`) to the firewall IP, and (3) a firewall network rule allowing the flow.
-4. `AzureFirewallSubnet` (exact, case-sensitive), recommended `/26` or larger.
-5. Any two: NSG is distributed/free/L3-L4 on IP-port with no FQDN filtering; Firewall is a centralized appliance, billed hourly + per-GB, adds L7 FQDN application rules, threat intel, and centralized logging.
-6. `--next-hop-type VirtualAppliance` and `--next-hop-ip-address <firewall private IP>`.
-7. NSGs are free and handle basic subnet/NIC allow-deny; the Firewall bills a large hourly rate, so reserving it for what only it can do (FQDN egress, centralized logging, inter-spoke control) avoids unnecessary cost.
+5. In a route table, what `--next-hop-type` and `--next-hop-ip-address` do you use to send `0.0.0.0/0` through the firewall?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** `--next-hop-type VirtualAppliance` and `--next-hop-ip-address <firewall private IP>`.
+   </details>
+
+6. Why is "use an NSG instead of the Firewall where possible" good advice?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** NSGs are free and handle basic L3/L4 subnet allow/deny, whereas Azure Firewall bills a substantial hourly rate plus per-GB and should be reserved for FQDN egress, centralized logging, and inter-spoke control.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-07-firewall-hub-spoke/)
+
+## Summary
+
+- Azure Firewall centralizes L3/L4 Network rules, L7 FQDN Application rules, and DNAT inside `AzureFirewallSubnet` (`/26`+).
+- Spoke subnets must attach User-Defined Routes (`0.0.0.0/0 -> VirtualAppliance <fw-ip>`) so traffic does not bypass the firewall via system routes.
+- Symmetric spoke-to-spoke inspection requires UDRs on both spokes, `--allow-forwarded-traffic` on all peerings, and a Network rule—while keeping `AzureFirewallSubnet` free of self-routing loops.
+- Delete Azure Firewall resource groups immediately after labs because it bills a high fixed hourly rate even when idle.
 
 ### Cumulative Review (Modules 04–07)
 Closed-book. Answer all of these in writing before opening the solutions — they mix modules 04 through 07 on purpose.

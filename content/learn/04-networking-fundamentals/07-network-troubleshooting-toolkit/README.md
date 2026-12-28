@@ -1,11 +1,32 @@
 # Network Troubleshooting Toolkit
 
-> **Prerequisites:** Modules 00–06 (Layer Model, Addressing & Subnets, DNS, TCP/UDP, HTTP, Routing/NAT/Firewalls, Load Balancing) and a Linux terminal (`ip`, `ping`, `traceroute`, `getent`, `dig`, `nc`, `ss`, `curl`, `openssl`, `tcpdump`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Network Architects.
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 7 of 11** · Prerequisites: Modules 00–06 (Layer Model, Addressing & Subnets, DNS, TCP/UDP, HTTP, Routing/NAT/Firewalls, Load Balancing) and a Linux terminal (`ip`, `ping`, `traceroute`, `getent`, `dig`, `nc`, `ss`, `curl`, `openssl`, `tcpdump`)
+
+> [!sixty]
+> 1. **Never debug at Layer 7 when Layer 3 is broken.** Walk the 6-rung ladder bottom-up (`ip addr` -> `ip route get`/`ping` -> `getent`/`dig` -> `nc`/`ss` -> `openssl s_client` -> `curl -v`).
+> 2. **Bisect fast with `curl -v https://host`.** One verbose `curl` command exercises DNS, TCP, TLS, and HTTP in order, letting the first failing line halve your search space.
+> 3. **Read the exact failure manner.** `Could not resolve host` = DNS; instant `Connection refused` = no listener (`RST`); slow `Connection timed out` = firewall `DROP` or dead route; `502`/`504` = LB-to-backend hop.
+> 4. **Middle `* * *` in `traceroute` is normal ICMP suppression.** A trace that stalls forever past hop 4 is only a real break if `nc -zv` to the target port also fails.
+> 5. **Save `tcpdump` for hypothesis confirmation, not first-line exploration.** Capture with a tight BPF filter (`-ni any port 443`) only after the ladder narrows down what packet you expect to see.
 
 > [!TIP]
 > **The Golden Rule of Network Troubleshooting:** Never debug at Layer 7 when Layer 3 is broken. Test one layer at a time in strict order—or bisect from the middle—letting the exact manner of failure (`Could not resolve host`, `Connection refused`, `Connection timed out`, TLS error, `502`/`504`) eliminate half the stack before you capture a single packet.
+
+## Roadmap
+
+When production alerts fire with "service unreachable," jumping straight into `tcpdump` wastes critical incident minutes; a structured 6-rung diagnostic ladder isolates the broken layer in under two minutes.
+
+After this lecture you will be able to:
+- Execute the 6-rung bottom-up diagnostic ladder (`ip addr`, `ip route get`, `getent`/`dig`, `nc`/`ss`, `openssl s_client`, `curl -v`) in strict dependency order.
+- Bisect complex outages rapidly using `curl -v` and `curl --resolve`, eliminating half the stack on the first command.
+- Interpret `traceroute` `* * *` hops accurately without mistaking ICMP rate-limiting for a routing blackhole.
+- Use `tcpdump` with targeted filters to confirm hypotheses (missing `SYN-ACK`, unexpected `RST`, or wrong interface) during escalations.
+
+> [!key]
+> A pass at any lower rung rules out every layer beneath it, and a failure at a lower rung means every test above it is meaningless—let the error message tell you which layers to ignore.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -59,6 +80,12 @@ Ask, and answer with a command, each question bottom-up using the mental model f
 6. **Application:** Does the service return the right HTTP response? (`curl -v`, status codes, modules 04/06)
 
 The power of ordering is that a pass at a lower layer **rules out** everything below when a higher layer fails, and a failure at a lower layer means you needn't touch anything above it yet. "Could not resolve host" (step 3) means stop checking firewalls; "connection refused" means stop checking DNS. Half of troubleshooting speed is knowing which layers to *ignore*.
+
+> [!model]
+> Think of the 6-rung diagnostic ladder like **checking why a building has no lights**: don't replace lightbulbs (Layer 7 HTTP) before checking the breaker box (Layer 4 TCP), the street transformer (Layer 3 routing), and whether the utility pole is even connected (Layer 1/2 Link).
+
+> [!pitfall]
+> **Starting every outage with an unfiltered `tcpdump` capture.** Reading thousands of raw packets without a layer hypothesis creates noise and confirmation bias; run `curl -v`, `getent hosts`, and `nc -zv` first, then use `tcpdump` solely to verify a specific packet-level question.
 
 ### Bisecting Instead of Scanning & Varying One Variable
 
@@ -669,6 +696,97 @@ Closed-book. Don't reopen earlier modules while attempting these. These delibera
 8. Clients get connections accepted but then hang/timeout (or 504 through a balancer) because the deadlocked app never responds, yet the TCP-only check keeps passing and the balancer keeps sending traffic. Redesign the check as an L7 request to a `/healthz` endpoint that returns 200 only when the app is truly serving (ideally checking key dependencies), so a deadlocked backend fails the check and is pulled from rotation.
 
 </details>
+
+---
+
+> [!cheatsheet] Network Troubleshooting Toolkit — Master Cheat Sheet
+> ### 1. The 6-Rung Bottom-Up Ladder
+> - **Rung 1 (Link/IP):** `ip -brief addr` & `ip neigh` — Valid IP, subnet mask, and gateway ARP
+> - **Rung 2 (Routing):** `ip route get <ip>` & `traceroute -n <ip>` — Expected next hop & path
+> - **Rung 3 (DNS):** `getent hosts <name>` vs `dig <name>` — App view vs raw DNS view
+> - **Rung 4 (Transport):** `nc -zv <host> <port>` & `ss -tlnp` — Instant `RST` vs timeout vs `127.0.0.1` bind
+> - **Rung 5 (TLS):** `openssl s_client -connect <host>:443 -servername <host>` — Cert chain & SNI
+> - **Rung 6 (App/LB):** `curl -v` & `curl --resolve <host>:443:<ip>` — HTTP status & upstream isolation
+>
+> ### 2. Error-to-Layer Fast Lookup
+> - `Could not resolve host` -> DNS / `/etc/hosts` (Rung 3)
+> - `Connection refused` -> Reachable host, no listener (`RST`, Rung 4)
+> - `Connection timed out` -> Firewall `DROP` or broken route (Rungs 2/4)
+> - `502` / `504` -> Load balancer reached; backend upstream failed (Rung 6)
+>
+> ### 3. Incident Triage Checklist
+> - [ ] Bisect first with `curl -v https://<host>` to see which stage fails
+> - [ ] Compare working vs. failing hosts while holding all other variables constant
+> - [ ] Verify `traceroute` `* * *` hops against `nc -zv` before declaring a routing blackhole
+> - [ ] Capture `tcpdump -ni any port <port>` only to confirm a concrete hypothesis
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A user reports `curl: (60) SSL certificate problem: certificate has expired` for `https://api.example`. Which layers are already proven healthy, and who owns the fix?**  
+> DNS resolution, IP routing, TCP 3-way handshake on port 443, and receiving the server's TLS ServerHello/Certificate all succeeded. Only TLS certificate validation failed, so the server operator must renew/deploy a valid certificate—there is no firewall or routing fault.
+
+> [!interview]
+> **`traceroute -n 10.20.30.40` prints hops 1–4 and then `* * *` indefinitely. How do you prove whether traffic is actually blocked after hop 4?**  
+> Intermediate routers often rate-limit or suppress ICMP `Time Exceeded` replies while still forwarding normal packets. Test the actual destination service directly with `nc -zv 10.20.30.40 443` or `curl -v`: if it connects, the `* * *` lines are harmless ICMP suppression; if it times out, the path genuinely drops packets past hop 4.
+
+> [!interview]
+> **Why should `tcpdump` be used as a confirmation tool rather than your very first command during an outage?**  
+> Starting with `tcpdump` floods you with raw frames before you know which layer or host is suspect. Running `curl -v`, `getent hosts`, and `nc -zv` first isolates the failing layer in seconds so `tcpdump` can be filtered tightly (`tcpdump -ni any host X and port Y`) to confirm a specific hypothesis.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Network Troubleshooting Toolkit Quiz](/practice/quiz/learn-net-07-troubleshooting-toolkit/).
+
+<details>
+<summary><strong>1. Why is `curl -v https://host` an ideal first bisection command?</strong></summary>
+
+It exercises DNS, TCP, TLS, and HTTP in a single ordered output, so the first failing line immediately names the broken layer.
+</details>
+
+<details>
+<summary><strong>2. What layer is suspect if `nc -zv host 443` succeeds, but `curl https://host` fails?</strong></summary>
+
+TLS (certificate expiration, hostname/SNI mismatch, untrusted CA, or cipher/protocol mismatch) or HTTP application logic—Link, IP, DNS, and TCP are already proven working.
+</details>
+
+<details>
+<summary><strong>3. Which command compares what Linux applications resolve against what DNS servers return?</strong></summary>
+
+`getent hosts <name>` (honors `/etc/hosts` via `nsswitch.conf`) versus `dig <name>` (queries DNS directly).
+</details>
+
+<details>
+<summary><strong>4. If `traceroute` shows `* * *` at hops 3 and 4 but completes at hop 8, is there a network outage at hop 3?</strong></summary>
+
+No—middle `* * *` lines mean those routers suppress or rate-limit ICMP Time Exceeded while still forwarding packets normally.
+</details>
+
+<details>
+<summary><strong>5. Why should you vary only one variable at a time when comparing a working host and a failing host?</strong></summary>
+
+The single difference between the working and failing setup is the fault; changing multiple variables at once hides which change fixed or broke the path.
+</details>
+
+<details>
+<summary><strong>6. What does `openssl s_client -connect api.example:443 -servername api.example` verify?</strong></summary>
+
+The raw TCP connection to port 443, the TLS handshake with SNI, and the full X.509 certificate chain and expiration dates.
+</details>
+
+---
+
+## Summary
+
+- **Walk the 6-rung ladder:** Link/IP (`ip addr`) -> Routing (`ip route get`) -> DNS (`getent`/`dig`) -> Transport (`nc`/`ss`) -> TLS (`openssl s_client`) -> App/LB (`curl -v`/`--resolve`).
+- **Bisect with `curl -v`:** Halve the problem space immediately by watching DNS, TCP, TLS, and HTTP unfold in order.
+- **Let error messages guide you:** `Could not resolve host`, instant `RST`, slow timeout, and `502`/`504` each point to a distinct layer.
+- **Confirm with `tcpdump` last:** Form a layer hypothesis first, then capture with tight filters.
+- **Next:** Move to [08 — Routing Protocols](../08-routing-protocols/README.md) to learn how routers exchange routes dynamically via RIP, OSPF, and BGP.
 
 ---
 

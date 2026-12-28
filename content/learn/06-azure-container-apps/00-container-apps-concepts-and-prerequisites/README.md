@@ -1,11 +1,32 @@
 # Container Apps Concepts & Prerequisites
 
-> **Prerequisites:** Working knowledge of containers (Docker), foundational Kubernetes orchestration concepts (Deployments, Services, Ingress, HPA from Track 03), and an active Azure subscription with Owner or Contributor permissions.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 1 of 9** · Prerequisites: Docker (`learn/02-docker`), Kubernetes Basics (`learn/03-kubernetes`)
+
+> [!sixty]
+> 1. **Azure Container Apps (ACA) runs on managed Kubernetes, KEDA, Envoy, and Dapr.** You get event-driven autoscaling, L7 ingress, revisions, and optional sidecars without managing nodes, etcd, or `kube-apiserver`.
+> 2. **ACA sits between ACI and AKS on the control-vs-toil spectrum.** Pick ACI for isolated one-off containers, ACA for microservices and event-driven APIs without cluster ops, and AKS when you need raw `kubectl`, DaemonSets, or custom CNIs.
+> 3. **Resource hierarchy maps directly to Kubernetes.** An Environment acts like a shared Namespace + Envoy Ingress + Log Analytics sink; a Container App bundles Deployment + Service + Ingress + Scaler; a Revision is an immutable ReplicaSet rollout.
+> 4. **Preflight order prevents cryptic ARM errors.** You must install/upgrade the `containerapp` CLI extension and register both `Microsoft.App` and `Microsoft.OperationalInsights` before `az containerapp env create` succeeds.
+> 5. **Regional availability is not uniform.** Always verify `Microsoft.App/managedEnvironments` location support in your target region before scripting deployments.
 
 > [!TIP]
 > **The Golden Rule of Azure Container Apps:** Azure Container Apps gives you the 80% of Kubernetes that ships application value—KEDA autoscaling, Envoy L7 ingress, revision rollouts, and optional Dapr sidecars—while hiding the 20% that causes operational toil (nodes, etcd, CNI upgrades, and kube-apiserver). Before deploying a single container, ensure your Azure CLI `containerapp` extension is current and both `Microsoft.App` and `Microsoft.OperationalInsights` providers are `Registered` in your target region.
+
+## Roadmap
+
+Before deploying your first container to Azure Container Apps, you need a clear boundary between what ACA manages for you and what it takes away—plus a verified Azure subscription ready for `Microsoft.App` provisioning.
+
+After this lecture you will be able to:
+- Explain how Kubernetes, KEDA, Envoy, and Dapr fit together inside an Azure Container Apps Environment.
+- Choose accurately between Azure Container Instances (ACI), Azure Container Apps (ACA), and AKS (Track 07) for a given workload.
+- Translate Kubernetes primitives (Namespace, Deployment, Service, Ingress, HPA, ReplicaSet) to ACA concepts.
+- Prepare an Azure CLI environment by installing/updating the `containerapp` extension and registering `Microsoft.App` and `Microsoft.OperationalInsights`.
+
+> [!key]
+> ACA is managed Kubernetes without `kubectl`: install the `containerapp` CLI extension, register both `Microsoft.App` and `Microsoft.OperationalInsights`, and verify region support before creating your first Environment.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -69,6 +90,12 @@ flowchart LR
 2. **Container Apps Environment:** The secure network, ingress, and logging boundary holding one or more Container Apps. Conceptually, it behaves like a Kubernetes **Namespace** bundled with a shared **Envoy** ingress proxy and a shared **Log Analytics** workspace—minus cluster management.
 3. **Container App:** Your deployable microservice or background worker—roughly a Kubernetes **Deployment + Service + Ingress + HPA/ScaledObject** collapsed into a single Azure resource.
 4. **Revisions:** Immutable snapshots of a Container App's template and configuration, analogous to specific **ReplicaSet** rollouts of a Kubernetes Deployment.
+
+> [!model]
+> Think of Azure Container Apps like **renting a fully staffed apartment in a managed building** instead of buying land and wiring plumbing yourself (AKS) or booking a single hotel room for a night (ACI): the landlord operates the elevator (Envoy), power grid (KEDA), and security desk (managed Kubernetes), while you just move your furniture (containers) in.
+
+> [!pitfall]
+> **Registering `Microsoft.App` while forgetting `Microsoft.OperationalInsights`.** Even if `Microsoft.App` shows `Registered`, `az containerapp env create` fails with `MissingSubscriptionRegistration` because every Container Apps Environment wires container and system logs to a Log Analytics workspace.
 
 ---
 
@@ -578,29 +605,89 @@ Test your architectural judgment against these production scenarios before movin
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] ACA Concepts & Preflight Setup — Master Cheat Sheet
+> ### 1. CLI Extension & Subscription Setup
+> - `az login && az account set --subscription "<id>"`: Authenticate and pin the target billing subscription.
+> - `az extension add --name containerapp --upgrade`: Install or update the ACA CLI extension.
+> - `az version`: Confirm Azure CLI and extension versions before running automation.
+>
+> ### 2. Resource Provider Registration
+> - `az provider register --namespace Microsoft.App --wait`: Register the Container Apps provider.
+> - `az provider register --namespace Microsoft.OperationalInsights --wait`: Register Log Analytics (required by Environments).
+> - `az provider show --namespace Microsoft.App --query registrationState -o tsv`: Verify `Registered` state.
+>
+> ### 3. Preflight Verification Checklist
+> - [ ] Active subscription confirmed via `az account show`
+> - [ ] `containerapp` extension installed and upgraded
+> - [ ] Both `Microsoft.App` and `Microsoft.OperationalInsights` in `Registered` state
+> - [ ] Target region verified for `Microsoft.App/managedEnvironments`
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name the four open-source technologies that back a Container Apps Environment, and what each one does for you.
-2. Give two capabilities Container Apps has that ACI does not.
-3. Give two things AKS lets you do that Container Apps does not.
-4. Which two resource providers must be registered before you can create a Container Apps Environment, and why the second one?
-5. What does `--upgrade` add to `az extension add --name containerapp`, and why does it matter for ACA specifically?
-6. In the resource hierarchy, what plays the role of a Kubernetes namespace plus shared ingress, and what plays the role of a Deployment rollout?
-7. You run `az containerapp list` and get "command not recognized." What are the two most likely causes, in order?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **When would you choose Azure Container Apps (ACA) over AKS or Azure Container Instances (ACI)?**  
+> Choose ACI for isolated, one-off batch containers that need no ingress, autoscaling, or rolling updates. Choose ACA for microservices, HTTP APIs, and event-driven workers that benefit from KEDA scale-to-zero, Envoy L7 ingress, revisions, and Dapr without managing Kubernetes nodes or upgrades. Choose AKS when you need direct `kubectl` access, DaemonSets, custom CNIs, or cluster-wide operators.
 
-1. **Kubernetes** (the managed cluster running your containers, which you don't operate), **KEDA** (event-driven autoscaling including scale-to-zero), **Envoy** (HTTPS ingress, load balancing, traffic splitting between revisions), and **Dapr** (optional service invocation, state, pub/sub between apps).
-2. Any two of: built-in autoscaling (including scale-to-zero), revisions with traffic splitting, load-balanced HTTPS ingress, rolling/blue-green updates.
-3. Any two of: manage node pools/OS, use `kubectl` and arbitrary Kubernetes objects (DaemonSets, custom operators, CRDs), full pod securityContext and CNI control, install cluster-wide software, fine-grained control-plane networking.
-4. `Microsoft.App` (the Container Apps provider itself) and `Microsoft.OperationalInsights`—the latter because an Environment is wired to a Log Analytics workspace for logging.
-5. It upgrades the extension to the latest version if already installed instead of erroring/keeping an old one. ACA's CLI and features change frequently, so an outdated extension can miss flags and behaviors.
-6. The **Environment** is the namespace-plus-shared-ingress boundary; a **Revision** is the Deployment-rollout equivalent (an immutable version of the app).
-7. First: the `containerapp` extension isn't installed (add it). Second (less likely): you're not logged in / no subscription selected, or an old CLI—check `az account show` and `az version`.
+> [!interview]
+> **Which four open-source projects power Azure Container Apps under the hood, and what does each provide?**  
+> Managed **Kubernetes** provides the container orchestration plane; **KEDA** drives event-based autoscaling including scale-to-zero; **Envoy** handles L7 HTTP/TCP ingress, TLS termination, and weighted revision traffic splitting; and **Dapr** provides optional sidecars for service invocation, state management, and pub/sub.
 
+> [!interview]
+> **Why does creating an ACA Environment fail if only `Microsoft.App` is registered on a new subscription?**  
+> Every Container Apps Environment integrates with a Log Analytics workspace for container `stdout`/`stderr` and system logs, which requires the `Microsoft.OperationalInsights` resource provider to be registered alongside `Microsoft.App`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ACA Concepts & Prerequisites Quiz](/practice/quiz/learn-aca-00-concepts-prerequisites/).
+
+<details>
+<summary><strong>1. Name the four open-source technologies that back a Container Apps Environment, and what each one does for you.</strong></summary>
+
+**Kubernetes** (managed cluster orchestration), **KEDA** (event-driven autoscaling including scale-to-zero), **Envoy** (HTTPS ingress, load balancing, traffic splitting), and **Dapr** (optional service invocation, state, pub/sub sidecars).
 </details>
+
+<details>
+<summary><strong>2. Give two capabilities Container Apps has that ACI does not.</strong></summary>
+
+Built-in KEDA autoscaling (including scale-to-zero), immutable revisions with weighted traffic splitting, managed Envoy HTTPS ingress, and native Dapr sidecars.
+</details>
+
+<details>
+<summary><strong>3. Give two things AKS lets you do that Container Apps does not.</strong></summary>
+
+Use `kubectl` and custom CRDs/DaemonSets, manage node pools and OS patching, configure custom CNI/hostNetwork/privileged `securityContext`, and install cluster-wide operators.
+</details>
+
+<details>
+<summary><strong>4. Which two resource providers must be registered before you can create a Container Apps Environment, and why the second one?</strong></summary>
+
+`Microsoft.App` (Container Apps) and `Microsoft.OperationalInsights` (Log Analytics), because every Environment wires logs to a Log Analytics workspace.
+</details>
+
+<details>
+<summary><strong>5. What does <code>--upgrade</code> add to <code>az extension add --name containerapp</code>?</strong></summary>
+
+It updates the extension to the latest release if an older version is already installed, avoiding missing flags or outdated API behavior in CI/local shells.
+</details>
+
+<details>
+<summary><strong>6. In the ACA resource hierarchy, what plays the role of a Kubernetes Namespace plus shared ingress, and what plays the role of a Deployment rollout?</strong></summary>
+
+The **Container Apps Environment** is the namespace-plus-shared-ingress boundary; a **Revision** is the immutable Deployment/ReplicaSet rollout equivalent.
+</details>
+
+---
+
+## Summary
+
+- **ACA abstracts Kubernetes operations** behind managed Kubernetes, KEDA, Envoy, and Dapr while trading away `kubectl`, DaemonSets, and custom CNI control.
+- **ACI, ACA, and AKS form a spectrum** from single-container execution (ACI) to managed microservice orchestration (ACA) to full cluster ownership (AKS).
+- **Preflight setup is mandatory:** pin your subscription, upgrade the `containerapp` extension, and register both `Microsoft.App` and `Microsoft.OperationalInsights`.
+- **Revisions are immutable snapshots** inside an Environment, giving you safe rollouts and traffic splitting without hand-writing Deployment YAML.
 
 ---
 

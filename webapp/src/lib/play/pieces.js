@@ -307,5 +307,9 @@ export const PIECES = {
   'nn-quant-amp-lab': () => import('./widgets/nnQuantAmpLab.js'),
   'learn-chmod-lab': () => import('./widgets/learnChmodLab.js'),
   'learn-docker-layer-lab': () => import('./widgets/learnDockerLayerLab.js'),
-  'learn-k8s-rollout-lab': () => import('./widgets/learnK8sRolloutLab.js')
+  'learn-k8s-rollout-lab': () => import('./widgets/learnK8sRolloutLab.js'),
+  'learn-dns-tcp-lab': () => import('./widgets/learnDnsTcpLab.js'),
+  'learn-cidr-route-lab': () => import('./widgets/learnCidrRouteLab.js'),
+  'learn-container-scale-lab': () => import('./widgets/learnContainerScaleLab.js'),
+  'learn-git-merge-lab': () => import('./widgets/learnGitMergeLab.js')
 };

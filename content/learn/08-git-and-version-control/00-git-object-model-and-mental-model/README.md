@@ -1,11 +1,29 @@
 # Module 00: Git's Object Model and Internal Mental Model
 
-> **Prerequisites:** Linux Terminal navigation, basic text editing literacy.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, System Architects.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 1 of 9** · Prerequisites: Linux Terminal navigation, basic text editing literacy
 
-> [!NOTE]
-> **In one line:** Git is a content-addressed key-value object database (`SHA-1`/`SHA-256` -> immutable compressed bytes) wrapped in a Directed Acyclic Graph (DAG) of snapshots, where branches and `HEAD` are just 41-byte mutable text pointers.
+> [!sixty]
+> 1. **Git is a content-addressed key-value database, not a file differ.** Every object in `.git/objects` is keyed by `sha1("<type> <size>\0<payload>")` and compressed with zlib.
+> 2. **Four object types power the entire DAG.** **Blobs** store raw file bytes (no filename), **Trees** map filenames and POSIX modes to hashes, **Commits** link a root tree to parent commits, and **Annotated Tags** seal releases.
+> 3. **Branches and `HEAD` are 41-byte text pointers.** Creating a branch is $O(1)$ because it only writes a 40-character SHA-1 + newline into `.git/refs/heads/`.
+> 4. **The Three Trees separate editing from history.** The Working Directory holds disk files, `.git/index` stages the next snapshot, and `HEAD` points to the committed DAG.
+> 5. **`git add` persists blobs immediately.** Even if you run `git reset --hard` before committing, staged blobs remain recoverable in `.git/objects` via `git fsck --lost-found` until `git gc` prunes them.
+
+## Roadmap
+
+Understanding Git only as memorized porcelain commands (`add`, `commit`, `push`) breaks down the moment a detached `HEAD`, a forced reset, or a leaked secret in `.git/objects` hits production. Once you see the underlying Merkle DAG, every Git command becomes predictable.
+
+After this lecture you will be able to:
+- Explain how Git hashes and stores Blobs, Trees, Commits, and Annotated Tags inside `.git/objects`.
+- Trace how `HEAD`, branch refs (`.git/refs/heads/`), and `.git/index` coordinate across the Three Trees.
+- Construct a valid commit using pure plumbing commands (`hash-object`, `update-index`, `write-tree`, `commit-tree`).
+- Recover dangling staged blobs with `git fsck --lost-found` and audit packfile bloat with `git rev-list`.
+
+> [!key]
+> Git is a **content-addressed Directed Acyclic Graph (DAG) of immutable snapshots**, where branches and `HEAD` are lightweight 41-byte mutable pointers—meaning history is cryptographically sealed and branch creation is always $O(1)$.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Git Internals:** Git is not a file differencing tool; it is a **content-addressed Directed Acyclic Graph (DAG) of immutable snapshots**. There are only four fundamental object types stored in `.git/objects`: **Blobs** (raw file payload data), **Trees** (directory nodes mapping names to hashes and POSIX modes), **Commits** (metadata, author, timestamp, parent pointer, root tree pointer), and **Annotated Tags**. Branches and `HEAD` are not containers; they are simply lightweight, 41-byte mutable text files storing a 40-character commit hash.
@@ -50,6 +68,12 @@ flowchart TD
    Before writing to `.git/objects/XX/YYYY...`, Git compresses the combined header + payload using **zlib** (`deflate`).
 2. **Immutability:** You cannot change a single byte in a file without changing its blob hash. Changing the blob hash changes its parent tree hash, which in turn changes the commit hash. History is cryptographically sealed (a Merkle DAG).
 3. **Automatic De-duplication:** If ten identical files exist across different directories, commits, or branches, Git stores only **one single blob** on disk; the tree entries merely reference the same 40-character hash.
+
+> [!model]
+> Think of `.git/objects` as an **immutable content-addressed warehouse** where every file and directory snapshot gets a permanent cryptographic barcode, while `.git/refs/heads/*` and `HEAD` are just **sticky notes** pointing at the latest barcode.
+
+> [!pitfall]
+> **Assuming deleting a secret in a new commit removes it from Git.** Because every commit is an immutable snapshot pointing to historical trees and blobs, a committed API key stays inside `.git/objects` and `.git/objects/pack/*.pack` forever until you rotate the secret and rewrite history.
 
 ---
 
@@ -459,33 +483,94 @@ cd ~ && rm -rf /tmp/git-internals
 
 ---
 
-## 10. One-Page Master Cheat Sheet
+> [!cheatsheet] Git Object Model — Master Cheat Sheet
+> ### 1. Object Hash & Storage
+> - `sha1("<type> <byte_size>\0<raw_bytes>")` — Deterministic content-addressed key compressed with zlib in `.git/objects/XX/YYYY...`
+> - `blob` — Raw file bytes (no filename, no permissions)
+> - `tree` — Directory list (POSIX mode + type + hash + filename)
+> - `commit` — Root tree hash + parent hash(es) + author + committer + message
+> - `tag` — Annotated tag pointing to target commit + tagger + date + message + optional GPG signature
+>
+> ### 2. Pointers & Forensic Plumbing Commands
+> - `HEAD` — `"ref: refs/heads/main"` (or raw 40-char SHA-1 in detached `HEAD` state)
+> - `git hash-object -w --stdin` — Write a raw blob directly to `.git/objects`
+> - `git cat-file -t <hash>` / `git cat-file -p <hash>` — Inspect object type and pretty-print contents
+> - `git fsck --lost-found` — Recover dangling blobs after an accidental `git reset --hard`
+> - `git rev-list --objects --all` — Audit packfile bloat across all historical commits
+>
+> ### 3. Production Hygiene Checklist
+> - [ ] Exclude `.git/` from web roots, Docker build contexts (`.dockerignore`), and production artifacts
+> - [ ] Never run `git gc --prune=now` while attempting to recover dangling blobs or orphaned commits
+> - [ ] Read CI branch names from runner env vars (`$GITHUB_REF_NAME`), never `git rev-parse --abbrev-ref HEAD` in detached `HEAD`
+> - [ ] Rotate any leaked secret immediately—deleting it in a subsequent commit does not purge `.git/objects`
 
-```text
-+-----------------------------------------------------------------------------+
-|                  MODULE 00: GIT OBJECT MODEL CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| OBJECT HASH FORMULA : sha1("<type> <byte_size>\0<raw_bytes>") -> zlib       |
-|                                                                             |
-| 4 OBJECT TYPES:                                                             |
-|   blob   -> raw file bytes (NO filename, NO permissions)                    |
-|   tree   -> directory list (POSIX mode + type + hash + filename)            |
-|   commit -> root tree hash + parent hash(es) + author + committer + msg     |
-|   tag    -> target commit + tagger + date + message + optional GPG sig      |
-|                                                                             |
-| POINTERS (41-byte text files, O(1) creation):                               |
-|   HEAD               -> "ref: refs/heads/main" (or raw SHA if detached)     |
-|   refs/heads/<name>  -> local branch tip commit SHA                         |
-|   refs/remotes/..    -> read-only bookmark of remote branch tip             |
-|                                                                             |
-| FORENSIC PLUMBING COMMANDS:                                                 |
-|   git hash-object -w --stdin       Write raw blob to .git/objects           |
-|   git cat-file -t <hash>           Print object type (blob/tree/commit/tag) |
-|   git cat-file -p <hash>           Pretty-print object contents             |
-|   git fsck --lost-found            Recover dangling blobs after reset       |
-|   git rev-list --objects --all     Audit packfile bloat across all history  |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **If you commit a 500 MB file and copy it to two other paths in the same repo, how much extra object storage does Git use?**  
+> Virtually zero extra payload storage. Because Git is content-addressed, all three paths hash to the exact same SHA-1 blob in `.git/objects`. Git stores one 500 MB blob and references that hash from three tree entries.
+
+> [!interview]
+> **What happens inside `.git/objects` when you run `git commit --amend`?**  
+> Git objects are immutable, so the existing commit is never edited. Instead, Git writes a brand-new commit object with the updated tree/message pointing to the same parent commit, and updates `.git/refs/heads/<branch>` to the new hash. The old commit stays in `.git/objects` and remains reachable via `git reflog` until garbage collection.
+
+> [!interview]
+> **Why does `git add` followed by `git reset --hard HEAD` still allow you to recover the file?**  
+> `git add` hashes and writes the file's blob into `.git/objects` immediately. `git reset --hard` only resets `.git/index` and the working directory; it does not delete loose blobs. You can locate the dangling blob with `git fsck --lost-found` and restore it with `git cat-file -p <hash>`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Git Object Model Quiz](/practice/quiz/learn-git-00-object-model/).
+
+<details>
+<summary><strong>1. Which four object types are stored inside <code>.git/objects</code>?</strong></summary>
+
+`blob`, `tree`, `commit`, and `tag` (annotated tag). Lightweight tags and branches are just ref files in `.git/refs/`, not objects.
+</details>
+
+<details>
+<summary><strong>2. Where does Git store a file's name and POSIX executable permissions (<code>100755</code>)?</strong></summary>
+
+Inside the `tree` object—never inside the `blob` object, which stores only raw file bytes.
+</details>
+
+<details>
+<summary><strong>3. Why is creating a new Git branch an $O(1)$ operation regardless of repository size?</strong></summary>
+
+Because `git branch <name>` only writes a 41-byte text file (a 40-character SHA-1 hash plus newline) into `.git/refs/heads/<name>`.
+</details>
+
+<details>
+<summary><strong>4. What does <code>.git/HEAD</code> contain when a repository is in detached <code>HEAD</code> state?</strong></summary>
+
+It contains a raw 40-character commit SHA-1 hash instead of a symbolic reference like `ref: refs/heads/main`.
+</details>
+
+<details>
+<summary><strong>5. Which plumbing command inspects the type or pretty-printed contents of any Git object hash?</strong></summary>
+
+`git cat-file -t <hash>` prints the object type, and `git cat-file -p <hash>` pretty-prints its contents.
+</details>
+
+<details>
+<summary><strong>6. Why does deleting a 450 MB binary file in a new commit fail to shrink the repository's clone size?</strong></summary>
+
+Because commits are immutable snapshots in a Merkle DAG; the 450 MB blob remains referenced by earlier commits inside `.git/objects/pack/*.pack` until history is rewritten.
+</details>
+
+---
+
+## Summary
+
+- **Content-addressed Merkle DAG:** Every object in `.git/objects` is keyed by `sha1("<type> <size>\0<payload>")` and compressed with zlib.
+- **Four core objects:** Blobs hold raw bytes, Trees map names and modes, Commits link snapshots to parents, and Annotated Tags sign releases.
+- **Lightweight pointers:** Branches and `HEAD` are 41-byte mutable text files, making branching $O(1)$ and detached `HEAD` simply a raw SHA-1 in `.git/HEAD`.
+- **Three Trees & recovery:** `git add` writes blobs to `.git/objects` and updates `.git/index` immediately, making staged-then-reset files recoverable via `git fsck --lost-found`.
+- **Next:** Move to [01 · Basic Local Workflow](../01-basic-local-workflow/README.md) to master atomic staging with `git add -p`, `.gitignore` precedence, and safe undo commands.
 
 ---
 

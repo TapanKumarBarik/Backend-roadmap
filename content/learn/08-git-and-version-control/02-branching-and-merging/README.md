@@ -1,11 +1,29 @@
 # Module 02: Branching and Merging
 
-> **Prerequisites:** Module 00 (Git Object Model), Module 01 (Basic Local Workflow).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, Team Leads.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 3 of 9** · Prerequisites: Module 00 (Git Object Model), Module 01 (Basic Local Workflow)
 
-> [!NOTE]
-> **In one line:** Branching is an $O(1)$ 41-byte pointer write, while merging integrates diverged DAGs either by sliding a pointer forward (fast-forward) or by computing a 3-way diff from the common ancestor (`git merge-base`) into a two-parent merge commit.
+> [!sixty]
+> 1. **Fast-forward vs. 3-way merge depends on DAG divergence.** If `main` has no new commits, Git slides the pointer forward; if diverged, Git computes a 3-way diff from `git merge-base`.
+> 2. **Merge conflicts are 3-stage index states, not errors.** `.git/index` holds Stage 1 (common ancestor), Stage 2 (`ours`), and Stage 3 (`theirs`) until `git add <file>` resolves them.
+> 3. **Enable `merge.conflictstyle zdiff3`.** Seeing the common ancestor (`|||||||`) between `ours` and `theirs` prevents blind conflict resolutions that erase security checks.
+> 4. **Use `--no-ff` for feature boundaries and `-m 1` to revert them.** A 2-parent merge commit lets you undo an entire feature PR cleanly with `git revert -m 1 <sha>`.
+> 5. **Backport hotfixes with `git cherry-pick -x`.** `-x` records the original commit SHA so release branches retain auditability.
+
+## Roadmap
+
+Rushing through a merge conflict with "Accept Incoming" or reverting a merge commit without understanding parent pointers is a classic cause of silent security regressions in production. Understanding `merge-base`, index stages, and merge strategies makes branch integration deterministic.
+
+After this lecture you will be able to:
+- Distinguish fast-forward merges, `--no-ff` merge commits, squash merges, and `cherry-pick -x`.
+- Diagnose and resolve 3-way merge conflicts using `zdiff3` and index stages (`:1:`, `:2:`, `:3:`).
+- Revert a merged feature PR safely using `git revert -m 1 <merge-sha>` and abort botched merges with `git merge --abort`.
+- Enforce branch hygiene by auditing merged branches (`git branch --merged`) and unmerged conflict states (`UU`).
+
+> [!key]
+> A 3-way merge integrates two diverged branches by comparing **common ancestor (`merge-base`), `ours`, and `theirs`**—never resolve a conflict without understanding what changed relative to the base.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Branch Merging:** A merge conflict is not an error; it is Git politely notifying you that two human beings modified the exact same lines of code concurrently and refusing to guess which intention is correct. When resolving conflicts, never blindly accept "ours" or "theirs"; understand the architectural intent of **both** branches, run your automated test suite *before* finalizing the commit, and remember that `git merge --abort` is your emergency reset button.
@@ -43,6 +61,12 @@ When histories diverge, Git computes a diff using **three points in the DAG**:
 3. **Theirs (Source Branch):** The branch you are merging in (`feature`).
 
 If `feature` modified a line that `main` left untouched relative to the Merge Base, Git applies the change cleanly with zero conflict. Git only pauses for conflict resolution if **both branches modified the exact same lines (or adjacent lines) differently**.
+
+> [!model]
+> Think of a 3-way merge as **two editors comparing notes against the original draft (`merge-base`)**: if only one editor changed a paragraph, Git accepts the change automatically; if both rewrote the same paragraph differently, Git pauses and asks you to combine them.
+
+> [!pitfall]
+> **Blindly clicking "Accept Incoming" or "Accept Current" in an IDE.** Resolving a conflict without checking the common ancestor (`zdiff3`) frequently deletes security checks or bugfixes introduced on the other branch, and skipping tests before `git merge --continue` ships broken code straight to `main`.
 
 ---
 
@@ -487,32 +511,92 @@ cd ~ && rm -rf /tmp/git-branch-lab
 
 ---
 
-## 10. One-Page Master Cheat Sheet
+> [!cheatsheet] Branching & Merging — Master Cheat Sheet
+> ### 1. Branch Lifecycle
+> - `git switch -c <name>` — Create and switch to a new branch ($O(1)$ pointer write)
+> - `git branch -d <name>` / `git branch -D <name>` — Safe delete (checks merge status) vs. force delete
+> - `git branch --merged main` — List local branches already integrated into `main`
+>
+> ### 2. Merge Strategies & Backports
+> - `git merge <branch>` — Fast-forward if linear, otherwise 3-way merge
+> - `git merge --no-ff <branch>` — Force an explicit 2-parent merge commit to preserve PR boundaries
+> - `git merge --squash <branch>` — Combine branch changes into the Index as one commit
+> - `git cherry-pick -x <sha>` — Backport a single commit to a release branch with source SHA attribution
+> - `git revert -m 1 <merge-sha>` — Safely undo a 2-parent merge commit on `main`
+>
+> ### 3. Conflict Toolkit & Checklist
+> - [ ] Enable `git config --global merge.conflictstyle zdiff3` to view the common ancestor (`|||||||`)
+> - [ ] Inspect conflicted stages directly with `git show :1:<file>` (base), `:2:<file>` (ours), `:3:<file>` (theirs)
+> - [ ] Stage resolved files (`git add <file>`) and run the test suite before `git merge --continue`
+> - [ ] Use `git merge --abort` immediately if a conflict resolution goes wrong
 
-```text
-+-----------------------------------------------------------------------------+
-|                MODULE 02: BRANCHING AND MERGING CHEAT SHEET                 |
-+-----------------------------------------------------------------------------+
-| BRANCH LIFECYCLE:                                                           |
-|   git switch -c <name>         Create & switch to new branch (O(1))         |
-|   git branch -d <name>         Safe delete (blocks if unmerged)             |
-|   git branch -D <name>         Force delete (ignores merge status)          |
-|   git branch --merged main     List branches already merged into main       |
-|                                                                             |
-| MERGE STRATEGIES:                                                           |
-|   git merge <branch>           Fast-forward if linear, else 3-way merge     |
-|   git merge --no-ff <branch>   Always create 2-parent merge commit          |
-|   git merge --squash <branch>  Combine all branch changes into Index        |
-|   git cherry-pick -x <sha>     Backport single commit to release branch     |
-|   git revert -m 1 <merge-sha>  Undo a merged PR on main safely              |
-|                                                                             |
-| CONFLICT TOOLKIT:                                                           |
-|   git config --global merge.conflictstyle zdiff3   Show common ancestor     |
-|   git show :1:<file> / :2:<file> / :3:<file>       Inspect base/ours/theirs |
-|   git add <file> && git merge --continue           Mark resolved & finish   |
-|   git merge --abort                                Emergency reset button   |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `git revert <merge-sha>` fail without `-m 1`, and what does `-m 1` mean?**  
+> A merge commit has two parents (the target mainline and the merged feature branch), so Git cannot guess which parent represents the "before" state to keep. Passing `-m 1` designates parent 1 (`main`) as the mainline and creates a new commit that reverses the diff introduced by parent 2 (`feature`).
+
+> [!interview]
+> **Why can re-merging a previously reverted feature branch appear to "lose" its original code?**  
+> A 3-way merge compares against the `merge-base`, which is still the tip of the original `feature` branch. Because `main` already contains the revert commit undoing those commits, `main` wins in the 3-way diff. To re-introduce the feature, revert the revert commit (`git revert <revert-sha>`) or rebase `feature` onto `main` so its commits get new hashes.
+
+> [!interview]
+> **What is the difference between `--ours` and `--theirs` during a `git merge` versus a `git rebase`?**  
+> During `git merge`, `--ours` is your current branch (`main`) and `--theirs` is the incoming branch (`feature`). During `git rebase`, Git checks out the target base (`main`) first and replays your commits on top, so `--ours` is `main` and `--theirs` is your feature commit.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Branching and Merging Quiz](/practice/quiz/learn-git-02-branching-and-merging/).
+
+<details>
+<summary><strong>1. Which three commits does Git compare during a 3-way merge?</strong></summary>
+
+The common ancestor (`git merge-base`), `ours` (`HEAD`), and `theirs` (`MERGE_HEAD`).
+</details>
+
+<details>
+<summary><strong>2. What does <code>git config --global merge.conflictstyle zdiff3</code> add to conflict markers?</strong></summary>
+
+It adds the `|||||||` section showing the original common ancestor (`merge-base`) between `<<<<<<<` (ours) and `>>>>>>>` (theirs).
+</details>
+
+<details>
+<summary><strong>3. What do index stages <code>:1:</code>, <code>:2:</code>, and <code>:3:</code> represent during a merge conflict?</strong></summary>
+
+Stage 1 is the common ancestor, Stage 2 is `ours` (`HEAD`), and Stage 3 is `theirs` (`MERGE_HEAD`).
+</details>
+
+<details>
+<summary><strong>4. Why do teams use <code>git merge --no-ff</code> even when a fast-forward merge is possible?</strong></summary>
+
+To create an explicit 2-parent merge commit that documents the PR boundary in `git log --first-parent` and enables single-command `git revert -m 1`.
+</details>
+
+<details>
+<summary><strong>5. How do you safely abort an in-progress merge that has gone wrong?</strong></summary>
+
+Run `git merge --abort` to restore the working tree and index to their exact pre-merge state.
+</details>
+
+<details>
+<summary><strong>6. Why did Git 2.23 introduce <code>git switch</code> and <code>git restore</code> to replace <code>git checkout</code>?</strong></summary>
+
+`git checkout` was overloaded to both switch branches and overwrite working-tree files; splitting it into `git switch` (branches) and `git restore` (files) eliminates accidental data loss.
+</details>
+
+---
+
+## Summary
+
+- **Fast-forward vs. 3-way merge:** Linear branches advance via fast-forward; diverged branches merge via `merge-base`, `ours`, and `theirs`.
+- **Conflict resolution:** Enable `zdiff3`, inspect `:1:`/`:2:`/`:3:` if needed, resolve intent carefully, run tests, and stage with `git add` before `git merge --continue`.
+- **Strategic merges & reverts:** Use `--no-ff` to preserve PR boundaries, `cherry-pick -x` for release hotfixes, and `git revert -m 1` to undo merge commits.
+- **Safe branch hygiene:** Prefer `git branch -d` over `-D`, audit merged branches with `git branch --merged`, and use `git merge --abort` as your reset button.
+- **Next:** Move to [03 · Rebasing and History Rewriting](../03-rebasing-and-history-rewriting/README.md) to master linear history, interactive squashing, `rebase --onto`, and the Golden Rule of Rebasing.
 
 ---
 

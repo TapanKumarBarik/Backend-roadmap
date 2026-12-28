@@ -1,0 +1,215 @@
+{
+  "title": "Remotes and Collaboration",
+  "topic": "git",
+  "difficulty": "intermediate",
+  "module": "learn/08-git-and-version-control/04-remotes-and-collaboration/README.md",
+  "description": "Bare remote repositories, remote-tracking refs (origin/main), fetch vs pull --rebase, non-fast-forward rejections, refspecs, forks, and shallow clones.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a `--bare` repository on a Git server like GitHub or GitLab?",
+      "options": [
+        { "id": "a", "text": "A repository with only 1 commit" },
+        { "id": "b", "text": "A repository containing only .git/ metadata (objects, refs, HEAD) with no checked-out working directory" },
+        { "id": "c", "text": "A repository without .git/objects" },
+        { "id": "d", "text": "A shallow clone with --depth 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bare repos have no working tree so incoming pushes never collide with checked-out files on disk."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which command downloads new objects from `origin` and updates `origin/*` bookmarks WITHOUT modifying your working directory or local branches?",
+      "options": [
+        { "id": "a", "text": "git pull origin" },
+        { "id": "b", "text": "git fetch origin" },
+        { "id": "c", "text": "git merge origin/main" },
+        { "id": "d", "text": "git push origin" }
+      ],
+      "answer": ["b"],
+      "explanation": "git fetch is 100% read-only on your working tree and local branches; it only updates refs/remotes/origin/*."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `refs/remotes/origin/main` represent on your local machine?",
+      "options": [
+        { "id": "a", "text": "A live network symlink to GitHub" },
+        { "id": "b", "text": "A read-only local bookmark of where main was on origin the last time you ran git fetch" },
+        { "id": "c", "text": "Your local working branch where commits are recorded" },
+        { "id": "d", "text": "The stash stack for origin" }
+      ],
+      "answer": ["b"],
+      "explanation": "Remote-tracking refs are local cached bookmarks that only refresh when you run fetch or pull."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which global Git setting prevents recursive `\"Merge branch 'main'\"` bubbles when running `git pull`?",
+      "options": [
+        { "id": "a", "text": "git config --global pull.rebase true" },
+        { "id": "b", "text": "git config --global push.default nothing" },
+        { "id": "c", "text": "git config --global core.autocrlf true" },
+        { "id": "d", "text": "git config --global merge.ff false" }
+      ],
+      "answer": ["a"],
+      "explanation": "pull.rebase true tells git pull to replay your local commits on top of the fetched upstream branch instead of creating a merge commit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your `git push` is rejected with `! [rejected] non-fast-forward` because a teammate pushed first. What is the cleanest fix?",
+      "options": [
+        { "id": "a", "text": "git push --force" },
+        { "id": "b", "text": "git fetch origin && git rebase origin/<branch> && git push" },
+        { "id": "c", "text": "git reset --hard HEAD~1" },
+        { "id": "d", "text": "git branch -D <branch>" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fetching and rebasing your local commits onto origin/<branch> resolves divergence cleanly without merge bubbles or force-pushes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `git push -u origin feature-auth` do?",
+      "options": [
+        { "id": "a", "text": "Force-pushes and deletes the remote branch" },
+        { "id": "b", "text": "Pushes the branch and saves upstream tracking config in .git/config for future bare push/pull calls" },
+        { "id": "c", "text": "Unstages all files before pushing" },
+        { "id": "d", "text": "Creates a shallow clone" }
+      ],
+      "answer": ["b"],
+      "explanation": "-u (--set-upstream) links the local branch to origin/feature-auth in .git/config."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command removes stale local `origin/*` bookmarks for branches that were already deleted on GitHub?",
+      "options": [
+        { "id": "a", "text": "git fetch --prune origin" },
+        { "id": "b", "text": "git branch -d origin/main" },
+        { "id": "c", "text": "git clean -fd" },
+        { "id": "d", "text": "git gc --auto" }
+      ],
+      "answer": ["a"],
+      "explanation": "git fetch --prune (or global fetch.prune true) removes deleted remote-tracking refs from refs/remotes/origin/."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you delete a branch named `feature-old` on the remote `origin` server?",
+      "options": [
+        { "id": "a", "text": "git branch -D feature-old" },
+        { "id": "b", "text": "git push origin --delete feature-old" },
+        { "id": "c", "text": "git remote rm feature-old" },
+        { "id": "d", "text": "git fetch --prune feature-old" }
+      ],
+      "answer": ["b"],
+      "explanation": "git branch -D only deletes the local ref; `git push origin --delete <branch>` deletes it on the remote server."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the refspec `fetch = +refs/heads/*:refs/remotes/origin/*`, what does the leading `+` allow?",
+      "options": [
+        { "id": "a", "text": "Automatic commit signing" },
+        { "id": "b", "text": "Non-fast-forward updates to your local origin/* cache when a remote branch is force-pushed" },
+        { "id": "c", "text": "Pushing to protected branches" },
+        { "id": "d", "text": "Compressing blobs with zstd" }
+      ],
+      "answer": ["b"],
+      "explanation": "The `+` permits updating local remote-tracking refs even when the remote branch was rewritten."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command prints how many commits your local `HEAD` is ahead and behind `origin/main`?",
+      "options": [
+        { "id": "a", "text": "git rev-list --left-right --count HEAD...origin/main" },
+        { "id": "b", "text": "git status --porcelain" },
+        { "id": "c", "text": "git cat-file -p origin/main" },
+        { "id": "d", "text": "git remote show" }
+      ],
+      "answer": ["a"],
+      "explanation": "rev-list --left-right --count outputs `<ahead> <behind>` cleanly for scripts and status checks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does `actions/checkout@v4` with default `fetch-depth: 1` break `git describe --tags` or `semantic-release` in CI?",
+      "options": [
+        { "id": "a", "text": "Shallow clones omit historical commits and tags needed to calculate SemVer bumps" },
+        { "id": "b", "text": "fetch-depth: 1 disables SSH" },
+        { "id": "c", "text": "Shallow clones delete .git/HEAD" },
+        { "id": "d", "text": "semantic-release only works with --bare clones" }
+      ],
+      "answer": ["a"],
+      "explanation": "With depth 1, only the tip commit is downloaded; release jobs need `fetch-depth: 0` (or `git fetch --unshallow`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a fork-and-upstream workflow, how do you sync your local `main` and personal fork (`origin`) with the canonical repo (`upstream`)?",
+      "options": [
+        { "id": "a", "text": "git pull origin main" },
+        { "id": "b", "text": "git fetch upstream && git switch main && git rebase upstream/main && git push origin main" },
+        { "id": "c", "text": "git push upstream main" },
+        { "id": "d", "text": "git clone --bare upstream" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fetch from upstream, rebase your local main onto upstream/main, and push the updated main to your fork (origin)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Git transport protocol is generally preferred for CI/CD runners behind strict corporate firewalls?",
+      "options": [
+        { "id": "a", "text": "SSH on port 22" },
+        { "id": "b", "text": "HTTPS on port 443 with short-lived CI/GitHub App tokens" },
+        { "id": "c", "text": "Unencrypted git:// protocol on port 9418" },
+        { "id": "d", "text": "FTP" }
+      ],
+      "answer": ["b"],
+      "explanation": "Port 443 HTTPS traverses corporate proxies universally and pairs cleanly with ephemeral CI tokens."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: If a teammate pushes to `main` on GitHub, your local `git diff main origin/main` immediately reflects their commit without running `git fetch`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "origin/main is a local cached ref; Git never polls remotes automatically, so you must run `git fetch origin` first."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which setting automatically stashes dirty working-tree changes before `git pull --rebase` and re-applies them afterward?",
+      "options": [
+        { "id": "a", "text": "rebase.autoStash = true" },
+        { "id": "b", "text": "fetch.prune = true" },
+        { "id": "c", "text": "core.bare = true" },
+        { "id": "d", "text": "push.autoSetupRemote = false" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting `git config --global rebase.autoStash true` prevents dirty-tree errors when pulling with rebase."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command displays your local branches alongside their configured upstream tracking branch and ahead/behind counts?",
+      "options": [
+        { "id": "a", "text": "git branch -vv" },
+        { "id": "b", "text": "git remote -v" },
+        { "id": "c", "text": "git log --oneline" },
+        { "id": "d", "text": "git show-ref" }
+      ],
+      "answer": ["a"],
+      "explanation": "git branch -vv lists each local branch, its tip commit, and its upstream tracking branch (e.g., [origin/main: ahead 1])."
+    }
+  ]
+}

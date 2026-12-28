@@ -1,8 +1,29 @@
 # Azure DNS & Private DNS
 
-> **Prerequisites:** Modules 01–02 (VNets, subnets, NSGs) and DNS fundamentals (A, NS, SOA records, recursive vs authoritative resolution, split-horizon DNS).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Cloud Architects, Platform / SRE Teams.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 4 of 9** · Prerequisites: Modules 01–02 (VNets, subnets, NSGs) and DNS fundamentals (A, NS, SOA records, recursive vs authoritative resolution, split-horizon DNS)
+
+> [!sixty]
+> 1. **A Private DNS zone resolves nothing until linked to a VNet.** Creating the zone and adding `A` records has zero effect until a Virtual Network Link joins the zone to each querying VNet.
+> 2. **Azure's platform resolver lives at `168.63.129.16`.** VMs query `168.63.129.16` by default; it checks linked Private DNS zones first and falls back to public DNS.
+> 3. **Only one linked VNet per Private DNS zone can enable auto-registration.** With `--registration-enabled true`, Azure automatically maintains `A` records for VMs in that VNet; additional VNets must link with `--registration-enabled false`.
+> 4. **Public DNS zones require registrar NS delegation.** Creating an Azure Public DNS zone (`az network dns`) gives you four name servers, which only go live once your domain registrar's `NS` records point to them.
+> 5. **DNS resolution and NSG reachability are independent layers.** A successful `nslookup` proves DNS works; whether packets actually connect is still governed by NSGs.
+
+## Roadmap
+
+Almost every service-to-service call starts with a hostname lookup, so a missing VNet link or registrar NS delegation looks identical to a network outage. Worse, engineers often waste hours debugging NSGs when DNS is returning `NXDOMAIN`—or debugging DNS when an NSG is dropping packets.
+
+After this lesson you will be able to:
+
+- distinguish Azure Public DNS (`az network dns`) from Private DNS (`az network private-dns`)
+- link Private DNS zones to VNets and configure single-VNet auto-registration
+- diagnose `NXDOMAIN` failures caused by unlinked VNets vs. packet drops caused by NSGs
+- delegate a public domain at a registrar to Azure's four authoritative name servers
+
+> [!key] Private DNS zones only resolve for VNets explicitly linked to them, and `168.63.129.16` resolving a private IP says nothing about whether an NSG will allow the TCP connection.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Azure Private DNS:** Creating a Private DNS zone and adding `A` records changes **zero** resolution behavior until you create a **Virtual Network Link** joining the zone to each querying VNet. Always treat **name resolution (`168.63.129.16`)** and **packet reachability (NSGs)** as strictly separate layers.
@@ -20,6 +41,9 @@ A public DNS zone is Azure's implementation of the managed authoritative DNS hos
 A private DNS zone provides name resolution **inside** your VNets — the split-horizon / internal DNS concept from track 1. It looks like a normal zone (any name you choose, e.g. `corp.internal` or a service-specific name like `privatelink.blob.core.windows.net`) but it is only visible to VNets you explicitly link to it. It is the mechanism that lets `db.corp.internal` resolve to a private `10.x` address for your VMs while being invisible to the public internet.
 
 ### Virtual Network Links (The Step Everyone Forgets)
+
+> [!model] Think of a Private DNS zone as a private company phonebook and a **Virtual Network Link** as distributing copies of that phonebook to an office building (a VNet). Writing phone numbers inside the book (`A` records) does nothing until you actually deliver a copy to the building.
+
 A private zone does nothing on its own. You must create a **virtual network link** joining the zone to each VNet that should use it. Resolution only works from VNets that are linked. **This is the number-one private DNS failure:** the zone exists, the records exist, but a VM can't resolve them because its VNet was never linked. Symptom: `nslookup name.corp.internal` returns NXDOMAIN or public resolver results instead of your private record.
 
 ### Auto-Registration
@@ -459,6 +483,8 @@ Resolution and reachability are independent layers. A successful `nslookup` only
 
 ## 7. Common Mistakes & Troubleshooting
 
+> [!pitfall] **Assuming a `Private DNS zone` automatically serves all VNets in the subscription or peers.** Even if Spoke A and Spoke B are peered, a Private DNS zone linked only to Spoke A will return `NXDOMAIN` (or a public IP) in Spoke B until Spoke B also gets its own Virtual Network Link.
+
 - **Zone exists, resolves nothing.** You forgot the VNet link. Check `az network private-dns link vnet list`; an empty list is the smoking gun.
 - **Two auto-registering links.** Only one linked VNet per private zone can have `--registration-enabled true`. Azure rejects the second.
 - **Confusing public and private zone commands.** `az network dns ...` is public; `az network private-dns ...` is private. They are separate command trees.
@@ -469,6 +495,16 @@ Resolution and reachability are independent layers. A successful `nslookup` only
 ---
 
 ## 8. Operational Validation Checkpoints
+
+> [!cheatsheet] Azure DNS & Private DNS — Master Cheat Sheet
+> ### Private DNS Zones & Links
+> - [ ] `az network private-dns zone create -g <rg> -n corp.internal` — create internal split-horizon zone
+> - [ ] `az network private-dns link vnet create ... --registration-enabled true` — link primary VNet (max 1 auto-reg link per zone)
+> - [ ] `az network private-dns link vnet create ... --registration-enabled false` — link additional VNets for resolution-only
+> - [ ] `az network private-dns link vnet list -g <rg> -z corp.internal -o table` — verify `Completed` link state on `NXDOMAIN`
+> ### Public DNS & Layer Separation
+> - [ ] `az network dns zone show -g <rg> -n example.com --query nameServers` — copy all 4 NS records to domain registrar
+> - [ ] Separate DNS (`nslookup` via `168.63.129.16`) from reachability (`az network watcher test-ip-flow`)
 
 <details><summary><strong>Operational Checkpoint 1: nslookup Returns 10.0.2.10, curl Times Out</strong></summary>
 
@@ -496,29 +532,69 @@ Resolution and reachability are independent layers. A successful `nslookup` only
 
 ---
 
-## 9. Checkpoint Quiz
+## Interview questions
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!interview] "A Private DNS zone `corp.internal` has an A record for `db`, but VMs in `spoke-vnet` get NXDOMAIN. What do you check first?"
+> Run `az network private-dns link vnet list` for `corp.internal` to confirm `spoke-vnet` has a Virtual Network Link in `Completed` state. Without a link, Azure DNS (`168.63.129.16`) falls back to public DNS and returns `NXDOMAIN`.
+
+> [!interview] "What happens when you try to enable auto-registration (`--registration-enabled true`) on two different VNet links in the same Private DNS zone?"
+> Azure rejects the second link. Only one linked VNet per Private DNS zone can have auto-registration enabled; additional VNets must link with `--registration-enabled false` and use manual/CI records or a separate zone.
+
+> [!interview] "A developer says `nslookup db.corp.internal` returns `10.0.2.10`, so DNS is fine, yet the app cannot connect on port 5432. Why?"
+> DNS resolution and packet reachability are separate layers. `168.63.129.16` returning `10.0.2.10` proves the Private DNS zone and VNet link work, so the block is at the NSG, route table, or target service listener.
+
+## Quiz
 
 1. A private DNS zone and its A records exist, but a VM in your VNet gets NXDOMAIN. What single step is almost certainly missing?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** A **virtual network link** joining the zone to that VM's VNet. Records resolve only from linked VNets.
+   </details>
+
 2. What is auto-registration, and how many linked VNets per zone can have it enabled?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** When enabled on a VNet link, Azure automatically creates and maintains an A record for every VM in that VNet. Only one linked VNet per zone may have auto-registration enabled.
+   </details>
+
 3. Which command tree is for public zones and which for private zones?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Public: `az network dns ...`. Private: `az network private-dns ...`. They are separate command trees.
+   </details>
+
 4. Your app resolves an internal name correctly but still can't connect to the service. Which two independent layers are involved, and which one does DNS *not* control?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** DNS resolution (zone/link) and reachability (NSG allow/deny). DNS does not control reachability—a resolvable name can still be blocked by an NSG.
+   </details>
+
 5. What must you do at your domain registrar to make an Azure **public** DNS zone actually authoritative for your domain?
-6. From which VNets can a private DNS zone be resolved?
-7. Two teammates in two different VNets both need to resolve `db.corp.internal`. What has to be true for both?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** Update the registrar's `NS` records to point to the four Azure name servers listed on the zone (`az network dns zone show --query nameServers`).
+   </details>
 
-1. A **virtual network link** joining the zone to that VM's VNet. Records resolve only from linked VNets.
-2. When enabled on a VNet link, Azure automatically creates/maintains an A record for every VM in that VNet. Only one linked VNet per zone may have auto-registration enabled.
-3. Public: `az network dns ...`. Private: `az network private-dns ...`. They are separate command trees.
-4. DNS resolution (the zone/link) and reachability (NSG allow/deny, module 02). DNS does not control reachability — a resolvable name can still be blocked by an NSG.
-5. Update the registrar's NS records to point to the four Azure name servers listed on the zone (`az network dns zone show --query nameServers`).
-6. Only from VNets explicitly linked to that private zone.
-7. Both VNets must be linked to the `corp.internal` private zone, and the A record must exist. Linking one VNet does not make the record resolve from the other.
+6. Two teammates in two different VNets both need to resolve `db.corp.internal`. What has to be true for both?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** Both VNets must be linked to the `corp.internal` private zone, and the A record must exist.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-03-azure-dns-private-dns/)
+
+## Summary
+
+- Azure Public DNS (`az network dns`) hosts internet-facing zones once your registrar delegates `NS` records to Azure's four name servers.
+- Azure Private DNS (`az network private-dns`) resolves internal names via `168.63.129.16`, but only for VNets explicitly linked to the zone.
+- Only one linked VNet per Private DNS zone can enable auto-registration (`--registration-enabled true`).
+- Always debug name resolution (`nslookup`) separately from network reachability (NSGs).
 
 ---
 

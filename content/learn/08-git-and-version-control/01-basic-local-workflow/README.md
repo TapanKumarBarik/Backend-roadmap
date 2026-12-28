@@ -1,11 +1,29 @@
 # Module 01: The Basic Local Git Workflow
 
-> **Prerequisites:** Module 00 (Git's Object Model and Internal Mental Model).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Developers, DevOps Engineers, Software Engineers.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 2 of 9** · Prerequisites: Module 00 (Git's Object Model and Internal Mental Model)
 
-> [!NOTE]
-> **In one line:** Git's local workflow is a two-phase transaction—first curating an exact snapshot in the Staging Area (`.git/index`) via `git add -p`, then sealing that snapshot into `.git/objects` with `git commit` after inspecting `git diff --staged`.
+> [!sixty]
+> 1. **The Staging Area (`.git/index`) is a transactional buffer.** It lets you curate an exact, atomic snapshot before `git commit` seals it into `.git/objects`.
+> 2. **Use `git add -p` instead of `git add .`.** Patch mode lets you stage individual hunks—separating a production hotfix from an unfinished refactor in the same file.
+> 3. **`git status -s` shows two columns: Staged (`X`) and Unstaged (`Y`).** Seeing `MM` or `AM` warns you that the file was edited again on disk after staging.
+> 4. **Always inspect `git diff --staged` before committing.** `git diff` alone only compares Working Directory vs. Index; `--staged` shows what actually enters the commit.
+> 5. **`git restore --staged` is safe; `git restore` is destructive.** Unstaging only resets `.git/index`, whereas `git restore <file>` overwrites your disk edits permanently.
+
+## Roadmap
+
+Blindly running `git add .` and `git commit -am "WIP"` is how `.env` secrets enter history and 4,000-line mega-commits make `git revert` impossible during an outage. Mastering the local workflow turns every commit into a clean, independently revertible unit.
+
+After this lecture you will be able to:
+- Interpret `git status -s` two-letter state codes (`??`, `A `, ` M`, `MM`, `AM`, `UU`) across the Three Trees.
+- Stage surgical hunks with `git add -p` and verify exact commit payloads with `git diff --staged`.
+- Untrack already-committed files with `git rm --cached` and debug `.gitignore` precedence with `git check-ignore -v`.
+- Safely unstage, discard, or shelve dirty work using `git restore --staged`, `git restore`, and `git stash push -u`.
+
+> [!key]
+> Treat `git add` + `git diff --staged` + `git commit` as a **two-phase database transaction**: curate and verify the exact snapshot in `.git/index` before sealing an atomic commit into `.git/objects`.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Local Git Discipline:** Never use `git add .` or `git commit -am` blindly. Commit **atomically**: each commit should represent a single logical, testable unit of work that passes all test suites. Use `git add -p` (patch mode) to stage specific hunks of code, use `git diff --staged` to review your exact proposed snapshot before recording it, and write imperative commit messages (`fix: resolve race condition in auth cache`).
@@ -35,6 +53,12 @@ flowchart TD
 Many version control systems couple "saving changes" directly with "recording a revision." Git's **Staging Area (the Index)** acts as a transactional buffer:
 * It lets you craft clean, atomic commits even when your working directory contains experimental edits, temporary debug `println`s, or unrelated fixes across 10 files.
 * You can stage half of a single file using patch mode (`git add -p`) to commit a production hotfix immediately while keeping in-progress refactoring unstaged on disk.
+
+> [!model]
+> Think of the Staging Area (`.git/index`) as a **checkout cart**: you can place specific hunks into the cart (`git add -p`), inspect every item (`git diff --staged`), or put an item back (`git restore --staged`) before paying at the register (`git commit`).
+
+> [!pitfall]
+> **Running `git restore <file>` when you meant `git restore --staged <file>`.** Omitting `--staged` overwrites your working directory file from the Index, permanently destroying unstaged local edits that have never been written to `.git/objects`.
 
 ---
 
@@ -471,30 +495,95 @@ git commit -m "chore: stop tracking app.log"
 
 ---
 
-## 10. One-Page Master Cheat Sheet
+> [!cheatsheet] Basic Local Git Workflow — Master Cheat Sheet
+> ### 1. Status Codes (`git status -s`)
+> - `??` — Untracked file on disk
+> - `A ` / `M ` — Staged new or modified file in `.git/index`
+> - ` M` — Modified on disk, not yet staged
+> - `MM` / `AM` — Staged, then modified again on disk before committing
+> - `UU` — Unmerged conflict requiring resolution
+>
+> ### 2. Diff Triangle & Surgical Staging
+> - `git diff` — Working Tree vs. Staging Index
+> - `git diff --staged` — Staging Index vs. `HEAD` (review before every commit)
+> - `git diff HEAD` — Working Tree vs. `HEAD`
+> - `git add -p <file>` — Stage individual hunks (`y`, `n`, `s`, `e`)
+> - `git add -N <file>` — Intent-to-add an untracked file so `git add -p` can inspect it
+>
+> ### 3. Safe Undo & Production Hygiene Checklist
+> - [ ] Unstage accidental additions safely with `git restore --staged <file>` (never `git restore <file>`)
+> - [ ] Untrack already-committed files with `git rm --cached <file>` before updating `.gitignore`
+> - [ ] Shelve tracked + untracked WIP with `git stash push -u -m "msg"`
+> - [ ] Verify ignore rules with `git check-ignore -v <path>`
+> - [ ] Keep commits atomic—one logical, revertible change per commit
 
-```text
-+-----------------------------------------------------------------------------+
-|                MODULE 01: BASIC LOCAL WORKFLOW CHEAT SHEET                  |
-+-----------------------------------------------------------------------------+
-| STATUS CODES (git status -s):                                               |
-|   ?? = untracked   |  A  = staged new   |  M  = staged mod                  |
-|    M = unstaged    |  MM = staged+more  |  UU = merge conflict              |
-|                                                                             |
-| DIFF TRIANGLE:                                                              |
-|   git diff             -> Working Tree vs. Staging Index                    |
-|   git diff --staged    -> Staging Index vs. HEAD (REVIEW BEFORE COMMIT!)    |
-|   git diff HEAD        -> Working Tree vs. HEAD                             |
-|                                                                             |
-| SAFE UNDO & STAGING:                                                        |
-|   git add -p <file>             Stage individual hunks (y/n/s/e)            |
-|   git restore --staged <file>   Unstage safely (keeps disk edits)           |
-|   git restore <file>            DISCARD unstaged disk edits (destructive!)  |
-|   git rm --cached <file>        Stop tracking file without deleting on disk |
-|   git stash push -u -m "msg"    Shelve tracked + untracked changes          |
-|   git check-ignore -v <path>    Debug which .gitignore rule matched         |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does adding a file to `.gitignore` fail to stop Git from tracking changes to it?**  
+> `.gitignore` only applies to **untracked** files. Once a path is recorded in `.git/index`, Git continues tracking modifications to it. You must remove it from the index without deleting it from disk using `git rm --cached <file>` and commit that removal.
+
+> [!interview]
+> **What is the difference between `git diff` and `git diff --staged`, and when does `git diff` print nothing even though you edited a file?**  
+> `git diff` compares the Working Directory against the Staging Index, whereas `git diff --staged` compares the Staging Index against `HEAD`. If you staged all your edits (`M `), the Working Directory and Index match, so `git diff` returns empty output.
+
+> [!interview]
+> **Why is `git commit -am` risky for feature development?**  
+> The `-a` flag automatically stages modifications and deletions of **already tracked** files, but silently skips brand-new untracked files (`??`). Pushing a commit created with `-am` frequently breaks CI because new source files were left behind locally.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Basic Local Workflow Quiz](/practice/quiz/learn-git-01-basic-local-workflow/).
+
+<details>
+<summary><strong>1. What does the status code <code>MM</code> mean in <code>git status -s</code>?</strong></summary>
+
+The file has staged changes in `.git/index` relative to `HEAD` (first `M`), and was modified again on disk after staging (second `M`).
+</details>
+
+<details>
+<summary><strong>2. Which command unstages <code>.env.staging</code> without deleting or modifying the file on disk?</strong></summary>
+
+`git restore --staged .env.staging`.
+</details>
+
+<details>
+<summary><strong>3. How do you stage only a bugfix hunk while leaving an unfinished refactor in the same file unstaged?</strong></summary>
+
+Run `git add -p <file>`, answer `y` to the bugfix hunk and `n` to the refactor hunk(s), then verify with `git diff --staged`.
+</details>
+
+<details>
+<summary><strong>4. Which command shelves both modified tracked files and brand-new untracked files?</strong></summary>
+
+`git stash push -u -m "wip: message"` (`-u` / `--include-untracked`).
+</details>
+
+<details>
+<summary><strong>5. How do you check which <code>.gitignore</code> file and line number is ignoring a specific path?</strong></summary>
+
+Run `git check-ignore -v <path>`.
+</details>
+
+<details>
+<summary><strong>6. Why can't you run <code>git add -p</code> directly on a brand-new untracked file?</strong></summary>
+
+`git add -p` only diffs tracked paths already in `.git/index`. Run `git add -N <file>` (`--intent-to-add`) first, then `git add -p <file>`.
+</details>
+
+---
+
+## Summary
+
+- **Two-phase commit transaction:** Curate changes in `.git/index` with `git add -p` and verify them with `git diff --staged` before running `git commit`.
+- **Read `git status -s` accurately:** Distinguish staged (`X`) from unstaged (`Y`) states, especially dual-state `MM` and `AM` files.
+- **Safe vs. destructive restore:** `git restore --staged` safely updates the Index; `git restore` overwrites working-tree files on disk.
+- **Ignore discipline:** `.gitignore` ignores only untracked paths; use `git rm --cached` for already-tracked files and `git check-ignore -v` to debug rules.
+- **Next:** Move to [02 · Branching and Merging](../02-branching-and-merging/README.md) to master fast-forward merges, 3-way merge commits, conflict resolution, and branch lifecycles.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "ACR Integration with AKS",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/07-aks/03-acr-integration-with-aks/README.md",
+  "description": "Kubelet Managed Identity pull auth (--attach-acr), AcrPull RBAC, diagnosing 401 vs 404 ImagePullBackOff, and legacy imagePullSecrets.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "You ran `az acr login` and `docker push` succeeded, yet AKS pods show `ImagePullBackOff`. Why?",
+      "options": [
+        { "id": "a", "text": "az acr login only authenticates your local Docker CLI to push; AKS nodes need AcrPull RBAC via az aks update --attach-acr to pull" },
+        { "id": "b", "text": "docker push deletes the local image" },
+        { "id": "c", "text": "AKS only pulls from Docker Hub" },
+        { "id": "d", "text": "You must use --tier standard" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workstation push auth and cluster kubelet pull auth are separate; attach the ACR to AKS so the kubelet identity receives AcrPull."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which RBAC role does `az aks update --attach-acr` grant, and to which identity?",
+      "options": [
+        { "id": "a", "text": "AcrPull to the AKS cluster's kubelet Managed Identity, scoped to that ACR" },
+        { "id": "b", "text": "Owner to your personal Entra user" },
+        { "id": "c", "text": "AcrPush to every pod" },
+        { "id": "d", "text": "Contributor at subscription scope" }
+      ],
+      "answer": ["a"],
+      "explanation": "--attach-acr grants least-privilege AcrPull to the cluster's kubelet Managed Identity on the specified registry."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `kubectl describe pod` `Events`, what distinguishes missing ACR authentication from a mistyped image tag?",
+      "options": [
+        { "id": "a", "text": "Missing auth logs '401 unauthorized: authentication required'; a mistyped tag logs 'manifest unknown' / 'not found'" },
+        { "id": "b", "text": "Missing auth shows Running; mistyped tag shows Pending" },
+        { "id": "c", "text": "Both log the exact same error string" },
+        { "id": "d", "text": "Mistyped tag logs OOMKilled" }
+      ],
+      "answer": ["a"],
+      "explanation": "401 unauthorized means kubelet lacks AcrPull/credentials; manifest unknown means auth succeeded but the tag doesn't exist."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `--attach-acr` preferred over `imagePullSecrets` when both ACR and AKS live in your Entra tenant?",
+      "options": [
+        { "id": "a", "text": "Zero static credentials to store or rotate, automatic token refresh, and works across all namespaces without YAML changes" },
+        { "id": "b", "text": "imagePullSecrets cannot pull from ACR" },
+        { "id": "c", "text": "--attach-acr makes ACR public to the internet" },
+        { "id": "d", "text": "imagePullSecrets only works on Windows nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed Identity eliminates stored secrets and per-namespace imagePullSecrets duplication."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is `imagePullSecrets` (`docker-registry` Secret) still the right choice over `--attach-acr`?",
+      "options": [
+        { "id": "a", "text": "When pulling from an ACR in a different Entra tenant or an external private registry" },
+        { "id": "b", "text": "For every namespace in a single-subscription cluster" },
+        { "id": "c", "text": "Whenever you want to avoid Managed Identity" },
+        { "id": "d", "text": "For public Docker Hub images" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cross-tenant or external registries cannot use same-tenant Azure RBAC attachment, requiring imagePullSecrets."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: After `--attach-acr` succeeds, every Pod YAML must still include `spec.imagePullSecrets`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Node-level kubelet/containerd authenticates via Managed Identity automatically across all namespaces with no imagePullSecrets field."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you immediately run `az acr update --admin-enabled false` after any legacy `imagePullSecrets` demo?",
+      "options": [
+        { "id": "a", "text": "The ACR admin user is a shared registry-wide full-access credential that creates a standing security exposure" },
+        { "id": "b", "text": "Leaving admin enabled deletes all repositories" },
+        { "id": "c", "text": "Admin enabled blocks --attach-acr" },
+        { "id": "d", "text": "Admin enabled doubles ACR storage fees" }
+      ],
+      "answer": ["a"],
+      "explanation": "The shared ACR admin account grants full push/pull access and should remain disabled in production."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "You run `az aks update --attach-acr`, and a pod created 5 seconds later still hits `ErrImagePull`. What should you do first?",
+      "options": [
+        { "id": "a", "text": "Wait 30-90 seconds for Azure RBAC propagation and delete the failed pod to force a fresh pull" },
+        { "id": "b", "text": "Recreate the AKS cluster" },
+        { "id": "c", "text": "Enable the ACR admin user permanently" },
+        { "id": "d", "text": "Switch to Standard_D16s_v5 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure RBAC assignments are eventually consistent (30-90 seconds); deleting the failed pod triggers an immediate retry."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Azure CLI command verifies at the Azure layer that `AcrPull` is assigned on your registry?",
+      "options": [
+        { "id": "a", "text": "az role assignment list --scope $(az acr show --name <acr> --query id -o tsv) --output table" },
+        { "id": "b", "text": "az acr login --name <acr>" },
+        { "id": "c", "text": "kubectl get secrets" },
+        { "id": "d", "text": "az aks get-credentials" }
+      ],
+      "answer": ["a"],
+      "explanation": "Listing role assignments scoped to the ACR resource ID confirms the AcrPull assignment for the cluster's kubelet identity."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `dial tcp: lookup myacr.azurecr.com: no such host` in `kubectl describe pod` indicate?",
+      "options": [
+        { "id": "a", "text": "A typo in the registry hostname (.azurecr.com instead of .azurecr.io)" },
+        { "id": "b", "text": "Missing AcrPull RBAC" },
+        { "id": "c", "text": "Pod OOMKilled" },
+        { "id": "d", "text": "Insufficient CPU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Container Registry login servers always use the .azurecr.io domain suffix."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command revokes an AKS cluster's `AcrPull` access to an ACR?",
+      "options": [
+        { "id": "a", "text": "az aks update --resource-group rg --name aks-learn --detach-acr <acr>" },
+        { "id": "b", "text": "az acr logout" },
+        { "id": "c", "text": "kubectl delete secret acr-secret" },
+        { "id": "d", "text": "az aks stop" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks update --detach-acr removes the AcrPull role assignment from the cluster's kubelet identity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Kubernetes Secret type is created by `kubectl create secret docker-registry`?",
+      "options": [
+        { "id": "a", "text": "kubernetes.io/dockerconfigjson" },
+        { "id": "b", "text": "Opaque" },
+        { "id": "c", "text": "kubernetes.io/tls" },
+        { "id": "d", "text": "kubernetes.io/service-account-token" }
+      ],
+      "answer": ["a"],
+      "explanation": "docker-registry creates a Secret of type kubernetes.io/dockerconfigjson."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do ACR names (e.g., `acraskslearn`) sometimes fail during `az acr create`?",
+      "options": [
+        { "id": "a", "text": "ACR names must be globally unique across all of Azure because they form <name>.azurecr.io" },
+        { "id": "b", "text": "ACR only allows 3-character names" },
+        { "id": "c", "text": "ACR requires --tier standard" },
+        { "id": "d", "text": "ACR cannot share a resource group with AKS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because ACR exposes a public DNS name (<name>.azurecr.io), registry names must be globally unique."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Rotating the ACR admin password breaks pods using `imagePullSecrets` when new pods schedule during a node upgrade.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stale credentials inside imagePullSecrets cause ImagePullBackOff on every newly scheduled pod until updated across all namespaces."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which ACR SKU is most cost-effective for learning and single-region dev clusters?",
+      "options": [
+        { "id": "a", "text": "--sku Basic" },
+        { "id": "b", "text": "--sku Premium" },
+        { "id": "c", "text": "--sku Enterprise" },
+        { "id": "d", "text": "--sku Dedicated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Basic SKU provides full private registry functionality at the lowest cost (Standard/Premium add geo-replication and Private Link)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where in a Deployment manifest do you reference a `docker-registry` Secret when using the legacy fallback?",
+      "options": [
+        { "id": "a", "text": "spec.template.spec.imagePullSecrets" },
+        { "id": "b", "text": "metadata.annotations" },
+        { "id": "c", "text": "spec.selector" },
+        { "id": "d", "text": "containers[0].envFrom" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pod templates specify imagePullSecrets as a list of {name: <secret-name>} under spec.template.spec."
+    }
+  ]
+}

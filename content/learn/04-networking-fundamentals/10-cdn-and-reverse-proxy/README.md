@@ -1,12 +1,34 @@
 # CDN & Reverse Proxy
 
-> **Prerequisites:** Module 04 (HTTP), Module 05 (Firewalls & NAT), Module 06 (Load Balancing), and Docker (`ubuntu/squid`, `nginx`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Architects.  
-> **Free PDF Notes:** [SD-B-017: Forward vs Reverse Proxy](https://backendroadmap.com/notes/system-design/SD-B-017.pdf) | [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 10 of 11** · Prerequisites: Module 04 (HTTP), Module 05 (Firewalls & NAT), Module 06 (Load Balancing), and Docker (`ubuntu/squid`, `nginx`)
+
+> [!sixty]
+> 1. **Ask "Who is it working for?"** A forward proxy works for *clients* (explicit `HTTPS_PROXY` / PAC); a reverse proxy works for *servers* (transparent via DNS).
+> 2. **HTTPS through a forward proxy uses `CONNECT` tunneling.** The client sends `CONNECT host:443`, receives `200 Connection established`, and runs end-to-end TLS inside the tunnel.
+> 3. **Containers do not inherit host `HTTPS_PROXY` env vars.** Set `HTTP_PROXY`, `HTTPS_PROXY`, and `NO_PROXY` explicitly in Docker/CI to avoid egress timeouts or proxy loops.
+> 4. **Never trust the leftmost `X-Forwarded-For` IP.** Walk `X-Forwarded-For` right-to-left, stripping only known trusted proxy hops, because clients can spoof leading headers.
+> 5. **A CDN is a globally distributed reverse proxy with an edge cache.** It terminates TLS near users, shields origin servers, and absorbs cacheable traffic before it reaches your backend.
+
+> **Free PDF Notes:** [SD-B-017: Forward vs Reverse Proxy](/notes/system-design/SD-B-017.pdf) | [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
 
 > [!TIP]
 > **The Golden Rule of Proxies:** Always ask *"Who is it working for?"* A **forward proxy** acts for *clients* (explicitly configured via `HTTPS_PROXY` or PAC); a **reverse proxy** acts for *servers* (reached transparently via DNS). Behind a reverse proxy, never trust the leftmost `X-Forwarded-For` entry—extract the client IP right-to-left using only trusted proxy hops.
+
+## Roadmap
+
+Mixing up forward and reverse proxies—or trusting raw `X-Forwarded-For` headers behind NGINX or a CDN—causes container egress timeouts, spoofed rate limits, and origin-wide `502` outages.
+
+After this lecture you will be able to:
+- Distinguish forward proxies from reverse proxies and CDNs by who configures them, what each hides, and how DNS vs. `HTTPS_PROXY` routes traffic.
+- Trace `GET http://...` vs. `CONNECT host:443` wire mechanics and corporate TLS interception failures in containers.
+- Extract real client IPs safely from `X-Forwarded-For` / `Forwarded` right-to-left across trusted proxy hops without falling for header spoofing.
+- Configure `NO_PROXY` correctly so internal service-to-service calls bypass corporate egress proxies and avoid self-DDoS loops.
+
+> [!key]
+> If the client had to be configured (`HTTPS_PROXY`/PAC), it is a forward proxy; if DNS simply resolved the site's domain to the proxy, it is a reverse proxy (or CDN).
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -84,6 +106,12 @@ HTTP/1.1 200 Connection established     ← from the proxy; now TLS starts end t
 The proxy sees the destination name and port but not the content. (Some corporate proxies do **TLS interception**: they terminate TLS with their own certificate, which works only because the company installed its private CA in every laptop's trust store. Containers and CI images that lack that CA fail with `"unable to get local issuer certificate"`.)
 
 Most command-line tools and language runtimes pick up a forward proxy from environment variables: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (a list of hosts and suffixes to reach directly, usually internal names and `localhost`). Lowercase versions are also read, inconsistently, by different tools. A container does not inherit your shell's variables, so "works on my laptop, times out in Docker" is very often just a missing `HTTPS_PROXY`.
+
+> [!model]
+> Think of a **forward proxy** like **a corporate travel agent** (employees must book through them, and airlines only see the agency's address), whereas a **reverse proxy** is **a company receptionist** (external callers dial the public number without knowing which desk or backend server handles their request).
+
+> [!pitfall]
+> **Reading `X-Forwarded-For.split(",")[0]` in rate limiters or auth checks.** Any client can send a forged `X-Forwarded-For: 1.2.3.4` header, so reading the leftmost entry lets attackers bypass IP rate limits or spoof trusted IPs; always walk right-to-left across trusted proxy hops only.
 
 ### Reverse Proxies: The Servers' Front Door
 
@@ -597,9 +625,96 @@ Write down your answer to each question before expanding it — checking without
 - [Cloudflare: What is a reverse proxy?](https://www.cloudflare.com/learning/cdn/glossary/reverse-proxy/) - a side-by-side diagram of forward and reverse proxies.
 - [Docker: Use a proxy server with the Docker CLI](https://docs.docker.com/engine/cli/proxy/) - passing `HTTP_PROXY`/`NO_PROXY` into containers and builds.
 
+> [!cheatsheet] CDN & Reverse Proxy — Master Cheat Sheet
+> ### 1. Forward Proxy vs. Reverse Proxy vs. CDN
+> - **Forward Proxy** — Client-side (`HTTP_PROXY`/`HTTPS_PROXY`); egress filtering, audit logs, caching; `CONNECT host:443` for HTTPS
+> - **Reverse Proxy** — Server-side (transparent via DNS); TLS termination, routing, buffering, `X-Forwarded-For`/`Proto`
+> - **CDN** — Distributed reverse proxy + edge cache at global PoPs; shields origins and cuts latency
+>
+> ### 2. Proxy Headers & Environment Variables
+> - `X-Forwarded-For` / `Forwarded` — Walk **right-to-left**, stripping only trusted proxy IPs
+> - `X-Forwarded-Proto` — Preserves `https` scheme when TLS terminates at the reverse proxy
+> - `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` — Configure egress proxies and bypass internal hosts (`localhost,127.0.0.1,.internal`)
+>
+> ### 3. Production Proxy Checklist
+> - [ ] Set both uppercase and lowercase proxy env vars in containers behind corporate egress firewalls
+> - [ ] Include internal domains, `localhost`, and metadata IP (`169.254.169.254`) in `NO_PROXY`
+> - [ ] Configure trusted proxy CIDRs so apps never trust spoofed leftmost `X-Forwarded-For` values
+> - [ ] On `502 Bad Gateway` (`Server: nginx`), check proxy error logs and hit the backend directly
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the core difference between a forward proxy and a reverse proxy, and how does HTTPS behave through a forward proxy?**  
+> A **forward proxy** acts on behalf of *clients* (explicitly configured via `HTTPS_PROXY` or PAC) and hides client identities from destinations. For HTTPS, the client sends `CONNECT host:443 HTTP/1.1`, the proxy opens a TCP tunnel (`200 Connection established`), and TLS runs end-to-end inside. A **reverse proxy** acts on behalf of *servers* (reached transparently via DNS) and hides backend topology.
+
+> [!interview]
+> **Behind an NGINX reverse proxy, every user is suddenly rate-limited together as the same IP. Why, and how do you fix it securely?**  
+> The backend sees the TCP peer IP of NGINX rather than the end user. Have NGINX set `X-Forwarded-For` and configure the application to extract the client IP **right-to-left** while trusting only NGINX's known proxy IP/CIDR—never blindly trusting the leftmost header value, which any client can spoof.
+
+> [!interview]
+> **A Docker build inside a corporate network times out fetching packages while your laptop works fine. What are the two most common proxy causes?**  
+> First, Docker containers do not inherit host shell `HTTPS_PROXY`/`HTTP_PROXY` variables, so direct outbound traffic is dropped by the egress firewall. Second, if the corporate proxy performs TLS interception with an internal CA, the container lacks that root CA and fails TLS verification.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CDN & Reverse Proxy Quiz](/practice/quiz/learn-net-10-cdn-and-reverse-proxy/).
+
+<details>
+<summary><strong>1. What single question separates a forward proxy from a reverse proxy?</strong></summary>
+
+"Who is it working for?" Forward proxies work for clients; reverse proxies work for servers.
+</details>
+
+<details>
+<summary><strong>2. Why does an HTTPS client send <code>CONNECT example.com:443</code> to a forward proxy?</strong></summary>
+
+Because the proxy cannot read encrypted HTTPS requests, `CONNECT` asks the proxy to open a raw TCP tunnel to `example.com:443` so end-to-end TLS can run through it.
+</details>
+
+<details>
+<summary><strong>3. Why is reading the leftmost IP in <code>X-Forwarded-For</code> a security bug?</strong></summary>
+
+Clients can inject arbitrary `X-Forwarded-For` values on the initial request; you must parse right-to-left and stop at the first IP not in your trusted proxy list.
+</details>
+
+<details>
+<summary><strong>4. What is the purpose of <code>NO_PROXY</code>?</strong></summary>
+
+It lists hostnames, domains, and IPs (like `localhost`, `.internal`, `169.254.169.254`) that must connect directly instead of going through `HTTP_PROXY`/`HTTPS_PROXY`.
+</details>
+
+<details>
+<summary><strong>5. Who generates a <code>502 Bad Gateway</code> response with <code>Server: nginx</code>?</strong></summary>
+
+NGINX (the reverse proxy), indicating it could not get a valid response from the upstream backend server.
+</details>
+
+<details>
+<summary><strong>6. How is a CDN related to a reverse proxy?</strong></summary>
+
+A CDN is a globally distributed reverse proxy with an edge cache at PoPs close to users, terminating TLS and shielding the origin server.
+</details>
+
+---
+
+## Summary
+
+- **Forward vs. reverse:** Forward proxies serve clients (`HTTPS_PROXY`, `CONNECT` tunnels); reverse proxies serve origins (DNS-transparent, TLS termination, routing).
+- **Safe client IP extraction:** Parse `X-Forwarded-For` / `Forwarded` right-to-left across trusted proxy hops only.
+- **Container egress hygiene:** Pass `HTTP_PROXY`/`HTTPS_PROXY` and `NO_PROXY` explicitly into containers and trust corporate interception CAs when needed.
+- **CDNs as edge reverse proxies:** Cache static/cacheable responses at PoPs to cut latency and protect origin capacity.
+- **Next:** Move to [12 — Capstone Project](../12-capstone-project/README.md) to diagnose and repair a multi-fault broken network end-to-end.
+
+---
+
 ## Free PDF notes
 
-Download these notes as a printable PDF, with every diagram and interview questions: [SD-B-017: Forward vs Reverse Proxy](https://backendroadmap.com/notes/system-design/SD-B-017.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf).
+Download these notes as a printable PDF, with every diagram and interview questions: [SD-B-017: Forward vs Reverse Proxy](/notes/system-design/SD-B-017.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ## Next
 

@@ -1,0 +1,213 @@
+{
+  "title": "AKS Networking: LoadBalancer & Ingress",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/07-aks/04-aks-networking-loadbalancer-and-ingress/README.md",
+  "description": "Real Azure Load Balancers & Public IPs in MC_*, L4 LoadBalancer vs L7 shared Ingress economics, App Routing add-on vs Helm ingress-nginx, and IP audits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What real Azure resources are created in the `MC_*` resource group when you apply a Service with `type: LoadBalancer` on AKS?",
+      "options": [
+        { "id": "a", "text": "An Azure Load Balancer frontend/rule and a billable Azure Public IP address" },
+        { "id": "b", "text": "Nothing—it only runs kubectl port-forward" },
+        { "id": "c", "text": "A new Azure Container Apps Environment" },
+        { "id": "d", "text": "A new VMSS node pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS Cloud Controller Manager provisions a real Azure Load Balancer and Public IP in MC_* for every LoadBalancer Service."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is an Ingress controller cheaper than creating 12 `type: LoadBalancer` Services for 12 HTTP APIs?",
+      "options": [
+        { "id": "a", "text": "One Ingress controller owns 1 shared Public IP and routes L7 Host/path rules to 12 ClusterIP Services" },
+        { "id": "b", "text": "Ingress disables TLS" },
+        { "id": "c", "text": "ClusterIP Services cost $0.01/hr" },
+        { "id": "d", "text": "Ingress runs outside Azure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consolidating N HTTP apps behind one Ingress controller requires only 1 Public IP instead of N."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the default `IngressClass` name for the AKS App Routing add-on (`az aks approuting enable`)?",
+      "options": [
+        { "id": "a", "text": "webapprouting.kubernetes.azure.com" },
+        { "id": "b", "text": "nginx" },
+        { "id": "c", "text": "traefik" },
+        { "id": "d", "text": "azure-lb" }
+      ],
+      "answer": ["a"],
+      "explanation": "App Routing registers webapprouting.kubernetes.azure.com (whereas Helm ingress-nginx typically registers nginx)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You apply an `Ingress` manifest and `kubectl get ingress` shows an empty `ADDRESS` column after 2 minutes. What should you check first?",
+      "options": [
+        { "id": "a", "text": "Whether spec.ingressClassName matches kubectl get ingressclass and whether the controller Service has an EXTERNAL-IP" },
+        { "id": "b", "text": "Whether az acr login is active" },
+        { "id": "c", "text": "Whether metrics-server is running" },
+        { "id": "d", "text": "Whether StorageClass is default" }
+      ],
+      "answer": ["a"],
+      "explanation": "A mismatched ingressClassName leaves the Ingress unclaimed with an empty ADDRESS."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which `Service` type should backend applications use when fronted by an Ingress controller?",
+      "options": [
+        { "id": "a", "text": "ClusterIP" },
+        { "id": "b", "text": "LoadBalancer" },
+        { "id": "c", "text": "ExternalName" },
+        { "id": "d", "text": "NodePort with Public IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Ingress controller already owns the external Public IP; backend Services only need internal ClusterIP routing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which command provides ground-truth verification that no unintended Public IPs remain billing in your cluster's node resource group?",
+      "options": [
+        { "id": "a", "text": "az network public-ip list --resource-group <MC_rg> --output table" },
+        { "id": "b", "text": "kubectl get pods" },
+        { "id": "c", "text": "az account show" },
+        { "id": "d", "text": "kubectl top nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Listing Public IPs in MC_* and cross-checking against kubectl get service --all-namespaces catches any forgotten LoadBalancer IPs."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can you test host-based Ingress routing (`host: demo.example.com`) against the Ingress IP without buying or configuring DNS?",
+      "options": [
+        { "id": "a", "text": "curl -H \"Host: demo.example.com\" http://<ingress-ip>/" },
+        { "id": "b", "text": "az dns zone create" },
+        { "id": "c", "text": "kubectl exec --host" },
+        { "id": "d", "text": "docker run --dns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing the Host header in curl exercises L7 hostname routing directly against the Ingress controller's IP."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the main operational advantage of AKS App Routing (`az aks approuting enable`) over self-managed Helm `ingress-nginx`?",
+      "options": [
+        { "id": "a", "text": "Azure installs, patches, and upgrades the controller pods and integrates natively with Azure DNS and Key Vault TLS" },
+        { "id": "b", "text": "App Routing is free of any LoadBalancer Public IP" },
+        { "id": "c", "text": "Helm ingress-nginx cannot route by URL path" },
+        { "id": "d", "text": "App Routing works without any pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "App Routing is a managed AKS add-on, reducing controller upgrade and maintenance toil."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When would you choose self-managed `ingress-nginx` (via Helm) instead of the AKS App Routing add-on?",
+      "options": [
+        { "id": "a", "text": "When you need full ConfigMap customization, custom snippets, or Lua plugins beyond add-on constraints" },
+        { "id": "b", "text": "When you want Azure to manage controller upgrades" },
+        { "id": "c", "text": "When you only need ClusterIP" },
+        { "id": "d", "text": "When using Container Apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-managed Helm ingress-nginx gives complete control over controller configuration and versions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which OSI layer does a Kubernetes `Service` of `type: LoadBalancer` operate at versus an `Ingress`?",
+      "options": [
+        { "id": "a", "text": "LoadBalancer operates at L4 (TCP/UDP); Ingress operates at L7 (HTTP/HTTPS host, path, TLS)" },
+        { "id": "b", "text": "LoadBalancer is L7; Ingress is L2" },
+        { "id": "c", "text": "Both operate strictly at L3" },
+        { "id": "d", "text": "Ingress operates at L1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Load Balancer forwards L4 TCP/UDP packets; Ingress controllers terminate HTTP/HTTPS at L7."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Deleting a `type: LoadBalancer` Service in Kubernetes triggers Cloud Controller Manager to clean up its Azure Public IP in `MC_*`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "CCM reconciles Service deletion and removes the associated LB frontend rule and managed Public IP."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In which namespace do the managed App Routing `ingress-nginx` pods run?",
+      "options": [
+        { "id": "a", "text": "app-routing-system" },
+        { "id": "b", "text": "kube-public" },
+        { "id": "c", "text": "default" },
+        { "id": "d", "text": "aca-system" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks approuting enable deploys the managed controller into the app-routing-system namespace."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command disables the App Routing add-on so its controller `LoadBalancer` Service and Public IP are removed?",
+      "options": [
+        { "id": "a", "text": "az aks approuting disable --resource-group rg-aks-learn --name aks-learn" },
+        { "id": "b", "text": "kubectl delete ingressclass --all" },
+        { "id": "c", "text": "az aks stop" },
+        { "id": "d", "text": "kubectl scale deployment nginx --replicas=0" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks approuting disable cleanly removes the managed add-on and its LoadBalancer Public IP."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which `kubectl` habit at the end of a session catches forgotten `LoadBalancer` Services across all namespaces?",
+      "options": [
+        { "id": "a", "text": "kubectl get service --all-namespaces" },
+        { "id": "b", "text": "kubectl get nodes" },
+        { "id": "c", "text": "kubectl get configmaps" },
+        { "id": "d", "text": "kubectl version" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking Services across all namespaces quickly reveals any lingering EXTERNAL-IP LoadBalancer Services."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Adding a second host rule (`app2.example.com`) to an existing `Ingress` provisions a second Azure Public IP.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "All rules on an Ingress share the controller's single LoadBalancer IP."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is `type: LoadBalancer` (instead of HTTP `Ingress`) genuinely appropriate?",
+      "options": [
+        { "id": "a", "text": "For non-HTTP raw TCP/UDP protocols, or as the single entry point fronting an Ingress controller" },
+        { "id": "b", "text": "For every individual REST microservice" },
+        { "id": "c", "text": "For internal-only database connections" },
+        { "id": "d", "text": "When you want URL path-based routing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use LoadBalancer for non-HTTP L4 services or for the Ingress controller itself."
+    }
+  ]
+}

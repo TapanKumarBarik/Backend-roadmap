@@ -1,0 +1,211 @@
+{
+  "title": "Deploying Your First Container App",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/06-azure-container-apps/02-deploying-your-first-container-app/README.md",
+  "description": "Single-command Container App provisioning, ingress modes, --target-port alignment, valid Consumption CPU/memory pairings, and immutable revisions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four Kubernetes concepts does a single `az containerapp create` command effectively bundle?",
+      "options": [
+        { "id": "a", "text": "DaemonSet, PersistentVolume, NetworkPolicy, and RoleBinding" },
+        { "id": "b", "text": "Deployment, Service, Ingress (optional), and HPA/KEDA scaler" },
+        { "id": "c", "text": "StatefulSet, ConfigMap, Secret, and StorageClass" },
+        { "id": "d", "text": "CronJob, MutatingWebhook, etcd, and CoreDNS" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Container App reconciles replicas (Deployment), internal DNS (Service), Envoy L7 exposure (Ingress), and KEDA scaling in one resource."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your FastAPI container listens on `0.0.0.0:8000`, `az containerapp replica list` shows it is Running, yet `curl https://<fqdn>` returns `502 Bad Gateway`. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "--target-port is set to 80 instead of 8000, so Envoy connects to the wrong container port" },
+        { "id": "b", "text": "The container scaled to zero mid-request" },
+        { "id": "c", "text": "Microsoft.OperationalInsights is unregistered" },
+        { "id": "d", "text": "Dapr sidecars are disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Envoy terminates TLS and forwards traffic to --target-port; if it doesn't match the port your app binds, Envoy returns 502 Bad Gateway."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which ingress configuration should you use for a background Azure Storage Queue worker that accepts no inbound HTTP/TCP connections?",
+      "options": [
+        { "id": "a", "text": "--ingress external --target-port 80" },
+        { "id": "b", "text": "--ingress internal --target-port 80" },
+        { "id": "c", "text": "Omit both --ingress and --target-port" },
+        { "id": "d", "text": "--ingress none --target-port 443" }
+      ],
+      "answer": ["c"],
+      "explanation": "Omitting --ingress and --target-port disables inbound network exposure completely for background workers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `az containerapp update --cpu 0.25 --memory 4.0Gi` fail on the Consumption plan?",
+      "options": [
+        { "id": "a", "text": "Consumption plans enforce a strict 1:2 vCPU-to-GiB ratio (0.25 vCPU pairs only with 0.5Gi)" },
+        { "id": "b", "text": "0.25 vCPU is not supported in any Azure region" },
+        { "id": "c", "text": "Memory must be specified in MB instead of Gi" },
+        { "id": "d", "text": "az containerapp update cannot modify CPU or memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "ACA validates Consumption resource pairs against a 1:2 ratio (0.25/0.5Gi, 0.5/1.0Gi, 1.0/2.0Gi, etc.)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In default single-revision mode, what happens when you run `az containerapp update --set-env-vars COLOR=blue`?",
+      "options": [
+        { "id": "a", "text": "The running container's environment is mutated in place without restarting" },
+        { "id": "b", "text": "A new immutable Revision is created and 100% of traffic shifts to it once ready" },
+        { "id": "c", "text": "Traffic splits 50/50 automatically" },
+        { "id": "d", "text": "The app's FQDN changes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Environment variables are revision-scoped template properties, so updating them spawns a new immutable Revision."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Updating ingress access restrictions or traffic weights creates a new Container App Revision.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Ingress, traffic weights, and secret metadata are application-scoped (properties.configuration), so they do not spawn a new revision."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You deploy an app with `--ingress internal` and notice it still gets an FQDN, but `curl` from your laptop times out. Why?",
+      "options": [
+        { "id": "a", "text": "Internal FQDNs resolve only inside the Environment's VNet and are unreachable from the public internet" },
+        { "id": "b", "text": "HTTPS is disabled on internal ingress" },
+        { "id": "c", "text": "curl does not support Azure FQDNs" },
+        { "id": "d", "text": "The app must use --min-replicas 2 for external access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal ingress generates a private VNet-only FQDN (*.internal.<env>.azurecontainerapps.io) unreachable from outside."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which command switches an existing app from `internal` ingress to `external` ingress?",
+      "options": [
+        { "id": "a", "text": "az containerapp ingress enable --name web --resource-group rg --type external --target-port 80 --transport auto" },
+        { "id": "b", "text": "az containerapp env update --external" },
+        { "id": "c", "text": "az containerapp revision activate --external" },
+        { "id": "d", "text": "kubectl expose deployment web --type=LoadBalancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp ingress enable updates the ingress exposure type to external with the specified target port."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main trade-off of setting `--min-replicas 0` on a Consumption Container App?",
+      "options": [
+        { "id": "a", "text": "Higher 24/7 compute cost" },
+        { "id": "b", "text": "Zero idle compute cost, at the expense of cold-start latency on the first request after idling" },
+        { "id": "c", "text": "Loss of HTTPS TLS termination" },
+        { "id": "d", "text": "Inability to create new revisions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scale-to-zero eliminates idle compute charges but incurs cold-start latency when waking from 0 replicas."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command streams live `stdout`/`stderr` console logs from a Container App?",
+      "options": [
+        { "id": "a", "text": "az containerapp logs show --name web --resource-group rg --follow" },
+        { "id": "b", "text": "az containerapp replica list --follow" },
+        { "id": "c", "text": "az containerapp show --logs" },
+        { "id": "d", "text": "docker logs web -f" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp logs show --follow streams live console output from running replicas."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which valid CPU/memory pairing fits a standard Consumption-plan microservice needing 1 vCPU?",
+      "options": [
+        { "id": "a", "text": "--cpu 1.0 --memory 1.0Gi" },
+        { "id": "b", "text": "--cpu 1.0 --memory 2.0Gi" },
+        { "id": "c", "text": "--cpu 1.0 --memory 4.0Gi" },
+        { "id": "d", "text": "--cpu 1.0 --memory 0.5Gi" }
+      ],
+      "answer": ["b"],
+      "explanation": "Following the 1:2 ratio, 1.0 vCPU pairs with 2.0Gi memory."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: In ACA, if you omit `--ingress` during `az containerapp create`, it defaults to `external` on port 80.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Omitting --ingress creates an app with no ingress at all; you must explicitly pass --ingress external or internal."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command lists all revisions of a Container App along with their active state and traffic weight?",
+      "options": [
+        { "id": "a", "text": "az containerapp revision list --name web --resource-group rg -o table" },
+        { "id": "b", "text": "az containerapp replica list --name web --resource-group rg" },
+        { "id": "c", "text": "az containerapp env show --name env --resource-group rg" },
+        { "id": "d", "text": "az containerapp list --resource-group rg" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp revision list displays each revision's name, active state, traffic weight, and provisioning state."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you retrieve only the public FQDN of a Container App in a script?",
+      "options": [
+        { "id": "a", "text": "az containerapp show --name web --resource-group rg --query properties.configuration.ingress.fqdn -o tsv" },
+        { "id": "b", "text": "az containerapp logs show --query fqdn" },
+        { "id": "c", "text": "az containerapp env show --query fqdn" },
+        { "id": "d", "text": "az group show --query fqdn" }
+      ],
+      "answer": ["a"],
+      "explanation": "The app's ingress FQDN lives at properties.configuration.ingress.fqdn."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When is `--min-replicas 1` (or higher) justified over `--min-replicas 0`?",
+      "options": [
+        { "id": "a", "text": "For nightly batch jobs" },
+        { "id": "b", "text": "For latency-sensitive production APIs where cold starts violate P99 SLOs" },
+        { "id": "c", "text": "To disable Envoy TLS termination" },
+        { "id": "d", "text": "To allow invalid CPU/memory ratios" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keeping at least 1 warm replica eliminates cold-start latency spikes for user-facing APIs with strict latency SLOs."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: In a multi-container replica on the Consumption plan, the sum of CPU and memory across all containers in the template must match a valid ACA pairing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "ARM validates the total CPU and memory sum across all containers in the replica template against the allowed 1:2 Consumption tiers."
+    }
+  ]
+}

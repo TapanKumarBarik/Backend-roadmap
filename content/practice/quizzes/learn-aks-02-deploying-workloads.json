@@ -1,0 +1,213 @@
+{
+  "title": "Deploying Workloads to AKS",
+  "topic": "kubernetes",
+  "difficulty": "beginner",
+  "module": "learn/07-aks/02-deploying-workloads-to-aks/README.md",
+  "description": "Node Allocatable vs Capacity headroom, resource requests/limits, preinstalled metrics-server, default Azure CSI StorageClasses, and Pending vs CrashLoopBackOff.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why can a Deployment YAML that ran fine on `kind` get stuck in `Pending` on a 2-node `Standard_B2s` AKS cluster?",
+      "options": [
+        { "id": "a", "text": "Each Standard_B2s VM has a hard 2 vCPU / 4 GiB ceiling minus OS, kubelet, and kube-system reservations (Allocatable)" },
+        { "id": "b", "text": "AKS uses a completely different Deployment YAML schema" },
+        { "id": "c", "text": "AKS requires --tier standard for Deployments" },
+        { "id": "d", "text": "ClusterIP Services block scheduling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real cloud VMs have fixed capacities minus system/kube-system reservations, so oversized pod requests fail to fit."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which command shows live CPU and memory usage per node, and what component makes it work out of the box on AKS?",
+      "options": [
+        { "id": "a", "text": "kubectl top nodes, powered by preinstalled metrics-server" },
+        { "id": "b", "text": "kubectl stats, powered by Docker" },
+        { "id": "c", "text": "az aks metrics, powered by KEDA" },
+        { "id": "d", "text": "kubectl describe pod, powered by CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS ships metrics-server preinstalled, enabling kubectl top nodes and kubectl top pods immediately."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What storage capability does AKS ship out of the box that a bare `kind` cluster typically lacks?",
+      "options": [
+        { "id": "a", "text": "Default Azure Disk (managed-csi) and Azure Files (azurefile-csi) StorageClasses" },
+        { "id": "b", "text": "Automatic MySQL database creation" },
+        { "id": "c", "text": "Local laptop /mnt/c bind mounts" },
+        { "id": "d", "text": "Free unlimited object storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS includes Azure Disk and Azure Files CSI drivers and default StorageClasses so PVCs bind automatically."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A pod is stuck in `Pending`. Which command and section should you check first?",
+      "options": [
+        { "id": "a", "text": "kubectl describe pod <name> and read the Events section at the bottom" },
+        { "id": "b", "text": "kubectl logs <name> --previous" },
+        { "id": "c", "text": "az group list" },
+        { "id": "d", "text": "kubectl exec -it <name> -- env" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unscheduled Pending pods have no container logs; kubectl describe pod Events shows FailedScheduling reasons like Insufficient cpu."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the difference between a pod in `Pending` and a pod in `CrashLoopBackOff`?",
+      "options": [
+        { "id": "a", "text": "Pending was never scheduled to a node; CrashLoopBackOff was scheduled and started, but the container keeps exiting" },
+        { "id": "b", "text": "CrashLoopBackOff means the node is NotReady" },
+        { "id": "c", "text": "Pending means the image tag is wrong" },
+        { "id": "d", "text": "They mean the exact same thing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pending is a scheduling failure; CrashLoopBackOff is a runtime failure after the container started."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You update a key in a `ConfigMap` referenced via `env` (`configMapKeyRef`), but running pods still see the old value. Why?",
+      "options": [
+        { "id": "a", "text": "Environment variables from ConfigMaps/Secrets are read only at container startup; run kubectl rollout restart deployment/<name>" },
+        { "id": "b", "text": "ConfigMaps are read-only forever" },
+        { "id": "c", "text": "AKS caches ConfigMaps for 24 hours" },
+        { "id": "d", "text": "You must recreate the AKS cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Env vars are injected when a container starts; a rolling restart replaces pods so they read the updated ConfigMap."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which AKS `StorageClass` supports `ReadWriteMany` (`RWX`) across multiple pods simultaneously?",
+      "options": [
+        { "id": "a", "text": "azurefile-csi (file.csi.azure.com)" },
+        { "id": "b", "text": "managed-csi (disk.csi.azure.com)" },
+        { "id": "c", "text": "managed-csi-premium" },
+        { "id": "d", "text": "local-path" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Files (azurefile-csi) provides SMB/NFS shared storage supporting RWX, whereas Azure Disks are RWO."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Scaling a Deployment from 2 replicas to 4 replicas on existing AKS nodes directly increases your hourly Azure VM bill.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure bills for the worker node VMs, not per pod—as long as replicas fit on existing nodes without adding VMs, compute cost is unchanged."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A teammate deleted their Deployment in `default` and sees nothing in `kubectl get pods`, yet `kubectl top nodes` shows 70% memory used. What should they check?",
+      "options": [
+        { "id": "a", "text": "kubectl get pods --all-namespaces and kubectl config view --minify | grep namespace" },
+        { "id": "b", "text": "az group delete" },
+        { "id": "c", "text": "kubectl get storageclass" },
+        { "id": "d", "text": "az account show" }
+      ],
+      "answer": ["a"],
+      "explanation": "Workloads running in another namespace (e.g., demo) remain active even if your kubeconfig context points elsewhere."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `Service` type should you use for internal cluster-only communication between pods to avoid provisioning a billable Azure Public IP?",
+      "options": [
+        { "id": "a", "text": "ClusterIP" },
+        { "id": "b", "text": "LoadBalancer" },
+        { "id": "c", "text": "ExternalName" },
+        { "id": "d", "text": "NodePort with Public IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "ClusterIP provides internal cluster DNS and VIP routing without creating an Azure Load Balancer or Public IP."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `OOMKilled (Exit 137)` in `kubectl describe pod` indicate?",
+      "options": [
+        { "id": "a", "text": "The container exceeded its memory limit (or node RAM) and was terminated by the Linux kernel" },
+        { "id": "b", "text": "The image tag did not exist" },
+        { "id": "c", "text": "The pod failed scheduling" },
+        { "id": "d", "text": "The ConfigMap was missing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exit code 137 indicates SIGKILL from the kernel OOM killer when a container exceeds memory limits."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command verifies where a pod's `Allocatable` CPU/memory headroom stands on a node?",
+      "options": [
+        { "id": "a", "text": "kubectl describe node <name> (comparing Allocatable vs Allocated resources)" },
+        { "id": "b", "text": "kubectl get configmaps" },
+        { "id": "c", "text": "az aks install-cli" },
+        { "id": "d", "text": "kubectl rollout status" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl describe node shows total Capacity, Allocatable headroom after system reservations, and Allocated resources."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command sets a default namespace on your current `kubectl` context so you don't have to pass `-n demo` repeatedly?",
+      "options": [
+        { "id": "a", "text": "kubectl config set-context --current --namespace=demo" },
+        { "id": "b", "text": "kubectl namespace use demo" },
+        { "id": "c", "text": "az aks set-namespace demo" },
+        { "id": "d", "text": "kubectl apply --namespace demo" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl config set-context --current --namespace=<ns> persists the default namespace in kubeconfig."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: `kube-system` pods (`coredns`, `metrics-server`, `konnectivity-agent`) consume zero CPU or RAM on your `Standard_B2s` worker nodes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "System add-ons run in kube-system on your worker nodes and claim roughly 1 GiB of RAM per small node."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command confirms that a 2-replica Deployment spread pods across two different Azure VMSS nodes?",
+      "options": [
+        { "id": "a", "text": "kubectl get pods -o wide (inspecting the NODE column)" },
+        { "id": "b", "text": "kubectl get storageclass" },
+        { "id": "c", "text": "az group list" },
+        { "id": "d", "text": "kubectl version" }
+      ],
+      "answer": ["a"],
+      "explanation": "The -o wide output includes the NODE column showing which VM instance hosts each pod."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if you delete a throwaway namespace (`kubectl delete namespace demo`)?",
+      "options": [
+        { "id": "a", "text": "Every Deployment, Service, ConfigMap, Secret, and Pod inside demo is deleted while the AKS cluster nodes stay intact" },
+        { "id": "b", "text": "The entire AKS cluster is deleted" },
+        { "id": "c", "text": "The MC_* resource group is deleted" },
+        { "id": "d", "text": "Default StorageClasses are removed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting a namespace cleanly removes all namespaced workloads inside it without affecting the underlying cluster."
+    }
+  ]
+}

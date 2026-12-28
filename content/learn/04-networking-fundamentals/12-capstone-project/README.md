@@ -1,11 +1,32 @@
 # Capstone Project: Diagnose and Fix a Broken Multi-Host Network
 
-> **Prerequisites:** Modules 00–11 (Full Track 1 Networking Stack) and a WSL2 Ubuntu / Linux terminal with `iproute2`, `iptables`/`nft`, `nc`, `ss`, `curl`, `openssl`, `tcpdump` (or Docker).  
-> **Estimated Reading & Lab Time:** 90–120 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Network Architects.
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 11 of 11** · Prerequisites: Modules 00–11 (Full Track 1 Networking Stack) and a WSL2 Ubuntu / Linux terminal with `iproute2`, `iptables`/`nft`, `nc`, `ss`, `curl`, `openssl`, `tcpdump` (or Docker)
+
+> [!sixty]
+> 1. **Fix multi-fault outages strictly bottom-up by layer.** Follow `Mask/Link` -> `Routing` -> `DNS` -> `Firewall/Socket` -> `TLS` -> `HTTP`; a lower-layer fault invalidates every test above it.
+> 2. **A `/28` mask typo sends same-LAN traffic to the gateway.** Check `ip route get <peer>` and `ip addr` before blaming switches or firewalls.
+> 3. **Compare `getent hosts` against `dig` to catch `/etc/hosts` pins.** Applications follow `nsswitch.conf` (`files dns`), while `dig` bypasses `/etc/hosts`.
+> 4. **Separate `DROP` timeouts from `127.0.0.1` `RST` refusals.** Use `nc -zv -w 3` + `iptables -L -n -v` for drops and `ss -tlnp` on the server for loopback binds.
+> 5. **Never bypass TLS failures with `curl -k` in acceptance tests.** Fix missing SANs or CA trust and verify `Verify return code: 0 (ok)` with `openssl s_client`.
 
 > [!TIP]
 > **The Golden Rule of Multi-Fault Recovery:** Never fix faults in the order they appear in a ticket or fault list. Fix strictly **bottom-up by network layer** (`Mask/Link` → `Routing` → `DNS` → `Firewall/Socket Bind` → `TLS` → `HTTP`)—a single lower-layer fault invalidates every higher-layer test above it.
+
+## Roadmap
+
+Real production outages rarely fail in just one place—when a `/28` mask typo, missing route, stale `/etc/hosts` entry, `iptables DROP`, `127.0.0.1` bind, and bad TLS SAN stack together, only disciplined bottom-up triage uncovers all six cleanly.
+
+After this lecture you will be able to:
+- Execute a strict bottom-up multi-fault recovery workflow across Link/Mask, IP Routing, DNS, Firewall/Sockets, TLS, and HTTP.
+- Map each symptom (`via` gateway on same LAN, `Operation timed out`, `Connection refused`, TLS SAN mismatch) to its exact confirming Linux command.
+- Unmask hidden higher-layer faults sequentially without getting distracted by premature `curl` or TLS errors.
+- Validate end-to-end recovery against objective acceptance criteria without disabling TLS verification (`curl -k`).
+
+> [!key]
+> Fix the lowest broken layer first and re-test—you cannot even observe a TLS SAN error or a `127.0.0.1` bind until subnet masks, routes, DNS, and firewalls let packets reach the port.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -41,6 +62,12 @@ flowchart TD
     F4["Step 4: Transport Port<br/>nc -zv -w 3 & ss -tlnp"] -->|"Timeout: DROP | RST: 127.0.0.1"| F5["Step 5: TLS Cert & SAN<br/>openssl s_client -servername"]
     F5 -->|"Fixes Fault 6: cert SAN"| F6["Step 6: HTTP 2xx<br/>curl -v https://api.lab.internal/health"]
 ```
+
+> [!model]
+> Think of a multi-fault network outage like **nested locked doors in a hallway**: you cannot inspect or unlock Door 6 (TLS SAN) until you unlock Door 1 (subnet mask), Door 2 (route), Door 3 (DNS), Door 4 (firewall `DROP`), and Door 5 (`0.0.0.0` socket bind) in order.
+
+> [!pitfall]
+> **Using `curl -k` (insecure) to "make the health check pass" during an incident.** Disabling certificate verification hides broken SANs or untrusted CAs, opens the service to MITM attacks, and fails production acceptance checks.
 
 ---
 
@@ -574,6 +601,94 @@ Why would running `curl -k https://api.lab.internal/health` fail acceptance crit
 Running `curl -k` disables TLS identity verification, leaving clients vulnerable to MITM impersonation and violating acceptance criterion #5 (`curl https://<name>/` must succeed *without* `-k`). Fix the server cert SANs or install the signing CA into `/usr/local/share/ca-certificates/` + `update-ca-certificates`, then verify with `openssl s_client -connect 10.10.2.20:443 -servername api.lab.internal </dev/null` and confirm `Verify return code: 0 (ok)`.
 
 </details>
+
+---
+
+> [!cheatsheet] Multi-Host Network Capstone — Master Cheat Sheet
+> ### 1. Six-Fault Bottom-Up Recovery Order
+> - **Fault 1 (Mask):** `ip route get <peer>` & `ip addr` -> Fix `/28` to `/24`
+> - **Fault 2 (Routing):** `ip route` & `traceroute -n` -> Add missing subnet route / `ip_forward=1`
+> - **Fault 3 (DNS):** `getent hosts <name>` vs `dig +short <name>` -> Remove stale `/etc/hosts` pin
+> - **Fault 4 (Firewall):** `nc -zv -w 3` (timeout) + `iptables -L -n -v` -> Remove silent `DROP`
+> - **Fault 5 (Socket):** `nc -zv` (instant `RST`) + `ss -tlnp` -> Rebind `127.0.0.1` to `0.0.0.0`
+> - **Fault 6 (TLS):** `openssl s_client -connect <ip>:443 -servername <host>` -> Fix SAN/CA (`Verify return code: 0 (ok)`)
+>
+> ### 2. Acceptance Verification Commands
+> - `curl -v https://api.lab.internal/health` — Must return `200 OK` **without `-k`**
+> - `sudo tcpdump -ni any port 443` — Confirm `SYN`/`SYN-ACK` symmetry if still ambiguous
+>
+> ### 3. Capstone Completion Checklist
+> - [ ] Re-verify `ip route get` for both same-LAN and cross-subnet destinations
+> - [ ] Confirm `getent hosts` matches authoritative DNS (`dig +short`)
+> - [ ] Confirm `ss -tlnp` binds `0.0.0.0:443` and `iptables` has zero unexpected `DROP` hits
+> - [ ] Verify `openssl s_client` returns `Verify return code: 0 (ok)` and `curl` passes without `-k`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In a multi-fault outage, why do you fix `/28` subnet masks and missing routes before inspecting TLS certificates or HTTP `502`s?**  
+> Lower-layer faults invalidate every higher-layer test above them. If a `/28` mask or missing route prevents TCP `SYN` packets from reaching the server, `curl` times out before TLS or HTTP ever runs—fixing bottom-up unmasks each remaining fault cleanly in order.
+
+> [!interview]
+> **`ping 10.10.2.20` succeeds in `0.2 ms`, yet `nc -zv 10.10.2.20 443 -w 3` fails. How do you distinguish a firewall `DROP` from a `127.0.0.1` loopback bind?**  
+> Check the failure manner and timing: a `127.0.0.1` bind fails in milliseconds with `Connection refused` (TCP `RST`), confirmed by `ss -tlnp` on the target; a firewall `DROP` hangs for the full 3-second timeout with `Operation timed out`, confirmed by rising `DROP` counters in `sudo iptables -L -n -v`.
+
+> [!interview]
+> **Why is `curl -k https://api.lab.internal/health` unacceptable as a fix when TLS fails after fixing routing and firewalls?**  
+> `-k` disables certificate identity and chain verification, leaving traffic vulnerable to man-in-the-middle impersonation. The real fix is regenerating the certificate with the proper Subject Alternative Name (`SAN`) or installing the signing CA into the host trust store and verifying `Verify return code: 0 (ok)` via `openssl s_client`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Host Network Capstone Quiz](/practice/quiz/learn-net-12-capstone-project/).
+
+<details>
+<summary><strong>1. In what layer order should you diagnose and repair a multi-fault network outage?</strong></summary>
+
+Strictly bottom-up: Link/Subnet Mask -> IP Routing -> DNS -> Firewall/Socket Bind -> TLS -> HTTP.
+</details>
+
+<details>
+<summary><strong>2. What does `ip route get 10.10.1.25` printing `via 10.10.1.1` on a `10.10.1.0/24` LAN indicate?</strong></summary>
+
+The host has an overly narrow subnet mask (like `/28`), causing it to treat a same-LAN peer as remote and send traffic to the default gateway.
+</details>
+
+<details>
+<summary><strong>3. Which two commands separate an `/etc/hosts` override from a DNS server misconfiguration?</strong></summary>
+
+`getent hosts <name>` (honors `/etc/hosts` via `nsswitch.conf`) versus `dig +short <name>` (queries DNS directly).
+</details>
+
+<details>
+<summary><strong>4. If `nc -zv 10.10.2.20 443 -w 3` fails immediately with `Connection refused`, which fault is it?</strong></summary>
+
+A socket/listener fault (e.g., process down or bound only to `127.0.0.1`), confirmed with `ss -tlnp`.
+</details>
+
+<details>
+<summary><strong>5. What does `openssl s_client -connect 10.10.2.20:443 -servername api.lab.internal` verify?</strong></summary>
+
+That the server's TLS certificate matches the SNI hostname (`SAN`) and chains cleanly to a trusted CA (`Verify return code: 0 (ok)`).
+</details>
+
+<details>
+<summary><strong>6. Why must `curl https://api.lab.internal/health` pass without `-k` for capstone acceptance?</strong></summary>
+
+Because `-k` bypasses TLS verification; production services must validate both identity (`SAN`) and trust chain cleanly.
+</details>
+
+---
+
+## Summary
+
+- **Bottom-up recovery:** Always repair Link/Mask -> Routing -> DNS -> Firewall/Socket -> TLS -> HTTP in strict dependency order.
+- **Read failure signatures:** Same-LAN `via gw` = narrow mask; `getent` != `dig` = `/etc/hosts` pin; timeout = `DROP`; instant `RST` = `127.0.0.1` bind or stopped daemon.
+- **Verify TLS honestly:** Never use `curl -k`; confirm `Verify return code: 0 (ok)` with `openssl s_client -servername`.
+- **Track 04 complete:** You now have the full platform-agnostic networking toolkit ready for cloud VNets, NSGs, private DNS, and managed load balancers.
 
 ---
 

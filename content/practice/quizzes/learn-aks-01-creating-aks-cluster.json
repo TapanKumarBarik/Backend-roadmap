@@ -1,0 +1,213 @@
+{
+  "title": "Creating an AKS Cluster",
+  "topic": "kubernetes",
+  "difficulty": "beginner",
+  "module": "learn/07-aks/01-creating-an-aks-cluster/README.md",
+  "description": "System vs User node pools, VM SKU sizing, Free vs Standard tier, MC_* resource group ownership, kubeconfig merging, and az aks stop.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does AKS reject `az aks scale --nodepool-name nodepool1 --node-count 0` on the cluster's only node pool?",
+      "options": [
+        { "id": "a", "text": "nodepool1 is a System Node Pool that runs mandatory add-ons (CoreDNS, metrics-server) and cannot scale below 1 node" },
+        { "id": "b", "text": "AKS does not support scaling node pools" },
+        { "id": "c", "text": "Standard_B2s VMs cannot be scaled" },
+        { "id": "d", "text": "You must use --tier standard to scale" }
+      ],
+      "answer": ["a"],
+      "explanation": "System node pools must retain at least 1 node; only optional User node pools can scale to 0."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if you manually edit an NSG or delete a VM inside the `MC_<rg>_<cluster>_<region>` resource group?",
+      "options": [
+        { "id": "a", "text": "Configuration drift occurs—AKS reconciles MC_* against its API model, overwriting edits or breaking upgrades" },
+        { "id": "b", "text": "AKS permanently switches to manual mode" },
+        { "id": "c", "text": "The cluster upgrades faster" },
+        { "id": "d", "text": "Nothing, MC_* is just for logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "MC_* is owned and reconciled by AKS; manage cluster infrastructure strictly via az aks and Kubernetes APIs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `az aks get-credentials --resource-group rg-aks-learn --name aks-learn` do locally?",
+      "options": [
+        { "id": "a", "text": "Merges the cluster's kubeconfig into ~/.kube/config and switches current-context to aks-learn" },
+        { "id": "b", "text": "Creates a new Azure Subscription" },
+        { "id": "c", "text": "Starts stopped worker nodes" },
+        { "id": "d", "text": "Deletes local kind contexts" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks get-credentials writes the cluster's server/CA/auth into ~/.kube/config and sets it as the active context."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the practical billing difference between `az aks stop` and `az group delete`?",
+      "options": [
+        { "id": "a", "text": "az aks stop pauses worker VM compute billing while preserving the cluster (disks/IPs may still bill); az group delete destroys everything" },
+        { "id": "b", "text": "az aks stop deletes all PersistentVolumes permanently" },
+        { "id": "c", "text": "az group delete pauses VMs for later az aks start" },
+        { "id": "d", "text": "Both cost the exact same while idle" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks stop deallocates node VMs for resumption via az aks start; az group delete permanently removes all resources."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which flag in `az aks create` controls whether you pay an hourly fee for a control-plane uptime SLA?",
+      "options": [
+        { "id": "a", "text": "--tier (free vs standard)" },
+        { "id": "b", "text": "--node-vm-size" },
+        { "id": "c", "text": "--generate-ssh-keys" },
+        { "id": "d", "text": "--node-count" }
+      ],
+      "answer": ["a"],
+      "explanation": "--tier free has $0 control-plane cost and no SLA; --tier standard adds an hourly fee and production uptime SLA."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does this track use `--node-count 2` instead of `1` for the learning cluster?",
+      "options": [
+        { "id": "a", "text": "A single-node cluster cannot demonstrate cross-node scheduling or pod rescheduling when a node drains/fails" },
+        { "id": "b", "text": "AKS refuses to create 1-node clusters" },
+        { "id": "c", "text": "CoreDNS requires 2 nodes minimum" },
+        { "id": "d", "text": "--tier free requires 2 nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two nodes let you observe multi-node pod placement and rescheduling behavior."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If `kubectl get nodes` reports a node as `NotReady`, which two commands should you run first?",
+      "options": [
+        { "id": "a", "text": "kubectl describe node <name> and kubectl get events --sort-by=.lastTimestamp" },
+        { "id": "b", "text": "az group delete and az aks create" },
+        { "id": "c", "text": "az account list and az login" },
+        { "id": "d", "text": "docker ps and kind get clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl describe node reveals Conditions and Events on that node, while get events shows cluster-wide context."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: A User Node Pool in AKS can be scaled down to `0` nodes when idle.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike mandatory System Node Pools, optional User Node Pools can scale down to 0 nodes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `--generate-ssh-keys` do during `az aks create`?",
+      "options": [
+        { "id": "a", "text": "Auto-generates an SSH key pair if one doesn't exist locally, required for provisioning Linux node VMs" },
+        { "id": "b", "text": "Enables SSH login from the public internet to all pods" },
+        { "id": "c", "text": "Creates an Azure Key Vault" },
+        { "id": "d", "text": "Generates TLS certs for Ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS node VMs require an SSH public key at creation; --generate-ssh-keys creates ~/.ssh/id_rsa(.pub) if missing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command verifies whether a stopped AKS cluster is currently `Stopped` or `Running`?",
+      "options": [
+        { "id": "a", "text": "az aks show --resource-group rg-aks-learn --name aks-learn --query powerState" },
+        { "id": "b", "text": "kubectl top nodes" },
+        { "id": "c", "text": "az aks get-credentials" },
+        { "id": "d", "text": "kubectl config get-contexts" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks show --query powerState returns Running or Stopped."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "After merging `aks-prod` credentials, you want to run `kubectl apply` against your local `kind` cluster without switching global context. Which flag helps?",
+      "options": [
+        { "id": "a", "text": "kubectl --context kind-kind apply -f ..." },
+        { "id": "b", "text": "kubectl --tier free apply -f ..." },
+        { "id": "c", "text": "az aks scale --context kind" },
+        { "id": "d", "text": "kubectl --no-wait apply -f ..." }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing --context pins that single kubectl invocation to the intended cluster."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which VM size is recommended in this track for a cost-conscious 2-node learning cluster?",
+      "options": [
+        { "id": "a", "text": "Standard_B2s" },
+        { "id": "b", "text": "Standard_D32s_v5" },
+        { "id": "c", "text": "Standard_NC24ads_A100_v4" },
+        { "id": "d", "text": "Standard_M128ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard_B2s (2 vCPU / 4 GiB burstable) provides sufficient capacity for the track's exercises at minimal hourly cost."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which command lists all node pools inside an AKS cluster?",
+      "options": [
+        { "id": "a", "text": "az aks nodepool list --resource-group rg-aks-learn --cluster-name aks-learn -o table" },
+        { "id": "b", "text": "kubectl get pools" },
+        { "id": "c", "text": "az vm list" },
+        { "id": "d", "text": "az group list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az aks nodepool list displays the cluster's system and user node pools, VM sizes, and counts."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: While an AKS cluster is stopped via `az aks stop`, you can still run `kubectl get pods` against its API server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "az aks stop stops both the control plane and worker nodes, so the cluster is unreachable until az aks start."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which AKS component reconciles the `MC_*` resource group's cloud Load Balancers and nodes with the Kubernetes API?",
+      "options": [
+        { "id": "a", "text": "Azure Cloud Controller Manager (CCM) and AKS Resource Provider" },
+        { "id": "b", "text": "KEDA" },
+        { "id": "c", "text": "Dapr" },
+        { "id": "d", "text": "CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Cloud Controller Manager (CCM) and AKS RP reconcile cloud infrastructure inside MC_*."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `kubectl` command lists all merged contexts (both local `kind` and AKS) and marks the active one with `*`?",
+      "options": [
+        { "id": "a", "text": "kubectl config get-contexts" },
+        { "id": "b", "text": "kubectl get nodes" },
+        { "id": "c", "text": "az aks list" },
+        { "id": "d", "text": "kubectl top nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl config get-contexts shows all configured contexts and highlights the active current-context with an asterisk."
+    }
+  ]
+}

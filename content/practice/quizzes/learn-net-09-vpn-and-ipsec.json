@@ -1,0 +1,213 @@
+{
+  "title": "VPN & IPSec",
+  "topic": "networking",
+  "difficulty": "advanced",
+  "module": "learn/04-networking-fundamentals/09-vpn-and-ipsec/README.md",
+  "description": "Tunneling vs encryption, site-to-site vs remote-access VPNs, IPSec AH vs ESP, Transport vs Tunnel mode, IKE Phase 1 (IKE_SA) vs Phase 2 (CHILD_SA), overlapping CIDRs, and SSL/TLS VPNs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does tunneling differ from encryption in a VPN?",
+      "options": [
+        { "id": "a", "text": "Tunneling wraps an entire inner packet inside a new outer IP packet; encryption hides the payload so transit networks cannot read it" },
+        { "id": "b", "text": "Tunneling encrypts data; encryption adds outer IP headers" },
+        { "id": "c", "text": "Tunneling only works on LANs without routers" },
+        { "id": "d", "text": "They are identical terms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protocols like GRE tunnel without encryption; a VPN combines tunneling and encryption so private packets cross public networks safely."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between IPSec `AH` and `ESP`?",
+      "options": [
+        { "id": "a", "text": "AH provides integrity/authentication without encrypting the payload; ESP provides integrity, authentication, AND encryption" },
+        { "id": "b", "text": "ESP does not encrypt traffic" },
+        { "id": "c", "text": "AH works seamlessly through NAT while ESP fails" },
+        { "id": "d", "text": "AH is used for SSL VPNs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Almost all real-world IPSec VPNs use `ESP` because `AH` leaves payloads in plaintext and breaks behind NAT."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do site-to-site IPSec VPNs use Tunnel Mode rather than Transport Mode?",
+      "options": [
+        { "id": "a", "text": "Tunnel Mode encrypts the entire original packet (including private RFC 1918 IP headers) and wraps it in a new routable outer IP header" },
+        { "id": "b", "text": "Transport Mode encrypts the outer IP header twice" },
+        { "id": "c", "text": "Tunnel Mode skips IKE negotiation" },
+        { "id": "d", "text": "Transport Mode is only for UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tunnel Mode lets non-routable private IPs cross the internet safely inside public gateway-to-gateway outer headers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Your strongSwan VPN shows `IKE_SA` as `ESTABLISHED`, yet zero traffic passes between `10.10.1.0/24` and `10.20.2.0/24`. What failed?",
+      "options": [
+        { "id": "a", "text": "Phase 1 PSK authentication failed" },
+        { "id": "b", "text": "Phase 2 (`CHILD_SA`) traffic selectors (`leftsubnet`/`rightsubnet`), kernel XFRM policy, or ESP/UDP-4500 firewall rules" },
+        { "id": "c", "text": "BGP AS-path loop detection" },
+        { "id": "d", "text": "HTTP 502 health check" }
+      ],
+      "answer": ["b"],
+      "explanation": "A green `IKE_SA` proves Phase 1 succeeded; check Phase 2 `CHILD_SA` selectors, `ip xfrm`, and ESP/UDP 4500 firewall rules."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does IKE Phase 1 establish?",
+      "options": [
+        { "id": "a", "text": "A secure, authenticated control channel (`IKE_SA`) between the two gateways using Diffie-Hellman and PSK/certificates" },
+        { "id": "b", "text": "The HTTP reverse proxy cache" },
+        { "id": "c", "text": "OSPF Area 0 adjacencies" },
+        { "id": "d", "text": "DNS PTR records" }
+      ],
+      "answer": ["a"],
+      "explanation": "IKE Phase 1 authenticates peers and builds an encrypted channel so Phase 2 can negotiate ESP `CHILD_SA` keys."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Two offices both use `192.168.10.0/24` and need a site-to-site VPN. Why does direct tunneling fail, and what are the valid fixes?",
+      "options": [
+        { "id": "a", "text": "Routing is ambiguous because both sides share the same CIDR; re-address one site or apply 1:1 boundary NAT (NETMAP)" },
+        { "id": "b", "text": "Lower IKE Phase 1 timeout to 5 seconds" },
+        { "id": "c", "text": "Switch from ESP to AH" },
+        { "id": "d", "text": "Enable RIP hop counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Overlapping private CIDRs make local vs. remote routing ambiguous until one side is renumbered or translated via boundary NAT."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do remote-access SSL/TLS VPNs often succeed on hotel or corporate guest Wi-Fi where IPSec fails?",
+      "options": [
+        { "id": "a", "text": "SSL/TLS VPNs ride over TCP port 443, looking like standard HTTPS traffic that restrictive firewalls allow" },
+        { "id": "b", "text": "SSL VPNs use ICMP Echo instead of TCP" },
+        { "id": "c", "text": "SSL VPNs require no authentication" },
+        { "id": "d", "text": "IPSec cannot carry TCP traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restrictive networks frequently block `UDP 500/4500` or IP protocol `50` (`ESP`), while permitting standard HTTPS (`TCP 443`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which IP protocol number and UDP ports are used by IPSec ESP, IKE, and NAT-Traversal (NAT-T)?",
+      "options": [
+        { "id": "a", "text": "IP Protocol 50 (ESP), UDP 500 (IKE), UDP 4500 (NAT-T)" },
+        { "id": "b", "text": "TCP 80, TCP 443, UDP 53" },
+        { "id": "c", "text": "IP Protocol 6 (TCP), UDP 123 (NTP)" },
+        { "id": "d", "text": "IP Protocol 1 (ICMP), TCP 22 (SSH)" }
+      ],
+      "answer": ["a"],
+      "explanation": "IKE negotiates on `UDP 500`, switches to `UDP 4500` when NAT is detected (NAT-T), and otherwise uses IP protocol `50` (`ESP`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a site-to-site VPN differ from a remote-access VPN?",
+      "options": [
+        { "id": "a", "text": "Site-to-site connects two entire networks via gateways with no per-host client; remote-access connects one client device with VPN software" },
+        { "id": "b", "text": "Remote-access connects two cloud VNets without clients" },
+        { "id": "c", "text": "Site-to-site cannot encrypt traffic" },
+        { "id": "d", "text": "Remote-access only works over Ethernet cables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Site-to-site links whole gateways/networks transparently; remote-access links individual endpoints."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Linux command inspects active kernel IPSec Security Associations (SPIs, keys, counters) and policies?",
+      "options": [
+        { "id": "a", "text": "ip xfrm state and ip xfrm policy" },
+        { "id": "b", "text": "dig +trace" },
+        { "id": "c", "text": "ss -tlnp" },
+        { "id": "d", "text": "ipcalc" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Linux kernel XFRM framework manages IPSec SAs (`ip xfrm state`) and traffic-selector policies (`ip xfrm policy`)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "IPSec ESP Tunnel Mode adds zero extra header bytes to the packet, so MTU fragmentation never occurs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "ESP + outer IP (plus optional UDP 4500) adds ~50–80 bytes of encapsulation overhead, often requiring MTU adjustment or TCP MSS clamping."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `strongswan` command shows both `IKE_SA` (Phase 1) and `CHILD_SA` (Phase 2) status and negotiated subnets?",
+      "options": [
+        { "id": "a", "text": "ipsec statusall" },
+        { "id": "b", "text": "ip route get" },
+        { "id": "c", "text": "iptables -L" },
+        { "id": "d", "text": "resolvectl status" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ipsec statusall` prints full Phase 1 and Phase 2 SA state, ciphers, and traffic selectors."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does IPSec `AH` fail behind a NAT gateway?",
+      "options": [
+        { "id": "a", "text": "AH authenticates the outer IP header, so NAT rewriting the source IP invalidates the AH integrity check" },
+        { "id": "b", "text": "AH only runs over IPv6" },
+        { "id": "c", "text": "AH uses TCP port 443" },
+        { "id": "d", "text": "AH does not have a protocol number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because AH signs the outer IP header, any NAT address translation breaks its cryptographic hash."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the purpose of NAT-Traversal (`UDP 4500`) in IPSec?",
+      "options": [
+        { "id": "a", "text": "It encapsulates ESP packets inside UDP port 4500 so NAT gateways can translate ports and track flows" },
+        { "id": "b", "text": "It disables encryption to speed up NAT" },
+        { "id": "c", "text": "It replaces Diffie-Hellman with DNS" },
+        { "id": "d", "text": "It converts site-to-site VPNs into BGP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raw ESP (protocol 50) has no TCP/UDP ports for PAT/NAT; encapsulating ESP in `UDP 4500` solves NAT traversal."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "IKE Phase 2 negotiates the actual ESP encryption keys and subnet traffic selectors inside the encrypted Phase 1 channel.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Phase 1 secures the control plane (`IKE_SA`), and Phase 2 negotiates the data-plane `CHILD_SA` inside it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `tcpdump` filter captures IKE negotiation and encrypted ESP/NAT-T packets on `eth0`?",
+      "options": [
+        { "id": "a", "text": "tcpdump -ni eth0 esp or port 500 or port 4500" },
+        { "id": "b", "text": "tcpdump -ni eth0 port 80" },
+        { "id": "c", "text": "tcpdump -ni lo arp" },
+        { "id": "d", "text": "tcpdump -ni eth0 icmp" }
+      ],
+      "answer": ["a"],
+      "explanation": "Filtering for `esp or port 500 or port 4500` captures IKEv1/v2, ESP, and NAT-T traffic."
+    }
+  ]
+}

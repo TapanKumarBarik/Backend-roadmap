@@ -1,0 +1,215 @@
+{
+  "title": "Branching and Merging",
+  "topic": "git",
+  "difficulty": "beginner",
+  "module": "learn/08-git-and-version-control/02-branching-and-merging/README.md",
+  "description": "Fast-forward vs 3-way merges, git merge-base, zdiff3 conflict markers, index stages, --no-ff, cherry-pick -x, and reverting merge commits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does Git perform a fast-forward merge instead of creating a 2-parent merge commit?",
+      "options": [
+        { "id": "a", "text": "Whenever the two branches touch different files" },
+        { "id": "b", "text": "When the target branch has no new commits since the feature branch diverged (linear ancestry)" },
+        { "id": "c", "text": "Whenever you pass --no-ff" },
+        { "id": "d", "text": "Whenever a merge conflict occurs" }
+      ],
+      "answer": ["b"],
+      "explanation": "If the target branch tip is a direct ancestor of the source branch, Git simply slides the branch pointer forward."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which three commits does Git compare during a 3-way merge?",
+      "options": [
+        { "id": "a", "text": "HEAD, HEAD~1, and HEAD~2" },
+        { "id": "b", "text": "The common ancestor (merge-base), ours (HEAD), and theirs (MERGE_HEAD)" },
+        { "id": "c", "text": "Working directory, Index, and Stash" },
+        { "id": "d", "text": "origin/main, local main, and tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "A 3-way merge compares both branch tips against their shared common ancestor found via `git merge-base`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What extra information does `git config --global merge.conflictstyle zdiff3` display in conflict markers?",
+      "options": [
+        { "id": "a", "text": "The author's email address for each line" },
+        { "id": "b", "text": "The common ancestor (merge-base) block marked with |||||||" },
+        { "id": "c", "text": "Line-by-line git blame timestamps" },
+        { "id": "d", "text": "A gzipped backup of the file" }
+      ],
+      "answer": ["b"],
+      "explanation": "zdiff3 shows the common ancestor between ours (<<<<<<<) and theirs (>>>>>>>), making it clear what each branch actually changed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "During a merge conflict, what do index stages `:1:`, `:2:`, and `:3:` represent?",
+      "options": [
+        { "id": "a", "text": "Working tree, Stash, and Remote" },
+        { "id": "b", "text": "Common ancestor (base), Ours (HEAD), and Theirs (MERGE_HEAD)" },
+        { "id": "c", "text": "Three previous commits on main" },
+        { "id": "d", "text": "Blob, Tree, and Commit" }
+      ],
+      "answer": ["b"],
+      "explanation": "During a conflict, .git/index holds Stage 1 (base), Stage 2 (ours), and Stage 3 (theirs) until `git add` collapses them to Stage 0."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do teams enforce `git merge --no-ff` for feature PRs even when fast-forward is possible?",
+      "options": [
+        { "id": "a", "text": "To compress all commits into a single blob" },
+        { "id": "b", "text": "To preserve an explicit 2-parent merge commit marking the feature boundary for easy `git revert -m 1`" },
+        { "id": "c", "text": "To avoid running CI checks" },
+        { "id": "d", "text": "To delete the feature branch automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "--no-ff records a 2-parent merge commit so `git log --first-parent` shows PR boundaries and the whole feature can be reverted at once."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `git revert <merge-sha>` fail unless you pass `-m 1`?",
+      "options": [
+        { "id": "a", "text": "Merge commits are immutable and cannot be reverted" },
+        { "id": "b", "text": "A merge commit has two parents, so Git needs `-m 1` to know which parent is the mainline to keep" },
+        { "id": "c", "text": "`-m 1` skips running pre-commit hooks" },
+        { "id": "d", "text": "`-m 1` forces a fast-forward" }
+      ],
+      "answer": ["b"],
+      "explanation": "Passing `-m 1` tells Git to keep parent 1 (main) as the mainline and invert the changes brought in by parent 2 (feature)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command backports a single hotfix commit from `main` onto `release/v2.4` while recording the original commit SHA?",
+      "options": [
+        { "id": "a", "text": "git merge main" },
+        { "id": "b", "text": "git cherry-pick -x <sha>" },
+        { "id": "c", "text": "git rebase main" },
+        { "id": "d", "text": "git reset --soft <sha>" }
+      ],
+      "answer": ["b"],
+      "explanation": "git cherry-pick -x applies the single commit's diff onto the release branch and appends `(cherry picked from commit <sha>)`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the difference between `git branch -d` and `git branch -D`?",
+      "options": [
+        { "id": "a", "text": "-d deletes remote branches; -D deletes local branches" },
+        { "id": "b", "text": "-d refuses to delete if the branch has unmerged commits; -D force-deletes unconditionally" },
+        { "id": "c", "text": "-d renames the branch; -D archives it" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lowercase -d is a safe delete that checks ancestry, whereas uppercase -D (--delete --force) deletes the ref regardless of merge status."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You started a merge, hit messy conflicts, and want to return cleanly to your exact pre-merge state. What do you run?",
+      "options": [
+        { "id": "a", "text": "git merge --abort" },
+        { "id": "b", "text": "git branch -D HEAD" },
+        { "id": "c", "text": "git rm -rf ." },
+        { "id": "d", "text": "git cherry-pick --skip" }
+      ],
+      "answer": ["a"],
+      "explanation": "git merge --abort cancels the in-progress merge and restores the working tree and index to pre-merge state."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Removing `<<<<<<<`, `=======`, and `>>>>>>>` markers in your editor is enough for Git to consider a conflict resolved.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The file remains in unmerged state (UU) until you explicitly run `git add <file>` to collapse index stages 1-3 into Stage 0."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "During a `git rebase` conflict (as opposed to `git merge`), what does `--ours` refer to?",
+      "options": [
+        { "id": "a", "text": "Your current feature branch commits being replayed" },
+        { "id": "b", "text": "The target base branch (e.g., main) onto which your commits are being replayed" },
+        { "id": "c", "text": "The common ancestor" },
+        { "id": "d", "text": "The stash stack" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rebase checks out the target base first and replays your commits one by one, so `--ours` is the target base and `--theirs` is your commit."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which feature caches how you resolved a conflict so Git can auto-apply the same resolution if the conflict recurs later?",
+      "options": [
+        { "id": "a", "text": "git rerere (rerere.enabled=true)" },
+        { "id": "b", "text": "git gc --auto" },
+        { "id": "c", "text": "git fsck" },
+        { "id": "d", "text": "git bisect" }
+      ],
+      "answer": ["a"],
+      "explanation": "rerere (Reuse Recorded Resolution) records conflict resolutions and automatically applies them when the exact same conflict reappears."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if you revert a merged `feature` branch on `main`, fix a bug on `feature`, and merge `feature` into `main` again?",
+      "options": [
+        { "id": "a", "text": "All original feature commits are re-applied automatically" },
+        { "id": "b", "text": "The original feature changes appear missing because main's revert commit is newer than the merge-base" },
+        { "id": "c", "text": "Git deletes the feature branch" },
+        { "id": "d", "text": "Git automatically runs git rebase" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because the original feature commits are already ancestors of main, Git's 3-way merge skips them. You must revert the revert commit or rebase feature."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command lists local branches that have already been merged into `main` and are safe to clean up?",
+      "options": [
+        { "id": "a", "text": "git branch --merged main" },
+        { "id": "b", "text": "git branch --no-merged main" },
+        { "id": "c", "text": "git log --all" },
+        { "id": "d", "text": "git diff --name-only" }
+      ],
+      "answer": ["a"],
+      "explanation": "git branch --merged main lists every branch whose tip is reachable from main."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did Git 2.23 split `git checkout` into `git switch` and `git restore`?",
+      "options": [
+        { "id": "a", "text": "git checkout was deprecated from SHA-256 repos" },
+        { "id": "b", "text": "git checkout was dangerously overloaded for both switching branches and overwriting files on disk" },
+        { "id": "c", "text": "git switch is faster over HTTPS" },
+        { "id": "d", "text": "git restore works without a .git directory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating branch switching (git switch) from file restoration (git restore) prevents accidental loss of working-tree edits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command finds the most recent common ancestor commit shared by `main` and `feature`?",
+      "options": [
+        { "id": "a", "text": "git merge-base main feature" },
+        { "id": "b", "text": "git diff main feature" },
+        { "id": "c", "text": "git log --first-parent" },
+        { "id": "d", "text": "git show-ref main" }
+      ],
+      "answer": ["a"],
+      "explanation": "git merge-base computes the best common ancestor commit used as the base in a 3-way merge."
+    }
+  ]
+}

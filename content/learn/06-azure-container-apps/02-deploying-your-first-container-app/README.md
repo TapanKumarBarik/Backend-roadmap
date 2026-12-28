@@ -1,11 +1,32 @@
 # Deploying Your First Container App
 
-> **Prerequisites:** Completion of [Module 01: Container Apps Environment Deep Dive](../01-container-apps-environment-deep-dive/README.md) (existing Resource Group and Container Apps Environment).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevOps Engineers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 3 of 9** · Prerequisites: ACA Environment Deep Dive (`learn/06-azure-container-apps/01-container-apps-environment-deep-dive`)
+
+> [!sixty]
+> 1. **One `az containerapp create` replaces four Kubernetes manifests.** It provisions the Deployment, Service, optional Envoy Ingress, and KEDA scaler in a single ARM resource.
+> 2. **Ingress has three explicit modes: `external`, `internal`, or none.** Omitting `--ingress` disables inbound traffic completely (ideal for queue workers); `internal` restricts traffic to the Environment VNet.
+> 3. **Envoy forwards traffic to `--target-port`, which must match your container's listening socket.** A mismatch leaves replicas `Running` while clients receive `502 Bad Gateway`.
+> 4. **Every template change creates an immutable Revision.** Updating `--image`, `--cpu`/`--memory`, or `--set-env-vars` spawns a new revision; in default single-revision mode, 100% of traffic shifts to it automatically.
+> 5. **Consumption CPU and memory follow a strict 1:2 vCPU-to-GiB ratio.** Arbitrary pairings like `0.25 vCPU / 4.0Gi` are rejected by ARM validation.
 
 > [!TIP]
 > **The Golden Rule of Container App Deployments:** Every change to your container template (image tag, CPU/memory, environment variables, or scale config) produces a brand-new immutable **Revision**—never an in-place pod edit. Always align `--target-port` with the exact socket port your container binds, pick a valid 1:2 vCPU-to-GiB Consumption pairing, and treat `--min-replicas 0` as your idle cost switch unless cold-start latency violates your SLO.
+
+## Roadmap
+
+In this lesson you deploy a real container into your Environment, wire up Envoy HTTPS ingress, update the template to observe immutable revisions, and diagnose common port and resource-sizing errors.
+
+After this lecture you will be able to:
+- Deploy a Container App with `az containerapp create` and explain how it maps to Deployment, Service, Ingress, and KEDA.
+- Choose between `external`, `internal`, and no ingress, and match `--target-port` to the container's listening port.
+- Select valid Consumption-plan CPU/memory pairs and configure `--min-replicas 0` for scale-to-zero.
+- Distinguish revision-scoped template changes (image, env vars, CPU/memory) from application-scoped changes (ingress, secrets metadata).
+
+> [!key]
+> Match `--target-port` to your container's bound port, use valid 1:2 vCPU/GiB pairings, and remember that every template update creates a new immutable Revision.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -40,6 +61,12 @@ flowchart LR
     KEDA["KEDA Scaler<br/>(min..max replicas)"] -->|Scales 0..N| Rev2["web--rev2<br/>(Active: 100%)"]
     Rev1["web--rev1<br/>(Deactivated)"] -.->|Replaced by| Rev2
 ```
+
+> [!model]
+> Think of a Container App like **a pre-wired pop-up storefront**: `az containerapp create` simultaneously leases the shopfront (Deployment), installs the intercom (Service), hangs the street sign (Envoy Ingress), and hires a door counter (KEDA), while every renovation (template update) builds a fresh immutable Revision next door and swaps the street sign over once it passes inspection.
+
+> [!pitfall]
+> **Deploying with `--target-port 80` when your app server listens on `8000` or `8080`.** The container passes startup, `az containerapp replica list` shows `Running`, and yet every external request returns `502 Bad Gateway` because Envoy cannot connect to port 80 inside the container.
 
 ### Key Deployment Mechanics
 
@@ -570,29 +597,89 @@ An env-var change is a template change, so it forces a new revision. Capture `re
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] Deploying Container Apps — Master Cheat Sheet
+> ### 1. Create, Update & Inspect
+> - `az containerapp create --name <app> --resource-group <rg> --environment <env> --image <img> --target-port <port> --ingress external`: Deploy with public HTTPS.
+> - `az containerapp update --name <app> --resource-group <rg> --cpu 0.5 --memory 1.0Gi --set-env-vars KEY=VAL`: Create a new immutable revision.
+> - `az containerapp logs show --name <app> --resource-group <rg> --follow`: Stream container `stdout`/`stderr`.
+>
+> ### 2. Ingress & Revisions
+> - `az containerapp ingress enable --name <app> --resource-group <rg> --type external --target-port <port> --transport auto`: Flip internal/disabled ingress to external.
+> - `az containerapp revision list --name <app> --resource-group <rg> -o table`: List revisions, active status, and traffic weights.
+> - `az containerapp replica list --name <app> --resource-group <rg> -o table`: Check live replica count (empty when scaled to zero).
+>
+> ### 3. Deployment Pre-Flight Checklist
+> - [ ] `--target-port` matches the exact port bound by the container process
+> - [ ] `--cpu` and `--memory` use a valid 1:2 Consumption pairing (e.g., `0.5` / `1.0Gi`)
+> - [ ] `--ingress` explicitly set (`external`, `internal`, or omitted for background workers)
+> - [ ] `--min-replicas 0` set for idle cost savings unless cold starts violate SLO
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. A single `az containerapp create` stands in for which four Kubernetes objects?
-2. What are the three ingress modes, and when would you pick each?
-3. What happens to revisions when you change an env var, and (in default mode) where does traffic go?
-4. Why does `--cpu 0.25 --memory 4.0Gi` fail?
-5. Your externally-intended app isn't reachable from your laptop but its FQDN exists. What's the first ingress setting to check?
-6. What does `--min-replicas 0` buy you, and what's the downside?
-7. How do you find an app's public FQDN after deployment?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why would an Azure Container App show `Running` replicas in `az containerapp replica list` while external requests return `502 Bad Gateway`?**  
+> The most common cause is a `--target-port` mismatch: Envoy terminates TLS on `:443` and forwards traffic to the configured `--target-port`, so if the container process actually listens on `:8000` or `:8080` while `--target-port` is `80`, Envoy's upstream TCP connection is refused.
 
-1. A Deployment (replicas), a Service (internal load balancing), an Ingress (Envoy exposure), and an HPA-equivalent scaler (KEDA).
-2. **External** (public HTTPS FQDN—for internet-facing services), **internal** (VNet-only—for backend/service-to-service), and **none** (no inbound—for workers/queue consumers).
-3. A new immutable revision is created; in default single-revision mode 100% of traffic shifts to the newest active revision (a rolling update).
-4. It's an unsupported CPU/memory combination—ACA only allows specific pairings (e.g. `0.5` vCPU with `1.0Gi`, `1.0` vCPU with `2.0Gi`).
-5. Whether ingress is `internal` vs `external`—an internal FQDN resolves to a private address unreachable from outside. Switch with `az containerapp ingress enable --type external`.
-6. Scale-to-zero: no replicas and near-zero compute cost when idle. Downside: cold-start latency on the first request after idling.
-7. `az containerapp show ... --query properties.configuration.ingress.fqdn -o tsv` (or read it from the create command's output / `ingress show`).
+> [!interview]
+> **Which updates create a new Container App Revision versus updating the app in place?**  
+> Changes to `properties.template`—container image, CPU/memory, environment variables, volumes, or scale rules—are **revision-scoped** and create a new immutable Revision. Changes to `properties.configuration` such as ingress settings, traffic weights, or secret values are **application-scoped** and do not spawn a new revision.
 
+> [!interview]
+> **When should you set `--min-replicas 0` versus `--min-replicas 1` on the Consumption plan?**  
+> Use `--min-replicas 0` for dev environments, async workers, and bursty APIs that can tolerate cold-start latency in exchange for \$0 idle compute cost. Use `--min-replicas 1` (or higher) for latency-sensitive production APIs where cold-start spikes violate P99 SLOs.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deploying Your First Container App Quiz](/practice/quiz/learn-aca-02-deploying-first-app/).
+
+<details>
+<summary><strong>1. A single <code>az containerapp create</code> stands in for which four Kubernetes objects?</strong></summary>
+
+A **Deployment** (replicas), a **Service** (internal DNS/load balancing), an **Ingress** (Envoy L7 exposure), and an **HPA/KEDA ScaledObject** (autoscaling).
 </details>
+
+<details>
+<summary><strong>2. What are the three ingress modes, and when would you pick each?</strong></summary>
+
+**External** (public HTTPS FQDN for internet-facing APIs/UIs), **Internal** (VNet-only for internal microservices), and **None** (omitting `--ingress` for queue workers and cron jobs).
+</details>
+
+<details>
+<summary><strong>3. What happens to revisions when you change an environment variable in default single-revision mode?</strong></summary>
+
+A new immutable revision is created, and once healthy, 100% of traffic automatically shifts to it.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>--cpu 0.25 --memory 4.0Gi</code> fail validation on the Consumption plan?</strong></summary>
+
+Consumption allocations enforce a strict 1:2 vCPU-to-GiB ratio (e.g., `0.25` / `0.5Gi`, `0.5` / `1.0Gi`, `1.0` / `2.0Gi`), so arbitrary combinations are rejected by ARM.
+</details>
+
+<details>
+<summary><strong>5. Your externally-intended app has an FQDN, but requests from your laptop time out. What is the first ingress setting to check?</strong></summary>
+
+Whether `--ingress` was set to `internal` instead of `external` (internal FQDNs resolve only inside the Environment's VNet).
+</details>
+
+<details>
+<summary><strong>6. What does <code>--min-replicas 0</code> buy you, and what is the trade-off?</strong></summary>
+
+It enables scale-to-zero for near-zero idle compute cost, at the trade-off of cold-start latency on the first request after an idle period.
+</details>
+
+---
+
+## Summary
+
+- **One Container App resource unifies** Deployment, Service, Envoy Ingress, and KEDA scaling into a single declarative API.
+- **Ingress mode and `--target-port` must be explicit:** match `--target-port` to your container's bound port and pick `external`, `internal`, or none intentionally.
+- **Template updates create immutable Revisions** rather than mutating running containers in place.
+- **Right-size with valid 1:2 vCPU/GiB pairs** and use `--min-replicas 0` when cold-start latency is acceptable.
 
 ---
 

@@ -1,11 +1,32 @@
 # Scaling AKS: Cluster Autoscaler and HPA
 
-> **Prerequisites:** Completed Module 04 with an active `aks-learn` cluster context, `metrics-server` running (included by default on AKS), and understanding of container `resources.requests` from Module 02.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Site Reliability Engineers (SREs).
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 6 of 10** · Prerequisites: AKS Networking (`learn/07-aks/04-aks-networking-loadbalancer-and-ingress`), Node Allocatable & Requests (`learn/07-aks/02-deploying-workloads-to-aks`)
+
+> [!sixty]
+> 1. **HPA scales Pods; Cluster Autoscaler (CA) scales Nodes.** HPA reacts in 15–60s via `metrics-server`; when extra pods go `Pending` (`Insufficient cpu`), CA adds Azure VMSS nodes in 2–5 minutes.
+> 2. **HPA requires `resources.requests.cpu` as its denominator.** Missing requests cause HPA `TARGETS` to show `<unknown>` and freeze replica scaling completely.
+> 3. **Cluster Autoscaler `--max-count` is a hard financial circuit breaker.** Every added node is a billable Azure VM—keep `--max-count` tightly bounded in learning and staging clusters.
+> 4. **CA scale-down is intentionally conservative (~10 min cooldown).** It refuses to drain nodes with standalone pods, `local-storage` `emptyDir`, or blocking `PodDisruptionBudget`s.
+> 5. **Delete load generators before walking away.** A forgotten busy-loop pod keeps HPA and CA scaled out to `--max-count` overnight.
 
 > [!TIP]
 > **The Golden Rule of Dual-Layer AKS Autoscaling:** Always declare explicit `resources.requests.cpu` on every scaled container and keep Cluster Autoscaler `--max-count` tightly bounded—HPA calculates CPU utilization against your pod's *request* (reporting `<unknown>` when omitted), while `--max-count` acts as your hard financial circuit breaker against runaway node provisioning.
+
+## Roadmap
+
+True elasticity on AKS requires two coordinated autoscalers: HPA to adjust pod replicas on fast CPU/memory demand, and Cluster Autoscaler to add or remove Azure VMSS nodes when pods run out of VM room.
+
+After this lecture you will be able to:
+- Trace the two-layer handoff from `metrics-server` -> HPA (`Pending` pods) -> Cluster Autoscaler -> Azure VMSS node provisioning.
+- Enable and tune Cluster Autoscaler bounds (`--min-count`, `--max-count`, `--update-cluster-autoscaler`) per node pool.
+- Diagnose `<unknown>` HPA targets caused by missing `resources.requests.cpu` and node scale-down blockers (standalone pods, PDBs).
+- Enforce cost guardrails (`--max-count`) and clean up load-test pods so extra VMs scale back down.
+
+> [!key]
+> HPA needs `resources.requests.cpu` to calculate utilization percentages, and Cluster Autoscaler needs `--max-count` to cap how many billable Azure VMs an unschedulable `Pending` surge can spin up.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -46,6 +67,12 @@ flowchart TD
     CA -->|Adds VM| VMSS
     VMSS --> Running
 ```
+
+> [!model]
+> Think of HPA + Cluster Autoscaler like **a restaurant manager and a modular kitchen**: HPA is the manager hiring more line cooks (`Pod` replicas) when orders spike; when the kitchen runs out of counter space (`Pending: Insufficient cpu`), Cluster Autoscaler trucks in another modular kitchen trailer (`VMSS` node) up to your budget cap (`--max-count`).
+
+> [!pitfall]
+> **Omitting `resources.requests.cpu` on an HPA-targeted Deployment or setting `--max-count` too high.** Missing CPU requests turn HPA targets into `<unknown>` (freezing scaling), while an oversized `--max-count` lets a forgotten load test spin up a fleet of billable VMs overnight.
 
 ### Core Concepts
 
@@ -672,28 +699,89 @@ Cluster Autoscaler refuses to evict and remove nodes hosting: (1) standalone pod
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] AKS Cluster Autoscaler & HPA — Master Cheat Sheet
+> ### 1. Cluster Autoscaler (Node Layer)
+> - `az aks nodepool update -g rg-aks-learn --cluster-name aks-learn --name nodepool1 --enable-cluster-autoscaler --min-count 1 --max-count 3`: Enable CA with cost cap.
+> - `az aks nodepool update ... --update-cluster-autoscaler --min-count 1 --max-count 4`: Adjust bounds live.
+> - `az aks nodepool update ... --disable-cluster-autoscaler`: Turn off CA when done.
+>
+> ### 2. HPA (Pod Layer)
+> - `kubectl autoscale deployment <name> --cpu-percent=50 --min=1 --max=15`: Scale pods on CPU request %.
+> - `kubectl get hpa -w && kubectl describe hpa <name>`: Watch targets (spot `<unknown>`) and scaling events.
+> - `kubectl get nodes -w`: Observe new VMSS nodes joining (~2–5 min) and draining (~10 min).
+>
+> ### 3. Autoscaling Safety Checklist
+> - [ ] `resources.requests.cpu` explicitly declared on every container scaled by HPA
+> - [ ] `--max-count` kept tight on node pools as a hard VM cost ceiling
+> - [ ] System node pool `--min-count >= 1` (only User pools can use `--min-count 0`)
+> - [ ] Load generator pods deleted (`kubectl get pods`) before ending session
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the difference between what HPA scales and what Cluster Autoscaler scales?
-2. Why does an HPA-driven scale-up sometimes require Cluster Autoscaler to also act, and what's the visible sign in `kubectl get pods` while waiting?
-3. Why is Cluster Autoscaler's `--max-count` a cost control, not just a capacity control?
-4. Why does HPA need CPU *requests* set on the target Deployment to compute a CPU percentage?
-5. Why is Cluster Autoscaler's scale-down intentionally slower/more conservative than its scale-up?
-6. What command changes Cluster Autoscaler's min/max bounds without fully disabling and re-enabling it?
+## Interview questions
+
+> [!interview]
+> **An HPA reports `TARGETS: <unknown>/50%` even though `kubectl top pods` shows live CPU usage. What is wrong?**  
+> `metrics-server` is working (proven by `kubectl top`), so the Deployment's container spec is missing `resources.requests.cpu`. HPA computes percentage utilization as `actualUsage / requestedCPU`—without a request denominator, it reports `<unknown>` and refuses to scale.
+
+> [!interview]
+> **How do HPA and AKS Cluster Autoscaler coordinate during a sudden traffic spike?**  
+> HPA reacts first (15–60s) by increasing `spec.replicas`. When existing nodes lack `Allocatable` capacity, `kube-scheduler` marks new pods `Pending` (`Insufficient cpu`). Cluster Autoscaler detects those unschedulable `Pending` pods and provisions a new VMSS node (2–5 min) up to `--max-count` so the pods can schedule.
+
+> [!interview]
+> **Traffic dropped 20 minutes ago and HPA is back at `1` replica, yet an extra node still hasn't scaled down. What could block Cluster Autoscaler?**  
+> CA is conservative and refuses to drain nodes hosting standalone pods (not owned by a Deployment/ReplicaSet), pods with `local-storage` `emptyDir` volumes without safe-to-evict annotations, or `PodDisruptionBudget`s (`minAvailable`) that block eviction.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Scaling AKS: Cluster Autoscaler & HPA Quiz](/practice/quiz/learn-aks-05-scaling-ca-and-hpa/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the difference between what HPA scales and what Cluster Autoscaler scales?</strong></summary>
 
-1. HPA scales the number of pod replicas for a workload based on a metric (e.g. CPU%). Cluster Autoscaler scales the number of nodes in a node pool based on whether pods can be scheduled.
-2. Because HPA can create more replicas than existing nodes have room for; those extra pods sit `Pending` until Cluster Autoscaler notices and provisions a new node for them to schedule onto. The visible sign is pods in `Pending` state in `kubectl get pods -o wide` with no node assigned.
-3. Because every additional node the autoscaler is permitted to add is a real, billable Azure VM — the max is effectively the most you're willing to let automatic scaling spend, independent of whether the load turns out to be real traffic or a misconfiguration.
-4. Because HPA's `--cpu-percent` target is calculated as (current usage) / (requested CPU) — with no request, there's no denominator, so HPA can't compute a meaningful percentage and reports the target as unknown.
-5. To avoid "flapping" — rapidly adding and removing nodes in response to short-lived dips in load, which would be both disruptive (evicting pods) and not actually cost-effective given node provisioning isn't instantaneous either.
-6. `az aks nodepool update --update-cluster-autoscaler` with new `--min-count`/`--max-count` values.
-
+HPA scales **pod replicas** based on metrics like CPU%; Cluster Autoscaler scales **VM nodes** in a node pool based on unschedulable `Pending` pods.
 </details>
+
+<details>
+<summary><strong>2. Why does an HPA scale-up sometimes require Cluster Autoscaler to act, and what is the visible sign?</strong></summary>
+
+HPA can request more pods than existing VMs can fit; the visible sign is new pods stuck in `Pending` (`Insufficient cpu`) in `kubectl get pods -o wide` until CA adds a node.
+</details>
+
+<details>
+<summary><strong>3. Why is Cluster Autoscaler's <code>--max-count</code> a cost control as well as a capacity control?</strong></summary>
+
+Every node CA adds is a billable Azure VM, so `--max-count` caps the maximum hourly spend an autoscaling spike or misconfiguration can trigger.
+</details>
+
+<details>
+<summary><strong>4. Why does HPA need <code>resources.requests.cpu</code> set on the Deployment?</strong></summary>
+
+HPA calculates `--cpu-percent` as `currentUsage / requests.cpu`—without a request, there is no denominator and HPA reports `<unknown>`.
+</details>
+
+<details>
+<summary><strong>5. Why is Cluster Autoscaler's scale-down slower (~10 min) than its scale-up?</strong></summary>
+
+To prevent node flapping (rapidly adding and terminating VMs on brief load dips) and avoid unnecessary pod evictions.
+</details>
+
+<details>
+<summary><strong>6. Which command updates CA's min/max bounds without disabling and re-enabling it?</strong></summary>
+
+`az aks nodepool update --update-cluster-autoscaler --min-count <min> --max-count <max>`
+</details>
+
+---
+
+## Summary
+
+- **Two-layer elasticity:** HPA scales pods fast (seconds) via `metrics-server`, while Cluster Autoscaler scales Azure VMSS nodes (2–5 min) when pods go `Pending`.
+- **Always set `resources.requests.cpu`** so HPA can compute utilization percentages instead of stalling at `<unknown>`.
+- **Bound `--max-count` tightly** as a financial circuit breaker and allow ~10 minutes for conservative node scale-down.
+- **Delete load-generator pods** before ending a session so autoscalers return to `--min-count`.
 
 ---
 

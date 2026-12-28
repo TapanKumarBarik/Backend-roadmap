@@ -1,0 +1,211 @@
+{
+  "title": "ACA Capstone Project",
+  "topic": "azure",
+  "difficulty": "advanced",
+  "module": "learn/06-azure-container-apps/08-capstone-project/README.md",
+  "description": "End-to-end integration of VNet, Log Analytics, internal/external ingress, Dapr, Key Vault Managed Identity, KEDA, canary splitting, and ACA vs AKS.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended build and verification order for the ACA Capstone to isolate faults cleanly?",
+      "options": [
+        { "id": "a", "text": "Outside-in: RG -> VNet/Subnet -> Log Analytics -> Environment -> Identity/KV RBAC -> Internal Backend -> External Frontend -> Canary & Telemetry" },
+        { "id": "b", "text": "Deploy frontend first, then create the VNet later" },
+        { "id": "c", "text": "Create two separate Environments and merge them at the end" },
+        { "id": "d", "text": "Skip RBAC until after load testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Building outside-in validates each dependency layer before the next layer depends on it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must `frontend` and `backend` live in the same Container Apps Environment in the capstone?",
+      "options": [
+        { "id": "a", "text": "Dapr service invocation by app-id and internal Environment DNS never cross Environment boundaries" },
+        { "id": "b", "text": "Azure only allows one Environment per subscription" },
+        { "id": "c", "text": "Key Vault only works with one Environment" },
+        { "id": "d", "text": "KEDA requires two apps per Environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dapr sidecar discovery and mTLS are strictly scoped to a single Container Apps Environment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the capstone, `frontend` loads over HTTPS, and `backend` has internal ingress on port 80, yet Dapr calls to `http://localhost:3500/v1.0/invoke/backend/method/` return 500. What should you check first?",
+      "options": [
+        { "id": "a", "text": "Same environmentId, backend Dapr enabled/appId/appPort=80, and ContainerAppSystemLogs_CL for backend startup/Key Vault errors" },
+        { "id": "b", "text": "Make backend --ingress external" },
+        { "id": "c", "text": "Change VNet CIDR to /16" },
+        { "id": "d", "text": "Remove --min-replicas 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verify both apps share the Environment, Dapr appId/appPort match, and backend replicas are healthy in system logs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you leave `frontend--v1` active at `0%` weight during the post-cutover bake window instead of deactivating it immediately?",
+      "options": [
+        { "id": "a", "text": "Deactivating v1 forces a slower reactivate + cold-start step if v2 needs an emergency rollback" },
+        { "id": "b", "text": "Deactivating v1 deletes the Container App" },
+        { "id": "c", "text": "Traffic weights cannot be 100/0" },
+        { "id": "d", "text": "Dapr stops working if v1 is deactivated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping v1 active at 0% preserves instant weight-shift rollback during the bake window."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prove `frontend--v2` scales independently when it only receives 20% of main-FQDN traffic?",
+      "options": [
+        { "id": "a", "text": "Drive load directly at frontend--v2's dedicated revision FQDN and inspect replica list / Replicas metric" },
+        { "id": "b", "text": "Delete frontend--v1" },
+        { "id": "c", "text": "Check az group list" },
+        { "id": "d", "text": "Switch to single-revision mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each active revision scales independently; targeting v2's revision FQDN isolates load onto v2."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which AKS (Track 07) feature pair is the raw Kubernetes equivalent of ACA's `keyvaultref:` + Managed Identity?",
+      "options": [
+        { "id": "a", "text": "Workload Identity (ServiceAccount OIDC) + Secrets Store CSI Driver" },
+        { "id": "b", "text": "kube-proxy + CoreDNS" },
+        { "id": "c", "text": "DaemonSet + NodePort" },
+        { "id": "d", "text": "etcd + kube-scheduler" }
+      ],
+      "answer": ["a"],
+      "explanation": "In AKS, Workload Identity binds a Kubernetes ServiceAccount to an Entra identity and the Secrets Store CSI Driver mounts Key Vault secrets."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A new service needs custom eBPF Cilium network policies, a node-level log collector DaemonSet, and stateful Kafka with local NVMe PVs. Should you use ACA or AKS?",
+      "options": [
+        { "id": "a", "text": "ACA with Workload Profiles" },
+        { "id": "b", "text": "AKS (Azure Kubernetes Service)" },
+        { "id": "c", "text": "ACI" },
+        { "id": "d", "text": "ACA Consumption" }
+      ],
+      "answer": ["b"],
+      "explanation": "ACA does not expose DaemonSets, custom CNI/eBPF plugins, or fine-grained PV node topology—those require AKS."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which two ACA Environment configurations in the capstone cannot be changed in place after creation?",
+      "options": [
+        { "id": "a", "text": "VNet/subnet integration and --internal-only mode (plus Azure region)" },
+        { "id": "b", "text": "Revision traffic weights and env vars" },
+        { "id": "c", "text": "Container image tags and scale rules" },
+        { "id": "d", "text": "Dapr app-port and target-port" }
+      ],
+      "answer": ["a"],
+      "explanation": "Region, custom VNet subnet binding, and internal-only mode are immutable at Environment creation."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Using a pre-provisioned User-Assigned Managed Identity with `Key Vault Secrets User` assigned before deploying `backend` avoids startup RBAC race conditions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pre-assigning RBAC to a User-Assigned Identity gives Azure time to propagate permissions before the app revision rolls out."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the clean teardown command at the end of the capstone so no Log Analytics workspace, Key Vault, or VNet lingers?",
+      "options": [
+        { "id": "a", "text": "az group delete --name rg-aca-capstone --yes --no-wait" },
+        { "id": "b", "text": "az containerapp delete --name frontend" },
+        { "id": "c", "text": "az containerapp env delete --name env-capstone" },
+        { "id": "d", "text": "az containerapp revision deactivate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deleting the entire Resource Group removes all capstone resources including the Environment, Key Vault, VNet, and Log Analytics workspace."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the raw AKS equivalent of ACA's `multiple` revision mode + `ingress traffic set`?",
+      "options": [
+        { "id": "a", "text": "Multiple Deployments + Ingress / Istio / Gateway API weighted HTTPRoute" },
+        { "id": "b", "text": "A single Pod with two containers" },
+        { "id": "c", "text": "kube-apiserver --canary" },
+        { "id": "d", "text": "etcd snapshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "In AKS, weighted canary routing requires separate Deployments/Services plus an Ingress controller or Gateway API / service mesh."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should `backend` use `--ingress internal` instead of `--ingress external` in the capstone?",
+      "options": [
+        { "id": "a", "text": "It keeps backend unreachable from the public internet while allowing frontend to invoke it inside the Environment" },
+        { "id": "b", "text": "Dapr only works with --ingress internal" },
+        { "id": "c", "text": "Key Vault requires --ingress internal" },
+        { "id": "d", "text": "Internal ingress is faster than localhost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Internal ingress enforces least-privilege network exposure so only Environment-internal callers can reach backend."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which two telemetry sources do you correlate in the capstone to prove KEDA autoscaling worked?",
+      "options": [
+        { "id": "a", "text": "Azure Monitor Replicas metric and ContainerAppSystemLogs_CL KQL scaling events" },
+        { "id": "b", "text": "az account show and az group list" },
+        { "id": "c", "text": "Key Vault audit logs and VNet peering status" },
+        { "id": "d", "text": "Local docker ps and kubectl get nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Aligning Replicas metric timestamps with ContainerAppSystemLogs_CL proves both the KEDA scaling trigger and resulting replica count."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, `backend` can read a Key Vault secret without its plaintext value ever appearing in `az containerapp show`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "keyvaultref: stores only the secret URI pointer and secretref: injects it at runtime, keeping plaintext values out of the template."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if you accidentally create the capstone Environment on a `/28` subnet?",
+      "options": [
+        { "id": "a", "text": "Subnet creation/Environment integration fails because even Workload Profiles require at least /27 (and Consumption-only requires /23)" },
+        { "id": "b", "text": "ACA automatically expands the subnet to /23" },
+        { "id": "c", "text": "Only Dapr is disabled" },
+        { "id": "d", "text": "Replicas are capped at 2" }
+      ],
+      "answer": ["a"],
+      "explanation": "/28 (16 IPs) is below the minimum /27 for Workload Profiles and /23 for Consumption-only Environments."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: When you delete a Resource Group containing a Key Vault, Key Vault soft-delete may retain the vault name temporarily without charging compute.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Key Vault soft-delete holds the deleted vault name for its retention period at no compute cost (purge if you need to reuse the exact name immediately)."
+    }
+  ]
+}

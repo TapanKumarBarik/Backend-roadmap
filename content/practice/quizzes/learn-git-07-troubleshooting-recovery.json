@@ -1,0 +1,215 @@
+{
+  "title": "Git Troubleshooting and Disaster Recovery",
+  "topic": "git",
+  "difficulty": "advanced",
+  "module": "learn/08-git-and-version-control/07-troubleshooting-and-recovery/README.md",
+  "description": "git reflog recovery, reset --soft/--mixed/--hard, ORIG_HEAD, git fsck --lost-found, automated git bisect run (exit 125), and revert-the-revert.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which `git reset` mode moves `HEAD` back one commit while keeping all changes staged in `.git/index` and untouched on disk?",
+      "options": [
+        { "id": "a", "text": "git reset --hard HEAD~1" },
+        { "id": "b", "text": "git reset --mixed HEAD~1" },
+        { "id": "c", "text": "git reset --soft HEAD~1" },
+        { "id": "d", "text": "git clean -fd" }
+      ],
+      "answer": ["c"],
+      "explanation": "--soft moves only HEAD, leaving both the Staging Area and Working Directory intact."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does default `git reset --mixed HEAD~1` do?",
+      "options": [
+        { "id": "a", "text": "Moves HEAD back and overwrites working directory files" },
+        { "id": "b", "text": "Moves HEAD back and unstages changes from .git/index while keeping edits on disk" },
+        { "id": "c", "text": "Deletes .git/logs/HEAD" },
+        { "id": "d", "text": "Creates a revert commit" }
+      ],
+      "answer": ["b"],
+      "explanation": "--mixed resets HEAD and the Index, leaving your modified files safely on disk as unstaged changes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must you NEVER run `git gc --prune=now` while trying to recover a lost commit or dangling blob?",
+      "options": [
+        { "id": "a", "text": "It resets your SSH keys" },
+        { "id": "b", "text": "It immediately deletes unreachable/dangling objects from .git/objects/, making recovery impossible" },
+        { "id": "c", "text": "It force-pushes to origin" },
+        { "id": "d", "text": "It converts the repo to --bare" }
+      ],
+      "answer": ["b"],
+      "explanation": "Aggressive pruning bypasses the 14-day grace period and permanently erases unreferenced objects."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the default retention window (`gc.reflogExpire` / `gc.reflogExpireUnreachable`) for reflog entries?",
+      "options": [
+        { "id": "a", "text": "24 hours / 1 hour" },
+        { "id": "b", "text": "90 days for reachable entries, 30 days for unreachable entries" },
+        { "id": "c", "text": "7 days / 1 day" },
+        { "id": "d", "text": "Infinite—reflogs never expire" }
+      ],
+      "answer": ["b"],
+      "explanation": "Git keeps reachable reflog entries for 90 days and unreachable ones for 30 days by default."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which scenario can `git reflog` NOT recover?",
+      "options": [
+        { "id": "a", "text": "A commit lost after `git reset --hard HEAD~3`" },
+        { "id": "b", "text": "Uncommitted working-directory edits discarded with `git restore .` before ever running `git add` or `git commit`" },
+        { "id": "c", "text": "A botched interactive rebase" },
+        { "id": "d", "text": "A deleted local branch" }
+      ],
+      "answer": ["b"],
+      "explanation": "Reflog only tracks pointer movements; uncommitted edits never entered .git/objects/."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You ran `git add new_module.py`, never committed it, and accidentally ran `git reset --hard HEAD`. How do you recover `new_module.py`?",
+      "options": [
+        { "id": "a", "text": "Run `git fsck --lost-found` and inspect `.git/lost-found/other/` or `git cat-file -p <hash>`" },
+        { "id": "b", "text": "Run `git reflog`—git add creates a commit" },
+        { "id": "c", "text": "Run `git pull --rebase`" },
+        { "id": "d", "text": "It cannot be recovered" }
+      ],
+      "answer": ["a"],
+      "explanation": "git add persisted the blob in .git/objects/, so git fsck --lost-found can locate the dangling blob."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "During `git bisect run`, what exit code should your script return if a historical commit fails to compile?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "125" },
+        { "id": "d", "text": "255" }
+      ],
+      "answer": ["c"],
+      "explanation": "Exit code 125 instructs `git bisect` to skip that untestable commit and pick an adjacent commit."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At most how many steps does `git bisect` need to isolate a regression across 512 commits?",
+      "options": [
+        { "id": "a", "text": "512" },
+        { "id": "b", "text": "10 (ceil(log2(513)))" },
+        { "id": "c", "text": "64" },
+        { "id": "d", "text": "25" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binary search halves the search space each step, isolating 1 in 512 commits in ~9-10 runs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You accidentally committed a feature directly to `main` locally. How do you move it to a new branch `feat/fix` without losing it?",
+      "options": [
+        { "id": "a", "text": "git branch feat/fix && git reset --hard HEAD~1 && git switch feat/fix" },
+        { "id": "b", "text": "git reset --hard HEAD~1 && git branch feat/fix" },
+        { "id": "c", "text": "git clean -fd && git switch -c feat/fix" },
+        { "id": "d", "text": "git push --force origin main" }
+      ],
+      "answer": ["a"],
+      "explanation": "Create the new branch pointer first so the commit stays anchored, then rewind main with reset --hard HEAD~1."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A teammate force-pushed an old branch over `origin/release/v2.4`, wiping 8 commits. Where can you find the lost tip SHA?",
+      "options": [
+        { "id": "a", "text": "In `git reflog show origin/release/v2.4` on any machine that previously fetched it (or GitHub Push Events API)" },
+        { "id": "b", "text": "In .gitignore" },
+        { "id": "c", "text": "In git status --porcelain" },
+        { "id": "d", "text": "In git diff --staged" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local remote-tracking reflogs record where origin/release/v2.4 pointed before the overwrite."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: `git reflog` entries are automatically synced to teammates when you run `git push`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reflogs live strictly in local .git/logs/ and are never transmitted during push or fetch."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You merged `feat/pay` into `main`, ran `git revert -m 1 <merge_sha>`, fixed a bug on `feat/pay`, and re-merged `feat/pay`—only to find original `feat/pay` changes missing. Why?",
+      "options": [
+        { "id": "a", "text": "Original feat/pay commits are still ancestors of main, while the revert commit undid them; you must revert the revert commit first" },
+        { "id": "b", "text": "git revert deletes the remote branch" },
+        { "id": "c", "text": "git merge ignores commits older than 24 hours" },
+        { "id": "d", "text": "git gc pruned feat/pay" }
+      ],
+      "answer": ["a"],
+      "explanation": "3-way merge sees the old commits as already merged; `git revert <revert_sha>` re-introduces them before merging new fixes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which time-based reflog syntax inspects where `main` pointed 2 hours ago?",
+      "options": [
+        { "id": "a", "text": "git show main@{\"2 hours ago\"}" },
+        { "id": "b", "text": "git log --since=2h --hard" },
+        { "id": "c", "text": "git cat-file -t 2h" },
+        { "id": "d", "text": "git bisect 2h" }
+      ],
+      "answer": ["a"],
+      "explanation": "Git reflog supports human-readable time expressions like `HEAD@{\"2 hours ago\"}` and `main@{yesterday}`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command inspects loose object count and `.git/objects/pack` disk size?",
+      "options": [
+        { "id": "a", "text": "git count-objects -vH" },
+        { "id": "b", "text": "git branch -vv" },
+        { "id": "c", "text": "git remote -v" },
+        { "id": "d", "text": "git status -s" }
+      ],
+      "answer": ["a"],
+      "explanation": "git count-objects -vH reports loose object counts, packfile counts, and human-readable disk usage."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A developer committed an AWS secret key, deleted it in a second commit, and pushed to `main`. What must you do?",
+      "options": [
+        { "id": "a", "text": "Nothing—HEAD no longer has the key" },
+        { "id": "b", "text": "Immediately rotate the AWS key and purge the blob from history with `git filter-repo`" },
+        { "id": "c", "text": "Add .env to .gitignore" },
+        { "id": "d", "text": "Run `git reset --soft HEAD~1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Anyone cloning the repo can read the key from earlier commits via `git log -p`; rotation + history purge are both mandatory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Immediately after an interactive rebase finishes badly, which single command restores your pre-rebase branch state?",
+      "options": [
+        { "id": "a", "text": "git reset --hard ORIG_HEAD" },
+        { "id": "b", "text": "git rebase --abort" },
+        { "id": "c", "text": "git merge --abort" },
+        { "id": "d", "text": "git clean -fdx" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once a rebase has already completed, `--abort` no longer applies, but `ORIG_HEAD` holds the exact pre-rebase commit SHA."
+    }
+  ]
+}

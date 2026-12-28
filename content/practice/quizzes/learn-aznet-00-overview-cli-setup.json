@@ -1,0 +1,211 @@
+{
+  "title": "Azure Networking Overview & CLI Setup",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/05-azure-networking/00-azure-networking-overview-and-cli-setup/README.md",
+  "description": "ARM resource hierarchy, subscription context hygiene, core az network commands, non-idempotent create behavior, and resource group teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How does Azure Resource Manager (ARM) organize every networking resource you create?",
+      "options": [
+        { "id": "a", "text": "Each resource belongs to one resource group, and each resource group belongs to one subscription" },
+        { "id": "b", "text": "A single resource can belong to multiple subscriptions simultaneously" },
+        { "id": "c", "text": "Resource groups are global and span multiple subscriptions" },
+        { "id": "d", "text": "Subscriptions live inside resource groups" }
+      ],
+      "answer": ["a"],
+      "explanation": "ARM enforces a strict hierarchy: Tenant -> Subscription -> Resource Group -> Resource. Deleting a resource group deletes all resources inside it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You run `az group show -n net-lab-rg` and get `ResourceGroupNotFound` even though you created it minutes ago. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "Your active CLI subscription (`az account show`) is pointing to a different subscription" },
+        { "id": "b", "text": "Resource groups automatically expire after 10 minutes" },
+        { "id": "c", "text": "You need to install the `network` CLI extension first" },
+        { "id": "d", "text": "Resource group names are case-insensitive only in West US" }
+      ],
+      "answer": ["a"],
+      "explanation": "In multi-subscription environments, `ResourceGroupNotFound` is most commonly caused by an unpinned or switched active subscription."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which command verifies which Azure subscription your CLI is currently targeting?",
+      "options": [
+        { "id": "a", "text": "az account show --output table" },
+        { "id": "b", "text": "az group show" },
+        { "id": "c", "text": "az network vnet list" },
+        { "id": "d", "text": "az version" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az account show` prints the currently active subscription (`IsDefault: True`) and tenant context."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "True or false: You must install a separate `az extension add --name network` extension before running `az network vnet create`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The `network` command group ships in the core Azure CLI; you can verify all subgroups with `az network -h`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Azure resource implements a stateful packet-filtering firewall?",
+      "options": [
+        { "id": "a", "text": "Network Security Group (NSG)" },
+        { "id": "b", "text": "Application Gateway" },
+        { "id": "c", "text": "Azure Load Balancer" },
+        { "id": "d", "text": "NAT Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "An NSG is Azure's stateful packet-filtering firewall attached to subnets or NICs."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Azure resource implements an L7 (HTTP/HTTPS) reverse proxy and load balancer?",
+      "options": [
+        { "id": "a", "text": "Application Gateway" },
+        { "id": "b", "text": "Azure Load Balancer (Standard)" },
+        { "id": "c", "text": "VNet peering" },
+        { "id": "d", "text": "Private DNS zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Application Gateway operates at Layer 7 for HTTP/HTTPS routing and TLS termination, whereas Azure Load Balancer operates at Layer 4."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What do the `--yes` and `--no-wait` flags do in `az group delete --name net-lab-rg --yes --no-wait`?",
+      "options": [
+        { "id": "a", "text": "`--yes` skips the confirmation prompt and `--no-wait` returns immediately while deletion runs server-side" },
+        { "id": "b", "text": "`--yes` deletes only empty groups and `--no-wait` forces synchronous blocking" },
+        { "id": "c", "text": "`--yes` preserves billable resources and `--no-wait` skips RBAC checks" },
+        { "id": "d", "text": "`--yes` retries failed deletes and `--no-wait` logs to stdout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `--yes --no-wait` prevents CI/scripts from hanging on interactive confirmation or blocking for several minutes."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Most `az network ... create` commands are strictly idempotent and safe to re-run repeatedly without side effects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Most `az network ... create` commands are not idempotent; re-running them can fail or overwrite settings. Use `show` to inspect and `update` to modify."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Azure resource provides dedicated outbound Source NAT (SNAT) for a subnet?",
+      "options": [
+        { "id": "a", "text": "NAT Gateway" },
+        { "id": "b", "text": "Private DNS zone" },
+        { "id": "c", "text": "Network Security Group" },
+        { "id": "d", "text": "Virtual Network peering" }
+      ],
+      "answer": ["a"],
+      "explanation": "NAT Gateway provides predictable, scalable outbound SNAT for subnets."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command switches your active Azure CLI subscription?",
+      "options": [
+        { "id": "a", "text": "az account set --subscription \"<name-or-id>\"" },
+        { "id": "b", "text": "az configure --defaults subscription=\"<id>\"" },
+        { "id": "c", "text": "az group update --subscription \"<id>\"" },
+        { "id": "d", "text": "az login --switch \"<id>\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az account set --subscription` updates the active subscription context for subsequent CLI commands."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you keep all resources for a lab module in a single Azure region?",
+      "options": [
+        { "id": "a", "text": "Cross-region NIC-to-VNet attachments fail, and mixed regions add latency, egress cost, and peering complexity" },
+        { "id": "b", "text": "Azure limits each subscription to one region per month" },
+        { "id": "c", "text": "Resource groups cannot hold resources from different regions" },
+        { "id": "d", "text": "The `az network` CLI only works in `eastus`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Networking attachments like NICs, Load Balancers, and NAT Gateways are regional; co-locating avoids cross-region failures and charges."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command lists every resource currently deployed inside `net-lab-rg` so you can verify nothing billable was left behind?",
+      "options": [
+        { "id": "a", "text": "az resource list --resource-group net-lab-rg --output table" },
+        { "id": "b", "text": "az account list --output table" },
+        { "id": "c", "text": "az group show --name net-lab-rg" },
+        { "id": "d", "text": "az network -h" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az resource list -g net-lab-rg -o table` shows all live resources inside the resource group."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "At what scope must a public DNS label (`<label>.eastus.cloudapp.azure.com`) be unique?",
+      "options": [
+        { "id": "a", "text": "Global / Public (across all Azure tenants in that region)" },
+        { "id": "b", "text": "Only within your resource group" },
+        { "id": "c", "text": "Only within your VNet" },
+        { "id": "d", "text": "Only within your subscription" }
+      ],
+      "answer": ["a"],
+      "explanation": "Public DNS name labels are globally unique in Azure, even across different tenants."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Idle Application Gateways and Azure Firewalls bill per hour even when they are not handling any traffic.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Application Gateway, Azure Firewall, NAT Gateway, and Standard Load Balancers accrue hourly charges while provisioned, so delete lab resource groups after finishing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `az configure --defaults group=net-lab-rg location=eastus` do?",
+      "options": [
+        { "id": "a", "text": "Stores local CLI defaults so you can omit `--resource-group` and `--location` in interactive commands" },
+        { "id": "b", "text": "Creates the `net-lab-rg` resource group in `eastus`" },
+        { "id": "c", "text": "Locks the resource group against deletion" },
+        { "id": "d", "text": "Switches your active Entra ID tenant" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az configure --defaults` saves local CLI default parameter values without provisioning any Azure resources."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Azure resource provides split-horizon / internal DNS resolution linked to a VNet?",
+      "options": [
+        { "id": "a", "text": "Private DNS zone" },
+        { "id": "b", "text": "Network Security Group" },
+        { "id": "c", "text": "Azure Firewall" },
+        { "id": "d", "text": "NAT Gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Private DNS zones provide internal name resolution when linked to one or more VNets."
+    }
+  ]
+}

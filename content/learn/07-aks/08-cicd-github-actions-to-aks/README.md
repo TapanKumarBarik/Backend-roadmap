@@ -1,11 +1,32 @@
 # CI/CD: GitHub Actions to AKS
 
-> **Prerequisites:** Running AKS cluster (Module 01), ACR attached with `AcrPull` (Module 03), Deployment + Ingress running (Modules 02 & 04), and a GitHub repository with Actions enabled.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers, Release Engineers.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 9 of 10** · Prerequisites: Security on AKS (`learn/07-aks/07-security-aks-aad-rbac-and-keyvault`), ACR Integration (`learn/07-aks/03-acr-integration-with-aks`)
+
+> [!sixty]
+> 1. **Authenticate GitHub Actions via OIDC federation—never static `AZURE_CREDENTIALS` secrets.** Entra ID trusts short-lived GitHub OIDC tokens scoped to an exact `repo:<org>/<repo>:ref:refs/heads/<branch>` subject.
+> 2. **`permissions: id-token: write` is mandatory for OIDC.** Without it, `azure/login@v2` fails with `Unable to get ACTIONS_ID_TOKEN_REQUEST_URL`.
+> 3. **Tag every image with `${{ github.sha }}`, never `:latest`.** `kubectl set image` only triggers a rolling update when the image string changes; `:latest` blocks both rollouts and rollbacks.
+> 4. **Always gate the deploy job with `kubectl rollout status --timeout=...`.** Without it, `kubectl set image` exits `0` immediately even if new pods crash-loop (`CrashLoopBackOff`).
+> 5. **Separate CI push roles from AKS pull roles.** GitHub Actions needs `AcrPush` + AKS Cluster User/RBAC Writer, while AKS nodes need `AcrPull` (`--attach-acr`).
 
 > [!TIP]
 > **The Golden Rule of AKS CI/CD Pipelines:** Authenticate GitHub Actions to Azure using short-lived **OIDC federation** (zero stored secrets, plus `permissions: id-token: write`), tag every build with an immutable commit SHA (`${{ github.sha }}`) rather than `:latest`, and always conclude your deploy job with `kubectl rollout status --timeout=...` so a `CrashLoopBackOff` release fails the pipeline red instead of silently passing green.
+
+## Roadmap
+
+Manual `docker push` and `kubectl apply` loops don't scale to teams. Here you build an automated, secretless GitHub Actions pipeline that authenticates via OIDC, pushes SHA-tagged images to ACR, updates AKS, and fails red if pods crash-loop.
+
+After this lecture you will be able to:
+- Configure Entra ID OIDC federated credentials for a GitHub repository branch without storing long-lived secrets.
+- Explain why `permissions: id-token: write` and exact `subject` claims (`repo:.../ref:refs/heads/main`) are required for `azure/login@v2`.
+- Tag images with immutable Git commit SHAs (`${{ github.sha }}`) and enforce deployment health with `kubectl rollout status --timeout=...`.
+- Scope workflow triggers to `main` to avoid unnecessary CI minutes and ACR tag bloat.
+
+> [!key]
+> Use OIDC (`id-token: write`), immutable `${{ github.sha }}` tags, and `kubectl rollout status --timeout=...` so every deploy is secretless, traceable, and gated on real pod readiness.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -44,6 +65,12 @@ flowchart TD
     AKSAPI -->|Creates ReplicaSet| Nodes
     Nodes -->|AcrPull pulls SHA image| ACR
 ```
+
+> [!model]
+> Think of OIDC CI/CD like **a temporary courier badge issued at the gate**: instead of handing GitHub Actions a permanent master key (`AZURE_CREDENTIALS`), GitHub presents a signed one-job passport (`id-token: write`), Entra ID trades it for a short-lived `AcrPush` + AKS pass, and `kubectl rollout status` waits at the loading dock until the new SHA-tagged containers actually pass readiness.
+
+> [!pitfall]
+> **Pushing `:latest` and omitting `kubectl rollout status` from the workflow.** Pushing `:latest` leaves the Pod spec string unchanged (skipping rollouts and breaking rollbacks), while omitting `rollout status` reports a green checkmark even when production pods are in `CrashLoopBackOff`.
 
 ### Core Concepts
 
@@ -599,28 +626,89 @@ Two things make the difference: tagging the image by immutable commit SHA (so `k
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] GitHub Actions CI/CD to AKS — Master Cheat Sheet
+> ### 1. OIDC & Workflow Permissions
+> - `permissions: { id-token: write, contents: read }`: Required in workflow YAML for `azure/login@v2` OIDC.
+> - Federated Credential `subject`: `repo:<org>/<repo>:ref:refs/heads/main` (must match branch exactly).
+> - CI Roles: `AcrPush` on ACR + `Azure Kubernetes Service Cluster User Role` (and `RBAC Writer` if Azure RBAC is enabled).
+>
+> ### 2. Immutable Build & Safe Rollout
+> - `docker build -t $ACR.azurecr.io/demo-app:${{ github.sha }} . && docker push ...`: Traceable SHA image tag.
+> - `kubectl set image deployment/demo-app web=$ACR.azurecr.io/demo-app:${{ github.sha }}`: Trigger rolling update.
+> - `kubectl rollout status deployment/demo-app --timeout=180s`: Fail pipeline red on `CrashLoopBackOff`.
+>
+> ### 3. Pipeline Safety Checklist
+> - [ ] OIDC federated credential used (zero `AZURE_CREDENTIALS` JSON secret)
+> - [ ] Workflow scoped to `push: branches: [main]` (prevents PR tag/minute bloat)
+> - [ ] Immutable `${{ github.sha }}` tag used (never `:latest`)
+> - [ ] AKS cluster retains `AcrPull` (`--attach-acr`) independently of CI's `AcrPush`
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the core security advantage of OIDC federation over a stored service-principal secret for GitHub Actions?
-2. What GitHub Actions workflow permission is required for OIDC login to work, and what happens if it's missing?
-3. Why must each build be tagged with something other than `latest` for `kubectl set image` to actually trigger a rollout?
-4. What two Azure roles does the CI identity need, and why are they different from the roles the AKS cluster itself needs (module 03)?
-5. Why is a `kubectl rollout status` step necessary even after `kubectl set image` succeeds?
-6. What's a realistic cost consequence of triggering the build/push job on every branch and PR instead of only on `push` to `main`?
+## Interview questions
+
+> [!interview]
+> **Why is OIDC federation preferred over storing `AZURE_CREDENTIALS` as a GitHub Secret, and what happens if `permissions: id-token: write` is omitted?**  
+> OIDC federation eliminates long-lived secrets: Entra ID validates short-lived JWTs issued by GitHub per job, scoped to a specific `repo` and `branch` `subject`, with nothing to leak or rotate. Without `permissions: id-token: write`, the runner cannot mint the OIDC JWT and `azure/login@v2` fails with `Unable to get ACTIONS_ID_TOKEN_REQUEST_URL`.
+
+> [!interview]
+> **Why should an AKS CI/CD pipeline never deploy `:latest`, and why must it run `kubectl rollout status`?**  
+> `kubectl set image` only triggers a rolling update when the image string changes—reusing `:latest` produces zero spec diff and blocks rollbacks. Meanwhile, `kubectl set image` returns `0` as soon as the API server accepts the spec, so `kubectl rollout status --timeout=...` is required to fail the pipeline if new pods `CrashLoopBackOff` or `ImagePullBackOff`.
+
+> [!interview]
+> **GitHub Actions pushes the SHA-tagged image to ACR cleanly, yet `kubectl rollout status` times out with pods in `ImagePullBackOff` (`401 Unauthorized`). Which identity is missing what role?**  
+> The CI runner has `AcrPush`, which succeeded, but the **AKS cluster's kubelet Managed Identity** is missing `AcrPull` on the ACR (`az aks update --attach-acr`).
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question CI/CD: GitHub Actions to AKS Quiz](/practice/quiz/learn-aks-08-cicd-github-actions/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the core security advantage of OIDC federation over a stored Service Principal secret?</strong></summary>
 
-1. OIDC federation requires no long-lived secret to be stored in GitHub at all — Azure AD trusts short-lived tokens issued by GitHub's own OIDC provider for a specifically scoped repo/branch, so there's nothing durable to leak or need to rotate, unlike a stored service-principal password/certificate.
-2. `permissions: id-token: write` at the workflow or job level. Without it, the runner can't request an OIDC token from GitHub, and `azure/login@v2` fails to authenticate.
-3. Kubernetes only triggers a rolling update when the Deployment's pod template actually changes (e.g. a different image reference). If every push reuses the tag `latest`, the stored spec never changes text, so no rollout happens even though a new image was pushed to the registry.
-4. The CI identity needs `AcrPush` (to push new images to the registry) and a role letting it act against the AKS cluster (e.g. "Azure Kubernetes Service Cluster User Role" or broader `Contributor`). This is different from the *cluster's own* managed identity, which only needs `AcrPull` (module 03) to run images already in the registry — pushing and pulling are different operations needing different privilege.
-5. Because `kubectl set image` only submits the change and returns immediately — it doesn't wait to see whether the new pods actually become healthy. Without `rollout status`, a deploy that crash-loops would still report the workflow step as "succeeded."
-6. It generates and pushes container images (consuming ACR storage as image layers/tags) and consumes CI runner minutes for commits/branches that were never intended to deploy anywhere, accumulating cost with no corresponding benefit.
-
+No long-lived secret is stored in GitHub—Entra ID trusts short-lived tokens issued by GitHub scoped to a specific repo/branch, eliminating rotation and leak blast radius.
 </details>
+
+<details>
+<summary><strong>2. What workflow permission is required for OIDC login, and what breaks if it is missing?</strong></summary>
+
+`permissions: id-token: write`. Without it, `azure/login@v2` fails because the runner cannot request an OIDC JWT from GitHub.
+</details>
+
+<details>
+<summary><strong>3. Why must each build be tagged with <code>${{ github.sha }}</code> instead of <code>:latest</code>?</strong></summary>
+
+Kubernetes only triggers a rollout when the Deployment's image reference string changes; reusing `:latest` leaves the spec unchanged and prevents traceable rollbacks.
+</details>
+
+<details>
+<summary><strong>4. Which Azure roles does the CI identity need, and how do they differ from the AKS cluster's role?</strong></summary>
+
+CI needs `AcrPush` (to push builds) + AKS Cluster User / RBAC Writer (to update Deployments), whereas the AKS kubelet identity only needs `AcrPull` (Module 03) to pull images.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>kubectl rollout status --timeout=180s</code> required after <code>kubectl set image</code>?</strong></summary>
+
+`kubectl set image` returns immediately once the API accepts the update; `rollout status` waits for pods to become `Ready` and fails the CI job if they crash-loop.
+</details>
+
+<details>
+<summary><strong>6. What is the cost consequence of triggering build/push on every branch and PR instead of only <code>main</code>?</strong></summary>
+
+It burns CI runner minutes and accumulates uncleaned ACR image layers/tags for branches never meant to deploy.
+</details>
+
+---
+
+## Summary
+
+- **OIDC federation (`id-token: write`)** provides secretless, short-lived authentication between GitHub Actions and Entra ID.
+- **Tag images with `${{ github.sha }}`** so every merge produces an immutable, traceable artifact that triggers a real rolling update.
+- **Gate every deploy with `kubectl rollout status --timeout=...`** so `CrashLoopBackOff` or `ImagePullBackOff` fails the pipeline red.
+- **Separate CI `AcrPush` from AKS `AcrPull`** and scope triggers to `main` to control ACR storage and CI costs.
 
 ---
 

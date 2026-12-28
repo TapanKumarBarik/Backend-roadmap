@@ -1,0 +1,213 @@
+{
+  "title": "AKS Capstone Project",
+  "topic": "kubernetes",
+  "difficulty": "advanced",
+  "module": "learn/07-aks/09-capstone-project/README.md",
+  "description": "Vertical integration of AKS, ACR, Helm, Ingress, Container Insights, HPA + Cluster Autoscaler, OIDC CI/CD, and subscription-wide teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended vertical build order for the AKS Capstone to isolate faults cleanly?",
+      "options": [
+        { "id": "a", "text": "Cluster + ACR --attach-acr -> Helm chart -> Ingress IP -> Container Insights + HPA/CA -> OIDC CI/CD" },
+        { "id": "b", "text": "Configure GitHub Actions first before creating AKS or ACR" },
+        { "id": "c", "text": "Deploy everything in one script with no intermediate checks" },
+        { "id": "d", "text": "Skip Ingress until after teardown" }
+      ],
+      "answer": ["a"],
+      "explanation": "Building and validating vertically layer-by-layer ensures any failure is isolated to the single layer just added."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "`helm status` shows `deployed` and all Pods are `Running`, yet `kubectl get ingress` has an empty `ADDRESS` after 5 minutes. What is the first check?",
+      "options": [
+        { "id": "a", "text": "Compare the Helm chart's ingressClassName against kubectl get ingressclass (e.g., nginx vs webapprouting.kubernetes.azure.com)" },
+        { "id": "b", "text": "Run az acr login" },
+        { "id": "c", "text": "Delete the Log Analytics workspace" },
+        { "id": "d", "text": "Remove resources.requests.cpu" }
+      ],
+      "answer": ["a"],
+      "explanation": "A mismatched ingressClassName leaves the Ingress unclaimed by any controller, keeping ADDRESS blank."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Your `Ingress` has a valid IP, `helm status` is `deployed`, yet HTTP requests return `502 Bad Gateway`. Which command checks whether traffic reaches Pods?",
+      "options": [
+        { "id": "a", "text": "kubectl get endpoints <service-name> (verifying Service selector and targetPort match Pod labels and containerPort)" },
+        { "id": "b", "text": "az keyvault list" },
+        { "id": "c", "text": "az group delete" },
+        { "id": "d", "text": "kubectl get storageclass" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empty or mis-ported Endpoints on the ClusterIP Service cause the Ingress controller to return 502 Bad Gateway."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "During the capstone `k6` load test, Pod CPU throttles, `metrics-server` is running, yet `kubectl get hpa` shows `TARGETS: <unknown>/70%`. Why?",
+      "options": [
+        { "id": "a", "text": "The Helm values.yaml omitted resources.requests.cpu on at least one container in the Pod" },
+        { "id": "b", "text": "Cluster Autoscaler disabled HPA" },
+        { "id": "c", "text": "Container Insights is enabled" },
+        { "id": "d", "text": "Ingress is using ClusterIP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without resources.requests.cpu, HPA has no denominator and reports <unknown>."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the capstone CI/CD pipeline, `azure/login@v2` (OIDC) and `docker push` to ACR succeed, but `kubectl set image` / `helm upgrade` fails with `Forbidden`. What is missing?",
+      "options": [
+        { "id": "a", "text": "Cluster authorization for the CI App ID (AKS Cluster User Role + RBAC Writer if Azure RBAC is on, or K8s RoleBinding)" },
+        { "id": "b", "text": "AcrPull on the GitHub runner" },
+        { "id": "c", "text": "A second Public IP" },
+        { "id": "d", "text": "Container Insights DaemonSet" }
+      ],
+      "answer": ["a"],
+      "explanation": "AcrPush only authorizes ACR uploads; the CI identity also needs AKS cluster RBAC permissions to deploy."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which two Azure CLI sweeps catch resources that can survive `az group delete` on `<capstone-rg>`?",
+      "options": [
+        { "id": "a", "text": "az monitor log-analytics workspace list -o table and az keyvault list-deleted -o table" },
+        { "id": "b", "text": "kubectl get pods and kubectl top nodes" },
+        { "id": "c", "text": "az acr login and docker ps" },
+        { "id": "d", "text": "az aks install-cli and helm list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-created workspaces in DefaultResourceGroup-* and soft-deleted Key Vaults can outlive deleting the cluster's RG."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a GitOps controller (ArgoCD / Flux) differ architecturally from the Module 08 GitHub Actions pipeline?",
+      "options": [
+        { "id": "a", "text": "GitOps runs an in-cluster controller that pulls and reconciles Git state continuously, whereas CI/CD pushes via kubectl/helm from outside" },
+        { "id": "b", "text": "GitOps does not use Git repositories" },
+        { "id": "c", "text": "GitOps replaces Kubernetes Pods with VMs" },
+        { "id": "d", "text": "GitOps disables RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitOps uses an in-cluster pull-based reconciliation loop rather than an external CI runner pushing manifests."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which healthy signal command confirms that your ACR `--attach-acr` integration is properly configured at the Azure layer?",
+      "options": [
+        { "id": "a", "text": "az role assignment list --scope <acr-id> (showing AcrPull for the cluster's kubelet identity)" },
+        { "id": "b", "text": "kubectl get ingress" },
+        { "id": "c", "text": "helm status" },
+        { "id": "d", "text": "az account show" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking role assignments scoped to the ACR resource ID confirms AcrPull is granted to the kubelet identity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which two commands confirm at the end of the capstone that no AKS clusters or resource groups remain in your subscription?",
+      "options": [
+        { "id": "a", "text": "az group list --output table and az aks list --output table" },
+        { "id": "b", "text": "kubectl get nodes and kubectl get pods" },
+        { "id": "c", "text": "docker images and docker ps" },
+        { "id": "d", "text": "az provider show and az version" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empty output from both az group list and az aks list confirms cluster and RG teardown."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Using a single Ingress controller with `ClusterIP` backend Services keeps the capstone at 1 Azure Public IP even as you add more microservices.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Only the Ingress controller owns a LoadBalancer Service/Public IP; backend Services remain internal ClusterIP."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which AKS capability enforces organization-wide rules (such as allowed image registries or required CPU limits) across clusters at scale?",
+      "options": [
+        { "id": "a", "text": "Azure Policy for AKS / OPA Gatekeeper" },
+        { "id": "b", "text": "az acr login" },
+        { "id": "c", "text": "kubectl port-forward" },
+        { "id": "d", "text": "CoreDNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Policy for AKS (built on OPA Gatekeeper) enforces admission guardrails across clusters."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you use Spot node pools for interruption-tolerant workloads in production, which node pool type must still remain regular non-Spot VMs?",
+      "options": [
+        { "id": "a", "text": "The System Node Pool (minimum 1 node hosting CoreDNS, metrics-server, etc.)" },
+        { "id": "b", "text": "Every User Node Pool" },
+        { "id": "c", "text": "The MC_* Load Balancer" },
+        { "id": "d", "text": "The Log Analytics workspace" }
+      ],
+      "answer": ["a"],
+      "explanation": "System Node Pools cannot use Spot VMs because critical cluster add-ons require stable compute."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which KQL table in Container Insights proves your capstone app emitted structured logs even after HPA scaled down and deleted excess pods?",
+      "options": [
+        { "id": "a", "text": "ContainerLogV2" },
+        { "id": "b", "text": "KubeNodes" },
+        { "id": "c", "text": "SecretProviderClass" },
+        { "id": "d", "text": "IngressClass" }
+      ],
+      "answer": ["a"],
+      "explanation": "ContainerLogV2 retains stdout/stderr logs in Log Analytics after HPA terminates scaled-in pods."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, enabling Container Insights without specifying `--workspace-resource-id` can create a workspace in `DefaultResourceGroup-*` that survives `az group delete -n <capstone-rg>`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Auto-created workspaces in DefaultResourceGroup-* live outside your capstone RG and must be deleted explicitly."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Service Mesh capability goes beyond standard Ingress when microservices need pod-to-pod mTLS and fine-grained canary traffic splitting?",
+      "options": [
+        { "id": "a", "text": "Istio / Linkerd / Open Service Mesh" },
+        { "id": "b", "text": "CoreDNS" },
+        { "id": "c", "text": "managed-csi" },
+        { "id": "d", "text": "kubelogin" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service meshes add east-west mTLS, weighted canary routing, and deep service-to-service telemetry."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the capstone, what proves both HPA and Cluster Autoscaler worked together under load?",
+      "options": [
+        { "id": "a", "text": "kubectl get hpa -w shows replicas scaling up, excess pods briefly Pending, then kubectl get nodes -w shows a new VM node joining up to --max-count" },
+        { "id": "b", "text": "az acr repository show-tags shows :latest" },
+        { "id": "c", "text": "az aks stop returns Stopped" },
+        { "id": "d", "text": "kubectl get storageclass shows managed-csi" }
+      ],
+      "answer": ["a"],
+      "explanation": "Seeing HPA scale replicas -> Pending pods -> CA adding a VMSS node confirms both autoscaling layers coordinated."
+    }
+  ]
+}

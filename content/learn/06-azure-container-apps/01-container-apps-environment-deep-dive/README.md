@@ -1,11 +1,32 @@
 # Container Apps Environment Deep Dive
 
-> **Prerequisites:** Completion of [Module 00: Container Apps Concepts & Prerequisites](../00-container-apps-concepts-and-prerequisites/README.md) (`containerapp` CLI extension installed; `Microsoft.App` and `Microsoft.OperationalInsights` registered).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, FinOps/Cloud Architects, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 2 of 9** · Prerequisites: Container Apps Concepts (`learn/06-azure-container-apps/00-container-apps-concepts-and-prerequisites`)
+
+> [!sixty]
+> 1. **The Environment is the isolation boundary.** Apps in the same Environment share a Virtual Network, an Envoy ingress layer, and a Log Analytics workspace; apps in different Environments cannot discover each other internally.
+> 2. **Environments do not scale—individual Container Apps do.** Each app owns its own KEDA scale rules and min/max replica bounds.
+> 3. **Region, VNet integration, and internal-only mode are immutable.** Changing any of them requires recreating the Environment and redeploying its apps.
+> 4. **Dedicated Workload Profiles bill 24/7 even at zero replicas.** Consumption-only Environments cost \$0 idle when apps scale to zero, whereas Dedicated profiles (`D4`, `E4`, GPU) reserve underlying VM capacity continuously.
+> 5. **Deleting an Environment leaves its Log Analytics workspace behind.** Auto-created workspaces continue billing for retained logs unless you delete them or delete the entire resource group.
 
 > [!TIP]
 > **The Golden Rule of Container Apps Environments:** The Environment is the immutable boundary for networking, internal discovery, Envoy ingress, and log routing—whereas scaling belongs strictly to individual apps. Choose your region, VNet topology, internal/external exposure, and Log Analytics workspace deliberately before running `az containerapp env create`, because none of them are hot-swappable without rebuilding the Environment.
+
+## Roadmap
+
+Every architectural constraint in Azure Container Apps—network isolation, internal DNS, cost structure, and log retention—is locked in when you provision the Environment.
+
+After this lecture you will be able to:
+- Design Environment boundaries based on shared VNet, Envoy ingress, internal service discovery, and Log Analytics requirements.
+- Compare Consumption-only vs. Workload-Profiles Environments on compute limits, subnet sizing, and 24/7 reservation billing.
+- Wire an Environment to a pre-existing Log Analytics workspace to prevent orphaned auto-created workspaces.
+- Identify which Environment properties are immutable after creation versus mutable per-app settings.
+
+> [!key]
+> Treat the ACA Environment like a Kubernetes Namespace fused with a VNet, Envoy ingress, and Log Analytics sink: pick its region, network mode, and logging workspace deliberately upfront.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -45,6 +66,12 @@ flowchart LR
     end
     App1 -.->|Blocked: No Cross-Env Discovery| App3
 ```
+
+> [!model]
+> Think of an ACA Environment like **an office building with shared security, reception, and mailroom**: every tenant (Container App) inside the building shares the same lobby (Envoy), internal intercom (VNet DNS / Dapr), and security camera DVR (Log Analytics), while tenants in a separate building across the street cannot use your internal intercom.
+
+> [!pitfall]
+> **Omitting `--logs-workspace-id` in shared resource groups and later deleting only the Environment.** Azure auto-creates a Log Analytics workspace that survives `az containerapp env delete` and continues charging for retained logs.
 
 ### Decomposing Where Scaling and Billing Attach
 
@@ -577,29 +604,89 @@ The link between them is the workspace's **customer ID** (a GUID). Get it from `
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] ACA Environment Architecture — Master Cheat Sheet
+> ### 1. Environment Provisioning & Reuse
+> - `az containerapp env create --name <env> --resource-group <rg> --location <loc>`: Create a Consumption Environment (auto-creates Log Analytics if omitted).
+> - `--logs-workspace-id <customerId> --logs-workspace-key <key>`: Reuse an existing centrally governed Log Analytics workspace.
+> - `--enable-workload-profiles`: Enable Workload Profiles (starts with Consumption only; Dedicated profiles added separately).
+>
+> ### 2. Inspection & Cleanup
+> - `az containerapp env show --name <env> --resource-group <rg> -o jsonc`: Inspect `appLogsConfiguration`, `vnetConfiguration`, and `workloadProfiles`.
+> - `az containerapp env workload-profile list-supported --location <loc> -o table`: List available Dedicated VM/GPU SKUs.
+> - `az group delete --name <rg> --yes --no-wait`: Clean up Environments and any auto-created Log Analytics workspaces together.
+>
+> ### 3. Environment Design Checklist
+> - [ ] Region verified for `Microsoft.App/managedEnvironments`
+> - [ ] Existing Log Analytics workspace ID & key passed (avoiding untracked workspaces)
+> - [ ] VNet subnet sized appropriately (`/23` Consumption-only vs `/27` Workload Profiles)
+> - [ ] Apps needing internal DNS or Dapr invocation placed in the same Environment
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name the three things all apps in one Environment share.
-2. Which is billable independently of whether your apps are running: the Consumption compute, the Dedicated workload profile, or the Log Analytics workspace? (More than one may apply.)
-3. Does an Environment "scale"? If not, what does?
-4. What Kubernetes object is an Environment most like, and what does it bundle on top of that object?
-5. Why might you pass `--logs-workspace-id`/`--logs-workspace-key` instead of letting `env create` auto-create a workspace?
-6. Two apps in different Environments—can they reach each other by internal name or Dapr invocation? Why or why not?
-7. You need a GPU-backed profile. Which Environment plan type do you need, and what's the cost consequence?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **What do all Container Apps inside the same Environment share, and why does that matter for microservice boundaries?**  
+> They share a Virtual Network, an Envoy ingress layer, and a Log Analytics workspace. Because of that shared boundary, apps in the same Environment can call each other via internal DNS (`http://app-name`) or Dapr service invocation, whereas apps in different Environments are isolated and cannot discover each other internally.
 
-1. A virtual network, a Log Analytics workspace (logging), and the Envoy ingress layer.
-2. The **Dedicated workload profile** (reserved compute bills regardless) and the **Log Analytics workspace** (bills for ingested/retained data regardless of whether apps are actively serving). Consumption compute bills only while replicas run.
-3. No. Individual container apps scale (each with its own KEDA scale rules and min/max replicas); the Environment is just the host boundary.
-4. A Kubernetes **namespace**, plus a bundled shared ingress controller (Envoy) and shared logging pipeline—without you operating the cluster.
-5. To reuse/consolidate logs into a workspace you control (retention, cost, shared with other resources) rather than accumulating auto-created workspaces.
-6. No. Internal service discovery and Dapr invocation are scoped to a single Environment; different Environments are isolated boundaries.
-7. A **workload-profiles** environment with a Dedicated (GPU) profile. It reserves billable compute continuously, whether or not the app is serving requests.
+> [!interview]
+> **How does billing differ between a Consumption-only Environment and a Workload-Profiles Environment with a Dedicated profile?**  
+> On Consumption, idle apps with `--min-replicas 0` incur \$0 compute charges (you pay only per vCPU-second, GiB-second, and request). A Workload-Profiles Environment starts cheap with just a Consumption profile, but once you add a Dedicated profile (e.g., `D4`, `E4`, or GPU), you pay 24/7 for reserved VM capacity even when zero replicas are running.
 
+> [!interview]
+> **Why might you see ongoing Azure charges weeks after running `az containerapp env delete`?**  
+> If you did not pass `--logs-workspace-id` at creation, ACA auto-created a Log Analytics workspace. `az containerapp env delete` removes the Environment but leaves the workspace intact, continuing to bill for retained log data until explicitly deleted.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Environment Deep Dive Quiz](/practice/quiz/learn-aca-01-environment-deep-dive/).
+
+<details>
+<summary><strong>1. Name the three things all apps in one Container Apps Environment share.</strong></summary>
+
+A Virtual Network, a Log Analytics workspace (logging sink), and the Envoy ingress layer.
 </details>
+
+<details>
+<summary><strong>2. Which is billable independently of whether your apps are running: Consumption compute, a Dedicated workload profile, or the Log Analytics workspace?</strong></summary>
+
+Both the **Dedicated workload profile** (24/7 reserved compute) and the **Log Analytics workspace** (bills for retained/ingested data). Consumption compute bills only while replicas run.
+</details>
+
+<details>
+<summary><strong>3. Does an Environment scale? If not, what does?</strong></summary>
+
+No. Individual Container Apps scale independently based on their own KEDA scale rules and min/max replica limits.
+</details>
+
+<details>
+<summary><strong>4. Why should you pass <code>--logs-workspace-id</code> and <code>--logs-workspace-key</code> instead of letting <code>env create</code> auto-create a workspace?</strong></summary>
+
+To consolidate logs into a centrally governed workspace with controlled retention and avoid orphaned auto-created workspaces that outlive `az containerapp env delete`.
+</details>
+
+<details>
+<summary><strong>5. Can two apps in different Environments in the same resource group reach each other by internal name or Dapr invocation?</strong></summary>
+
+No. Internal service discovery and Dapr invocation are strictly scoped to a single Environment.
+</details>
+
+<details>
+<summary><strong>6. What is the minimum custom VNet subnet size for a Consumption-only Environment versus a Workload-Profiles Environment?</strong></summary>
+
+`/23` (512 IPs) for Consumption-only versus `/27` (32 IPs) for Workload Profiles.
+</details>
+
+---
+
+## Summary
+
+- **Environments define the shared boundary** for VNet networking, Envoy ingress, internal DNS/Dapr discovery, and Log Analytics logging.
+- **Scaling belongs to apps, not Environments:** each Container App scales independently via KEDA.
+- **Cost splits across three surfaces:** per-second Consumption compute, 24/7 Dedicated workload profiles, and per-GiB Log Analytics ingestion/retention.
+- **Key settings are immutable:** region, custom VNet, and `--internal-only` cannot be changed in place without recreating the Environment.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "IP Addressing & Subnetting",
+  "topic": "networking",
+  "difficulty": "beginner",
+  "module": "learn/04-networking-fundamentals/01-ip-addressing-and-subnetting/README.md",
+  "description": "IPv4 CIDR math, block-size calculations, local-vs-gateway bitwise AND decisions, RFC 1918 private vs special ranges, VLSM, supernetting, and IPv6 basics.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many usable host IPv4 addresses are available in a `/26` subnet?",
+      "options": [
+        { "id": "a", "text": "64" },
+        { "id": "b", "text": "62" },
+        { "id": "c", "text": "30" },
+        { "id": "d", "text": "126" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `/26` leaves 6 host bits (`32 - 26`), giving `2^6 - 2 = 62` usable host addresses after reserving network and broadcast."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the dotted-decimal subnet mask for `/22`?",
+      "options": [
+        { "id": "a", "text": "255.255.255.0" },
+        { "id": "b", "text": "255.255.252.0" },
+        { "id": "c", "text": "255.255.248.0" },
+        { "id": "d", "text": "255.255.254.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "`/22` sets 16 bits in the first two octets plus 6 bits (`252`) in the third octet: `255.255.252.0`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Using the block-size method, what are the network and broadcast addresses of `10.20.30.200/27`?",
+      "options": [
+        { "id": "a", "text": "Network 10.20.30.192, Broadcast 10.20.30.223" },
+        { "id": "b", "text": "Network 10.20.30.192, Broadcast 10.20.30.255" },
+        { "id": "c", "text": "Network 10.20.30.160, Broadcast 10.20.30.191" },
+        { "id": "d", "text": "Network 10.20.30.0, Broadcast 10.20.30.255" }
+      ],
+      "answer": ["a"],
+      "explanation": "`/27` (`255.255.255.224`) has block size `256 - 224 = 32`. `200` falls in the `192` block (`192..223`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a host decide whether a destination IP is on its local subnet or must be sent to the default gateway?",
+      "options": [
+        { "id": "a", "text": "It checks whether the destination's third octet matches" },
+        { "id": "b", "text": "It performs a bitwise AND (`IP & Mask`) on both source and destination and compares the network prefixes" },
+        { "id": "c", "text": "It queries DNS for a PTR record" },
+        { "id": "d", "text": "It sends an ICMP Echo first and checks RTT" }
+      ],
+      "answer": ["b"],
+      "explanation": "Equal `(SrcIP & Mask)` and `(DstIP & Mask)` means local Link delivery via ARP; unequal means forward to the default gateway."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which of the following IPv4 addresses is a PUBLIC (non-RFC 1918) address?",
+      "options": [
+        { "id": "a", "text": "10.250.1.5" },
+        { "id": "b", "text": "172.31.255.10" },
+        { "id": "c", "text": "172.32.0.1" },
+        { "id": "d", "text": "192.168.100.50" }
+      ],
+      "answer": ["c"],
+      "explanation": "The RFC 1918 `172.16.0.0/12` block covers `172.16.0.0` through `172.31.255.255`. `172.32.0.1` is public internet space."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Seeing an interface configured with `169.254.12.88/16` on a workstation usually indicates what?",
+      "options": [
+        { "id": "a", "text": "A healthy BGP peering session" },
+        { "id": "b", "text": "Link-local APIPA self-assignment because DHCP failed to respond" },
+        { "id": "c", "text": "Loopback traffic inside the kernel" },
+        { "id": "d", "text": "A valid public IPv4 assignment" }
+      ],
+      "answer": ["b"],
+      "explanation": "`169.254.0.0/16` is the link-local range used when DHCP fails (and also hosts the cloud metadata IP `169.254.169.254`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is a `/30` subnet commonly chosen for point-to-point links between two routers?",
+      "options": [
+        { "id": "a", "text": "It provides 62 usable hosts for future growth" },
+        { "id": "b", "text": "It provides exactly 2 usable host addresses (`2^2 - 2`), wasting minimal IP space" },
+        { "id": "c", "text": "It requires no subnet mask" },
+        { "id": "d", "text": "It automatically enables NAT" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `/30` has 4 total addresses and 2 usable host addresses—one for each router interface on the link."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A host with `192.168.1.10/24` will ARP directly for `192.168.2.10/24` without using its default gateway.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With a `/24` mask, `192.168.1` != `192.168.2`, so the host treats `192.168.2.10` as remote and sends packets to the default gateway."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens if Host A on a `/24` LAN is misconfigured with `/28` (`10.50.0.10/28`) and tries to reach Host B at `10.50.0.200`?",
+      "options": [
+        { "id": "a", "text": "Host A ARPs directly for 10.50.0.200" },
+        { "id": "b", "text": "Host A thinks 10.50.0.200 is remote and sends traffic to the default gateway instead of ARPing locally" },
+        { "id": "c", "text": "The switch automatically rewrites Host A's mask to /24" },
+        { "id": "d", "text": "Host A falls back to IPv6" }
+      ],
+      "answer": ["b"],
+      "explanation": "`10.50.0.10/28` spans `.0-.15`, so `.200` appears remote and is forwarded to the gateway, causing asymmetric routing or drops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is Variable Length Subnet Masking (VLSM)?",
+      "options": [
+        { "id": "a", "text": "Assigning different prefix lengths to subnets inside the same network based on each subnet's host needs" },
+        { "id": "b", "text": "Changing a server's IP address every 5 minutes" },
+        { "id": "c", "text": "Compressing IPv6 addresses with ::" },
+        { "id": "d", "text": "Forcing every subnet in an enterprise to be /24" }
+      ],
+      "answer": ["a"],
+      "explanation": "VLSM carves right-sized subnets (e.g., `/25`, `/26`, `/30`) from a larger block without overlapping."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which two conditions must hold to summarize contiguous subnets into a single supernet route?",
+      "options": [
+        { "id": "a", "text": "All subnets must be private RFC 1918 and use /24" },
+        { "id": "b", "text": "Subnets must be contiguous with no gaps, and the first block must align on the wider prefix's boundary" },
+        { "id": "c", "text": "Each subnet must have at least 254 hosts" },
+        { "id": "d", "text": "The gateway IP must be .1 in every subnet" }
+      ],
+      "answer": ["b"],
+      "explanation": "Supernetting requires zero gaps between equal-size blocks and alignment on the aggregated prefix boundary (e.g., `192.168.0.0/22` for `.0`–`.3`)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Linux command shows the exact route, outgoing interface, and gateway the kernel will use for `8.8.8.8`?",
+      "options": [
+        { "id": "a", "text": "ip -brief addr" },
+        { "id": "b", "text": "ip route get 8.8.8.8" },
+        { "id": "c", "text": "ip neigh flush" },
+        { "id": "d", "text": "ip link show" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ip route get <ip>` resolves the kernel's forwarding decision for a specific destination IP."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How many bits are in an IPv6 address, and what is the standard LAN subnet prefix length?",
+      "options": [
+        { "id": "a", "text": "64 bits; /32" },
+        { "id": "b", "text": "128 bits; /64" },
+        { "id": "c", "text": "48 bits; /24" },
+        { "id": "d", "text": "128 bits; /128" }
+      ],
+      "answer": ["b"],
+      "explanation": "IPv6 addresses are 128 bits long, and `/64` is the standard subnet prefix."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which IPv6 address is the equivalent of IPv4 `127.0.0.1` loopback?",
+      "options": [
+        { "id": "a", "text": "fe80::1" },
+        { "id": "b", "text": "::1" },
+        { "id": "c", "text": "2001:db8::1" },
+        { "id": "d", "text": "ff02::1" }
+      ],
+      "answer": ["b"],
+      "explanation": "`::1` (`::1/128`) is the IPv6 loopback address; `fe80::/10` is link-local."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In IPv4, the network address (all host bits 0) and broadcast address (all host bits 1) are reserved and not assigned to regular hosts in standard subnets.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Standard IPv4 subnets reserve the first address (network) and last address (broadcast), leaving `2^(host bits) - 2` usable addresses."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the usable host range of `10.0.4.7/22`?",
+      "options": [
+        { "id": "a", "text": "10.0.4.1 - 10.0.4.254" },
+        { "id": "b", "text": "10.0.4.1 - 10.0.7.254" },
+        { "id": "c", "text": "10.0.0.1 - 10.0.3.254" },
+        { "id": "d", "text": "10.0.4.0 - 10.0.7.255" }
+      ],
+      "answer": ["b"],
+      "explanation": "`/22` has block size 4 in the 3rd octet, so `10.0.4.0/22` spans `10.0.4.0`–`10.0.7.255` with usable hosts `10.0.4.1`–`10.0.7.254`."
+    }
+  ]
+}

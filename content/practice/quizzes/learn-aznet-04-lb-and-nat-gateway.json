@@ -1,0 +1,211 @@
+{
+  "title": "Azure Public IPs, Load Balancers & NAT Gateway",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/05-azure-networking/04-public-ips-load-balancers-and-nat-gateway/README.md",
+  "description": "Standard vs Basic Public IPs, Layer 4 Standard Load Balancer probes and rules, 168.63.129.16 probe traffic, and deterministic outbound SNAT via NAT Gateway.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "At which OSI layer does Azure Load Balancer operate?",
+      "options": [
+        { "id": "a", "text": "Layer 4 (TCP/UDP)" },
+        { "id": "b", "text": "Layer 7 (HTTP/HTTPS)" },
+        { "id": "c", "text": "Layer 2 (Ethernet switching)" },
+        { "id": "d", "text": "Layer 5 (Session)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Load Balancer distributes TCP/UDP flows at Layer 4 with no HTTP path/host awareness or TLS termination."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Two backend VMs behind a Standard Load Balancer return `200 OK` on their private IPs on port 80, yet the LB frontend IP times out. What are the two most likely causes?",
+      "options": [
+        { "id": "a", "text": "Health probe port/path mismatch, or an NSG blocking Azure's probe IP `168.63.129.16` (`AzureLoadBalancer` tag)" },
+        { "id": "b", "text": "Missing Private DNS auto-registration or wrong VNet peering" },
+        { "id": "c", "text": "Missing NAT Gateway or Basic SKU VNet" },
+        { "id": "d", "text": "TLS certificate expiration on the L4 Load Balancer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard LB is probe-gated; if the probe targets the wrong port/path or an NSG blocks `168.63.129.16`, all backends are marked unhealthy and receive zero traffic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "From what source IP address do Azure Load Balancer health probes originate?",
+      "options": [
+        { "id": "a", "text": "168.63.129.16 (covered by the `AzureLoadBalancer` service tag)" },
+        { "id": "b", "text": "The Load Balancer's public frontend IP" },
+        { "id": "c", "text": "10.0.0.1" },
+        { "id": "d", "text": "169.254.169.254" }
+      ],
+      "answer": ["a"],
+      "explanation": "Health probes originate from Azure's infrastructure IP `168.63.129.16`, matched by the `AzureLoadBalancer` service tag."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A custom NSG rule at priority 200 denies `* -> *` inbound after allowing `Internet -> 80` at priority 100. Why does the Load Balancer stop sending traffic?",
+      "options": [
+        { "id": "a", "text": "Priority 200 shadows `AllowAzureLoadBalancerInBound` (65001), dropping health probes from `168.63.129.16`" },
+        { "id": "b", "text": "Priority 100 blocks return traffic" },
+        { "id": "c", "text": "Load Balancers require priority 65500 to function" },
+        { "id": "d", "text": "NSGs block internal backend pool hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unless you explicitly allow `AzureLoadBalancer` at a lower priority number than your catch-all `Deny`, health probes are dropped."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do VMs in a Standard Load Balancer backend pool sometimes lose outbound internet access after migrating from Basic Load Balancer?",
+      "options": [
+        { "id": "a", "text": "Standard LB is secure-by-default with zero implicit outbound SNAT; attach a NAT Gateway or outbound rule" },
+        { "id": "b", "text": "Standard LB blocks all outbound TCP traffic in hardware" },
+        { "id": "c", "text": "Basic LB automatically created a NAT Gateway" },
+        { "id": "d", "text": "Standard LB requires IPv6 for outbound traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unlike Basic LB, Standard LB grants no default outbound internet access. Attaching a NAT Gateway to the subnet is the recommended fix."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What are the four core building blocks of an Azure Load Balancer?",
+      "options": [
+        { "id": "a", "text": "Frontend IP configuration, backend pool, health probe, and load-balancing rules" },
+        { "id": "b", "text": "HTTP listener, URL path map, WAF policy, and SSL certificate" },
+        { "id": "c", "text": "Private DNS zone, VNet link, route table, and firewall" },
+        { "id": "d", "text": "NAT Gateway, ASG, Service Tag, and Bastion" }
+      ],
+      "answer": ["a"],
+      "explanation": "An L4 Azure Load Balancer consists of a frontend IP, backend pool, health probe, and load-balancing rules."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many SNAT ports does a NAT Gateway provide per attached Standard Public IP?",
+      "options": [
+        { "id": "a", "text": "64,512 SNAT ports" },
+        { "id": "b", "text": "1,024 SNAT ports" },
+        { "id": "c", "text": "256 SNAT ports" },
+        { "id": "d", "text": "Unlimited ports with zero limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "NAT Gateway provides 64,512 SNAT ports per Public IP, preventing SNAT port exhaustion under heavy outbound concurrency."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: A NAT Gateway allows unsolicited inbound connections from the internet to reach VMs in the attached subnet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "NAT Gateway is strictly outbound-only (SNAT) and never permits unsolicited inbound connections."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Public IP SKU and allocation method should you standardize on for production Azure workloads?",
+      "options": [
+        { "id": "a", "text": "Standard SKU with Static allocation" },
+        { "id": "b", "text": "Basic SKU with Dynamic allocation" },
+        { "id": "c", "text": "Basic SKU with Static allocation" },
+        { "id": "d", "text": "Standard SKU with Dynamic allocation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard + Static is zone-redundant, secure-by-default, and required by Standard Load Balancer and NAT Gateway; Basic is deprecated."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Standard Public IPs are open to all inbound traffic by default even without an NSG.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Standard SKU Public IPs are secure-by-default: inbound traffic is blocked unless explicitly allowed by an NSG."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of an Internal Load Balancer (ILB)?",
+      "options": [
+        { "id": "a", "text": "To distribute private East-West L4 traffic inside a VNet using a private frontend IP" },
+        { "id": "b", "text": "To terminate public HTTPS certificates at the edge" },
+        { "id": "c", "text": "To provide outbound internet SNAT to VMs" },
+        { "id": "d", "text": "To host Public DNS zones" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Internal Load Balancer uses a private subnet IP as its frontend to balance internal tier-to-tier traffic without public exposure."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Your app listens on port 8080, but your LB health probe is set to TCP port 80. What happens?",
+      "options": [
+        { "id": "a", "text": "All backends fail the probe and the LB sends zero traffic to the pool" },
+        { "id": "b", "text": "The LB automatically scans and discovers port 8080" },
+        { "id": "c", "text": "The LB forwards traffic anyway using round-robin" },
+        { "id": "d", "text": "Only 50% of backends receive traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load-balancing rules only route to probe-healthy backends; a mismatched probe port marks every backend unhealthy."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which capability requires swapping Azure Load Balancer for Application Gateway?",
+      "options": [
+        { "id": "a", "text": "HTTP path-based routing (`/api/*` vs `/static/*`), TLS termination, and WAF rules" },
+        { "id": "b", "text": "Distributing raw TCP traffic across two VMs" },
+        { "id": "c", "text": "Using a Standard Static Public IP" },
+        { "id": "d", "text": "Checking backend health on a TCP port" }
+      ],
+      "answer": ["a"],
+      "explanation": "Path routing, TLS termination, and WAF are Layer 7 HTTP features provided by Application Gateway, not L4 Load Balancer."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At what scope does a NAT Gateway attach?",
+      "options": [
+        { "id": "a", "text": "Subnet level (`az network vnet subnet update --nat-gateway ...`)" },
+        { "id": "b", "text": "Individual VM OS level" },
+        { "id": "c", "text": "Resource Group level" },
+        { "id": "d", "text": "Private DNS zone level" }
+      ],
+      "answer": ["a"],
+      "explanation": "A NAT Gateway attaches to one or more subnets in a VNet and handles outbound SNAT for all NICs in those subnets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "An HTTP health probe checks `--path /health` and the backend returns `404 Not Found`. How does the Standard Load Balancer treat that backend?",
+      "options": [
+        { "id": "a", "text": "Unhealthy (only `200 OK` passes an HTTP/HTTPS probe)" },
+        { "id": "b", "text": "Healthy, because the TCP socket connected" },
+        { "id": "c", "text": "Healthy for 24 hours before marking down" },
+        { "id": "d", "text": "It rewrites the probe path to `/` automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "HTTP/HTTPS probes require an HTTP `200` status code; `404` or `503` marks the backend unhealthy."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Standard Public IPs, Standard Load Balancers, and NAT Gateways incur hourly charges even when idle.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All three resources bill hourly while provisioned, so always run `az group delete` after finishing labs."
+    }
+  ]
+}

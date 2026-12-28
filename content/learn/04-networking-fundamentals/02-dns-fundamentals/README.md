@@ -1,12 +1,34 @@
 # DNS Fundamentals
 
-> **Prerequisites:** [01 — IP Addressing & Subnetting](../01-ip-addressing-and-subnetting/README.md) and a Linux terminal with `dig`, `host`, `getent`, and `resolvectl`.  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Cloud Architects.  
-> **Free PDF Notes:** [SD-B-008: How DNS Resolution Works](https://backendroadmap.com/notes/system-design/SD-B-008.pdf), [SD-B-009: DNS Traffic Management](https://backendroadmap.com/notes/system-design/SD-B-009.pdf), [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf)
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 3 of 11** · Prerequisites: [01 — IP Addressing & Subnetting](../01-ip-addressing-and-subnetting/README.md) and a Linux terminal with `dig`, `host`, `getent`, and `resolvectl`
+
+> [!sixty]
+> 1. **Apps follow `/etc/nsswitch.conf`, not `dig`.** `getent hosts` honors `/etc/hosts` before DNS; `dig` bypasses `/etc/hosts` and queries DNS servers directly.
+> 2. **Cache misses trigger an iterative walk.** Your app sends one recursive query to a resolver, which iteratively walks Root (`.`) -> TLD (`.com`) -> Authoritative NS.
+> 3. **DNS TTL is cache lifetime in seconds, not IP hop TTL.** Lower a record's TTL at least one full old-TTL cycle *before* a migration so stale caches expire on time.
+> 4. **A `CNAME` cannot coexist with other records at the same name.** Never place a `CNAME` at a zone apex (`example.com`) alongside `SOA`, `NS`, or `MX` records.
+> 5. **Split name resolution from transport connectivity.** Verify DNS answers (`dig @8.8.8.8`, `dig +trace`) before debugging TCP or HTTP timeouts.
+
+> **Free PDF Notes:** [SD-B-008: How DNS Resolution Works](/notes/system-design/SD-B-008.pdf), [SD-B-009: DNS Traffic Management](/notes/system-design/SD-B-009.pdf), [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf)
 
 > [!TIP]
 > **The Golden Rule of DNS Debugging:** Always split **name resolution** from **network connectivity**, and never assume `dig` sees what your application sees. `dig` queries DNS servers directly, whereas applications follow `/etc/nsswitch.conf` (`getent hosts`), which normally checks `/etc/hosts` **before** contacting `/etc/resolv.conf`.
+
+## Roadmap
+
+Stale `/etc/hosts` overrides, forgotten 24-hour TTLs, and illegal apex `CNAME` records routinely masquerade as "the database is down" or "packets are dropping" during production cutovers.
+
+After this lecture you will be able to:
+- Trace the DNS hierarchy from root (`.`) through TLD and authoritative name servers using recursive and iterative queries.
+- Contrast `getent hosts`, `dig`, `dig @server`, `dig +trace`, and `resolvectl` when diagnosing Linux name resolution.
+- Plan zero-downtime IP migrations by lowering DNS TTLs ahead of cutover and checking negative-caching (`SOA`) behavior.
+- Choose the right record type (`A`, `AAAA`, `CNAME`, `MX`, `NS`, `TXT`, `PTR`, `SOA`) without violating apex `CNAME` rules.
+
+> [!key]
+> When `dig` and `curl` disagree on an IP address, check `/etc/nsswitch.conf` and `/etc/hosts` via `getent hosts <name>`—applications use `getaddrinfo`, which `dig` intentionally bypasses.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -58,6 +80,12 @@ Every DNS record carries a **TTL (Time To Live)** in **seconds** dictating how l
 
 ### Resolution Order on Linux
 Applications call the C library (`getaddrinfo`), which reads `/etc/nsswitch.conf`—typically `hosts: files dns`. Thus `/etc/hosts` (`files`) overrides all of DNS silently. In WSL2 and containers, `/etc/resolv.conf` is often auto-generated, making `cat /etc/resolv.conf` and `getent hosts` essential before blaming upstream networks.
+
+> [!model]
+> Think of DNS resolution like **looking up a colleague's phone number**: first you check the sticky note on your desk (`/etc/hosts`), then you call the company operator (recursive resolver), who caches answers for `TTL` seconds or calls the main directory (Root -> TLD -> Authoritative NS) if the number isn't cached.
+
+> [!pitfall]
+> **Lowering DNS TTL at the exact moment you flip an IP.** Resolvers that already cached the old 24-hour (`86400s`) record will not re-query until that old timer expires; you must lower TTL to `60s` at least one full old-TTL window *before* the cutover.
 
 ---
 
@@ -484,9 +512,99 @@ Write down your answer to each question before expanding it—checking without a
 
 ---
 
+> [!cheatsheet] DNS Fundamentals — Master Cheat Sheet
+> ### 1. Core DNS Record Types
+> - `A` / `AAAA` — Hostname to IPv4 / IPv6 address
+> - `CNAME` — Canonical alias (cannot coexist with `SOA`, `NS`, or `MX` at the same label)
+> - `MX` / `TXT` — Mail exchanger (lowest priority wins) and SPF/DKIM/verification text
+> - `NS` / `SOA` / `PTR` — Zone delegation, zone metadata/negative TTL, and reverse IP lookup
+>
+> ### 2. Linux Resolution & Diagnostic Commands
+> - `getent hosts <name>` — Resolves using `/etc/nsswitch.conf` + `/etc/hosts` (matches apps)
+> - `dig <name> A` — Queries DNS directly, showing answer, TTL countdown, and authority
+> - `dig @8.8.8.8 <name>` — Queries a specific resolver to isolate local cache issues
+> - `dig +trace <name>` — Walks Root -> TLD -> Authoritative NS bypassing caches
+> - `resolvectl status` — Inspects `systemd-resolved` per-interface DNS and split-DNS
+>
+> ### 3. Cutover & Debugging Checklist
+> - [ ] Compare `getent hosts <name>` against `dig <name>` to rule out `/etc/hosts` overrides
+> - [ ] Query the authoritative nameserver directly (`dig @<auth-ns>`) to verify live zone data
+> - [ ] Lower record TTL (`60s`) at least one full old-TTL cycle before any IP migration
+> - [ ] Never place a `CNAME` at the zone apex; use `A`/`AAAA` or provider `ALIAS`/`ANAME`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does `curl https://db.internal` connect to an old IP even though `dig db.internal` returns the new IP?**  
+> `dig` queries DNS servers directly and ignores `/etc/hosts`, whereas `curl` calls `getaddrinfo()` which follows `/etc/nsswitch.conf` (`hosts: files dns`). A stale entry in `/etc/hosts` intercepts the lookup before DNS is ever queried; `getent hosts db.internal` immediately exposes this mismatch.
+
+> [!interview]
+> **Walk through what happens on a recursive resolver cache miss for `api.example.com`.**  
+> The client sends one recursive query to its configured resolver. On a cache miss, the resolver sends iterative queries: first to a Root server (`.` -> referral to `.com` TLD), next to a `.com` TLD server (referral to `example.com`'s authoritative NS), and finally to the authoritative NS, which returns the `A` record and TTL to cache and return to the client.
+
+> [!interview]
+> **Why does adding a `CNAME` at the root domain `example.com` break email (`MX`) and DNS delegation (`NS`)?**  
+> RFC 1034 forbids a `CNAME` from coexisting with any other record type at the same domain label. Because a zone apex (`example.com`) always requires `SOA` and `NS` records (and often `MX`), an apex `CNAME` violates the spec; use `A`/`AAAA` or provider-level `ALIAS`/`ANAME` flattening instead.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DNS Fundamentals Quiz](/practice/quiz/learn-net-02-dns-fundamentals/).
+
+<details>
+<summary><strong>1. What is the difference between a recursive DNS query and an iterative DNS query?</strong></summary>
+
+A recursive query asks the resolver for the complete final answer; an iterative query asks each upstream server (Root, TLD, Authoritative) for either the answer or the next referral.
+</details>
+
+<details>
+<summary><strong>2. Which command resolves a hostname the exact same way Linux applications do (honoring <code>/etc/hosts</code>)?</strong></summary>
+
+`getent hosts <hostname>` (which follows `/etc/nsswitch.conf`).
+</details>
+
+<details>
+<summary><strong>3. What does a DNS record's TTL control, and how is it different from IP TTL?</strong></summary>
+
+DNS TTL is the cache lifetime in seconds; IP TTL is a router hop counter in the IP header.
+</details>
+
+<details>
+<summary><strong>4. Why can't you put a <code>CNAME</code> record at a zone apex like <code>example.com</code>?</strong></summary>
+
+A `CNAME` cannot coexist with any other record type (`SOA`, `NS`, `MX`) at the same label.
+</details>
+
+<details>
+<summary><strong>5. How do you bypass all local and resolver caches to watch delegation from the DNS root?</strong></summary>
+
+Run `dig +trace <hostname>` (or query the authoritative NS directly with `dig @<ns>`).
+</details>
+
+<details>
+<summary><strong>6. What does the <code>SOA</code> record's minimum TTL field govern?</strong></summary>
+
+Negative caching—how long resolvers cache `NXDOMAIN` (non-existent domain) responses.
+</details>
+
+---
+
+## Summary
+
+- **Hierarchy and delegation:** DNS delegates right-to-left from Root (`.`) -> TLD -> Authoritative NS via iterative queries from a recursive resolver.
+- **Linux lookup order:** `getent hosts` honors `/etc/nsswitch.conf` (`/etc/hosts` first), while `dig` queries DNS directly.
+- **TTL planning:** DNS TTL is seconds in cache; lower TTLs well ahead of migrations to avoid stale 24-hour caches.
+- **Record hygiene:** Keep `CNAME`s off the zone apex (`SOA`/`NS`/`MX`) and isolate DNS issues before debugging TCP/HTTP.
+- **Next:** Move to [03 — TCP, UDP, Ports & Sockets](../03-tcp-udp-ports-and-sockets/README.md) to learn how connections open once an IP is known.
+
+---
+
 ## 10. Free PDF Notes & Sources
 
-Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-008: How DNS Resolution Works](https://backendroadmap.com/notes/system-design/SD-B-008.pdf), [SD-B-009: DNS Traffic Management](https://backendroadmap.com/notes/system-design/SD-B-009.pdf). Each section in one file: [Phase 2, Networking (PDF)](https://backendroadmap.com/notes/system-design/Phase2_Networking_Notes.pdf).
+Download the notes for each video on this page as a printable PDF, with every diagram and interview questions: [SD-B-008: How DNS Resolution Works](/notes/system-design/SD-B-008.pdf), [SD-B-009: DNS Traffic Management](/notes/system-design/SD-B-009.pdf). Each section in one file: [Phase 2, Networking (PDF)](/notes/system-design/Phase2_Networking_Notes.pdf).
 
 ---
 

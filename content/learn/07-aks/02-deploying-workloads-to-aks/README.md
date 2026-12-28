@@ -1,11 +1,32 @@
 # Deploying Workloads to AKS
 
-> **Prerequisites:** Active `aks-learn` cluster context (2x `Standard_B2s` nodes) created in Module 01, `kubectl` configured, and familiarity with Kubernetes Deployments, Services, ConfigMaps, and Secrets.  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 3 of 10** · Prerequisites: Creating an AKS Cluster (`learn/07-aks/01-creating-an-aks-cluster`)
+
+> [!sixty]
+> 1. **Kubernetes YAML applies unchanged on AKS, but node ceilings are real.** `Standard_B2s` nodes have hard 2 vCPU / 4 GiB limits minus Azure OS, kubelet, and `kube-system` reservations (`Allocatable < Capacity`).
+> 2. **Always declare `resources.requests` and `limits`.** Unrequested pods starve neighbors, while oversized requests stall in `Pending` (`Insufficient cpu` / `Insufficient memory`).
+> 3. **AKS ships `metrics-server` and Azure CSI StorageClasses out of the box.** `kubectl top nodes` and default PVCs (`managed-csi` / `azurefile-csi`) work immediately without extra add-on installs.
+> 4. **Know the failure signatures:** `Pending` = unscheduled (check `kubectl describe pod` `Events`); `CrashLoopBackOff` = scheduled and exiting; `ImagePullBackOff` = registry auth/tag error.
+> 5. **ConfigMap updates don't restart pods using `env` / `envFrom`.** Trigger `kubectl rollout restart deployment/<name>` for env var changes to take effect.
 
 > [!TIP]
 > **The Golden Rule of AKS Workload Scheduling:** Always declare explicit `resources.requests` on every container before deploying to a fixed-size AKS node pool—unlike a local `kind` or `minikube` cluster backed by your entire laptop, Azure VM nodes reserve system and kubelet headroom first, causing unrequested or oversized pods to starve neighbors or stall in `Pending`.
+
+## Roadmap
+
+In this lesson you deploy Deployments, `ClusterIP` Services, ConfigMaps, and Secrets onto real multi-node AKS VMs, inspect built-in `metrics-server` and Azure CSI StorageClasses, and diagnose `Pending` pods caused by node `Allocatable` limits.
+
+After this lecture you will be able to:
+- Deploy multi-replica workloads across real Azure VM nodes and verify placement with `kubectl get pods -o wide`.
+- Calculate available node headroom (`Allocatable` vs `Capacity`) accounting for `kube-system` reservations.
+- Use AKS's preinstalled `metrics-server` (`kubectl top`) and default Azure Disk / Azure Files `StorageClass` provisioners.
+- Diagnose `Pending`, `CrashLoopBackOff`, `ImagePullBackOff`, and `OOMKilled` states using `kubectl describe pod` and `kubectl get events`.
+
+> [!key]
+> Check `kubectl describe node` `Allocatable` headroom before sizing pods, set explicit `resources.requests`, and use `kubectl describe pod` `Events` to distinguish `Pending` from `CrashLoopBackOff`.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -50,6 +71,12 @@ flowchart TD
     N1 --> Res1 --> Pod1
     N2 --> Res2 --> Pod2
 ```
+
+> [!model]
+> Think of an AKS `Standard_B2s` node like **a delivery truck whose cargo bay is partially reserved for the driver's gear (`kube-system` + OS)**: even though the truck's gross rating is `2 vCPU / 4 GiB`, only the remaining `Allocatable` space is available for your pods' `resources.requests`.
+
+> [!pitfall]
+> **Assuming a Deployment that ran in `kind` needs no `resources.requests` on AKS.** Without requests, pods can overcommit a small `Standard_B2s` node until `OOMKilled`, whereas requesting more than a single node's `Allocatable` slice leaves pods stuck in `Pending`.
 
 ### Core Concepts
 
@@ -722,28 +749,90 @@ Check all namespaces with `kubectl get pods --all-namespaces` and verify their a
 
 ---
 
-## 8. Checkpoint Quiz
+> [!cheatsheet] Deploying Workloads to AKS — Master Cheat Sheet
+> ### 1. Namespaces, Workloads & Built-ins
+> - `kubectl create namespace demo && kubectl config set-context --current --namespace=demo`: Scope work to a clean namespace.
+> - `kubectl get pods -o wide`: Verify cross-node VM placement.
+> - `kubectl top nodes && kubectl top pods`: Read live CPU/RAM via preinstalled `metrics-server`.
+> - `kubectl get storageclass`: Inspect built-in `managed-csi` (Disk) and `azurefile-csi` (Files).
+>
+> ### 2. Troubleshooting Commands
+> - `kubectl describe pod <name>`: Inspect `Events` (`FailedScheduling`, `OOMKilled`, `BackOff`).
+> - `kubectl get events --sort-by=.lastTimestamp`: View chronological cluster events.
+> - `kubectl rollout restart deployment/<name>`: Reload ConfigMap/Secret env vars into running pods.
+>
+> ### 3. Workload Deployment Checklist
+> - [ ] Active context and namespace verified (`kubectl config view --minify`)
+> - [ ] Explicit `resources.requests` and `limits` set within node `Allocatable` headroom
+> - [ ] `ClusterIP` used for internal services (save `LoadBalancer` for Module 04)
+> - [ ] Throwaway namespaces deleted (`kubectl delete ns demo`) when finished
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Why can a Deployment manifest that worked on kind/minikube fail to fully schedule on a small AKS cluster with no changes to the YAML itself?
-2. What command shows current CPU/memory usage per node, and what component makes it work?
-3. What does AKS provide out of the box, storage-wise, that a bare kind cluster typically does not?
-4. If `kubectl get pods` shows a pod `Pending`, what's the first command you run to find out why, and what section of its output matters most?
-5. What's the difference between a pod stuck `Pending` and one in `CrashLoopBackOff`?
-6. Why doesn't scaling a Deployment's replica count by itself change your Azure bill?
+## Interview questions
+
+> [!interview]
+> **Why can a Deployment YAML that ran fine on `kind` get stuck in `Pending` on a 2-node `Standard_B2s` AKS cluster?**  
+> On AKS, each `Standard_B2s` node has a hard 2 vCPU / 4 GiB ceiling minus OS, kubelet, and `kube-system` reservations (`CoreDNS`, `metrics-server`, `konnectivity-agent`). If a pod's `resources.requests` exceeds any node's remaining `Allocatable` capacity, `kube-scheduler` leaves it `Pending` with `FailedScheduling: Insufficient cpu` or `Insufficient memory`.
+
+> [!interview]
+> **How do you distinguish `Pending`, `CrashLoopBackOff`, and `ImagePullBackOff` during an AKS incident?**  
+> `Pending` means the pod was never scheduled to a node (resource or constraint issue). `ImagePullBackOff` means it was scheduled, but `containerd` couldn't pull the image (missing ACR permissions or bad tag). `CrashLoopBackOff` means it was scheduled and started, but the container process keeps exiting. `kubectl describe pod` `Events` pinpoints which one occurred.
+
+> [!interview]
+> **You update a key in a `ConfigMap` mounted as environment variables, but running pods still see the old value. Why?**  
+> Kubernetes only injects `env` (`configMapKeyRef`) and `envFrom` variables at container startup. You must trigger a rolling restart (`kubectl rollout restart deployment/<name>`) so new pods read the updated ConfigMap.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deploying Workloads to AKS Quiz](/practice/quiz/learn-aks-02-deploying-workloads/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Why can a Deployment manifest that worked on <code>kind</code> fail to schedule on a small AKS cluster without YAML changes?</strong></summary>
 
-1. Because scheduling now competes for real, limited node CPU/memory (each node is a small VM with its own hard ceiling, plus `kube-system`/kubelet overhead), whereas a local cluster often had a whole laptop's resources effectively available.
-2. `kubectl top nodes` (and `kubectl top pods` for pod-level); both rely on `metrics-server`, which ships preinstalled on AKS.
-3. A default `StorageClass` (or two — Azure Disk and Azure Files backed) already registered and ready to satisfy PVCs with no `storageClassName` specified, without installing a provisioner yourself.
-4. `kubectl describe pod <name>`; the `Events` section at the bottom, which shows scheduler messages like "Insufficient cpu" or "Insufficient memory."
-5. `Pending` means the pod hasn't been scheduled to any node yet (usually a resource or constraint problem); `CrashLoopBackOff` means it *was* scheduled and started, but the container keeps exiting and Kubernetes is backing off restart attempts.
-6. Because you're billed for the node VMs that exist, not for how many pods/replicas run on them — scaling replicas up (until you run out of node capacity) doesn't add or remove billable infrastructure by itself.
-
+Because pods now compete for hard Azure VM node ceilings (`Standard_B2s`) minus `kube-system` and kubelet reservations (`Allocatable < Capacity`).
 </details>
+
+<details>
+<summary><strong>2. Which command shows live CPU and memory usage per node, and what component powers it on AKS?</strong></summary>
+
+`kubectl top nodes` (and `kubectl top pods`), powered by `metrics-server` which ships preinstalled on AKS.
+</details>
+
+<details>
+<summary><strong>3. What storage capability does AKS ship out of the box that bare <code>kind</code> typically lacks?</strong></summary>
+
+Default Azure CSI `StorageClass`es (`managed-csi` / `default` for Azure Disk `RWO` and `azurefile-csi` for Azure Files `RWX`) ready to satisfy PVCs automatically.
+</details>
+
+<details>
+<summary><strong>4. A pod is <code>Pending</code>. What is the first command you run and which section do you read?</strong></summary>
+
+`kubectl describe pod <name>`, reading the `Events` section at the bottom for `FailedScheduling` details.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between <code>Pending</code> and <code>CrashLoopBackOff</code>?</strong></summary>
+
+`Pending` means the scheduler could not place the pod on any node; `CrashLoopBackOff` means the pod was scheduled and started, but the container keeps exiting.
+</details>
+
+<details>
+<summary><strong>6. Why doesn't scaling a Deployment's replica count from 2 to 4 directly change your Azure bill?</strong></summary>
+
+Azure bills for the running worker node VMs, not per pod—as long as replicas fit on existing nodes without adding VMs or Load Balancers, compute cost stays the same.
+</details>
+
+---
+
+## Summary
+
+- **AKS uses the exact same Kubernetes API**, but schedules pods against fixed Azure VM `Allocatable` slices after `kube-system` reservations.
+- **`metrics-server` (`kubectl top`) and Azure CSI `StorageClass`es** (`managed-csi`, `azurefile-csi`) come preinstalled on AKS.
+- **Declare `resources.requests` and `limits`** deliberately, and inspect `kubectl describe pod` `Events` to diagnose `Pending` vs `CrashLoopBackOff`.
+- **Clean up throwaway namespaces** and stop/delete clusters when done so test Services don't linger.
 
 ---
 

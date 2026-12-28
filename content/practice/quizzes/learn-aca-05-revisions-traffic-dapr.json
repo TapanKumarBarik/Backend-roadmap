@@ -1,0 +1,211 @@
+{
+  "title": "Revisions, Traffic Splitting & Dapr",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/06-azure-container-apps/05-revisions-traffic-splitting-and-dapr/README.md",
+  "description": "Single vs multiple revision modes, canary and blue/green traffic splitting, revision FQDNs, deactivation, and Dapr sidecar service invocation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What must you configure on a Container App before you can split traffic across multiple revisions?",
+      "options": [
+        { "id": "a", "text": "Switch to multiple-revision mode via `az containerapp revision set-mode --mode multiple`" },
+        { "id": "b", "text": "Enable Dapr sidecars" },
+        { "id": "c", "text": "Set --min-replicas 2" },
+        { "id": "d", "text": "Create a second Environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default single-revision mode routes 100% to the latest revision; multiple mode allows concurrent active revisions with weighted routing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you smoke-test a brand-new canary revision (`web--v2`) before assigning it any percentage of live main-FQDN traffic?",
+      "options": [
+        { "id": "a", "text": "Hit its dedicated revision FQDN returned by `az containerapp revision show --revision web--v2 --query properties.fqdn`" },
+        { "id": "b", "text": "Set traffic weight to 100% temporarily" },
+        { "id": "c", "text": "Use kubectl port-forward" },
+        { "id": "d", "text": "Deactivate web--v1 first" }
+      ],
+      "answer": ["a"],
+      "explanation": "In multiple mode, each active revision receives a direct revision FQDN (<app>--<suffix>.<env>...) that bypasses main-FQDN traffic weights."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is rolling back a bad canary release via `az containerapp ingress traffic set` instantaneous?",
+      "options": [
+        { "id": "a", "text": "The prior healthy revision is an immutable snapshot still present in the app—only Envoy weights change, with no image pull or redeploy" },
+        { "id": "b", "text": "Azure caches all container images in your browser" },
+        { "id": "c", "text": "KEDA deletes the bad code" },
+        { "id": "d", "text": "Dapr rewrites the container image" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shifting weights back to an existing active revision updates Envoy routing immediately without rebuilding or redeploying."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Over a sprint, CI creates 12 revisions in `multiple` mode with `--min-replicas 1`. Only the newest has `100` traffic weight, yet your bill jumped 12x. Why?",
+      "options": [
+        { "id": "a", "text": "0% traffic weight does not deactivate a revision; active revisions with --min-replicas >= 1 keep billing warm replicas" },
+        { "id": "b", "text": "ACA charges 12x for multiple-revision mode" },
+        { "id": "c", "text": "Deactivated revisions bill double" },
+        { "id": "d", "text": "Envoy charges per revision weight rule" }
+      ],
+      "answer": ["a"],
+      "explanation": "Old revisions remain active and hold --min-replicas until explicitly deactivated via az containerapp revision deactivate."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What must the percentages passed to `az containerapp ingress traffic set --revision-weight` sum to?",
+      "options": [
+        { "id": "a", "text": "100" },
+        { "id": "b", "text": "1" },
+        { "id": "c", "text": "Any positive integer" },
+        { "id": "d", "text": "50" }
+      ],
+      "answer": ["a"],
+      "explanation": "Revision traffic weights represent percentages and must sum to 100."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When Dapr is enabled, what local URL does App A call to invoke App B (`--dapr-app-id orders`)?",
+      "options": [
+        { "id": "a", "text": "http://localhost:3500/v1.0/invoke/orders/method/<path>" },
+        { "id": "b", "text": "https://orders.azurecontainerapps.io:8080" },
+        { "id": "c", "text": "http://127.0.0.1:80/dapr/orders" },
+        { "id": "d", "text": "grpc://dapr-control-plane:6443/orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "App A talks to its local Dapr sidecar on port 3500 using /v1.0/invoke/<app-id>/method/<path>."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two capabilities do you get automatically when calling another app through Dapr service invocation?",
+      "options": [
+        { "id": "a", "text": "Service discovery by app-id, mTLS encryption, and transient retries" },
+        { "id": "b", "text": "Automatic SQL schema migration and GPU scaling" },
+        { "id": "c", "text": "Public DNS registration and WAF" },
+        { "id": "d", "text": "Cross-region VNet peering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dapr sidecars handle app-id resolution, mTLS between sidecars, and configurable resiliency retries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "`checkout` in `env-core` tries to invoke `payments` in `env-pci` via Dapr `app-id` and gets HTTP 500 `ERR_DIRECT_INVOKE`. Why?",
+      "options": [
+        { "id": "a", "text": "Dapr service invocation is strictly scoped to a single ACA Environment" },
+        { "id": "b", "text": "Dapr does not support POST requests" },
+        { "id": "c", "text": "Port 3500 is blocked on internal apps" },
+        { "id": "d", "text": "Multiple-revision mode disables Dapr" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each ACA Environment runs an isolated Dapr control plane and mTLS trust domain; Dapr invocation cannot cross Environments."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Changing `--dapr-app-id` on a backend service is safe because callers automatically discover the new ID.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Callers hardcode or configure the target app-id in their Dapr invocation URLs, so changing it breaks service-to-service calls."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `az containerapp revision deactivate --name web -g rg --revision web--v1` do?",
+      "options": [
+        { "id": "a", "text": "Deletes the Container App permanently" },
+        { "id": "b", "text": "Stops the revision from serving traffic or holding replicas while keeping its snapshot for reactivation" },
+        { "id": "c", "text": "Switches the app back to single-revision mode" },
+        { "id": "d", "text": "Disables Envoy TLS" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deactivating a revision scales it to 0 dormant replicas and removes it from active traffic while preserving its definition."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the purpose of `--revision-suffix v2` in `az containerapp revision copy`?",
+      "options": [
+        { "id": "a", "text": "Gives the revision a predictable human-readable name (e.g., web--v2) instead of a random hash" },
+        { "id": "b", "text": "Sets the container image tag to v2" },
+        { "id": "c", "text": "Doubles the replica count" },
+        { "id": "d", "text": "Enables Dapr on v2 only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Predictable revision suffixes make traffic-splitting and rollback commands clean and readable."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `--dapr-app-port 80` tell the Dapr sidecar?",
+      "options": [
+        { "id": "a", "text": "The port inside the container where your application listens for forwarded Dapr requests" },
+        { "id": "b", "text": "The port Envoy exposes to the public internet" },
+        { "id": "c", "text": "The port where the Dapr sidecar itself listens (always 3500)" },
+        { "id": "d", "text": "The Log Analytics ingestion port" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Dapr sidecar listens on 3500/50001 and forwards incoming invoked requests to your app container on --dapr-app-port."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Switching an app from `single` to `multiple` revision mode automatically reactivates all historical revisions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Switching to multiple mode only allows multiple active revisions going forward; old deactivated revisions remain inactive unless activated."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How is a blue/green cutover expressed in `az containerapp ingress traffic set`?",
+      "options": [
+        { "id": "a", "text": "100/0 on blue, smoke-test green via revision FQDN, then shift to 0/100 on green" },
+        { "id": "b", "text": "Create two separate Resource Groups" },
+        { "id": "c", "text": "Delete the Environment and recreate it" },
+        { "id": "d", "text": "Set --min-replicas 0 on both" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blue/green is a 100/0 -> 0/100 weight switch between two active revisions."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which command shows the current traffic weight distribution across revisions?",
+      "options": [
+        { "id": "a", "text": "az containerapp ingress traffic show --name web -g rg -o table" },
+        { "id": "b", "text": "az containerapp replica list" },
+        { "id": "c", "text": "az containerapp env show" },
+        { "id": "d", "text": "az containerapp secret list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az containerapp ingress traffic show displays each revision's current weight."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: In `multiple` revision mode, each active revision can scale independently according to its own scale rules.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scale rules are revision-scoped, so a canary revision scales independently based on traffic hitting it."
+    }
+  ]
+}

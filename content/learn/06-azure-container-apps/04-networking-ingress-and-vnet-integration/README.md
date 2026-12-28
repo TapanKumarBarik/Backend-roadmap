@@ -1,11 +1,32 @@
 # Networking, Ingress & VNet Integration
 
-> **Prerequisites:** Completion of [Module 03: Scaling with KEDA](../03-scaling-with-keda/README.md) and foundational Azure networking knowledge from Track 02 (VNets, Subnets/CIDR, NSGs, Private DNS Zones, UDRs, and Hub-Spoke peering).  
-> **Estimated Reading Time:** 45 minutes  
-> **Target Audience:** Backend Engineers, Cloud Network Engineers, Platform Architects, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 5 of 9** · Prerequisites: Scaling with KEDA (`learn/06-azure-container-apps/03-scaling-with-keda`), Azure Networking (`learn/05-azure-networking`)
+
+> [!sixty]
+> 1. **Public reachability requires two layers to align.** The Environment must be public (`--internal-only false`) AND the app must set `--ingress external`; an `external` app inside an `--internal-only true` Environment is still VNet-private.
+> 2. **ACA requires a dedicated (delegated) subnet—never shared.** Minimum CIDR is `/23` (512 IPs) for Consumption-only Environments and `/27` (32 IPs) for Workload-Profiles Environments.
+> 3. **Internal Environments rely on Private DNS Zones linked to every caller VNet.** VNet peering alone connects L3 IP routing; without a Private DNS link, peered VNets cannot resolve the app's FQDN.
+> 4. **L4 subnet NSGs and L7 Envoy access restrictions complement each other.** An NSG drop causes a silent TCP timeout; an Envoy `ingress access-restriction` deny returns `HTTP 403 Forbidden`.
+> 5. **Custom VNet integration and `--internal-only` are immutable.** Changing network topology or public/private mode requires recreating the Environment.
 
 > [!TIP]
 > **The Golden Rule of ACA Networking:** Public reachability requires **both** layers to align: the **Environment** must expose a public load balancer (`--internal-only false`), and the **App** must enable `--ingress external`. Setting `--ingress external` inside an `--internal-only true` Environment only exposes the app to your VNet—never the internet—and because custom VNet integration and `--internal-only` are immutable after creation, always size your dedicated subnet (`/23` Consumption or `/27` Workload Profiles) and Private DNS links before deploying.
+
+## Roadmap
+
+Integrating Azure Container Apps into a hub-spoke VNet architecture applies your Azure networking fundamentals directly—subnets, NSGs, UDRs, and Private DNS Zones—where one misconfiguration can lock an Environment private or break DNS across peered VNets.
+
+After this lecture you will be able to:
+- Predict exact reachability across the 2×3 matrix of Environment mode (`public` vs `internal-only`) and App ingress (`external`, `internal`, `none`).
+- Size and delegate custom VNet subnets (`/23` Consumption vs `/27` Workload Profiles) for ACA Environments.
+- Wire Private DNS Zones across peered hub-spoke VNets so internal Environment FQDNs resolve privately.
+- Combine L4 subnet NSGs/UDRs with L7 Envoy `ingress access-restriction` IP rules without breaking required ACA control-plane egress.
+
+> [!key]
+> Custom VNet integration and `--internal-only` are immutable at Environment creation: size the dedicated subnet (`/23` or `/27`), link Private DNS Zones to peered VNets, and align Environment + App ingress modes upfront.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -40,6 +61,12 @@ flowchart TD
     Subnet --> UDR["Subnet UDR<br/>(0.0.0.0/0 -> Hub Firewall)"]
     UDR --> FW["Hub Azure Firewall / NAT GW<br/>(Centralized Egress Inspection)"]
 ```
+
+> [!model]
+> Think of ACA networking like **a gated apartment complex with a street-facing or courtyard-only lobby**: the **Environment** decides whether the complex's main gate (`staticIp`) opens to the public street (`--internal-only false`) or only to the private neighborhood (`--internal-only true`), while each **App's `--ingress`** decides whether its door faces the lobby (`external`), only other tenants in the courtyard (`internal`), or has no door at all (`none`).
+
+> [!pitfall]
+> **Peering a hub VNet to an ACA spoke VNet and forgetting to link the Private DNS Zone.** L3 routing works over peering, yet callers in the hub get `Could not resolve host` until you link the Environment's Private DNS Zone to the hub VNet.
 
 ### Core Networking Pillars
 
@@ -568,29 +595,89 @@ The private resolution hinges on a **Private DNS zone** named after the Environm
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] ACA Networking & VNet Integration — Master Cheat Sheet
+> ### 1. VNet & Internal Environment Setup
+> - `az network vnet create --name vnet-aca -g <rg> --address-prefix 10.0.0.0/16 --subnet-name aca-infra --subnet-prefix 10.0.0.0/23`: Create a `/23` subnet for Consumption-only ACA.
+> - `az containerapp env create ... --infrastructure-subnet-resource-id <subnetId> --internal-only true`: Deploy a private Environment with a `10.x` static IP.
+> - `az containerapp env show --name <env> -g <rg> --query properties.staticIp -o tsv`: Check public vs private static IP.
+>
+> ### 2. L7 Ingress & Private DNS
+> - `az containerapp ingress access-restriction set --name <app> -g <rg> --rule-name office --ip-address 203.0.113.10/32 --action Allow`: Apply L7 IP allow/deny at Envoy.
+> - `az network private-dns zone list -g <rg> -o table`: Inspect the Private DNS Zone for an internal Environment.
+> - `az network private-dns link vnet create ...`: Link the Private DNS Zone to peered hub/spoke VNets.
+>
+> ### 3. Networking Pre-Flight Checklist
+> - [ ] Dedicated subnet sized `/23` (Consumption) or `/27` (Workload Profiles) with no other resources
+> - [ ] Both Environment (`--internal-only`) and App (`--ingress`) aligned to intended reachability
+> - [ ] Private DNS Zone linked to every VNet (including peered hub VNets) that calls internal apps
+> - [ ] NSG/UDR rules preserve required outbound ACA control-plane, registry, and Log Analytics traffic
 
-Write down your answer to each question before expanding it—checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the difference between an app's `external` ingress and an Environment being public?
-2. What are the subnet requirements for a custom-VNet Consumption Environment (dedicated? minimum size?)?
-3. For an internal Environment, what makes the app's default FQDN resolve to its private IP from inside the VNet—and what Track 02 concept is that?
-4. Can you change an Environment from public to internal after creation? What's the practical implication?
-5. Your app has `--ingress external` but you can't reach it from your laptop, and its `staticIp` is a `10.x` address. What's going on?
-6. How would you force all outbound traffic from an ACA Environment through a central firewall, using Track 02 tools?
-7. What layer does `ingress access-restriction` operate at, and what NSG-like thing is it analogous to?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **An app has `--ingress external`, yet requests from the internet time out and `staticIp` is `10.0.2.15`. What is happening and how do you fix it?**  
+> The Environment was created with `--internal-only true`, which gives it a private VNet load balancer. In ACA, `--ingress external` only means external to the Environment's Envoy boundary—not the public internet. Because `--internal-only` is immutable, you must recreate the Environment without `--internal-only true` (or place a public Application Gateway/Front Door in front of the private Environment).
 
-1. App `external` means the app is exposed on the Environment's endpoint; whether that endpoint is reachable from the internet depends on whether the **Environment's load balancer** is public or internal. External app + internal Environment = private.
-2. A **dedicated** subnet (delegated to ACA, not shared), **`/23` minimum** for Consumption (`/27` for workload-profiles)—verify current minimums.
-3. A **Private DNS zone** named after the Environment's default domain, linked to the VNet, maps the FQDN to the private IP—the same private-DNS-zone-linked-to-VNet pattern from Track 02's DNS module.
-4. No—`--internal-only` (and VNet integration) is fixed at creation. To change it you recreate the Environment (and redeploy the apps).
-5. The Environment is internal-only (private load balancer, `10.x` static IP), so even an "external" app is only reachable from within the VNet. From your laptop it's unreachable.
-6. Put a **UDR** on the ACA subnet routing `0.0.0.0/0` to an Azure Firewall/NVA in a hub VNet (hub-spoke), and allow required egress—Track 02's egress-control pattern.
-7. Layer 7 (application), enforced by Envoy on the app's ingress; analogous to an NSG rule but at the app/HTTP layer rather than the subnet/NIC layer.
+> [!interview]
+> **You peer `vnet-hub` to `vnet-aca` where an internal Environment lives. A VM in `vnet-hub` can reach the private IP, but `curl https://<app>.<env-domain>` fails with `Could not resolve host`. Why?**  
+> VNet peering establishes L3 IP routing, not DNS resolution. You must create a Virtual Network Link attaching the Environment's Azure Private DNS Zone (`<env-domain>.<region>.azurecontainerapps.io`) to `vnet-hub`.
 
+> [!interview]
+> **How do you tell immediately whether a client failure is caused by a subnet NSG (L4) versus an Envoy `ingress access-restriction` rule (L7)?**  
+> An L4 NSG drop blocks the TCP handshake, causing a silent connection timeout. An L7 Envoy access-restriction rule completes TCP/TLS and explicitly returns `HTTP 403 Forbidden`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Networking, Ingress & VNet Integration Quiz](/practice/quiz/learn-aca-04-networking-ingress-vnet/).
+
+<details>
+<summary><strong>1. What is the difference between an app's <code>--ingress external</code> and an Environment being public?</strong></summary>
+
+App `external` exposes the app on the Environment's Envoy endpoint; whether that endpoint is reachable from the internet depends on whether the Environment itself is public or `--internal-only true`.
 </details>
+
+<details>
+<summary><strong>2. What are the dedicated subnet requirements for a custom-VNet Consumption-only vs. Workload-Profiles Environment?</strong></summary>
+
+Both require a dedicated (delegated) subnet with no other resources; Consumption-only requires at least `/23` (512 IPs), while Workload Profiles requires at least `/27` (32 IPs).
+</details>
+
+<details>
+<summary><strong>3. For an internal Environment, what makes the default FQDN resolve to a private IP from inside a VNet?</strong></summary>
+
+An Azure Private DNS Zone named after the Environment's default domain, linked to every VNet (including peered VNets) that needs to resolve it.
+</details>
+
+<details>
+<summary><strong>4. Can you flip an existing Environment from <code>--internal-only true</code> to public without recreating it?</strong></summary>
+
+No. Custom VNet integration and `--internal-only` are immutable at Environment creation.
+</details>
+
+<details>
+<summary><strong>5. How do you force all outbound traffic from a Workload-Profiles Environment through a hub Azure Firewall?</strong></summary>
+
+Attach a User-Defined Route (UDR) on the dedicated ACA subnet routing `0.0.0.0/0` to the Azure Firewall / NVA in the hub VNet while allowing required ACA control-plane traffic.
+</details>
+
+<details>
+<summary><strong>6. Which OSI layer does <code>az containerapp ingress access-restriction</code> operate at, and what HTTP status does a blocked client receive?</strong></summary>
+
+Layer 7 (enforced by Envoy per Container App), returning `HTTP 403 Forbidden` to denied client IPs.
+</details>
+
+---
+
+## Summary
+
+- **Two layers control reachability:** Environment mode (`public` vs `--internal-only`) plus App ingress (`external`, `internal`, `none`).
+- **Subnets must be dedicated and sized upfront:** `/23` minimum for Consumption-only, `/27` minimum for Workload Profiles, and immutable after creation.
+- **Private DNS links bridge peered VNets:** link the Environment's Private DNS Zone to every VNet that calls internal apps.
+- **Defense in depth combines L4 and L7:** subnet NSGs/UDRs govern VNet flows and egress, while Envoy `access-restriction` filters HTTP client CIDRs.
 
 ---
 

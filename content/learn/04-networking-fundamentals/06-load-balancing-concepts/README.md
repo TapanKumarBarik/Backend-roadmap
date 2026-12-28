@@ -1,11 +1,32 @@
 # Load Balancing Concepts
 
-> **Prerequisites:** [05 — Routing, NAT & Firewalls](../05-routing-nat-and-firewalls/README.md), [HTTP protocol basics](../../../backend/01-request-response-fundamentals/01-http-protocol-basics/README.md), and a Linux terminal with `curl`, `nc`, and `ss`.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Distributed Systems Engineers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 04: Networking Fundamentals · Lesson 6 of 11** · Prerequisites: [05 — Routing, NAT & Firewalls](../05-routing-nat-and-firewalls/README.md), [HTTP protocol basics](../../../backend/01-request-response-fundamentals/01-http-protocol-basics/README.md), and a Linux terminal with `curl`, `nc`, and `ss`
+
+> [!sixty]
+> 1. **Layer 4 balances IPs and ports; Layer 7 balances HTTP requests.** L4 works for any TCP/UDP protocol (Postgres, Redis), while L7 terminates TLS and routes on paths, `Host` headers, and cookies.
+> 2. **Shallow TCP health checks cause `502` storms.** An app with a dead DB pool still accepts TCP handshakes—use deep L7 `/healthz` checks that verify dependencies.
+> 3. **A `502` or `504` through a VIP implicates the balancer-to-backend hop.** The client reached the LB fine; immediately test each backend directly with `curl --resolve` to isolate the culprit.
+> 4. **Prefer stateless backends over sticky sessions.** Pinning users via IP hash or cookies creates uneven hotspots and drops sessions whenever a backend restarts.
+> 5. **Eliminate single points of failure at every tier.** Run redundant LBs (active-active or floating VIP) plus primary/replica data tiers—all wired to real health checks.
 
 > [!TIP]
 > **The Golden Rule of Load Balancing:** **Redundancy without deep health checks is theater.** When clients receive intermittent `502 Bad Gateway` or `504 Gateway Timeout` responses through a VIP, the client-to-balancer hop is usually healthy—immediately bypass the VIP with `curl --resolve` to isolate which specific backend or balancer-to-backend hop is broken.
+
+## Roadmap
+
+Putting a load balancer in front of four servers does not automatically create high availability—a shallow TCP health check or stateful in-memory session can still turn one broken pod into a 25% `502` outage.
+
+After this lecture you will be able to:
+- Choose accurately between Layer 4 (transport) and Layer 7 (application) load balancers based on protocol, TLS termination, and routing needs.
+- Design deep L7 `/healthz` probes and recursive active-active / active-standby redundancy across LB, app, and DB tiers.
+- Select distribution algorithms (round robin, least connections, weighted, hash) and avoid sticky-session pitfalls.
+- Isolate intermittent `502`/`504` failures between the VIP and individual backends using `curl --resolve` and `curl -w`.
+
+> [!key]
+> `502 Bad Gateway` through a VIP means the client-to-LB hop worked and the LB-to-backend hop failed—use `curl --resolve host:port:backend_ip` to test each upstream directly with full SNI and `Host` headers.
+
+<!-- play: learn-dns-tcp-lab -->
 
 ---
 
@@ -51,6 +72,12 @@ flowchart TD
 
 ### Reading Failures Through the Balancer
 A `502 Bad Gateway` or `504 Gateway Timeout` ([HTTP responses and status codes](../../../backend/01-request-response-fundamentals/05-http-responses-and-status-codes/README.md)) means the **balancer reached the client fine** but failed on the **VIP -> backend** hop. "Fails 1 in 4 times" screams one unhealthy backend stuck in round-robin rotation.
+
+> [!model]
+> Think of a load balancer VIP like **a restaurant host stand**: a Layer 4 host only counts open tables (TCP port open), while a Layer 7 host checks whether the kitchen is actually cooking (`/healthz` 200 OK) and seats VIP guests in the right room (`/api` vs `/web`).
+
+> [!pitfall]
+> **Using a TCP port-open check (`L4`) for an HTTP API pool.** A crashed worker or DB-starved web server can still complete TCP 3-way handshakes while returning `500`s, keeping the broken node in rotation and causing intermittent client errors.
 
 ---
 
@@ -578,6 +605,95 @@ Write down your answer to each question before expanding it—checking without a
 9. Active-active runs multiple instances handling traffic simultaneously (shared work, no failover event, some idle headroom lost when one dies); active-standby keeps one idle replica ready to take over on failure (simpler, but wastes standby capacity and has a real failover gap). "Two of everything" isn't sufficient because redundancy only provides real availability if something actually detects a failed instance and reroutes around it—the same health-check idea this module teaches for backends has to exist at every redundant tier, not just be assumed.
 
 </details>
+
+---
+
+> [!cheatsheet] Load Balancing Concepts — Master Cheat Sheet
+> ### 1. L4 vs. L7 & Algorithms
+> - **L4 (Transport)** — Routes on IP + TCP/UDP port; fast, protocol-agnostic (DBs, SSH, raw TCP)
+> - **L7 (Application)** — Terminates TLS; routes on HTTP path, `Host`, headers, and cookies
+> - **Round Robin** — Uniform stateless requests; **Least Connections** — Variable-duration/WebSocket traffic
+> - **Active-Active** vs. **Active-Standby** — Full concurrent capacity vs. warm failover replica
+>
+> ### 2. Isolation & Verification Commands
+> - `curl --resolve app.example:443:10.0.0.5 https://app.example/` — Test one backend directly with SNI/Host
+> - `curl -H 'Host: api.example' http://vip/` — Test L7 host-based routing rules
+> - `curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://vip/` — Spot slow or erroring upstreams
+> - `nc -zv 10.0.0.5 8080` — Verify L4 port reachability on a backend
+>
+> ### 3. Production HA Checklist
+> - [ ] Configure deep L7 `/healthz` probes (testing critical DB/cache dependencies) with eviction thresholds
+> - [ ] Store user sessions in shared Redis/DB instead of relying on sticky sessions
+> - [ ] Ensure at least 2 load balancers (floating VIP or DNS) so the LB itself is not a SPOF
+> - [ ] On intermittent `502`/`504`, loop `curl --resolve` across every backend IP to find the outlier
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can an L4 TCP health check report a backend as healthy while 25% of users see `502` or `500` errors?**  
+> A TCP health check only verifies that the kernel accepts connections on the listening port. If the application process is deadlocked, out of DB connections, or returning HTTP `500`, the TCP handshake still succeeds, so the balancer keeps routing traffic to it. Deep L7 `/healthz` checks fix this.
+
+> [!interview]
+> **Users report being randomly logged out behind a load balancer. What is happening, and what is the architectural fix?**  
+> Sessions are stored in-memory on individual backend instances without sticky routing (or stickiness broke on a node restart), so subsequent requests land on backends that lack the session. The clean fix is making backends **stateless** by externalizing session state into a shared store like Redis or PostgreSQL.
+
+> [!interview]
+> **How do you debug an intermittent `502 Bad Gateway` on an HTTPS VIP without modifying DNS?**  
+> A `502` isolates the fault to the **balancer -> backend** hop. Run `curl --resolve example.com:443:<backend_ip> https://example.com/healthz` against each backend IP in the pool; `--resolve` sends the real TLS SNI and `Host` header directly to each upstream so you immediately identify the failing node.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Load Balancing Concepts Quiz](/practice/quiz/learn-net-06-load-balancing-concepts/).
+
+<details>
+<summary><strong>1. What is the key difference between a Layer 4 and a Layer 7 load balancer?</strong></summary>
+
+L4 routes solely on IP addresses and TCP/UDP ports for any protocol; L7 terminates HTTP/TLS and inspects paths, `Host` headers, and cookies.
+</details>
+
+<details>
+<summary><strong>2. Why are deep L7 <code>/healthz</code> checks better than TCP port checks for HTTP services?</strong></summary>
+
+L7 checks verify that the application can actually serve valid `200 OK` responses (and reach required dependencies) rather than merely accepting TCP handshakes.
+</details>
+
+<details>
+<summary><strong>3. When is least-connections preferable to round robin?</strong></summary>
+
+When request durations vary widely or connections are long-lived (e.g., WebSockets), preventing slow requests from piling up on one backend.
+</details>
+
+<details>
+<summary><strong>4. What does a <code>502 Bad Gateway</code> tell you about which network hop failed?</strong></summary>
+
+The client-to-balancer hop succeeded; the balancer-to-backend upstream hop failed or returned an invalid response.
+</details>
+
+<details>
+<summary><strong>5. How does <code>curl --resolve</code> help isolate a failing backend behind a VIP?</strong></summary>
+
+It forces `curl` to connect to a specific backend IP while preserving the original hostname for TLS SNI and the HTTP `Host` header.
+</details>
+
+<details>
+<summary><strong>6. Why is having two backend servers behind one load balancer not true high availability?</strong></summary>
+
+The single load balancer remains a single point of failure; every tier (LB, app, database) needs redundancy and automated health-checked failover.
+</details>
+
+---
+
+## Summary
+
+- **L4 vs. L7:** Use L4 for raw TCP/UDP speed and protocol agnosticism; use L7 for TLS termination, path/header routing, and HTTP intelligence.
+- **Deep health checks:** Replace shallow TCP probes with L7 `/healthz` checks so degraded backends are evicted cleanly.
+- **Stateless over sticky:** Externalize sessions to Redis/DB instead of pinning clients to one node.
+- **Fast `502`/`504` triage:** Bypass the VIP with `curl --resolve` to test each upstream directly.
+- **Next:** Move to [07 — Network Troubleshooting Toolkit](../07-network-troubleshooting-toolkit/README.md) to unify all layers into one repeatable diagnostic workflow.
 
 ---
 

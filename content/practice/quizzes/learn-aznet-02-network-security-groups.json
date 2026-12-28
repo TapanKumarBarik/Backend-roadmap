@@ -1,0 +1,213 @@
+{
+  "title": "Azure Network Security Groups (NSGs)",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/05-azure-networking/02-network-security-groups/README.md",
+  "description": "Stateful NSG evaluation, rule priority ordering, Subnet vs NIC NSG dual-gate behavior, immutable default rules, Service Tags, ASGs, and IP flow verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "An NSG has an `Allow` rule for TCP 443 at priority 300 and a `Deny` rule for TCP 80/443 at priority 200. What happens to inbound HTTPS (443) traffic?",
+      "options": [
+        { "id": "a", "text": "It is denied because priority 200 is evaluated first and evaluation stops on the first match" },
+        { "id": "b", "text": "It is allowed because `Allow` always overrides `Deny`" },
+        { "id": "c", "text": "It is allowed because higher priority numbers win" },
+        { "id": "d", "text": "It is allowed if TCP 443 is more specific than 80/443" }
+      ],
+      "answer": ["a"],
+      "explanation": "NSGs evaluate rules in ascending numerical priority (100 to 4096) and stop at the first match."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "True or false: Because NSGs are stateful, allowing inbound TCP 443 automatically permits the outbound response packets for that connection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "NSGs track active flows statefully, so return traffic for an allowed inbound or outbound connection is automatically permitted."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When both a Subnet NSG and a NIC NSG are attached, in what order are they evaluated for inbound traffic?",
+      "options": [
+        { "id": "a", "text": "Subnet NSG first, then NIC NSG; traffic must pass both" },
+        { "id": "b", "text": "NIC NSG first, then Subnet NSG; if either allows, traffic passes" },
+        { "id": "c", "text": "Only the NIC NSG is evaluated because it is more specific" },
+        { "id": "d", "text": "Only the Subnet NSG is evaluated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inbound traffic traverses Subnet NSG then NIC NSG (outbound runs NIC NSG then Subnet NSG), and must pass both gates."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the priority range for custom NSG rules?",
+      "options": [
+        { "id": "a", "text": "100 to 4096" },
+        { "id": "b", "text": "1 to 100" },
+        { "id": "c", "text": "65000 to 65500" },
+        { "id": "d", "text": "0 to 65535" }
+      ],
+      "answer": ["a"],
+      "explanation": "Custom rules use priorities 100–4096, while Azure's immutable default rules sit at 65000–65500."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which default inbound rule allows all subnets inside the same VNet to communicate with each other before you add any custom rules?",
+      "options": [
+        { "id": "a", "text": "`AllowVnetInBound` (priority 65000)" },
+        { "id": "b", "text": "`AllowAzureLoadBalancerInBound` (priority 65001)" },
+        { "id": "c", "text": "`DenyAllInBound` (priority 65500)" },
+        { "id": "d", "text": "`AllowInternetOutBound` (priority 65001)" }
+      ],
+      "answer": ["a"],
+      "explanation": "`AllowVnetInBound` at priority 65000 permits intra-VNet traffic by default unless overridden by a lower-numbered custom Deny rule."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: You can delete `AllowVnetInBound` or `DenyAllInBound` from an NSG using `az network nsg rule delete`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Default rules (65000–65500) cannot be deleted; you override them by creating custom rules at priorities 100–4096."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What breaks if you add a catch-all inbound `Deny *` rule at priority 4000 without an explicit allow for `AzureLoadBalancer`?",
+      "options": [
+        { "id": "a", "text": "Azure Load Balancer health probes are blocked because priority 4000 overrides `AllowAzureLoadBalancerInBound` (65001)" },
+        { "id": "b", "text": "Nothing breaks because `AllowAzureLoadBalancerInBound` cannot be overridden" },
+        { "id": "c", "text": "Only outbound internet traffic breaks" },
+        { "id": "d", "text": "ARM rejects any rule with priority 4000" }
+      ],
+      "answer": ["a"],
+      "explanation": "Priority 4000 runs before 65001, so a catch-all Deny at 4000 drops Load Balancer health probes unless `AzureLoadBalancer` is allowed at a lower priority."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should you use a Service Tag like `Storage` or `Sql` instead of hardcoding Azure public IP CIDRs in NSG rules?",
+      "options": [
+        { "id": "a", "text": "Azure automatically maintains and updates the IP prefixes behind each Service Tag" },
+        { "id": "b", "text": "Service Tags bypass stateful inspection" },
+        { "id": "c", "text": "Service Tags encrypt traffic between subnets" },
+        { "id": "d", "text": "NSGs do not support CIDR prefixes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service Tags are Microsoft-managed IP prefix groups that stay current as Azure adds or rotates service IP ranges."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What problem do Application Security Groups (ASGs) solve?",
+      "options": [
+        { "id": "a", "text": "They let you write NSG rules referencing logical roles (like `web-servers`) instead of hardcoded VM IP addresses" },
+        { "id": "b", "text": "They replace VNet peering across regions" },
+        { "id": "c", "text": "They terminate TLS certificates at Layer 7" },
+        { "id": "d", "text": "They provide outbound SNAT for private subnets" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASGs group NICs by role so new VMs added to the ASG inherit NSG rules automatically without editing the NSG."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What constraint applies to NICs grouped together in an Application Security Group (ASG) rule?",
+      "options": [
+        { "id": "a", "text": "All NICs referenced in the ASG rule must belong to the same VNet" },
+        { "id": "b", "text": "All NICs must be in different subscriptions" },
+        { "id": "c", "text": "All NICs must have public IP addresses" },
+        { "id": "d", "text": "ASGs only work on `AzureFirewallSubnet`" }
+      ],
+      "answer": ["a"],
+      "explanation": "NICs assigned to an ASG used in an NSG rule must reside within the same VNet."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure CLI command simulates a packet against a VM's effective NSGs and prints both the Allow/Deny verdict and the exact matching rule name?",
+      "options": [
+        { "id": "a", "text": "az network watcher test-ip-flow" },
+        { "id": "b", "text": "az network nsg show" },
+        { "id": "c", "text": "az network vnet check-ip-address" },
+        { "id": "d", "text": "az network nic list" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az network watcher test-ip-flow` evaluates effective Subnet + NIC NSGs and reports `access` and `ruleName`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you inspect both custom rules and Azure's 65000–65500 default rules on `web-nsg`?",
+      "options": [
+        { "id": "a", "text": "az network nsg rule list -g nsg-lab-rg --nsg-name web-nsg --include-default -o table" },
+        { "id": "b", "text": "az network nsg list -g nsg-lab-rg" },
+        { "id": "c", "text": "az network vnet subnet show" },
+        { "id": "d", "text": "az network asg list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding `--include-default` displays the built-in 65000–65500 rules alongside your custom rules."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You want to block all outbound internet access from `db-subnet` except HTTPS (443) to Azure Storage. Which outbound rules should you add?",
+      "options": [
+        { "id": "a", "text": "Allow TCP 443 to `Storage` at priority 200, then Deny `*` to `Internet` at priority 300" },
+        { "id": "b", "text": "Deny `*` to `Internet` at priority 200, then Allow TCP 443 to `Storage` at priority 300" },
+        { "id": "c", "text": "Delete `AllowInternetOutBound` (65001)" },
+        { "id": "d", "text": "Add an inbound Deny rule at priority 200" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allowing `Storage` on 443 at priority 200 before denying `Internet` at priority 300 overrides `AllowInternetOutBound` (65001) safely."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should NSG rule priorities be spaced by 100 (e.g., 100, 200, 300) rather than 100, 101, 102?",
+      "options": [
+        { "id": "a", "text": "So you can insert higher-priority rules later without renumbering existing rules" },
+        { "id": "b", "text": "Azure rejects consecutive priority numbers" },
+        { "id": "c", "text": "Rules with priorities ending in 00 are evaluated faster in hardware" },
+        { "id": "d", "text": "Priorities must be multiples of 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leaving gaps between priorities makes it easy to insert emergency or exception rules without shifting existing priorities."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which best practice applies to attaching NSGs in most architectures?",
+      "options": [
+        { "id": "a", "text": "Attach NSGs at the subnet level by default and use NIC-level NSGs sparingly" },
+        { "id": "b", "text": "Attach different NSGs to every NIC and leave all subnets without NSGs" },
+        { "id": "c", "text": "Open TCP 22 to `Internet` on every subnet NSG" },
+        { "id": "d", "text": "Duplicate every inbound rule as an outbound rule" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subnet-level NSGs centralize policy per tier and avoid dual-gate Subnet + NIC confusion."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "An outbound packet leaves a VM that has both a NIC NSG and a Subnet NSG. In what order are the NSGs evaluated?",
+      "options": [
+        { "id": "a", "text": "NIC NSG first, then Subnet NSG" },
+        { "id": "b", "text": "Subnet NSG first, then NIC NSG" },
+        { "id": "c", "text": "Only the Subnet NSG is evaluated outbound" },
+        { "id": "d", "text": "Neither is evaluated outbound" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outbound traffic passes through the NIC NSG first and then the Subnet NSG (the reverse of inbound)."
+    }
+  ]
+}

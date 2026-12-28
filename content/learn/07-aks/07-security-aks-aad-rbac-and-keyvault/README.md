@@ -1,11 +1,32 @@
 # Security on AKS: Azure AD, RBAC, and Key Vault
 
-> **Prerequisites:** Running AKS cluster (Module 01), ACR & Managed Identity concepts (Module 03), Azure CLI authenticated, `kubectl` and `kubelogin` installed.  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Security Engineers, DevOps Engineers, Kubernetes Operators.
+<!-- hero: hld -->
+**Track 07: AKS · Lesson 8 of 10** · Prerequisites: Monitoring AKS (`learn/07-aks/06-monitoring-aks-azure-monitor-container-insights`), ACR Integration (`learn/07-aks/03-acr-integration-with-aks`)
+
+> [!sixty]
+> 1. **Bind cluster access to Microsoft Entra ID (Azure AD) instead of shared kubeconfigs.** Disabling an employee's Entra ID account immediately revokes their cluster access.
+> 2. **Know your authorization mode: `--enable-aad` (K8s `RoleBinding` with Entra OIDs) vs. `--enable-azure-rbac` (Azure IAM `az role assignment create`).** Enabling `--enable-azure-rbac` ignores Kubernetes `RoleBinding` YAML—and always bind an admin role to yourself first to avoid lockout.
+> 3. **Plain Kubernetes `Secret`s are base64-encoded in etcd with no rotation.** Use Azure Key Vault + the Secrets Store CSI Driver (`azure-keyvault-secrets-provider`) so Key Vault remains the source of truth.
+> 4. **Key Vault CSI uses two different identity GUIDs:** `SecretProviderClass` takes `clientId` (`userAssignedIdentityID`), while `az keyvault set-policy --object-id` / RBAC takes `objectId` (`principalId`).
+> 5. **Key Vault soft-delete retains deleted vault names.** Run `az keyvault purge` after `az keyvault delete` when permanently tearing down labs.
 
 > [!TIP]
 > **The Golden Rule of AKS Security & Secrets:** Never enable Azure AD or Azure RBAC without first confirming an admin role binding for your own identity, never treat base64-encoded Kubernetes `Secret` objects as your source of truth, and treat Key Vault CSI integration as a two-part contract—enabling `azure-keyvault-secrets-provider` does nothing until the add-on's managed identity (or Workload Identity) holds explicit vault `get`/`list` permissions and a `SecretProviderClass` maps those secrets into your Pod.
+
+## Roadmap
+
+Production AKS security replaces static kubeconfig certs and base64 Kubernetes Secrets with Entra ID identity-bound RBAC and live Azure Key Vault secret mounts via the Secrets Store CSI Driver.
+
+After this lecture you will be able to:
+- Compare plain Kubernetes RBAC, Entra ID-integrated K8s RBAC (`--enable-aad`), and Azure RBAC for Kubernetes (`--enable-azure-rbac`).
+- Prevent admin lockouts and `RoleBinding` mismatches when switching AKS authorization modes.
+- Enable `azure-keyvault-secrets-provider` and grant its Managed Identity (`objectId`) vault permissions while configuring `SecretProviderClass` (`clientId`).
+- Diagnose `MountVolume.SetUp failed` (`403 Forbidden`) CSI mount errors and purge soft-deleted Key Vaults cleanly.
+
+> [!key]
+> Tie human `kubectl` access to Entra ID (binding an admin role before cutover), and mount runtime secrets from Azure Key Vault via the CSI driver (`clientId` in `SecretProviderClass`, `objectId` in Vault policy/RBAC).
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -46,6 +67,12 @@ flowchart TD
     Pod -->|Requests CSI volume| CSI
     CSI -->|Fetches secret if allowed| KV
 ```
+
+> [!model]
+> Think of AKS Security like **a badge-controlled office building with a central bank vault**: Entra ID (`kubelogin`) checks your corporate badge at the lobby (`--enable-aad` / `--enable-azure-rbac`), while the Key Vault CSI driver acts like an armored courier fetching fresh credentials directly from Azure Key Vault into `/mnt/secrets-store` (`tmpfs`) only for pods whose identity has `get` clearance.
+
+> [!pitfall]
+> **Swapping `objectId` and `clientId` when wiring `azure-keyvault-secrets-provider`, or enabling `--enable-azure-rbac` without pre-assigning an admin role.** Swapping the two GUIDs causes `ContainerCreating` `MountVolume.SetUp failed`, while enabling Azure RBAC without an admin assignment locks every SRE out with `Forbidden`.
 
 ### Core Concepts
 
@@ -718,28 +745,90 @@ The add-on's own managed identity (find it under `az aks show --query addonProfi
 
 ---
 
-## 9. Checkpoint Quiz
+> [!cheatsheet] AKS Security, RBAC & Key Vault — Master Cheat Sheet
+> ### 1. Entra ID & RBAC
+> - `az aks update -g rg-aks-learn -n aks-learn --enable-aad`: Enable Entra ID auth (uses K8s `RoleBinding` with Entra OIDs).
+> - `--enable-azure-rbac`: Switch authorization to Azure IAM (`Azure Kubernetes Service RBAC ...` roles).
+> - `kubectl auth can-i list pods --as="$USER_OID"`: Verify RBAC permissions without guessing.
+>
+> ### 2. Key Vault Secrets Store CSI
+> - `az aks enable-addons -g rg-aks-learn -n aks-learn -a azure-keyvault-secrets-provider`: Install CSI add-on.
+> - `az keyvault set-policy --name <kv> --object-id "$CSI_OBJECT_ID" --secret-permissions get`: Grant vault `get` using `objectId`.
+> - `SecretProviderClass` -> `userAssignedIdentityID: <clientId>`: Reference the add-on's `clientId`.
+> - `az keyvault delete -n <kv> -g <rg> && az keyvault purge -n <kv>`: Delete and purge soft-deleted vault.
+>
+> ### 3. Security Pre-Flight Checklist
+> - [ ] Admin role bound to your Entra user/group **before** enforcing AAD / Azure RBAC
+> - [ ] Authorization mode matched (`RoleBinding` YAML vs `az role assignment create`)
+> - [ ] `clientId` used in `SecretProviderClass`; `objectId` used in `az keyvault set-policy` / RBAC
+> - [ ] `--enable-secret-rotation` configured if pods require live secret updates
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What's the difference between plain Kubernetes RBAC and Azure AD-integrated Kubernetes RBAC?
-2. What's the difference between Azure AD-integrated RBAC (still using `RoleBinding` YAML) and Azure RBAC for Kubernetes Authorization (`--enable-azure-rbac`)?
-3. Why is pulling a secret from Key Vault via the CSI driver generally preferable to a plain Kubernetes `Secret` for sensitive values?
-4. What two things does the Key Vault CSI driver's managed identity need before it can mount a secret into a pod?
-5. What real risk do you run by enabling Azure AD RBAC without first binding a role to your own identity?
-6. What does Key Vault's soft-delete behavior mean for cleanup, cost-wise?
+## Interview questions
+
+> [!interview]
+> **What is the difference between `--enable-aad` (Entra ID-integrated K8s RBAC) and `--enable-azure-rbac` on AKS?**  
+> With `--enable-aad`, Entra ID handles authentication (`kubelogin` JWTs), while you still manage authorization using Kubernetes `Role` and `RoleBinding` YAML targeting Entra Object IDs. With `--enable-azure-rbac`, authorization switches to Azure IAM (`az role assignment create` with roles like `Azure Kubernetes Service RBAC Writer`), and Kubernetes `RoleBinding` manifests are ignored.
+
+> [!interview]
+> **A Pod using the Key Vault CSI driver is stuck in `ContainerCreating` with `MountVolume.SetUp failed ... 403 Forbidden`. What do you check?**  
+> Verify that (1) the CSI add-on identity's `objectId` holds `get` permission on the Key Vault (via `az keyvault set-policy` or `Key Vault Secrets User` RBAC), and (2) `SecretProviderClass.spec.parameters.userAssignedIdentityID` is set to the identity's `clientId` (not `objectId`).
+
+> [!interview]
+> **Why is mounting secrets via the Key Vault CSI driver better than `kubectl create secret`?**  
+> Plain Kubernetes `Secret`s are only base64-encoded in `etcd` with no built-in rotation or centralized audit trail. Key Vault CSI keeps Azure Key Vault as the source of truth (with access policies/RBAC, audit logs, and rotation polling via `--enable-secret-rotation`) and mounts secrets directly into `tmpfs` inside the Pod.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Security on AKS: Azure AD, RBAC & Key Vault Quiz](/practice/quiz/learn-aks-07-security-aad-rbac-kv/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the difference between plain Kubernetes RBAC and Entra ID-integrated Kubernetes RBAC?</strong></summary>
 
-1. Plain Kubernetes RBAC authorizes based on identities the API server knows about directly (certs, static tokens, service accounts) with no central directory; Azure AD-integrated RBAC lets `Role`/`RoleBinding` subjects reference real Azure AD users/groups, so access follows your organization's actual identity system and login goes through Azure AD authentication.
-2. With Azure AD-integrated RBAC, you still author Kubernetes `Role`/`RoleBinding` YAML, just with Azure AD identities as subjects. With Azure RBAC for Kubernetes Authorization enabled, you instead manage Kubernetes permissions entirely as Azure role assignments (`az role assignment create` with built-in roles), and Kubernetes-native RoleBindings are no longer the enforcement mechanism.
-3. Because the secret's source of truth and lifecycle (rotation, access policies, audit logging) stay in Key Vault, a purpose-built secrets service, rather than being duplicated as a base64-encoded value stored inside the cluster with no built-in rotation.
-4. The add-on's managed identity needs to be granted access on the specific Key Vault (via `az keyvault set-policy` or an Azure RBAC role assignment on the vault), and a `SecretProviderClass` must correctly reference the vault name and secret names to mount.
-5. You could authenticate successfully via Azure AD but have no Kubernetes permissions bound to your identity at all, effectively locking yourself out of an otherwise-working cluster.
-6. A "deleted" Key Vault isn't necessarily gone immediately — it can be retained in a recoverable, soft-deleted state for a retention period (and may still hold its unique name / incur minor effects), so full cleanup sometimes requires an explicit purge rather than relying on `delete` alone.
-
+Plain K8s RBAC relies on static certs/tokens with no central directory; Entra ID-integrated RBAC binds `Role`/`RoleBinding` subjects to real Entra ID users/groups so disabling an account revokes cluster access automatically.
 </details>
+
+<details>
+<summary><strong>2. What changes when you also enable <code>--enable-azure-rbac</code>?</strong></summary>
+
+Authorization is managed via Azure IAM (`az role assignment create`) rather than Kubernetes `RoleBinding` YAML.
+</details>
+
+<details>
+<summary><strong>3. Why is pulling from Key Vault via the CSI driver preferable to a plain Kubernetes <code>Secret</code>?</strong></summary>
+
+Key Vault remains the audited, rotatable source of truth instead of duplicating static base64-encoded values inside `etcd`.
+</details>
+
+<details>
+<summary><strong>4. Which two GUIDs from <code>addonProfiles.azureKeyvaultSecretsProvider.identity</code> go where?</strong></summary>
+
+`clientId` goes into `SecretProviderClass.spec.parameters.userAssignedIdentityID`, while `objectId` goes into `az keyvault set-policy --object-id` (or `az role assignment create --assignee`).
+</details>
+
+<details>
+<summary><strong>5. What risk do you run by enabling Azure AD / Azure RBAC without first binding a role to your own identity?</strong></summary>
+
+You can authenticate via `kubelogin` yet be authorized for nothing (`Error from server (Forbidden)`), locking yourself out of the cluster.
+</details>
+
+<details>
+<summary><strong>6. What does Key Vault soft-delete mean for lab cleanup?</strong></summary>
+
+`az keyvault delete` leaves the vault in a recoverable soft-deleted state holding its globally unique name until you run `az keyvault purge`.
+</details>
+
+---
+
+## Summary
+
+- **Entra ID + RBAC (`--enable-aad` / `--enable-azure-rbac`)** eliminates shared static kubeconfigs and ties cluster access to your organization's identity lifecycle.
+- **Always bind an admin role before cutover** and match your permission tooling (`RoleBinding` vs `az role assignment create`) to your cluster's mode.
+- **Key Vault CSI (`azure-keyvault-secrets-provider`)** mounts secrets from Key Vault into `/mnt/secrets-store` using `clientId` in `SecretProviderClass` and `objectId` in Vault permissions.
+- **Purge soft-deleted Key Vaults** (`az keyvault purge`) when permanently tearing down labs.
 
 ---
 

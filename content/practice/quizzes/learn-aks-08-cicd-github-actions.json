@@ -1,0 +1,213 @@
+{
+  "title": "CI/CD: GitHub Actions to AKS",
+  "topic": "kubernetes",
+  "difficulty": "intermediate",
+  "module": "learn/07-aks/08-cicd-github-actions-to-aks/README.md",
+  "description": "OIDC federation vs Service Principal secrets, id-token: write, immutable commit SHA tagging vs :latest, rollout status gates, and CI vs AKS roles.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary security advantage of OIDC federation over storing `AZURE_CREDENTIALS` in GitHub Secrets?",
+      "options": [
+        { "id": "a", "text": "Zero long-lived secrets are stored in GitHub; Entra ID trusts short-lived JWTs scoped to an exact repo and branch" },
+        { "id": "b", "text": "OIDC skips all Azure RBAC checks" },
+        { "id": "c", "text": "OIDC automatically builds Dockerfiles" },
+        { "id": "d", "text": "AZURE_CREDENTIALS only works on AWS" }
+      ],
+      "answer": ["a"],
+      "explanation": "OIDC issues ephemeral per-job tokens with no static secret to leak or rotate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your `azure/login@v2` step fails with `Unable to get ACTIONS_ID_TOKEN_REQUEST_URL env variable`. What is missing in the workflow YAML?",
+      "options": [
+        { "id": "a", "text": "permissions: id-token: write" },
+        { "id": "b", "text": "runs-on: windows-latest" },
+        { "id": "c", "text": "strategy: matrix" },
+        { "id": "d", "text": "services: redis" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitHub Actions requires id-token: write permission to expose the OIDC token-minting endpoint to the runner."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must every CI build push an immutable commit SHA tag (`${{ github.sha }}`) rather than `:latest`?",
+      "options": [
+        { "id": "a", "text": "kubectl set image only triggers a rolling update when the image string changes; reusing :latest skips rollouts and blocks rollbacks" },
+        { "id": "b", "text": "ACR rejects images tagged :latest" },
+        { "id": "c", "text": "Docker cannot build :latest on Linux" },
+        { "id": "d", "text": "OIDC requires SHA tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "A distinct SHA tag changes the Pod template spec, forcing a real rollout and enabling 1-to-1 commit traceability."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must a deploy workflow end with `kubectl rollout status deployment/demo-app --timeout=180s`?",
+      "options": [
+        { "id": "a", "text": "kubectl set image returns 0 immediately after API submission; rollout status fails the job red if new pods CrashLoopBackOff" },
+        { "id": "b", "text": "kubectl set image does not work without it" },
+        { "id": "c", "text": "rollout status pushes the image to ACR" },
+        { "id": "d", "text": "rollout status creates the Ingress IP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without rollout status, a crash-looping deploy reports a false green checkmark in GitHub Actions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You renamed your default branch from `master` to `main` and `azure/login@v2` now fails with `AADSTS70021: No matching federated identity record`. Why?",
+      "options": [
+        { "id": "a", "text": "The Entra ID federated credential's subject claim is still pinned to refs/heads/master instead of refs/heads/main" },
+        { "id": "b", "text": "GitHub Actions does not support main branches" },
+        { "id": "c", "text": "Your AKS cluster stopped" },
+        { "id": "d", "text": "ACR deleted the repository" }
+      ],
+      "answer": ["a"],
+      "explanation": "Entra ID matches the OIDC JWT subject claim (repo:<org>/<repo>:ref:refs/heads/<branch>) exactly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "CI builds and pushes the SHA image to ACR cleanly, yet `kubectl rollout status` times out with pods in `ImagePullBackOff` (`401 Unauthorized`). Which identity is missing a role?",
+      "options": [
+        { "id": "a", "text": "The AKS cluster's kubelet Managed Identity is missing AcrPull on the ACR (--attach-acr)" },
+        { "id": "b", "text": "GitHub Actions is missing AcrPush" },
+        { "id": "c", "text": "Your laptop is logged out of az acr login" },
+        { "id": "d", "text": "Key Vault is soft-deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "CI uses AcrPush to push, while AKS worker nodes use their kubelet identity (AcrPull) to pull."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two Azure roles does the GitHub Actions CI identity typically need?",
+      "options": [
+        { "id": "a", "text": "AcrPush on the ACR and Azure Kubernetes Service Cluster User Role (plus RBAC Writer if Azure RBAC is enabled) on AKS" },
+        { "id": "b", "text": "AcrPull only" },
+        { "id": "c", "text": "Network Contributor only" },
+        { "id": "d", "text": "Key Vault Purge Operator" }
+      ],
+      "answer": ["a"],
+      "explanation": "CI needs AcrPush to upload images and AKS cluster user/writer rights to update Deployments."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the cost consequence of triggering the Docker build/push workflow on every commit to every branch and PR instead of only `push` to `main`?",
+      "options": [
+        { "id": "a", "text": "Wasted CI runner minutes and growing ACR storage from uncleaned image tags/layers never meant to deploy" },
+        { "id": "b", "text": "Free unlimited ACR storage" },
+        { "id": "c", "text": "AKS automatically deletes all branches" },
+        { "id": "d", "text": "Ingress stops routing traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scoping deploys to main (and adding ACR retention policies) prevents unnecessary CI minutes and registry storage bloat."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: With OIDC federation, you still store `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` in GitHub—which are non-secret identifiers rather than passwords.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "OIDC uses those three public IDs to locate your Entra app and tenant while authenticating via signed GitHub JWTs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in AKS during a failed `kubectl rollout status` if standard `RollingUpdate` defaults are intact?",
+      "options": [
+        { "id": "a", "text": "New broken pods enter CrashLoopBackOff while healthy old pods continue serving traffic" },
+        { "id": "b", "text": "AKS immediately deletes all healthy old pods" },
+        { "id": "c", "text": "The AKS cluster shuts down" },
+        { "id": "d", "text": "ACR deletes the previous SHA tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Kubernetes RollingUpdate halts progression when new pods fail readiness, keeping old healthy pods alive."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which `kubectl` command rolls a Deployment back to its previous healthy ReplicaSet after a bad SHA deploy?",
+      "options": [
+        { "id": "a", "text": "kubectl rollout undo deployment/demo-app" },
+        { "id": "b", "text": "kubectl delete deployment demo-app" },
+        { "id": "c", "text": "az acr delete" },
+        { "id": "d", "text": "kubectl top pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "kubectl rollout undo reverts the Deployment's pod template to the prior ReplicaSet's immutable SHA tag."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where do GitHub Actions workflow YAML files live in a repository?",
+      "options": [
+        { "id": "a", "text": ".github/workflows/*.yml" },
+        { "id": "b", "text": ".azure/pipelines/*.json" },
+        { "id": "c", "text": "k8s/actions/*.yaml" },
+        { "id": "d", "text": "~/.kube/workflows/" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitHub Actions automatically discovers workflow files under .github/workflows/."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Re-running yesterday's passing GitHub Actions job when everything is tagged `:latest` guarantees Kubernetes will pull and roll out the old image.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because the Pod spec string (:latest) did not change, kubectl set image produces zero diff and triggers no rollout."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command verifies from ACR that your commit SHA image tag was actually pushed?",
+      "options": [
+        { "id": "a", "text": "az acr repository show-tags --name acraskslearn --repository demo-app --output table" },
+        { "id": "b", "text": "kubectl get ingress" },
+        { "id": "c", "text": "az aks show --query powerState" },
+        { "id": "d", "text": "kubectl auth can-i" }
+      ],
+      "answer": ["a"],
+      "explanation": "az acr repository show-tags lists all pushed tags (including the 40-char commit SHA) in ACR."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which `azure/login@v2` authentication mechanism requires zero secret rotation?",
+      "options": [
+        { "id": "a", "text": "OIDC federation" },
+        { "id": "b", "text": "Service Principal password JSON (AZURE_CREDENTIALS)" },
+        { "id": "c", "text": "ACR admin user password" },
+        { "id": "d", "text": "Static SSH private key" }
+      ],
+      "answer": ["a"],
+      "explanation": "OIDC uses short-lived federated tokens with zero static secrets to rotate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why do we combine `contents: read` with `id-token: write` in the workflow `permissions` block?",
+      "options": [
+        { "id": "a", "text": "contents: read allows checking out the repo while id-token: write allows minting the OIDC JWT under least privilege" },
+        { "id": "b", "text": "id-token: write lets CI push commits to main" },
+        { "id": "c", "text": "contents: read disables Docker caching" },
+        { "id": "d", "text": "Both are required by kubectl" }
+      ],
+      "answer": ["a"],
+      "explanation": "Granting only contents: read and id-token: write follows least-privilege workflow permissions."
+    }
+  ]
+}

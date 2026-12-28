@@ -1,0 +1,215 @@
+{
+  "title": "Rebasing and History Rewriting",
+  "topic": "git",
+  "difficulty": "intermediate",
+  "module": "learn/08-git-and-version-control/03-rebasing-and-history-rewriting/README.md",
+  "description": "Commit-replay mechanics, Golden Rule of Rebasing, interactive rebase (-i), --autosquash, rebase --onto, --force-with-lease, ORIG_HEAD, and git bisect.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does `git rebase main` generate brand-new SHA-1 hashes for every replayed commit on your feature branch?",
+      "options": [
+        { "id": "a", "text": "Git renames every file during a rebase" },
+        { "id": "b", "text": "A commit's SHA-1 includes its parent commit hash, so changing the base cascades new hashes to all descendants" },
+        { "id": "c", "text": "Rebase converts SHA-1 hashes to SHA-256" },
+        { "id": "d", "text": "Git compresses commits into annotated tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "Changing the parent pointer of the first replayed commit changes its SHA-1, which in turn changes the parent hash and SHA-1 of every subsequent commit."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the Golden Rule of Rebasing?",
+      "options": [
+        { "id": "a", "text": "Always pass --force when pushing to main" },
+        { "id": "b", "text": "Never rebase commits that have already been pushed to a public or shared branch" },
+        { "id": "c", "text": "Always squash every commit into a single commit before running tests" },
+        { "id": "d", "text": "Never rebase more than 3 commits at a time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rewriting shared history breaks teammates' local tracking branches and causes duplicate-commit merge storms."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `git rebase -i`, what is the difference between `squash` and `fixup`?",
+      "options": [
+        { "id": "a", "text": "squash deletes the commit; fixup keeps it separate" },
+        { "id": "b", "text": "Both meld the commit into the previous one, but squash combines messages while fixup discards the child message" },
+        { "id": "c", "text": "fixup opens an editor; squash does not" },
+        { "id": "d", "text": "squash only works on merge commits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use `fixup` (`f`) to fold noisy review/lint fixes into an earlier commit without cluttering the commit message."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which `git rebase -i` command pauses the replay so you can split a commit or amend files mid-history?",
+      "options": [
+        { "id": "a", "text": "reword" },
+        { "id": "b", "text": "edit" },
+        { "id": "c", "text": "drop" },
+        { "id": "d", "text": "pick" }
+      ],
+      "answer": ["b"],
+      "explanation": "`edit` (`e`) pauses the rebase right after applying that commit so you can run `git reset HEAD~1`, split changes, or amend before `git rebase --continue`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do `git commit --fixup <sha>` and `git rebase -i --autosquash` work together?",
+      "options": [
+        { "id": "a", "text": "They push directly to main without review" },
+        { "id": "b", "text": "--autosquash automatically reorders `fixup!` commits next to their target <sha> and marks them as `fixup`" },
+        { "id": "c", "text": "They convert a rebase into a merge commit" },
+        { "id": "d", "text": "They delete all untracked files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tagging a fix with `--fixup <sha>` lets `--autosquash` place and mark it automatically in the interactive todo list."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "`feature-ui` was branched off `feature-api`, and `feature-api` was squash-merged into `main`. Which command moves ONLY `feature-ui`'s unique commits onto `main`?",
+      "options": [
+        { "id": "a", "text": "git rebase main feature-ui" },
+        { "id": "b", "text": "git rebase --onto main feature-api feature-ui" },
+        { "id": "c", "text": "git merge --squash feature-api" },
+        { "id": "d", "text": "git cherry-pick main..feature-api" }
+      ],
+      "answer": ["b"],
+      "explanation": "`git rebase --onto <newbase> <oldbase> <branch>` skips everything reachable from `feature-api` and replays only `feature-ui`'s unique commits onto `main`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is `git push --force-with-lease` preferred over `git push --force` after rebasing a PR branch?",
+      "options": [
+        { "id": "a", "text": "It skips CI checks" },
+        { "id": "b", "text": "It performs an atomic Compare-and-Swap, rejecting the push if the remote branch changed since your last fetch" },
+        { "id": "c", "text": "It automatically merges conflicts on GitHub" },
+        { "id": "d", "text": "It preserves the old SHA-1 hashes on the server" }
+      ],
+      "answer": ["b"],
+      "explanation": "--force-with-lease prevents silently overwriting commits pushed by a teammate or CI bot."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the subtle pitfall of running `git fetch` blindly right before `git push --force-with-lease`?",
+      "options": [
+        { "id": "a", "text": "git fetch deletes your local branch" },
+        { "id": "b", "text": "Fetching updates your local origin/<branch> bookmark, making the lease check pass even if you haven't integrated the remote commits" },
+        { "id": "c", "text": "git fetch disables --force-with-lease" },
+        { "id": "d", "text": "It converts the push into a fast-forward" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always inspect `git log HEAD..origin/<branch>` or rebase after fetching before force-pushing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which pointer does Git save right before a rebase so you can undo a completed bad rebase in one command?",
+      "options": [
+        { "id": "a", "text": "FETCH_HEAD" },
+        { "id": "b", "text": "ORIG_HEAD (`git reset --hard ORIG_HEAD`)" },
+        { "id": "c", "text": "MERGE_HEAD" },
+        { "id": "d", "text": "CHERRY_PICK_HEAD" }
+      ],
+      "answer": ["b"],
+      "explanation": "Git records the pre-operation commit hash in .git/ORIG_HEAD before destructive operations like rebase and reset."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many steps does `git bisect` take at most to find a regression across 128 linear commits?",
+      "options": [
+        { "id": "a", "text": "128" },
+        { "id": "b", "text": "64" },
+        { "id": "c", "text": "7 (log2 of 128)" },
+        { "id": "d", "text": "16" }
+      ],
+      "answer": ["c"],
+      "explanation": "git bisect performs binary search over the commit range in O(log2 N) steps."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command automates `git bisect` using a test or benchmark script?",
+      "options": [
+        { "id": "a", "text": "git bisect exec <script>" },
+        { "id": "b", "text": "git bisect run <script>" },
+        { "id": "c", "text": "git bisect auto <script>" },
+        { "id": "d", "text": "git bisect test <script>" }
+      ],
+      "answer": ["b"],
+      "explanation": "`git bisect run <script>` runs the script at each midpoint (exit 0 = good, non-zero = bad) until it isolates the first bad commit."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: After `git bisect` finishes, your repository automatically returns to your original branch without running `git bisect reset`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "git bisect leaves HEAD detached at the offending commit until you run `git bisect reset`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "During a `git rebase` conflict, which branch does `--theirs` represent?",
+      "options": [
+        { "id": "a", "text": "The target base branch (main)" },
+        { "id": "b", "text": "Your feature commit currently being replayed" },
+        { "id": "c", "text": "The remote origin/main" },
+        { "id": "d", "text": "The common ancestor" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rebase checks out the target base first (HEAD / --ours) and replays your feature commits on top (--theirs)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "By default, what happens to merge commits when you run `git rebase main`?",
+      "options": [
+        { "id": "a", "text": "They are preserved unless you pass --flatten" },
+        { "id": "b", "text": "They are flattened/dropped unless you pass `--rebase-merges`" },
+        { "id": "c", "text": "Git aborts with an error" },
+        { "id": "d", "text": "They are converted into tags" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard `git rebase` replays non-merge commits linearly; `--rebase-merges` preserves internal merge topology."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did `git filter-repo` replace `git filter-branch` for purging leaked secrets or giant blobs from history?",
+      "options": [
+        { "id": "a", "text": "filter-repo runs via fast-export/fast-import streams in seconds and cleans up backup refs automatically" },
+        { "id": "b", "text": "filter-branch only works on Windows" },
+        { "id": "c", "text": "filter-repo keeps the secret in .git/refs/original" },
+        { "id": "d", "text": "filter-branch cannot rewrite commit messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "git filter-branch is slow and leaves original refs behind; git filter-repo is fast, safe, and officially recommended."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a rebase pauses on a conflict and you want to cancel the entire rebase and return to your pre-rebase state, what do you run?",
+      "options": [
+        { "id": "a", "text": "git rebase --skip" },
+        { "id": "b", "text": "git rebase --abort" },
+        { "id": "c", "text": "git merge --abort" },
+        { "id": "d", "text": "git commit --amend" }
+      ],
+      "answer": ["b"],
+      "explanation": "`git rebase --abort` cleanly cancels the in-progress rebase and restores your branch to its original commit."
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "title": "Basic Local Git Workflow",
+  "topic": "git",
+  "difficulty": "beginner",
+  "module": "learn/08-git-and-version-control/01-basic-local-workflow/README.md",
+  "description": "Staging Area transactions, git status -s codes, git add -p hunk staging, diff comparisons, .gitignore precedence, and safe undo with git restore.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In `git status -s`, what does the two-letter code `MM` indicate?",
+      "options": [
+        { "id": "a", "text": "The file has a merge conflict in both branches" },
+        { "id": "b", "text": "The file has staged changes in the Index AND additional unstaged edits on disk" },
+        { "id": "c", "text": "The file was moved and renamed" },
+        { "id": "d", "text": "The file is tracked in two submodules" }
+      ],
+      "answer": ["b"],
+      "explanation": "Column 1 (M) shows staged changes relative to HEAD, and Column 2 (M) shows further unstaged modifications in the working directory."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which command compares the Staging Area (.git/index) against the current HEAD commit?",
+      "options": [
+        { "id": "a", "text": "git diff" },
+        { "id": "b", "text": "git diff --staged" },
+        { "id": "c", "text": "git diff HEAD" },
+        { "id": "d", "text": "git status --porcelain" }
+      ],
+      "answer": ["b"],
+      "explanation": "git diff --staged (or --cached) shows the exact snapshot difference between the Index and HEAD."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `git diff` (with no flags) compare?",
+      "options": [
+        { "id": "a", "text": "Working Directory vs. Staging Area (Index)" },
+        { "id": "b", "text": "Staging Area vs. HEAD" },
+        { "id": "c", "text": "Local main vs. origin/main" },
+        { "id": "d", "text": "Working Directory vs. last stash" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plain git diff compares your unstaged working directory edits against what is currently staged in .git/index."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You accidentally ran `git add .env.staging`. Which command safely unstages it while keeping the file on disk?",
+      "options": [
+        { "id": "a", "text": "git restore .env.staging" },
+        { "id": "b", "text": "git restore --staged .env.staging" },
+        { "id": "c", "text": "git rm .env.staging" },
+        { "id": "d", "text": "git reset --hard HEAD" }
+      ],
+      "answer": ["b"],
+      "explanation": "git restore --staged resets the Index entry back to HEAD without modifying your working directory file."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you run `git restore app.go` without `--staged` on a file with unstaged edits?",
+      "options": [
+        { "id": "a", "text": "It moves the file to the stash stack" },
+        { "id": "b", "text": "It overwrites the working directory file from the Index, permanently discarding unstaged edits" },
+        { "id": "c", "text": "It only unstages the file" },
+        { "id": "d", "text": "It deletes the file from .git/objects" }
+      ],
+      "answer": ["b"],
+      "explanation": "git restore <file> is destructive for unstaged edits—it overwrites the disk file with the version in the Index."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You added `app.log` to `.gitignore`, but `git status` still shows `modified: app.log`. Why?",
+      "options": [
+        { "id": "a", "text": ".gitignore syntax requires a leading slash" },
+        { "id": "b", "text": ".gitignore only applies to untracked files; app.log is already tracked in .git/index" },
+        { "id": "c", "text": "Git caches .gitignore for 24 hours" },
+        { "id": "d", "text": ".gitignore is only enforced by GitHub on push" }
+      ],
+      "answer": ["b"],
+      "explanation": "Once a file is tracked in the Index, .gitignore has no effect until you remove it from the index with `git rm --cached app.log`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which command stops tracking an already-committed `.env` file while keeping the file intact on your local disk?",
+      "options": [
+        { "id": "a", "text": "git rm .env" },
+        { "id": "b", "text": "git rm --cached .env" },
+        { "id": "c", "text": "git restore --staged .env" },
+        { "id": "d", "text": "git clean -fd .env" }
+      ],
+      "answer": ["b"],
+      "explanation": "git rm --cached removes the entry from .git/index so the next commit untracks it, while leaving the physical file on disk."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you stage a 3-line hotfix in `billing.py` while leaving 50 lines of unfinished refactoring in the same file unstaged?",
+      "options": [
+        { "id": "a", "text": "git add billing.py" },
+        { "id": "b", "text": "git add -p billing.py" },
+        { "id": "c", "text": "git commit -am \"fix: billing\"" },
+        { "id": "d", "text": "git add -N billing.py" }
+      ],
+      "answer": ["b"],
+      "explanation": "git add -p (patch mode) prompts you hunk by hunk (y/n/s/e) so you can stage only the hotfix."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: `git commit -am \"feat: add auth\"` automatically stages newly created untracked files (`??`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The -a flag only stages modifications and deletions of already-tracked files; brand-new untracked files are ignored."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which command shelves both tracked modifications AND brand-new untracked files onto the stash stack?",
+      "options": [
+        { "id": "a", "text": "git stash" },
+        { "id": "b", "text": "git stash push -u -m \"wip\"" },
+        { "id": "c", "text": "git stash pop" },
+        { "id": "d", "text": "git restore --worktree ." }
+      ],
+      "answer": ["b"],
+      "explanation": "A plain `git stash` skips untracked files; passing `-u` (`--include-untracked`) includes them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which command tells you the exact `.gitignore` file and line number causing a path to be ignored?",
+      "options": [
+        { "id": "a", "text": "git status --ignored" },
+        { "id": "b", "text": "git check-ignore -v <path>" },
+        { "id": "c", "text": "git ls-files --others" },
+        { "id": "d", "text": "git config --list" }
+      ],
+      "answer": ["b"],
+      "explanation": "git check-ignore -v prints the matching ignore file, line number, pattern, and path."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Where should you put personal, repo-specific ignore patterns (like scratch scripts) without modifying the team's shared `.gitignore`?",
+      "options": [
+        { "id": "a", "text": ".git/info/exclude" },
+        { "id": "b", "text": ".git/HEAD" },
+        { "id": "c", "text": ".git/index" },
+        { "id": "d", "text": ".git/refs/ignore" }
+      ],
+      "answer": ["a"],
+      "explanation": ".git/info/exclude applies local ignore rules to the current repository only and is never committed or pushed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you use `git add -p` on a brand-new untracked file?",
+      "options": [
+        { "id": "a", "text": "Run git add -p <file> directly" },
+        { "id": "b", "text": "Run git add -N <file> (--intent-to-add) first, then git add -p <file>" },
+        { "id": "c", "text": "Run git stash push -u first" },
+        { "id": "d", "text": "You must commit the file empty first" }
+      ],
+      "answer": ["b"],
+      "explanation": "git add -N registers an empty entry for the untracked path in the Index so patch mode can inspect its hunks."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which status code in `git status -s` means a file was newly staged and then edited again on disk before committing?",
+      "options": [
+        { "id": "a", "text": "??" },
+        { "id": "b", "text": "A " },
+        { "id": "c", "text": "AM" },
+        { "id": "d", "text": "UU" }
+      ],
+      "answer": ["c"],
+      "explanation": "AM means Added to the Index (A) and Modified in the working tree (M)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is bundling 3 weeks of unrelated features, a DB migration, and a security patch into one commit dangerous in production?",
+      "options": [
+        { "id": "a", "text": "Git limits commits to 1,000 lines" },
+        { "id": "b", "text": "Running git revert on the mega-commit to roll back the DB migration also erases the security patch" },
+        { "id": "c", "text": "Packfiles cannot compress commits over 500 lines" },
+        { "id": "d", "text": "CI runners refuse to clone commits with multiple files" }
+      ],
+      "answer": ["b"],
+      "explanation": "Atomic commits allow surgical reverts; mega-commits couple unrelated changes so rolling back one breaks the others."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `git status` flag produces stable, machine-parseable output for release scripts regardless of user locale or color settings?",
+      "options": [
+        { "id": "a", "text": "git status --verbose" },
+        { "id": "b", "text": "git status --porcelain" },
+        { "id": "c", "text": "git status --long" },
+        { "id": "d", "text": "git status --branch" }
+      ],
+      "answer": ["b"],
+      "explanation": "git status --porcelain guarantees a stable format for scripts; empty stdout indicates a completely clean working tree."
+    }
+  ]
+}

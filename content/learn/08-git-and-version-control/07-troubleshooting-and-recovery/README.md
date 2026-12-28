@@ -1,11 +1,29 @@
 # Module 07: Git Troubleshooting and Disaster Recovery
 
-> **Prerequisites:** [Module 00 (Git Object Model)](../00-git-object-model-and-mental-model/README.md), [Module 02 (Branching and Merging)](../02-branching-and-merging/README.md), [Module 03 (Rebasing and History Rewriting)](../03-rebasing-and-history-rewriting/README.md).  
-> **Estimated Reading Time:** 27 minutes  
-> **Target Audience:** Backend Developers, Site Reliability Engineers, DevOps Incident Handlers.
+<!-- hero: hld -->
+**Track 08: Git & Version Control · Lesson 8 of 9** · Prerequisites: [Module 00 (Git Object Model)](../00-git-object-model-and-mental-model/README.md), [Module 02 (Branching and Merging)](../02-branching-and-merging/README.md), [Module 03 (Rebasing and History Rewriting)](../03-rebasing-and-history-rewriting/README.md)
 
-> [!NOTE]
-> **In one line:** Because Git's object store (`.git/objects`) is content-addressed and append-only, almost any committed work "lost" via `reset --hard`, bad rebases, or deleted branches remains recoverable for 30–90 days via `git reflog` and `git fsck --lost-found`.
+> [!sixty]
+> 1. **Committed work in Git is almost never lost for 30–90 days.** `git reset --hard` and bad rebases only move branch pointers; the commits remain in `.git/objects/` and `.git/logs/` (`git reflog`).
+> 2. **Know the three `reset` modes.** `--soft` moves `HEAD` (keeps changes staged), `--mixed` (default) unstages changes, and `--hard` overwrites both `.git/index` and your working directory.
+> 3. **Never run `git gc --prune=now` during an incident.** Aggressive garbage collection permanently deletes dangling blobs and orphaned commits before you can rescue them.
+> 4. **`git bisect run` isolates regressions in $\lceil \log_2(N+1) \rceil$ steps.** Return exit code `0` for good, `1` for bad, and `125` to skip unbuildable commits.
+> 5. **Uncommitted working-tree edits have no reflog.** Until you run `git add` or `git commit`, `git restore .` or `git reset --hard` overwrites disk bytes permanently.
+
+## Roadmap
+
+When a `git reset --hard` wipes a hotfix, a teammate force-pushes over a release branch, or a subtle regression hides inside 400 commits, panic leads to destructive commands like `git gc --prune=now`. Navigating reflogs, `fsck`, and automated bisection turns Git recovery into a calm, deterministic playbook.
+
+After this lecture you will be able to:
+- Distinguish `--soft`, `--mixed`, and `--hard` reset behavior across `HEAD`, `.git/index`, and the working directory.
+- Recover orphaned commits, botched rebases, and staged-but-uncommitted blobs using `git reflog`, `ORIG_HEAD`, and `git fsck --lost-found`.
+- Automate regression hunting in $O(\log_2 N)$ steps using `git bisect run` with exit code `125` for unbuildable commits.
+- Restore force-pushed remote branches safely and re-introduce previously reverted feature branches without losing code.
+
+> [!key]
+> Because `.git/objects` is append-only and content-addressed, **stop and check `git reflog` or `git fsck --lost-found` first**—never run `git gc --prune=now` when recovering lost work.
+
+<!-- play: learn-git-merge-lab -->
 
 > [!TIP]
 > **The Golden Rule of Git Recovery:** **In Git, almost nothing that has been committed is ever truly lost.** When you make a catastrophic mistake (such as `git reset --hard` or a botched rebase), the commits are not deleted—only the branch pointer moved! Use **`git reflog`** to find the lost commit hash and restore your work with `git reset --hard HEAD@{n}` or `git switch -c rescue <sha>`.
@@ -31,6 +49,12 @@ It is **not** a magic undo button for uncommitted files on disk. If you edit a f
 1. **Zero-Panic Incident Response:** Understanding reflogs turns a potential 4-hour rewrite during a SEV-1 outage into a 10-second `git reset --hard HEAD@{1}`.
 2. **Sub-Minute Root Cause Isolation:** `git bisect run` narrows a regression across 512 commits in just **9 automated test runs** instead of hours of manual `git log` guessing.
 3. **Safe Recovery of Force-Pushed Shared Branches:** Knowing how to inspect remote/local reflogs and recover with `--force-with-lease` prevents permanent history loss on release branches.
+
+> [!model]
+> Think of `git reflog` as a **black-box flight recorder for your local `.git/HEAD` and branch pointers**: even if you crash a branch with `reset --hard` or a botched rebase, the recorder keeps every coordinate for 30–90 days so you can jump straight back to `HEAD@{n}`.
+
+> [!pitfall]
+> **Running `git gc --prune=now` or assuming `git reflog` is synced with `origin`.** `gc --prune=now` permanently erases dangling objects before recovery, while `git reflog` is strictly local to `.git/logs/`—unpushed commits on a wiped laptop cannot be recovered from a teammate's reflog.
 
 ---
 
@@ -596,31 +620,92 @@ cd ~ && rm -rf /tmp/git-recovery-lab
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Git Troubleshooting & Recovery — Master Cheat Sheet
+> ### 1. Reset Modes (`HEAD~1`)
+> - `git reset --soft HEAD~1` — Move `HEAD` back; keep changes **staged** in `.git/index`
+> - `git reset --mixed HEAD~1` — Default; move `HEAD` back and **unstage** changes (disk untouched)
+> - `git reset --hard HEAD~1` — Move `HEAD` back and **wipe** staging + working directory (destructive to uncommitted edits)
+>
+> ### 2. Recovery & Automated Bisect Playbooks
+> - `git reflog` / `git reset --hard HEAD@{n}` — Recover lost commits after `reset --hard` or botched rebase
+> - `git branch feat && git reset --hard HEAD~1` — Move an accidental commit off `main` onto a new branch
+> - `git fsck --lost-found` — Recover dangling blobs staged with `git add` before `reset --hard`
+> - `git revert <sha>` (or `git revert -m 1 <merge_sha>`) — Safely undo pushed commits on shared branches
+> - `git bisect start HEAD <good_sha>` + `git bisect run <script>` — Automated binary search (`0`=good, `1`=bad, `125`=skip)
+>
+> ### 3. Incident Safety Checklist
+> - [ ] Never run `git gc --prune=now` while recovering lost commits or dangling blobs
+> - [ ] Exit `git bisect` with `git bisect reset` when finished so `HEAD` does not remain detached
+> - [ ] Rotate leaked credentials immediately before running `git filter-repo`
+> - [ ] Revert the revert commit (`git revert <revert_sha>`) before re-merging a previously reverted feature branch
 
-```text
-+-----------------------------------------------------------------------------+
-|                MODULE 07: TROUBLESHOOTING & DISASTER RECOVERY               |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: Committed work is never lost for 30-90 days. Check git reflog! |
-+-----------------------------------------------------------------------------+
-| RESET MODES                                                                 |
-|   --soft  HEAD~1 -> Undo commit, keep changes STAGED                        |
-|   --mixed HEAD~1 -> Undo commit, keep changes UNSTAGED on disk (default)    |
-|   --hard  HEAD~1 -> Undo commit AND wipe staging + working tree (DANGEROUS) |
-+-----------------------------------------------------------------------------+
-| RECOVERY PLAYBOOKS                                                          |
-|   Lost commit after reset/rebase : git reflog -> git reset --hard HEAD@{n}  |
-|   Committed on wrong branch      : git branch feat && git reset --hard HEAD~1
-|   Deleted branch / orphan object : git fsck --unreachable --no-reflogs      |
-|   Undo pushed commit safely      : git revert <sha> (never force-push main) |
-+-----------------------------------------------------------------------------+
-| AUTOMATED BISECT (O(log2 N))                                                |
-|   git bisect start HEAD v2.3.0                                              |
-|   git bisect run ./test.sh   (0=good, 1=bad, 125=skip unbuildable commit)   |
-|   git bisect reset           (return to normal HEAD when finished)          |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **What can `git reflog` recover, and what is permanently outside its reach?**  
+> `git reflog` records every local `HEAD` and branch pointer movement in `.git/logs/` for 30–90 days, allowing recovery from `git reset --hard`, deleted branches, and botched rebases. However, it cannot recover **uncommitted** working-directory edits discarded before `git add`/`git commit`, nor can it recover unpushed commits from another developer's machine (reflogs are strictly local).
+
+> [!interview]
+> **During `git bisect run`, several historical commits fail to compile and threaten to misidentify the culprit. How do you handle them?**  
+> Make the bisect script run the build step first and **exit with code `125`** if compilation fails. Git treats exit code `125` as "skip this commit" and tests an adjacent commit instead.
+
+> [!interview]
+> **You staged a brand-new file with `git add`, never committed it, and then ran `git reset --hard HEAD`. How do you get it back?**  
+> `git add` immediately wrote the file's contents as a blob object into `.git/objects/`. Run `git fsck --lost-found`, inspect the dangling blobs in `.git/lost-found/other/` (or with `git cat-file -p <hash>`), and redirect the matching blob back to the file path.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Git Troubleshooting & Recovery Quiz](/practice/quiz/learn-git-07-troubleshooting-recovery/).
+
+<details>
+<summary><strong>1. Which <code>git reset</code> mode rewinds <code>HEAD</code> by one commit while keeping all changes staged in <code>.git/index</code>?</strong></summary>
+
+`git reset --soft HEAD~1`.
+</details>
+
+<details>
+<summary><strong>2. Why must you NEVER run <code>git gc --prune=now</code> while trying to rescue a lost commit?</strong></summary>
+
+It immediately deletes unreachable/dangling objects from `.git/objects/`, permanently destroying orphaned commits and staged blobs before `reflog` or `fsck` can rescue them.
+</details>
+
+<details>
+<summary><strong>3. What special exit code should a <code>git bisect run</code> script return when a historical commit fails to compile?</strong></summary>
+
+Exit code **`125`**, which tells `git bisect` to skip that commit without marking it good or bad.
+</details>
+
+<details>
+<summary><strong>4. How many steps does <code>git bisect</code> need at most to isolate a regression across 512 commits?</strong></summary>
+
+$\lceil \log_2(513) \rceil = 10$ steps (or 9 splits for 512 intervals).
+</details>
+
+<details>
+<summary><strong>5. Are <code>git reflog</code> entries shared with teammates when you run <code>git push</code>?</strong></summary>
+
+No—reflogs are strictly local to `.git/logs/` on each machine and are never transferred over `git push` or `git fetch`.
+</details>
+
+<details>
+<summary><strong>6. How do you move an accidental commit off <code>main</code> onto a new feature branch locally?</strong></summary>
+
+Run `git branch feat/my-fix` to bookmark the commit, `git reset --hard HEAD~1` to rewind `main`, and `git switch feat/my-fix`.
+</details>
+
+---
+
+## Summary
+
+- **Immutable safety net:** Committed work (and `git add`-ed blobs) stays in `.git/objects/` for 30–90 days; rescue via `git reflog`, `ORIG_HEAD`, and `git fsck --lost-found`.
+- **Reset precision:** Use `--soft` to re-craft commits, `--mixed` to unstage while keeping disk edits, and `--hard` only when discarding edits intentionally.
+- **Automated bisection:** `git bisect run` finds regressions in $O(\log_2 N)$ steps using `0` (good), `1` (bad), and `125` (skip unbuildable).
+- **Safe trunk undo:** Never force-push `main`; use `git revert` (and remember to revert the revert before re-merging a previously reverted branch).
+- **Next:** Move to [08 · Capstone Project: Realistic Collaboration History](../08-capstone-project/README.md) to synthesize the entire Git curriculum in a multi-engineer simulation.
 
 ---
 

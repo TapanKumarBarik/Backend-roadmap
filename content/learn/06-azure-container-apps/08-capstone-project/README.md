@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** Azure Container Apps Environments, Ingress, KEDA Autoscaling, VNet Integration, Revisions & Dapr, Managed Identity & Key Vault, and Log Analytics (Modules 01–07).  
-> **Estimated Reading Time:** 60–90 minutes (hands-on architecture, build, verification, and teardown)  
-> **Target Audience:** Backend Engineers, Cloud Platform Engineers, Site Reliability Engineers.
+<!-- hero: hld -->
+**Track 06: Azure Container Apps · Lesson 9 of 9** · Prerequisites: Monitoring & Log Analytics (`learn/06-azure-container-apps/07-monitoring-and-log-analytics`)
+
+> [!sixty]
+> 1. **Build and verify strictly outside-in.** Layer by layer: Resource Group -> VNet & Subnet -> Log Analytics -> ACA Environment -> User-Assigned Identity & Key Vault RBAC -> Internal Backend -> External Frontend -> Canary & Telemetry.
+> 2. **Both `frontend` and `backend` must share one Environment.** Dapr service invocation (`http://localhost:3500/v1.0/invoke/backend/method/`) never crosses Environment boundaries, even inside the same VNet.
+> 3. **Size your custom VNet subnet before creating the Environment.** `/23` minimum for Consumption-only or `/27` minimum for Workload Profiles; subnet and VNet integration are immutable.
+> 4. **Keep `frontend--v1` active at `0%` during canary bake windows.** Deactivating `v1` immediately forces a cold `revision activate` delay if `v2` needs rollback.
+> 5. **Delete the entire Resource Group (`rg-aca-capstone`) on completion.** Removing `rg-aca-capstone` cleans up Environments, Key Vault, and Log Analytics workspaces together.
 
 > [!TIP]
 > **The Golden Rule of End-to-End Integration:** Build and verify strictly **outside-in** layer by layer—Resource Group -> VNet & Subnet -> Log Analytics Workspace -> Container Apps Environment -> User-Assigned Identity & Vault RBAC -> Internal Backend -> External Frontend -> Canary Split & Load Telemetry—so every fault is isolated to the single layer you just added.
+
+## Roadmap
+
+This capstone combines every capability from Modules 00–07 into a single VNet-integrated, Dapr-connected, Key Vault-backed, KEDA-autoscaled, multi-revision production topology—and walks you through full verification and clean teardown.
+
+After this lecture you will be able to:
+- Architect and deploy a two-tier ACA system inside a custom VNet with a dedicated subnet and custom Log Analytics workspace.
+- Wire internal Dapr mTLS invocation from an external canary-split frontend to an internal Key Vault-backed backend.
+- Correlate `Replicas` metrics with `ContainerAppSystemLogs_CL` KQL queries under load.
+- Execute a zero-leakage teardown and evaluate when a workload should graduate from ACA to AKS (Track 07).
+
+> [!key]
+> Isolate every integration fault by verifying each layer outside-in (VNet -> Environment -> Identity/RBAC -> Backend -> Frontend -> Canary -> Telemetry) before moving to the next.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -40,6 +61,12 @@ flowchart LR
     Env["ACA Env"] -->|Metrics| Metrics["Azure Monitor"]
     Env -->|Logs| LAW["Log Analytics"]
 ```
+
+> [!model]
+> Think of the ACA Capstone like **assembling a multi-stage rocket on the launchpad**: you pressure-test the pad (VNet + `/23` or `/27` subnet), fuel lines (Log Analytics + Key Vault RBAC), and second stage (`backend` internal + Dapr) before igniting the public first stage (`frontend` canary + KEDA).
+
+> [!pitfall]
+> **Deactivating `frontend--v1` the instant `frontend--v2` hits 100% traffic.** If `v2` leaks memory 10 minutes later, an already-deactivated `v1` cannot take instant traffic—you must reactivate it first. Keep `v1` active at `0%` weight until the bake window passes.
 
 ---
 
@@ -458,6 +485,93 @@ Which platform fits, and why?
 **AKS** is the right choice. ACA intentionally abstracts away nodes and cluster-wide primitives—it does **not** expose DaemonSets, custom CNI/eBPF plugins, privileged host access, or fine-grained PersistentVolume topology control. When you need node-level control, custom operators, or heavy stateful storage orchestration, you graduate from ACA to AKS (Track 07).
 
 </details>
+
+---
+
+> [!cheatsheet] ACA Capstone Architecture — Master Cheat Sheet
+> ### 1. Outside-In Build Order
+> - `az network vnet create`: Provision VNet + dedicated `/23` (Consumption) or `/27` (Workload Profiles) subnet.
+> - `az monitor log-analytics workspace create` + `az containerapp env create`: Bind Environment to custom subnet and workspace.
+> - `az identity create` + `az role assignment create`: Pre-grant `Key Vault Secrets User` before deploying `backend`.
+> - `az containerapp create`: Deploy `backend` (`--ingress internal --enable-dapr`) then `frontend` (`--ingress external --enable-dapr`).
+>
+> ### 2. Verification & Teardown
+> - `az containerapp ingress traffic set --revision-weight frontend--v1=80 frontend--v2=20`: Canary split.
+> - `az monitor metrics list --metric Replicas` + `ContainerAppSystemLogs_CL`: Correlate scaling under load.
+> - `az group delete --name rg-aca-capstone --yes --no-wait`: Clean teardown of all billable resources.
+>
+> ### 3. Capstone Acceptance Checklist
+> - [ ] Dedicated `/23` or `/27` subnet and custom Log Analytics workspace attached to one shared Environment
+> - [ ] `frontend` external HTTPS + `backend` internal only, communicating via Dapr `app-id`
+> - [ ] Key Vault secret resolved via Managed Identity (zero plaintext secrets in template)
+> - [ ] KEDA scaling + `multiple` revision 80/20 canary verified, then `rg-aca-capstone` deleted
+
+---
+
+## Interview questions
+
+> [!interview]
+> **In an integrated ACA microservices architecture, why must `frontend` and `backend` live in the same Environment if `frontend` calls `backend` via Dapr?**  
+> Dapr service discovery and mTLS trust domains are strictly scoped to a single Container Apps Environment. Even if two Environments sit in the same VNet, Dapr `app-id` invocation cannot cross Environment boundaries.
+
+> [!interview]
+> **During a canary cutover (`v1 -> v2`), why should you leave `v1` active at `0%` weight during the bake window instead of deactivating it immediately?**  
+> If `v2` exhibits a delayed bug or memory leak, keeping `v1` active at `0%` allows an instant `ingress traffic set` rollback, whereas a deactivated revision must be reactivated and cold-started first.
+
+> [!interview]
+> **When should a team graduate a workload from this ACA capstone architecture to AKS (Track 07)?**  
+> Graduate to AKS when you require node-level DaemonSets, custom CNI/eBPF policies (such as Cilium), privileged `securityContext` or `hostNetwork`, custom Kubernetes CRDs/operators, or stateful workloads with fine-grained PersistentVolume topology control.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question ACA Capstone Quiz](/practice/quiz/learn-aca-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why should you build and verify the capstone strictly outside-in (VNet -> Env -> Identity -> Backend -> Frontend)?</strong></summary>
+
+Validating each layer before adding the next isolates any misconfiguration (subnet CIDR, DNS, RBAC propagation, Dapr app-id) to the single layer just added.
+</details>
+
+<details>
+<summary><strong>2. Your `frontend` loads over HTTPS, and `backend` has internal ingress on port 80, yet Dapr calls return HTTP 500. Name two checks.</strong></summary>
+
+Verify both apps share the exact same `properties.environmentId`, confirm `dapr.enabled: true` and `appPort: 80` on `backend`, and check `ContainerAppSystemLogs_CL` for Key Vault startup failures.
+</details>
+
+<details>
+<summary><strong>3. What happens if you test a 20% canary (`frontend--v2`) under load and only `v1` scales?</strong></summary>
+
+`v2` may not receive enough concurrent requests to cross the threshold; drive load directly against `v2`'s dedicated revision FQDN (`revision show --query properties.fqdn`) to verify independent scaling.
+</details>
+
+<details>
+<summary><strong>4. Why does deleting `rg-aca-capstone` beat deleting only the Container Apps Environment?</strong></summary>
+
+Deleting the Resource Group removes the Environment, Key Vault, VNet, and Log Analytics workspace together so no orphaned workspace or jumpbox VM keeps billing.
+</details>
+
+<details>
+<summary><strong>5. Which ACA capability replaces Kubernetes `ServiceAccount` OIDC + Secrets Store CSI Driver?</strong></summary>
+
+Managed Identity (`--user-assigned` or `--system-assigned`) paired with `keyvaultref:` secrets and `secretref:` env vars.
+</details>
+
+<details>
+<summary><strong>6. True or False: ACA supports custom node-level DaemonSets and eBPF Cilium network policies if you enable Workload Profiles.</strong></summary>
+
+False. Even with Workload Profiles, ACA hides the Kubernetes control plane and nodes—DaemonSets and custom CNIs require AKS.
+</details>
+
+---
+
+## Summary
+
+- **Outside-in layering** (VNet -> Log Analytics -> Environment -> Identity/RBAC -> Backend -> Frontend -> Canary -> Telemetry) prevents multi-layer debugging cascades.
+- **Single-Environment Dapr + internal ingress** keeps backend services private while providing automatic mTLS and `app-id` discovery.
+- **Keep rollback revisions active at `0%`** during canary bake windows, and correlate `Replicas` metrics with `ContainerAppSystemLogs_CL` to prove scaling.
+- **Graduate to AKS (Track 07)** when you need DaemonSets, custom CNIs, CRDs/operators, or full node-level Kubernetes control.
 
 ---
 

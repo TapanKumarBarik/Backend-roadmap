@@ -1,0 +1,213 @@
+{
+  "title": "Azure Networking Capstone: Hub-and-Spoke Landing Zone",
+  "topic": "azure",
+  "difficulty": "advanced",
+  "module": "learn/05-azure-networking/08-capstone-project/README.md",
+  "description": "End-to-end hub-and-spoke build dependency order, UDR isolation for appgw-subnet, positive and negative verification across L7/L4/L3/DNS, and single-RG teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must you provision the Hub Azure Firewall before creating the spoke Route Tables (UDRs)?",
+      "options": [
+        { "id": "a", "text": "Spoke UDRs require the Firewall's private IP (`--next-hop-ip-address`), which is assigned when the firewall IP config is created" },
+        { "id": "b", "text": "Azure Firewall deletes any existing route tables during creation" },
+        { "id": "c", "text": "UDRs cannot be created in the same resource group as VNets" },
+        { "id": "d", "text": "Application Gateway depends on UDRs being empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "Building from the core outward—VNets/subnets -> Firewall (capture private IP) -> UDRs—avoids circular references."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What breaks if you attach the spoke `0.0.0.0/0 -> VirtualAppliance (<fw-ip>)` UDR to `appgw-subnet`?",
+      "options": [
+        { "id": "a", "text": "Application Gateway v2 `GatewayManager` control-plane traffic loses symmetric direct Internet routing, stalling provisioning or health" },
+        { "id": "b", "text": "Application Gateway switches to Layer 4 mode automatically" },
+        { "id": "c", "text": "Private DNS zones stop resolving in Spoke B" },
+        { "id": "d", "text": "The container backend stops listening on port 80" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep `0.0.0.0/0 -> Firewall` UDRs strictly on workload subnets, never on `appgw-subnet` or `AzureFirewallSubnet`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the capstone, why must you test a **disallowed** FQDN (e.g. `https://example.com`) in addition to your allowed FQDN?",
+      "options": [
+        { "id": "a", "text": "Testing only an allowed FQDN cannot prove traffic is routed through the firewall; a blocked disallowed FQDN proves enforcement" },
+        { "id": "b", "text": "Because `example.com` is required to warm up the WAF" },
+        { "id": "c", "text": "Because Azure Firewall blocks all traffic until a disallowed domain is queried" },
+        { "id": "d", "text": "To trigger Private DNS auto-registration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Positive-only testing misses bypassed firewalls; negative testing proves the UDR and Application Rule actually enforce policy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the capstone, `curl https://archive.ubuntu.com` succeeds AND `curl https://example.com` also returns `200 OK` despite an Application Rule allowing only `*.ubuntu.com`. What are the two most likely causes?",
+      "options": [
+        { "id": "a", "text": "The source subnet lacks a UDR pointing `0.0.0.0/0` to the Firewall, or a broad Network Rule allows outbound 443 to `*` before Application Rules" },
+        { "id": "b", "text": "Private DNS is missing a VNet link" },
+        { "id": "c", "text": "Application Gateway WAF is in `Detection` mode" },
+        { "id": "d", "text": "The peering is stuck in `Initiated`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Either traffic is bypassing the firewall (missing UDR) or a higher-precedence Network Rule is allowing 443 before Application Rules run."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "From Spoke A, `nslookup api.corp.internal` returns `10.2.1.10`, yet `curl http://api.corp.internal/` hangs. Which checks isolate the L3/L4 failure?",
+      "options": [
+        { "id": "a", "text": "Verify both peerings are `Connected` with `AllowForwardedTraffic = True`, both spokes have UDRs to the firewall, and both the Firewall Network Rule and Spoke B NSG allow port 80" },
+        { "id": "b", "text": "Re-create the Public DNS zone at your registrar" },
+        { "id": "c", "text": "Enable `--registration-enabled true` on both spokes" },
+        { "id": "d", "text": "Attach a UDR to `AzureFirewallSubnet`" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS succeeded, so the block is in peering forwarding, symmetric spoke UDRs, the Firewall Network Rule, or the destination NSG."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prove spoke-to-spoke traffic is traversing the Hub Firewall rather than a direct peering?",
+      "options": [
+        { "id": "a", "text": "Confirm `az network vnet peering list` shows no direct spoke-to-spoke peering and `az network nic show-effective-route-table` shows `0.0.0.0/0` (or spoke CIDR) -> `VirtualAppliance <fw-ip>`" },
+        { "id": "b", "text": "Confirm `az group show` returns `Succeeded`" },
+        { "id": "c", "text": "Check that `appgw-subnet` has a NAT Gateway" },
+        { "id": "d", "text": "Enable WAF `Prevention` mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "With no direct spoke-to-spoke peering and effective routes pointing to `VirtualAppliance <fw-ip>`, traffic must traverse the Hub Firewall."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should all capstone resources live in a single resource group (`capstone-rg`)?",
+      "options": [
+        { "id": "a", "text": "So one `az group delete --name capstone-rg --yes --no-wait` cleanly purges every billable asset when you finish" },
+        { "id": "b", "text": "Azure forbids VNet peering across resource groups" },
+        { "id": "c", "text": "Private DNS zones only work inside one resource group" },
+        { "id": "d", "text": "Application Gateway cannot route to containers in another resource group" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single resource group guarantees complete, fast teardown of Azure Firewall, Application Gateway, Public IPs, and containers."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which component should be deployed **last** in the capstone build order?",
+      "options": [
+        { "id": "a", "text": "Application Gateway (after backend containers and health endpoints are running)" },
+        { "id": "b", "text": "Hub and Spoke VNets" },
+        { "id": "c", "text": "Azure Firewall" },
+        { "id": "d", "text": "`AzureFirewallSubnet`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deploy Application Gateway last so its backend pools and health probes can validate against live running containers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does testing `nc -zv -w 3 10.2.1.10 2222` and observing a timeout prove in the capstone?",
+      "options": [
+        { "id": "a", "text": "That the least-privilege NSG (and/or Firewall) is actively in the data path and blocking unpermitted ports" },
+        { "id": "b", "text": "That Private DNS is broken" },
+        { "id": "c", "text": "That Application Gateway is returning 502" },
+        { "id": "d", "text": "That VNet peering is disconnected" }
+      ],
+      "answer": ["a"],
+      "explanation": "Negative port testing confirms the NSG is attached and enforcing least-privilege rules."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, `corp.internal` Private DNS only needs to be linked to `hub-vnet` for Spoke A and Spoke B to resolve `backend.corp.internal`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Private DNS resolution is not transitive across peering; `corp.internal` must be linked to Hub, Spoke A, and Spoke B."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If Application Gateway's public frontend returns `502 Bad Gateway` during capstone verification, what command should you run first?",
+      "options": [
+        { "id": "a", "text": "az network application-gateway show-backend-health -g capstone-rg -n web-agw" },
+        { "id": "b", "text": "az account set" },
+        { "id": "c", "text": "az network private-dns record-set a list" },
+        { "id": "d", "text": "az group delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "`show-backend-health` immediately reveals whether backend pools are failing health probes."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which two capstone resources make forgetting `az group delete` especially expensive if left running overnight?",
+      "options": [
+        { "id": "a", "text": "Azure Firewall and Application Gateway (`WAF_v2` / `Standard_v2`)" },
+        { "id": "b", "text": "VNets and Subnets" },
+        { "id": "c", "text": "NSGs and Route Tables" },
+        { "id": "d", "text": "VNet Peerings and ASGs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Firewall and Application Gateway both bill hourly even when completely idle."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What peering configuration is required between `hub-vnet`, `spokeA-vnet`, and `spokeB-vnet` in the capstone?",
+      "options": [
+        { "id": "a", "text": "Hub <-> Spoke A and Hub <-> Spoke B (`Connected` with `--allow-forwarded-traffic`), and NO direct Spoke A <-> Spoke B peering" },
+        { "id": "b", "text": "Full mesh peering between Hub, Spoke A, and Spoke B without `--allow-forwarded-traffic`" },
+        { "id": "c", "text": "One-way peering from spokes to hub only (`Initiated`)" },
+        { "id": "d", "text": "Overlapping `10.0.0.0/16` CIDRs on all three VNets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spokes peer only with the hub using `--allow-forwarded-traffic` so inter-spoke traffic is forced through the Hub Firewall."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What command confirms `capstone-rg` teardown has completed?",
+      "options": [
+        { "id": "a", "text": "az group show -n capstone-rg` returning `ResourceGroupNotFound`" },
+        { "id": "b", "text": "az network vnet list` returning `Succeeded`" },
+        { "id": "c", "text": "az account show` returning `Enabled`" },
+        { "id": "d", "text": "az network -h`" }
+      ],
+      "answer": ["a"],
+      "explanation": "After running `az group delete --name capstone-rg --yes --no-wait`, verify `az group show -n capstone-rg` reports `ResourceGroupNotFound`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, deploying a container backend with `az container create` requires a `Standard_B1s` VM to host Docker manually.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`az container create` runs serverless Azure Container Instances (ACI) directly inside a VNet subnet without managing a VM."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which track builds directly on the VNet integration, ingress, and DNS concepts mastered in this capstone?",
+      "options": [
+        { "id": "a", "text": "Track 06: Azure Container Apps" },
+        { "id": "b", "text": "Track 00: Python Refresher" },
+        { "id": "c", "text": "Track 01: Linux" },
+        { "id": "d", "text": "Track 02: Docker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Track 06 (`06-azure-container-apps`) builds directly on Azure VNet integration, ingress, and Private DNS."
+    }
+  ]
+}

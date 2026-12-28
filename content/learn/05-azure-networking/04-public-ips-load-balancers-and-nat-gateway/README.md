@@ -1,8 +1,29 @@
 # Public IPs, Load Balancers & NAT Gateway
 
-> **Prerequisites:** Modules 00–03 (VNets, subnets, NSGs, DNS), TCP/UDP L4 transport fundamentals, and Source NAT (SNAT) concepts.  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Cloud Architects, Platform / SRE Teams.
+<!-- hero: hld -->
+**Track 05: Azure Networking · Lesson 5 of 9** · Prerequisites: Modules 00–03 (VNets, subnets, NSGs, DNS), TCP/UDP L4 transport fundamentals, and Source NAT (SNAT) concepts
+
+> [!sixty]
+> 1. **Always use Standard + Static Public IPs.** Standard SKU is zone-redundant, secure-by-default (requires explicit NSG allow rules), and mandatory for Standard Load Balancer and NAT Gateway.
+> 2. **Azure Load Balancer is Layer 4 (TCP/UDP) and probe-gated.** It has no HTTP path/host awareness or TLS termination; if health probes fail, zero traffic reaches backends.
+> 3. **Health probes originate from `168.63.129.16` (`AzureLoadBalancer` tag).** If a custom NSG `Deny` shadows `AllowAzureLoadBalancerInBound` (`65001`), healthy VMs look dead to the LB.
+> 4. **Standard Load Balancer grants zero implicit outbound internet.** Unlike Basic SKU, backends behind a Standard LB need a NAT Gateway, outbound rule, or instance PIP for egress.
+> 5. **NAT Gateway provides deterministic outbound-only SNAT.** Attaching a NAT Gateway to a subnet gives all resources 64,512 SNAT ports per Public IP with no unsolicited inbound access.
+
+## Roadmap
+
+In production, traffic enters your backend tier through a Load Balancer and leaves through a NAT Gateway—and both components are notorious for silent failures when probes or SNAT are misconfigured. Worse, these are the first resources in this track that bill per hour even while idle.
+
+After this lesson you will be able to:
+
+- provision Standard Static Public IPs and L4 Standard Load Balancers (public and internal)
+- configure TCP/HTTP health probes and load-balancing rules without blocking `168.63.129.16`
+- diagnose probe-port mismatches vs. NSG-blocked health probes
+- attach a NAT Gateway to a subnet for predictable, scalable outbound SNAT
+
+> [!key] Standard Load Balancers send zero traffic when health probes fail (from port/path mismatch or an NSG blocking `168.63.129.16`) and provide zero default outbound egress until you attach a NAT Gateway.
+
+<!-- play: learn-cidr-route-lab -->
 
 > [!TIP]
 > **The Golden Rule of Azure Ingress & Egress:** Standard Load Balancers are **probe-gated** and **secure-by-default**: if health probes fail—either from a port/path mismatch or an NSG blocking Azure's probe IP `168.63.129.16` (`AzureLoadBalancer` tag)—zero traffic reaches healthy backends. Likewise, Standard Load Balancers grant **zero default outbound internet**; attach a **NAT Gateway** to your private subnet for deterministic SNAT egress.
@@ -20,6 +41,9 @@ A **public IP** is a separate Azure resource you attach to something (a Load Bal
 The Azure Load Balancer is Azure's implementation of the **L4 (TCP/UDP) load balancer** from track 1: it distributes flows across a backend pool using a hashing algorithm, operating at the transport layer with no awareness of HTTP. It has four building blocks: a **frontend** (the IP clients hit — public or internal), a **backend pool** (the NICs/IPs receiving traffic), a **health probe** (how it decides a backend is alive), and **load-balancing rules** (which frontend port maps to which backend port for which pool/probe). For HTTP-aware features (path routing, TLS termination, WAF) you need Application Gateway (module 06), not this.
 
 ### Health Probes Decide Everything
+
+> [!model] Think of an Azure Load Balancer as a **two-key lock**: a backend only receives client packets when **both** the load-balancing rule matches *and* the health probe from `168.63.129.16` gets a passing response through the NSG. Meanwhile, a **NAT Gateway** is a one-way revolving door on the subnet exit—outbound connections get 64,512 SNAT ports per IP, while unsolicited inbound packets bounce off.
+
 A load-balancing rule only sends traffic to backends the **health probe** considers healthy. A probe defines a protocol (TCP/HTTP/HTTPS), a port, an interval, and (for HTTP) a request path expecting a 200 response. If the probe targets a port nothing is listening on, or an HTTP path that returns non-200, or if an NSG blocks the probe's source, **every backend shows unhealthy and the LB sends no traffic** — even though the backends are fine. Probes originate from Azure's infrastructure IP `168.63.129.16`, so your NSG must allow the `AzureLoadBalancer` service tag inbound (the default rule does this).
 
 ### Internal vs Public Load Balancers
@@ -533,6 +557,8 @@ Health probes come from the Azure infrastructure address `168.63.129.16`, covere
 
 ## 7. Common Mistakes & Troubleshooting
 
+> [!pitfall] **Adding a custom `DenyAll` NSG rule without preserving `AzureLoadBalancer` (`168.63.129.16`).** Your app responds `200 OK` on its private IP, so it looks healthy, yet the Load Balancer's Data Path Availability drops to `0%` because `168.63.129.16` health probes are silently dropped at the subnet NSG.
+
 - **Probe port/path mismatch.** The number-one LB failure: probe points at a port nothing listens on, or an HTTP path that isn't 200. All backends go unhealthy and it looks like a full outage.
 - **NSG blocking the probe.** Overriding `AllowAzureLoadBalancerInBound` (or denying `168.63.129.16`) kills health checks. Backends fine, probe blocked.
 - **Assuming Standard LB gives outbound by default.** It doesn't. Add a NAT Gateway (or outbound rule / instance public IP) for egress.
@@ -543,6 +569,16 @@ Health probes come from the Azure infrastructure address `168.63.129.16`, covere
 ---
 
 ## 8. Operational Validation Checkpoints
+
+> [!cheatsheet] Load Balancers & NAT Gateway — Master Cheat Sheet
+> ### Standard Load Balancer (L4)
+> - [ ] `az network public-ip create --sku Standard --allocation-method Static` — use Standard Static PIPs only
+> - [ ] `az network lb probe create` — match exact listening port and HTTP `200` path
+> - [ ] Verify NSG permits `AzureLoadBalancer` (`168.63.129.16`) inbound before any catch-all `Deny`
+> - [ ] Use Internal LB (private frontend IP) for East-West tier balancing; use App Gateway for L7/TLS/WAF
+> ### NAT Gateway & Cost Hygiene
+> - [ ] `az network nat gateway create` + `az network vnet subnet update --nat-gateway` — enable deterministic SNAT egress
+> - [ ] `az group delete -n <rg> --yes --no-wait` — delete PIPs, LBs, NAT Gateways, and VMs immediately after labs
 
 <details><summary><strong>Operational Checkpoint 1: Direct VM Port 80 Works, Load Balancer Frontend Times Out</strong></summary>
 
@@ -570,29 +606,69 @@ Health probes come from the Azure infrastructure address `168.63.129.16`, covere
 
 ---
 
-## 9. Checkpoint Quiz
+## Interview questions
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+> [!interview] "Your Standard Load Balancer frontend times out, yet hitting each backend VM's private IP on port 80 returns 200 OK. How do you isolate the cause?"
+> Check two things: (1) whether the health probe's protocol, port, or HTTP path matches what the app actually serves, and (2) whether a subnet/NIC NSG is blocking Azure's probe IP `168.63.129.16` (`AzureLoadBalancer` tag) via a custom Deny rule that overrides `AllowAzureLoadBalancerInBound` (`65001`).
+
+> [!interview] "Why do outbound API calls from backend VMs start timing out after migrating from Basic Load Balancer to Standard Load Balancer?"
+> Basic LB provided implicit default outbound SNAT. Standard LB is secure-by-default and grants zero implicit outbound internet access; you must attach a NAT Gateway to the subnet (recommended) or configure explicit LB outbound rules.
+
+> [!interview] "When should you choose Azure Load Balancer vs. Application Gateway?"
+> Choose Azure Load Balancer for ultra-low-latency Layer 4 (TCP/UDP) distribution without TLS termination or HTTP inspection. Choose Application Gateway for Layer 7 HTTP/HTTPS path-based routing, host-based routing, TLS termination, or WAF.
+
+## Quiz
 
 1. Your Load Balancer's frontend IP times out and all backends show unhealthy, but hitting a backend's private IP on the app port works fine. Name two distinct causes and how you'd tell them apart.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** (a) Probe misconfiguration—probe port/path doesn't match what the app serves; (b) NSG blocking `168.63.129.16` (`AzureLoadBalancer` tag). Tell them apart with `az network watcher test-ip-flow` from `168.63.129.16` and by checking probe port/path vs. listening port.
+   </details>
+
 2. Which OSI layer does Azure Load Balancer operate at, and name two things it therefore *cannot* do that Application Gateway can.
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Layer 4 (TCP/UDP). It cannot terminate TLS, do HTTP path/host-based routing, or apply a WAF—those require Layer 7 (Application Gateway).
+   </details>
+
 3. What are the four building blocks of an Azure Load Balancer?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Frontend IP configuration, backend pool, health probe, and load-balancing rule(s).
+   </details>
+
 4. Why might a VM behind a Standard Load Balancer have no outbound internet access, and what's the recommended fix?
+   <details>
+   <summary>Show answer</summary>
+
+   **Answer:** Standard LB provides no default outbound SNAT (secure by default). Attach a NAT Gateway to the subnet (recommended), or configure an explicit outbound rule.
+   </details>
+
 5. From what source IP do health probes originate, and which service tag / default NSG rule must permit them?
-6. What does a NAT Gateway do, is it inbound or outbound, and how does it bill?
-7. Why should you use Standard + Static public IPs rather than Basic + Dynamic?
+   <details>
+   <summary>Show answer</summary>
 
-<details><summary>Show answers</summary>
+   **Answer:** `168.63.129.16`, permitted by the `AzureLoadBalancer` service tag via the default `AllowAzureLoadBalancerInBound` rule (`65001`).
+   </details>
 
-1. (a) Probe misconfiguration — probe port/path doesn't match what the app serves (fix the probe). (b) NSG blocking the probe source (`168.63.129.16` / `AzureLoadBalancer` tag). Tell them apart with `az network watcher test-ip-flow` from the probe source, and by checking whether the probe port matches the listening port.
-2. Layer 4 (transport). It can't terminate TLS, do HTTP path/host-based routing, or apply a WAF — those are L7 (App Gateway).
-3. Frontend IP configuration, backend pool, health probe, and load-balancing rule(s).
-4. Standard LB provides no default outbound SNAT (secure by default). Add a NAT Gateway to the subnet (recommended), or an outbound rule / instance public IP.
-5. `168.63.129.16`, permitted by the `AzureLoadBalancer` service tag via the default `AllowAzureLoadBalancerInBound` rule.
-6. It provides controlled, scalable outbound (SNAT) internet access for a subnet; it is outbound-only (no unsolicited inbound); it bills hourly plus per-GB processed.
-7. Standard is zone-redundant, secure-by-default, static, and required by Standard LB and NAT Gateway; Basic is deprecated and Dynamic IPs can change.
+6. Why should you use Standard + Static public IPs rather than Basic + Dynamic?
+   <details>
+   <summary>Show answer</summary>
 
-</details>
+   **Answer:** Standard is zone-redundant, secure-by-default, static, and required by Standard LB and NAT Gateway; Basic is deprecated and Dynamic IPs can change.
+   </details>
+
+[Take the full 16-question interactive quiz](/practice/quiz/learn-aznet-04-lb-and-nat-gateway/)
+
+## Summary
+
+- Use **Standard + Static** Public IPs for all production workloads; Basic SKU is deprecated and lacks zone redundancy and secure-by-default posture.
+- Azure Load Balancer operates at **Layer 4** and only forwards traffic to backends passing its **health probe** from `168.63.129.16` (`AzureLoadBalancer`).
+- Standard Load Balancer provides **zero default outbound SNAT**—attach a **NAT Gateway** to the subnet for predictable, outbound-only internet egress.
+- Standard PIPs, Load Balancers, and NAT Gateways bill hourly even when idle, so always delete lab resource groups promptly.
 
 ---
 
