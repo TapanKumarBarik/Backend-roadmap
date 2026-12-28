@@ -1,0 +1,516 @@
+{
+  "title": "LangChain 07: Memory in LangChain",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/07-memory-in-langchain/README.md",
+  "description": "What happened to the old memory classes, how checkpointers and thread ids keep a conversation, what keeping everything, a window and a summary cost in tokens, what a trimmer forgets, how a cut breaks a tool exchange, and long-term facts in a store.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On the versions of this lesson, what does importing and constructing ConversationBufferMemory from langchain-classic print?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all, because classes in the langchain-classic package are never deprecated"
+        },
+        {
+          "id": "b",
+          "text": "A deprecation warning that points to create_agent and checkpointing"
+        },
+        {
+          "id": "c",
+          "text": "An ImportError that says all memory classes moved into the langgraph package"
+        },
+        {
+          "id": "d",
+          "text": "A runtime warning that the model will run out of context in a few turns"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The warning says the class was deprecated in LangChain 0.3.1, will be removed in 2.0.0, and names create_agent with a checkpointer or the Store API as the replacement."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does RunnableWithMessageHistory report on the installed versions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is the recommended replacement for all of the legacy memory classes in langchain"
+        },
+        {
+          "id": "b",
+          "text": "It needs a separate package to be installed before it can run"
+        },
+        {
+          "id": "c",
+          "text": "It works silently, and only the old memory classes print warnings"
+        },
+        {
+          "id": "d",
+          "text": "It is deprecated: use LangGraph's built-in persistence instead"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The message printed was: RunnableWithMessageHistory is deprecated. Use LangGraph's built-in persistence instead."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How did the legacy ConversationChain send the history to the model on turn 2 of Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One human message with the whole chat as Human and AI lines"
+        },
+        {
+          "id": "b",
+          "text": "As four separate typed messages in one list sent together to the model"
+        },
+        {
+          "id": "c",
+          "text": "As a JSON array placed inside a single system message of the prompt"
+        },
+        {
+          "id": "d",
+          "text": "As a reference id that the model looked up in its own cache itself"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model received a single human message that began with a fixed paragraph and then listed the Human and AI lines of the conversation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 2, which key selects the conversation that a checkpointer loads?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model name that was given to the agent when it was built"
+        },
+        {
+          "id": "b",
+          "text": "The thread_id in the configurable part of the config"
+        },
+        {
+          "id": "c",
+          "text": "The name of the checkpoint file on disk where state is saved"
+        },
+        {
+          "id": "d",
+          "text": "The first word of the user's message, which is hashed into a key"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The only memory-specific value passed at call time is the thread_id. The same id gives the same conversation and a different id gives a fresh one."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happened when a new agent object was built on the same SQLite file in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The saved thread was found and the stand-in knew the name"
+        },
+        {
+          "id": "b",
+          "text": "The agent started from an empty thread and did not know the name"
+        },
+        {
+          "id": "c",
+          "text": "The SQLite file was deleted when the first agent closed"
+        },
+        {
+          "id": "d",
+          "text": "The agent raised an error because the thread was locked"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Run 2 answered 'Your name is Priya.' with 4 messages in the thread, because the checkpoints in the file were loaded."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many checkpoint rows did the SQLite file hold for thread u1 after two calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, one for each call that was made"
+        },
+        {
+          "id": "b",
+          "text": "4, one for each message in the thread afterwards"
+        },
+        {
+          "id": "c",
+          "text": "6, one at each step of the graph"
+        },
+        {
+          "id": "d",
+          "text": "12, one for each token of the answers that were generated"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 2 counted 6 rows, and the get_state_history lab shows steps -1 to 4 for two calls: input, model next, and answered, for each call."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two tenants both used the thread id 1 against one checkpointer. What did the second tenant see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error saying the thread was already in use by another tenant"
+        },
+        {
+          "id": "b",
+          "text": "An empty conversation, because each tenant gets a private copy of it"
+        },
+        {
+          "id": "c",
+          "text": "A random thread chosen by the checkpointer from the existing ones"
+        },
+        {
+          "id": "d",
+          "text": "The first tenant's conversation: the stand-in knew the name"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The checkpointer knows only the thread id. A composite id such as tenant, user and session gave the second tenant an empty thread."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 3, how many tokens did keeping everything send in total over twenty turns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,944"
+        },
+        {
+          "id": "b",
+          "text": "2,712"
+        },
+        {
+          "id": "c",
+          "text": "3,573"
+        },
+        {
+          "id": "d",
+          "text": "7,010"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The prompt grew from 18 tokens by 35 per turn, which sums to 7,010 for twenty turns."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why did the prompt size of the last-six-messages strategy stay at 105 tokens from turn 5 onward?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each message is cut to a fixed number of tokens before it is sent"
+        },
+        {
+          "id": "b",
+          "text": "The window is full, so each new turn pushes an old one out"
+        },
+        {
+          "id": "c",
+          "text": "The model compresses its own history automatically between calls"
+        },
+        {
+          "id": "d",
+          "text": "The checkpointer deletes the whole thread every five turns or so"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Six messages are three turns of 35 tokens each. Once the window is full, every new turn removes an old one, so the size is flat."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The summarisation middleware called the scripted summariser four times in Program 3. What does this show about summaries?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Summaries are free, because the middleware runs inside the main model"
+        },
+        {
+          "id": "b",
+          "text": "Each summary call re-sends the whole history to the checkpointer too"
+        },
+        {
+          "id": "c",
+          "text": "Summaries are made only when the user asks the assistant for one"
+        },
+        {
+          "id": "d",
+          "text": "A summary is a model call over old messages, so it adds cost"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each of the four calls received 715 to 728 tokens. The total of 2,712 tokens counts only the main model's prompts, so the summariser's calls are extra."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What was the first message in storage after the summarisation middleware had run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The original first user message, unchanged from turn 1 of the chat"
+        },
+        {
+          "id": "b",
+          "text": "A human message starting with 'Here is a summary of the conversation'"
+        },
+        {
+          "id": "c",
+          "text": "An empty system message left behind by the RemoveMessage update"
+        },
+        {
+          "id": "d",
+          "text": "The most recent tool result that the agent had received from a tool"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The summary replaced the older messages in the checkpoint, so the original wording is gone from storage."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Section 3 conversation with 17 messages at the question, which window size first kept the name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 messages"
+        },
+        {
+          "id": "b",
+          "text": "10 messages"
+        },
+        {
+          "id": "c",
+          "text": "16 messages"
+        },
+        {
+          "id": "d",
+          "text": "17 messages"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lab found that 6, 10 and 16 all gave 'I do not know your name.' and that 17, the whole conversation, kept it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did pinning the first message with a window of six cost on the last call in the lab?",
+      "options": [
+        {
+          "id": "a",
+          "text": "29 tokens, against 26 for the plain window of six"
+        },
+        {
+          "id": "b",
+          "text": "77 tokens, the same as keeping the whole conversation"
+        },
+        {
+          "id": "c",
+          "text": "71 tokens, the same as a window of sixteen messages"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because pinned messages are free of any token cost"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pinning the first message plus the last five kept the name at 29 tokens, against 26 tokens for the plain window that forgot it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, trim_messages with max_tokens 4 and token_counter len returned system, tool, ai, human. What is wrong with that history?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The system message must always be the last message of a history"
+        },
+        {
+          "id": "b",
+          "text": "It has two AI messages in a row, which providers do not allow"
+        },
+        {
+          "id": "c",
+          "text": "The tool message is orphaned: its AI message with the call was cut"
+        },
+        {
+          "id": "d",
+          "text": "The human message should come before the tool message in a list"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The AI message holding call_1 was dropped and its tool result was kept, so the check reported that the tool message has no matching call before it."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did adding start_on human to that trim change?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It kept more messages, so the tool call and its result stayed together"
+        },
+        {
+          "id": "b",
+          "text": "It returned system and human: valid, but the tool exchange is gone"
+        },
+        {
+          "id": "c",
+          "text": "It converted the tool message into a human message in the list"
+        },
+        {
+          "id": "d",
+          "text": "It made the trimmer count tokens with a model instead of counting messages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The result was ['system', 'human'], valid, at the price of losing the weather exchange. The reference page says start_on ignores messages before the first one of that type."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 5, which score did the right fact get for the query dietary restrictions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.22"
+        },
+        {
+          "id": "b",
+          "text": "0.10"
+        },
+        {
+          "id": "c",
+          "text": "0.39"
+        },
+        {
+          "id": "d",
+          "text": "0.32"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The allergy fact scored 0.22 and the dog fact 0.10 for that query. The right answer won by margin, not by a high absolute score."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What stopped user_99 from seeing user_17's facts in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model refused to answer the question for that user"
+        },
+        {
+          "id": "b",
+          "text": "The embedding model filters the results by user on its own"
+        },
+        {
+          "id": "c",
+          "text": "The thread id of the call was different from the first user's"
+        },
+        {
+          "id": "d",
+          "text": "The store search used the user's namespace, which was empty"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The tool searched the namespace of runtime.context.user_id, so user_99 searched an empty namespace and got 'nothing stored'."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "A window that keeps the last 16 messages of a 17-message conversation keeps a fact stated in the very first message.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The first message is exactly the one that is cut. In the lab a window of 16 forgot the name and only a window of 17 kept it."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about the real Qwen models in Program 6 are supported by the run? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both models answered the name question on thread A from the carried history"
+        },
+        {
+          "id": "b",
+          "text": "Thread B received 3 messages and 102 prompt tokens"
+        },
+        {
+          "id": "c",
+          "text": "On thread B the 1.5B model said it has no access to personal information"
+        },
+        {
+          "id": "d",
+          "text": "The first call of 42 tokens included a default system message from the chat template"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Thread B received 1 message and 39 tokens, so statement b is false. The other three were observed or checked in the run."
+    }
+  ]
+}
