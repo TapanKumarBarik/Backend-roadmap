@@ -174,6 +174,8 @@ asked the reviewer 3 time(s); ledger=[('1042', 100.0)]; outbox=1 mail(s)
 
 Walk the five lines against the diagram. Line 1 is a read, so it ran without asking. Line 2 is the first refund: it reached the reviewer, who denied it with a reason, and that reason is the observation the next turn reads. Line 3 is the same tool with a smaller amount, approved. Line 4 is the email, high by rule. Line 5 is the finish. Three approvals were requested and the ledger holds exactly one entry of 100.0. Two details are worth copying into any real implementation. `risk()` ends with `return "high"`, so a tool name nobody classified is treated as the most dangerous, not the least. And the denial text goes back to the model verbatim, which is what let the scripted policy choose 100.0 instead of giving up. One thing the program does **not** do is stop the model from asking again for 120.0 after the denial; a repeat-call check and the step limit of Lesson 07 do that.
 
+<!-- play: genai-agent-gate -->
+
 ### Program 2: pause, survive a restart, refuse a changed call
 
 ```python
