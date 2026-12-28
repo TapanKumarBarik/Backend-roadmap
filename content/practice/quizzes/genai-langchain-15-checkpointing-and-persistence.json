@@ -1,0 +1,542 @@
+{
+  "title": "LangChain 15: Checkpointing",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/11-langchain-and-langgraph/15-checkpointing-and-persistence/README.md",
+  "description": "Checkpointers and threads in LangGraph: what a checkpoint holds, SqliteSaver across processes, resuming after a failure, durability modes under a kill, storage growth, replay and fork, encryption and stores, all run on langgraph 1.3.6.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A graph is compiled with a checkpointer and invoked with no thread_id in the config. What did Lab step 1 show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs and quietly uses a thread that the framework names default"
+        },
+        {
+          "id": "b",
+          "text": "It runs, but nothing is saved and no error is shown to the caller"
+        },
+        {
+          "id": "c",
+          "text": "It creates a fresh random thread for each call that has no id"
+        },
+        {
+          "id": "d",
+          "text": "A ValueError about the configurable keys it needs"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The framework raised ValueError: Checkpointer requires one or more of the following 'configurable' keys: thread_id, checkpoint_ns, checkpoint_id."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, thread alice is called three times and thread bob once. How many messages did the node see on alice's third call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "3"
+        },
+        {
+          "id": "c",
+          "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The node saw 1, then 3, then 5 messages on alice, because each call added the new user message to the saved list. Bob saw 1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Three calls on one thread of the one-node chat graph made how many checkpoints, and how many does each call add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three checkpoints, one per call"
+        },
+        {
+          "id": "b",
+          "text": "Nine checkpoints, three per call"
+        },
+        {
+          "id": "c",
+          "text": "Six checkpoints, two per call"
+        },
+        {
+          "id": "d",
+          "text": "Nine checkpoints, one for the input and eight for the node"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The history ran from step -1 to step 7: nine checkpoints. Each call adds an input checkpoint, one before the node and one after it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which field of a StateSnapshot lists the nodes that would run next, and what does it hold when the run has finished?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tasks, which holds the finished nodes"
+        },
+        {
+          "id": "b",
+          "text": "metadata, which holds the string END"
+        },
+        {
+          "id": "c",
+          "text": "values, which holds None"
+        },
+        {
+          "id": "d",
+          "text": "next, which holds an empty tuple"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "next names the nodes still to run. The snapshot of a finished run had next equal to an empty tuple."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Program 2, the second Python process answered 'I have seen 3 messages so far'. Where did the first two messages come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "From the SQLite file written by the first process"
+        },
+        {
+          "id": "b",
+          "text": "From the operating system's shared memory"
+        },
+        {
+          "id": "c",
+          "text": "From the model, which remembered the first process"
+        },
+        {
+          "id": "d",
+          "text": "From the Python import cache of the second process"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each run is a separate process. The history was read from the checkpoints in the file."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 3, node b2 raised after a and b1 had run. What did invoke with None call on the second attempt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "a, b1, b2 and c, from the start"
+        },
+        {
+          "id": "b",
+          "text": "Only b2 and c"
+        },
+        {
+          "id": "c",
+          "text": "Only c, because the failure was saved as done"
+        },
+        {
+          "id": "d",
+          "text": "b1, b2 and c, because the failing step runs as a whole"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "a and b1 were not called again. The sibling's result was kept, so the resume ran the node that failed and then c."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the practical risk of the node that failed running again from its first line on a resume?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The state is reset to empty before the failed node is run again"
+        },
+        {
+          "id": "b",
+          "text": "The node is skipped and the framework guesses its output instead"
+        },
+        {
+          "id": "c",
+          "text": "A side effect made before the error happens a second time"
+        },
+        {
+          "id": "d",
+          "text": "The checkpointer deletes every earlier checkpoint of the whole thread"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A resume re-runs the node from the start. If it sent something before raising, that half happens twice, so effects need idempotency."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Under durability sync, what did the file hold after node c killed the process with os._exit?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No checkpoints, and the thread looked as if it had never run"
+        },
+        {
+          "id": "b",
+          "text": "One checkpoint with an empty state"
+        },
+        {
+          "id": "c",
+          "text": "Four checkpoints, the state a and b, and next equal to c"
+        },
+        {
+          "id": "d",
+          "text": "Two checkpoints with the state a only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 4: sync kept 4 checkpoints, values ['a', 'b'] and next ('c',), so a restart can continue at c."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Under durability exit, what did the file hold after the same hard kill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: zero checkpoints"
+        },
+        {
+          "id": "b",
+          "text": "Four checkpoints, the same as sync"
+        },
+        {
+          "id": "c",
+          "text": "One checkpoint with the state a and b"
+        },
+        {
+          "id": "d",
+          "text": "The state a and b, but no record of next"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "exit persists only when the run exits. The thread looked never invoked, and invoke with None on it would raise EmptyInputError, as the docs warn."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Lab step 2 node c raises an ordinary exception under durability exit. What was saved?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing at all, exactly as in the hard-kill test of Program 4"
+        },
+        {
+          "id": "b",
+          "text": "Four checkpoints, the same number that durability sync would give"
+        },
+        {
+          "id": "c",
+          "text": "Only the first input checkpoint, written before the nodes ran"
+        },
+        {
+          "id": "d",
+          "text": "One checkpoint with a and b, and next equal to c"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An exception lets the run exit normally, so exit mode still wrote one checkpoint. The difference from the kill is the point of the lab."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the size of a thread on disk grow with the square of its steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each checkpoint holds the whole state, so later ones are larger"
+        },
+        {
+          "id": "b",
+          "text": "The database rewrites every older row again after each of the steps"
+        },
+        {
+          "id": "c",
+          "text": "Each node writes its own output to the file twice for safety"
+        },
+        {
+          "id": "d",
+          "text": "The serializer compresses less well as the file becomes older"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 5: each checkpoint grew by about 507 bytes per step, so the sum over checkpoints is quadratic."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Doubling the steps of a thread from 20 to 40 multiplied its bytes by how much in Lab step 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.00"
+        },
+        {
+          "id": "b",
+          "text": "4.00"
+        },
+        {
+          "id": "c",
+          "text": "3.65"
+        },
+        {
+          "id": "d",
+          "text": "1.41"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The table gave 122,595 bytes at 20 steps and 446,985 at 40: a factor of 3.65, between linear and square because of the fixed first checkpoint."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happened when Program 5 called prune with keep_latest on SqliteSaver in langgraph-checkpoint-sqlite 3.2.0?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removed every checkpoint except the latest one"
+        },
+        {
+          "id": "b",
+          "text": "It raised NotImplementedError"
+        },
+        {
+          "id": "c",
+          "text": "It removed every checkpoint, like delete_thread"
+        },
+        {
+          "id": "d",
+          "text": "It returned without changing anything"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The base class documents the method, but SqliteSaver raised NotImplementedError. delete_thread worked and left 0 checkpoints and 0 writes."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 6, a replay from the checkpoint before the joke node called which nodes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "topic and joke"
+        },
+        {
+          "id": "b",
+          "text": "No node, because the result was already saved"
+        },
+        {
+          "id": "c",
+          "text": "joke only"
+        },
+        {
+          "id": "d",
+          "text": "topic only"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only the nodes after the chosen checkpoint run again. The call log was ['joke']."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "After one replay and one fork of a thread that had 4 checkpoints, how many checkpoints did the thread hold, and what was its latest state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 checkpoints, with the original state restored"
+        },
+        {
+          "id": "b",
+          "text": "6 checkpoints, with the replay as the latest state"
+        },
+        {
+          "id": "c",
+          "text": "8 checkpoints, with the fork as the latest state"
+        },
+        {
+          "id": "d",
+          "text": "5 checkpoints, with the fork replacing the old branch"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nothing was deleted: 8 checkpoints. The latest state of the thread was the fork's joke about chickens."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Lab step 3, update_state with a log value of edited by hand was applied to a key whose reducer is operator.add. What was the log afterwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the edited entry, because update_state replaces the key"
+        },
+        {
+          "id": "b",
+          "text": "An error, because keys that have a reducer cannot be edited by hand"
+        },
+        {
+          "id": "c",
+          "text": "The old log unchanged, because the edit was ignored by the reducer"
+        },
+        {
+          "id": "d",
+          "text": "The old log with the edit appended before the joke"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "update_state writes through the reducers: the log read ['topic', 'edited by hand', 'joke']."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did Program 7 show about a lambda stored in the state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was stored as text and then rebuilt when the checkpoint was loaded"
+        },
+        {
+          "id": "b",
+          "text": "It was pickled automatically so that it could be stored in the state"
+        },
+        {
+          "id": "c",
+          "text": "It was dropped from the checkpoint without any message to the caller"
+        },
+        {
+          "id": "d",
+          "text": "The write failed: Type is not msgpack serializable"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The default serializer writes MessagePack and cannot store a function. The error comes at write time."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "With the EncryptedSerializer of Program 7, what could be seen in the stored blob?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The plaintext of the state, followed by a signature"
+        },
+        {
+          "id": "b",
+          "text": "The type tag msgpack+aes and no visible plaintext"
+        },
+        {
+          "id": "c",
+          "text": "The AES key, stored beside the data"
+        },
+        {
+          "id": "d",
+          "text": "Only the length of the state, with the content missing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The type was msgpack+aes, the word card was not in the blob, and loads_typed returned the original dictionary."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about a store and a checkpointer are supported by Program 8? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A new thread of the same user was answered from the store"
+        },
+        {
+          "id": "b",
+          "text": "The checkpointer carried the user's name into the new thread"
+        },
+        {
+          "id": "c",
+          "text": "A different user got nobody yet"
+        },
+        {
+          "id": "d",
+          "text": "The store kept the thread's messages for the user"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "t2 had its own empty message list but the store knew the name; u2 had no profile. The checkpointer is per thread."
+    },
+    {
+      "id": "q20",
+      "type": "truefalse",
+      "text": "True or false: a graph with an InMemorySaver keeps its threads when the service process restarts.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "InMemorySaver keeps checkpoints in RAM, so a restart loses them. Use a persistent saver such as SqliteSaver or PostgresSaver."
+    }
+  ]
+}
