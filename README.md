@@ -4,7 +4,7 @@
 
 ### Build the engineering skills that matter.
 
-**1,600+ free lessons on backend, system design, low-level design, machine learning and GenAI.<br>Short, in order, with code you can run in the page.**
+**1,850+ free lessons on backend, system design, low-level design, CS core, machine learning and GenAI.<br>Short, in order, with interactive labs and code you can run in the page.**
 
 [![Stars](https://img.shields.io/github/stars/TapanKumarBarik/Backend-roadmap?style=for-the-badge&label=stars&color=111111)](https://github.com/TapanKumarBarik/Backend-roadmap/stargazers)
 [![Read it free](https://img.shields.io/badge/read_it_free-backendroadmap.com-111111?style=for-the-badge)](https://backendroadmap.com/)
@@ -25,11 +25,11 @@ Most roadmaps are a list of links to somebody else's tutorials. This one is the 
 
 ## Why people stick with it
 
-- **One short lesson at a time.** Pick a [learning path](https://backendroadmap.com/paths/) and finish it, instead of facing a catalogue of 1,600 lessons.
+- **One short lesson at a time.** Pick a [learning path](https://backendroadmap.com/paths/) and finish it, instead of facing a catalogue of 1,850+ lessons.
 - **Code you can run, nothing to install.** Python and SQL run in the page, in your browser.
 - **Diagrams for the hard parts.** Request flows, failure modes and trade-offs are drawn, not only described.
-- **Practice that checks you.** Coding problems judged by tests, quizzes, mock interviews, and a [problem map](https://backendroadmap.com/practice/problem-map/) that lays the practice out in order.
-- **Labs you can poke.** 20 interactive simulators: break a rate limiter, crash a Raft leader, watch TCP slow down on packet loss.
+- **Practice that checks you.** 1,460+ quizzes, coding problems judged by tests, mock interviews, and a [problem map](https://backendroadmap.com/practice/problem-map/) that lays the practice out in order.
+- **Labs you can poke.** 280+ interactive simulators and step-through labs: break a rate limiter, crash a Raft leader, watch gradient flow, or tune Kubernetes rollouts.
 - **140 video lectures** to watch when you would rather listen.
 - **Mistakes get fixed in public.** There is a [corrections log](https://backendroadmap.com/corrections/), because a wrong lesson is worse than a missing one.
 
@@ -47,19 +47,20 @@ Most roadmaps are a list of links to somebody else's tutorials. This one is the 
 
 ## What is inside
 
-More than 1,600 written lessons, counted the way the site counts them (a lesson that is only a placeholder is not counted):
+More than 1,850 written lessons across 10 areas, counted the way the site counts them (a lesson that is only a placeholder is not counted):
 
 | Area | Lessons | What it covers |
 | --- | ---: | --- |
-| [Backend Engineering](https://backendroadmap.com/backend/) | 175 | HTTP and APIs, authentication, databases, caching, queues, observability and distributed systems |
-| [System Design Interview Prep](https://backendroadmap.com/system-design/) | 462 | Nine phases from fundamentals to GenAI and mock interviews, with a video course |
+| [Backend Engineering](https://backendroadmap.com/backend/) | 207 | HTTP and APIs, authentication, databases, caching, queues, observability, distributed systems, gRPC, Kafka, Go, TypeScript, Java and Rust |
+| [System Design Interview Prep](https://backendroadmap.com/system-design/) | 469 | Twenty-four tracks from fundamentals and databases to GenAI, cloud, interview problems and mock interviews, with a video course |
 | [GenAI Engineering](https://backendroadmap.com/genai/) | 312 | Tokens, transformers and GPUs, the LLM APIs, embeddings and vector databases, RAG, agents and serving |
 | [Linux to Cloud](https://backendroadmap.com/learn/) | 251 | Linux, Docker, Kubernetes, networking, Git, CI/CD and Terraform, with a deep Azure track, then SRE, security and platform engineering |
-| [Low-Level Design](https://backendroadmap.com/lld/) | 162 | OOP, SOLID and design patterns up to classic interview problems, each example in Python and C# |
-| [Machine Learning](https://backendroadmap.com/ml/) | 109 | NumPy and Pandas, math foundations, supervised and unsupervised models, time series, RecSys, RL and MLOps |
-| [Neural Networks](https://backendroadmap.com/neural-networks/) | 68 | Perceptrons and backpropagation from scratch, PyTorch, CNNs, RNNs, GANs, diffusion models and deployment |
+| [Low-Level Design](https://backendroadmap.com/lld/) | 131 | OOP, SOLID and design patterns up to classic interview problems, each example in Python and C# |
+| [Machine Learning](https://backendroadmap.com/ml/) | 142 | NumPy and Pandas, math foundations, supervised and unsupervised models, time series, RecSys, RL, MLOps, optimisation, explainability and causal inference |
+| [Neural Networks](https://backendroadmap.com/neural-networks/) | 68 | Perceptrons and backpropagation from scratch, PyTorch, CNNs, RNNs, VAEs, GANs, diffusion models, GNNs, ViTs and deployment |
 | [Ontologies & Knowledge Graphs](https://backendroadmap.com/knowledge-graphs/) | 72 | Neo4j and Cypher, RDF and SPARQL, OWL and SHACL, and GraphRAG |
-| [SDE Program](https://backendroadmap.com/sde-program/) | 182 planned | A day-by-day program: DSA, CS fundamentals, low- and high-level design and data engineering (the lectures are being written) |
+| [CS Core](https://backendroadmap.com/cs-core/) | 65 | Operating systems, computer architecture, networks, compilers, databases and algorithms |
+| [SDE Program](https://backendroadmap.com/sde-program/) | 157 | A day-by-day program: DSA, CS fundamentals, low- and high-level design and data engineering (182 planned) |
 
 ## Try it in 30 seconds
 
