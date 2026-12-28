@@ -172,6 +172,8 @@ several at once              REJECTED
 
 The validator is about thirty-five lines of logic and covers `type` (one name or a list), `enum`, `required`, `properties`, `additionalProperties`, `minimum`, `maximum`, `minLength` and `items`, which is most of what a tool schema uses. Look at what it does with the cases. A valid call and a call with an optional argument omitted both pass. A missing `duration_minutes` is reported by name. The number given as text (`"30"`), the float (`30.5`) and the boolean (`True`) are all rejected for an integer field; the boolean case needs its own line in `type_ok` because in Python `True` is an instance of `int`, and without it `True` would pass as 1. The out-of-range value, the enum miss, the list item of the wrong type and the extra argument each get a message that names the argument and states what is allowed. The last case has three problems at once, and all three are reported together, because one message per round trip would waste steps. Every message begins with the path (`arguments.attendees[1]`), which is what the model needs to find the mistake.
 
+<!-- play: genai-agent-schema -->
+
 ### Program 2: a definition from a Python function
 
 ```python
