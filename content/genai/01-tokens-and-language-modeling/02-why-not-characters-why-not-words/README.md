@@ -229,6 +229,158 @@ $$\frac{\text{byte-level score matrix}}{\text{subword score matrix}} = \left(\fr
 
 If a token averages 5 bytes, the byte model's matrix is 25 times larger; if the tokenizer fragments the text into 3-byte pieces, it is 9 times larger. The lab measures this on three kinds of text. Two honest limits apply: the samples are tiny (a few lines each), so the ratios are illustrations, not averages for a language; and the memory figure is for naive attention, which memory-efficient kernels avoid, although the compute and the generation steps still grow with the longer sequence.
 
+### Two measurements on a real text: the long tail, and the spectrum
+
+The lab's vocabulary had 27 words, which is too small to show how a real word vocabulary behaves. Python ships with a ready corpus: `pydoc_data.topics`, the text of 79 sections of the Python language reference (about 516,000 characters). Anyone with Python can rerun the two programs below. The numbers are for this text only: English documentation full of code snippets, not a general sample of English. (Python 3.12.14, `tiktoken` 0.14.0.)
+
+**The long tail of words.** Split the 79 documents into two halves (alternate documents), build a word vocabulary from one half (lowercase `\w+` words, no stemming), and count what the other half contains that the vocabulary does not know. Then ask what a subword tokenizer does with the unknown ones.
+
+```python
+import re
+from collections import Counter
+import tiktoken
+from pydoc_data.topics import topics
+
+# 79 short documents from the Python reference manual that ships with Python itself.
+names = sorted(topics)
+train_docs = [topics[n] for i, n in enumerate(names) if i % 2 == 0]
+test_docs = [topics[n] for i, n in enumerate(names) if i % 2 == 1]
+word = re.compile(r"\w+")
+train = [w.lower() for d in train_docs for w in word.findall(d)]
+test = [w.lower() for d in test_docs for w in word.findall(d)]
+counts = Counter(train)
+print(f"train: {len(train):,} word occurrences, {len(counts):,} distinct words")
+print(f"test : {len(test):,} word occurrences, {len(set(test)):,} distinct words")
+print()
+print(f"{'vocabulary':>16} {'embedding MiB':>13} {'unknown occurrences':>20} {'unknown distinct':>17}")
+test_set = set(test)
+for k in (500, 1000, 2000, len(counts)):
+    vocab = {w for w, _ in counts.most_common(k)}
+    unk_occ = sum(1 for w in test if w not in vocab)
+    unk_dist = len(test_set - vocab)
+    label = f"top {k:,}" if k < len(counts) else f"all {k:,}"
+    mib = k * 4096 * 2 / 2**20
+    print(f"{label:>16} {mib:>13.1f} {unk_occ / len(test):>19.1%} {unk_dist / len(test_set):>16.1%}")
+print()
+data = " ".join(test_docs).encode("utf-8")
+print(f"byte-level view of the test text: {len(data):,} bytes, {len(set(data))} distinct values, 0 unknown")
+
+# Heaps-style growth: new distinct words as the text gets longer
+seen, marks = set(), {}
+for i, w in enumerate(train + test, 1):
+    seen.add(w)
+    if i in (1000, 4000, 16000, 64000):
+        marks[i] = len(seen)
+print("distinct words after N occurrences:", marks)
+
+# What are the words the full training vocabulary still does not know, and what does a subword tokenizer do with them?
+enc = tiktoken.get_encoding("cl100k_base")
+known = set(counts)
+unseen = Counter(w for w in test if w not in known)
+print()
+print("most frequent unseen test words, with their cl100k_base pieces:")
+for w, c in unseen.most_common(8):
+    pieces = [enc.decode_single_token_bytes(i).decode("utf-8", "replace") for i in enc.encode(w)]
+    print(f"  {w:18} x{c:<3} -> {pieces}")
+once = sum(1 for c in unseen.values() if c == 1)
+print(f"{len(unseen):,} distinct unseen words, {once:,} of them occur exactly once in the test text")
+```
+
+**Output:**
+
+```text
+train: 39,030 word occurrences, 2,945 distinct words
+test : 31,137 word occurrences, 2,562 distinct words
+
+      vocabulary embedding MiB  unknown occurrences  unknown distinct
+         top 500           3.9               21.8%            81.1%
+       top 1,000           7.8               14.0%            65.3%
+       top 2,000          15.6                7.7%            43.0%
+       all 2,945          23.0                5.4%            28.8%
+
+byte-level view of the test text: 225,131 bytes, 104 distinct values, 0 unknown
+distinct words after N occurrences: {1000: 333, 4000: 809, 16000: 1843, 64000: 3554}
+
+most frequent unseen test words, with their cl100k_base pieces:
+  guard              x18  -> ['guard']
+  sep                x15  -> ['sep']
+  sub                x15  -> ['sub']
+  hand               x14  -> ['hand']
+  defparameter       x14  -> ['def', 'parameter']
+  chars              x14  -> ['chars']
+  subpatterns        x13  -> ['sub', 'patterns']
+  typevar            x13  -> ['type', 'var']
+738 distinct unseen words, 366 of them occur exactly once in the test text
+```
+
+Read the table from the top. A vocabulary of the 500 most frequent training words still leaves 21.8% of the running test words unknown, and 81.1% of the distinct test words. Keeping every one of the 2,945 training words cuts the occurrence rate to 5.4%, but 28.8% of the distinct words in the test half are still new, because new words keep arriving: the distinct-word count grows from 333 after 1,000 occurrences to 3,554 after 64,000, and it does not level off. This is the long tail. The unseen words are mostly not typos. They are names (`defparameter`, `typevar`), compounds (`subpatterns`) and ordinary words that happened to appear in only one half, and about half of them (366 of 738) occur exactly once. A bigger word list shrinks the occurrence rate slowly and pays for it in table size (the embedding column), but it can never reach zero, because the next document brings new strings. The subword tokenizer's answer is in the last block: it covers every unseen word with pieces it already has, one piece for `guard` and two for `defparameter` (`def` and `parameter`). The byte view needs no list at all: 104 distinct values appear in the test half, all inside a 256-entry table.
+
+**The spectrum on one text.** Now put real vocabularies on one axis with the byte baseline, and count the tokens each needs for the same 516,254 characters. The last column is the lesson's quadratic law applied to a ratio of lengths: the attention work of a design relative to `cl100k_base`, $(N / N_{\text{cl100k}})^2$, for the same text.
+
+```python
+import re
+import tiktoken
+from pydoc_data.topics import topics
+
+text = "\n".join(topics[n] for n in sorted(topics))
+words = len(re.findall(r"\w+", text))
+nbytes = len(text.encode("utf-8"))
+print(f"corpus: {len(topics)} documents, {len(text):,} characters, {nbytes:,} bytes, {words:,} words")
+print()
+print(f"{'tokenizer':12} {'vocab':>8} {'N tokens':>9} {'tokens/word':>11} {'bytes/token':>11} {'emb MiB':>8} {'attention work':>14}")
+
+rows = []
+for name in ("o200k_base", "cl100k_base", "gpt2"):
+    enc = tiktoken.get_encoding(name)
+    n = len(enc.encode(text, disallowed_special=()))
+    rows.append((name, enc.n_vocab, n))
+rows.append(("bytes", 256, nbytes))
+# attention work relative to cl100k_base on the same text: (N / N_cl100k) squared
+for name, v, n in rows:
+    print(f"{name:12} {v:>8,} {n:>9,} {n / words:>11.2f} {nbytes / n:>11.2f} {v * 4096 * 2 / 2**20:>8.1f} {(n / rows[1][2]) ** 2:>13.2f}x")
+```
+
+**Output:**
+
+```text
+corpus: 79 documents, 516,254 characters, 517,459 bytes, 70,167 words
+
+tokenizer       vocab  N tokens tokens/word bytes/token  emb MiB attention work
+o200k_base    200,019   115,368        1.64        4.49   1562.6          1.01x
+cl100k_base   100,277   114,826        1.64        4.51    783.4          1.00x
+gpt2           50,257   157,554        2.25        3.28    392.6          1.88x
+bytes             256   517,459        7.37        1.00      2.0         20.31x
+```
+
+Three things to read from this table. The vocabulary sizes span almost three orders of magnitude (256 to 200,019), and the embedding table at d=4096 in fp16 follows them (2 MiB to about 1.5 GiB). Going from 50,257 to 100,277 entries cut the token count by 27% and the attention work by almost half (the second-last column ratio is 1.88x for `gpt2`), but doubling again to 200,019 did not help on this text: `o200k_base` needs 115,368 tokens against 114,826, so its extra 100,000 rows buy nothing here, and they are the table that the model has to store. The byte row is 4.5 times longer than `cl100k_base` and costs 20 times the attention work, which is the (bytes per token) squared law from above, measured: $4.51^2 \approx 20.3$. Finally, `gpt2` needs 2.25 tokens per word where `cl100k_base` needs 1.64 on the same text. Is that gap about code? A separate run tests one suspect, runs of spaces (indentation):
+
+```python
+import re
+import tiktoken
+from pydoc_data.topics import topics
+
+text = "\n".join(topics[n] for n in sorted(topics))
+flat = re.sub(r" {2,}", " ", text)          # every run of spaces becomes one space
+print(f"bytes: {len(text.encode()):,} -> {len(flat.encode()):,} after collapsing runs of spaces")
+for name in ("gpt2", "cl100k_base"):
+    enc = tiktoken.get_encoding(name)
+    a = len(enc.encode(text, disallowed_special=()))
+    b = len(enc.encode(flat, disallowed_special=()))
+    print(f"{name:12} {a:>8,} tokens -> {b:>8,} tokens ({a - b:,} fewer)")
+```
+
+**Output:**
+
+```text
+bytes: 517,459 -> 483,945 after collapsing runs of spaces
+gpt2          157,554 tokens ->  124,040 tokens (33,514 fewer)
+cl100k_base   114,826 tokens ->  108,254 tokens (6,572 fewer)
+```
+
+The 42,728-token gap between `gpt2` and `cl100k_base` shrinks to 15,786 tokens once the runs of spaces are collapsed, so about two thirds of it is whitespace handling: collapsing them removed 33,514 tokens for `gpt2` but only 6,572 for `cl100k_base`, which already packs runs of spaces into fewer tokens. The lesson's "1.3 tokens per word" is a figure for plain prose; documentation with code sits above it for every tokenizer here (1.54 even for `cl100k_base` after the spaces are collapsed, computed as 108,254 / 70,167).
+
+The two measurements are the two sides of the compromise in numbers: the first one shows why a closed word list cannot be completed, the second one shows how little the vocabulary has to grow before the sequence stops getting shorter. Lesson 08 asks where the optimum lies.
+
 ---
 
 ## Hands-on lab: where the vocabulary breaks and where the length bites
@@ -408,6 +560,8 @@ However, even with cheaper attention:
 - **What happens to naive attention memory when a document doubles in length?** It grows 4x, because the score matrix holds N squared numbers per head, and the byte-to-subword ratio stays the same.
 - **How big are the embedding tables of the three designs?** For d=4096 in fp16, 500,000 words take 3,906 MiB, 100,000 subwords 781 MiB and 256 bytes 2 MiB.
 - **Does this make byte-level models impossible?** No: FlashAttention avoids storing the matrix, and ByT5 and MambaByte are real byte-level models, but compute and generation steps still grow with the longer sequence.
+- **Can a bigger word list ever remove unknown words?** No: on 79 Python reference documents, a vocabulary of every word in one half still left 28.8% of the distinct words in the other half unknown (5.4% of the running words), because the distinct-word count keeps growing with text length.
+- **Does a bigger subword vocabulary always shorten the sequence?** No: on the same 516,254 characters `gpt2` (50,257 entries) needed 157,554 tokens, `cl100k_base` (100,277) 114,826 and `o200k_base` (200,019) 115,368, so the gains stop while the embedding table keeps doubling.
 
 ## Glossary: terms in one line
 
@@ -416,6 +570,7 @@ However, even with cheaper attention:
 - **attention score matrix**: the table of one score per pair of positions, N times N numbers per head and layer.
 - **bytes per token**: the average length of a token in UTF-8 bytes, which sets how much longer a byte-level sequence is.
 - **embedding table**: one row of d_model numbers for every vocabulary entry, so its size is vocabulary times d_model times bytes per number.
+- **long tail**: the many words that occur once or never in any given text, which is why a closed word list always leaves some words unknown.
 
 ---
 

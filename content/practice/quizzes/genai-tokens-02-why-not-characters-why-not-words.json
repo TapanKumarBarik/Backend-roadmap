@@ -517,6 +517,33 @@
         "c"
       ],
       "explanation": "The ratio is (bytes per token) squared: 4 squared is 16. Measure your own bytes per token with the real tokenizer, then square it."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Python reference text, split into two halves: a word vocabulary of EVERY word in the first half is tested on the second half. Which result did the lesson measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No unknown words, because the vocabulary has all the common words"
+        },
+        {
+          "id": "b",
+          "text": "5.4% of the running words but 28.8% of the distinct words were unknown"
+        },
+        {
+          "id": "c",
+          "text": "28.8% of the running words but 5.4% of the distinct words were unknown"
+        },
+        {
+          "id": "d",
+          "text": "About 50% of both, because the two halves share half their words"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "New words keep arriving (distinct words grew from 333 after 1,000 occurrences to 3,554 after 64,000), so even the full training vocabulary misses 28.8% of the distinct test words. Those words are rare, so they are only 5.4% of the running text. A byte-level view has no unknown values at all."
     }
   ]
 }
