@@ -27,3 +27,4 @@ full module on the trust boundaries MCP introduces.
 16. [Security and Trust Boundaries](15-security-and-trust-boundaries/README.md)
 17. [The MCP Ecosystem](16-the-mcp-ecosystem/README.md)
 18. [Capstone Project](17-capstone-project/README.md)
+19. [Build Your Own MCP Server in Python](18-build-your-own-mcp-server/README.md)

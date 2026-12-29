@@ -1,5 +1,7 @@
 # Building Your First MCP Server (Python SDK)
 
+**Episode 14** · [Build Your Own MCP Server in Python](../18-build-your-own-mcp-server/README.md). Follow the coding workshop, step through the [session simulator](/downloads/genai/mcp14/lab.html) or start from one of nine working checkpoints.
+
 > **Prerequisites:** [Transports: Streamable HTTP and SSE](../06-transports-streamable-http-and-sse/README.md), [Primitive: Tools](../08-primitive-tools/README.md), [Primitive: Resources](../09-primitive-resources/README.md), and [Primitive: Prompts](../10-primitive-prompts/README.md).  
 > **Estimated Reading Time:** 35 minutes  
 > **Target Audience:** Python Backend Engineers, AI Platform Developers, API Infrastructure Engineers

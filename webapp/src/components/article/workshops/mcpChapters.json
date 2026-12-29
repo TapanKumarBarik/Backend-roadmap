@@ -1,0 +1,101 @@
+[
+  {
+    "title": "One book, two readers",
+    "start": 0,
+    "exercise": "Choose the first reader. Predict the winner and the number of receipts, then run to the end."
+  },
+  {
+    "title": "Who speaks MCP?",
+    "start": 329.76,
+    "exercise": "Step through the session. Which decision belongs to the host alone?"
+  },
+  {
+    "title": "Create the project and test the catalog",
+    "start": 669.12,
+    "exercise": "Select Send a blank query. Compare rejection with a valid search that has no results.",
+    "checkpoint": "01-catalog"
+  },
+  {
+    "title": "Build the first MCP server",
+    "start": 1049.12,
+    "exercise": "Find search_books in discovery. Which Python function supplies its result?",
+    "checkpoint": "02-server"
+  },
+  {
+    "title": "Write a Python client that starts the server",
+    "start": 1410.72,
+    "exercise": "Match the request ID for the search with the response. Why does the client initialize first?",
+    "checkpoint": "03-client"
+  },
+  {
+    "title": "Watch the JSON-RPC conversation",
+    "start": 1793.76,
+    "exercise": "Pause at the initialized notification. Which field is absent, and what would happen if the client waited for a reply?"
+  },
+  {
+    "title": "Design a result the client can trust",
+    "start": 2172.88,
+    "exercise": "Compare a blank query with a successful search. Which field should your client check before reading structuredContent?",
+    "checkpoint": "04-contract"
+  },
+  {
+    "title": "Publish and read an MCP resource",
+    "start": 2528.24,
+    "exercise": "Stop at resources/read. Does reading the policy change the available count?"
+  },
+  {
+    "title": "Create a reusable reading prompt",
+    "start": 2883.44,
+    "exercise": "Inspect the prompt message. Which part would change if the host chose Moon Atlas?",
+    "checkpoint": "05-context"
+  },
+  {
+    "title": "Connect a local model and inspect its mistakes",
+    "start": 3237.2,
+    "exercise": "Try “comets books” and “comets” with the Python catalog. Which proposal returns B1?",
+    "checkpoint": "06-host"
+  },
+  {
+    "title": "Give the library a SQLite ledger",
+    "start": 3610.56,
+    "exercise": "Step through both holds. When does the receipt count change while inventory stays at zero?"
+  },
+  {
+    "title": "Add a hold tool with explicit approval",
+    "start": 3994.08,
+    "exercise": "Decline a hold and run to the end. Check whether a write was sent.",
+    "checkpoint": "07-holds"
+  },
+  {
+    "title": "Race two readers and test recovery",
+    "start": 4367.04,
+    "exercise": "Choose Ravi first. Step past the replay and compare its operation key with its RPC ID."
+  },
+  {
+    "title": "Switch to Streamable HTTP",
+    "start": 4736.56,
+    "exercise": "Select Read-only HTTP. Compare the discovered tools with the approval run.",
+    "checkpoint": "08-http"
+  },
+  {
+    "title": "Package the reading service with Docker",
+    "start": 5118.8,
+    "exercise": "Compare the HTTP tool list with the result from the container on port 8140.",
+    "checkpoint": "09-release"
+  },
+  {
+    "title": "When the hold works but the client fails",
+    "start": 5494.48,
+    "exercise": "Reuse a key on B2. Find the first error and inspect the number of receipts before the final call."
+  },
+  {
+    "title": "Budget the work before you scale",
+    "start": 5851.36,
+    "exercise": "Open the cost estimator. Compare 20 titles at 40 ms per call with a two-call plan."
+  },
+  {
+    "title": "Rebuild the story and take it further",
+    "start": 6191.6,
+    "exercise": "Run the session with both readers going first in turn. Plan the two-copy extension on page 39."
+  }
+]

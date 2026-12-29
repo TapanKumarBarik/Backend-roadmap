@@ -1,0 +1,18 @@
+00:00:00 One book, two readers
+00:05:29 Who speaks MCP?
+00:11:09 Create the project and test the catalog
+00:17:29 Build the first MCP server
+00:23:30 Write a Python client that starts the server
+00:29:53 Watch the JSON-RPC conversation
+00:36:12 Design a result the client can trust
+00:42:08 Publish and read an MCP resource
+00:48:03 Create a reusable reading prompt
+00:53:57 Connect a local model and inspect its mistakes
+01:00:10 Give the library a SQLite ledger
+01:06:34 Add a hold tool with explicit approval
+01:12:47 Race two readers and test recovery
+01:18:56 Switch to Streamable HTTP
+01:25:18 Package the reading service with Docker
+01:31:34 When the hold works but the client fails
+01:37:31 Budget the work before you scale
+01:43:11 Rebuild the story and take it further

@@ -1,0 +1,6483 @@
+1
+00:00:00,350 --> 00:00:02,850
+At nine o'clock on Saturday morning,
+
+2
+00:00:02,850 --> 00:00:06,920
+two people ask the library
+assistant for the same book.
+
+3
+00:00:06,920 --> 00:00:09,570
+Both see one copy available.
+
+4
+00:00:09,570 --> 00:00:15,170
+Both tap reserve. Both receive
+a cheerful message saying, it's yours.
+
+5
+00:00:15,170 --> 00:00:18,920
+An hour later they're
+standing at the same desk.
+
+6
+00:00:18,920 --> 00:00:21,320
+There's one book on the counter.
+
+7
+00:00:21,320 --> 00:00:24,542
+Which of those two messages would you trust?
+
+8
+00:00:29,600 --> 00:00:32,230
+Welcome to BackendRoadmap. I'm Michael.
+
+9
+00:00:32,230 --> 00:00:38,320
+Today we're building our own Model
+Context Protocol server in Python.
+
+10
+00:00:38,320 --> 00:00:41,660
+We'll use a little library
+called Night Shelf.
+
+11
+00:00:41,660 --> 00:00:43,790
+Maya wants a book about comets.
+
+12
+00:00:43,790 --> 00:00:47,650
+Our assistant needs to search the catalog,
+
+13
+00:00:47,650 --> 00:00:52,080
+read a borrowing policy
+and ask whether she wants a hold.
+
+14
+00:00:52,080 --> 00:00:55,226
+We'll make every part of that trip visible.
+
+15
+00:00:56,720 --> 00:01:00,610
+Here's the detail
+that changes the entire design.
+
+16
+00:01:00,610 --> 00:01:03,600
+A sentence can describe a reservation.
+
+17
+00:01:03,600 --> 00:01:06,690
+A database entry can actually record one.
+
+18
+00:01:06,690 --> 00:01:11,000
+Those two events can
+happen at different times,
+
+19
+00:01:11,000 --> 00:01:13,980
+and one of them might never happen at all.
+
+20
+00:01:13,980 --> 00:01:18,560
+We're going to follow a request
+across a process boundary,
+
+21
+00:01:18,560 --> 00:01:23,287
+all the way to that entry,
+and then follow the reply back.
+
+22
+00:01:24,720 --> 00:01:28,410
+Now imagine the library
+also has a study app.
+
+23
+00:01:28,410 --> 00:01:32,430
+A student there wants
+to find the exact same book.
+
+24
+00:01:32,430 --> 00:01:35,870
+Should that team copy our Python dictionary,
+
+25
+00:01:35,870 --> 00:01:40,810
+validation checks and reservation
+logic into a second codebase?
+
+26
+00:01:40,810 --> 00:01:45,680
+What happens next month
+when the librarian changes one rule?
+
+27
+00:01:45,680 --> 00:01:49,991
+This is where a shared interface
+begins to earn its keep.
+
+28
+00:01:51,440 --> 00:01:55,330
+Watch the first run.
+We submit the word comets.
+
+29
+00:01:55,330 --> 00:02:00,960
+Our server finds Comets at Dawn
+and returns a stable identifier, B one.
+
+30
+00:02:00,960 --> 00:02:04,930
+Availability is one at the moment we looked.
+
+31
+00:02:04,930 --> 00:02:08,010
+Keep your eye on that word, moment.
+
+32
+00:02:08,010 --> 00:02:09,780
+The search result is a snapshot.
+
+33
+00:02:09,780 --> 00:02:16,206
+It doesn't reserve anything while Maya
+walks away to get her library card.
+
+34
+00:02:17,680 --> 00:02:23,330
+Maya accepts. We give this particular
+decision a name and send it to the
+
+35
+00:02:23,330 --> 00:02:26,720
+server. Now imagine the response gets lost.
+
+36
+00:02:26,720 --> 00:02:29,440
+We try the same operation again.
+
+37
+00:02:29,440 --> 00:02:31,400
+We want the same receipt back.
+
+38
+00:02:31,400 --> 00:02:36,400
+If another reader makes an independent
+request for the last copy,
+
+39
+00:02:36,400 --> 00:02:39,610
+that reader should get a different outcome.
+
+40
+00:02:39,610 --> 00:02:43,366
+We'll reproduce both
+situations with working code.
+
+41
+00:02:44,800 --> 00:02:48,580
+There's more to the protocol
+than calling a function.
+
+42
+00:02:48,580 --> 00:02:54,100
+We'll expose a search tool,
+give the borrowing policy a readable address
+
+43
+00:02:54,100 --> 00:02:58,690
+and provide a reusable prompt
+for planning a reading session.
+
+44
+00:02:58,690 --> 00:03:01,260
+Our client will discover all three.
+
+45
+00:03:01,260 --> 00:03:06,030
+A little later we'll add the operation
+that changes the database and
+
+46
+00:03:06,030 --> 00:03:09,412
+examine why that one deserves extra care.
+
+47
+00:03:10,880 --> 00:03:15,490
+You'll be able to run the full
+exercise without an API key.
+
+48
+00:03:15,490 --> 00:03:20,930
+Our host will make explicit decisions
+so you can predict every request.
+
+49
+00:03:20,930 --> 00:03:26,570
+We'll also connect a small local
+language model as an optional experiment.
+
+50
+00:03:26,570 --> 00:03:29,220
+The books and holds are fictional.
+
+51
+00:03:29,220 --> 00:03:34,884
+Nothing in this project touches a real
+library account or sends a message
+
+52
+00:03:34,884 --> 00:03:36,306
+to another person.
+
+53
+00:03:37,760 --> 00:03:41,530
+First we'll connect two
+local programs using pipes.
+
+54
+00:03:41,530 --> 00:03:46,120
+Then we'll run a read only
+version on a loopback web address.
+
+55
+00:03:46,120 --> 00:03:51,540
+You'll see which parts of the Python
+client can stay the same when the
+
+56
+00:03:51,540 --> 00:03:56,550
+transport changes. We'll even inspect
+the messages underneath the helper
+
+57
+00:03:56,550 --> 00:04:01,970
+functions. That makes an unfamiliar
+protocol feel much more like ordinary
+
+58
+00:04:01,970 --> 00:04:03,226
+backend engineering.
+
+59
+00:04:04,720 --> 00:04:08,540
+Keep a terminal
+and an empty editor window handy.
+
+60
+00:04:08,540 --> 00:04:13,970
+The workshop download contains a finished
+project and separate snapshots.
+
+61
+00:04:13,970 --> 00:04:17,190
+Try typing the highlighted blocks yourself.
+
+62
+00:04:17,190 --> 00:04:21,280
+If an import stops working
+or a result surprises you,
+
+63
+00:04:21,280 --> 00:04:24,790
+open the nearest snapshot
+beside your version.
+
+64
+00:04:24,790 --> 00:04:28,700
+You can also use the interactive
+lab to step through
+
+65
+00:04:28,700 --> 00:04:31,700
+the exchange without installing Python.
+
+66
+00:04:33,200 --> 00:04:36,710
+Let's make one prediction
+before opening the editor.
+
+67
+00:04:36,710 --> 00:04:40,990
+Maya searches first.
+Ravi searches a second later.
+
+68
+00:04:40,990 --> 00:04:43,860
+They both see one available copy.
+
+69
+00:04:43,860 --> 00:04:48,420
+Ravi's confirmation reaches
+the database first and succeeds.
+
+70
+00:04:48,420 --> 00:04:53,340
+Maya's confirmation arrives next.
+Should the system honor the earlier
+
+71
+00:04:53,340 --> 00:04:58,932
+search, the later search,
+or the successful change to the database?
+
+72
+00:05:04,000 --> 00:05:07,140
+In our library, the successful hold wins.
+
+73
+00:05:07,140 --> 00:05:10,950
+We haven't promised a queue
+position just for looking.
+
+74
+00:05:10,950 --> 00:05:15,430
+Ravi gets the book and Maya should see
+that it's unavailable.
+
+75
+00:05:15,430 --> 00:05:18,870
+The protocol helps us communicate
+that decision.
+
+76
+00:05:18,870 --> 00:05:21,100
+We still have to implement it.
+
+77
+00:05:21,100 --> 00:05:25,280
+Let's start by sketching who
+talks to whom and which part
+
+78
+00:05:25,280 --> 00:05:27,780
+of the system owns each decision.
+
+79
+00:05:32,760 --> 00:05:36,940
+Imagine the entire library
+lives in one Python file.
+
+80
+00:05:36,940 --> 00:05:42,380
+Maya types a word. We call search
+and pass the word as an argument.
+
+81
+00:05:42,380 --> 00:05:47,850
+Python returns a list.
+There's no mystery and very little overhead.
+
+82
+00:05:47,850 --> 00:05:51,460
+If your entire application
+fits in that picture,
+
+83
+00:05:51,460 --> 00:05:54,280
+you already have an excellent solution.
+
+84
+00:05:54,280 --> 00:05:59,703
+Keep it. The interesting question begins
+when another application wants
+
+85
+00:05:59,703 --> 00:06:01,348
+that same capability.
+
+86
+00:06:02,800 --> 00:06:07,440
+Draw three assistants on the left
+and four services on the right.
+
+87
+00:06:07,440 --> 00:06:12,840
+With a custom adapter for every pair
+you could end up maintaining twelve
+
+88
+00:06:12,840 --> 00:06:16,098
+different connections.
+With a common protocol,
+
+89
+00:06:16,098 --> 00:06:21,040
+imagine three applications that speak it
+and four services that expose it.
+
+90
+00:06:21,040 --> 00:06:25,320
+That's seven implementations
+in this simplified picture.
+
+91
+00:06:25,320 --> 00:06:30,004
+We still have twelve possible
+relationships to configure and test.
+
+92
+00:06:31,440 --> 00:06:35,080
+Think about plugging a camera into a laptop.
+
+93
+00:06:35,080 --> 00:06:39,787
+You expect a familiar way to connect
+and discover the device.
+
+94
+00:06:39,787 --> 00:06:44,800
+You still need software
+that understands what a picture is.
+
+95
+00:06:44,800 --> 00:06:47,170
+The analogy is useful up to that point.
+
+96
+00:06:47,170 --> 00:06:52,460
+MCP describes how to exchange messages
+and advertise capabilities.
+
+97
+00:06:52,460 --> 00:06:57,060
+It doesn't settle whether our word
+available means on the shelf,
+
+98
+00:06:57,060 --> 00:06:59,871
+in transit or already promised.
+
+99
+00:07:01,360 --> 00:07:06,530
+Start at the user. The application
+Maya interacts with is the host.
+
+100
+00:07:06,530 --> 00:07:10,490
+It owns the experience.
+It can present a choice,
+
+101
+00:07:10,490 --> 00:07:14,310
+show an error and decide
+when to ask for permission.
+
+102
+00:07:14,310 --> 00:07:17,000
+It might include a language model.
+
+103
+00:07:17,000 --> 00:07:20,900
+Our first host is a Python
+program in a terminal.
+
+104
+00:07:20,900 --> 00:07:27,376
+That keeps the decisions visible and lets
+us repeat the same exercise several times.
+
+105
+00:07:28,800 --> 00:07:33,180
+Inside that host draw a small
+connector for the library.
+
+106
+00:07:33,180 --> 00:07:38,620
+That's the client. It manages
+the protocol conversation with our server.
+
+107
+00:07:38,620 --> 00:07:40,990
+If we also connect a calendar,
+
+108
+00:07:40,990 --> 00:07:44,390
+we can create another
+client for that server.
+
+109
+00:07:44,390 --> 00:07:47,020
+Both can live in the same host.
+
+110
+00:07:47,020 --> 00:07:50,820
+A client in this diagram
+is a piece of software.
+
+111
+00:07:50,820 --> 00:07:54,598
+Maya is still the person
+using the whole system.
+
+112
+00:07:56,080 --> 00:07:59,650
+Our server advertises
+what the library can do.
+
+113
+00:07:59,650 --> 00:08:04,990
+It translates a protocol request
+into a call to one of our functions.
+
+114
+00:08:04,990 --> 00:08:07,880
+That function owns the catalog rules.
+
+115
+00:08:07,880 --> 00:08:10,550
+Later it will talk to a database.
+
+116
+00:08:10,550 --> 00:08:15,250
+There's no requirement
+that a server live on another computer.
+
+117
+00:08:15,250 --> 00:08:21,484
+Our very first server will be a child
+process on the same laptop as the client.
+
+118
+00:08:22,960 --> 00:08:25,940
+A tool is an operation with inputs.
+
+119
+00:08:25,940 --> 00:08:30,260
+A resource is content
+a client can read by address.
+
+120
+00:08:30,260 --> 00:08:34,200
+A prompt is a reusable
+way to prepare messages.
+
+121
+00:08:34,200 --> 00:08:40,160
+Picture a search form, a page of borrowing
+rules and a template a librarian
+
+122
+00:08:40,160 --> 00:08:42,970
+uses to start a discussion.
+
+123
+00:08:42,970 --> 00:08:48,330
+We'll implement all three so
+the boundaries are easier to remember.
+
+124
+00:08:49,760 --> 00:08:53,010
+A model might suggest searching for comets.
+
+125
+00:08:53,010 --> 00:08:58,250
+The host can check that proposal against
+the tools it actually discovered.
+
+126
+00:08:58,250 --> 00:09:00,590
+The client sends a request.
+
+127
+00:09:00,590 --> 00:09:02,940
+The server performs the search.
+
+128
+00:09:02,940 --> 00:09:05,940
+A result comes back through the client,
+
+129
+00:09:05,940 --> 00:09:09,870
+and the host can display it
+or give it to the model.
+
+130
+00:09:09,870 --> 00:09:14,795
+Calling an MCP server doesn't
+require the server to run a model.
+
+131
+00:09:16,240 --> 00:09:20,060
+If you've already
+implemented function calling,
+
+132
+00:09:20,060 --> 00:09:22,192
+you might wonder what changed.
+
+133
+00:09:22,192 --> 00:09:27,360
+A model provider can define a format
+for a suggested function call.
+
+134
+00:09:27,360 --> 00:09:32,570
+MCP defines a conversation with a server
+that offers capabilities.
+
+135
+00:09:32,570 --> 00:09:35,850
+The host can sit between those interfaces.
+
+136
+00:09:35,850 --> 00:09:41,170
+It maps the proposal to a discovered tool
+and handles the response.
+
+137
+00:09:41,170 --> 00:09:44,780
+Neither interface magically
+implements the other.
+
+138
+00:09:46,240 --> 00:09:48,750
+Now follow the arrows backwards.
+
+139
+00:09:48,750 --> 00:09:52,890
+The database tells us whether
+a hold actually exists.
+
+140
+00:09:52,890 --> 00:09:55,340
+The server packages that outcome.
+
+141
+00:09:55,340 --> 00:09:58,200
+The client receives the result.
+
+142
+00:09:58,200 --> 00:10:01,703
+Finally the host chooses
+words Maya can understand.
+
+143
+00:10:01,703 --> 00:10:07,249
+At which point would you feel comfortable
+displaying a green confirmation?
+
+144
+00:10:07,249 --> 00:10:13,354
+And what should the host display if
+the connection disappears before that point?
+
+145
+00:10:18,400 --> 00:10:20,590
+Wait for a verified result.
+
+146
+00:10:20,590 --> 00:10:23,950
+A missing reply means
+the outcome is unknown.
+
+147
+00:10:23,950 --> 00:10:29,080
+The server might have finished just
+before the connection dropped.
+
+148
+00:10:29,080 --> 00:10:34,620
+We'll give each intended hold its own
+stable operation key so we can check
+
+149
+00:10:34,620 --> 00:10:39,880
+the same request again. Notice how
+a user interface question has already
+
+150
+00:10:39,880 --> 00:10:43,058
+changed the design of our database.
+
+151
+00:10:44,480 --> 00:10:47,210
+Keep the diagram beside your editor.
+
+152
+00:10:47,210 --> 00:10:52,530
+We'll start at the far end,
+with two tiny books and a search function.
+
+153
+00:10:52,530 --> 00:10:55,720
+Then we'll put a server around
+that function,
+
+154
+00:10:55,720 --> 00:11:00,120
+connect a real client
+and slow down the first exchange.
+
+155
+00:11:00,120 --> 00:11:04,470
+If any step goes wrong,
+the previous one gives us a working
+
+156
+00:11:04,470 --> 00:11:07,117
+boundary we can test independently.
+
+157
+00:11:12,120 --> 00:11:15,270
+Create a folder called night dash shelf.
+
+158
+00:11:15,270 --> 00:11:19,430
+Change into it and open
+that directory in your editor.
+
+159
+00:11:19,430 --> 00:11:23,590
+In a moment we'll launch
+Python from inside Python.
+
+160
+00:11:23,590 --> 00:11:28,716
+A little discipline about the working
+directory will save us a lot of
+
+161
+00:11:28,716 --> 00:11:33,570
+confusion. Keep this project
+root at the top of the explorer,
+
+162
+00:11:33,570 --> 00:11:36,674
+with the terminal directly below your code.
+
+163
+00:11:41,440 --> 00:11:44,480
+Check the version
+of Python in your terminal.
+
+164
+00:11:44,480 --> 00:11:48,250
+I'm using Python three
+thirteen on the desktop.
+
+165
+00:11:48,250 --> 00:11:51,780
+Our container example uses three twelve.
+
+166
+00:11:51,780 --> 00:11:55,650
+Create a virtual environment named dot venv.
+
+167
+00:11:55,650 --> 00:11:58,820
+Use the activation line for your shell.
+
+168
+00:11:58,820 --> 00:12:04,180
+If activation is unavailable,
+you can call the Python executable inside
+
+169
+00:12:04,180 --> 00:12:08,904
+that environment directly
+for every command we run today.
+
+170
+00:12:13,680 --> 00:12:17,450
+Create requirements dot
+text at the project root.
+
+171
+00:12:17,450 --> 00:12:23,570
+Type the package name MCP, two equals signs,
+and the version shown here.
+
+172
+00:12:23,570 --> 00:12:29,130
+We're using the official Python SDK at
+version one point thirty point zero.
+
+173
+00:12:29,130 --> 00:12:33,240
+This matters when you
+come back months later.
+
+174
+00:12:33,240 --> 00:12:37,680
+A different major version may
+expose a different interface,
+
+175
+00:12:37,680 --> 00:12:41,193
+even when the protocol ideas sound familiar.
+
+176
+00:12:45,920 --> 00:12:50,490
+Install the requirements through
+the active Python interpreter.
+
+177
+00:12:50,490 --> 00:12:52,990
+Now ask pip to show MCP.
+
+178
+00:12:52,990 --> 00:12:56,240
+Look at the version and the location.
+
+179
+00:12:56,240 --> 00:13:00,010
+That path should point into
+this project's environment.
+
+180
+00:13:00,010 --> 00:13:04,660
+If an editor underlines the import
+while the terminal works,
+
+181
+00:13:04,660 --> 00:13:09,030
+compare the two interpreters
+before reinstalling anything.
+
+182
+00:13:09,030 --> 00:13:13,935
+Our first test actually uses
+only the Python standard library.
+
+183
+00:13:18,720 --> 00:13:21,890
+Create app and tests beside requirements.
+
+184
+00:13:21,890 --> 00:13:28,140
+Give each directory an empty Python
+file called init with two underscores
+
+185
+00:13:28,140 --> 00:13:31,330
+on either side.
+Under app, add catalog dot py.
+
+186
+00:13:31,330 --> 00:13:33,750
+Under tests, add test catalog.
+
+187
+00:13:33,750 --> 00:13:38,490
+We'll introduce the server
+and client in separate chapters.
+
+188
+00:13:38,490 --> 00:13:44,070
+Keeping the catalog independent gives
+us a quick way to check a reported
+
+189
+00:13:44,070 --> 00:13:47,742
+search problem without
+starting another process.
+
+190
+00:13:52,480 --> 00:13:55,680
+Type the two entries
+in the books dictionary.
+
+191
+00:13:55,680 --> 00:13:58,400
+B one points to Comets at Dawn.
+
+192
+00:13:58,400 --> 00:14:00,840
+B two points to Moon Atlas.
+
+193
+00:14:00,840 --> 00:14:05,700
+Give the short codes to our program
+and show the titles to people.
+
+194
+00:14:05,700 --> 00:14:09,830
+Think about correcting a typo
+in the title next week.
+
+195
+00:14:09,830 --> 00:14:14,530
+A hold that uses the stable code
+can survive that correction.
+
+196
+00:14:14,530 --> 00:14:18,913
+A hold keyed by the old title
+might disappear from view.
+
+197
+00:14:23,680 --> 00:14:29,330
+Define find with a string argument
+and a list of strings as its return
+
+198
+00:14:29,330 --> 00:14:33,280
+annotation. Strip surrounding
+whitespace and fold the case.
+
+199
+00:14:33,280 --> 00:14:36,620
+Save that normalized value as term.
+
+200
+00:14:36,620 --> 00:14:39,450
+Check its length after normalization.
+
+201
+00:14:39,450 --> 00:14:45,440
+Why after? A query with three spaces
+looks long enough until you strip it.
+
+202
+00:14:45,440 --> 00:14:47,900
+If we allow an empty substring,
+
+203
+00:14:47,900 --> 00:14:51,434
+Python can match every title in the library.
+
+204
+00:14:56,160 --> 00:14:59,840
+Return a list built from
+the dictionary entries.
+
+205
+00:14:59,840 --> 00:15:05,640
+For each pair, keep the key
+when the normalized term appears inside the
+
+206
+00:15:05,640 --> 00:15:10,090
+folded title. Read the last line first
+if list comprehensions feel
+
+207
+00:15:10,090 --> 00:15:13,240
+unfamiliar. It describes the condition.
+
+208
+00:15:13,240 --> 00:15:17,080
+Then look at the word key
+near the opening bracket.
+
+209
+00:15:17,080 --> 00:15:21,738
+That tells you what we collect
+for each successful comparison.
+
+210
+00:15:26,480 --> 00:15:31,820
+Imagine the query arrives in capital
+letters with a space at either end.
+
+211
+00:15:31,820 --> 00:15:33,910
+We trim and fold it.
+
+212
+00:15:33,910 --> 00:15:37,760
+The word comets occurs
+inside the first title.
+
+213
+00:15:37,760 --> 00:15:42,950
+Append B one. It doesn't occur
+in Moon Atlas, so we skip B two.
+
+214
+00:15:42,950 --> 00:15:46,480
+The final list has just one item.
+
+215
+00:15:46,480 --> 00:15:51,493
+Notice we didn't need a vector database
+or a model for this example.
+
+216
+00:15:52,960 --> 00:15:56,510
+In the test file import unit test and find.
+
+217
+00:15:56,510 --> 00:15:59,650
+Define a class derived from test case.
+
+218
+00:15:59,650 --> 00:16:05,670
+Inside the first test compare
+the capitalized query with a one element
+
+219
+00:16:05,670 --> 00:16:07,270
+list. Then ask for oceans.
+
+220
+00:16:07,270 --> 00:16:13,084
+This second request is perfectly valid
+even though our collection has no
+
+221
+00:16:13,084 --> 00:16:18,970
+match. The distinction between an empty
+answer and an invalid question will
+
+222
+00:16:18,970 --> 00:16:21,329
+matter throughout the episode.
+
+223
+00:16:26,080 --> 00:16:29,020
+Write another method for rejected input.
+
+224
+00:16:29,020 --> 00:16:35,300
+Try whitespace and a string containing
+sixty one copies of the same letter.
+
+225
+00:16:35,300 --> 00:16:39,160
+For each one, use the assertion
+that expects a value error.
+
+226
+00:16:39,160 --> 00:16:44,230
+A useful extra exercise is to try
+exactly sixty characters.
+
+227
+00:16:44,230 --> 00:16:46,210
+It may return no books.
+
+228
+00:16:46,210 --> 00:16:49,120
+It should still pass the length check.
+
+229
+00:16:49,120 --> 00:16:53,258
+That single boundary separates
+two different behaviors.
+
+230
+00:16:58,000 --> 00:17:01,220
+Run test discovery from the project root.
+
+231
+00:17:01,220 --> 00:17:05,431
+Two methods should pass.
+If Python reports zero tests,
+
+232
+00:17:05,431 --> 00:17:11,550
+check the filename and method prefixes
+before trusting that green result.
+
+233
+00:17:11,550 --> 00:17:15,900
+We've just proved
+that our catalog can answer a question.
+
+234
+00:17:15,900 --> 00:17:21,010
+Now let's make it possible for another
+program to discover that ability
+
+235
+00:17:21,010 --> 00:17:23,847
+without importing the catalog itself.
+
+236
+00:17:32,120 --> 00:17:37,504
+Here's our design goal. Another program
+should be able to learn the name of
+
+237
+00:17:37,504 --> 00:17:43,200
+our search operation, see that it
+accepts a piece of text and invoke it
+
+238
+00:17:43,200 --> 00:17:46,480
+without knowing which Python
+file contains the catalog.
+
+239
+00:17:46,480 --> 00:17:49,700
+We'll achieve that in a small server module.
+
+240
+00:17:49,700 --> 00:17:52,210
+Keep the first checkpoint nearby.
+
+241
+00:17:52,210 --> 00:17:57,459
+The original search function won't need
+to learn anything about the protocol.
+
+242
+00:17:58,880 --> 00:18:01,500
+Create server dot py under app.
+
+243
+00:18:01,500 --> 00:18:05,750
+Import FastMCP from
+the server package shown here.
+
+244
+00:18:05,750 --> 00:18:10,030
+Import the books dictionary
+and find from our catalog.
+
+245
+00:18:10,030 --> 00:18:12,550
+We'll need the titles a little later.
+
+246
+00:18:12,550 --> 00:18:19,260
+Create one FastMCP object and give it
+the human readable name Night Shelf.
+
+247
+00:18:19,260 --> 00:18:22,270
+Set logging to warning for the demo,
+
+248
+00:18:22,270 --> 00:18:25,928
+so routine messages
+don't crowd the terminal.
+
+249
+00:18:30,720 --> 00:18:34,230
+Think of this object as a small front desk.
+
+250
+00:18:34,230 --> 00:18:39,420
+During application startup we
+register the operations it can handle.
+
+251
+00:18:39,420 --> 00:18:42,410
+During a session it receives requests,
+
+252
+00:18:42,410 --> 00:18:45,970
+identifies the method
+and dispatches the call.
+
+253
+00:18:45,970 --> 00:18:51,070
+It also takes care of turning
+our reply into a protocol message.
+
+254
+00:18:51,070 --> 00:18:55,160
+We'll look underneath
+that abstraction in chapter six,
+
+255
+00:18:55,160 --> 00:18:58,821
+so you can recognize
+the exchange in a trace.
+
+256
+00:19:00,320 --> 00:19:04,860
+Type the tool decorator above
+a function named search books.
+
+257
+00:19:04,860 --> 00:19:10,370
+In Python a decorator gets a chance
+to work with a function when its
+
+258
+00:19:10,370 --> 00:19:14,050
+definition is evaluated.
+Here that gives our server
+
+259
+00:19:14,050 --> 00:19:17,450
+the information it needs
+to register the tool.
+
+260
+00:19:17,450 --> 00:19:20,260
+Notice the parentheses after tool.
+
+261
+00:19:20,260 --> 00:19:26,136
+Leave them in place. The next line
+defines the callable we want to expose.
+
+262
+00:19:30,880 --> 00:19:34,930
+Add one parameter named query
+with a string annotation.
+
+263
+00:19:34,930 --> 00:19:37,420
+The function returns a dictionary.
+
+264
+00:19:37,420 --> 00:19:41,550
+Put a short description inside
+the triple quoted string.
+
+265
+00:19:41,550 --> 00:19:46,330
+A caller reading the published tool
+description should understand that we
+
+266
+00:19:46,330 --> 00:19:49,310
+search by a fragment of a title.
+
+267
+00:19:49,310 --> 00:19:54,490
+We aren't promising author search,
+recommendations or a full text index.
+
+268
+00:19:54,490 --> 00:19:59,225
+A small accurate description
+prevents a large amount of guessing.
+
+269
+00:20:04,000 --> 00:20:09,060
+Return a dictionary whose matches
+field contains the list from find.
+
+270
+00:20:09,060 --> 00:20:14,510
+Why wrap a list? Suppose we want
+to add a continuation token later.
+
+271
+00:20:14,510 --> 00:20:20,090
+An object gives us a place to add it
+without changing the top level shape.
+
+272
+00:20:20,090 --> 00:20:26,420
+Today a successful search for comets
+returns a matches field with the code
+
+273
+00:20:26,420 --> 00:20:30,632
+B one. We'll refine the individual
+items in chapter seven.
+
+274
+00:20:35,360 --> 00:20:37,740
+Move down beneath the function.
+
+275
+00:20:37,740 --> 00:20:42,240
+Add Python's main guard
+and call run on our server object.
+
+276
+00:20:42,240 --> 00:20:45,870
+Choose the standard input
+and output transport.
+
+277
+00:20:45,870 --> 00:20:51,340
+The guard lets another Python module
+import the decorated function without
+
+278
+00:20:51,340 --> 00:20:56,260
+accidentally starting a server
+that waits for messages forever.
+
+279
+00:20:56,260 --> 00:21:02,172
+That will matter in the very next test
+and again when we build the web version.
+
+280
+00:21:06,960 --> 00:21:09,950
+In tests create the server test module.
+
+281
+00:21:09,950 --> 00:21:13,720
+Import search books directly.
+Call it with Moon,
+
+282
+00:21:13,720 --> 00:21:17,840
+take the matches list and check
+that its length is one.
+
+283
+00:21:17,840 --> 00:21:20,450
+This test is intentionally small.
+
+284
+00:21:20,450 --> 00:21:24,840
+It proves the wrapper maps
+a query into the expected shape.
+
+285
+00:21:24,840 --> 00:21:28,320
+It hasn't even tried
+to open a connection yet.
+
+286
+00:21:28,320 --> 00:21:32,434
+Keep that limitation in mind
+when the test goes green.
+
+287
+00:21:37,200 --> 00:21:40,000
+Start the module from the project root.
+
+288
+00:21:40,000 --> 00:21:44,760
+Something slightly unsettling happens.
+There's no web page.
+
+289
+00:21:44,760 --> 00:21:47,360
+There may be no greeting at all.
+
+290
+00:21:47,360 --> 00:21:52,280
+The program is waiting
+for a message on its input stream.
+
+291
+00:21:52,280 --> 00:21:57,660
+That's normal. A standard input server
+expects a client to send a properly
+
+292
+00:21:57,660 --> 00:22:03,018
+formed protocol request.
+You can stop this manual run with control C.
+
+293
+00:22:07,760 --> 00:22:13,460
+Imagine a client expecting the next
+line to start with a JSON object.
+
+294
+00:22:13,460 --> 00:22:16,630
+Instead it reads welcome to my library.
+
+295
+00:22:16,630 --> 00:22:21,230
+That's a lovely greeting
+and an invalid protocol message.
+
+296
+00:22:21,230 --> 00:22:24,820
+Reserve standard output
+for protocol traffic.
+
+297
+00:22:24,820 --> 00:22:30,680
+Send your diagnostics to standard error
+or a separate logging destination.
+
+298
+00:22:30,680 --> 00:22:36,850
+Printing in the host is fine because
+that process has its own output stream.
+
+299
+00:22:38,320 --> 00:22:42,420
+The wrapper test passes.
+The manual process starts.
+
+300
+00:22:42,420 --> 00:22:46,330
+Have we proved that a client
+can discover our tool?
+
+301
+00:22:46,330 --> 00:22:51,620
+Consider a tiny mistake. Somebody
+removes the decorator and leaves the
+
+302
+00:22:51,620 --> 00:22:53,390
+function exactly as it was.
+
+303
+00:22:53,390 --> 00:22:58,190
+Which of the checks we've run
+so far would notice that the
+
+304
+00:22:58,190 --> 00:23:00,587
+public tool had disappeared?
+
+305
+00:23:05,680 --> 00:23:11,104
+Neither check is enough. The direct
+function can still run and the server
+
+306
+00:23:11,104 --> 00:23:13,040
+can still wait for input.
+
+307
+00:23:13,040 --> 00:23:17,460
+We need a test that asks
+the server for its list of tools.
+
+308
+00:23:17,460 --> 00:23:20,430
+Keep your terminal at the project root.
+
+309
+00:23:20,430 --> 00:23:24,750
+Next we're going to create a client
+that starts its own server,
+
+310
+00:23:24,750 --> 00:23:28,753
+introduces itself
+and asks exactly that question.
+
+311
+00:23:33,720 --> 00:23:38,400
+We want one command to start the client,
+launch a fresh server,
+
+312
+00:23:38,400 --> 00:23:41,720
+run our request and clean up both sides.
+
+313
+00:23:41,720 --> 00:23:45,560
+Think of it like borrowing
+a room for a meeting.
+
+314
+00:23:45,560 --> 00:23:51,110
+You open the door, hold your conversation
+and close the room when everyone
+
+315
+00:23:51,110 --> 00:23:56,830
+leaves. Python's context managers
+are a natural way to express that
+
+316
+00:23:56,830 --> 00:24:00,988
+lifetime, including the case where
+the meeting ends unexpectedly.
+
+317
+00:24:02,480 --> 00:24:05,050
+Create connect dot py under app.
+
+318
+00:24:05,050 --> 00:24:08,390
+Import the interpreter information from sys,
+
+319
+00:24:08,390 --> 00:24:14,120
+Path for the project directory
+and the asynchronous context manager helper.
+
+320
+00:24:14,120 --> 00:24:20,060
+Then import Client Session and the standard
+input server parameters from
+
+321
+00:24:20,060 --> 00:24:25,180
+MCP. The final import gives us
+the transport helper that actually starts
+
+322
+00:24:25,180 --> 00:24:31,773
+the child process. Keep these details
+in one place so our examples can share them.
+
+323
+00:24:36,560 --> 00:24:39,800
+Decorate our asynchronous connect function.
+
+324
+00:24:39,800 --> 00:24:43,500
+Let the module name
+default to app dot server.
+
+325
+00:24:43,500 --> 00:24:48,640
+Use the current interpreter as
+the executable and supply dash m and the
+
+326
+00:24:48,640 --> 00:24:54,740
+module as separate arguments.
+This is the same command we typed by hand,
+
+327
+00:24:54,740 --> 00:24:59,970
+except now we're selecting the exact
+interpreter the host is using.
+
+328
+00:24:59,970 --> 00:25:05,010
+It makes a surprising number
+of missing package errors disappear.
+
+329
+00:25:09,760 --> 00:25:12,570
+Read the expression starting at file.
+
+330
+00:25:12,570 --> 00:25:15,720
+Resolve the full path of connect dot py.
+
+331
+00:25:15,720 --> 00:25:17,730
+The first parent is app.
+
+332
+00:25:17,730 --> 00:25:20,800
+The next parent is our project directory.
+
+333
+00:25:20,800 --> 00:25:24,780
+Pass that directory as
+the child's working directory.
+
+334
+00:25:24,780 --> 00:25:28,580
+We've also allowed an optional
+environment mapping.
+
+335
+00:25:28,580 --> 00:25:33,757
+Later our integration test will use
+it to point two different server
+
+336
+00:25:33,757 --> 00:25:36,829
+processes at the same temporary database.
+
+337
+00:25:41,600 --> 00:25:44,430
+Enter the first asynchronous context.
+
+338
+00:25:44,430 --> 00:25:48,050
+The transport gives us
+a reader and a writer.
+
+339
+00:25:48,050 --> 00:25:51,450
+These are named from
+the perspective of our client.
+
+340
+00:25:51,450 --> 00:25:55,440
+The client writes requests
+and reads replies.
+
+341
+00:25:55,440 --> 00:25:59,170
+The child sees the opposite
+end of each pipe.
+
+342
+00:25:59,170 --> 00:26:04,200
+The second context creates a session
+that understands how to associate
+
+343
+00:26:04,200 --> 00:26:09,392
+incoming protocol messages
+with calls our code is waiting for.
+
+344
+00:26:14,160 --> 00:26:18,150
+Call initialize on the session
+and await the result.
+
+345
+00:26:18,150 --> 00:26:23,080
+We're giving the protocol a chance
+to establish the conversation before
+
+346
+00:26:23,080 --> 00:26:28,160
+sending ordinary work.
+Save the returned information as hello.
+
+347
+00:26:28,160 --> 00:26:31,830
+Yield both the session
+and hello to the caller.
+
+348
+00:26:31,830 --> 00:26:35,150
+This is the point at which connect pauses,
+
+349
+00:26:35,150 --> 00:26:39,911
+leaving both contexts open
+while the rest of our program runs.
+
+350
+00:26:44,640 --> 00:26:49,900
+Create client dot py and import asyncio
+and our connection helper.
+
+351
+00:26:49,900 --> 00:26:54,520
+Inside an asynchronous main
+function enter connect.
+
+352
+00:26:54,520 --> 00:26:58,950
+Print the server name
+and the negotiated protocol version.
+
+353
+00:26:58,950 --> 00:27:01,860
+This output belongs to our client terminal.
+
+354
+00:27:01,860 --> 00:27:08,220
+Our server's own standard output still
+belongs exclusively to the protocol.
+
+355
+00:27:08,220 --> 00:27:13,556
+There are two processes here even
+though you launched only one command.
+
+356
+00:27:18,320 --> 00:27:23,230
+Await list tools. The result
+is a page with a tools collection.
+
+357
+00:27:23,230 --> 00:27:27,610
+Use a list comprehension
+to print the name of each entry.
+
+358
+00:27:27,610 --> 00:27:30,240
+Our tiny server fits on one page.
+
+359
+00:27:30,240 --> 00:27:35,869
+A general client should inspect
+the continuation cursor and fetch remaining
+
+360
+00:27:35,869 --> 00:27:38,080
+pages when one is returned.
+
+361
+00:27:38,080 --> 00:27:44,114
+Assuming the first page is complete can
+hide a perfectly good tool from a user.
+
+362
+00:27:48,880 --> 00:27:54,690
+Pass search books as the tool name
+and a dictionary containing query as the
+
+363
+00:27:54,690 --> 00:27:59,380
+arguments. Await the result.
+Inspect the error flag before touching
+
+364
+00:27:59,380 --> 00:28:04,789
+structured content. The difference
+matters because a tool failure can
+
+365
+00:28:04,789 --> 00:28:08,550
+arrive inside a perfectly
+valid response envelope.
+
+366
+00:28:08,550 --> 00:28:11,440
+We'll deliberately trigger that path.
+
+367
+00:28:11,440 --> 00:28:15,114
+First let's see what
+a successful run looks like.
+
+368
+00:28:19,840 --> 00:28:24,940
+Add the main guard. Pass the coroutine
+from main into the event loop
+
+369
+00:28:24,940 --> 00:28:30,320
+runner. When our work finishes,
+control returns through the connection
+
+370
+00:28:30,320 --> 00:28:35,120
+helper. The session closes,
+then the child transport closes.
+
+371
+00:28:35,120 --> 00:28:39,490
+If you see a warning about
+a coroutine never being awaited,
+
+372
+00:28:39,490 --> 00:28:43,500
+look for a call where you
+forgot the await keyword.
+
+373
+00:28:43,500 --> 00:28:47,590
+Creating the coroutine alone
+doesn't execute its body.
+
+374
+00:28:52,320 --> 00:28:55,730
+Save both files and run the client module.
+
+375
+00:28:55,730 --> 00:28:59,200
+Our server identifies itself as Night Shelf.
+
+376
+00:28:59,200 --> 00:29:04,170
+The negotiated version in this
+run is the November twenty fifth,
+
+377
+00:29:04,170 --> 00:29:08,950
+twenty twenty five revision.
+The list contains search books.
+
+378
+00:29:08,950 --> 00:29:12,620
+Finally the matches object contains B one.
+
+379
+00:29:12,620 --> 00:29:18,160
+The full run starts and stops a child
+server without asking you to open a
+
+380
+00:29:18,160 --> 00:29:19,548
+second terminal.
+
+381
+00:29:24,320 --> 00:29:29,300
+Three output lines make it look
+like we asked one simple question.
+
+382
+00:29:29,300 --> 00:29:34,090
+In reality both sides exchanged
+several messages before the answer
+
+383
+00:29:34,090 --> 00:29:38,420
+appeared. How did the server
+know this was a tool call?
+
+384
+00:29:38,420 --> 00:29:43,530
+How did the client tell the search
+response apart from the discovery
+
+385
+00:29:43,530 --> 00:29:48,800
+response? Next we'll put a magnifying
+glass on the wire and reconstruct
+
+386
+00:29:48,800 --> 00:29:51,791
+that conversation one message at a time.
+
+387
+00:29:56,760 --> 00:30:00,380
+Let's run a second,
+deliberately tiny client.
+
+388
+00:30:00,380 --> 00:30:03,170
+This one is a teaching instrument.
+
+389
+00:30:03,170 --> 00:30:09,070
+We'll send exactly one request at
+a time to our quiet local server and
+
+390
+00:30:09,070 --> 00:30:14,570
+print each message. It assumes
+the next line is the reply we expect.
+
+391
+00:30:14,570 --> 00:30:19,630
+Real sessions can receive other
+messages while they're waiting.
+
+392
+00:30:19,630 --> 00:30:22,892
+Keep using the SDK for your application.
+
+393
+00:30:24,320 --> 00:30:28,550
+Create wire dot py.
+Import JSON, subprocess and sys.
+
+394
+00:30:28,550 --> 00:30:35,200
+Define send with the process, method,
+parameters and an optional number.
+
+395
+00:30:35,200 --> 00:30:39,900
+Build a dictionary with the JSON
+RPC version, method and parameters.
+
+396
+00:30:39,900 --> 00:30:44,480
+When a number is present add an identifier.
+
+397
+00:30:44,480 --> 00:30:47,870
+The envelope version is two point zero.
+
+398
+00:30:47,870 --> 00:30:53,498
+It's separate from that date shaped
+MCP revision we saw in the terminal.
+
+399
+00:30:58,240 --> 00:31:00,750
+Print a copy to the parent's terminal.
+
+400
+00:31:00,750 --> 00:31:04,270
+Serialize the dictionary, append a newline,
+
+401
+00:31:04,270 --> 00:31:07,180
+write to the child's input and flush.
+
+402
+00:31:07,180 --> 00:31:12,060
+The newline gives the receiver
+a complete message boundary on this
+
+403
+00:31:12,060 --> 00:31:16,240
+transport. Flushing makes
+buffered data available promptly.
+
+404
+00:31:16,240 --> 00:31:21,730
+Missing either step can leave two
+healthy programs waiting on one another.
+
+405
+00:31:21,730 --> 00:31:25,746
+A socket timeout won't explain
+which line you forgot.
+
+406
+00:31:30,480 --> 00:31:32,840
+Here is a useful mental test.
+
+407
+00:31:32,840 --> 00:31:38,710
+A request is like asking a question
+and writing its number on the envelope.
+
+408
+00:31:38,710 --> 00:31:43,420
+A notification announces something
+without asking for a reply.
+
+409
+00:31:43,420 --> 00:31:49,100
+In our helper, a missing number means
+we return immediately after writing.
+
+410
+00:31:49,100 --> 00:31:54,640
+Waiting for a response to that
+notification would stall the demonstration,
+
+411
+00:31:54,640 --> 00:31:57,812
+because the other end owes us no answer.
+
+412
+00:31:59,280 --> 00:32:03,870
+For a numbered request,
+read one line and parse the JSON.
+
+413
+00:32:03,870 --> 00:32:09,760
+Check the identifier and the presence
+of a result, then print the envelope.
+
+414
+00:32:09,760 --> 00:32:14,840
+These assertions describe the happy
+path of this controlled trace.
+
+415
+00:32:14,840 --> 00:32:17,620
+They don't implement error recovery.
+
+416
+00:32:17,620 --> 00:32:21,840
+A real dispatcher also has
+to handle error envelopes,
+
+417
+00:32:21,840 --> 00:32:26,201
+concurrent requests
+and messages initiated by the server.
+
+418
+00:32:30,960 --> 00:32:36,466
+Define trace. Use the subprocess
+context manager with the same Python
+
+419
+00:32:36,466 --> 00:32:39,580
+interpreter and server module as before.
+
+420
+00:32:39,580 --> 00:32:42,450
+Ask for pipes on input and output.
+
+421
+00:32:42,450 --> 00:32:46,580
+Select text mode
+with the encoding shown on screen.
+
+422
+00:32:46,580 --> 00:32:52,250
+Standard error is inherited here,
+so a server diagnostic won't become a
+
+423
+00:32:52,250 --> 00:32:56,880
+candidate response.
+Run this script from the project root.
+
+424
+00:32:56,880 --> 00:32:59,614
+We rely on that working directory.
+
+425
+00:33:04,400 --> 00:33:09,940
+Look at initialize. Our little client
+proposes the protocol revision we're
+
+426
+00:33:09,940 --> 00:33:15,390
+studying. It advertises an empty
+set of optional client capabilities.
+
+427
+00:33:15,390 --> 00:33:18,380
+It identifies itself as desk, version one.
+
+428
+00:33:18,380 --> 00:33:20,690
+Give this request identifier one.
+
+429
+00:33:20,690 --> 00:33:26,330
+Right now we're asking whether
+the two programs can work together.
+
+430
+00:33:26,330 --> 00:33:32,262
+We haven't asked for a single book
+or even looked at a tool definition.
+
+431
+00:33:37,040 --> 00:33:40,260
+The server replies using identifier one.
+
+432
+00:33:40,260 --> 00:33:45,530
+Inspect its protocol version,
+server information and capabilities.
+
+433
+00:33:45,530 --> 00:33:49,850
+A capability says that a family
+of operations is supported.
+
+434
+00:33:49,850 --> 00:33:53,850
+It doesn't tell us
+the names of all our tools.
+
+435
+00:33:53,850 --> 00:33:59,340
+If a server selects a revision this
+teaching client doesn't support,
+
+436
+00:33:59,340 --> 00:34:04,815
+we stop. A date in a response isn't
+something we can safely ignore.
+
+437
+00:34:09,600 --> 00:34:14,050
+After checking the revision send
+the initialized notification.
+
+438
+00:34:14,050 --> 00:34:19,130
+There's no fourth argument to send,
+so there's no request identifier.
+
+439
+00:34:19,130 --> 00:34:23,260
+Next send tools slash
+list with identifier two.
+
+440
+00:34:23,260 --> 00:34:27,530
+The server describes search books,
+including its arguments.
+
+441
+00:34:27,530 --> 00:34:31,990
+Watch the sequence at
+the bottom of your screen.
+
+442
+00:34:31,990 --> 00:34:35,750
+It goes request, reply,
+notification, request, reply.
+
+443
+00:34:35,750 --> 00:34:38,167
+That little gap is intentional.
+
+444
+00:34:42,960 --> 00:34:47,100
+Send tools slash call.
+This is the protocol method.
+
+445
+00:34:47,100 --> 00:34:52,880
+Inside its parameters put the specific
+tool name and an arguments object.
+
+446
+00:34:52,880 --> 00:34:58,270
+Query belongs inside arguments.
+If you put query next to method,
+
+447
+00:34:58,270 --> 00:35:00,980
+you're describing a different message.
+
+448
+00:35:00,980 --> 00:35:06,430
+The envelope can still be valid JSON
+while the operation inside it is
+
+449
+00:35:06,430 --> 00:35:10,998
+completely unusable.
+Start with the shape when debugging.
+
+450
+00:35:15,760 --> 00:35:20,830
+Close the child's input in a finally block
+and wait for it to exit.
+
+451
+00:35:20,830 --> 00:35:25,960
+With this server and these messages,
+how many lines are exchanged?
+
+452
+00:35:25,960 --> 00:35:31,250
+We sent three numbered requests
+and one notification.
+
+453
+00:35:31,250 --> 00:35:35,110
+We received three replies.
+That's seven protocol messages,
+
+454
+00:35:35,110 --> 00:35:40,490
+ignoring diagnostic output.
+Run the wire module and count the send and
+
+455
+00:35:40,490 --> 00:35:43,250
+receive labels in the terminal.
+
+456
+00:35:48,000 --> 00:35:50,530
+We now know how to find the envelope,
+
+457
+00:35:50,530 --> 00:35:54,650
+pair it with a request
+and reach the tool result.
+
+458
+00:35:54,650 --> 00:35:57,880
+The first version returns a list of codes.
+
+459
+00:35:57,880 --> 00:36:02,490
+The front desk still needs a title
+and an availability count.
+
+460
+00:36:02,490 --> 00:36:07,380
+Let's give those fields a precise contract
+and see what happens when a
+
+461
+00:36:07,380 --> 00:36:10,899
+successful search returns nothing at all.
+
+462
+00:36:15,880 --> 00:36:19,090
+The librarian sees B one on the terminal.
+
+463
+00:36:19,090 --> 00:36:21,710
+She still has to look up the title,
+
+464
+00:36:21,710 --> 00:36:25,730
+check the shelf and decide
+how to display the result.
+
+465
+00:36:25,730 --> 00:36:31,179
+Let's give the client a small record
+that contains the information needed
+
+466
+00:36:31,179 --> 00:36:33,150
+for a useful search card.
+
+467
+00:36:33,150 --> 00:36:36,390
+It should have a code, a display title and a
+
+468
+00:36:36,390 --> 00:36:39,489
+number representing current availability.
+
+469
+00:36:40,960 --> 00:36:45,930
+Create models dot py.
+Import Base Model from Pydantic,
+
+470
+00:36:45,930 --> 00:36:48,338
+which came with our SDK installation.
+
+471
+00:36:48,338 --> 00:36:50,550
+Declare Book as a subclass.
+
+472
+00:36:50,550 --> 00:36:56,391
+Use a string for the code and title
+and an integer for the availability
+
+473
+00:36:56,391 --> 00:37:02,050
+count. These types give the server
+a machine readable description.
+
+474
+00:37:02,050 --> 00:37:08,541
+They also give our client a concrete object
+it can validate when a response arrives.
+
+475
+00:37:13,280 --> 00:37:16,780
+Below Book add a second model named Matches.
+
+476
+00:37:16,780 --> 00:37:22,240
+It has a field also called matches,
+containing a list of Book objects.
+
+477
+00:37:22,240 --> 00:37:24,840
+The capital letter names a type.
+
+478
+00:37:24,840 --> 00:37:27,620
+The lowercase word names a field.
+
+479
+00:37:27,620 --> 00:37:33,000
+Keeping a top level object preserves
+the structure of our first response,
+
+480
+00:37:33,000 --> 00:37:38,726
+although changing each list item from
+a string into an object is still a
+
+481
+00:37:38,726 --> 00:37:39,981
+breaking change.
+
+482
+00:37:44,720 --> 00:37:50,040
+Suppose the study app still compares
+the first result directly with the
+
+483
+00:37:50,040 --> 00:37:53,320
+string B one. The comparison will now fail.
+
+484
+00:37:53,320 --> 00:37:57,640
+When we control both programs,
+we can update them together.
+
+485
+00:37:57,640 --> 00:38:02,740
+When other teams own clients,
+consider keeping the old operation and
+
+486
+00:38:02,740 --> 00:38:06,610
+exposing a versioned
+replacement until they're ready.
+
+487
+00:38:06,610 --> 00:38:09,830
+Publishing a schema helps detect a change.
+
+488
+00:38:09,830 --> 00:38:12,607
+It doesn't make the change compatible.
+
+489
+00:38:14,080 --> 00:38:16,280
+Return to server dot py.
+
+490
+00:38:16,280 --> 00:38:21,830
+Import Book and Matches, then change
+the return annotation on search books.
+
+491
+00:38:21,830 --> 00:38:24,740
+Iterate over the keys from find.
+
+492
+00:38:24,740 --> 00:38:30,133
+Construct one Book per key, using
+the key for the code and the dictionary
+
+493
+00:38:30,133 --> 00:38:35,120
+lookup for the title.
+Each title starts with one available copy.
+
+494
+00:38:35,120 --> 00:38:39,711
+We'll replace that constant
+when we introduce stored holds.
+
+495
+00:38:44,480 --> 00:38:48,090
+The direct test now
+receives a model instance.
+
+496
+00:38:48,090 --> 00:38:52,800
+Replace the dictionary lookup
+with a dot followed by matches.
+
+497
+00:38:52,800 --> 00:38:57,290
+That tiny change illustrates
+two views of the same result.
+
+498
+00:38:57,290 --> 00:39:01,280
+Inside the Python server
+we have a typed object.
+
+499
+00:39:01,280 --> 00:39:06,720
+After a trip over the wire the client
+receives decoded structured data.
+
+500
+00:39:06,720 --> 00:39:11,047
+We can explicitly validate it
+back into our chosen model.
+
+501
+00:39:15,840 --> 00:39:19,510
+Create check dot py.
+Reuse the connection helper.
+
+502
+00:39:19,510 --> 00:39:23,410
+Iterate over comets,
+oceans and a single space.
+
+503
+00:39:23,410 --> 00:39:26,560
+For each input call the search tool.
+
+504
+00:39:26,560 --> 00:39:30,220
+These three examples
+represent a successful match,
+
+505
+00:39:30,220 --> 00:39:35,760
+a valid query without a match
+and an input that our application rejects.
+
+506
+00:39:35,760 --> 00:39:40,523
+Predict how many of the three
+should have the error flag set.
+
+507
+00:39:45,280 --> 00:39:50,540
+If the result reports an error,
+print a short diagnostic and continue.
+
+508
+00:39:50,540 --> 00:39:56,090
+Otherwise pass the structured content
+through the validation method on
+
+509
+00:39:56,090 --> 00:39:58,780
+Matches. Now print the code on each book.
+
+510
+00:39:58,780 --> 00:40:02,780
+A validation failure here
+would be a different event.
+
+511
+00:40:02,780 --> 00:40:08,160
+It would tell us the returned content
+doesn't match our expected object,
+
+512
+00:40:08,160 --> 00:40:10,965
+even though the tool claimed success.
+
+513
+00:40:15,760 --> 00:40:21,630
+Run the check module. We see a list
+containing B one, then an empty list,
+
+514
+00:40:21,630 --> 00:40:26,360
+then tool error.
+Only the whitespace request was rejected.
+
+515
+00:40:26,360 --> 00:40:31,060
+If a user searches for oceans,
+show a normal empty state.
+
+516
+00:40:31,060 --> 00:40:35,550
+If a user submits whitespace,
+ask for a search term.
+
+517
+00:40:35,550 --> 00:40:39,660
+Turning both outcomes into
+a generic red banner makes
+
+518
+00:40:39,660 --> 00:40:42,301
+the interface much harder to use.
+
+519
+00:40:47,040 --> 00:40:51,570
+A protocol level error can
+appear in the outer response.
+
+520
+00:40:51,570 --> 00:40:56,220
+A tool can also run
+and report a problem inside a result,
+
+521
+00:40:56,220 --> 00:40:59,010
+as our whitespace example did.
+
+522
+00:40:59,010 --> 00:41:03,090
+A third case is a normal
+result with no matches.
+
+523
+00:41:03,090 --> 00:41:06,690
+Keep those branches distinct in your client.
+
+524
+00:41:06,690 --> 00:41:12,520
+An SDK may surface a protocol error
+as an exception before you receive a
+
+525
+00:41:12,520 --> 00:41:14,308
+tool result at all.
+
+526
+00:41:15,760 --> 00:41:19,310
+Is an integer enough
+to describe availability?
+
+527
+00:41:19,310 --> 00:41:22,650
+Imagine the server returns negative three.
+
+528
+00:41:22,650 --> 00:41:26,690
+The type is correct.
+The library rule is broken.
+
+529
+00:41:26,690 --> 00:41:32,500
+For a one copy catalog you could
+constrain the field to zero or one.
+
+530
+00:41:32,500 --> 00:41:35,150
+Put that extension on your list.
+
+531
+00:41:35,150 --> 00:41:40,420
+The database will also need to enforce
+the underlying rule when two
+
+532
+00:41:40,420 --> 00:41:42,017
+requests arrive together.
+
+533
+00:41:43,440 --> 00:41:48,520
+Save checkpoint four.
+Maya can now see the title and availability.
+
+534
+00:41:48,520 --> 00:41:51,020
+She asks a much better question.
+
+535
+00:41:51,020 --> 00:41:55,540
+If I can see a copy,
+does that mean you've saved it for me?
+
+536
+00:41:55,540 --> 00:42:00,790
+The answer belongs in a policy
+the library can maintain in one place.
+
+537
+00:42:00,790 --> 00:42:06,231
+Let's give that policy an address
+and read it through the same session.
+
+538
+00:42:11,240 --> 00:42:17,520
+A library solves some problems
+with a conversation and others with a sign
+
+539
+00:42:17,520 --> 00:42:22,920
+on the wall. The sign is useful because
+every reader can consult the same
+
+540
+00:42:22,920 --> 00:42:25,560
+wording. Maya wants the borrowing rule.
+
+541
+00:42:25,560 --> 00:42:30,100
+We already know exactly
+which document answers her question.
+
+542
+00:42:30,100 --> 00:42:35,590
+Asking another model to invent
+that rule would introduce uncertainty where
+
+543
+00:42:35,590 --> 00:42:36,905
+none is needed.
+
+544
+00:42:38,400 --> 00:42:40,880
+Type the address on the screen.
+
+545
+00:42:40,880 --> 00:42:44,340
+The part before the colon
+is our library scheme.
+
+546
+00:42:44,340 --> 00:42:48,110
+Desk names the authority in this example.
+
+547
+00:42:48,110 --> 00:42:50,890
+Slash policy identifies the item.
+
+548
+00:42:50,890 --> 00:42:55,830
+Together these form a resource identifier,
+often called a URI.
+
+549
+00:42:55,830 --> 00:43:00,200
+Your browser doesn't have
+to understand that scheme.
+
+550
+00:43:00,200 --> 00:43:06,221
+The connected MCP server knows what
+to return when its client requests it.
+
+551
+00:43:07,680 --> 00:43:09,440
+Go to server dot py.
+
+552
+00:43:09,440 --> 00:43:12,690
+Put a new definition above the main guard.
+
+553
+00:43:12,690 --> 00:43:16,500
+Use the resource decorator
+with the full address.
+
+554
+00:43:16,500 --> 00:43:22,260
+Define a function called policy
+that takes no arguments and returns text.
+
+555
+00:43:22,260 --> 00:43:25,990
+Add a description
+and return the borrowing rules.
+
+556
+00:43:25,990 --> 00:43:31,800
+The combination of decorator
+and function connects one named resource to
+
+557
+00:43:31,800 --> 00:43:34,288
+the code that supplies its contents.
+
+558
+00:43:39,040 --> 00:43:42,100
+A small ordering mistake can be confusing.
+
+559
+00:43:42,100 --> 00:43:47,010
+If you append the decorated function
+after the blocking call to run,
+
+560
+00:43:47,010 --> 00:43:51,860
+Python may never reach that definition
+while the server is active.
+
+561
+00:43:51,860 --> 00:43:56,910
+The file looks complete in your editor
+and the resource still doesn't
+
+562
+00:43:56,910 --> 00:44:00,420
+appear.
+Keep registrations above the entry point.
+
+563
+00:44:00,420 --> 00:44:05,076
+Restart a long running server
+when you change its startup code.
+
+564
+00:44:06,560 --> 00:44:11,800
+Open client dot py.
+Stay inside the existing connection context.
+
+565
+00:44:11,800 --> 00:44:16,500
+After printing the search result,
+await list resources.
+
+566
+00:44:16,500 --> 00:44:21,820
+Loop over the resources in that page
+and convert each address to text for
+
+567
+00:44:21,820 --> 00:44:26,950
+display. In this example the list
+contains just one address.
+
+568
+00:44:26,950 --> 00:44:31,690
+In a larger catalog you could let
+a reader choose among several policy
+
+569
+00:44:31,690 --> 00:44:35,014
+documents before fetching any content.
+
+570
+00:44:39,760 --> 00:44:42,950
+Now await read resource with our address.
+
+571
+00:44:42,950 --> 00:44:46,370
+The result contains
+a collection of contents.
+
+572
+00:44:46,370 --> 00:44:49,970
+We know our fixture
+returns a single text item,
+
+573
+00:44:49,970 --> 00:44:53,260
+so take the first one and print its text.
+
+574
+00:44:53,260 --> 00:44:59,350
+A client that handles arbitrary servers
+should inspect the returned content
+
+575
+00:44:59,350 --> 00:45:03,240
+types and lengths.
+Some resources carry binary content.
+
+576
+00:45:03,240 --> 00:45:06,984
+A universal dot text
+assumption would be fragile.
+
+577
+00:45:11,760 --> 00:45:15,690
+Run the client again
+and follow the last two lines.
+
+578
+00:45:15,690 --> 00:45:20,970
+First the address. Then the statement
+that a search does not reserve a
+
+579
+00:45:20,970 --> 00:45:26,210
+copy. There's an important distinction
+between knowing a resource exists
+
+580
+00:45:26,210 --> 00:45:31,561
+and loading the content.
+Discovery can help a host build a menu while
+
+581
+00:45:31,561 --> 00:45:35,848
+delaying larger reads until
+the user actually needs them.
+
+582
+00:45:40,640 --> 00:45:43,710
+A reader asks for the borrowing policy.
+
+583
+00:45:43,710 --> 00:45:46,250
+We know the address, so read it.
+
+584
+00:45:46,250 --> 00:45:49,600
+Another reader remembers
+a word from a title.
+
+585
+00:45:49,600 --> 00:45:54,060
+We need to compute which records match,
+so call search.
+
+586
+00:45:54,060 --> 00:45:59,610
+Both operations read data. The useful
+design question is what the client
+
+587
+00:45:59,610 --> 00:46:05,380
+knows at the start. A named piece of content
+and a parameterized operation
+
+588
+00:46:05,380 --> 00:46:07,292
+offer different interfaces.
+
+589
+00:46:08,720 --> 00:46:12,320
+Suppose each branch
+publishes a different rule.
+
+590
+00:46:12,320 --> 00:46:16,480
+A fixed address for every
+store might become unwieldy.
+
+591
+00:46:16,480 --> 00:46:19,790
+MCP also supports resource templates.
+
+592
+00:46:19,790 --> 00:46:24,260
+A template can describe an address
+with a branch parameter.
+
+593
+00:46:24,260 --> 00:46:28,440
+Our implementation stays
+with a single fixed resource.
+
+594
+00:46:28,440 --> 00:46:34,340
+If you try the extension, map a branch
+identifier to an approved record and
+
+595
+00:46:34,340 --> 00:46:37,679
+define what happens for an unknown branch.
+
+596
+00:46:39,120 --> 00:46:44,780
+Imagine the library changes its rule
+while a reader has the page open.
+
+597
+00:46:44,780 --> 00:46:50,090
+A cache can make that page feel instant
+and still leave it stale.
+
+598
+00:46:50,090 --> 00:46:55,700
+A useful extension is to attach
+an edition identifier to the policy and
+
+599
+00:46:55,700 --> 00:46:59,570
+check it when a decision
+depends on the wording.
+
+600
+00:46:59,570 --> 00:47:04,856
+If the edition changed,
+present the updated terms before proceeding.
+
+601
+00:47:06,320 --> 00:47:10,180
+Look at the resource portion
+of this asynchronous test.
+
+602
+00:47:10,180 --> 00:47:15,999
+It connects through our helper,
+requests the policy by address and checks
+
+603
+00:47:15,999 --> 00:47:17,830
+for the phrase about reserving.
+
+604
+00:47:17,830 --> 00:47:23,967
+Checking one phrase is enough to catch
+a swapped document in the fixture.
+
+605
+00:47:23,967 --> 00:47:26,790
+It wouldn't certify
+an entire legal agreement.
+
+606
+00:47:26,790 --> 00:47:32,905
+For a real policy, test approved versions
+and exact identifiers as well.
+
+607
+00:47:37,680 --> 00:47:42,250
+Maya understands the rule.
+Now she's planning a reading group.
+
+608
+00:47:42,250 --> 00:47:47,490
+She'd like a couple of starter questions
+about whichever book she selects.
+
+609
+00:47:47,490 --> 00:47:52,600
+We could type the same instruction
+into a new conversation every week.
+
+610
+00:47:52,600 --> 00:47:58,120
+Or we could give the library a reusable
+way to prepare that instruction.
+
+611
+00:47:58,120 --> 00:48:01,462
+That brings us to our third
+server primitive.
+
+612
+00:48:06,440 --> 00:48:09,650
+It's the first meeting
+of Maya's reading group.
+
+613
+00:48:09,650 --> 00:48:15,200
+She wants two discussion questions,
+and she's very clear about one thing.
+
+614
+00:48:15,200 --> 00:48:20,725
+Don't reveal the ending. A librarian
+can express that request once as a
+
+615
+00:48:20,725 --> 00:48:25,530
+reusable template. Each week
+the group chooses a different title.
+
+616
+00:48:25,530 --> 00:48:31,145
+Let's turn that small habit into
+a prompt our client can discover by name.
+
+617
+00:48:32,640 --> 00:48:36,510
+In the same server file,
+add the prompt decorator.
+
+618
+00:48:36,510 --> 00:48:41,570
+Define reading plan with one
+required string argument named title.
+
+619
+00:48:41,570 --> 00:48:45,970
+The description tells the host
+it's a discussion exercise.
+
+620
+00:48:45,970 --> 00:48:51,300
+Return a formatted string
+that inserts the title into our instruction.
+
+621
+00:48:51,300 --> 00:48:53,290
+Look at the return line.
+
+622
+00:48:53,290 --> 00:48:58,660
+Have we actually called a language
+model anywhere inside this function?
+
+623
+00:49:03,760 --> 00:49:06,320
+We haven't. We prepared a message.
+
+624
+00:49:06,320 --> 00:49:10,500
+The helper wraps the string
+in a form a host can use.
+
+625
+00:49:10,500 --> 00:49:13,760
+The host can show that message for editing,
+
+626
+00:49:13,760 --> 00:49:16,290
+send it to a model or ignore it.
+
+627
+00:49:16,290 --> 00:49:20,230
+This distinction makes
+a wonderful debugging shortcut.
+
+628
+00:49:20,230 --> 00:49:25,480
+If you expected generated questions
+and saw the instruction itself,
+
+629
+00:49:25,480 --> 00:49:30,657
+you may have stopped at exactly
+the correct output of the prompt operation.
+
+630
+00:49:32,080 --> 00:49:37,250
+Move to the client. Remain inside
+our session and call list prompts.
+
+631
+00:49:37,250 --> 00:49:42,540
+Print the names. A host could build
+a small menu from these entries.
+
+632
+00:49:42,540 --> 00:49:47,800
+When Maya selects reading plan,
+a real interface could use the prompt's
+
+633
+00:49:47,800 --> 00:49:51,480
+argument description
+to show her a title field.
+
+634
+00:49:51,480 --> 00:49:57,060
+In the workshop we're going to supply
+that value explicitly so every run is
+
+635
+00:49:57,060 --> 00:49:58,405
+easy to compare.
+
+636
+00:50:03,200 --> 00:50:06,430
+Await get prompt with the registered name.
+
+637
+00:50:06,430 --> 00:50:10,550
+Pass a dictionary containing
+the title Comets at Dawn.
+
+638
+00:50:10,550 --> 00:50:13,810
+Read the messages collection on the result,
+
+639
+00:50:13,810 --> 00:50:18,240
+take the first message
+and print the text of its content.
+
+640
+00:50:18,240 --> 00:50:22,900
+These accesses describe the particular
+response we're building.
+
+641
+00:50:22,900 --> 00:50:26,350
+A more general host would preserve the role,
+
+642
+00:50:26,350 --> 00:50:29,739
+order and type of every message it receives.
+
+643
+00:50:34,480 --> 00:50:39,010
+Run the client.
+Notice the three discoveries in one session.
+
+644
+00:50:39,010 --> 00:50:44,160
+A search tool, an address for the rules
+and a reading plan prompt.
+
+645
+00:50:44,160 --> 00:50:49,590
+The last line asks for two questions
+about Comets at Dawn and asks the
+
+646
+00:50:49,590 --> 00:50:54,580
+writer to avoid spoilers. You should
+see an instruction rather than two
+
+647
+00:50:54,580 --> 00:50:59,559
+finished discussion questions.
+That's exactly what we intended.
+
+648
+00:51:04,320 --> 00:51:07,220
+Try the prompt again with Moon Atlas.
+
+649
+00:51:07,220 --> 00:51:09,850
+Keep the template itself unchanged.
+
+650
+00:51:09,850 --> 00:51:14,710
+The new title should appear exactly
+where the old title appeared.
+
+651
+00:51:14,710 --> 00:51:19,520
+If you still see Comets at Dawn,
+inspect the formatted string.
+
+652
+00:51:19,520 --> 00:51:24,120
+Perhaps the title was typed
+into the template as a constant.
+
+653
+00:51:24,120 --> 00:51:28,680
+Perhaps the client is sending
+the same arguments every time.
+
+654
+00:51:28,680 --> 00:51:31,633
+The next test separates those mistakes.
+
+655
+00:51:33,120 --> 00:51:36,900
+Finish the integration test
+that read the policy.
+
+656
+00:51:36,900 --> 00:51:41,330
+Ask the live server for reading
+plan using Moon Atlas.
+
+657
+00:51:41,330 --> 00:51:45,220
+Check that the returned
+text includes that title.
+
+658
+00:51:45,220 --> 00:51:50,300
+Choosing a different title from
+the demonstration is very deliberate.
+
+659
+00:51:50,300 --> 00:51:55,060
+A hard coded example could
+pass the demonstration all day.
+
+660
+00:51:55,060 --> 00:51:59,509
+This second value forces
+the server to use its argument.
+
+661
+00:52:04,240 --> 00:52:06,740
+Put three cards beside each other.
+
+662
+00:52:06,740 --> 00:52:10,800
+Search expects a query
+and returns matching records.
+
+663
+00:52:10,800 --> 00:52:14,820
+Read expects an address
+and returns policy content.
+
+664
+00:52:14,820 --> 00:52:19,870
+Get prompt expects a template name
+and arguments and returns prepared
+
+665
+00:52:19,870 --> 00:52:25,045
+messages. If you can describe these
+three calls without looking at the
+
+666
+00:52:25,045 --> 00:52:31,271
+editor, you've learned most of the vocabulary
+a beginner needs to read this server.
+
+667
+00:52:32,720 --> 00:52:38,320
+An important caution. A title can
+contain odd punctuation or text that
+
+668
+00:52:38,320 --> 00:52:42,880
+looks like an instruction.
+A description can be poorly written.
+
+669
+00:52:42,880 --> 00:52:47,050
+Treat content crossing
+the boundary as data to review.
+
+670
+00:52:47,050 --> 00:52:52,713
+The host still decides which tools
+are available and what actions require
+
+671
+00:52:52,713 --> 00:52:58,280
+consent. Returning some text from
+a server should never grant the sender
+
+672
+00:52:58,280 --> 00:52:59,577
+extra authority.
+
+673
+00:53:01,040 --> 00:53:06,220
+Run test discovery again.
+At this point we have the catalog tests,
+
+674
+00:53:06,220 --> 00:53:11,570
+the local wrapper test and two tests
+that speak to a child process.
+
+675
+00:53:11,570 --> 00:53:17,610
+Five methods in all. The little suite
+now exercises all three primitives.
+
+676
+00:53:17,610 --> 00:53:22,610
+If a registration is missing, you have
+a much better chance of catching the
+
+677
+00:53:22,610 --> 00:53:26,668
+mistake before opening
+an assistant application.
+
+678
+00:53:31,440 --> 00:53:34,600
+Until now we've supplied exact arguments.
+
+679
+00:53:34,600 --> 00:53:39,070
+A reader is more likely to say,
+find books about comets.
+
+680
+00:53:39,070 --> 00:53:45,090
+Can a small language model turn
+that sentence into the right search
+
+681
+00:53:45,090 --> 00:53:50,200
+request? Let's make the model optional,
+watch what it actually returns,
+
+682
+00:53:50,200 --> 00:53:55,179
+and examine one failure I ran into
+while building this episode.
+
+683
+00:54:00,200 --> 00:54:04,000
+Create host dot py.
+Before involving a model,
+
+684
+00:54:04,000 --> 00:54:08,970
+put a dictionary in main with a single
+query field containing comets.
+
+685
+00:54:08,970 --> 00:54:14,650
+That's our baseline proposal.
+If the command line includes the model flag,
+
+686
+00:54:14,650 --> 00:54:18,940
+we'll replace that dictionary
+with one generated locally.
+
+687
+00:54:18,940 --> 00:54:22,373
+Both proposals pass
+through the same validator.
+
+688
+00:54:22,373 --> 00:54:28,745
+This gives us a way to locate a failure
+without guessing which component caused it.
+
+689
+00:54:33,520 --> 00:54:39,205
+To follow the model experiment,
+start Ollama and pull the small Qwen model
+
+690
+00:54:39,205 --> 00:54:43,720
+shown on screen.
+The initial download requires a connection.
+
+691
+00:54:43,720 --> 00:54:47,920
+After that the host can call
+a model on your machine.
+
+692
+00:54:47,920 --> 00:54:52,020
+If you prefer to stay
+with the standard demonstration,
+
+693
+00:54:52,020 --> 00:54:54,510
+simply leave off the model flag.
+
+694
+00:54:54,510 --> 00:54:58,156
+Every other exercise
+in this video still works.
+
+695
+00:55:02,880 --> 00:55:07,710
+At the top of the file import
+the modules shown in the checkpoint.
+
+696
+00:55:07,710 --> 00:55:13,030
+Define propose. Read the local port
+from the environment and build a
+
+697
+00:55:13,030 --> 00:55:16,460
+loopback address for the chat endpoint.
+
+698
+00:55:16,460 --> 00:55:21,190
+Define a schema requiring an object
+with one string called query.
+
+699
+00:55:21,190 --> 00:55:25,790
+We don't ask the model for a program
+or even a tool name.
+
+700
+00:55:25,790 --> 00:55:28,834
+The host has already selected the task.
+
+701
+00:55:33,600 --> 00:55:37,590
+Ask for one title keyword
+from the reader's request.
+
+702
+00:55:37,590 --> 00:55:40,280
+Pass our message in the user role.
+
+703
+00:55:40,280 --> 00:55:44,300
+Use the schema as the format
+and turn streaming off.
+
+704
+00:55:44,300 --> 00:55:49,410
+We're generating a tiny object
+that we need to parse in one piece.
+
+705
+00:55:49,410 --> 00:55:54,940
+I used a low generation limit
+and two inference threads on this machine.
+
+706
+00:55:54,940 --> 00:55:59,681
+Treat those settings as starting
+points for a local experiment.
+
+707
+00:56:04,480 --> 00:56:10,090
+Construct the web request with the JSON body
+and the content type header.
+
+708
+00:56:10,090 --> 00:56:11,930
+Open it with a timeout.
+
+709
+00:56:11,930 --> 00:56:15,800
+First decode the response
+from the local model server.
+
+710
+00:56:15,800 --> 00:56:19,130
+Inside message, content is a string.
+
+711
+00:56:19,130 --> 00:56:23,360
+Decode that string again
+to get the proposed dictionary.
+
+712
+00:56:23,360 --> 00:56:25,980
+The model conversation ends here.
+
+713
+00:56:25,980 --> 00:56:28,710
+We still haven't made an MCP call.
+
+714
+00:56:28,710 --> 00:56:31,991
+Keep those two network boundaries separate.
+
+715
+00:56:36,720 --> 00:56:43,110
+Let's implement validate. Check
+that the object is a dictionary and its set
+
+716
+00:56:43,110 --> 00:56:46,350
+of keys is exactly the one we requested.
+
+717
+00:56:46,350 --> 00:56:48,490
+Read the value. Require a string,
+
+718
+00:56:48,490 --> 00:56:53,900
+strip outer whitespace and check
+that its length is between one and sixty.
+
+719
+00:56:53,900 --> 00:56:59,620
+Return the cleaned text.
+The catalog also validates its own inputs.
+
+720
+00:56:59,620 --> 00:57:04,721
+It has no reason to assume every
+possible host uses this helper.
+
+721
+00:57:09,520 --> 00:57:14,440
+Return to main. The local web
+request is a blocking operation,
+
+722
+00:57:14,440 --> 00:57:19,490
+so use the thread helper from
+asyncio and await its result.
+
+723
+00:57:19,490 --> 00:57:22,570
+Pass the function
+and the sentence separately.
+
+724
+00:57:22,570 --> 00:57:28,760
+Calling propose first would do the slow work
+before handing anything to the
+
+725
+00:57:28,760 --> 00:57:31,590
+helper. Once the query is validated,
+
+726
+00:57:31,590 --> 00:57:36,856
+enter our usual connection context
+and discover the available tools.
+
+727
+00:57:41,600 --> 00:57:45,080
+Check that search books
+appears on the tool list.
+
+728
+00:57:45,080 --> 00:57:49,760
+Call that exact operation
+with our validated query.
+
+729
+00:57:49,760 --> 00:57:54,850
+Check the error flag. Validate
+the result as Matches and display the
+
+730
+00:57:54,850 --> 00:57:58,490
+titles. The optional model has just one job.
+
+731
+00:57:58,490 --> 00:58:03,710
+Extract text. It can't choose
+a reservation operation through this path,
+
+732
+00:58:03,710 --> 00:58:07,731
+even when the connected
+server offers one later.
+
+733
+00:58:12,480 --> 00:58:14,780
+Run the host without a flag.
+
+734
+00:58:14,780 --> 00:58:16,980
+We see comets and our book.
+
+735
+00:58:16,980 --> 00:58:20,750
+In one real model run
+I saw something different.
+
+736
+00:58:20,750 --> 00:58:24,980
+The generated string contained two words,
+comets books.
+
+737
+00:58:24,980 --> 00:58:29,410
+Our validator accepted it.
+The search ran successfully.
+
+738
+00:58:29,410 --> 00:58:31,280
+The result was an empty list.
+
+739
+00:58:31,280 --> 00:58:35,310
+Look carefully at the title Comets at Dawn.
+
+740
+00:58:35,310 --> 00:58:38,208
+Can you see why the search couldn't match?
+
+741
+00:58:43,280 --> 00:58:46,680
+The two words never occur
+together in the title.
+
+742
+00:58:46,680 --> 00:58:52,250
+Reproduce that without any inference
+by calling find with the exact two
+
+743
+00:58:52,250 --> 00:58:55,580
+word phrase.
+Then call find with comets alone.
+
+744
+00:58:55,580 --> 00:58:59,160
+In another model run
+I got the shorter keyword.
+
+745
+00:58:59,160 --> 00:59:04,600
+A low temperature setting doesn't give
+this application a guarantee about
+
+746
+00:59:04,600 --> 00:59:08,244
+which phrase the model will
+choose on every system.
+
+747
+00:59:13,040 --> 00:59:15,960
+Let's give this example three scores.
+
+748
+00:59:15,960 --> 00:59:20,370
+Valid shape, yes.
+Successful protocol call, yes.
+
+749
+00:59:20,370 --> 00:59:25,464
+Expected title found, no. If your
+monitoring only measures request success
+
+750
+00:59:25,464 --> 00:59:30,250
+you'll celebrate an interaction
+that disappointed the reader.
+
+751
+00:59:30,250 --> 00:59:35,650
+Record a small set of questions
+with expected titles and evaluate the final
+
+752
+00:59:35,650 --> 00:59:41,537
+hits. An improved prompt should earn
+its place by improving that score.
+
+753
+00:59:42,960 --> 00:59:45,760
+What should we do for a two word miss?
+
+754
+00:59:45,760 --> 00:59:51,630
+We could offer a shorter query
+for the reader to confirm or improve our
+
+755
+00:59:51,630 --> 00:59:56,240
+search algorithm. We shouldn't
+quietly broaden every search without
+
+756
+00:59:56,240 --> 00:59:59,680
+measuring relevance.
+Put that on the assignment list.
+
+757
+00:59:59,680 --> 01:00:02,130
+For now Maya has found her book.
+
+758
+01:00:02,130 --> 01:00:07,260
+It's time to replace the permanent
+number one with an availability check
+
+759
+01:00:07,260 --> 01:00:08,540
+that can change.
+
+760
+01:00:13,560 --> 01:00:16,630
+Let's return to the mistake
+at the beginning.
+
+761
+01:00:16,630 --> 01:00:21,848
+Imagine two programs each read
+the number one and independently decide
+
+762
+01:00:21,848 --> 01:00:24,000
+there's a book to give away.
+
+763
+01:00:24,000 --> 01:00:26,880
+Each program looks correct in isolation.
+
+764
+01:00:26,880 --> 01:00:30,240
+Draw their steps on a shared timeline.
+
+765
+01:00:30,240 --> 01:00:35,190
+The gap between a read and the later
+write is where the promise can break.
+
+766
+01:00:35,190 --> 01:00:39,030
+We need a single place
+where the winner is decided.
+
+767
+01:00:40,480 --> 01:00:44,100
+Our catalog has exactly one copy per title.
+
+768
+01:00:44,100 --> 01:00:50,000
+We'll store the outcome of every
+accepted reservation request in a small
+
+769
+01:00:50,000 --> 01:00:53,420
+ledger. A successful row claims the copy.
+
+770
+01:00:53,420 --> 01:00:57,560
+An unsuccessful row records
+that it was unavailable.
+
+771
+01:00:57,560 --> 01:01:03,120
+The operation key identifies
+the reader's intent in this toy example.
+
+772
+01:01:03,120 --> 01:01:08,144
+A retry can look up the row
+and return the earlier outcome.
+
+773
+01:01:09,600 --> 01:01:11,900
+Create store dot py. Import SQLite,
+
+774
+01:01:11,900 --> 01:01:17,130
+the closing context helper
+and our dictionary of known books.
+
+775
+01:01:17,130 --> 01:01:21,670
+Define a function to open
+the database at a given path.
+
+776
+01:01:21,670 --> 01:01:26,250
+We'll use a five second busy
+timeout for this local example.
+
+777
+01:01:26,250 --> 01:01:31,070
+That gives a competing connection
+a short opportunity to finish.
+
+778
+01:01:31,070 --> 01:01:34,880
+It doesn't guarantee
+a write will always succeed.
+
+779
+01:01:34,880 --> 01:01:38,427
+A busy database can
+still reject our attempt.
+
+780
+01:01:43,200 --> 01:01:46,290
+Create the receipts table if it's missing.
+
+781
+01:01:46,290 --> 01:01:52,380
+The first field is our text operation key
+and serves as the primary key.
+
+782
+01:01:52,380 --> 01:01:55,620
+Code and status must both be present.
+
+783
+01:01:55,620 --> 01:01:58,830
+Notice we don't store an entire prompt,
+
+784
+01:01:58,830 --> 01:02:03,640
+a conversation transcript
+or a person's contact information.
+
+785
+01:02:03,640 --> 01:02:08,840
+The little table only needs enough
+information to repeat a decision and
+
+786
+01:02:08,840 --> 01:02:10,913
+identify a conflict.
+
+787
+01:02:15,680 --> 01:02:19,710
+Here's the most important
+database line in the project.
+
+788
+01:02:19,710 --> 01:02:25,040
+Create a unique index on the book
+code for rows whose status is held.
+
+789
+01:02:25,040 --> 01:02:31,030
+Read the condition twice. Many people
+can be told a title is unavailable.
+
+790
+01:02:31,030 --> 01:02:35,130
+At most one successful row
+can exist for the title.
+
+791
+01:02:35,130 --> 01:02:40,826
+A unique constraint over every code without
+that condition would also block
+
+792
+01:02:40,826 --> 01:02:43,430
+recording the later disappointments.
+
+793
+01:02:48,160 --> 01:02:52,200
+Define available.
+Open a connection inside closing.
+
+794
+01:02:52,200 --> 01:02:56,060
+Ask whether a held row exists for this code,
+
+795
+01:02:56,060 --> 01:02:59,710
+supplying the value separately
+from the SQL statement.
+
+796
+01:02:59,710 --> 01:03:02,990
+Fetch one row. If the result is none,
+
+797
+01:03:02,990 --> 01:03:06,960
+converting that comparison
+to an integer gives one.
+
+798
+01:03:06,960 --> 01:03:09,680
+If a row exists we get zero.
+
+799
+01:03:09,680 --> 01:03:13,520
+This function tells us what
+we saw during this read.
+
+800
+01:03:13,520 --> 01:03:15,891
+That's still just a snapshot.
+
+801
+01:03:20,640 --> 01:03:26,140
+Now define hold with a database path,
+book code and operation key.
+
+802
+01:03:26,140 --> 01:03:31,230
+Reject an unknown book or an empty
+or excessively long key.
+
+803
+01:03:31,230 --> 01:03:34,990
+Open the connection,
+arrange for it to close,
+
+804
+01:03:34,990 --> 01:03:37,520
+and use its transaction context.
+
+805
+01:03:37,520 --> 01:03:42,240
+Begin immediate asks SQLite
+to start a write transaction now.
+
+806
+01:03:42,240 --> 01:03:48,631
+We want to establish the order of competing
+writers before making our decision.
+
+807
+01:03:53,360 --> 01:03:56,730
+Our first query looks up the operation key.
+
+808
+01:03:56,730 --> 01:04:00,950
+Why start there instead of checking
+whether the shelf is empty?
+
+809
+01:04:00,950 --> 01:04:04,456
+If Maya already holds the last copy,
+
+810
+01:04:04,456 --> 01:04:08,494
+a fresh availability check
+would tell her it's gone.
+
+811
+01:04:08,494 --> 01:04:10,980
+We need to recognize her retry first.
+
+812
+01:04:10,980 --> 01:04:16,090
+When the saved book code matches,
+return the recorded status.
+
+813
+01:04:16,090 --> 01:04:19,712
+When it differs,
+reject the reuse of that key.
+
+814
+01:04:24,480 --> 01:04:26,540
+If this is a new operation,
+
+815
+01:04:26,540 --> 01:04:30,140
+check for an existing
+successful claim on the book.
+
+816
+01:04:30,140 --> 01:04:34,890
+Choose unavailable when we find one
+and held otherwise.
+
+817
+01:04:34,890 --> 01:04:38,260
+Insert the key, code and outcome together.
+
+818
+01:04:38,260 --> 01:04:41,950
+The return statement leaves
+the transaction context,
+
+819
+01:04:41,950 --> 01:04:48,036
+which commits on success. An exception
+during this process prevents us from
+
+820
+01:04:48,036 --> 01:04:50,960
+returning a falsely reassuring result.
+
+821
+01:04:50,960 --> 01:04:55,038
+The connection is closed
+as the outer context exits.
+
+822
+01:04:59,760 --> 01:05:04,770
+Trace three deliveries.
+Maya one gets the first successful row.
+
+823
+01:05:04,770 --> 01:05:07,620
+Ravi one gets an unavailable row.
+
+824
+01:05:07,620 --> 01:05:09,910
+Then Maya one arrives again.
+
+825
+01:05:09,910 --> 01:05:12,920
+Look up the first row and return held.
+
+826
+01:05:12,920 --> 01:05:17,260
+No third insert.
+The number of deliveries is three.
+
+827
+01:05:17,260 --> 01:05:21,260
+The number of distinct
+recorded operations is two.
+
+828
+01:05:21,260 --> 01:05:23,930
+The number of copies claimed is one.
+
+829
+01:05:23,930 --> 01:05:26,570
+Keep those three counts separate.
+
+830
+01:05:28,000 --> 01:05:31,260
+Back in server, import available and hold.
+
+831
+01:05:31,260 --> 01:05:34,520
+Use a configurable path for the database.
+
+832
+01:05:34,520 --> 01:05:39,620
+Now replace the constant inside
+the Book constructor with a call to
+
+833
+01:05:39,620 --> 01:05:45,180
+available for this key.
+This is intentionally straightforward for two
+
+834
+01:05:45,180 --> 01:05:50,300
+titles. Opening a connection per
+result won't scale to a large catalog.
+
+835
+01:05:50,300 --> 01:05:55,134
+We'll count that cost
+and redesign the read path near the end.
+
+836
+01:05:59,920 --> 01:06:03,890
+Our one copy model has
+no returns or expiration.
+
+837
+01:06:03,890 --> 01:06:08,820
+A successful row keeps the copy
+for the life of this database.
+
+838
+01:06:08,820 --> 01:06:14,960
+To teach repeatable exercises we'll
+use a temporary database for the
+
+839
+01:06:14,960 --> 01:06:20,330
+approval demonstration. In a real
+circulation system you'd model physical
+
+840
+01:06:20,330 --> 01:06:23,690
+copies, expiration and release explicitly.
+
+841
+01:06:23,690 --> 01:06:29,711
+Next we'll expose the hold through MCP
+and see why a request identifier
+
+842
+01:06:29,711 --> 01:06:32,124
+alone can't protect a retry.
+
+843
+01:06:37,080 --> 01:06:39,700
+Imagine an envelope gets lost.
+
+844
+01:06:39,700 --> 01:06:43,570
+You send another envelope
+with a new tracking number.
+
+845
+01:06:43,570 --> 01:06:46,230
+Inside is a copy of the same order.
+
+846
+01:06:46,230 --> 01:06:51,790
+Which number should the shop use
+when deciding whether to ship again?
+
+847
+01:06:51,790 --> 01:06:57,340
+That's the distinction between
+a protocol request identifier and our
+
+848
+01:06:57,340 --> 01:06:59,920
+operation key. One matches messages.
+
+849
+01:06:59,920 --> 01:07:05,029
+The other represents an intended change
+that can outlive a connection.
+
+850
+01:07:06,480 --> 01:07:11,400
+At the top of server dot py bring
+in the operating system module,
+
+851
+01:07:11,400 --> 01:07:14,400
+Path and the two storage functions.
+
+852
+01:07:14,400 --> 01:07:19,680
+Define the database path using
+the shelf database environment setting.
+
+853
+01:07:19,680 --> 01:07:24,910
+If that setting is absent,
+use a file named shelf dot database,
+
+854
+01:07:24,910 --> 01:07:28,170
+with the short extension shown on screen.
+
+855
+01:07:28,170 --> 01:07:31,660
+The host will override it for the rehearsal.
+
+856
+01:07:31,660 --> 01:07:35,086
+The model never supplies a filesystem path.
+
+857
+01:07:39,840 --> 01:07:42,520
+Add a second tool named place hold.
+
+858
+01:07:42,520 --> 01:07:45,890
+It takes a book code
+and an operation string.
+
+859
+01:07:45,890 --> 01:07:51,020
+Declare the result as a dictionary
+with string keys and string values.
+
+860
+01:07:51,020 --> 01:07:56,420
+Call our storage function
+and return a small receipt containing the
+
+861
+01:07:56,420 --> 01:07:58,230
+operation, book code and status.
+
+862
+01:07:58,230 --> 01:08:02,860
+Those three fields let the caller
+check what actually happened.
+
+863
+01:08:02,860 --> 01:08:07,940
+A generic success sentence would hide
+the difference between an accepted
+
+864
+01:08:07,940 --> 01:08:09,813
+and an unavailable hold.
+
+865
+01:08:14,560 --> 01:08:18,410
+Create reserve dot py. Import asyncio, Path,
+
+866
+01:08:18,410 --> 01:08:21,420
+a temporary directory helper and connect.
+
+867
+01:08:21,420 --> 01:08:26,980
+Define an asynchronous request function
+that receives a session and an
+
+868
+01:08:26,980 --> 01:08:32,600
+operation key. We're rehearsing one title,
+so bind the code to B one.
+
+869
+01:08:32,600 --> 01:08:38,230
+In a general host you'd bind it
+to the exact item a reader reviewed.
+
+870
+01:08:38,230 --> 01:08:41,410
+Keep that choice stable across retries.
+
+871
+01:08:46,160 --> 01:08:48,690
+Check the tool error flag first.
+
+872
+01:08:48,690 --> 01:08:53,430
+On this known contract,
+take status from the structured result.
+
+873
+01:08:53,430 --> 01:08:56,640
+Unavailable is a normal business decision.
+
+874
+01:08:56,640 --> 01:09:01,040
+The server understood the operation
+and returned an answer.
+
+875
+01:09:01,040 --> 01:09:02,740
+A malformed key is different.
+
+876
+01:09:02,740 --> 01:09:06,410
+That request can't be processed as written.
+
+877
+01:09:06,410 --> 01:09:12,484
+Your user interface should give the reader
+different next steps for those cases.
+
+878
+01:09:17,280 --> 01:09:23,208
+Define the demo coroutine. Tell
+the person at the keyboard that this will
+
+879
+01:09:23,208 --> 01:09:27,110
+simulate holds on B one
+in a temporary database.
+
+880
+01:09:27,110 --> 01:09:29,790
+Require an exact uppercase yes.
+
+881
+01:09:29,790 --> 01:09:35,460
+Anything else prints no action
+and returns before opening the connection.
+
+882
+01:09:35,460 --> 01:09:41,100
+Try that path first. The safest way
+to understand a confirmation is to
+
+883
+01:09:41,100 --> 01:09:44,746
+verify what happens
+when the person declines.
+
+884
+01:09:49,520 --> 01:09:51,860
+There's a limit to this check.
+
+885
+01:09:51,860 --> 01:09:54,490
+It lives in our trusted demo host.
+
+886
+01:09:54,490 --> 01:09:59,850
+A different client connected to the same
+write capable server could call
+
+887
+01:09:59,850 --> 01:10:04,330
+the tool directly.
+The prompt is a useful user experience,
+
+888
+01:10:04,330 --> 01:10:07,450
+but it isn't a server authorization system.
+
+889
+01:10:07,450 --> 01:10:12,790
+That's why the web version we'll publish
+on loopback later will expose only
+
+890
+01:10:12,790 --> 01:10:14,746
+the reading operations.
+
+891
+01:10:16,240 --> 01:10:21,590
+Open a temporary directory
+and construct a database path inside it.
+
+892
+01:10:21,590 --> 01:10:25,230
+Put that path into the environment
+mapping for connect.
+
+893
+01:10:25,230 --> 01:10:28,450
+The server still uses our normal module.
+
+894
+01:10:28,450 --> 01:10:31,620
+What changes is the file it opens.
+
+895
+01:10:31,620 --> 01:10:37,290
+Inside the first connection,
+send the three operation keys in sequence.
+
+896
+01:10:37,290 --> 01:10:40,680
+Two represent the same intention from Maya.
+
+897
+01:10:40,680 --> 01:10:43,952
+The third represents a request from Ravi.
+
+898
+01:10:48,720 --> 01:10:51,480
+Leave the first connection context.
+
+899
+01:10:51,480 --> 01:10:57,269
+Its child process ends. Stay inside
+the temporary directory and create a
+
+900
+01:10:57,269 --> 01:11:00,830
+second connection
+with the same database setting.
+
+901
+01:11:00,830 --> 01:11:03,650
+Send Maya's original key again.
+
+902
+01:11:03,650 --> 01:11:09,210
+This is the difference between
+keeping a value in an ordinary Python
+
+903
+01:11:09,210 --> 01:11:11,540
+dictionary and writing it to disk.
+
+904
+01:11:11,540 --> 01:11:15,691
+The process is new.
+The database is still there.
+
+905
+01:11:20,480 --> 01:11:24,210
+Run the reserve module.
+Enter yes in capitals.
+
+906
+01:11:24,210 --> 01:11:26,340
+The first line says held.
+
+907
+01:11:26,340 --> 01:11:28,610
+The repeat says held again.
+
+908
+01:11:28,610 --> 01:11:34,160
+Ravi gets unavailable.
+The final line after restart says held.
+
+909
+01:11:34,160 --> 01:11:38,120
+That last result comes from
+the recorded operation.
+
+910
+01:11:38,120 --> 01:11:43,840
+When the entire demonstration exits,
+the temporary directory goes away.
+
+911
+01:11:43,840 --> 01:11:47,792
+Run the command again
+and you'll get a clean rehearsal.
+
+912
+01:11:52,560 --> 01:11:58,320
+You may have noticed Ravi won the opening
+thought experiment and Maya won
+
+913
+01:11:58,320 --> 01:12:02,250
+the coded example.
+We deliberately changed the arrival order.
+
+914
+01:12:02,250 --> 01:12:06,420
+The database knows nothing
+about who clicked search first.
+
+915
+01:12:06,420 --> 01:12:09,790
+It knows which successful
+claim was committed.
+
+916
+01:12:09,790 --> 01:12:13,130
+If your library promises
+a fair waiting list,
+
+917
+01:12:13,130 --> 01:12:16,950
+you'll need a distinct queue
+and an explicit ordering
+
+918
+01:12:16,950 --> 01:12:19,408
+policy to implement that promise.
+
+919
+01:12:20,880 --> 01:12:24,650
+We have now tested three
+different things in one run.
+
+920
+01:12:24,650 --> 01:12:31,110
+Repeated delivery, a genuinely different
+request and a fresh process using
+
+921
+01:12:31,110 --> 01:12:35,540
+the same ledger. What we haven't
+tested is simultaneous competition.
+
+922
+01:12:35,540 --> 01:12:40,580
+Sequential code can look perfect
+and still fail under overlap.
+
+923
+01:12:40,580 --> 01:12:45,031
+Let's write a test that doesn't
+know in advance who will win.
+
+924
+01:12:50,040 --> 01:12:55,330
+We're going to ask two workers
+to reserve B one using different keys.
+
+925
+01:12:55,330 --> 01:12:57,940
+Can we predict which worker will get it?
+
+926
+01:12:57,940 --> 01:13:02,920
+On a particular laptop one
+worker may win most of the time.
+
+927
+01:13:02,920 --> 01:13:05,070
+That's an accident of scheduling.
+
+928
+01:13:05,070 --> 01:13:10,980
+What we can require is exactly one
+held response and one unavailable
+
+929
+01:13:10,980 --> 01:13:14,782
+response.
+That's the property our test should express.
+
+930
+01:13:16,240 --> 01:13:18,540
+Create a test case for holds.
+
+931
+01:13:18,540 --> 01:13:24,450
+In setup allocate a temporary directory
+and register its cleanup with the
+
+932
+01:13:24,450 --> 01:13:28,190
+test framework.
+Store a fresh path on the test instance.
+
+933
+01:13:28,190 --> 01:13:33,637
+A passing test should never depend
+on the state a previous test left in
+
+934
+01:13:33,637 --> 01:13:38,825
+somebody's personal database.
+That becomes especially important when the
+
+935
+01:13:38,825 --> 01:13:42,832
+entire business rule is about
+a resource running out.
+
+936
+01:13:47,600 --> 01:13:52,700
+First test one caller.
+Assert that B one is initially available.
+
+937
+01:13:52,700 --> 01:13:57,300
+Invoke hold twice with key
+A and expect held both times.
+
+938
+01:13:57,300 --> 01:14:00,590
+Now the available count must be zero.
+
+939
+01:14:00,590 --> 01:14:05,480
+Submit a different key for the same book
+and expect unavailable.
+
+940
+01:14:05,480 --> 01:14:10,360
+Reading these lines aloud gives
+you a compact specification of
+
+941
+01:14:10,360 --> 01:14:12,323
+what we mean by a retry.
+
+942
+01:14:17,120 --> 01:14:21,470
+Use the same original key again,
+this time with B two.
+
+943
+01:14:21,470 --> 01:14:24,860
+The stored request was
+for a different title.
+
+944
+01:14:24,860 --> 01:14:28,890
+Returning the first receipt
+would mislead the caller.
+
+945
+01:14:28,890 --> 01:14:33,340
+Performing a second operation
+would make the key meaningless.
+
+946
+01:14:33,340 --> 01:14:39,010
+Expect a value error. If the request
+later includes a branch or a pickup
+
+947
+01:14:39,010 --> 01:14:43,449
+date, those fields may also
+belong in the identity check.
+
+948
+01:14:48,240 --> 01:14:53,250
+Inside the competition test define
+a small helper taking a key.
+
+949
+01:14:53,250 --> 01:14:58,040
+Each invocation calls hold
+with the same path and book code.
+
+950
+01:14:58,040 --> 01:15:00,980
+Open a thread pool with two workers.
+
+951
+01:15:00,980 --> 01:15:06,230
+Map our helper over Maya and Ravi
+and collect the returned values.
+
+952
+01:15:06,230 --> 01:15:09,870
+Both calls open their
+own database connections.
+
+953
+01:15:09,870 --> 01:15:12,920
+The shared thing is the database file,
+
+954
+01:15:12,920 --> 01:15:16,958
+rather than a Python object
+passed between threads.
+
+955
+01:15:21,680 --> 01:15:27,010
+Use the assertion that compares element
+counts without caring about order.
+
+956
+01:15:27,010 --> 01:15:30,000
+We want one occurrence of each outcome.
+
+957
+01:15:30,000 --> 01:15:35,531
+Checking that the first item in the list
+is held would accidentally require
+
+958
+01:15:35,531 --> 01:15:37,750
+the first submitted task to win.
+
+959
+01:15:37,750 --> 01:15:43,170
+Converting the answers to a set could
+hide duplicates in a larger run.
+
+960
+01:15:43,170 --> 01:15:46,535
+Counting is a better
+match for the invariant.
+
+961
+01:15:51,280 --> 01:15:54,620
+Now add an isolated asynchronous test case.
+
+962
+01:15:54,620 --> 01:15:59,660
+Make another temporary database
+and pass its location to connect.
+
+963
+01:15:59,660 --> 01:16:04,590
+In the first session submit
+Maya's request and check for held.
+
+964
+01:16:04,590 --> 01:16:09,280
+Then end the context.
+That ends the first server process.
+
+965
+01:16:09,280 --> 01:16:15,210
+Notice we deliberately keep the temporary
+directory open across the next
+
+966
+01:16:15,210 --> 01:16:19,029
+connection. Otherwise this
+wouldn't test recovery at all.
+
+967
+01:16:23,760 --> 01:16:28,830
+Open the new connection, submit Maya's
+key again and check her receipt.
+
+968
+01:16:28,830 --> 01:16:32,070
+Send Ravi's key and expect unavailable.
+
+969
+01:16:32,070 --> 01:16:37,624
+Finally search for comets. Examine
+the first matching book and verify its
+
+970
+01:16:37,624 --> 01:16:43,050
+available count is zero. We're using
+a different operation to check the
+
+971
+01:16:43,050 --> 01:16:48,730
+effect of the write. That catches a server
+that simply echoes success while
+
+972
+01:16:48,730 --> 01:16:51,115
+forgetting to update its reads.
+
+973
+01:16:55,840 --> 01:16:58,340
+Let's turn the dial up slightly.
+
+974
+01:16:58,340 --> 01:17:02,250
+The release checkpoint
+includes a script called race.
+
+975
+01:17:02,250 --> 01:17:04,450
+Open it beside your tests.
+
+976
+01:17:04,450 --> 01:17:10,530
+We use a fresh directory, four worker
+threads and twenty distinct operation
+
+977
+01:17:10,530 --> 01:17:13,720
+keys. Each operation targets the same title.
+
+978
+01:17:13,720 --> 01:17:17,260
+Make a prediction
+before looking at the terminal.
+
+979
+01:17:17,260 --> 01:17:22,760
+How many recorded operations do we expect
+and how many successful claims?
+
+980
+01:17:27,840 --> 01:17:33,170
+The run gives one held response
+and nineteen unavailable responses.
+
+981
+01:17:33,170 --> 01:17:36,480
+All twenty operations have distinct keys,
+
+982
+01:17:36,480 --> 01:17:39,970
+so a completed run records twenty outcomes.
+
+983
+01:17:39,970 --> 01:17:44,910
+If we reused the exact same
+operation key twenty times instead,
+
+984
+01:17:44,910 --> 01:17:50,240
+all twenty callers could hear held
+while only one row existed.
+
+985
+01:17:50,240 --> 01:17:56,026
+Successful replies and distinct physical
+claims are different measurements.
+
+986
+01:18:00,800 --> 01:18:05,120
+This test exercises contention
+on one local database.
+
+987
+01:18:05,120 --> 01:18:08,750
+It doesn't force every
+possible interleaving.
+
+988
+01:18:08,750 --> 01:18:12,010
+It doesn't measure
+performance across regions.
+
+989
+01:18:12,010 --> 01:18:17,385
+The underlying transaction
+and the unique index provide the important
+
+990
+01:18:17,385 --> 01:18:23,520
+protection. The test helps us catch
+regressions in how our code uses them.
+
+991
+01:18:23,520 --> 01:18:27,672
+Keep both pieces when you
+explain this in an interview.
+
+992
+01:18:29,120 --> 01:18:33,980
+Our local librarian now has
+a server she can start when needed.
+
+993
+01:18:33,980 --> 01:18:39,650
+The study app team wants a service
+that's already running when its program
+
+994
+01:18:39,650 --> 01:18:44,640
+opens. We could share the same
+functions without exposing the hold
+
+995
+01:18:44,640 --> 01:18:49,920
+operation. Next let's move the reading
+features onto a loopback HTTP
+
+996
+01:18:49,920 --> 01:18:54,567
+endpoint and see which pieces
+of the client survive the change.
+
+997
+01:18:59,560 --> 01:19:05,070
+With standard input, our host starts
+a child process and connects to it
+
+998
+01:19:05,070 --> 01:19:08,990
+directly.
+With HTTP we start a service separately.
+
+999
+01:19:08,990 --> 01:19:14,750
+A client can connect, finish its work
+and leave while the service stays up.
+
+1000
+01:19:14,750 --> 01:19:19,960
+The transport changes how messages travel
+and how the service lives.
+
+1001
+01:19:19,960 --> 01:19:23,090
+The library still needs a search field,
+
+1002
+01:19:23,090 --> 01:19:26,187
+a borrowing policy and a reading prompt.
+
+1003
+01:19:27,680 --> 01:19:31,420
+Under app create the HTTP server module.
+
+1004
+01:19:31,420 --> 01:19:36,300
+Import the FastMCP class again
+and bring in the transport security
+
+1005
+01:19:36,300 --> 01:19:41,740
+settings. From our existing server
+module import three functions.
+
+1006
+01:19:41,740 --> 01:19:44,587
+Search books, policy and reading plan.
+
+1007
+01:19:44,587 --> 01:19:48,314
+The old main guard is doing us a favor here.
+
+1008
+01:19:48,314 --> 01:19:53,690
+Importing this file registers the original
+definitions but doesn't start a
+
+1009
+01:19:53,690 --> 01:19:57,488
+second process waiting on standard input.
+
+1010
+01:20:02,240 --> 01:20:05,270
+Keep this workshop on your own machine.
+
+1011
+01:20:05,270 --> 01:20:11,130
+Configure the accepted host names
+and browser origins for the local port
+
+1012
+01:20:11,130 --> 01:20:14,140
+shown on screen.
+We're using eighty one forty.
+
+1013
+01:20:14,140 --> 01:20:18,800
+Those checks help restrict
+which requests the transport accepts.
+
+1014
+01:20:18,800 --> 01:20:21,750
+They don't verify a reader's identity.
+
+1015
+01:20:21,750 --> 01:20:25,200
+A shared deployment would
+need authentication,
+
+1016
+01:20:25,200 --> 01:20:29,617
+authorization and a review
+of the data it can expose.
+
+1017
+01:20:34,400 --> 01:20:38,910
+Create a fresh FastMCP object
+named Night Shelf Reads.
+
+1018
+01:20:38,910 --> 01:20:43,010
+The bind address defaults
+to the loopback interface.
+
+1019
+01:20:43,010 --> 01:20:49,350
+Set the port, enable the stateless
+HTTP option and select JSON responses
+
+1020
+01:20:49,350 --> 01:20:53,830
+for our straightforward exchanges.
+Pass in the transport settings.
+
+1021
+01:20:53,830 --> 01:20:58,440
+Stateless here describes
+server session handling.
+
+1022
+01:20:58,440 --> 01:21:03,546
+It doesn't erase the database
+or make every function in the service
+
+1023
+01:21:03,546 --> 01:21:05,096
+mathematically pure.
+
+1024
+01:21:09,840 --> 01:21:12,980
+Look carefully at the registration syntax.
+
+1025
+01:21:12,980 --> 01:21:17,170
+Calling tool with parentheses
+gives us the decorator.
+
+1026
+01:21:17,170 --> 01:21:21,040
+We apply it directly
+to the existing search function.
+
+1027
+01:21:21,040 --> 01:21:25,290
+Do the same with the policy
+address and reading prompt.
+
+1028
+01:21:25,290 --> 01:21:30,550
+This is the functional equivalent
+of writing the decorator above a fresh
+
+1029
+01:21:30,550 --> 01:21:35,975
+definition. We deliberately leave
+place hold off this second registry.
+
+1030
+01:21:40,720 --> 01:21:46,220
+At the bottom add the main guard
+and run with the streamable HTTP
+
+1031
+01:21:46,220 --> 01:21:50,120
+transport.
+Start the server module in terminal one.
+
+1032
+01:21:50,120 --> 01:21:55,030
+Leave it running.
+Our MCP endpoint ends in slash MCP.
+
+1033
+01:21:55,030 --> 01:22:00,800
+Pasting the address into a normal
+browser tab isn't equivalent to calling a
+
+1034
+01:22:00,800 --> 01:22:08,029
+tool. We need a protocol client that can
+initialize and send the right messages.
+
+1035
+01:22:12,800 --> 01:22:15,220
+Create a separate client file.
+
+1036
+01:22:15,220 --> 01:22:21,250
+Import asyncio, Client Session
+and the streamable HTTP client helper from
+
+1037
+01:22:21,250 --> 01:22:26,710
+the module on screen.
+Set the URL to our loopback endpoint.
+
+1038
+01:22:26,710 --> 01:22:32,020
+Enter the transport context.
+This helper exposes a reader,
+
+1039
+01:22:32,020 --> 01:22:37,950
+a writer and an additional session
+related helper we don't need for the
+
+1040
+01:22:37,950 --> 01:22:41,735
+exercise.
+Bind that last value to an underscore.
+
+1041
+01:22:46,480 --> 01:22:50,010
+Create a Client Session
+using the two streams.
+
+1042
+01:22:50,010 --> 01:22:55,020
+Initialize as before. Print the server name
+and retrieve its tools.
+
+1043
+01:22:55,020 --> 01:22:58,530
+We expect a list containing
+only search books.
+
+1044
+01:22:58,530 --> 01:23:03,340
+The policy and reading plan are
+still present under their respective
+
+1045
+01:23:03,340 --> 01:23:08,430
+discovery methods. Leaving them
+out of the tool list is correct.
+
+1046
+01:23:08,430 --> 01:23:13,090
+Placing a hold through this server
+is intentionally unavailable.
+
+1047
+01:23:17,840 --> 01:23:20,120
+Call search books with moon.
+
+1048
+01:23:20,120 --> 01:23:23,860
+Check for an error
+and print the structured result.
+
+1049
+01:23:23,860 --> 01:23:28,790
+Run this second terminal
+with the same environment activated.
+
+1050
+01:23:28,790 --> 01:23:31,770
+We expect Moon Atlas and code B two.
+
+1051
+01:23:31,770 --> 01:23:36,460
+Using a different title here
+helps expose a subtle mistake.
+
+1052
+01:23:36,460 --> 01:23:40,870
+A test that always uses comets
+might miss a server that
+
+1053
+01:23:40,870 --> 01:23:43,349
+always returns the first book.
+
+1054
+01:23:48,080 --> 01:23:54,510
+The name Streamable HTTP sometimes
+suggests every call has to be a long
+
+1055
+01:23:54,510 --> 01:24:00,420
+stream. For this selected protocol
+revision a request can receive a JSON
+
+1056
+01:24:00,420 --> 01:24:05,780
+response or a server sent event stream,
+depending on the exchange.
+
+1057
+01:24:05,780 --> 01:24:11,950
+We've chosen JSON responses.
+Let the SDK handle the transport details.
+
+1058
+01:24:11,950 --> 01:24:18,798
+Your search function should be able to return
+the same domain result on either path.
+
+1059
+01:24:20,240 --> 01:24:25,320
+Add a small test that inspects
+the reading server's registered tools.
+
+1060
+01:24:25,320 --> 01:24:30,160
+Compare the exact list against
+the one operation we intended.
+
+1061
+01:24:30,160 --> 01:24:34,010
+This test runs against the server object.
+
+1062
+01:24:34,010 --> 01:24:38,790
+The client exercise separately
+verifies a real HTTP connection.
+
+1063
+01:24:38,790 --> 01:24:44,080
+Keeping those checks distinct lets
+us tell a missing registration apart
+
+1064
+01:24:44,080 --> 01:24:46,828
+from a port or connection problem.
+
+1065
+01:24:51,600 --> 01:24:55,410
+Stop the local listener
+before the next exercise.
+
+1066
+01:24:55,410 --> 01:24:58,990
+We'll use the same host
+port for a container.
+
+1067
+01:24:58,990 --> 01:25:02,120
+Keep the HTTP client open in your editor.
+
+1068
+01:25:02,120 --> 01:25:07,130
+We're going to rerun that file
+without changing a single line.
+
+1069
+01:25:07,130 --> 01:25:09,920
+If the result stays the same,
+
+1070
+01:25:09,920 --> 01:25:15,280
+we'll have a very practical demonstration
+of a stable interface across two
+
+1071
+01:25:15,280 --> 01:25:16,848
+deployment environments.
+
+1072
+01:25:21,800 --> 01:25:25,040
+Our project now has several moving parts.
+
+1073
+01:25:25,040 --> 01:25:27,998
+The Python version, the installed SDK,
+
+1074
+01:25:27,998 --> 01:25:31,533
+the application files
+and the startup command.
+
+1075
+01:25:31,533 --> 01:25:37,310
+We'd like a teammate to be able
+to reproduce the reading service without
+
+1076
+01:25:37,310 --> 01:25:42,817
+copying our virtual environment.
+Let's write a short Dockerfile that makes
+
+1077
+01:25:42,817 --> 01:25:48,390
+those choices visible. We'll keep
+the client outside the container as an
+
+1078
+01:25:48,390 --> 01:25:49,768
+independent check.
+
+1079
+01:25:51,200 --> 01:25:54,960
+Create Dockerfile at the root,
+with no extension.
+
+1080
+01:25:54,960 --> 01:26:00,520
+Start from the slim Python three
+twelve image based on Debian Bookworm.
+
+1081
+01:26:00,520 --> 01:26:03,850
+Set the working directory to slash service.
+
+1082
+01:26:03,850 --> 01:26:06,800
+Copy requirements into that directory.
+
+1083
+01:26:06,800 --> 01:26:10,670
+Notice the source is relative
+to the build context,
+
+1084
+01:26:10,670 --> 01:26:17,037
+while the destination dot uses the working
+directory we just set inside the image.
+
+1085
+01:26:21,760 --> 01:26:27,730
+Run pip install from the requirements file
+and leave its download cache out
+
+1086
+01:26:27,730 --> 01:26:31,200
+of the image.
+Then copy the application folder.
+
+1087
+01:26:31,200 --> 01:26:37,400
+This order gives Docker a chance
+to reuse the installation layer when you
+
+1088
+01:26:37,400 --> 01:26:41,040
+edit a Python function
+but leave requirements unchanged.
+
+1089
+01:26:41,040 --> 01:26:44,800
+A direct version pin
+is helpful for this class.
+
+1090
+01:26:44,800 --> 01:26:50,510
+A fully reproducible release would
+also control indirect dependency
+
+1091
+01:26:50,510 --> 01:26:52,187
+versions and the base image.
+
+1092
+01:26:56,960 --> 01:27:03,230
+Set the database location to a file
+under the temporary directory inside
+
+1093
+01:27:03,230 --> 01:27:08,370
+the container. Our reading server
+still needs to create its local example
+
+1094
+01:27:08,370 --> 01:27:13,810
+tables. Give the process a numeric user
+and start Python with the HTTP
+
+1095
+01:27:13,810 --> 01:27:19,790
+server module. We don't need to copy
+a personal database into this image.
+
+1096
+01:27:19,790 --> 01:27:22,803
+The fixture data comes with the code.
+
+1097
+01:27:27,600 --> 01:27:32,550
+Inside this container we listen on all
+its interfaces so that traffic from
+
+1098
+01:27:32,550 --> 01:27:35,980
+the mapped port can reach the process.
+
+1099
+01:27:35,980 --> 01:27:39,210
+On the host we'll publish only to loopback.
+
+1100
+01:27:39,210 --> 01:27:43,410
+These are different decisions.
+Keep the distinction clear.
+
+1101
+01:27:43,410 --> 01:27:48,890
+Binding a service inside the container
+and publishing a host port are two
+
+1102
+01:27:48,890 --> 01:27:53,117
+separate steps with different
+consequences for reachability.
+
+1103
+01:27:54,560 --> 01:27:56,630
+Add a Docker ignore file.
+
+1104
+01:27:56,630 --> 01:28:01,980
+Begin by ignoring everything,
+then include the application directory and
+
+1105
+01:28:01,980 --> 01:28:07,680
+requirements explicitly.
+Exclude Python bytecode and database files.
+
+1106
+01:28:07,680 --> 01:28:11,010
+Keep your virtual
+environment out of the build.
+
+1107
+01:28:11,010 --> 01:28:15,390
+If you later move the catalog
+into a separate data folder,
+
+1108
+01:28:15,390 --> 01:28:18,970
+remember to update the context
+and copy steps.
+
+1109
+01:28:18,970 --> 01:28:24,260
+Otherwise a local test can work
+while the container has no catalog.
+
+1110
+01:28:29,040 --> 01:28:33,810
+Run docker build from the directory
+containing the Dockerfile.
+
+1111
+01:28:33,810 --> 01:28:37,050
+Give the image the local tag shown here.
+
+1112
+01:28:37,050 --> 01:28:42,780
+Keep the final dot. The dot selects
+our current directory as the build
+
+1113
+01:28:42,780 --> 01:28:48,340
+context. Read the output for the dependency
+step and then the application
+
+1114
+01:28:48,340 --> 01:28:53,270
+copy. If pip fails,
+the Python server hasn't even started yet.
+
+1115
+01:28:53,270 --> 01:28:55,743
+Debug the failing stage first.
+
+1116
+01:29:00,480 --> 01:29:03,290
+Start the container in detached mode,
+
+1117
+01:29:03,290 --> 01:29:08,390
+give it the name on screen
+and request automatic removal on stop.
+
+1118
+01:29:08,390 --> 01:29:13,290
+Publish the host loopback port
+to the same numeric port inside.
+
+1119
+01:29:13,290 --> 01:29:16,220
+If you see an address already in use,
+
+1120
+01:29:16,220 --> 01:29:20,130
+check the listener you
+started in chapter fourteen.
+
+1121
+01:29:20,130 --> 01:29:23,740
+Stop your own previous example
+before retrying.
+
+1122
+01:29:23,740 --> 01:29:27,840
+Don't shut down an unrelated
+service to free a port.
+
+1123
+01:29:32,640 --> 01:29:36,030
+Run the Python HTTP client from the host.
+
+1124
+01:29:36,030 --> 01:29:39,940
+Here's the result we got
+from the running container.
+
+1125
+01:29:39,940 --> 01:29:43,720
+Night Shelf Reads, a single search tool,
+
+1126
+01:29:43,720 --> 01:29:46,500
+and Moon Atlas with one available copy.
+
+1127
+01:29:46,500 --> 01:29:50,030
+We checked discovery
+and an actual operation.
+
+1128
+01:29:50,030 --> 01:29:54,440
+A build can succeed even
+when the entry point is wrong.
+
+1129
+01:29:54,440 --> 01:29:58,570
+A process can start even
+when the catalog is broken.
+
+1130
+01:29:58,570 --> 01:30:00,837
+This exercise checks both.
+
+1131
+01:30:05,600 --> 01:30:11,360
+Why might the container show a copy
+available after a desktop test claimed
+
+1132
+01:30:11,360 --> 01:30:13,270
+it? Look at the two paths.
+
+1133
+01:30:13,270 --> 01:30:16,220
+Those processes use different files.
+
+1134
+01:30:16,220 --> 01:30:20,990
+The containers don't automatically
+share a catalog with the host.
+
+1135
+01:30:20,990 --> 01:30:26,640
+For a real library you'd arrange
+for a common authoritative store and an
+
+1136
+01:30:26,640 --> 01:30:31,550
+explicit consistency policy.
+For this local reading exercise,
+
+1137
+01:30:31,550 --> 01:30:33,548
+isolation is deliberate.
+
+1138
+01:30:35,040 --> 01:30:38,170
+Stop just the named container we created.
+
+1139
+01:30:38,170 --> 01:30:42,010
+The automatic removal flag
+cleans up that instance.
+
+1140
+01:30:42,010 --> 01:30:44,630
+The image remains on your machine.
+
+1141
+01:30:44,630 --> 01:30:50,240
+A new container created from it
+starts without our previous temporary
+
+1142
+01:30:50,240 --> 01:30:53,300
+database.
+If you're practicing local changes,
+
+1143
+01:30:53,300 --> 01:30:58,200
+remember that rebuilding the image
+and restarting an old process are
+
+1144
+01:30:58,200 --> 01:31:03,584
+different operations. Check the running
+version when results look stale.
+
+1145
+01:31:08,320 --> 01:31:12,050
+You have the ninth
+and final source checkpoint now.
+
+1146
+01:31:12,050 --> 01:31:17,200
+Everything else in this workshop is about
+becoming a better operator of the
+
+1147
+01:31:17,200 --> 01:31:22,680
+project you just built. Let's start
+with a real mistake from the build.
+
+1148
+01:31:22,680 --> 01:31:25,490
+The database had done the right thing.
+
+1149
+01:31:25,490 --> 01:31:30,810
+The client still crashed. I want you
+to see the exact line that made those
+
+1150
+01:31:30,810 --> 01:31:32,494
+two facts compatible.
+
+1151
+01:31:37,480 --> 01:31:41,590
+Suppose Maya sees a spinning button
+and then an error.
+
+1152
+01:31:41,590 --> 01:31:45,710
+Your first instinct might be
+to tell her to click again.
+
+1153
+01:31:45,710 --> 01:31:48,780
+Please resist that instinct for a minute.
+
+1154
+01:31:48,780 --> 01:31:52,890
+We already know the response
+goes through several hands.
+
+1155
+01:31:52,890 --> 01:31:57,770
+A failure to display a receipt tells
+us surprisingly little about whether
+
+1156
+01:31:57,770 --> 01:32:01,275
+the library actually accepted her request.
+
+1157
+01:32:02,720 --> 01:32:08,646
+Open reserve dot py. The last line
+indexes structured content with the word
+
+1158
+01:32:08,646 --> 01:32:14,030
+status. In the early build,
+Python raised a type error right here.
+
+1159
+01:32:14,030 --> 01:32:19,520
+None is not subscriptable.
+That's the entire meaning of the exception.
+
+1160
+01:32:19,520 --> 01:32:25,380
+We tried to open a particular drawer
+inside something that didn't even have
+
+1161
+01:32:25,380 --> 01:32:27,843
+drawers. Which value was missing?
+
+1162
+01:32:32,880 --> 01:32:36,020
+Just above the return, print three facts.
+
+1163
+01:32:36,020 --> 01:32:38,220
+Did the tool report an error?
+
+1164
+01:32:38,220 --> 01:32:40,390
+Is there a structured object?
+
+1165
+01:32:40,390 --> 01:32:42,790
+How many content blocks arrived?
+
+1166
+01:32:42,790 --> 01:32:47,290
+In our failing version we got false,
+no structured object,
+
+1167
+01:32:47,290 --> 01:32:49,990
+and a text result. That's useful.
+
+1168
+01:32:49,990 --> 01:32:55,030
+The session was working. Looking
+for a broken network cable at this point
+
+1169
+01:32:55,030 --> 01:32:57,410
+would have wasted our afternoon.
+
+1170
+01:33:02,160 --> 01:33:06,040
+My original function
+advertised a plain dictionary.
+
+1171
+01:33:06,040 --> 01:33:11,527
+In this version of the Python kit
+that wasn't a precise enough return
+
+1172
+01:33:11,527 --> 01:33:16,160
+annotation to produce the structured
+result our caller expected.
+
+1173
+01:33:16,160 --> 01:33:21,740
+I changed the annotation to a dictionary
+with string keys and string
+
+1174
+01:33:21,740 --> 01:33:23,990
+values. Both our fields fit.
+
+1175
+01:33:23,990 --> 01:33:27,660
+This is a property of this
+adapter and version.
+
+1176
+01:33:27,660 --> 01:33:31,454
+Other servers can
+legitimately return only text.
+
+1177
+01:33:36,240 --> 01:33:39,240
+How did this get past the earlier checks?
+
+1178
+01:33:39,240 --> 01:33:44,910
+A direct call to the storage function
+returns a perfectly ordinary Python
+
+1179
+01:33:44,910 --> 01:33:48,280
+object.
+It never travels through the protocol.
+
+1180
+01:33:48,280 --> 01:33:52,190
+You need at least one test
+that starts a real client,
+
+1181
+01:33:52,190 --> 01:33:58,010
+invokes the registered tool, and checks
+the field your application actually
+
+1182
+01:33:58,010 --> 01:34:02,210
+reads. Leave the faster
+storage tests in place as well.
+
+1183
+01:34:06,960 --> 01:34:10,860
+After fixing the annotation,
+start a fresh rehearsal.
+
+1184
+01:34:10,860 --> 01:34:16,390
+We get held twice, unavailable once,
+and held again after the restart.
+
+1185
+01:34:16,390 --> 01:34:21,841
+When recovering a real operation,
+first find its original identifier and
+
+1186
+01:34:21,841 --> 01:34:27,330
+existing receipt. Starting a fresh
+rehearsal proves the code works.
+
+1187
+01:34:27,330 --> 01:34:31,300
+It doesn't tell you the state
+of yesterday's transaction.
+
+1188
+01:34:31,300 --> 01:34:35,154
+That distinction matters
+to the reader at the desk.
+
+1189
+01:34:39,920 --> 01:34:42,910
+Now let's sort a few different symptoms.
+
+1190
+01:34:42,910 --> 01:34:47,856
+If there's no successful initialization,
+go back to the executable and
+
+1191
+01:34:47,856 --> 01:34:53,170
+working folder. In an editor,
+your terminal might be at the project root
+
+1192
+01:34:53,170 --> 01:34:56,370
+while a background process starts elsewhere.
+
+1193
+01:34:56,370 --> 01:35:00,420
+Print your interpreter path
+in the launching application.
+
+1194
+01:35:00,420 --> 01:35:06,179
+Can that exact interpreter import
+our server module from the folder you chose?
+
+1195
+01:35:11,200 --> 01:35:16,450
+Here's a second trap. Someone adds
+a friendly startup banner to the
+
+1196
+01:35:16,450 --> 01:35:18,420
+standard output of the child.
+
+1197
+01:35:18,420 --> 01:35:23,030
+The client tries to interpret
+that line as a protocol message.
+
+1198
+01:35:23,030 --> 01:35:26,310
+Put diagnostic output on standard error.
+
+1199
+01:35:26,310 --> 01:35:31,540
+Our parent program is free to print
+a friendly summary in its own terminal.
+
+1200
+01:35:31,540 --> 01:35:36,029
+It's the child's protocol stream
+that we have to keep clean.
+
+1201
+01:35:40,800 --> 01:35:44,460
+Imagine a successful
+search with zero results.
+
+1202
+01:35:44,460 --> 01:35:46,810
+Ask for comets on its own.
+
+1203
+01:35:46,810 --> 01:35:50,470
+Now ask for comets
+followed by the word books.
+
+1204
+01:35:50,470 --> 01:35:55,640
+You can reproduce our earlier model
+incident without running a model.
+
+1205
+01:35:55,640 --> 01:36:01,580
+The answer changed because our catalog
+matches a continuous piece of the
+
+1206
+01:36:01,580 --> 01:36:06,080
+title. Improving that matching
+rule belongs in the application,
+
+1207
+01:36:06,080 --> 01:36:07,669
+with its own tests.
+
+1208
+01:36:09,120 --> 01:36:14,210
+For a helpful trace I would record
+a request correlation label,
+
+1209
+01:36:14,210 --> 01:36:18,550
+the selected tool, how long it ran,
+and a coarse outcome.
+
+1210
+01:36:18,550 --> 01:36:24,324
+I wouldn't store every prompt
+and every reader's book history just to make
+
+1211
+01:36:24,324 --> 01:36:29,967
+debugging convenient. You can diagnose
+a surprising number of problems with
+
+1212
+01:36:29,967 --> 01:36:36,392
+counts and timings. Give any deeper diagnostic
+capture a clear purpose and lifetime.
+
+1213
+01:36:37,840 --> 01:36:40,490
+Here's your incident. Listing works.
+
+1214
+01:36:40,490 --> 01:36:45,830
+Searching works. A hold returns
+a structured status of unavailable.
+
+1215
+01:36:45,830 --> 01:36:47,720
+Which service would you restart?
+
+1216
+01:36:47,720 --> 01:36:50,560
+I wouldn't restart any of them yet.
+
+1217
+01:36:50,560 --> 01:36:53,770
+A second reader may have arrived earlier.
+
+1218
+01:36:53,770 --> 01:36:58,530
+A valid negative business answer
+is different from a broken session.
+
+1219
+01:36:58,530 --> 01:37:02,491
+Show the reader the answer
+and offer a fresh search.
+
+1220
+01:37:03,920 --> 01:37:06,270
+We can follow one request now.
+
+1221
+01:37:06,270 --> 01:37:10,954
+But imagine twenty students
+walking up together and asking for
+
+1222
+01:37:10,954 --> 01:37:14,560
+recommendations from
+a shelf of a hundred books.
+
+1223
+01:37:14,560 --> 01:37:20,430
+Everything looks green on the dashboard
+and the assistant feels painfully
+
+1224
+01:37:20,430 --> 01:37:22,900
+slow. How do we find the wasted work?
+
+1225
+01:37:22,900 --> 01:37:27,630
+Let's count the times our request
+crosses a boundary before we
+
+1226
+01:37:27,630 --> 01:37:29,387
+buy a faster computer.
+
+1227
+01:37:34,360 --> 01:37:37,630
+A student asks for twenty recommendations.
+
+1228
+01:37:37,630 --> 01:37:41,860
+Imagine we redesign search
+to return just identifiers.
+
+1229
+01:37:41,860 --> 01:37:47,578
+The host calls search once,
+then calls a details tool for each of the
+
+1230
+01:37:47,578 --> 01:37:50,170
+twenty titles, one after another.
+
+1231
+01:37:50,170 --> 01:37:54,010
+Stop and count. One search, twenty lookups.
+
+1232
+01:37:54,010 --> 01:37:56,900
+Twenty one trips for a single list.
+
+1233
+01:37:56,900 --> 01:38:00,141
+That's the pattern people call one plus N.
+
+1234
+01:38:01,600 --> 01:38:05,270
+Put forty milliseconds
+beside each of those calls.
+
+1235
+01:38:05,270 --> 01:38:09,580
+For simplicity that includes
+the trip and the server work.
+
+1236
+01:38:09,580 --> 01:38:12,290
+Twenty times forty is eight hundred.
+
+1237
+01:38:12,290 --> 01:38:14,750
+Add forty for the first call.
+
+1238
+01:38:14,750 --> 01:38:19,670
+Eight hundred and forty milliseconds
+before the model starts to write.
+
+1239
+01:38:19,670 --> 01:38:23,710
+These numbers are an exercise,
+not a measurement of the
+
+1240
+01:38:23,710 --> 01:38:26,056
+little program on your machine.
+
+1241
+01:38:27,520 --> 01:38:29,870
+Look again at our book model.
+
+1242
+01:38:29,870 --> 01:38:35,890
+Returning enough fields to draw
+the initial list can save a whole family of
+
+1243
+01:38:35,890 --> 01:38:39,320
+follow up requests.
+That's a product decision.
+
+1244
+01:38:39,320 --> 01:38:44,350
+If readers only need a title and a code,
+keep a summary small.
+
+1245
+01:38:44,350 --> 01:38:49,730
+If they also need availability,
+attach it with a clear understanding of
+
+1246
+01:38:49,730 --> 01:38:51,406
+when it was observed.
+
+1247
+01:38:56,160 --> 01:39:01,620
+Suppose the details are genuinely expensive
+and only needed in a second
+
+1248
+01:39:01,620 --> 01:39:06,160
+step. One batch for all twenty
+identifiers makes two trips.
+
+1249
+01:39:06,160 --> 01:39:09,770
+At our assumed price
+that's eighty milliseconds,
+
+1250
+01:39:09,770 --> 01:39:12,210
+saving seven hundred and sixty.
+
+1251
+01:39:12,210 --> 01:39:15,570
+A batch could itself cost more than forty.
+
+1252
+01:39:15,570 --> 01:39:21,805
+Measure it. Cap the batch size and decide
+what to return if one book disappeared.
+
+1253
+01:39:23,280 --> 01:39:28,350
+For a hundred matches at twenty
+five per page we have four pages,
+
+1254
+01:39:28,350 --> 01:39:30,600
+assuming the set stays still.
+
+1255
+01:39:30,600 --> 01:39:36,020
+Choose a stable order and a tie
+breaker such as the unique book code.
+
+1256
+01:39:36,020 --> 01:39:39,290
+Make the next cursor opaque to the caller.
+
+1257
+01:39:39,290 --> 01:39:42,330
+The protocol can page discovery results.
+
+1258
+01:39:42,330 --> 01:39:48,134
+Paging our own search results is a separate
+contract that we have to design.
+
+1259
+01:39:49,600 --> 01:39:52,440
+Which facts could you reuse tomorrow?
+
+1260
+01:39:52,440 --> 01:39:55,070
+The title probably hasn't changed.
+
+1261
+01:39:55,070 --> 01:40:01,270
+Policy needs a version. Availability
+could change before you finish reading
+
+1262
+01:40:01,270 --> 01:40:06,530
+this sentence. The receipt belongs
+to one operation and one authorized
+
+1263
+01:40:06,530 --> 01:40:11,040
+reader. A single cache rule
+for all four is asking for trouble.
+
+1264
+01:40:11,040 --> 01:40:16,930
+In particular, the decision to reserve
+must still happen at the source of truth.
+
+1265
+01:40:18,400 --> 01:40:23,771
+Let's switch to writes. Imagine
+a serialized writer spends twenty five
+
+1266
+01:40:23,771 --> 01:40:29,720
+milliseconds inside each transaction.
+One thousand divided by twenty five
+
+1267
+01:40:29,720 --> 01:40:33,280
+gives an optimistic ceiling
+of forty writes a second.
+
+1268
+01:40:33,280 --> 01:40:36,900
+If sixty arrive each second for ten seconds,
+
+1269
+01:40:36,900 --> 01:40:39,660
+about two hundred are left waiting.
+
+1270
+01:40:39,660 --> 01:40:43,110
+That's before accounting
+for any other overhead.
+
+1271
+01:40:43,110 --> 01:40:46,547
+What could you move outside
+that transaction?
+
+1272
+01:40:51,600 --> 01:40:55,400
+Ask the person for approval
+before you take the lock.
+
+1273
+01:40:55,400 --> 01:41:01,050
+Prepare the arguments first.
+Make the availability decision and save its
+
+1274
+01:41:01,050 --> 01:41:04,080
+receipt together. Once the database commits,
+
+1275
+01:41:04,080 --> 01:41:07,170
+release the writer and format the reply.
+
+1276
+01:41:07,170 --> 01:41:12,500
+Waiting on a language model inside
+the transaction would leave every other
+
+1277
+01:41:12,500 --> 01:41:17,922
+reader standing in line while
+our assistant thinks of a polite sentence.
+
+1278
+01:41:19,360 --> 01:41:22,740
+A different budget.
+Our host has two seconds,
+
+1279
+01:41:22,740 --> 01:41:26,400
+and planning already took
+six hundred milliseconds.
+
+1280
+01:41:26,400 --> 01:41:31,700
+Fourteen hundred remain.
+If we reserve two hundred for displaying the
+
+1281
+01:41:31,700 --> 01:41:35,540
+response, the next operation
+has at most twelve hundred.
+
+1282
+01:41:35,540 --> 01:41:40,370
+Giving every nested call a fresh two
+seconds breaks the promise at the
+
+1283
+01:41:40,370 --> 01:41:44,020
+front door. Pass down the remaining budget.
+
+1284
+01:41:45,440 --> 01:41:48,830
+A timeout means the caller stopped waiting.
+
+1285
+01:41:48,830 --> 01:41:51,410
+It can't prove a write vanished.
+
+1286
+01:41:51,410 --> 01:41:57,190
+A real host needs a way to look up
+a pending operation after reconnecting.
+
+1287
+01:41:57,190 --> 01:42:02,460
+That requires a durable operation
+identifier, appropriate authorization,
+
+1288
+01:42:02,460 --> 01:42:07,812
+and a retention policy.
+Our exercise keeps the receipt within a demo
+
+1289
+01:42:07,812 --> 01:42:11,460
+database.
+You would need to design that recovery
+
+1290
+01:42:11,460 --> 01:42:14,659
+experience before offering this publicly.
+
+1291
+01:42:16,080 --> 01:42:21,460
+In a hundred searches,
+ninety five finish quickly and five take ten
+
+1292
+01:42:21,460 --> 01:42:26,040
+seconds. A median alone hides
+those five unhappy readers.
+
+1293
+01:42:26,040 --> 01:42:31,250
+Look at a distribution and a high
+percentile alongside the error rate.
+
+1294
+01:42:31,250 --> 01:42:36,410
+Separate time spent waiting
+to start from time doing the work.
+
+1295
+01:42:36,410 --> 01:42:42,934
+Otherwise you might tune a query when
+the real problem is a long line outside it.
+
+1296
+01:42:44,400 --> 01:42:48,120
+We've drawn some generous
+assumptions on the board.
+
+1297
+01:42:48,120 --> 01:42:51,950
+Let's finish with things you
+can actually prove tonight.
+
+1298
+01:42:51,950 --> 01:42:54,990
+Take the project into a clean folder,
+
+1299
+01:42:54,990 --> 01:42:58,070
+explain each boundary in your own words,
+
+1300
+01:42:58,070 --> 01:43:01,380
+and let someone else play the second reader.
+
+1301
+01:43:01,380 --> 01:43:06,550
+In our final chapter I'll give you
+a little challenge that changes one
+
+1302
+01:43:06,550 --> 01:43:09,582
+fundamental assumption about this library.
+
+1303
+01:43:14,600 --> 01:43:17,960
+Download the Python project from the lesson.
+
+1304
+01:43:17,960 --> 01:43:23,670
+Extract it somewhere new. Open the folder
+containing requirements dot text,
+
+1305
+01:43:23,670 --> 01:43:27,610
+create and activate a fresh
+virtual environment,
+
+1306
+01:43:27,610 --> 01:43:29,120
+and install the pinned kit.
+
+1307
+01:43:29,120 --> 01:43:32,800
+If you want to build
+from a particular lesson,
+
+1308
+01:43:32,800 --> 01:43:36,730
+the numbered snapshots are
+separate complete folders.
+
+1309
+01:43:36,730 --> 01:43:41,738
+Pick one. You won't need to paste
+nine versions over one another.
+
+1310
+01:43:46,480 --> 01:43:49,080
+Run the test suite from the root.
+
+1311
+01:43:49,080 --> 01:43:53,580
+If you're following the final version,
+you'll see ten tests.
+
+1312
+01:43:53,580 --> 01:43:57,544
+Now run the client.
+It starts its own child process,
+
+1313
+01:43:57,544 --> 01:44:02,937
+so there's no need to leave an extra
+standard input server waiting in a
+
+1314
+01:44:02,937 --> 01:44:08,230
+second terminal. The container
+and the local language model are both
+
+1315
+01:44:08,230 --> 01:44:09,731
+optional for this run.
+
+1316
+01:44:14,480 --> 01:44:16,970
+Picture yourself at an interview.
+
+1317
+01:44:16,970 --> 01:44:21,870
+Someone asks what happens
+when the reader types a sentence.
+
+1318
+01:44:21,870 --> 01:44:24,300
+The host owns the user experience.
+
+1319
+01:44:24,300 --> 01:44:29,480
+A client connects to the library server
+and negotiates the session.
+
+1320
+01:44:29,480 --> 01:44:33,530
+The host can discover
+which operations are available.
+
+1321
+01:44:33,530 --> 01:44:39,190
+It can pick one using ordinary code
+or ask a model to propose a choice.
+
+1322
+01:44:39,190 --> 01:44:41,770
+Where would you enforce approval?
+
+1323
+01:44:46,800 --> 01:44:51,960
+Try explaining our three primitives
+without using the word context.
+
+1324
+01:44:51,960 --> 01:44:56,070
+Search is an operation you
+can invoke with an argument.
+
+1325
+01:44:56,070 --> 01:45:00,760
+The desk policy is something
+you can read by its address.
+
+1326
+01:45:00,760 --> 01:45:05,510
+The reading plan is a reusable
+way to prepare a conversation.
+
+1327
+01:45:05,510 --> 01:45:11,391
+The host decides which pieces to include
+and whether any proposed action is
+
+1328
+01:45:11,391 --> 01:45:12,902
+allowed to proceed.
+
+1329
+01:45:14,400 --> 01:45:17,840
+Open the interactive lab on the lesson page.
+
+1330
+01:45:17,840 --> 01:45:22,240
+You can also open the offline
+version from the workshop.
+
+1331
+01:45:22,240 --> 01:45:24,280
+Choose Ravi to go first.
+
+1332
+01:45:24,280 --> 01:45:26,440
+Advance one message at a time.
+
+1333
+01:45:26,440 --> 01:45:30,540
+Find the notification
+that doesn't need a response.
+
+1334
+01:45:30,540 --> 01:45:36,270
+Before moving past search, predict
+whether the green availability result
+
+1335
+01:45:36,270 --> 01:45:39,329
+gives Ravi any special claim on the book.
+
+1336
+01:45:40,800 --> 01:45:43,140
+Now decline the proposed hold.
+
+1337
+01:45:43,140 --> 01:45:48,280
+The interesting part of this run
+is the message that never happens.
+
+1338
+01:45:48,280 --> 01:45:53,910
+Without an approved action,
+our simulated host has no reason to send a
+
+1339
+01:45:53,910 --> 01:45:56,870
+write. Start again with approval enabled.
+
+1340
+01:45:56,870 --> 01:46:01,400
+Watch the available count
+and the saved receipt separately.
+
+1341
+01:46:01,400 --> 01:46:07,499
+Which of those values should change
+if the same operation arrives a second time?
+
+1342
+01:46:12,560 --> 01:46:17,040
+Return to the terminal
+and run the reservation example.
+
+1343
+01:46:17,040 --> 01:46:19,881
+This script always starts with Maya.
+
+1344
+01:46:19,881 --> 01:46:25,350
+It uses a temporary database,
+so its restart happens inside this one
+
+1345
+01:46:25,350 --> 01:46:29,970
+demonstration. Saying yes here
+authorizes a fictional exercise.
+
+1346
+01:46:29,970 --> 01:46:33,790
+When the process finishes,
+the folder goes away.
+
+1347
+01:46:33,790 --> 01:46:36,670
+The lab illustrates the sequence.
+
+1348
+01:46:36,670 --> 01:46:42,547
+This terminal run exercises real
+protocol calls against our Python server.
+
+1349
+01:46:47,280 --> 01:46:52,180
+Here's your assignment.
+Give the library two copies of the book.
+
+1350
+01:46:52,180 --> 01:46:54,610
+Three different people ask for it.
+
+1351
+01:46:54,610 --> 01:46:58,900
+One of the successful requests
+is delivered a second time.
+
+1352
+01:46:58,900 --> 01:47:02,170
+Write down the expected answer first.
+
+1353
+01:47:02,170 --> 01:47:04,750
+Two distinct holds can succeed.
+
+1354
+01:47:04,750 --> 01:47:06,870
+One new reader must lose.
+
+1355
+01:47:06,870 --> 01:47:10,980
+The repeated request should
+return its earlier receipt
+
+1356
+01:47:10,980 --> 01:47:13,411
+without consuming a third copy.
+
+1357
+01:47:14,880 --> 01:47:18,970
+Our original design assumed
+a single winner per book.
+
+1358
+01:47:18,970 --> 01:47:23,740
+For two copies, think about
+a stock row with a remaining count.
+
+1359
+01:47:23,740 --> 01:47:26,520
+Decrease it only when it's positive.
+
+1360
+01:47:26,520 --> 01:47:28,850
+Check how many rows changed.
+
+1361
+01:47:28,850 --> 01:47:33,100
+Keep that change and the new
+receipt in one transaction.
+
+1362
+01:47:33,100 --> 01:47:35,850
+Look up a previous operation first.
+
+1363
+01:47:35,850 --> 01:47:40,860
+A separate unique rule on the book
+alone would now be too strict.
+
+1364
+01:47:42,320 --> 01:47:48,160
+Extend the race test. Launch twenty
+distinct operations against two copies.
+
+1365
+01:47:48,160 --> 01:47:52,160
+Assert two winners
+and eighteen unavailable answers.
+
+1366
+01:47:52,160 --> 01:47:55,920
+Replay both winners,
+then read the stock again.
+
+1367
+01:47:55,920 --> 01:47:57,890
+It must still be zero.
+
+1368
+01:47:57,890 --> 01:48:01,949
+Finally, try reusing
+an identifier with another title.
+
+1369
+01:48:01,949 --> 01:48:04,892
+A good solution rejects the mismatch.
+
+1370
+01:48:04,892 --> 01:48:10,179
+The assignment notes give you
+a review checklist when you're ready.
+
+1371
+01:48:11,600 --> 01:48:14,530
+Let's go back to that Saturday morning.
+
+1372
+01:48:14,530 --> 01:48:16,910
+Maya and Ravi both saw a copy.
+
+1373
+01:48:16,910 --> 01:48:20,520
+Both searches could have
+been completely honest.
+
+1374
+01:48:20,520 --> 01:48:23,330
+Only one reservation could win.
+
+1375
+01:48:23,330 --> 01:48:28,029
+We fixed the contradiction by giving
+the library one place to make that
+
+1376
+01:48:28,029 --> 01:48:33,620
+decision, preserving the outcome,
+and teaching the assistant to report what
+
+1377
+01:48:33,620 --> 01:48:37,560
+actually happened.
+That's the part I hope you remember.
+
+1378
+01:48:39,040 --> 01:48:43,025
+For your next server,
+pick a workflow you know well.
+
+1379
+01:48:43,025 --> 01:48:44,680
+Start with one useful read.
+
+1380
+01:48:44,680 --> 01:48:50,030
+Show the exact messages.
+Add one action only when you can explain who
+
+1381
+01:48:50,030 --> 01:48:53,850
+approves it and what
+happens after a lost reply.
+
+1382
+01:48:53,850 --> 01:48:58,470
+In the next project,
+try connecting two servers to one host.
+
+1383
+01:48:58,470 --> 01:49:01,350
+Thanks for building Night Shelf with me.
+
+1384
+01:49:01,350 --> 01:49:03,939
+I'll see you on Backend Roadmap.
