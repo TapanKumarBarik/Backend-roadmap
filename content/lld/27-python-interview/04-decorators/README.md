@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Every real decorator has three parts — accept `*args, **kwargs`, call the original, and use `@functools.wraps`. A decorator **with arguments** is a *factory*: one extra layer that returns the decorator.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the file below, then delete one `@functools.wraps` line and watch `__name__` become `wrapper`. In [LLD Studio](/tools/lld-studio/) draw a decorator as `Client → Wrapper → Target` — the same shape as the GoF Decorator, but applied to a *callable*.
 
 
@@ -596,6 +598,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: decorators](/practice/quiz/python-interview-decorators/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. When does `@dec` execute `dec(f)`?</strong></summary>
+
+Once, at **definition time** when the `def f` statement runs. The returned wrapper then runs on every call to `f`.
+
+</details>
+
+<details>
+<summary><strong>2. What breaks if you omit `@functools.wraps(fn)` in a decorator?</strong></summary>
+
+The decorated function loses its `__name__`, `__doc__`, `__annotations__`, and `__wrapped__` attribute, which breaks debugging, `help()`, and frameworks like Flask that key routes by function name.
+
+</details>
+
+<details>
+<summary><strong>3. In what order are stacked decorators `@a` above `@b` above `def f` applied and executed?</strong></summary>
+
+They are applied **bottom-up** (`f = a(b(f))`), so `b` wraps `f` first and `a` wraps `b`'s wrapper. At call time, `a`'s wrapper runs first (top-down).
+
+</details>
+
+<details>
+<summary><strong>4. How does a decorator with arguments like `@retry(times=3)` work?</strong></summary>
+
+`retry(times=3)` is a **decorator factory**: it accepts the configuration arguments and returns the actual decorator function, which then takes `fn` and returns `wrapper`.
+
+</details>
+
+<details>
+<summary><strong>5. What goes wrong if you wrap an `async def` function with a synchronous `def wrapper`?</strong></summary>
+
+`inspect.iscoroutinefunction(fn)` becomes `False`, and any post-call timing or `finally` cleanup runs when the coroutine object is created rather than when it finishes awaiting. Use `async def wrapper` and `await fn(*a, **k)`.
+
+</details>
+
+<details>
+<summary><strong>6. What is the main risk of putting `@functools.lru_cache` on an instance method?</strong></summary>
+
+The cache stores `self` in its key tuple, which keeps the instance alive until evicted and can leak memory; also, all arguments must be hashable.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Decorators](/practice/quiz/lld-py-04-decorators/).
+
+> [!cheatsheet] Decorators — Master Cheat Sheet
+> ### 1. Core Mechanics
+> - **Desugaring:** `@dec` over `def f` is `f = dec(f)`, executed once at definition time.
+> - **Three-Part Template:** Accept `(*args, **kwargs)`, call `fn(*args, **kwargs)`, and apply `@functools.wraps(fn)` so metadata and `__wrapped__` survive.
+> - **Decorator Factory:** `@dec(arg)` calls `dec(arg)` to get a decorator, which then wraps `fn` (three nested functions).
+>
+> ### 2. Stacking, Async & Caching
+> - **Stacking Order:** `@a` over `@b` applies bottom-up (`a(b(f))`) and executes top-down.
+> - **Async Functions:** Detect with `inspect.iscoroutinefunction(fn)` and wrap with `async def` + `await`.
+> - **Caching & Retries:** Use bounded `lru_cache(maxsize=N)` on pure functions with hashable args; retry only specific transient exceptions with exponential backoff + jitter.
+>
+> ### 3. Interview Checklist
+> - [ ] Always use `@functools.wraps(fn)` (or `functools.update_wrapper` on class decorators)
+> - [ ] Support optional args (`@log` and `@log(...)`) via `fn=None` + keyword-only options
+> - [ ] Distinguish Python `@` decorators (definition-time callable wrappers) from GoF Decorator (runtime object composition)
+> - [ ] Keep business logic out of decorators; reserve them for cross-cutting concerns
+
 ## Check yourself
 
 > [!check]
@@ -616,6 +681,13 @@ For more practice, take the full quiz set [Python interview: decorators](/practi
 - [PEP 318: decorators for functions and methods](https://peps.python.org/pep-0318/)
 - [`functools` documentation](https://docs.python.org/3/library/functools.html)
 - Luciano Ramalho, *Fluent Python* (2nd ed.), chapter 9: Decorators and closures
+
+## Summary
+
+- **Definition-time wrapping:** `@dec` is syntactic sugar for `f = dec(f)` at definition time, returning a closure that intercepts every call.
+- **Preserve metadata:** Always apply `@functools.wraps(fn)` so `__name__`, `__doc__`, annotations, and `__wrapped__` remain intact.
+- **Factories & stacking:** Parameterized decorators add an outer factory layer (`@dec(arg)`), and stacked decorators apply bottom-up (`a(b(f))`) while executing top-down.
+- **Async & production safety:** Async functions need an `async def` wrapper that `await`s the target, and retry/cache decorators need bounded state and explicit transient-error filters.
 
 ## Next
 

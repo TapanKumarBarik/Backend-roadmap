@@ -1,0 +1,417 @@
+{
+  "title": "SOLID in Depth: Dependency Inversion Principle (DIP)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/05-dependency-inversion-principle/README.md",
+  "description": "Inverting dependencies so policy owns the abstraction, separating DIP from DI and IoC, injecting clocks/networks, and wiring at the composition root.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Dependency Inversion Principle (DIP) state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Low-level modules should own all interfaces"
+        },
+        {
+          "id": "b",
+          "text": "High-level modules should not depend on low-level modules; both should depend on abstractions (owned by the high-level policy)"
+        },
+        {
+          "id": "c",
+          "text": "Every class must instantiate its own dependencies"
+        },
+        {
+          "id": "d",
+          "text": "Constructors must take zero arguments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "High-level business policy defines the port/abstraction it needs, and low-level details implement it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do Dependency Inversion (DIP) and Dependency Injection (DI) differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DIP is the design rule about dependency direction; DI is the technique of passing collaborators in from outside"
+        },
+        {
+          "id": "b",
+          "text": "They are identical"
+        },
+        {
+          "id": "c",
+          "text": "DI forbids interfaces"
+        },
+        {
+          "id": "d",
+          "text": "DIP requires a framework container"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "You can inject a concrete class (DI without DIP); true inversion requires depending on an abstraction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the `Welcome` vs. `WelcomeDI` puzzle, why did `Welcome().run(\"ann\")` raise `ConnectionError`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Welcome` instantiated `SmtpMailer()` inside `__init__`, hard-wiring itself to the network"
+        },
+        {
+          "id": "b",
+          "text": "`Spy` threw an exception"
+        },
+        {
+          "id": "c",
+          "text": "`Port` had no `send` method"
+        },
+        {
+          "id": "d",
+          "text": "`WelcomeDI` was not imported"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Constructing concrete I/O dependencies inside business logic prevents passing a test spy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Drill 2, with `billing` (business rules) and `stripe_adapter` (calls Stripe), which package should own the `PaymentGateway` interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`stripe_adapter`"
+        },
+        {
+          "id": "b",
+          "text": "`billing`, so `stripe_adapter` imports and implements it rather than `billing` importing `stripe_adapter`"
+        },
+        {
+          "id": "c",
+          "text": "A third unrelated UI package"
+        },
+        {
+          "id": "d",
+          "text": "Neither; put it in `main`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If the interface lived in `stripe_adapter`, `billing` would still import the adapter and nothing would be inverted."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the **composition root**?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The base class of all domain entities"
+        },
+        {
+          "id": "b",
+          "text": "The single place near startup (e.g., `main()` or `Program.cs`) where concrete classes are created and wired together"
+        },
+        {
+          "id": "c",
+          "text": "A SQL migration script"
+        },
+        {
+          "id": "d",
+          "text": "A test fake"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keeping concrete instantiation at the composition root keeps the rest of the codebase decoupled."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does `TrialPolicy` receive a `Clock` interface instead of calling `datetime.now()` directly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`datetime.now()` is deprecated in Python"
+        },
+        {
+          "id": "b",
+          "text": "So tests can pass a `FixedClock` and verify 14-day expiration deterministically in milliseconds"
+        },
+        {
+          "id": "c",
+          "text": "Because `timedelta` requires an interface"
+        },
+        {
+          "id": "d",
+          "text": "To make production slower"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Time, randomness, networks, databases, and filesystems are volatile boundaries that should be injected."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the `OrderService(FakeOrderStore())` test, why is `len(fake.saved) == 1` after `place(\"o2\", 10.0)` and `place(\"o3\", -1)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The validation guard (`total <= 0`) rejected `\"o3\"` before `save()` was ever called"
+        },
+        {
+          "id": "b",
+          "text": "`FakeOrderStore` has a max capacity of 1"
+        },
+        {
+          "id": "c",
+          "text": "`place` deleted `\"o2\"`"
+        },
+        {
+          "id": "d",
+          "text": "`SqlOrderStore` intercepted the call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Using a fake store verifies both business validation and that invalid orders are never persisted—with zero database."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Inversion of Control (IoC) means a framework or container calls your code rather than your code calling the framework.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "IoC describes the Hollywood Principle ('don't call us, we'll call you') used by DI containers and web frameworks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Drill 3 (`def slugify(text): return text.lower().replace(\" \", \"-\")`), should `slugify` be wrapped behind an interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, every function needs an interface for DIP"
+        },
+        {
+          "id": "b",
+          "text": "No; it is a pure, stable helper with no I/O or testing pain, so an interface would be over-engineering"
+        },
+        {
+          "id": "c",
+          "text": "Yes, unless it is in Go"
+        },
+        {
+          "id": "d",
+          "text": "Only if it uses `Clock`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Wrap boundaries that change or cannot run cleanly in unit tests (DB, network, clock, randomness), not pure helpers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Drill 1 (`Notifier.alert` importing `smtplib.SMTP` inside the method), what is the smallest DIP fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pass a `MailSender` port into `Notifier.__init__`, with `SmtpMailSender` for production and a recording fake for tests"
+        },
+        {
+          "id": "b",
+          "text": "Move the `import smtplib` to the top of the file"
+        },
+        {
+          "id": "c",
+          "text": "Catch `ConnectionError` and ignore it"
+        },
+        {
+          "id": "d",
+          "text": "Make `alert` static"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Injecting a `MailSender` abstraction removes the hard-coded SMTP dependency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What makes the 'inversion' in Dependency Inversion?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The source-code dependency arrow flips: the low-level detail now depends on (implements) an interface owned by the high-level policy"
+        },
+        {
+          "id": "b",
+          "text": "The database runs before the application starts"
+        },
+        {
+          "id": "c",
+          "text": "Constructor parameters are listed in reverse order"
+        },
+        {
+          "id": "d",
+          "text": "All subclasses become parents"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Instead of policy importing detail, detail imports and implements the policy's interface."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Go, consumer-defined interfaces (small interfaces declared in the caller's package) naturally express DIP.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Go's implicit interface satisfaction lets the consumer package own the interface without the implementation importing it."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the desk-lamp analogy, what does soldering the lamp's wires directly into the house junction box represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependency injection"
+        },
+        {
+          "id": "b",
+          "text": "High-level policy instantiating a concrete low-level detail directly (`new SqlOrderStore()`)"
+        },
+        {
+          "id": "c",
+          "text": "Using a composition root"
+        },
+        {
+          "id": "d",
+          "text": "Interface segregation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hard-wiring prevents swapping the power source or testing the lamp independently."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of these is a smell that a class violates DIP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Constructor accepts `store: OrderStore`"
+        },
+        {
+          "id": "b",
+          "text": "`self.store = SqlOrderStore()` or `datetime.now()` inside domain logic"
+        },
+        {
+          "id": "c",
+          "text": "Using `ABC` or `Protocol` in the domain layer"
+        },
+        {
+          "id": "d",
+          "text": "Wiring dependencies in `Program.cs`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hidden concrete instantiation and direct calls to `datetime.now()` weld business rules to details."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In ASP.NET Core, how does `builder.Services.AddScoped<IOrderStore, SqlOrderStore>()` support DIP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It binds the abstraction to the concrete implementation in the composition root (`Program.cs`) without `OrderService` knowing about `SqlOrderStore`"
+        },
+        {
+          "id": "b",
+          "text": "It forces `OrderService` to instantiate `SqlOrderStore`"
+        },
+        {
+          "id": "c",
+          "text": "It removes all interfaces"
+        },
+        {
+          "id": "d",
+          "text": "It turns `OrderService` into a singleton"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The DI container acts as the composition root wiring concrete adapters to policy-owned interfaces."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If you inject `SqlOrderStore` directly into `OrderService(SqlOrderStore store)` without an `OrderStore` interface, you have Dependency Injection but NOT Dependency Inversion.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`OrderService` still depends on the concrete `SqlOrderStore` detail rather than an abstraction."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Mutability, Identity and Copying",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/02-mutability-identity-and-copying/README.md",
+  "description": "Mutable vs immutable types, aliasing, shallow vs deep copy, tuple += trap, and hashability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which of these built-in Python types is mutable?",
+      "options": [
+        { "id": "a", "text": "`tuple`" },
+        { "id": "b", "text": "`str`" },
+        { "id": "c", "text": "`frozenset`" },
+        { "id": "d", "text": "`dict`" }
+      ],
+      "answer": ["d"],
+      "explanation": "`dict` (along with `list`, `set`, and `bytearray`) is mutable; `tuple`, `str`, and `frozenset` are immutable."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `a = [1, 2]; b = a; b.append(3); print(a)` output?",
+      "options": [
+        { "id": "a", "text": "`[1, 2]`" },
+        { "id": "b", "text": "`[1, 2, 3]`" },
+        { "id": "c", "text": "`[3]`" },
+        { "id": "d", "text": "Raises `TypeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`b = a` creates an alias to the same list object, so mutating `b` in place is visible through `a`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when you run `t = ([1], 2); t[0] += [9]`?",
+      "options": [
+        { "id": "a", "text": "Raises `TypeError` and leaves `t` unchanged as `([1], 2)`" },
+        { "id": "b", "text": "Succeeds silently and sets `t` to `([1, 9], 2)`" },
+        { "id": "c", "text": "Mutates `t[0]` to `[1, 9]` AND raises `TypeError`" },
+        { "id": "d", "text": "Creates a new tuple `([1, 9], 2)`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`__iadd__` extends the list in place first, then tuple item assignment (`t[0] = ...`) fails with `TypeError`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `grid = [[0] * 3] * 3; grid[0][0] = 1` change `grid[1][0]` and `grid[2][0]` too?",
+      "options": [
+        { "id": "a", "text": "Integers are mutable in lists" },
+        { "id": "b", "text": "All three elements of `grid` reference the exact same inner list object" },
+        { "id": "c", "text": "List slicing shares memory pages" },
+        { "id": "d", "text": "`* 3` creates a deep copy with linked pointers" }
+      ],
+      "answer": ["b"],
+      "explanation": "`[row] * 3` repeats the reference to the single inner list three times."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the right way to create an independent 3x3 grid of zeros?",
+      "options": [
+        { "id": "a", "text": "`[[0] * 3] * 3`" },
+        { "id": "b", "text": "`[[0] * 3 for _ in range(3)]`" },
+        { "id": "c", "text": "`list([[0] * 3]) * 3`" },
+        { "id": "d", "text": "`copy.copy([[0] * 3] * 3)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A list comprehension evaluates `[0] * 3` separately on each iteration, creating distinct row lists."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `b = a[:]` do when `a = [[1, 2], [3, 4]]`?",
+      "options": [
+        { "id": "a", "text": "Creates a deep copy with independent inner lists" },
+        { "id": "b", "text": "Creates a shallow copy: new outer list, same inner lists" },
+        { "id": "c", "text": "Binds `b` to `a` without creating any new list" },
+        { "id": "d", "text": "Converts `a` into a tuple" }
+      ],
+      "answer": ["b"],
+      "explanation": "Slicing creates a shallow copy of the outer list; nested mutable objects remain shared."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "True or false: `copy.deepcopy` crashes with `RecursionError` if a list contains a reference to itself.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`copy.deepcopy` maintains a `memo` dictionary keyed by object `id` so cyclic references are preserved without infinite recursion."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `a = [1]; b = a; a = a + [2]; print(b)` output?",
+      "options": [
+        { "id": "a", "text": "`[1, 2]`" },
+        { "id": "b", "text": "`[1]`" },
+        { "id": "c", "text": "`[2]`" },
+        { "id": "d", "text": "Raises `TypeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`a + [2]` creates a new list and rebinds `a`, leaving `b` pointing to the original `[1]`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why can't a `list` be a dictionary key?",
+      "options": [
+        { "id": "a", "text": "Lists have no `__eq__` method" },
+        { "id": "b", "text": "Lists are mutable and unhashable (`__hash__` is `None`)" },
+        { "id": "c", "text": "Dictionaries only allow string keys" },
+        { "id": "d", "text": "Lists are too slow to compare" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mutable objects whose contents can change cannot provide a stable hash, so `list.__hash__` is `None`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if a custom class defines `__eq__` without defining `__hash__`?",
+      "options": [
+        { "id": "a", "text": "It inherits `object.__hash__` automatically" },
+        { "id": "b", "text": "Python sets `__hash__ = None`, making instances unhashable" },
+        { "id": "c", "text": "It hashes all attributes automatically" },
+        { "id": "d", "text": "It raises a `SyntaxError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "To preserve the hash invariant (`a == b` implies `hash(a) == hash(b)`), Python disables hashing when `__eq__` is overridden without `__hash__`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: A `@dataclass(frozen=True)` with hashable fields is hashable and can be used as a dict key.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Frozen dataclasses generate both `__eq__` and `__hash__` based on their fields."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why does `@dataclass` reject `items: list = []`?",
+      "options": [
+        { "id": "a", "text": "Lists cannot be stored in dataclasses" },
+        { "id": "b", "text": "All instances would share the same list object; use `field(default_factory=list)`" },
+        { "id": "c", "text": "Dataclasses only accept tuples" },
+        { "id": "d", "text": "Default values must be strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dataclasses explicitly guard against the mutable default trap by requiring `default_factory`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What should a class's `history()` getter return so callers cannot mutate internal state?",
+      "options": [
+        { "id": "a", "text": "The internal `self._history` list directly" },
+        { "id": "b", "text": "A `tuple(self._history)` or a copy" },
+        { "id": "c", "text": "`id(self._history)`" },
+        { "id": "d", "text": "A global list" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning a tuple or copy prevents callers from mutating the object's internal list behind its back."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which expression tests whether `x` is the `None` singleton?",
+      "options": [
+        { "id": "a", "text": "`x == None`" },
+        { "id": "b", "text": "`x is None`" },
+        { "id": "c", "text": "`not x`" },
+        { "id": "d", "text": "`isinstance(x, None)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`is None` checks identity against the `None` singleton and cannot be fooled by a custom `__eq__`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `t = (1, 2); t += (3,); print(t)` do?",
+      "options": [
+        { "id": "a", "text": "Raises `TypeError` because tuples are immutable" },
+        { "id": "b", "text": "Prints `(1, 2, 3)` because `+=` creates a new tuple and rebinds `t`" },
+        { "id": "c", "text": "Mutates the tuple in place" },
+        { "id": "d", "text": "Prints `(1, 2)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tuples have no `__iadd__`, so `t += (3,)` falls back to `__add__` and rebinds the name `t`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a config dictionary holds both data and an open database connection, how should you copy it?",
+      "options": [
+        { "id": "a", "text": "Always call `copy.deepcopy` on the whole dict" },
+        { "id": "b", "text": "Separate data from resources or implement `__deepcopy__` so the connection isn't deep-copied" },
+        { "id": "c", "text": "Serialize the connection to JSON" },
+        { "id": "d", "text": "Use `pickle.loads(pickle.dumps(cfg))`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Live OS resources like sockets and DB connections shouldn't be deep-copied; separate data from resources or customize `__deepcopy__`."
+    }
+  ]
+}

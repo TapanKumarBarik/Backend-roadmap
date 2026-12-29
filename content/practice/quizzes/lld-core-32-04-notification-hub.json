@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Practice, Notification Hub & Interview Q&A",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/04-practice-notification-hub-and-interview/README.md",
+  "description": "Polymorphic Notification Hub, single-method Channel contract, fault isolation inside the broadcast loop, returning sent & failures, and testing with fakes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Notification Hub mini-project, what should the `Channel` contract contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Separate `send_email()`, `send_sms()`, and `send_slack()` methods"
+        },
+        {
+          "id": "b",
+          "text": "One focused method: `send(user, text)`"
+        },
+        {
+          "id": "c",
+          "text": "Database connection strings"
+        },
+        {
+          "id": "d",
+          "text": "An `isinstance` dispatcher"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A single-method `Channel.send(user, text)` contract keeps every channel uniform and easy to implement or fake."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `NotificationHub.broadcast(user, text)` send to multiple channels without knowing their concrete types?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It loops `for ch in self._channels: ch.send(user, text)`"
+        },
+        {
+          "id": "b",
+          "text": "It imports `EmailChannel` and `SmsChannel` and checks `isinstance`"
+        },
+        {
+          "id": "c",
+          "text": "It inspects `ch.__class__.__name__`"
+        },
+        {
+          "id": "d",
+          "text": "It uses `eval()` on channel names"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The hub depends only on the `Channel` contract, never on concrete channel classes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where must the `try/except` block live in `broadcast()` so one broken channel does not stop the others?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Outside the `for` loop"
+        },
+        {
+          "id": "b",
+          "text": "Inside the `for` loop, around each individual `ch.send(user, text)` call"
+        },
+        {
+          "id": "c",
+          "text": "Only inside `EmailChannel`"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere; let the first exception abort the whole broadcast"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Putting `try/except` inside the loop isolates each channel failure so remaining channels still deliver."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should `broadcast()` return so the caller can inspect both successes and failures?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always `None`"
+        },
+        {
+          "id": "b",
+          "text": "A structured result containing both `sent` and `failures` (e.g., `(sent, failures)` or a result object)"
+        },
+        {
+          "id": "c",
+          "text": "Only a boolean `True`"
+        },
+        {
+          "id": "d",
+          "text": "Only the last exception"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning both successes and failures lets callers log, retry, or alert without losing partial-delivery visibility."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does adding a `PushChannel` to the Notification Hub require?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Editing `NotificationHub.broadcast()`"
+        },
+        {
+          "id": "b",
+          "text": "Creating a `PushChannel` implementing `send(user, text)` and registering/passing it to the hub—the hub never changes"
+        },
+        {
+          "id": "c",
+          "text": "Modifying `EmailChannel` and `SmsChannel`"
+        },
+        {
+          "id": "d",
+          "text": "Rewriting all unit tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Open/closed extensibility: new channel = new class, zero edits to `NotificationHub`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In `NotificationHub`, importing `EmailChannel`, `SmsChannel`, and `SlackChannel` inside the hub module is a coupling smell.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The hub should only know the `Channel` contract; concrete channels are wired at the composition root."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How should you unit test `NotificationHub.broadcast()`'s fault-isolation behaviour?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Send real emails and intentionally unplug the router"
+        },
+        {
+          "id": "b",
+          "text": "Inject a `FakeChannel` that records calls and a `FailingChannel` that raises on `send()`, then assert both `sent` and `failures`"
+        },
+        {
+          "id": "c",
+          "text": "Skip testing failures"
+        },
+        {
+          "id": "d",
+          "text": "Mock `str.upper`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In-memory fakes make success and failure paths fast, deterministic, and easy to assert."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if `try/except` is placed *outside* the `for ch in channels:` loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All channels still run"
+        },
+        {
+          "id": "b",
+          "text": "The first failing channel aborts the loop immediately, leaving later channels unsent"
+        },
+        {
+          "id": "c",
+          "text": "Python ignores the exception and continues the loop"
+        },
+        {
+          "id": "d",
+          "text": "It doubles delivery"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An outer `try` catches the exception after exiting the loop, skipping all remaining channels."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Using `except Exception:` (and recording the channel + error) inside the broadcast loop is better than a bare `except:` so `KeyboardInterrupt` and `SystemExit` are not swallowed.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Catching `Exception` isolates channel failures without trapping interpreter exit signals."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should `NotificationHub.__init__(self, channels)` do with the `channels` sequence passed in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store `self._channels = tuple(channels)` (defensive copy) so callers cannot mutate the hub's channel list behind its back"
+        },
+        {
+          "id": "b",
+          "text": "Store the raw mutable list `self._channels = channels`"
+        },
+        {
+          "id": "c",
+          "text": "Sort the channels alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "Allow zero channels and raise `SystemExit`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Defensive copying (`tuple(channels)`) protects the hub's internal collection."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If `Channel` is defined as a `typing.Protocol`, what must `FakeChannel` do to be accepted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inherit from `Channel` explicitly"
+        },
+        {
+          "id": "b",
+          "text": "Simply define `def send(self, user: str, text: str) -> None:` with the matching signature"
+        },
+        {
+          "id": "c",
+          "text": "Register in a global singleton"
+        },
+        {
+          "id": "d",
+          "text": "Use C# `override`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With `Protocol`, matching the `send` signature is all that is required."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In C#, `IChannel` with `void Send(string user, string text);` allows `NotificationHub` to iterate `IEnumerable<IChannel>` polymorphically.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Both Python `Protocol`/`ABC` and C# `interface` enable the exact same polymorphic hub pattern."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the danger of a channel returning `False` on error while another channel raises `RuntimeError`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inconsistent failure reporting breaks the hub's contract unless all channels obey one rule (e.g., raise on failure)"
+        },
+        {
+          "id": "b",
+          "text": "Returning `False` is always identical to raising"
+        },
+        {
+          "id": "c",
+          "text": "Python converts `False` into an exception automatically"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; the hub guesses"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every `Channel` implementation must follow the same error contract so `broadcast()` handles failures uniformly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a channel has a `name` property (e.g. `\"email\"`, `\"sms\"`), how does that help `failures` reporting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Failures can record `(channel.name, exc)` so operators know *which* channel failed"
+        },
+        {
+          "id": "b",
+          "text": "The hub uses `channel.name` in an `if/elif` ladder"
+        },
+        {
+          "id": "c",
+          "text": "It replaces `send()`"
+        },
+        {
+          "id": "d",
+          "text": "It prevents exceptions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Identifying the failed channel in the result makes observability and retries straightforward."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If `NotificationHub` checks `if ch.name == \"sms\": ch.send_sms(...)`, it has lost polymorphism even though it loops over `channels`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Branching on `.name` to call different methods defeats the unified `Channel.send()` contract."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which combination of OOP pillars does the Notification Hub demonstrate together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Encapsulation (defensive copy of channels), Abstraction (`Channel` contract), and Polymorphism (`ch.send` dispatch without type checks)"
+        },
+        {
+          "id": "b",
+          "text": "Only global variables"
+        },
+        {
+          "id": "c",
+          "text": "Only multiple inheritance diamonds"
+        },
+        {
+          "id": "d",
+          "text": "Only static methods"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Clean LLD combines encapsulation, abstraction, and polymorphism in one cohesive design."
+    }
+  ]
+}

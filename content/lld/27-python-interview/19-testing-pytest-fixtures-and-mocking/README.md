@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Test behaviour through the public interface, fake only the *boundaries* (network, clock, filesystem, DB), and patch an object **where it is looked up**, not where it is defined. Use `Mock(spec=Real)` so typos fail.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Save the section 3 file (needs `pip install pytest`) and run it — it executes its own tests via `pytest.main` and ends with `14 passed, 1 xfailed`. Break `apply_discount` (return `price`) and watch the assertion rewrite explain the diff, then remove `spec=` from the `gateway` fixture: `test_spec_catches_typos` now fails because the typo passes silently. Then run the [testing lab](#try-it--testing-lab-runnable), which runs real pytest sessions on throwaway test files to prove the fixture and patching claims. Compare with xUnit (C# tab) and sketch the test pyramid in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: a mailer that never sent anything
@@ -623,6 +625,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: testing with pytest, fixtures and mocking](/practice/quiz/python-interview-testing-pytest-mocking/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. If `orders.py` runs `from payments import charge`, what target string must `patch(...)` use?</strong></summary>
+
+Patch `"orders.charge"`—where the name is **looked up** at call time—not `"payments.charge"`, which leaves `orders`'s already-bound reference unchanged.
+
+</details>
+
+<details>
+<summary><strong>2. In a `yield` fixture, does teardown run if the test fails with an `AssertionError`?</strong></summary>
+
+Yes. Code after `yield` runs even when the test fails (just like `finally`), though it will *not* run if setup itself raised before reaching `yield`.
+
+</details>
+
+<details>
+<summary><strong>3. Why should you always pass `spec=RealClass` (or use `create_autospec`) when creating a `Mock`?</strong></summary>
+
+A bare `Mock()` fabricates any attribute or method name silently, so typos like `mock.chrage()` pass. `spec=` raises `AttributeError` on unknown attributes and `autospec` checks call signatures too.
+
+</details>
+
+<details>
+<summary><strong>4. What is the difference between a stub, a mock, and a fake?</strong></summary>
+
+A **stub** returns canned values; a **mock** records interactions so you can assert calls; a **fake** is a working simplified implementation (e.g., in-memory repository).
+
+</details>
+
+<details>
+<summary><strong>5. Why is injecting a `now` clock callable better than patching `datetime.datetime.now`?</strong></summary>
+
+`datetime.datetime` is an immutable C extension type whose attributes cannot be monkeypatched directly, and constructor-injected clocks make unit tests simple, fast, and deterministic.
+
+</details>
+
+<details>
+<summary><strong>6. What happens when a test marked `@pytest.mark.xfail(strict=True)` passes?</strong></summary>
+
+It fails the test suite (`XPASS(strict)`), alerting you that a previously broken test is now passing and the `xfail` marker should be removed.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Testing — pytest, Fixtures and Mocking](/practice/quiz/lld-py-19-testing-pytest-mocking/).
+
+> [!cheatsheet] Testing (`pytest`, Fixtures & Mocking) — Master Cheat Sheet
+> ### 1. `pytest` Essentials
+> - **Fixtures:** `@pytest.fixture(scope=...)` with `yield` for setup/teardown; share across directories via `conftest.py`.
+> - **Built-in Fixtures:** `tmp_path`, `monkeypatch` (auto-reverted), `capsys`, `caplog`.
+> - **Parametrize & Errors:** `@pytest.mark.parametrize("a,b", [...])`; `with pytest.raises(Err, match=...) as info:`.
+>
+> ### 2. Test Doubles & Patching
+> - **Inject First:** Pass collaborators (gateways, clocks, repos) via constructor/`Depends` so tests use fakes or `Mock(spec=Cls)`.
+> - **Patch Rule:** Patch where the name is **looked up** (`orders.charge`, not `payments.charge`).
+> - **Doubles:** Fake (working in-memory impl) & Stub (canned answers) for state tests; Mock (`spec=`/`autospec=True`) for outgoing commands.
+>
+> ### 3. Interview Checklist
+> - [ ] Always use `Mock(spec=...)` or `create_autospec` so typos fail
+> - [ ] Test public behavior and edge cases, not internal call sequences
+> - [ ] Inject clocks/randomness instead of `time.sleep()` or patching C types
+> - [ ] Keep fixtures function-scoped unless intentionally sharing immutable setup
+
 ## Check yourself
 
 > [!check]
@@ -644,6 +709,13 @@ For more practice, take the full quiz set [Python interview: testing with pytest
 - [pytest documentation](https://docs.pytest.org/) · [How to use fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html)
 - [`unittest.mock`](https://docs.python.org/3/library/unittest.mock.html) · [Where to patch](https://docs.python.org/3/library/unittest.mock.html#where-to-patch)
 - [FastAPI: Testing](https://fastapi.tiangolo.com/tutorial/testing/)
+
+## Summary
+
+- **Clean test structure:** `pytest` uses plain `assert` rewriting, `@pytest.mark.parametrize` for case matrices, and `yield` fixtures (shared via `conftest.py`) for deterministic setup/teardown.
+- **Inject before patching:** Pass dependencies (gateways, clocks, repos) into constructors or `Depends` so tests can supply simple fakes without monkeypatching.
+- **Safe mocking:** Always use `Mock(spec=...)` or `create_autospec` to catch typos and signature drift, and `patch` where a name is looked up (`module.name`), not where it was defined.
+- **Reliable suites:** Avoid `sleep()`, shared mutable session fixtures, and over-asserting internal calls; test observable behavior and edge cases.
 
 ## Next
 

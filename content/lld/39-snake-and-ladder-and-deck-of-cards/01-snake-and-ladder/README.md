@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One `jumps` dict, validated once, and dice passed in.** A snake and a ladder differ only in direction, so they are the same kind of thing.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Board`, `Game` and `Dice` and mark which of them each rule from the puzzle belongs to.
 
 ## A puzzle: two players, two jumps and a roll that overshoots
@@ -516,6 +518,70 @@ Never: two classes for snake/ladder, random inside Game, clamping to the last sq
 ---
 
 ## Check yourself
+
+> [!cheatsheet] Snake & Ladder — Master Cheat Sheet
+> ### 1. Board, Turns & Testability
+> - **Unified `jumps` Table:** Model both snakes (`start > end`) and ladders (`start < end`) in one `jumps: dict[int, int]` instead of separate `Snake` and `Ladder` classes.
+> - **Constructor Validation:** Reject out-of-range squares (`start` in `1..size-1`, `end` in `1..size`), self-jumps (`start == end`), and cycles using 3-color DFS in $O(|J|)$.
+> - **Move Order & Exact Finish:** Check `winner` (`"game over"`), compute `target = pos + roll`; if `target > size`, player stays put and turn still advances; otherwise apply `jumps.get(target, target)` and check `target == size`.
+> - **Injected `Dice`:** Depend on a `Dice.roll()` interface (`FixedDice` for scripted tests, `StandardDice(rng)` for play).
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Never hardcode `random.randint` inside `Game`
+> - [ ] Validate jump cycles at `Board` construction, not during gameplay
+> - [ ] Keep a `max_turns` guard when simulating full games to prevent infinite loops
+> - [ ] Know BFS on the board graph for the "minimum dice throws to win" follow-up
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Snake & Ladder Quiz](/practice/quiz/lld-sys-39-01-snake-and-ladder/).
+
+<details>
+<summary><strong>1. Why model snakes and ladders in one <code>jumps</code> dictionary instead of two separate classes?</strong></summary>
+
+A snake and a ladder only differ in direction (<code>start &gt; end</code> vs. <code>start &lt; end</code>). Unifying them avoids duplicate validation logic and gives $O(1)$ lookup on every move.
+</details>
+
+<details>
+<summary><strong>2. What should happen when a player at square 98 on a 100-square board rolls a 5 under exact-finish rules?</strong></summary>
+
+Because <code>98 + 5 = 103 &gt; 100</code>, the player stays at square 98 and the turn advances to the next player.
+</details>
+
+<details>
+<summary><strong>3. How do you detect a cycle in chained jumps (e.g., <code>10 -&gt; 25 -&gt; 10</code>) when building the board?</strong></summary>
+
+Run a 3-color DFS (unvisited, visiting, visited) over <code>jumps.keys()</code> inside the <code>Board</code> constructor in $O(|J|)$ time and raise a validation error if a back-edge to a visiting node is found.
+</details>
+
+<details>
+<summary><strong>4. How do you make <code>Snake &amp; Ladder</code> unit tests 100% deterministic?</strong></summary>
+
+Inject a <code>Dice</code> abstraction (such as <code>FixedDice([4, 6, 3])</code>) into <code>Game</code> instead of calling <code>random.randint</code> directly.
+</details>
+
+<details>
+<summary><strong>5. Which algorithm finds the minimum number of dice throws needed to reach square <code>N</code>?</strong></summary>
+
+<strong>Breadth-First Search (BFS)</strong> over the unweighted board graph from square 1, exploring <code>next_pos(u, roll)</code> for rolls <code>1..6</code> with a <code>visited</code> set in $O(\text{size})$ time.
+</details>
+
+<details>
+<summary><strong>6. What should <code>move(roll)</code> return if called after a player has already won?</strong></summary>
+
+Return <code>"game over"</code> (or raise a game-finished error) without mutating player positions or advancing turns.
+</details>
+
+---
+
+## Summary
+
+- **Unified board model:** Store snakes and ladders in one `jumps` dict and validate bounds, self-jumps, and cycles in `Board.__init__`.
+- **Exact-finish turn loop:** Check `winner`, reject overshoot moves without moving (while advancing the turn), apply jumps, and detect `target == size`.
+- **Injectable dice:** Pass `Dice` in via constructor injection so `FixedDice` can script exact-win and snake/ladder edge cases.
+- **Classic follow-ups:** Minimum throws uses BFS in $O(\text{size})$, and 3-consecutive-sixes saves/restores `turn_start_pos`.
 
 > [!check]
 > - I can model snakes and ladders as one validated jumps table, not two classes

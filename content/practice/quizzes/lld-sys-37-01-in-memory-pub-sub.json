@@ -1,0 +1,211 @@
+{
+  "title": "LLD: In-Memory Pub-Sub Broker",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/37-pub-sub-and-task-scheduler/01-in-memory-pub-sub/README.md",
+  "description": "Topic routing, snapshot delivery outside locks, per-subscriber error and queue isolation, consumer groups, and offset replay.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should publish() iterate over a copy (snapshot) of the topic's subscriber list?",
+      "options": [
+        { "id": "a", "text": "Because a handler may subscribe or unsubscribe during delivery" },
+        { "id": "b", "text": "Because Python lists cannot be iterated twice" },
+        { "id": "c", "text": "To reverse the delivery order" },
+        { "id": "d", "text": "To deduplicate messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Iterating a copy prevents mutation-during-iteration errors when callbacks modify subscriptions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should subscriber callbacks be invoked outside the broker's lock?",
+      "options": [
+        { "id": "a", "text": "To avoid deadlocks if a callback calls subscribe() or unsubscribe() on the broker" },
+        { "id": "b", "text": "Because locks cannot protect dictionaries" },
+        { "id": "c", "text": "To allow messages to be dropped silently" },
+        { "id": "d", "text": "Because callbacks are always async" }
+      ],
+      "answer": ["a"],
+      "explanation": "Holding a non-reentrant lock while running external callbacks risks deadlocks and blocks other topics."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should publish() do when one subscriber raises an exception?",
+      "options": [
+        { "id": "a", "text": "Abort immediately and skip remaining subscribers" },
+        { "id": "b", "text": "Catch and record the error per subscriber, then continue delivering to the rest" },
+        { "id": "c", "text": "Delete the topic" },
+        { "id": "d", "text": "Retry the failing subscriber infinitely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fault isolation ensures one broken handler never prevents other subscribers from receiving the event."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Publishing a message to a topic with zero subscribers should raise KeyError.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Publishers are decoupled from subscribers; publishing to an empty topic is a valid no-op returning 0 delivered."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent one slow subscriber from delaying fast subscribers on the same topic?",
+      "options": [
+        { "id": "a", "text": "Give each subscriber its own bounded queue and background consumer worker" },
+        { "id": "b", "text": "Sort subscribers by speed" },
+        { "id": "c", "text": "Run all subscribers inside one lock" },
+        { "id": "d", "text": "Use an unbounded list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-subscriber bounded queues decouple slow consumers from the publisher and from fast consumers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How are Consumer Groups (competing consumers) implemented in an in-memory broker?",
+      "options": [
+        { "id": "a", "text": "Every worker gets its own separate queue" },
+        { "id": "b", "text": "Workers in the same (topic, group_id) share one queue so each message goes to only one worker in the group" },
+        { "id": "c", "text": "Only the first worker ever receives messages" },
+        { "id": "d", "text": "Messages are broadcast to all workers in the group" }
+      ],
+      "answer": ["b"],
+      "explanation": "Sharing a single queue per (topic, group_id) load-balances messages across workers in that group."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How can a subscriber replay missed messages after a crash and restart?",
+      "options": [
+        { "id": "a", "text": "Store messages in an append-only log per topic and track an integer offset per consumer" },
+        { "id": "b", "text": "Ask the publisher to resend everything" },
+        { "id": "c", "text": "Delete messages immediately upon publish" },
+        { "id": "d", "text": "Use a random number generator" }
+      ],
+      "answer": ["a"],
+      "explanation": "An append-only log plus per-subscriber offset allows seek(offset) and replay from log[offset:]."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In wildcard topic matching (like MQTT/AMQP), what do '*' and '#' match?",
+      "options": [
+        { "id": "a", "text": "'*' matches one segment; '#' matches zero or more segments" },
+        { "id": "b", "text": "'*' matches zero or more segments; '#' matches one segment" },
+        { "id": "c", "text": "Both match only digits" },
+        { "id": "d", "text": "Neither is supported in topic matching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard topic wildcards use '*' for a single segment and '#' for multi-level tail matching."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What risk arises when short-lived WebSocket clients subscribe to topics and disconnect without calling unsubscribe()?",
+      "options": [
+        { "id": "a", "text": "Memory and thread leaks from orphaned Subscriber objects and queues" },
+        { "id": "b", "text": "Topics automatically delete themselves" },
+        { "id": "c", "text": "Offsets reset to zero" },
+        { "id": "d", "text": "CPU drops to 0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without lifecycle cleanup or dead-subscriber eviction, disconnected clients leak queues and worker resources."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is 'consumer lag' in an offset-based pub-sub log?",
+      "options": [
+        { "id": "a", "text": "The difference between the latest log offset and the consumer's committed offset" },
+        { "id": "b", "text": "The number of topics in the broker" },
+        { "id": "c", "text": "The size of the message payload in bytes" },
+        { "id": "d", "text": "The number of exceptions thrown" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lag measures how many published messages a consumer has yet to process."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In the puzzle, when 'broken' raises RuntimeError, 'mail' still receives the message.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because publish() catches exceptions per subscriber, 'broken' is recorded in errors and 'mail' still runs."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which pattern is Pub-Sub most closely related to, while adding topic-based indirection?",
+      "options": [
+        { "id": "a", "text": "Observer" },
+        { "id": "b", "text": "Singleton" },
+        { "id": "c", "text": "Factory Method" },
+        { "id": "d", "text": "Composite" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pub-Sub decouples publishers and subscribers via a broker/topic channel, extending the Observer idea."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why use an asyncio/Channel multiplexed dispatcher instead of one OS thread per WebSocket subscriber?",
+      "options": [
+        { "id": "a", "text": "OS threads have significant stack memory and context-switch overhead at high connection counts" },
+        { "id": "b", "text": "OS threads cannot read from queues" },
+        { "id": "c", "text": "Channels are synchronous" },
+        { "id": "d", "text": "Threads cannot catch exceptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiplexed async tasks scale to tens of thousands of transient subscribers without per-client OS thread overhead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a subscriber's bounded queue is full during async delivery, what should the publisher do?",
+      "options": [
+        { "id": "a", "text": "Block forever waiting for that subscriber" },
+        { "id": "b", "text": "Drop/evict according to policy and count the drop without blocking other subscribers" },
+        { "id": "c", "text": "Crash the broker" },
+        { "id": "d", "text": "Clear all topics" }
+      ],
+      "answer": ["b"],
+      "explanation": "Non-blocking enqueue keeps one slow consumer from stalling the entire broker."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A broker can support both fan-out across different groups and competing consumption within each group.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each (topic, group_id) receives a copy of the message, and workers inside that group compete on its shared queue."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What data structure maps topics to subscribers in the basic synchronous Bus?",
+      "options": [
+        { "id": "a", "text": "defaultdict(list) mapping topic string to handler functions" },
+        { "id": "b", "text": "A single global string" },
+        { "id": "c", "text": "A min-heap" },
+        { "id": "d", "text": "A binary search tree of messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mapping topic -> list of subscribers gives O(1) topic lookup on publish."
+    }
+  ]
+}

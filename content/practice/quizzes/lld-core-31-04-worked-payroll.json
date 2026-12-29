@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Worked Payroll, Practice & Interview Q&A",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/04-worked-payroll-and-interview-prep/README.md",
+  "description": "Worked Employee payroll hierarchy, extending Salaried with Manager, integer money, plugin-style report generator, and inheritance interview Q&A.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the worked payroll example, what belongs in the `Employee` base class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only `Manager` bonus logic"
+        },
+        {
+          "id": "b",
+          "text": "The shared attributes/methods (`name`, `summary()`) and the abstract `pay()` contract that subclasses implement"
+        },
+        {
+          "id": "c",
+          "text": "An `if/elif` checking `isinstance(emp, Manager)`"
+        },
+        {
+          "id": "d",
+          "text": "Database connection pooling"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Putting shared structure in `Employee` and varying `pay()` in subclasses keeps the payroll loop clean."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does `Manager` extend `Salaried` in the worked payroll walkthrough?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By copy-pasting `Salaried.pay()`"
+        },
+        {
+          "id": "b",
+          "text": "By calling `super().pay() + self._bonus`"
+        },
+        {
+          "id": "c",
+          "text": "By mutating `Salaried._salary` directly from outside"
+        },
+        {
+          "id": "d",
+          "text": "By returning a float"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`super().pay()` reuses `Salaried`'s calculation and adds the manager bonus."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does the `total_payroll(employees)` loop treat `Salaried`, `Hourly`, and `Manager`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It branches on `type(emp)` for each subclass"
+        },
+        {
+          "id": "b",
+          "text": "It loops `sum(e.pay() for e in employees)` with zero type checks"
+        },
+        {
+          "id": "c",
+          "text": "It casts every employee to `dict`"
+        },
+        {
+          "id": "d",
+          "text": "It only works for `Salaried`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers depend on `Employee.pay()`, so adding a new employee type requires zero changes to `total_payroll`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the payroll example use integer money units instead of `float`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers avoid binary floating-point rounding drift in totals"
+        },
+        {
+          "id": "b",
+          "text": "Python cannot add floats in a loop"
+        },
+        {
+          "id": "c",
+          "text": "Integers automatically convert currencies"
+        },
+        {
+          "id": "d",
+          "text": "Floats are private in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Integer cents or whole units keep `sum(e.pay())` exact."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the plugin-style report generator mini-project, how do you add a new report format?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit the `generate_all()` loop with a new `elif`"
+        },
+        {
+          "id": "b",
+          "text": "Create a new subclass implementing the base report contract and register/pass it in"
+        },
+        {
+          "id": "c",
+          "text": "Modify `object`"
+        },
+        {
+          "id": "d",
+          "text": "Duplicate the entire report runner"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The runner loops over report plugins through the shared base contract."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If `Employee` is an `ABC` with `@abstractmethod def pay(self) -> int`, instantiating `Employee(\"Ada\")` directly raises `TypeError`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Abstract base classes cannot be instantiated directly until all abstract methods are implemented."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a classic inheritance anti-pattern in payroll or billing systems?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 1-level `Employee -> Salaried / Hourly` hierarchy"
+        },
+        {
+          "id": "b",
+          "text": "A 6-level inheritance tree (`Person -> Worker -> Staff -> FullTime -> Tech -> SeniorTech`) for roles that change at runtime"
+        },
+        {
+          "id": "c",
+          "text": "Using `super().__init__(name)`"
+        },
+        {
+          "id": "d",
+          "text": "Keeping `pay()` as an abstract method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Deep hierarchies become rigid; if a person can hold multiple roles or change roles, compose role/pay-strategy objects instead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When an interviewer asks \"Why not just use an `if role == ...` in `pay()`?\", what is the strongest answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because `if` statements are slow in Python"
+        },
+        {
+          "id": "b",
+          "text": "Because every new employee kind would force editing and re-testing the central function, whereas subclasses isolate each rule behind one contract"
+        },
+        {
+          "id": "c",
+          "text": "Because Python forbids `elif` inside classes"
+        },
+        {
+          "id": "d",
+          "text": "Because `super()` requires `if` statements"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Isolating each variant in its own class respects Open/Closed and keeps tests modular."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In C#, `Employee` marks `Pay()` as `abstract` (or `virtual`), and `Manager` uses `public override int Pay() => base.Pay() + _bonus;`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "C# uses `abstract`/`virtual` on the base and `override` + `base.Pay()` in the child."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should `Hourly.__init__` validate before storing `hours` and `rate`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing; negative hours are fine"
+        },
+        {
+          "id": "b",
+          "text": "That `hours >= 0` and `rate >= 0`, raising `ValueError` otherwise"
+        },
+        {
+          "id": "c",
+          "text": "Only that `name` is uppercase"
+        },
+        {
+          "id": "d",
+          "text": "That `hours` is a `float`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Combine encapsulation (valid-on-construction invariants) with inheritance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In what order should you explain an inheritance-based design in an interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Start with the base contract and shared invariants, then what each subclass overrides, then the caller loop that never changes"
+        },
+        {
+          "id": "b",
+          "text": "Start by reciting `object.__mro__`"
+        },
+        {
+          "id": "c",
+          "text": "Start with database indexes"
+        },
+        {
+          "id": "d",
+          "text": "List every Python built-in function"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Base contract -> varying overrides -> unchanged caller loop is clear and structured."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Python, `super().summary()` works even if `summary()` is defined on `Employee` and not on `Salaried` when called from `Manager(Salaried)`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`super()` walks `Manager.__mro__` (`Manager -> Salaried -> Employee`), finding `Employee.summary`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if `Contractor` inherits from `Employee` but raises `NotImplementedError` in `pay()` because contractors are billed differently?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It violates LSP and breaks `total_payroll(employees)`"
+        },
+        {
+          "id": "b",
+          "text": "It is a best practice"
+        },
+        {
+          "id": "c",
+          "text": "Python skips `Contractor` in `sum()`"
+        },
+        {
+          "id": "d",
+          "text": "It makes `Employee` concrete"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Do not inherit from `Employee` if the subclass cannot honour `Employee.pay()`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Python vs. C# pair is accurate for calling a parent method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python `super().m()` <-> C# `base.M()`"
+        },
+        {
+          "id": "b",
+          "text": "Python `self.base()` <-> C# `super().M()`"
+        },
+        {
+          "id": "c",
+          "text": "Python `parent.m()` <-> C# `this.M()`"
+        },
+        {
+          "id": "d",
+          "text": "Python `object.m()` <-> C# `static.M()`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Python uses `super().m()`; C# uses `base.M()`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If an employee's pay structure can change dynamically at runtime (e.g., hourly to salaried), composing a `PayStrategy` field is cleaner than changing the object's class.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Composition/Strategy handles runtime role changes cleanly without mutating `__class__`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `Employee.summary()` calling `self.pay()` demonstrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A template method: shared formatting in the base class calling the subclass's `pay()` override"
+        },
+        {
+          "id": "b",
+          "text": "A fragile base class bug"
+        },
+        {
+          "id": "c",
+          "text": "An `isinstance` ladder"
+        },
+        {
+          "id": "d",
+          "text": "Static binding"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Calling `self.pay()` inside `summary()` dispatches dynamically to each subclass's `pay()` implementation."
+    }
+  ]
+}

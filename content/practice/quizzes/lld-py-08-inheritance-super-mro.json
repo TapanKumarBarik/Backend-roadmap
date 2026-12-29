@@ -1,0 +1,211 @@
+{
+  "title": "LLD Python: Inheritance, super() and the MRO",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/08-inheritance-super-and-the-mro/README.md",
+  "description": "C3 linearization MRO, cooperative super(), diamond inheritance, **kwargs forwarding, mixins, and composition vs inheritance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `super()` resolve to in Python?",
+      "options": [
+        { "id": "a", "text": "Always the first parent class listed in `class Foo(Parent):`" },
+        { "id": "b", "text": "The next class after the current class in `type(self).__mro__`" },
+        { "id": "c", "text": "`object`" },
+        { "id": "d", "text": "The base class with the fewest methods" }
+      ],
+      "answer": ["b"],
+      "explanation": "`super()` delegates to the next class in the MRO of the concrete instance's type."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which algorithm does Python use to compute `Cls.__mro__`?",
+      "options": [
+        { "id": "a", "text": "Depth-first left-to-right" },
+        { "id": "b", "text": "Breadth-first search" },
+        { "id": "c", "text": "C3 linearization" },
+        { "id": "d", "text": "Topological sort by method count" }
+      ],
+      "answer": ["c"],
+      "explanation": "C3 linearization ensures subclasses precede parents, preserves local base order, and visits each class once."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For `class A: pass`, `class B(A): pass`, `class C(A): pass`, `class D(B, C): pass`, what is `D.__mro__`?",
+      "options": [
+        { "id": "a", "text": "`(D, B, A, C, object)`" },
+        { "id": "b", "text": "`(D, B, C, A, object)`" },
+        { "id": "c", "text": "`(D, C, B, A, object)`" },
+        { "id": "d", "text": "`(D, A, B, C, object)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "In a diamond, `A` is deferred until after both `B` and `C`: `D -> B -> C -> A -> object`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does `class X(A, B): pass` raise `TypeError` when `B` subclasses `A`?",
+      "options": [
+        { "id": "a", "text": "Python forbids inheriting from two classes" },
+        { "id": "b", "text": "It asks `A` to come before its own subclass `B`, making a consistent C3 MRO impossible" },
+        { "id": "c", "text": "`A` must define `__slots__`" },
+        { "id": "d", "text": "`B` has no `__init__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "C3 requires children before parents; putting `A` before `B` contradicts `B(A)`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a diamond hierarchy, why is calling `A.__init__(self)` directly instead of `super().__init__(**kwargs)` a bug?",
+      "options": [
+        { "id": "a", "text": "It skips classes in the MRO and can run `A.__init__` twice" },
+        { "id": "b", "text": "It raises `SyntaxError`" },
+        { "id": "c", "text": "It deletes `self`" },
+        { "id": "d", "text": "It disables `__mro__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hardcoding `Parent.__init__(self)` bypasses the MRO chain and breaks cooperative initialization."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do cooperative `__init__` methods fail with `TypeError: object.__init__() takes exactly one argument` if a keyword argument isn't consumed?",
+      "options": [
+        { "id": "a", "text": "Unclaimed `**kwargs` reach `object.__init__`, which accepts no extra arguments" },
+        { "id": "b", "text": "`object` has no `__init__`" },
+        { "id": "c", "text": "`super()` strips all arguments" },
+        { "id": "d", "text": "Python forbids keyword arguments in `__init__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every keyword argument passed through `super().__init__(**kwargs)` must be claimed by a class before reaching `object`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Where should a mixin class be placed in the base list of `class Report(JsonMixin, Document):`?",
+      "options": [
+        { "id": "a", "text": "On the right, after `Document`" },
+        { "id": "b", "text": "On the left, before `Document`" },
+        { "id": "c", "text": "Order never matters" },
+        { "id": "d", "text": "Inside `__init__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting the mixin on the left ensures its methods appear earlier in the MRO and can override or wrap `Document`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Mixins should ideally be small, stateless capabilities rather than owning complex `__init__` state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stateless mixins avoid initialization-order surprises and compose cleanly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `class Stack(list):` considered an anti-pattern compared to holding `self._items = []`?",
+      "options": [
+        { "id": "a", "text": "It leaks `list` methods like `insert` and `sort` that break stack invariants" },
+        { "id": "b", "text": "You cannot subclass `list` in Python" },
+        { "id": "c", "text": "Composition is slower than inheritance" },
+        { "id": "d", "text": "`list` has no `__len__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composition exposes only the intended `Stack` API (`push`, `pop`, `peek`) without leaking `list`'s full interface."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can a mutable `Square(Rectangle)` subclass violate the Liskov Substitution Principle (LSP)?",
+      "options": [
+        { "id": "a", "text": "Setting width on a `Square` also changes height, breaking callers that expect `w` and `h` to be independent" },
+        { "id": "b", "text": "Squares have 4 sides" },
+        { "id": "c", "text": "Rectangles cannot have equal sides" },
+        { "id": "d", "text": "Python forbids overriding `set_w`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Code written for `Rectangle` assumes `set_w(5)` leaves `h` unchanged; `Square` breaks that postcondition."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Class attribute lookup (like `Q.tag`) follows the same MRO as method lookup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "All attribute and method lookups on a class follow `Cls.__mro__`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `Q(P2, P3)` where `P2(P1)` has no `tag`, `P3(P1)` sets `tag = 'P3'`, and `P1` sets `tag = 'P1'`, what is `Q.tag`?",
+      "options": [
+        { "id": "a", "text": "`'P1'`" },
+        { "id": "b", "text": "`'P3'`" },
+        { "id": "c", "text": "`None`" },
+        { "id": "d", "text": "Raises `AttributeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`Q.__mro__` is `[Q, P2, P3, P1, object]`, so `P3` is checked before `P1`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you inspect a class's Method Resolution Order at runtime?",
+      "options": [
+        { "id": "a", "text": "`Cls.__mro__` or `Cls.mro()`" },
+        { "id": "b", "text": "`dir(Cls)`" },
+        { "id": "c", "text": "`Cls.__bases__` only" },
+        { "id": "d", "text": "`vars(Cls)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Cls.__mro__` returns the tuple of classes in resolution order (`Cls.mro()` returns a list)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the fragile base-class problem?",
+      "options": [
+        { "id": "a", "text": "Deep inheritance hierarchies where a small change in a base class breaks distant subclasses" },
+        { "id": "b", "text": "A base class with no methods" },
+        { "id": "c", "text": "A class without `__slots__`" },
+        { "id": "d", "text": "Using `super()` in single inheritance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tight coupling to a base class's internal hooks makes changes risky; composition and small interfaces avoid this."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Every class in a cooperative multiple-inheritance chain must call `super()` for the chain to complete.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If any class omits `super()`, the remaining classes later in the MRO are skipped."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When should you prefer inheritance over composition?",
+      "options": [
+        { "id": "a", "text": "Whenever you want to reuse a few helper methods" },
+        { "id": "b", "text": "Only when there is a genuine, Liskov-substitutable 'is-a' relationship" },
+        { "id": "c", "text": "Whenever a class has more than 3 attributes" },
+        { "id": "d", "text": "Always" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default to composition ('has-a'); reserve inheritance for true 'is-a' relationships or small stateless mixins."
+    }
+  ]
+}

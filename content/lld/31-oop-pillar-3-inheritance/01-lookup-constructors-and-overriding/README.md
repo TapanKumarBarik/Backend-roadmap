@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Lookup walks the MRO; `super()` means the next class in it.** A child that skips `super().__init__()` silently loses the parent setup.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then print `Child.__mro__` and add a third class between `Child` and `Base`.
 
 ## A puzzle: the parent setup that never ran
@@ -623,6 +625,40 @@ TYPES      isinstance(c, Base) is True for a Child; type(c) is Base is not
 ROOT       every class ends in object
 ```
 
+## Quiz
+
+1. **In what order does Python search for `obj.attr`?**
+   <details><summary>Show Answer</summary>First on the **instance** (`obj.__dict__`), then on its **class**, then along **`type(obj).__mro__`** up to `object`.</details>
+2. **What breaks if a child defines `__init__` without calling `super().__init__()`?**
+   <details><summary>Show Answer</summary>The parent's `__init__` never runs, so attributes initialized by the parent are missing and fail with `AttributeError` later.</details>
+3. **How do overriding and extending a method differ?**
+   <details><summary>Show Answer</summary>**Overriding** replaces the parent method completely; **extending** calls `super().method()` inside the override to preserve parent behaviour and add to it.</details>
+4. **What is the difference between `isinstance(s, Person)` and `type(s) is Person`?**
+   <details><summary>Show Answer</summary>`isinstance` returns `True` for `Person` and any subclass like `Student`; `type(s) is Person` is `True` only for an exact `Person` instance.</details>
+5. **What does `super()` actually point to in Python?**
+   <details><summary>Show Answer</summary>The **next class in `type(self).__mro__`** after the current class—not necessarily the direct syntactic parent.</details>
+6. **How do Python and C# differ on allowing method overrides?**
+   <details><summary>Show Answer</summary>In Python, any method can be overridden automatically. In C#, the base method must be marked `virtual` or `abstract`, and the child must use `override`.</details>
+
+For more practice, take the full quiz set [LLD: Lookup, Constructors & Overriding](/practice/quiz/lld-core-31-01-lookup-constructors/) (16 questions).
+
+> [!cheatsheet] Lookup, Constructors & Overriding — Master Cheat Sheet
+> ### 1. Lookup & MRO
+> - **Search Order:** `instance -> class -> parents in Class.__mro__ -> object`.
+> - **Shadowing:** Assigning `obj.x = 1` creates an instance attribute that hides class attribute `x` for `obj` only.
+> - **Inspecting MRO:** Check `Class.__mro__` to see the exact lookup chain.
+>
+> ### 2. Constructors & Overrides
+> - **Always Chain `__init__`:** Call `super().__init__(...)` in any child `__init__` (C#: `: base(...)`).
+> - **Override vs. Extend:** Redefine to replace; call `super().method()` inside the override to extend.
+> - **C# Keywords:** Base marks `virtual`/`abstract`; child marks `override`.
+>
+> ### 3. Type Checks Checklist
+> - [ ] Use `isinstance(obj, Base)` rather than `type(obj) is Base`
+> - [ ] Always call `super().__init__(...)` instead of hardcoding `Parent.__init__(self, ...)`
+> - [ ] Verify every Python class ends at `object` in `__mro__`
+> - [ ] Keep inheritance hierarchies shallow (1–2 levels) for true "is-a" relationships
+
 ## Check yourself
 
 > [!check]
@@ -643,6 +679,13 @@ ROOT       every class ends in object
 - [Python tutorial: Inheritance](https://docs.python.org/3/tutorial/classes.html#inheritance)
 - [The Python 2.3 Method Resolution Order](https://docs.python.org/3/howto/mro.html)
 - [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance)
+
+## Summary
+
+- **Lookup follows the MRO:** Python searches `instance -> class -> Class.__mro__ -> object`, and instance assignments shadow class attributes for that object only.
+- **Always chain constructors:** Call `super().__init__(...)` (C#: `: base(...)`) whenever a subclass defines `__init__`, or parent state will be missing.
+- **Override or extend cleanly:** Redefine a method to replace it, or call `super().method()` inside the override to extend parent behaviour.
+- **Respect subtype identity:** Use `isinstance()` instead of `type(x) is Base` so subclasses are accepted properly.
 
 ## Next
 

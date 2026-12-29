@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Never block the loop. Use `await asyncio.sleep`, async libraries, or `await asyncio.to_thread(blocking_fn)`. Calling a coroutine function only creates a coroutine object — it **does nothing until awaited or scheduled** (`create_task`, `gather`, `TaskGroup`).
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Run the section 3 file. Then, in `fetch`, replace `await asyncio.sleep(delay)` with `time.sleep(delay)` and re-run: the `gather` line jumps from about 0.25 s to about 0.5 s (no overlap at all), **and the `timeout: url 3 …` line disappears** — a deadline cannot fire while the loop is blocked. Then run the [asyncio lab](#try-it--asyncio-lab-runnable) below. Draw the loop as a single lane with coroutines taking turns in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: finished in one order, reported in another
@@ -579,6 +581,70 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: asyncio in depth](/practice/quiz/python-interview-asyncio/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What does calling an `async def` function without `await` or `create_task()` do?</strong></summary>
+
+It only creates and returns a coroutine object—the body does **not** run at all until it is awaited or scheduled on an event loop.
+
+</details>
+
+<details>
+<summary><strong>2. Why does calling `time.sleep(1)` or `requests.get()` inside `async def` freeze the entire service?</strong></summary>
+
+`asyncio` runs on a single thread; a synchronous blocking call never yields to the event loop, stalling every other coroutine and preventing timeouts from firing.
+
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `asyncio.gather` and `asyncio.TaskGroup` (Python 3.11+)?</strong></summary>
+
+`TaskGroup` provides structured concurrency: exiting the `async with` block awaits all tasks, and if one fails, it cancels the remaining sibling tasks and raises an `ExceptionGroup` (handled with `except*`).
+
+</details>
+
+<details>
+<summary><strong>4. Why do you still need `asyncio.Lock` if `asyncio` runs on a single thread?</strong></summary>
+
+Whenever a read-modify-write sequence spans an `await` (e.g., `v = count; await ...; count = v + 1`), another coroutine can interleave at the `await` and cause a lost update.
+
+</details>
+
+<details>
+<summary><strong>5. How do you fan out 500 async HTTP calls with at most 20 in flight and a 2-second deadline each?</strong></summary>
+
+Wrap each call in `async with asyncio.Semaphore(20):` and `async with asyncio.timeout(2):` (or `wait_for`), then collect them with `TaskGroup` or `gather(..., return_exceptions=True)`.
+
+</details>
+
+<details>
+<summary><strong>6. What happens if you call `asyncio.run()` inside an already-running event loop?</strong></summary>
+
+It raises `RuntimeError: asyncio.run() cannot be called from a running event loop`. Use `await` directly instead.
+
+</details>
+
+For more practice, take the full 16-question quiz: [asyncio in Depth](/practice/quiz/lld-py-15-asyncio-in-depth/).
+
+> [!cheatsheet] `asyncio` in Depth — Master Cheat Sheet
+> ### 1. Coroutines, Tasks & Event Loop
+> - **`async def` / `await`:** Calling `f()` creates a coroutine; `await` suspends the current coroutine so the event loop can run other tasks.
+> - **`asyncio.create_task(coro)`:** Schedules concurrent execution immediately; always keep a strong reference (or use `TaskGroup`) so tasks aren't GC'd.
+> - **Never Block the Loop:** Use async drivers (`httpx`, `asyncpg`), `await asyncio.to_thread(blocking_io)`, or `loop.run_in_executor(process_pool, cpu_fn)`.
+>
+> ### 2. Fan-Out, Timeouts & Backpressure
+> - **`asyncio.TaskGroup` (3.11+):** Structured concurrency—cancels siblings on failure and raises `ExceptionGroup`.
+> - **`asyncio.gather(*coros, return_exceptions=True)`:** Returns results in input order.
+> - **Bounds & Deadlines:** `asyncio.Semaphore(n)` caps concurrency; `asyncio.timeout(s)` / `wait_for` bounds every network call; `asyncio.Queue(maxsize=n)` adds backpressure.
+> - **Cancellation:** `task.cancel()` injects `CancelledError` at the next `await`; clean up in `finally` and always re-raise `CancelledError`.
+>
+> ### 3. Interview Checklist
+> - [ ] Spot `await` inside a `for` loop (sequential) and replace with `TaskGroup` / `gather`
+> - [ ] Use `asyncio.Lock` when state updates span an `await`
+> - [ ] Enable `asyncio.run(main(), debug=True)` to catch slow blocking callbacks
+> - [ ] Never swallow `CancelledError` or call `asyncio.run()` inside a running loop
+
 ## Check yourself
 
 > [!check]
@@ -600,6 +666,13 @@ For more practice, take the full quiz set [Python interview: asyncio in depth](/
 - [Python docs: `asyncio`](https://docs.python.org/3/library/asyncio.html) · [Coroutines and Tasks](https://docs.python.org/3/library/asyncio-task.html)
 - [PEP 3156](https://peps.python.org/pep-3156/) · [PEP 492: `async`/`await`](https://peps.python.org/pep-0492/)
 - [Structured concurrency with `TaskGroup`](https://docs.python.org/3/library/asyncio-task.html#task-groups)
+
+## Summary
+
+- **Single-threaded cooperative concurrency:** `await` yields control to the event loop so I/O waits overlap; any blocking call freezes every task.
+- **Structured fan-out:** Prefer `asyncio.TaskGroup` (automatic sibling cancellation and `ExceptionGroup`) or `gather`, paired with `Semaphore` and `asyncio.timeout`.
+- **Offload blocking & CPU work:** Use `asyncio.to_thread` for blocking I/O and `run_in_executor` with a `ProcessPoolExecutor` for CPU-bound work.
+- **Task lifecycle & races:** Keep references to tasks, never swallow `CancelledError`, and use `asyncio.Lock` when state updates cross an `await`.
 
 ## Next
 

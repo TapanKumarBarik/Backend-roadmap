@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Dataclasses and NamedTuples do **not** validate types at run time — hints are metadata. If the input is untrusted (JSON, HTTP, files), validate at the boundary with pydantic (or explicit checks) and keep plain dataclasses *inside* the domain.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file; then change `OrderLine` to `frozen=False` (drop `frozen=True`) and re-run — `{line: "ok"}` now raises `TypeError: unhashable type: 'OrderLine'`, and `line.qty = 5` succeeds instead of raising. Then run the [dataclass lab](#try-it--dataclass-lab-runnable) below (needs Python 3.11+ for `StrEnum`; the pydantic probe is skipped if pydantic is absent). Sketch `Order → OrderLine (value) → Status (enum)` in [LLD Studio](/tools/lld-studio/) and decide which of the four tools each box should be.
 
 
@@ -614,6 +616,68 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: dataclasses, namedtuples, enums and pydantic](/practice/quiz/python-interview-dataclasses-enums/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. Which dunder methods does `@dataclass` generate by default?</strong></summary>
+
+`__init__`, `__repr__`, and `__eq__`. Adding `frozen=True` makes it immutable (shallowly) and generates `__hash__`; `order=True` adds `<`, `<=`, `>`, `>=`.
+
+</details>
+
+<details>
+<summary><strong>2. Why does `@dataclass` reject `items: list = []`?</strong></summary>
+
+A mutable default would be shared across every instance. `@dataclass` raises `ValueError` and requires `items: list = field(default_factory=list)`.
+
+</details>
+
+<details>
+<summary><strong>3. What happens if you write `created_at: datetime = datetime.now()` on a dataclass?</strong></summary>
+
+Python allows it without error, but `datetime.now()` is evaluated **once** at class definition time so every instance gets the same timestamp. Use `field(default_factory=datetime.now)`.
+
+</details>
+
+<details>
+<summary><strong>4. What is a subtle surprise when comparing two different `NamedTuple` classes with the same values?</strong></summary>
+
+Because `NamedTuple` subclasses `tuple`, `Point(1, 2) == (1, 2) == Size(1, 2)` is `True`. `@dataclass` checks the class too, so `P2(1, 2) != S2(1, 2)`.
+
+</details>
+
+<details>
+<summary><strong>5. How do `Enum`, `IntEnum`, and `StrEnum` differ?</strong></summary>
+
+Plain `Enum` members are distinct and not equal to raw ints/strings or JSON-serializable; `IntEnum` compares equal to `int`; `StrEnum` (3.11+) is a `str` and serializes cleanly to JSON.
+
+</details>
+
+<details>
+<summary><strong>6. When should you use `pydantic.BaseModel` instead of `@dataclass`?</strong></summary>
+
+At trust boundaries (HTTP payloads, JSON, config files) where data must be validated, coerced (or strictly rejected), and serialized with clear error messages.
+
+</details>
+
+For more practice, take the full 16-question quiz: [dataclasses, NamedTuple, Enum and pydantic](/practice/quiz/lld-py-10-dataclasses-enums-pydantic/).
+
+> [!cheatsheet] `dataclasses`, `NamedTuple`, `Enum` & `pydantic` — Master Cheat Sheet
+> ### 1. Choosing the Right Data Container
+> - **`@dataclass`:** Standard domain objects; use `field(default_factory=...)` for mutable/time defaults, `slots=True` for compact instances, `__post_init__` for invariants.
+> - **`@dataclass(frozen=True)`:** Shallowly immutable, hashable value objects (safe as dict keys); use `dataclasses.replace(obj, ...)` for copy-with-change.
+> - **`NamedTuple`:** Lightweight immutable tuple with named fields; unpackable/indexable, but equals plain tuples.
+>
+> ### 2. Enums & Boundary Validation
+> - **`Enum` / `StrEnum`:** Closed set of named choices; use `@unique` to forbid value aliases; compare members with `is`.
+> - **`pydantic.BaseModel`:** Runtime validation, coercion (or `ConfigDict(strict=True)`), and JSON serialization at system boundaries.
+>
+> ### 3. Interview Checklist
+> - [ ] Never use `[]` or `datetime.now()` directly as a dataclass default
+> - [ ] Remember `frozen=True` is shallow (a list field inside is still mutable)
+> - [ ] Validate external/untrusted input at boundaries with `pydantic`, not inside hot loops
+> - [ ] Replace magic status strings with `Enum` or `StrEnum`
+
 ## Check yourself
 
 > [!check]
@@ -634,6 +698,13 @@ For more practice, take the full quiz set [Python interview: dataclasses, namedt
 - [`dataclasses` documentation](https://docs.python.org/3/library/dataclasses.html) · [PEP 557](https://peps.python.org/pep-0557/)
 - [`enum` documentation](https://docs.python.org/3/library/enum.html)
 - [pydantic documentation](https://docs.pydantic.dev/latest/)
+
+## Summary
+
+- **Dataclasses for domain models:** `@dataclass` generates `__init__`, `__repr__`, and `__eq__`; `frozen=True` adds shallow immutability and `__hash__`, while `default_factory` prevents shared defaults.
+- **NamedTuple for tuple records:** Lightweight and unpackable, though different `NamedTuple` types with identical values compare equal to plain tuples.
+- **Enums over magic strings:** `Enum` and `StrEnum` define closed sets of choices (`@unique` prevents aliases).
+- **Validate at the boundary:** Type hints aren't enforced by dataclasses; use `pydantic` (or `__post_init__`) at untrusted input edges.
 
 ## Next
 

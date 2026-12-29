@@ -1,0 +1,417 @@
+{
+  "title": "UML: Inheritance, Realization and Multiplicity",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/03-inheritance-realization-and-multiplicity/README.md",
+  "description": "Inheritance vs. realization arrows, the is-a test, UML multiplicities mapped to code invariants, and the aggregation vs. composition decision tree.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which Mermaid/UML arrow represents inheritance (generalization)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Parent <|.. Child` (dotted line, hollow triangle)"
+        },
+        {
+          "id": "b",
+          "text": "`Parent <|-- Child` (solid line, hollow triangle)"
+        },
+        {
+          "id": "c",
+          "text": "`Parent *-- Child` (solid line, filled diamond)"
+        },
+        {
+          "id": "d",
+          "text": "`Parent ..> Child` (dotted line, open arrow)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inheritance uses a solid line with a hollow triangle pointing at the parent class (`Parent <|-- Child`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Mermaid/UML arrow represents realization (implementing an interface)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Interface <|.. Class` (dotted line, hollow triangle)"
+        },
+        {
+          "id": "b",
+          "text": "`Interface <|-- Class` (solid line, hollow triangle)"
+        },
+        {
+          "id": "c",
+          "text": "`Interface o-- Class` (hollow diamond)"
+        },
+        {
+          "id": "d",
+          "text": "`Interface --> Class` (solid open arrow)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Realization uses a dotted line with a hollow triangle pointing at the `<<interface>>`."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In the inheritance puzzle, `issubclass(Vehicle, Car)` is `True` because `Car` inherits from `Vehicle`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Inheritance is one-way: `Car` is a `Vehicle` (`True`), but a `Vehicle` is not necessarily a `Car` (`False`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should `Stack` NOT inherit from `list` in Python or `List<T>` in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python forbids subclassing built-in `list`"
+        },
+        {
+          "id": "b",
+          "text": "A stack cannot safely do everything a list can (such as `insert(0, x)`), so it fails the *is-a* test; use composition instead"
+        },
+        {
+          "id": "c",
+          "text": "Composition is always faster at runtime"
+        },
+        {
+          "id": "d",
+          "text": "Lists have no length"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Only inherit when the child can stand in anywhere the parent is expected. Otherwise hold the list as a private field."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the multiplicity `1..*` on `Order \"1\" *-- \"1..*\" OrderLine` require in code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The `lines` field can be `None`"
+        },
+        {
+          "id": "b",
+          "text": "The `lines` list may be empty"
+        },
+        {
+          "id": "c",
+          "text": "The `Order` constructor must reject an empty `lines` collection (e.g., raise `ValueError`)"
+        },
+        {
+          "id": "d",
+          "text": "An order can have at most one line"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A multiplicity is a domain rule: `1..*` means one or more, so the constructor must enforce a non-empty list."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does multiplicity `0..1` map to Python and C# types?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A non-empty list"
+        },
+        {
+          "id": "b",
+          "text": "An optional/nullable field (`str | None` in Python, `string?` in C#)"
+        },
+        {
+          "id": "c",
+          "text": "A required non-null field"
+        },
+        {
+          "id": "d",
+          "text": "A static attribute"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`0..1` means zero or one—an optional field that may be `None` or `null`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `Customer \"1\" --> \"0..*\" Order`, which end tells you how many orders one customer can place?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The `1` next to `Customer`"
+        },
+        {
+          "id": "b",
+          "text": "The `0..*` at the far (`Order`) end"
+        },
+        {
+          "id": "c",
+          "text": "Neither; UML multiplicities are summed"
+        },
+        {
+          "id": "d",
+          "text": "Multiplicity only applies to composition"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Read multiplicity at the far end of the line: one `Customer` has `0..*` `Order`s."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "According to the strength ladder, which order goes from weakest to strongest whole–part coupling?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition -> Aggregation -> Association -> Dependency"
+        },
+        {
+          "id": "b",
+          "text": "Dependency -> Association -> Aggregation -> Composition"
+        },
+        {
+          "id": "c",
+          "text": "Association -> Dependency -> Composition -> Aggregation"
+        },
+        {
+          "id": "d",
+          "text": "Aggregation -> Dependency -> Association -> Composition"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "From weakest to strongest: Dependency (`..>`), Association (`-->`), Aggregation (`o--`), Composition (`*--`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the labelled examples table, why is `Customer` and `Order` classified as **Association** rather than **Composition**?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because orders are kept for audit even if a customer account is closed (and it is not a whole–part relation)"
+        },
+        {
+          "id": "b",
+          "text": "Because `Order` inherits from `Customer`"
+        },
+        {
+          "id": "c",
+          "text": "Because `Customer` never keeps a reference to `Order`"
+        },
+        {
+          "id": "d",
+          "text": "Because `Order` has no attributes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Orders are not parts of a customer and survive account closure for audit, so it is association."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the labelled examples table, why is `Playlist` and `Song` classified as **Aggregation**?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Songs are deleted when a playlist is deleted"
+        },
+        {
+          "id": "b",
+          "text": "Songs survive playlist deletion and can belong to many playlists at once"
+        },
+        {
+          "id": "c",
+          "text": "A playlist only takes a song as a method parameter"
+        },
+        {
+          "id": "d",
+          "text": "A song is a subclass of playlist"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Songs fail both the lifecycle-death test and the single-owner test, so `Playlist o-- Song` is aggregation."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Python, a class can realize a `typing.Protocol` (such as `Printable`) structurally without explicitly inheriting from it.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "As shown in the puzzle with `@runtime_checkable class Printable(Protocol)`, `Report` satisfies `Printable` simply by implementing `print_me`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which two tests together determine whether a whole–part relationship is composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Visibility test and naming test"
+        },
+        {
+          "id": "b",
+          "text": "Lifecycle test (part dies with whole) and ownership test (part has at most one owner)"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance test and method-count test"
+        },
+        {
+          "id": "d",
+          "text": "Static test and abstract test"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition requires both: the part dies with the whole AND belongs to at most one whole."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a common mistake when drawing realization to an interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using a dotted line with a hollow triangle"
+        },
+        {
+          "id": "b",
+          "text": "Using a solid line with a hollow triangle (inheritance) instead of a dotted line"
+        },
+        {
+          "id": "c",
+          "text": "Adding `<<interface>>` above the interface name"
+        },
+        {
+          "id": "d",
+          "text": "Pointing the triangle at the interface"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Solid triangle means class inheritance; interface realization must use a dotted line (`<|..`)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does multiplicity `2..5` mean in code?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Either 2 or 5 items only"
+        },
+        {
+          "id": "b",
+          "text": "A list whose length is validated to be between 2 and 5 inclusive"
+        },
+        {
+          "id": "c",
+          "text": "An optional field"
+        },
+        {
+          "id": "d",
+          "text": "A list that must be empty"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Bounded multiplicities like `2..5` require validating the collection size in code."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Reading every UML relationship line aloud as a plain sentence is a quick way to catch wrong arrows or missing multiplicities.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "If you cannot state a line clearly as a sentence (e.g., 'One order owns one or more lines'), the line needs fixing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `Order \"1\" *-- \"1..*\" OrderLine` and `OrderLine \"*\" --> \"1\" Product`, what happens if an `Order` is deleted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both `OrderLine`s and `Product`s are deleted"
+        },
+        {
+          "id": "b",
+          "text": "The `OrderLine`s are deleted with the `Order`, while the `Product`s live on"
+        },
+        {
+          "id": "c",
+          "text": "Neither `OrderLine`s nor `Product`s are deleted"
+        },
+        {
+          "id": "d",
+          "text": "Only `Product`s are deleted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Order *-- OrderLine` is composition (lines die with order), whereas `OrderLine --> Product` is association (products live on)."
+    }
+  ]
+}

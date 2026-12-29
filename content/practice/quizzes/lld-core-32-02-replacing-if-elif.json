@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Visual Diagrams & Replacing if/elif Ladders",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/02-diagrams-and-replacing-if-elif/README.md",
+  "description": "Replacing if/elif type ladders with polymorphic classes or lookup tables, failing loudly on unknown keys, and UML/Mermaid class diagrams.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the two clean ways to replace an `if kind == ... elif kind == ...` ladder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nested `if` statements or global flags"
+        },
+        {
+          "id": "b",
+          "text": "**Polymorphic classes** (one class per case answering the same method) or a **dispatch table** (`{key: rule}`)"
+        },
+        {
+          "id": "c",
+          "text": "Copy-pasting the ladder into two functions"
+        },
+        {
+          "id": "d",
+          "text": "Using `eval()` on strings"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use classes when cases have behaviour + state, or a lookup table when each case is a small pure rule/function."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When should you choose a **dispatch table** (`{key: fn}`) over a **class hierarchy**?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When each case has complex multi-method behaviour and its own state"
+        },
+        {
+          "id": "b",
+          "text": "When each case is a single small stateless rule (e.g., a discount formula or fee rate)"
+        },
+        {
+          "id": "c",
+          "text": "When you need C# `protected` fields"
+        },
+        {
+          "id": "d",
+          "text": "Never; always create at least 5 classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A dictionary mapping keys to functions/values is simpler (KISS) when there is no per-variant state or multiple methods."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should you choose **polymorphic classes** over a dispatch table?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When each variant carries its own state, validation, or multiple coordinated methods"
+        },
+        {
+          "id": "b",
+          "text": "When you just want to map `\"vip\"` -> `0.20`"
+        },
+        {
+          "id": "c",
+          "text": "When you have only 1 variant"
+        },
+        {
+          "id": "d",
+          "text": "Never in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Classes shine when variants hold state (like `FixedCapDiscount(cap=500)`) or implement multi-method contracts."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should happen when a caller passes an unknown key (like `\"platinum_plus\"`) to a dispatch table or factory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Silently return `0` or fall back to `\"standard\"`"
+        },
+        {
+          "id": "b",
+          "text": "Raise a clear error (e.g. `ValueError` or `KeyError`) naming the unknown key"
+        },
+        {
+          "id": "c",
+          "text": "Print to stdout and return `None`"
+        },
+        {
+          "id": "d",
+          "text": "Pick a random entry"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Never fall through silently on an unknown key; fail loudly so typos and missing cases are caught immediately."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In a Mermaid class diagram showing polymorphism, how do you draw a child inheriting from a parent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Parent <|-- Child`"
+        },
+        {
+          "id": "b",
+          "text": "`Parent --* Child`"
+        },
+        {
+          "id": "c",
+          "text": "`Parent ..> Child`"
+        },
+        {
+          "id": "d",
+          "text": "`Parent --> Child`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Parent <|-- Child` draws the solid inheritance line with hollow triangle pointing to `Parent`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a UML class diagram for polymorphic dispatch, where does the shared method signature appear?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only in one random child"
+        },
+        {
+          "id": "b",
+          "text": "On the parent/interface (often italicized or `<<abstract>>`) and overridden in each child"
+        },
+        {
+          "id": "c",
+          "text": "Nowhere in the diagram"
+        },
+        {
+          "id": "d",
+          "text": "In a separate note outside the classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Showing the contract method on the parent and each override in the children makes the dispatch structure obvious."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Adding a new discount tier to a dispatch table `{key: rule}` requires editing the lookup function itself.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The lookup function `rules.get(kind)` stays untouched; you only add one entry to the table."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is wrong with `rules.get(kind, default_rule)` when `kind` is supposed to be an explicit tier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A typo like `\"vpi\"` silently gets `default_rule` instead of failing loudly"
+        },
+        {
+          "id": "b",
+          "text": "`.get()` is deprecated in Python"
+        },
+        {
+          "id": "c",
+          "text": "Dictionaries cannot store functions"
+        },
+        {
+          "id": "d",
+          "text": "It raises `SyntaxError`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Silent defaults mask configuration and caller bugs; reserve defaults for truly intentional fallback cases."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Python, what is a clean way to handle an unknown key in a dict lookup?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check `if kind not in RULES: raise ValueError(f\"unknown kind: {kind!r}\")` before `RULES[kind]`"
+        },
+        {
+          "id": "b",
+          "text": "Use `RULES.get(kind)` and return `None`"
+        },
+        {
+          "id": "c",
+          "text": "Wrap in `try/except Exception: pass`"
+        },
+        {
+          "id": "d",
+          "text": "Ignore `kind`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An explicit check raising `ValueError` with the bad key (and optionally known keys) gives a clear diagnostic."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A class hierarchy for replacing `if/elif` is only polymorphic if the caller invokes the shared method without branching on the concrete type.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "If the caller still checks `if isinstance(...)`, it is still a ladder."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In C#, what modern construct can replace simple stateless `if/elif` or `switch` statements cleanly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `Dictionary<string, Func<...>>` dispatch table or a `switch` expression that throws on `_`"
+        },
+        {
+          "id": "b",
+          "text": "Global `goto` labels"
+        },
+        {
+          "id": "c",
+          "text": "Nested `try/catch` blocks"
+        },
+        {
+          "id": "d",
+          "text": "Public mutable static fields"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both a `Dictionary` dispatch table and an exhaustive `switch` expression with an explicit `_ => throw ...` fail loudly on unknown keys."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Suppose you have `if tier == \"gold\": ... elif tier == \"silver\": ...` duplicated in 3 places (`discount()`, `shipping()`, `badge()`). What is the best fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep 3 separate `if/elif` ladders"
+        },
+        {
+          "id": "b",
+          "text": "Create one `Tier` interface/base with `discount()`, `shipping()`, `badge()` implemented by `GoldTier` and `SilverTier`"
+        },
+        {
+          "id": "c",
+          "text": "Merge all 3 into one giant function with flags"
+        },
+        {
+          "id": "d",
+          "text": "Use 3 global variables"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When multiple operations vary together by kind, polymorphic classes keep all rules for each kind together."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Mermaid, `Interface <|.. ConcreteClass` draws a dashed realization arrow from `ConcreteClass` to `Interface`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Dashed line + hollow triangle (`<|..` or `..|>`) indicates interface realization."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the main benefit of replacing a 10-branch `if/elif` with a table or classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding the 11th case is one isolated entry with zero risk of breaking the first 10 branches"
+        },
+        {
+          "id": "b",
+          "text": "It removes all functions from the file"
+        },
+        {
+          "id": "c",
+          "text": "It makes the code run in O(n^2) time"
+        },
+        {
+          "id": "d",
+          "text": "It disables exceptions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Localized additions prevent regressions in existing branches."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If a table maps `\"student\" -> 0.15`, `\"senior\" -> 0.20`, what happens if `\"student\"` later needs a cap of `$10` while `\"senior\"` does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switch the table values to strategy functions/callables or polymorphic discount objects"
+        },
+        {
+          "id": "b",
+          "text": "Add `if key == \"student\"` inside the lookup caller"
+        },
+        {
+          "id": "c",
+          "text": "Delete `\"senior\"`"
+        },
+        {
+          "id": "d",
+          "text": "Convert the table to a list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Uniform callable values or strategy objects let each rule evolve without polluting the caller."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Choosing a 3-line dispatch table over 4 single-method classes for a tiny pure formula is good KISS engineering.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Do not over-engineer a class hierarchy when a simple `{key: fn}` table is clearer."
+    }
+  ]
+}

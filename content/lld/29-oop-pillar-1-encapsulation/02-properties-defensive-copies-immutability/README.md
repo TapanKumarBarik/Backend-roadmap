@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Never hand out the inside.** Return a copy or a read-only view, copy mutable arguments you keep, and make small values immutable.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Take any class of yours with a getter that returns a list. Append to the result from outside and see whether the object changed.
 
 ## A puzzle: the list that anyone could edit
@@ -435,6 +437,40 @@ Immutable value      @dataclass(frozen=True) | C# record; equal by value, safe a
 Change by copying    dataclasses.replace(obj, field=new) returns a new object
 ```
 
+## Quiz
+
+1. **Why is `return self._items` a bug when `_items` is a list?**
+   <details><summary>Show Answer</summary>It leaks a reference to the internal list, allowing callers to `append`, `pop`, or `clear` it without going through your class methods.</details>
+2. **Why must you also copy mutable arguments passed *into* `__init__`?**
+   <details><summary>Show Answer</summary>Because the caller still holds a reference to the list they passed in and could mutate it later, corrupting your object's state.</details>
+3. **When is a shallow copy (`list(self._items)`) not enough?**
+   <details><summary>Show Answer</summary>When the items inside the list are themselves mutable (such as dicts or nested lists); use `copy.deepcopy()` or immutable elements.</details>
+4. **Why should `__init__` assign `self.x = x` when a validating `@x.setter` exists?**
+   <details><summary>Show Answer</summary>So construction and later updates share one validation path and cannot drift out of sync.</details>
+5. **Why should derived values (like `total`) be computed rather than stored?**
+   <details><summary>Show Answer</summary>Storing a second copy risks stale data if any mutator forgets to update it; computing it via `@property` keeps it always accurate.</details>
+6. **How do you "update" a `@dataclass(frozen=True)` value object?**
+   <details><summary>Show Answer</summary>You do not mutate it; you create a new instance with `dataclasses.replace(obj, field=new_value)` (like C#'s `with` expression).</details>
+
+For more practice, take the full quiz set [LLD: Properties, Defensive Copies & Immutability](/practice/quiz/lld-core-29-02-properties-immutability/) (16 questions).
+
+> [!cheatsheet] Properties, Defensive Copies & Immutability — Master Cheat Sheet
+> ### 1. Properties & Derived Values
+> - **Read-Only Property:** `@property` without a setter exposes state safely.
+> - **Validating Setter:** Route `__init__` through `self.prop = val` so validation lives in one place.
+> - **Derived Data:** Compute totals/counts from source fields instead of storing duplicate state that can drift.
+>
+> ### 2. Defensive Copying (In & Out)
+> - **Copy In:** `self._items = list(items)` so caller mutations to the input list do not affect you.
+> - **Copy Out:** Return `tuple(self._items)` or a copy—never return `self._items` directly.
+> - **Nested Mutables:** Use `copy.deepcopy()` or store immutable elements when items are mutable.
+>
+> ### 3. Immutability Checklist
+> - [ ] Use `@dataclass(frozen=True)` (Python) or `record` (C#) for small value objects
+> - [ ] Store `tuple` rather than `list` inside frozen dataclasses
+> - [ ] Use `dataclasses.replace(obj, ...)` to return updated copies
+> - [ ] Distinguish clearly between a point-in-time snapshot and a live read-only view
+
 ## Check yourself
 
 > [!check]
@@ -458,6 +494,13 @@ Change by copying    dataclasses.replace(obj, field=new) returns a new object
 - [Real Python: Python property()](https://realpython.com/python-property/)
 - [Microsoft Learn: Records in C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
 - [Microsoft Learn: ReadOnlyCollection and read-only views](https://learn.microsoft.com/en-us/dotnet/api/system.collections.objectmodel.readonlycollection-1)
+
+## Summary
+
+- **Properties guard access without breaking callers:** Use `@property` for read-only views, validating setters, and computed derived values.
+- **Defend both boundaries:** Copy mutable collections on the way into `__init__` and return tuples or copies on the way out.
+- **Avoid stale derived state:** Compute totals and summaries from the source data rather than storing a second copy.
+- **Immutability eliminates mutating doors:** `@dataclass(frozen=True)` and C# `record` types are valid from construction and safe as dict keys.
 
 ## Next
 

@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Contracts, Side-by-Side Code & Visual Diagrams",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/01-contracts-and-visual-diagrams/README.md",
+  "description": "Abstraction as a contract, Python ABC vs. Protocol, C# abstract classes and interfaces, instantiation rules, and UML class diagrams.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an abstraction in object-oriented design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hiding private fields behind getters and setters"
+        },
+        {
+          "id": "b",
+          "text": "A contract that shows what callers can do without exposing how it is done"
+        },
+        {
+          "id": "c",
+          "text": "Converting every class to a dictionary"
+        },
+        {
+          "id": "d",
+          "text": "Writing code without any classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Abstraction exposes the essential contract (`store.load(uid)`) while hiding the implementation (`MemoryStorage`, `DiskStorage`)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does abstraction differ from encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical terms"
+        },
+        {
+          "id": "b",
+          "text": "Abstraction defines the caller-facing contract (what); encapsulation protects internal state and invariants (how)"
+        },
+        {
+          "id": "c",
+          "text": "Abstraction only exists in C#"
+        },
+        {
+          "id": "d",
+          "text": "Encapsulation only applies to functions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Encapsulation guards the inside; abstraction shapes what the outside sees."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Python, when is a missing `@abstractmethod` in an `ABC` subclass caught?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the class definition is imported"
+        },
+        {
+          "id": "b",
+          "text": "When you try to instantiate the subclass (`TypeError`)"
+        },
+        {
+          "id": "c",
+          "text": "Only when you call the missing method"
+        },
+        {
+          "id": "d",
+          "text": "Never; Python ignores `@abstractmethod`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python `ABC` raises `TypeError` at instantiation time if any abstract method is unimplemented."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does a `typing.Protocol` in Python work?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Subclasses must explicitly inherit from the `Protocol` class"
+        },
+        {
+          "id": "b",
+          "text": "Any class that implements the matching method signatures qualifies structurally without inheriting"
+        },
+        {
+          "id": "c",
+          "text": "It raises `TypeError` at runtime if a method is missing"
+        },
+        {
+          "id": "d",
+          "text": "It only works for integer types"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Protocol` provides structural subtyping (static duck typing) without requiring inheritance."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In C#, when are `CS0144` and `CS0534` reported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At runtime when a test fails"
+        },
+        {
+          "id": "b",
+          "text": "At compile time when trying to instantiate an abstract class/interface or omitting an abstract/interface member"
+        },
+        {
+          "id": "c",
+          "text": "Only in Release builds"
+        },
+        {
+          "id": "d",
+          "text": "When a variable is unused"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# enforces abstract classes and interfaces at compile time (`CS0144` for instantiating abstract/interface, `CS0534` for missing override)."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "An abstract class in Python (`ABC`) or C# (`abstract class`) can contain both abstract methods and concrete methods with shared code.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Unlike pure interfaces, abstract classes can hold state, constructors, and concrete helper methods."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a UML class diagram, how is interface realization (`Class` implements `Interface`) drawn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A solid line with a filled diamond"
+        },
+        {
+          "id": "b",
+          "text": "A dashed line with a hollow triangle arrowhead pointing to the interface"
+        },
+        {
+          "id": "c",
+          "text": "A solid line with no arrow"
+        },
+        {
+          "id": "d",
+          "text": "A dotted line with an X"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Realization uses a dashed line with a hollow triangle (`..|>` in Mermaid); inheritance uses a solid line (`--|>`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should contracts stay small (for example, a Protocol with 1-2 methods)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python limits Protocols to 2 methods"
+        },
+        {
+          "id": "b",
+          "text": "Small contracts are easy for real implementations to satisfy and easy to fake in tests"
+        },
+        {
+          "id": "c",
+          "text": "Large contracts cannot compile in C#"
+        },
+        {
+          "id": "d",
+          "text": "Small contracts run faster at CPU level"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Focused contracts reduce coupling and make test fakes trivial to write."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If a class has only one implementation and no need for a test fake, you should always create an interface for it anyway.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A plain class with one implementation needs no interface until a second implementation or test seam is required."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What stereotype label marks an interface in UML class diagrams?",
+      "options": [
+        {
+          "id": "a",
+          "text": "<<value object>>"
+        },
+        {
+          "id": "b",
+          "text": "<<interface>>"
+        },
+        {
+          "id": "c",
+          "text": "<<singleton>>"
+        },
+        {
+          "id": "d",
+          "text": "<<module>>"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interfaces are annotated with `<<interface>>` and abstract classes with `<<abstract>>`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you choose an abstract class over a `Protocol` or `interface`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When you need to share common state, constructor logic, or a template method among closely related subclasses"
+        },
+        {
+          "id": "b",
+          "text": "When unrelated classes share one capability like `Serializable`"
+        },
+        {
+          "id": "c",
+          "text": "Whenever you want structural typing"
+        },
+        {
+          "id": "d",
+          "text": "Always, in every situation"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Abstract classes fit shared state/code among related types; interfaces/Protocols fit capabilities across unrelated types."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Python, inheriting from `ABC` without any `@abstractmethod` still prevents instantiation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "An `ABC` with zero abstract methods can be instantiated normally."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `def load_user(store: Storage, uid: str)`, what should `load_user` depend on?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The concrete `PostgresStorage` class"
+        },
+        {
+          "id": "b",
+          "text": "The `Storage` abstraction/contract"
+        },
+        {
+          "id": "c",
+          "text": "A global database connection string"
+        },
+        {
+          "id": "d",
+          "text": "An `isinstance` check for every storage backend"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers depend on `Storage` and never name `MemoryStorage` or `PostgresStorage`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in Python if a class defines `@abstractmethod` without inheriting from `ABC` (or `metaclass=ABCMeta`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises `TypeError` on instantiation as usual"
+        },
+        {
+          "id": "b",
+          "text": "Python allows instantiating it without implementing the method because `ABCMeta` is not active"
+        },
+        {
+          "id": "c",
+          "text": "It causes a `SyntaxError`"
+        },
+        {
+          "id": "d",
+          "text": "It converts the class to a `Protocol`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`@abstractmethod` only blocks instantiation when the class uses `ABCMeta` (typically by inheriting from `ABC`)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Mermaid class diagrams, `--|>` represents inheritance (extending a base class) while `..|>` represents realization (implementing an interface).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Solid triangle = inheritance; dashed triangle = interface realization."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What makes a contract \"smaller and simpler than the thing it hides\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exposing only the caller-relevant operations (`save`, `load`) while hiding sockets, SQL, or file paths"
+        },
+        {
+          "id": "b",
+          "text": "Having more methods than the concrete class"
+        },
+        {
+          "id": "c",
+          "text": "Exposing all private fields as public properties"
+        },
+        {
+          "id": "d",
+          "text": "Requiring callers to pass SQL strings"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A good contract hides implementation mechanics behind a minimal, clear surface."
+    }
+  ]
+}

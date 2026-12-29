@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Depend on a **small Protocol** at the boundary you want to fake or swap (gateway, clock, repository); use an **ABC** when subclasses share real implementation (a template-method skeleton) or you need runtime enforcement of abstract methods.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file, then `python -m mypy` on it. Even unmodified it reports three errors — the three lines that misuse things on purpose (`Broken()`, `Report()`, `typed("not an int")`). Now replace `FakeGateway.charge` with some other method: mypy adds a **fourth** error on the `Checkout(gw)` line (`incompatible type ... expected "PaymentGateway"`). Python itself would only fail when `.charge()` is finally called. Then run the [protocol lab](#try-it--protocol-lab-runnable) below. Draw `Checkout → PaymentGateway ⇠ Stripe / Fake` in [LLD Studio](/tools/lld-studio/).
 
 
@@ -551,6 +553,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: ABCs, protocols, duck typing and type hints](/practice/quiz/python-interview-abcs-protocols-typing/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. Do Python type hints enforce types at runtime?</strong></summary>
+
+No. Python stores annotations in `__annotations__` and ignores them during calls. Static type checkers (`mypy`, `pyright`) or runtime validators (`pydantic`) must check them.
+
+</details>
+
+<details>
+<summary><strong>2. When does an `abc.ABC` with an unimplemented `@abstractmethod` raise `TypeError`?</strong></summary>
+
+At **instantiation** time (`Broken()`), not when the subclass `class Broken(Base):` is defined.
+
+</details>
+
+<details>
+<summary><strong>3. What is the difference between an `ABC` and a `typing.Protocol`?</strong></summary>
+
+An `ABC` is **nominal** (requires inheritance or `.register()` and can hold shared code); a `Protocol` is **structural** (any class with matching methods qualifies without inheriting).
+
+</details>
+
+<details>
+<summary><strong>4. What does `@runtime_checkable` on a `Protocol` actually check?</strong></summary>
+
+`isinstance(obj, Proto)` only checks that the named attributes/methods exist on `obj` — it does **not** check parameter types, signatures, or return types.
+
+</details>
+
+<details>
+<summary><strong>5. What is the difference between LBYL and EAFP?</strong></summary>
+
+**LBYL** (Look Before You Leap) checks `hasattr`/`isinstance` before acting; **EAFP** (Easier to Ask Forgiveness than Permission) tries the call and catches `AttributeError`/`TypeError`.
+
+</details>
+
+<details>
+<summary><strong>6. What is the catch with `MyABC.register(ThirdParty)`?</strong></summary>
+
+It makes `isinstance(tp, MyABC)` return `True` as a virtual subclass, but it does **not** inherit any methods or verify that `ThirdParty` actually implements the abstract methods.
+
+</details>
+
+For more practice, take the full 16-question quiz: [ABCs, Protocols, Duck Typing and Type Hints](/practice/quiz/lld-py-09-abcs-protocols-typing/).
+
+> [!cheatsheet] ABCs, Protocols, Duck Typing & Type Hints — Master Cheat Sheet
+> ### 1. Three Ways to Express Contracts
+> - **Duck Typing:** Call the method and handle `AttributeError` (EAFP); flexible but fails late.
+> - **`abc.ABC` (Nominal):** Subclasses inherit or `.register()`; enforces `@abstractmethod` at instantiation; ideal for shared template-method code.
+> - **`typing.Protocol` (Structural):** Any object with matching methods satisfies it without inheritance; checked statically by `mypy`/`pyright`.
+>
+> ### 2. Type Hints & Runtime Reality
+> - **Metadata Only:** Hints live in `__annotations__` (resolve string/forward refs with `typing.get_type_hints()`), never enforced at call time.
+> - **`@runtime_checkable`:** Checks attribute/method *names* only, not signatures; `issubclass` fails on protocols with non-method members.
+> - **DI Boundaries:** Type dependencies (gateways, clocks, repos) as small, role-sized `Protocol`s so tests can pass lightweight fakes.
+>
+> ### 3. Interview Checklist
+> - [ ] Pick `Protocol` for "can do" boundaries and `ABC` for shared skeletons
+> - [ ] Keep protocols small (Interface Segregation Principle)
+> - [ ] Validate untrusted external data at boundaries (`pydantic` / explicit checks)
+> - [ ] Run `mypy` or `pyright` in CI rather than sprinkling `Any`
+
 ## Check yourself
 
 > [!check]
@@ -571,6 +636,13 @@ For more practice, take the full quiz set [Python interview: ABCs, protocols, du
 - [PEP 544: Protocols — structural subtyping](https://peps.python.org/pep-0544/)
 - [`abc` — Abstract Base Classes](https://docs.python.org/3/library/abc.html)
 - [typing documentation](https://docs.python.org/3/library/typing.html) · [mypy cheat sheet](https://mypy.readthedocs.io/en/stable/cheat_sheet_py3.html)
+
+## Summary
+
+- **Duck typing vs ABC vs Protocol:** Duck typing checks at call time (EAFP), `ABC` enforces nominal inheritance at instantiation, and `Protocol` gives structural subtyping checked by static tools.
+- **Hints are metadata:** Python stores type annotations in `__annotations__` without runtime enforcement; use `mypy`/`pyright` in CI and validate untrusted inputs at boundaries.
+- **Small boundary protocols:** Depend on role-sized `Protocol`s for gateways, clocks, and repositories so tests can pass simple fakes without monkeypatching.
+- **`@runtime_checkable` limits:** It only verifies attribute names exist, not method signatures or types.
 
 ## Next
 

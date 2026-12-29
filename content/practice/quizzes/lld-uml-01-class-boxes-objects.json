@@ -1,0 +1,417 @@
+{
+  "title": "UML: Class Boxes and Class vs. Object",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/01-class-boxes-and-objects/README.md",
+  "description": "Class box compartments, visibility symbols, static and abstract notation, stereotypes, and distinguishing class diagrams from object diagrams.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three compartments of a UML class box from top to bottom?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Class name, attributes, and methods"
+        },
+        {
+          "id": "b",
+          "text": "Methods, attributes, and package name"
+        },
+        {
+          "id": "c",
+          "text": "Interfaces, fields, and constructors"
+        },
+        {
+          "id": "d",
+          "text": "Attributes, class name, and events"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A UML class box always places the class name at the top, attributes in the middle, and operations/methods at the bottom."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which UML visibility symbol represents a private member?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`+`"
+        },
+        {
+          "id": "b",
+          "text": "`-`"
+        },
+        {
+          "id": "c",
+          "text": "`#`"
+        },
+        {
+          "id": "d",
+          "text": "`~`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`-` denotes private, `+` denotes public, `#` denotes protected, and `~` denotes package/internal."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which UML visibility symbol represents a protected member?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`+`"
+        },
+        {
+          "id": "b",
+          "text": "`-`"
+        },
+        {
+          "id": "c",
+          "text": "`#`"
+        },
+        {
+          "id": "d",
+          "text": "`~`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`#` marks a protected member accessible to the class and its subclasses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How are static members marked in Mermaid `classDiagram` syntax?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With a trailing `*` such as `+openCount()* int`"
+        },
+        {
+          "id": "b",
+          "text": "With a trailing `$` such as `+openCount()$ int`"
+        },
+        {
+          "id": "c",
+          "text": "With a leading `@static`"
+        },
+        {
+          "id": "d",
+          "text": "With double underscores around the name"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Mermaid, static members end with `$` (and are underlined on paper), while abstract members end with `*`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How are abstract methods marked in Mermaid `classDiagram` syntax?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With a trailing `*` such as `+area()* float`"
+        },
+        {
+          "id": "b",
+          "text": "With a trailing `$` such as `+area()$ float`"
+        },
+        {
+          "id": "c",
+          "text": "With `+abstract`"
+        },
+        {
+          "id": "d",
+          "text": "With square brackets"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Mermaid marks abstract methods with `*` at the end; on paper they are written in italics."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which stereotype is placed above a class name to indicate a fixed set of named values like `PLACED`, `PAID`, `SHIPPED`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`<<interface>>`"
+        },
+        {
+          "id": "b",
+          "text": "`<<abstract>>`"
+        },
+        {
+          "id": "c",
+          "text": "`<<enumeration>>`"
+        },
+        {
+          "id": "d",
+          "text": "`<<static>>`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`<<enumeration>>` marks an enum type holding a fixed set of named values."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A UML class diagram should show concrete runtime values like `title = Dune` inside the class box.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A class diagram shows attribute names and types (`-String title`); concrete values belong in an object diagram."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How is the title of an object box written in a UML object diagram?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Class : name`"
+        },
+        {
+          "id": "b",
+          "text": "`name : Class`"
+        },
+        {
+          "id": "c",
+          "text": "`new Class(name)`"
+        },
+        {
+          "id": "d",
+          "text": "`<<object>> Class`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An object box is titled `name : Class` (for example `book1 : Book`) and lists concrete attribute values."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the `Account` puzzle, `a` and `b` are two `Account` instances. After `a.deposit(5)`, what is true about `a.balance`, `b.balance`, and `Account.bank`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both `a.balance` and `b.balance` become 15"
+        },
+        {
+          "id": "b",
+          "text": "`a.balance` is 15, `b.balance` is 0, and `Account.bank` remains `\"Acme\"` for both"
+        },
+        {
+          "id": "c",
+          "text": "`Account.bank` is copied into each object's `__dict__`"
+        },
+        {
+          "id": "d",
+          "text": "Changing `a.balance` raises an error because `balance` is static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Instance attributes (`owner`, `balance`) are stored per object, whereas class attributes (`bank`) are shared on the class."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you leave trivial getters and setters out of a UML class box?",
+      "options": [
+        {
+          "id": "a",
+          "text": "UML forbids methods starting with `get` or `set`"
+        },
+        {
+          "id": "b",
+          "text": "Readers assume accessors exist, so omitting them keeps focus on the 2–4 methods that carry the story"
+        },
+        {
+          "id": "c",
+          "text": "Getters and setters are always private"
+        },
+        {
+          "id": "d",
+          "text": "Mermaid cannot render more than 3 methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Listing boilerplate getters, setters, and constructors creates noise; highlight the key behavioural methods instead."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Python, a leading underscore like `_balance_cents` is a convention that maps to `-` (private) in UML.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Python uses `_name` by convention for private/internal attributes, which corresponds to `-` in UML."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What naming convention is standard for UML class names?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`snake_case`"
+        },
+        {
+          "id": "b",
+          "text": "`PascalCase`"
+        },
+        {
+          "id": "c",
+          "text": "`SCREAMING_SNAKE_CASE`"
+        },
+        {
+          "id": "d",
+          "text": "`kebab-case`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Class names in UML use `PascalCase` (e.g., `BankAccount`, `OrderStatus`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which statement best describes the purpose of UML in software design and interviews?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a mandatory legal specification that must include every line of code"
+        },
+        {
+          "id": "b",
+          "text": "It is lightweight communication—a small 6-box sketch beats a 60-box poster"
+        },
+        {
+          "id": "c",
+          "text": "It only applies to Java and C# projects"
+        },
+        {
+          "id": "d",
+          "text": "It replaces unit tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "UML is communication, not paperwork: draw the smallest diagram that answers the design question."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "An object exists in source code, while a class exists only at runtime in memory.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is the reverse: the class is the blueprint in source code, and objects are runtime instances in memory."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How is the `BankAccount._open_count` field represented in the UML `BankAccount` box?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As a static member because one copy is shared across all `BankAccount` instances"
+        },
+        {
+          "id": "b",
+          "text": "As an abstract attribute"
+        },
+        {
+          "id": "c",
+          "text": "As an `<<enumeration>>` value"
+        },
+        {
+          "id": "d",
+          "text": "Only in an object diagram, never in a class diagram"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Class-wide counters belong to the class rather than any single instance, so they are static (`$` / underlined)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is an object diagram most useful in a system design or LLD interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When defining enum constants"
+        },
+        {
+          "id": "b",
+          "text": "When illustrating a concrete runtime snapshot, such as one `Order` holding two `OrderLine` instances"
+        },
+        {
+          "id": "c",
+          "text": "When replacing method signatures"
+        },
+        {
+          "id": "d",
+          "text": "When hiding visibility modifiers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A small object diagram clarifies what objects and values exist at runtime at a specific moment."
+    }
+  ]
+}

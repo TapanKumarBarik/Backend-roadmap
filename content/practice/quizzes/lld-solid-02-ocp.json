@@ -1,0 +1,417 @@
+{
+  "title": "SOLID in Depth: Open/Closed Principle (OCP)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/02-open-closed-principle/README.md",
+  "description": "Extending behaviour via polymorphism and registries without modifying tested code, spotting growing if/elif ladders, and avoiding premature abstraction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'open for extension, closed for modification' mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "You can never change any file in a repository"
+        },
+        {
+          "id": "b",
+          "text": "You can add new behaviour by adding new classes/entries without editing the source of existing, tested code"
+        },
+        {
+          "id": "c",
+          "text": "Every class must be marked `sealed` or `final`"
+        },
+        {
+          "id": "d",
+          "text": "All methods must be public"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OCP lets you add new variants (extension) while leaving stable, tested caller code untouched (closed for modification)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which code smell most directly points to an OCP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A growing `if/elif` or `switch` ladder over a type string that must be edited for every new case"
+        },
+        {
+          "id": "b",
+          "text": "A class with a short docstring"
+        },
+        {
+          "id": "c",
+          "text": "Using `decimal` instead of `float`"
+        },
+        {
+          "id": "d",
+          "text": "Injecting a repository through a constructor"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A type-branching ladder (often duplicated in multiple places) forces you to reopen tested functions every sprint."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the `discount_ladder` vs. `RULES` puzzle, what happened when `half` was added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`apply_discount(\"half\", 200)` returned `100` with zero edits to existing lines, while `discount_ladder` raised `ValueError`"
+        },
+        {
+          "id": "b",
+          "text": "Both functions returned `100`"
+        },
+        {
+          "id": "c",
+          "text": "`RULES` raised `KeyError`"
+        },
+        {
+          "id": "d",
+          "text": "`discount_ladder` updated itself automatically"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The registry (`RULES`) was extended by adding a new entry, whereas the ladder had to be edited."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the `ShippingPolicy` refactor, which class remains **closed** when `SameDay` delivery is added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Checkout` / `shipping_cost`, because it only calls `policy.cost(weight_kg)`"
+        },
+        {
+          "id": "b",
+          "text": "`SameDay` itself"
+        },
+        {
+          "id": "c",
+          "text": "Only `Pickup`"
+        },
+        {
+          "id": "d",
+          "text": "None; every class must be edited"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Checkout` depends only on the `ShippingPolicy` abstraction, so adding `SameDay` requires zero edits to `Checkout`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should the `POLICIES` dictionary or DI registration list live?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inside every domain calculation method"
+        },
+        {
+          "id": "b",
+          "text": "In a wiring place (startup/composition root or DI container) outside the stable business logic"
+        },
+        {
+          "id": "c",
+          "text": "Inside the `Standard` shipping class"
+        },
+        {
+          "id": "d",
+          "text": "In a CSS file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Something must know the available variants; keeping that registry in startup/wiring code protects domain logic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which design pattern supports OCP most directly by swapping algorithms behind a shared interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Strategy"
+        },
+        {
+          "id": "c",
+          "text": "Memento"
+        },
+        {
+          "id": "d",
+          "text": "Flyweight"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Strategy (along with Decorator, Template Method, and plugin registries) encapsulates each variant behind one interface."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "You should introduce an OCP interface even when there is only one fixed behaviour and no sign of future variation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Abstractions add indirection; wait until the second or third variant proves the axis of change."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the practical rule of thumb for *when* to introduce an OCP abstraction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Before writing the first line of any project"
+        },
+        {
+          "id": "b",
+          "text": "On the second or third variant, once the axis of change is proven"
+        },
+        {
+          "id": "c",
+          "text": "Only after 50 `elif` branches exist"
+        },
+        {
+          "id": "d",
+          "text": "Only in C# and never in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Abstracting on the second or third case avoids speculative interfaces while stopping repeated edits early."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Drill 2, `parse_flag(text)` checks `if text == \"yes\": return True; return False`. Should it be refactored into a class hierarchy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, create `YesFlagPolicy` and `NoFlagPolicy`"
+        },
+        {
+          "id": "b",
+          "text": "No; it is one fixed behaviour with no sign of growth, so a hierarchy would be speculative abstraction"
+        },
+        {
+          "id": "c",
+          "text": "Yes, because `if` statements are banned by SOLID"
+        },
+        {
+          "id": "d",
+          "text": "Only if it uses `isinstance`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OCP targets variation that keeps arriving, not simple, stable conditionals."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if a new requirement cuts *across* the chosen axis of closure (e.g., every `ShippingPolicy` must now also take a `currency`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "OCP magically updates all classes without edits"
+        },
+        {
+          "id": "b",
+          "text": "You must still edit the interface and every implementing class, because closure only protects against the chosen axis of change"
+        },
+        {
+          "id": "c",
+          "text": "The compiler generates the currency parameter"
+        },
+        {
+          "id": "d",
+          "text": "It becomes an SRP violation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A design is closed only against the specific variation you abstracted; cross-cutting changes still touch all implementations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Drill 1, `discount(customer_type, amount)` has `regular`, `silver`, and `gold`, and the same `if` chain is copied in the invoice code. What is the main risk?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding `platinum` requires editing two places; forgetting one causes two different prices for the same customer"
+        },
+        {
+          "id": "b",
+          "text": "Python cannot compare strings"
+        },
+        {
+          "id": "c",
+          "text": "Dictionaries are slower than `if` chains"
+        },
+        {
+          "id": "d",
+          "text": "Invoices cannot call functions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Duplicated type ladders drift out of sync; centralizing behind a `DiscountPolicy` registry eliminates both edits."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Go, `http.Handler` middleware and `database/sql` driver registration are production examples of the Open/Closed Principle.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Both allow new handlers or drivers to plug in without modifying the core standard-library router or SQL engine."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the wall-outlet analogy for OCP, what does the wall outlet represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hard-coded `if/elif` branch"
+        },
+        {
+          "id": "b",
+          "text": "A stable interface/contract that lets new appliances plug in without rewiring the wall"
+        },
+        {
+          "id": "c",
+          "text": "A global mutable variable"
+        },
+        {
+          "id": "d",
+          "text": "A unit test"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The outlet's fixed contract lets any conforming appliance plug in without modifying internal house wiring."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do SRP and OCP complement each other?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SRP separates reasons to change into distinct classes, and OCP makes it cheap to add new variants of one of those reasons"
+        },
+        {
+          "id": "b",
+          "text": "OCP merges all classes back into one God class"
+        },
+        {
+          "id": "c",
+          "text": "They contradict each other"
+        },
+        {
+          "id": "d",
+          "text": "SRP replaces OCP completely"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SRP isolates each axis of change; OCP lets you extend along an axis by adding code."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Drill 3 (`Exporter` for CSV, PDF, and upcoming Excel), what is needed to add Excel support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit `CsvExporter` and `PdfExporter`"
+        },
+        {
+          "id": "b",
+          "text": "Add `ExcelExporter(Exporter)` and register `EXPORTERS[\"xlsx\"] = ExcelExporter()`"
+        },
+        {
+          "id": "c",
+          "text": "Rewrite all callers"
+        },
+        {
+          "id": "d",
+          "text": "Remove the `Exporter` interface"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding one implementing class and one registry entry leaves existing exporters and tests untouched."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "When using a strategy registry, you should decide explicitly how an unknown key fails (e.g., `KeyError` or `ValueError`).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Unknown keys must fail predictably rather than silently returning `None` or falling back to a wrong default."
+    }
+  ]
+}

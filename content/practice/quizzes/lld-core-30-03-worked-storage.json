@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Worked Storage Abstraction & Anti-Patterns",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/03-worked-storage-abstraction/README.md",
+  "description": "Worked BlobStore abstraction (memory, disk, S3, fake), opaque handles, behavioural contracts, and abstraction anti-patterns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the worked `BlobStore` abstraction, what should `save(data)` return to the caller?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A local OS file path like `/var/tmp/blob_12`"
+        },
+        {
+          "id": "b",
+          "text": "An opaque handle/key (such as a string ID) that `load(key)` later accepts"
+        },
+        {
+          "id": "c",
+          "text": "An HTTP 201 status code"
+        },
+        {
+          "id": "d",
+          "text": "A SQL row cursor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning an opaque handle works identically across memory, local disk, S3 buckets, and test fakes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is returning a local file path from `Storage.save()` a leaky abstraction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "File paths are too long"
+        },
+        {
+          "id": "b",
+          "text": "In-memory stores and cloud buckets do not have local filesystem paths, so callers break when the backend changes"
+        },
+        {
+          "id": "c",
+          "text": "Python cannot return strings from methods"
+        },
+        {
+          "id": "d",
+          "text": "File paths cannot be hashed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers that treat the return value as an OS path fail as soon as you switch to S3 or an in-memory fake."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does \"every implementation must keep the behaviour, not just the method names\" mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All classes must be in the same file"
+        },
+        {
+          "id": "b",
+          "text": "If the contract promises `load(missing_key)` raises `KeyError` (or returns `None`), every backend must obey that exact rule"
+        },
+        {
+          "id": "c",
+          "text": "Every backend must use the exact same internal dict"
+        },
+        {
+          "id": "d",
+          "text": "Method bodies must be identical"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Matching signatures without matching error/return semantics breaks callers when swapping backends."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which of these is a \"God Interface\" anti-pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `BlobStore` with `save`, `load`, and `delete`"
+        },
+        {
+          "id": "b",
+          "text": "A `Storage` interface with 25 methods mixing blob I/O, SQL queries, billing, and email alerts"
+        },
+        {
+          "id": "c",
+          "text": "A `Protocol` with one `read()` method"
+        },
+        {
+          "id": "d",
+          "text": "Separating `Reader` and `Writer` protocols"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fat interfaces force implementations to stub unrelated methods and violate Interface Segregation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `if isinstance(store, DiskStorage): ...` inside a caller an abstraction anti-pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It breaks polymorphism and couples the caller to concrete implementations"
+        },
+        {
+          "id": "b",
+          "text": "`isinstance` is a syntax error in Python"
+        },
+        {
+          "id": "c",
+          "text": "It makes `DiskStorage` abstract"
+        },
+        {
+          "id": "d",
+          "text": "It prevents garbage collection"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Branching on the concrete type defeats the entire purpose of depending on `BlobStore`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A caching decorator (`CachedBlobStore`) can wrap another `BlobStore` as long as it preserves the same `BlobStore` contract.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Decorators and adapters compose cleanly when they honour the exact same behavioural contract."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a \"contract test\" in the context of `BlobStore`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A test that checks file permissions on `/etc/passwd`"
+        },
+        {
+          "id": "b",
+          "text": "A single shared test suite that runs against every `BlobStore` implementation (memory, disk, fake) to verify identical behaviour"
+        },
+        {
+          "id": "c",
+          "text": "A test that only checks method names with `hasattr`"
+        },
+        {
+          "id": "d",
+          "text": "A test that mocks `isinstance`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Running one contract test suite against all implementations proves every backend honours the same promises."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If `BlobStore.load(key)` is specified to raise `BlobNotFoundError` for missing keys, what happens if `DiskBlobStore` returns `None` instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing; callers handle both automatically"
+        },
+        {
+          "id": "b",
+          "text": "Callers expecting an exception will hit `AttributeError` or silent `None` bugs when `DiskBlobStore` is plugged in"
+        },
+        {
+          "id": "c",
+          "text": "Python converts `None` to `BlobNotFoundError`"
+        },
+        {
+          "id": "d",
+          "text": "It is faster"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inconsistent failure modes across implementations break substitutability."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Exposing `bucket_name` or `s3_region` as required parameters on `BlobStore.save()` leaks cloud-specific details into the abstraction.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Configure `bucket_name` and `region` in `S3BlobStore.__init__`, not in the `BlobStore` contract."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Where should backend-specific configuration (like `root_dir` for disk or `bucket` for S3) be passed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Into every `save(data, root_dir, bucket)` call"
+        },
+        {
+          "id": "b",
+          "text": "Into each concrete class's constructor (`DiskBlobStore(root_dir)`, `S3BlobStore(bucket)`)"
+        },
+        {
+          "id": "c",
+          "text": "Into a global variable"
+        },
+        {
+          "id": "d",
+          "text": "Into `BlobStore` as abstract properties"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Construction-time wiring keeps the runtime `BlobStore` contract clean and backend-agnostic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you prefer an `interface` / `Protocol` over an `abstract class`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When you have shared state and a template method"
+        },
+        {
+          "id": "b",
+          "text": "When you want a pure capability across unrelated types, easy DI, and lightweight fakes"
+        },
+        {
+          "id": "c",
+          "text": "When you need private fields in the contract"
+        },
+        {
+          "id": "d",
+          "text": "Never in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pure contracts across unrelated classes or test doubles fit `interface` / `Protocol` best."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An abstract class in C# can have a constructor that initializes shared fields for subclasses.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "C# `abstract` classes can define `protected` constructors to initialize shared state."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is a \"leaky return value\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Returning `bytes` from `load()`"
+        },
+        {
+          "id": "b",
+          "text": "Returning a backend-specific object like `sqlite3.Cursor` or `botocore.StreamingBody` directly from the abstraction"
+        },
+        {
+          "id": "c",
+          "text": "Returning a string ID"
+        },
+        {
+          "id": "d",
+          "text": "Returning `bool` from `delete()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning raw driver objects ties every caller to that specific library."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If `MemoryBlobStore` stores `bytes` in a dict, what defensive step prevents callers from mutating stored data if mutable buffers are passed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use immutable `bytes` (not `bytearray`) or copy on save/load"
+        },
+        {
+          "id": "b",
+          "text": "Store a global reference"
+        },
+        {
+          "id": "c",
+          "text": "Return the internal dict directly"
+        },
+        {
+          "id": "d",
+          "text": "Skip validation"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Using immutable `bytes` or copying prevents external mutation from corrupting stored blobs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Type-checking `if type(store) is MemoryBlobStore` in business logic is acceptable if you only have two backends.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Type checks in callers couple them to concrete classes; put backend differences inside the implementations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What makes `BlobStore` easy to swap from `MemoryBlobStore` in tests to `S3BlobStore` in production?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both implement the exact same small contract and behavioural guarantees"
+        },
+        {
+          "id": "b",
+          "text": "Both inherit from `dict`"
+        },
+        {
+          "id": "c",
+          "text": "Callers import `S3BlobStore` directly"
+        },
+        {
+          "id": "d",
+          "text": "The contract exposes S3 credentials"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Identical contracts and behaviour allow zero-change swapping at the composition root."
+    }
+  ]
+}

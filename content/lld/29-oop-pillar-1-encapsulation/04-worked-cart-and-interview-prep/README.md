@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Write down what must always be true, then give every change exactly one door.** Invariants, validate-then-mutate, copies out, and nothing stored that can be computed.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Build the `Wallet` mini-project below, then run its acceptance tests; try to break it from outside with a bad amount, a leaked list and a direct write.
 
 ## A puzzle: a cart that did not change when you edited its lines
@@ -693,6 +695,40 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [OOP pillar 1: worked cart and interview prep](/practice/quiz/oop-encapsulation-worked-cart/) (16 questions).
 
+## Quiz
+
+1. **Why does the worked `Cart` store money as integer cents and compute `total_cents` on demand?**
+   <details><summary>Show Answer</summary>Integer cents avoid binary float rounding errors, and computing `total_cents` from `_lines` prevents a stored total from ever drifting out of sync.</details>
+2. **Why should `CartLine` be immutable (`@dataclass(frozen=True)`) when returned in `cart.lines()`?**
+   <details><summary>Show Answer</summary>Even if you return a new tuple/list, mutable `CartLine` objects inside it could still be edited by callers; freezing `CartLine` closes that leak.</details>
+3. **What edge cases do interviewers commonly test on `Cart` and `Wallet`?**
+   <details><summary>Show Answer</summary>Zero/negative amounts, `bool` passed as `int`, removing more than exists, self-transfer (`self is other`), and mutating returned collections.</details>
+4. **What must be true after a failed `withdraw()` or `add_item()` call?**
+   <details><summary>Show Answer</summary>The object's state and history must be 100% unchanged because validation runs before any mutation.</details>
+5. **In what order should you present an encapsulated design in an interview?**
+   <details><summary>Show Answer</summary>1) State the **invariants**, 2) show the **constructor and mutating methods** that guard them, and 3) explain **what is exposed** safely.</details>
+6. **Does encapsulation alone make `Wallet` thread-safe?**
+   <details><summary>Show Answer</summary>No. Encapsulation protects invariants in single-threaded execution; concurrent threads still need locks or atomic check-and-debit.</details>
+
+For more practice, take the full quiz set [LLD: Worked Cart, Wallet Mini-Project & Interview Q&A](/practice/quiz/lld-core-29-04-worked-cart-prep/) (16 questions).
+
+> [!cheatsheet] Worked Cart & Encapsulation Interview Prep — Master Cheat Sheet
+> ### 1. Worked Cart & Wallet Invariants
+> - **Money & Quantities:** Store integer cents; require `qty >= 1` and `price_cents >= 0`; reject `bool` disguised as `int`.
+> - **Derived Totals:** Compute `total_cents` from `_lines`—never store a duplicate cached total.
+> - **Atomic Failures:** Validate before mutating so rejected calls leave balances and lines untouched.
+>
+> ### 2. Boundary & Edge-Case Defense
+> - **Copy In & Out:** Copy mutable inputs; return `tuple(...)` of frozen value objects (`CartLine`).
+> - **Edge Cases:** Handle zero/negative amounts, removing missing SKUs, over-removal, and `self is other` transfers.
+> - **Concurrency Note:** Encapsulation != thread safety; mention locks when asked about concurrent debits.
+>
+> ### 3. Interview Walkthrough Checklist
+> - [ ] Lead by stating the class invariants out loud
+> - [ ] Show how `__init__` and mutators enforce every invariant ("one door")
+> - [ ] Explain how internal representation (cents, `_lines`) is hidden behind read-only properties
+> - [ ] Call out edge cases (`bool`, `float`, self-transfer, returned-list mutation) proactively
+
 ## Check yourself
 
 > [!check]
@@ -720,6 +756,13 @@ For more practice, take the full quiz set [OOP pillar 1: worked cart and intervi
 - [C# records](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
 - [Martin Fowler: TellDontAsk](https://martinfowler.com/bliki/TellDontAsk.html)
 - [Martin Fowler: AnemicDomainModel](https://martinfowler.com/bliki/AnemicDomainModel.html)
+
+## Summary
+
+- **Design around invariants:** State what must always hold (`qty >= 1`, `balance >= 0`, integer cents) and enforce it in `__init__` and every mutator.
+- **Compute derived state:** Calculate `total_cents` from `_lines` on demand so cached totals can never go stale.
+- **Close every leak:** Return tuples of frozen value objects (`CartLine`) and reject invalid inputs (`<= 0`, `bool`, self-transfer) before mutating.
+- **Structure your interview answer:** Present invariants first, guarding methods second, and read-only exposure + concurrency caveats third.
 
 ## Next
 

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Keep module top-level light (definitions only, no I/O or side effects), put runnable code under `if __name__ == "__main__":`, and break import cycles by moving shared code to a third module or importing inside the function that needs it.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file (it builds a throwaway package in a temp directory and deletes it at the end). Step 5 of its output is the circular-import error for `cyc_a`/`cyc_b`; step 3 shows the stale `from`-import. Then run the [import lab](#try-it--import-lab-runnable) — it launches real subprocesses to reproduce `no known parent package`, a file imported under two names, and a local `json.py` shadowing the standard library. Visualise the import graph in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: a module that ran only once
@@ -550,6 +552,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: modules, packages and imports](/practice/quiz/python-interview-modules-packages-imports/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What happens step by step on the first `import foo`?</strong></summary>
+
+Python checks `sys.modules`; on a miss, it locates `foo` via `sys.path` finders, creates a module object, **inserts it into `sys.modules` before executing it**, runs its top-level code once, and binds `foo`.
+
+</details>
+
+<details>
+<summary><strong>2. Why does `from x import y` miss later updates if `x.y` is reassigned or `importlib.reload(x)` runs?</strong></summary>
+
+`from x import y` binds the local name `y` to whatever object `x.y` pointed to at import time; `import x` keeps a reference to the module object so `x.y` is looked up dynamically.
+
+</details>
+
+<details>
+<summary><strong>3. What causes a circular import `ImportError` / `AttributeError`, and how should you fix it?</strong></summary>
+
+Because modules are inserted into `sys.modules` before finishing execution, a mutual top-level `from b import ...` sees a half-initialized module. Fix by extracting shared code into a third module, importing the module (`import b`), or importing lazily inside a function (or `if TYPE_CHECKING:` for type hints).
+
+</details>
+
+<details>
+<summary><strong>4. Why do you get `ImportError: attempted relative import with no known parent package`?</strong></summary>
+
+You ran a file inside a package directly (`python pkg/mod.py`), leaving `__package__` empty. Run it as a module from the project root: `python -m pkg.mod`.
+
+</details>
+
+<details>
+<summary><strong>5. What is the difference between a regular package and a namespace package?</strong></summary>
+
+A regular package has an `__init__.py` file (which executes on import); a namespace package has no `__init__.py` and can span multiple directories on `sys.path`.
+
+</details>
+
+<details>
+<summary><strong>6. Why is naming your script `json.py` or `random.py` dangerous?</strong></summary>
+
+Because the script's directory is first on `sys.path`, your local `json.py` shadows the standard-library `json` module whenever any code runs `import json`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Modules, Packages and Imports](/practice/quiz/lld-py-17-modules-packages-imports/).
+
+> [!cheatsheet] Modules, Packages & Imports — Master Cheat Sheet
+> ### 1. Import Mechanics
+> - **Lookup & Cache:** Check `sys.modules` → search `sys.path` → create module & insert into `sys.modules` → execute top-level once → bind name.
+> - **`import x` vs `from x import y`:** `import x` looks up `x.y` at use time; `from x import y` binds the object immediately (stale after `reload` or rebinding).
+> - **`.pyc` Cache:** Stored in `__pycache__` for imported modules; safe to delete.
+>
+> ### 2. Packages, Cycles & Hygiene
+> - **`if __name__ == "__main__":`:** Guard CLI entry points so importing the module in tests/workers has zero side effects.
+> - **`python -m pkg.mod`:** Sets `__package__` properly so relative imports work.
+> - **Breaking Cycles:** Extract shared code to a 3rd module (best), `import mod` lazily inside functions, or guard type-only imports with `if typing.TYPE_CHECKING:`.
+>
+> ### 3. Interview Checklist
+> - [ ] Keep module top-level free of DB connections, HTTP calls, and heavy I/O
+> - [ ] Never use `from mod import *` or `sys.path.append("..")` hacks
+> - [ ] Never shadow stdlib names (`json.py`, `email.py`, `random.py`)
+> - [ ] Remember modules are singletons per *process* (not shared across worker processes)
+
 ## Check yourself
 
 > [!check]
@@ -571,6 +636,13 @@ For more practice, take the full quiz set [Python interview: modules, packages a
 - [The import system](https://docs.python.org/3/reference/import.html)
 - [Modules tutorial](https://docs.python.org/3/tutorial/modules.html)
 - [Python Packaging User Guide](https://packaging.python.org/)
+
+## Summary
+
+- **Cached single-run execution:** `import x` checks `sys.modules`, inserts the new module object before executing it once, and caches it for subsequent imports.
+- **Binding semantics:** `from x import y` captures the current object reference at import time, whereas `import x` looks up attributes dynamically.
+- **Fixing circular imports:** Extract shared definitions into a third module, invert dependencies, import lazily inside functions, or use `if TYPE_CHECKING:` for type hints.
+- **Clean project structure:** Keep top-level imports side-effect-free, guard scripts with `if __name__ == "__main__":`, and run package modules with `python -m`.
 
 ## Next
 

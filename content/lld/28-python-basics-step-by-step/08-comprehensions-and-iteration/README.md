@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Write the plain `for` loop first.** Turn it into a comprehension only when the result still reads like one English sentence.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Open a Python prompt (type `python` in a terminal) and paste the small examples one by one. Change a number and run them again. Nothing here can break your computer.
 
 ## A puzzle: two kinds of if
@@ -802,6 +804,40 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python basics: comprehensions and iteration](/practice/quiz/python-basics-comprehensions-iteration/) (16 questions).
 
+## Quiz
+
+1. **What is the difference between an iterable and an iterator?**
+   <details><summary>Show Answer</summary>An **iterable** (like a list, string, or dict) can produce a fresh iterator whenever you loop over it. An **iterator** is the stateful object returned by `iter()` that hands out values via `next()` and is exhausted after one pass.</details>
+2. **How does a trailing `if` differ from an `if/else` at the front of a comprehension?**
+   <details><summary>Show Answer</summary>A trailing `if` **filters** items out; an `if/else` in front **keeps every item** and chooses which value to produce for each.</details>
+3. **Why does `(n * n for n in range(1_000_000))` use almost no memory?**
+   <details><summary>Show Answer</summary>It is a **generator expression** that computes and yields one square at a time on demand instead of allocating a million-element list.</details>
+4. **Does a comprehension's loop variable leak into the surrounding scope in Python 3?**
+   <details><summary>Show Answer</summary>No. Comprehensions execute in their own scope, so the loop variable does not overwrite or leak into the enclosing scope.</details>
+5. **When should you replace a comprehension with a plain `for` loop?**
+   <details><summary>Show Answer</summary>When you need **side effects** (printing, mutating external structures) or when nesting/conditions exceed what reads clearly as one sentence.</details>
+6. **Why must data be sorted before using `itertools.groupby()`?**
+   <details><summary>Show Answer</summary>`groupby()` only merges **consecutive** items with the same key, so unsorted items with matching keys end up in separate groups.</details>
+
+For more practice, take the full quiz set [LLD: Comprehensions and Iteration](/practice/quiz/lld-core-28-08-comprehensions-iteration/) (16 questions).
+
+> [!cheatsheet] Comprehensions & Iteration — Master Cheat Sheet
+> ### 1. Comprehension Forms & Order
+> - **List / Set / Dict:** `[expr for x in xs if cond]`, `{expr for x in xs}`, `{k: v for k, v in pairs}`.
+> - **Filter vs. Map:** Trailing `if` drops items; `a if cond else b` in front transforms every item.
+> - **Nested Clauses:** Read left to right (`for row in grid for x in row`), matching nested `for` loops.
+>
+> ### 2. Iterables, Iterators & Generators
+> - **Protocol:** `iter(obj)` returns an iterator; `next(it)` advances until `StopIteration`.
+> - **Lazy Evaluation:** `(expr for x in xs)` and `yield` functions stream values without storing the whole sequence.
+> - **Helpers:** `enumerate()`, `zip()`, `any()`, `all()`, and `itertools` (`islice`, `chain`, `groupby`).
+>
+> ### 3. Readability & Scope Checklist
+> - [ ] Write the plain `for` loop first; convert to a comprehension only if it reads like one sentence
+> - [ ] Use a plain loop for side effects (logging, appending to an existing list) or 3+ levels of nesting
+> - [ ] Remember iterators are single-pass—do not loop over an exhausted iterator twice
+> - [ ] Sort by the grouping key before calling `itertools.groupby()`
+
 ## Check yourself
 
 > [!check]
@@ -827,6 +863,13 @@ For more practice, take the full quiz set [Python basics: comprehensions and ite
 - [Real Python: When to use a list comprehension](https://realpython.com/list-comprehension-python/)
 - [Microsoft Learn: LINQ overview](https://learn.microsoft.com/en-us/dotnet/csharp/linq/)
 - [Microsoft Learn: `yield` statement](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/yield)
+
+## Summary
+
+- **Iterables vs. iterators:** Iterables produce fresh iterators via `iter()`; iterators yield one item per `next()` call and are exhausted after one pass.
+- **Comprehensions build collections concisely:** Use a trailing `if` to filter and a leading `if/else` to choose values, with loop variables safely scoped inside.
+- **Generators stay lazy:** Generator expressions `( ... )` and `yield` functions compute values on demand without materializing large lists in memory.
+- **Clarity beats cleverness:** Use `enumerate`, `zip`, and `itertools` for clean pipelines, and fall back to a plain `for` loop whenever side effects or deep nesting appear.
 
 ## Next
 

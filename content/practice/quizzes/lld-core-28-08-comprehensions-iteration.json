@@ -1,0 +1,417 @@
+{
+  "title": "LLD: Comprehensions and Iteration",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/08-comprehensions-and-iteration/README.md",
+  "description": "Iterables vs. iterators, list/set/dict comprehensions, trailing filters vs. conditional expressions, lazy generators, and scope rules.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the difference between an iterable and an iterator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An iterable can be looped over repeatedly; an iterator is the stateful object that hands out values one at a time"
+        },
+        {
+          "id": "b",
+          "text": "An iterator is always a list; an iterable is always a tuple"
+        },
+        {
+          "id": "c",
+          "text": "An iterable raises StopIteration on creation"
+        },
+        {
+          "id": "d",
+          "text": "They are identical in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A list (iterable) can be looped over many times; iter(lst) returns an iterator that remembers its position and is exhausted after one pass."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `[n * n for n in nums if n % 2 == 0]`, what does the trailing `if` do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replaces odd numbers with None"
+        },
+        {
+          "id": "b",
+          "text": "Filters out items where the condition is false"
+        },
+        {
+          "id": "c",
+          "text": "Stops the loop at the first odd number"
+        },
+        {
+          "id": "d",
+          "text": "Chooses between two expressions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A trailing `if` in a comprehension filters which items are included."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In `[n if n % 2 == 0 else -n for n in nums]`, what does the `if/else` in front do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Drops odd numbers from the result"
+        },
+        {
+          "id": "b",
+          "text": "Raises a SyntaxError"
+        },
+        {
+          "id": "c",
+          "text": "Keeps every item and chooses one of two values for each"
+        },
+        {
+          "id": "d",
+          "text": "Sorts even numbers before odd numbers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An `if/else` before `for` is a conditional expression that maps every item to one of two values."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `(n * n for n in range(1000000))` create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tuple of one million integers in memory"
+        },
+        {
+          "id": "b",
+          "text": "A lazy generator expression that computes values one at a time"
+        },
+        {
+          "id": "c",
+          "text": "A set of unique squares"
+        },
+        {
+          "id": "d",
+          "text": "A list comprehension"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Parentheses around a comprehension create a generator expression, which yields values lazily on demand."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A comprehension loop variable in Python 3 leaks into the surrounding function scope.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In Python 3, comprehensions have their own scope, so the loop variable does not leak outside."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What exception does an iterator raise when it has no more items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "IndexError"
+        },
+        {
+          "id": "b",
+          "text": "KeyError"
+        },
+        {
+          "id": "c",
+          "text": "StopIteration"
+        },
+        {
+          "id": "d",
+          "text": "EOFError"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Iterators signal exhaustion by raising StopIteration, which a `for` loop catches automatically."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which syntax builds a set comprehension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "[x * 2 for x in xs]"
+        },
+        {
+          "id": "b",
+          "text": "(x * 2 for x in xs)"
+        },
+        {
+          "id": "c",
+          "text": "{x * 2 for x in xs}"
+        },
+        {
+          "id": "d",
+          "text": "{x: x * 2 for x in xs}"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Curly braces without a colon build a set comprehension; with a colon they build a dict comprehension."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a nested comprehension `[(a, b) for a in \"ab\" for b in (1, 2)]`, in what order are the `for` clauses read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Right to left"
+        },
+        {
+          "id": "b",
+          "text": "Left to right, matching nested `for` loops"
+        },
+        {
+          "id": "c",
+          "text": "Alphabetical order"
+        },
+        {
+          "id": "d",
+          "text": "Simultaneously like `zip`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Multiple `for` clauses in a comprehension read left to right, just like outer-then-inner `for` loops."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Once an iterator is exhausted, looping over it a second time yields zero items.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "An iterator is a single-pass bookmark; once exhausted, it stays empty."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you prefer a plain `for` loop over a comprehension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When transforming a single list of numbers"
+        },
+        {
+          "id": "b",
+          "text": "When you need side effects (like printing or mutating external state) or three+ nesting levels"
+        },
+        {
+          "id": "c",
+          "text": "Whenever the input is a dictionary"
+        },
+        {
+          "id": "d",
+          "text": "Never; comprehensions are always better"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Comprehensions are for building new collections cleanly; side effects or deep nesting belong in a plain loop."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What built-in helper pairs each item with its index during iteration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "zip()"
+        },
+        {
+          "id": "b",
+          "text": "enumerate()"
+        },
+        {
+          "id": "c",
+          "text": "islice()"
+        },
+        {
+          "id": "d",
+          "text": "chain()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`enumerate(iterable)` yields `(index, item)` pairs without manual counter variables."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is `sum(x * x for x in nums)` often preferred over `sum([x * x for x in nums])`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It avoids allocating an intermediate list in memory"
+        },
+        {
+          "id": "b",
+          "text": "Lists cannot be passed to `sum()`"
+        },
+        {
+          "id": "c",
+          "text": "Generator expressions sort the items first"
+        },
+        {
+          "id": "d",
+          "text": "It runs on multiple CPU cores"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Passing a generator expression directly to `sum()` streams values one by one without building a temporary list."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What must you do before calling `itertools.groupby(items, key=...)` to group all matching keys together?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Convert `items` to a set"
+        },
+        {
+          "id": "b",
+          "text": "Sort `items` by the same key first"
+        },
+        {
+          "id": "c",
+          "text": "Wrap `items` in `enumerate()`"
+        },
+        {
+          "id": "d",
+          "text": "Reverse `items`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`itertools.groupby` only groups consecutive equal keys, so data must be sorted by that key beforehand."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A `yield` statement inside a function turns it into a generator function that returns an iterator.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Calling a generator function returns a generator iterator without executing its body until `next()` is called."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does `zip(a, b)` do when `a` has 3 items and `b` has 5 items?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Raises ValueError by default"
+        },
+        {
+          "id": "b",
+          "text": "Pads `a` with None"
+        },
+        {
+          "id": "c",
+          "text": "Stops at the shortest iterable (3 pairs)"
+        },
+        {
+          "id": "d",
+          "text": "Repeats `a` from the start"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "By default, `zip()` stops as soon as the shortest input iterable is exhausted."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which `itertools` function lets you take the first `n` items from an infinite or large iterator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "itertools.islice(it, n)"
+        },
+        {
+          "id": "b",
+          "text": "itertools.product(it, n)"
+        },
+        {
+          "id": "c",
+          "text": "itertools.cycle(it)"
+        },
+        {
+          "id": "d",
+          "text": "itertools.count(n)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`itertools.islice(it, n)` lazily slices an iterator without converting it to a list."
+    }
+  ]
+}

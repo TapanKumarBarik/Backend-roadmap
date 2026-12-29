@@ -1,0 +1,417 @@
+{
+  "title": "LLD: LSP, Fragile Base Class & Composition",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/03-lsp-fragile-base-and-composition/README.md",
+  "description": "Liskov Substitution Principle (LSP), Rectangle/Square trap, fragile base class problem, subclassing built-in list pitfalls, and composition over inheritance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Liskov Substitution Principle (LSP) state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every class must have at least two subclasses"
+        },
+        {
+          "id": "b",
+          "text": "Code written for a parent type must work correctly with any child type without knowing the difference"
+        },
+        {
+          "id": "c",
+          "text": "Subclasses should always raise `NotImplementedError` for unused methods"
+        },
+        {
+          "id": "d",
+          "text": "Composition is forbidden when inheritance is possible"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If `f(parent)` breaks when passed a `Child`, `Child` violates LSP."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `Square(Rectangle)` where `set_width` also changes `height` violate LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because squares have 5 sides"
+        },
+        {
+          "id": "b",
+          "text": "Because a caller that sets `r.width = 5; r.height = 4` expects `r.area() == 20`, which `Square` breaks by returning `16`"
+        },
+        {
+          "id": "c",
+          "text": "Because `Square` cannot inherit from `Rectangle` in Python"
+        },
+        {
+          "id": "d",
+          "text": "Because `Rectangle` has no area method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Even though a square \"is-a\" rectangle in geometry, a mutable `Square` breaks `Rectangle`'s behavioural contract."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the real test for \"is-a\" in OOP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether the English sentence \"A X is a Y\" sounds natural"
+        },
+        {
+          "id": "b",
+          "text": "Whether every X can be substituted everywhere a Y is expected without breaking any caller assumptions"
+        },
+        {
+          "id": "c",
+          "text": "Whether X and Y share at least one field name"
+        },
+        {
+          "id": "d",
+          "text": "Whether X has fewer lines of code than Y"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Substitutability of behaviour—not English phrasing—decides valid inheritance."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the \"fragile base class\" problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A base class with no methods"
+        },
+        {
+          "id": "b",
+          "text": "When a subclass relies on *how* the base class works internally, so a harmless refactor in the base silently breaks the child"
+        },
+        {
+          "id": "c",
+          "text": "A base class that uses `ABC`"
+        },
+        {
+          "id": "d",
+          "text": "A base class marked `sealed`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inheritance exposes internal self-calls (`add_all` calling `add` or not calling it) to subclasses."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `class CountingList(list):` that overrides `append()` to increment a counter buggy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling `extend([1, 2])` or `+= [1, 2]` in CPython bypasses `append()`, so the counter misses items"
+        },
+        {
+          "id": "b",
+          "text": "`list` cannot be subclassed in Python"
+        },
+        {
+          "id": "c",
+          "text": "`append()` cannot be overridden"
+        },
+        {
+          "id": "d",
+          "text": "The counter becomes negative"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Built-in `list.extend` does not call your Python `append` override; plus `CountingList` still exposes `insert`, `pop`, `sort`, etc."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the problem with `class Stack(list):`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It inherits `insert(0, x)`, `sort()`, and `remove()`, letting callers break LIFO stack invariants"
+        },
+        {
+          "id": "b",
+          "text": "`list` has no `pop()` method"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids `Stack(list)`"
+        },
+        {
+          "id": "d",
+          "text": "It is too fast"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subclassing `list` leaks all list operations onto `Stack`, violating encapsulation and LSP."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does \"composition over inheritance\" fix `Stack(list)` or `CountingList(list)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hold `self._items = []` as a private field and expose only the exact methods (`push`, `pop`, `count`) you want"
+        },
+        {
+          "id": "b",
+          "text": "Inherit from `tuple` instead"
+        },
+        {
+          "id": "c",
+          "text": "Use global variables"
+        },
+        {
+          "id": "d",
+          "text": "Override every single `list` method with `pass`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composition (\"has-a\") hides the internal `list` and exposes only the intended contract."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A subclass that throws `NotImplementedError` for an inherited method that the parent promises to support violates LSP.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Callers trusting the parent contract will crash when given that subclass."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can `Square` and `Rectangle` be modeled WITHOUT violating LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make `Rectangle` and `Square` separate immutable value objects or siblings under a read-only `Shape` contract (`area()`)"
+        },
+        {
+          "id": "b",
+          "text": "Make `Square.area()` return `0`"
+        },
+        {
+          "id": "c",
+          "text": "Delete `Rectangle`"
+        },
+        {
+          "id": "d",
+          "text": "Override `width` to raise `SystemExit`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without mutable `set_width`/`set_height`, `Square` and `Rectangle` both cleanly satisfy `Shape.area()`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In LSP, what are the rules on preconditions and postconditions for an overridden method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A child may weaken (accept more) preconditions and strengthen (guarantee more) postconditions, never the reverse"
+        },
+        {
+          "id": "b",
+          "text": "A child must require stricter preconditions than the parent"
+        },
+        {
+          "id": "c",
+          "text": "A child may return unrelated error types not in the parent contract"
+        },
+        {
+          "id": "d",
+          "text": "Preconditions do not apply to inheritance"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Accepting at least as much as the parent and delivering at least as much keeps callers safe."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Composition makes it easier to swap the wrapped implementation at runtime than inheritance does.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A composed field can be replaced or injected, whereas inheritance is fixed at class definition time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When IS inheritance the right choice over composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whenever two classes share 3 lines of code"
+        },
+        {
+          "id": "b",
+          "text": "For a genuine behavioural \"is-a\" relationship with a stable contract, kept shallow (1-2 levels)"
+        },
+        {
+          "id": "c",
+          "text": "When you want to borrow `list.append` and `list.pop` for a `Queue`"
+        },
+        {
+          "id": "d",
+          "text": "Always"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use inheritance for true substitutable \"is-a\" hierarchies; use composition for code reuse and \"has-a\"."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the fragile base class example, `InstrumentedSet` overrides `add` and `add_all` (incrementing count in both), and `super().add_all` internally calls `self.add`. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every item is counted **twice** when `add_all` runs"
+        },
+        {
+          "id": "b",
+          "text": "Items are counted zero times"
+        },
+        {
+          "id": "c",
+          "text": "Python raises `RecursionError`"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; it works as expected"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Depending on whether `Base.add_all` calls `self.add` couples the child to the base's internal implementation."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a `ReadOnlyList` subclasses `MutableList` and raises `UnsupportedOperation` on `append()`, it violates LSP.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A caller expecting a `MutableList` cannot substitute `ReadOnlyList` without crashing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the C# equivalent of avoiding `class Stack(list)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hold a `private readonly List<T> _items = new();` field inside `Stack<T>` instead of `: List<T>`"
+        },
+        {
+          "id": "b",
+          "text": "Inherit from `ArrayList`"
+        },
+        {
+          "id": "c",
+          "text": "Mark `Stack<T>` as `static`"
+        },
+        {
+          "id": "d",
+          "text": "Use `dynamic`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Wrapping a private `List<T>` exposes only `Push`, `Pop`, and `Peek`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best default mindset when choosing between inheritance and composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Default to composition (\"has-a\"); reach for inheritance (\"is-a\") only when substitutability holds completely"
+        },
+        {
+          "id": "b",
+          "text": "Default to 4-level inheritance trees"
+        },
+        {
+          "id": "c",
+          "text": "Never use classes at all"
+        },
+        {
+          "id": "d",
+          "text": "Always subclass built-in containers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composition avoids fragile base classes and leaked methods by default."
+    }
+  ]
+}

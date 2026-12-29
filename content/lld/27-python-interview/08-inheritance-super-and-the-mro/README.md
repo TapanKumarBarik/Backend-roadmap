@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** In a cooperative hierarchy every `__init__`/method calls `super()` **exactly once** and passes unknown `**kwargs` along. Break that and a class in the middle of the MRO gets skipped (or called twice).
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Predict `D.__mro__` from the base list first, then run the section 3 file to check. Then run the [MRO lab](#try-it--mro-lab-runnable) below — it proves what goes wrong when you call `A.hello(self)` instead of `super()`, when you put the mixin on the wrong side, and when a stray keyword argument reaches `object`. In [LLD Studio](/tools/lld-studio/) draw the diamond `A ← B, C ← D` and write the MRO next to it. Then ask: would composition be simpler?
 
 
@@ -537,6 +539,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: inheritance, super() and the MRO](/practice/quiz/python-interview-inheritance-super-mro/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What does `super()` actually mean in Python?</strong></summary>
+
+`super()` means "the **next class after the current class in `type(self).__mro__`**", not "my parent class". That is why cooperative multiple inheritance visits every class in a diamond once.
+
+</details>
+
+<details>
+<summary><strong>2. How does Python compute the Method Resolution Order (MRO)?</strong></summary>
+
+Using **C3 linearization**: children come before parents, base-class declaration order is preserved, and each class appears once. Inspect it with `Cls.__mro__`.
+
+</details>
+
+<details>
+<summary><strong>3. Why does `class X(A, B):` raise `TypeError` when `B` is a subclass of `A`?</strong></summary>
+
+It asks `A` to precede its own subclass `B`, violating C3's "children before parents" rule, so no consistent MRO exists. Fix by writing `class X(B, A):`.
+
+</details>
+
+<details>
+<summary><strong>4. Why should cooperative `__init__` methods accept and forward `**kwargs`?</strong></summary>
+
+In a diamond hierarchy, `super().__init__(**kwargs)` passes unused keyword arguments along the MRO until each class consumes its own and `object.__init__()` receives none.
+
+</details>
+
+<details>
+<summary><strong>5. On which side of the base class list should a mixin be placed?</strong></summary>
+
+Place small, stateless mixins **before** (to the left of) the main base class, e.g. `class Report(JsonMixin, Document):`, so the mixin's methods appear earlier in the MRO.
+
+</details>
+
+<details>
+<summary><strong>6. Why is `class Stack(list):` an anti-pattern?</strong></summary>
+
+Inheriting from `list` leaks methods like `insert()` and `sort()` that violate stack invariants. Holding `self._items = []` via composition exposes only `push`, `pop`, and `peek`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Inheritance, super() and the MRO](/practice/quiz/lld-py-08-inheritance-super-mro/).
+
+> [!cheatsheet] Inheritance, `super()` and the MRO — Master Cheat Sheet
+> ### 1. MRO & `super()`
+> - **C3 Linearization:** Children before parents, left-to-right base order preserved, each class appears once (`Cls.__mro__`).
+> - **`super()`:** Delegates to the next class in `type(self).__mro__`, not the immediate parent.
+> - **Diamond Pattern:** In `D(B, C)` over `A`, MRO is `[D, B, C, A, object]`; `A` runs once if every class calls `super()`.
+>
+> ### 2. Cooperative Design & Mixins
+> - **Cooperative `__init__`:** Take explicit keyword args for your class and forward `**kwargs` to `super().__init__(**kwargs)`.
+> - **Mixins:** Small, stateless capabilities placed to the *left* of the primary base (`class Report(JsonMixin, Doc)`).
+> - **Composition First:** Prefer "has-a" with an injected collaborator over inheritance for code reuse; keep inheritance for true LSP-safe "is-a".
+>
+> ### 3. Interview Checklist
+> - [ ] Trace `D.__mro__` for any diamond hierarchy
+> - [ ] Never call `Parent.__init__(self)` directly in multiple inheritance
+> - [ ] Spot `object.__init__() takes exactly one argument` caused by unclaimed `kwargs`
+> - [ ] Choose composition over `class Stack(list)` to avoid leaking parent APIs
+
 ## Check yourself
 
 > [!check]
@@ -557,6 +622,13 @@ For more practice, take the full quiz set [Python interview: inheritance, super(
 - [The Python 2.3 Method Resolution Order (C3)](https://docs.python.org/3/howto/mro.html)
 - [`super()` documentation](https://docs.python.org/3/library/functions.html#super)
 - Raymond Hettinger — [Python's super() considered super!](https://rhettinger.wordpress.com/2011/05/26/super-considered-super/)
+
+## Summary
+
+- **C3 linearization:** Python computes `Cls.__mro__` so subclasses precede parents, base order is preserved, and each class appears once (raising `TypeError` on cycles/conflicts).
+- **`super()` is MRO-next:** `super()` dispatches to the next class in `type(self).__mro__`, enabling diamond hierarchies to run shared bases once.
+- **Cooperative `**kwargs`:** Multi-inherited `__init__` methods should accept keyword parameters and forward remaining `**kwargs` up to `object.__init__()`.
+- **Mixins & composition:** Keep mixins small, stateless, and on the left; default to composition over inheritance unless you have a true Liskov-substitutable "is-a".
 
 ## Next
 

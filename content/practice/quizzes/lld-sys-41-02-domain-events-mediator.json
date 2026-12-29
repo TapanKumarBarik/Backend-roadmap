@@ -1,0 +1,211 @@
+{
+  "title": "LLD: Domain Events & In-Process Mediator",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/02-domain-events-and-mediator/README.md",
+  "description": "Commands vs domain events, aggregate event recording, post-commit publishing, handler isolation, Mediator pipelines, and Transactional Outbox.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key difference between a Command (PayOrder) and a Domain Event (OrderPaid)?",
+      "options": [
+        { "id": "a", "text": "A Command has one handler and can be refused; a Domain Event is a past-tense fact with 0..N handlers that cannot be vetoed" },
+        { "id": "b", "text": "A Command has many handlers; an Event has one" },
+        { "id": "c", "text": "Events are mutable; Commands are always async" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Commands express intent (imperative, 1 handler); Domain Events announce completed facts (past tense, 0..N handlers)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should Domain Events be named in the past tense (OrderPaid, UserRegistered)?",
+      "options": [
+        { "id": "a", "text": "Because they represent immutable historical facts that have already happened" },
+        { "id": "b", "text": "Because Python requires past-tense class names" },
+        { "id": "c", "text": "So handlers can cancel them" },
+        { "id": "d", "text": "To make them run before commands" }
+      ],
+      "answer": ["a"],
+      "explanation": "Past-tense naming signals that the state transition already occurred and listeners react to a fact."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should the application service publish events recorded by an aggregate?",
+      "options": [
+        { "id": "a", "text": "Before calling order.pay()" },
+        { "id": "b", "text": "Only after the aggregate state change has succeeded/committed" },
+        { "id": "c", "text": "Inside the Order constructor" },
+        { "id": "d", "text": "Only if the state change fails" }
+      ],
+      "answer": ["b"],
+      "explanation": "Publishing before success risks notifying listeners about a change that later fails or rolls back."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must Domain Event objects be immutable (@dataclass(frozen=True) / sealed record)?",
+      "options": [
+        { "id": "a", "text": "So Handler A cannot mutate fields on the event and corrupt what Handler B sees" },
+        { "id": "b", "text": "Because mutable classes cannot be stored in lists" },
+        { "id": "c", "text": "So the bus can delete their fields" },
+        { "id": "d", "text": "To disable equality checks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Immutability guarantees every subscriber observes the exact same historical fact."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If SendReceiptHandler throws an exception when handling OrderPaid, what should happen?",
+      "options": [
+        { "id": "a", "text": "Roll back the confirmed payment" },
+        { "id": "b", "text": "Catch/record the error for that handler and continue running remaining handlers without rolling back the payment" },
+        { "id": "c", "text": "Crash the entire server" },
+        { "id": "d", "text": "Skip all other subscribers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Isolating handler failures keeps side-effect outages from breaking core domain state or other listeners."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "An aggregate like Order should inject EmailService and LoyaltyService directly and call them inside Order.pay().",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The aggregate should stay focused on domain invariants, mutate its own state, and record OrderPaid."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens to events queued only in an in-process EventBus if the server process crashes mid-dispatch?",
+      "options": [
+        { "id": "a", "text": "They are lost because they lived only in memory" },
+        { "id": "b", "text": "They are automatically replayed from CPU cache" },
+        { "id": "c", "text": "They move to the client's browser" },
+        { "id": "d", "text": "Python persists them to disk automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-process buses have no durability across process crashes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you ensure a domain event is never lost even if the process crashes right after DB commit?",
+      "options": [
+        { "id": "a", "text": "Persist an OutboxEvent row in the same atomic DB transaction (Transactional Outbox) and relay it asynchronously" },
+        { "id": "b", "text": "Publish to the in-process bus before DB commit" },
+        { "id": "c", "text": "Use a global list" },
+        { "id": "d", "text": "Disable transactions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storing the event in the same DB transaction guarantees atomicity and enables reliable relay."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When does an in-process EventBus stop being enough, requiring an external broker like Kafka or RabbitMQ?",
+      "options": [
+        { "id": "a", "text": "When you need cross-service communication, durable replay, or independent horizontal scaling of consumers" },
+        { "id": "b", "text": "Whenever you have more than 2 handlers in one monolith" },
+        { "id": "c", "text": "When using frozen dataclasses" },
+        { "id": "d", "text": "When unit testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "External brokers provide durability, cross-process delivery, and independent consumer scaling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does a Mediator handle commands?",
+      "options": [
+        { "id": "a", "text": "Routes each command to exactly one handler, optionally wrapped in cross-cutting pipeline behaviors" },
+        { "id": "b", "text": "Broadcasts each command to all handlers in the app" },
+        { "id": "c", "text": "Drops commands if there are no behaviors" },
+        { "id": "d", "text": "Runs commands without a handler" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Mediator enforces 1-to-1 command-to-handler dispatch with an optional middleware/behavior pipeline."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What danger arises if Handler A emits Event B and Handler B emits Event A?",
+      "options": [
+        { "id": "a", "text": "Unbounded recursive event loops / stack overflow" },
+        { "id": "b", "text": "Events become immutable" },
+        { "id": "c", "text": "The database locks forever" },
+        { "id": "d", "text": "Only one handler runs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cyclic event triggers cause infinite recursion; keep events factual and avoid cyclic chains."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the puzzle, when the second subscriber raises ZeroDivisionError (1 / 0), the third subscriber ('points') still runs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bus.publish() wraps each handler call in try/except, records the error, and continues."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the puzzle, what happens when order.pay() is called a second time on an already PAID order?",
+      "options": [
+        { "id": "a", "text": "It raises ValueError('already PAID') and appends no new OrderPaid event" },
+        { "id": "b", "text": "It emits a second OrderPaid event" },
+        { "id": "c", "text": "It resets state to NEW" },
+        { "id": "d", "text": "It returns None" }
+      ],
+      "answer": ["a"],
+      "explanation": "The invariant guard rejects double payment before any event is recorded."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a Mediator behavior pipeline, if behavior A is registered before behavior B, which one is outermost?",
+      "options": [
+        { "id": "a", "text": "Behavior A (first added = outermost wrapper around the handler)" },
+        { "id": "b", "text": "Behavior B" },
+        { "id": "c", "text": "The command handler itself" },
+        { "id": "d", "text": "They run in random order" }
+      ],
+      "answer": ["a"],
+      "explanation": "First-added behavior wraps the rest of the pipeline, running before-logic first and after-logic last."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should EventBus.publish() iterate over a snapshot of subscribed handlers?",
+      "options": [
+        { "id": "a", "text": "So a handler unsubscribing during dispatch does not skip or break iteration" },
+        { "id": "b", "text": "To reverse handler priority" },
+        { "id": "c", "text": "To duplicate every event" },
+        { "id": "d", "text": "Because lists cannot be looped over directly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Snapshotting prevents mid-loop mutation issues when handlers subscribe or unsubscribe."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "An aggregate's pull_events() method typically returns the recorded events and clears the internal list so they are not published twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Clearing recorded events upon pulling prevents duplicate publishing on subsequent operations."
+    }
+  ]
+}

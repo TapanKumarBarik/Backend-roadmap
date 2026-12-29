@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Answer in the shape **definition → tiny example → the gotcha** (15 seconds). Interviewers follow up on the gotcha, so volunteer it. Say "it depends" only when followed by *on what*.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Cover the right-hand column of each table and answer aloud, then run the section 3 "prove it" block (it prints `every trick confirmed` or fails with the line that disproves you) and the [rapid-fire lab](#try-it--rapid-fire-lab-runnable) that checks the table claims the block does not cover. Time yourself — 80 answers in 20 minutes is the target.
 
 ## A puzzle: seven lines that interviewers love
@@ -626,6 +628,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: rapid-fire Python](/practice/quiz/python-interview-rapid-fire/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. Why is `0.1 + 0.2 == 0.3` `False` in Python, and how do you handle money or tolerances?</strong></summary>
+
+Binary IEEE-754 floats cannot represent `0.1` or `0.2` exactly (`0.1 + 0.2 == 0.30000000000000004`). Use `math.isclose()` for float tolerances, or `Decimal("0.1")` / integer cents for money.
+
+</details>
+
+<details>
+<summary><strong>2. What is the fastest way to deduplicate a list while preserving insertion order?</strong></summary>
+
+`list(dict.fromkeys(items))` (for hashable items). Python dicts preserve insertion order and guarantee unique keys in `O(n)` average time.
+
+</details>
+
+<details>
+<summary><strong>3. What does `sorted(rows, key=lambda r: r[1], reverse=True)` do when two items have the same key?</strong></summary>
+
+Python's Timsort is **stable**, so items with equal keys keep their original relative order—even when `reverse=True`.
+
+</details>
+
+<details>
+<summary><strong>4. In `def rebind(lst): lst = [99]` vs `def mutate(lst): lst.append(99)`, what does the caller see?</strong></summary>
+
+Python passes by **object reference**: `rebind` only rebinds the local parameter name (caller unchanged), whereas `mutate` mutates the shared list object in place (caller sees `[..., 99]`).
+
+</details>
+
+<details>
+<summary><strong>5. What is `(-7) // 2` and `(-7) % 2` in Python?</strong></summary>
+
+`//` is floor division (rounds toward negative infinity), so `(-7) // 2 == -4` and `(-7) % 2 == 1` (unlike C/Java truncation toward zero, which `int(-7 / 2) == -3` gives).
+
+</details>
+
+<details>
+<summary><strong>6. Why does `x[5:]` return `[]` on a 2-element list instead of raising `IndexError`?</strong></summary>
+
+Slicing clamps out-of-range start/stop bounds silently to valid indices (`x[5:] == []`), whereas single-element indexing (`x[5]`) raises `IndexError`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Rapid-Fire Python](/practice/quiz/lld-py-20-rapid-fire-python/).
+
+> [!cheatsheet] Rapid-Fire Python — Master Cheat Sheet
+> ### 1. Core Semantics & Traps
+> - **Objects & Names:** Assignment aliases; `is` = identity (`None` only), `==` = value; `t[0] += [x]` mutates then raises `TypeError`.
+> - **Numbers & Truthiness:** `0.1 + 0.2 != 0.3` (`Decimal("0.1")` or `math.isclose`); `//` floors (`-7 // 2 == -4`); `bool` is a subclass of `int`; empty containers, `0`, `0.0`, `None` are falsy.
+> - **Built-in Complexity:** `list` (`O(1)` append, `O(n)` `insert(0)`/`in`), `deque` (`O(1)` both ends), `set`/`dict` (`O(1)` lookup, insertion-ordered), `sorted` (Timsort, stable).
+>
+> ### 2. Functions, OOP, Runtime & Web
+> - **Functions & Lazy:** `*args` tuple, `**kwargs` dict, LEGB, late-binding loop closures (`lambda i=i:`), `yield` generators (`O(1)` memory, single-pass).
+> - **OOP & Errors:** `__new__` then `__init__`; `__eq__` without `__hash__` unhashes; C3 MRO `super()`; `dataclass`/`Protocol`; EAFP + `raise ... from e`.
+> - **Runtime & Stack:** Bytecode VM; refcount + cycle GC; GIL (I/O = `asyncio`/threads, CPU = processes); `pytest` fixtures + `patch` where looked up.
+>
+> ### 3. Interview Checklist
+> - [ ] Answer in 15 seconds: **definition → 3-line example → gotcha**
+> - [ ] Trace names → objects line by line instead of guessing output
+> - [ ] State Python version when relevant (e.g. 3.11+ `TaskGroup`/`ExceptionGroup`/`StrEnum`)
+> - [ ] Explain trade-offs instead of absolutes ("never use X")
+
 ## Check yourself
 
 > [!check]
@@ -646,6 +711,13 @@ For more practice, take the full quiz set [Python interview: rapid-fire Python](
 - [Python docs: Data model](https://docs.python.org/3/reference/datamodel.html) · [FAQ](https://docs.python.org/3/faq/programming.html)
 - [Python Gotchas: Hitchhiker's Guide](https://docs.python-guide.org/writing/gotchas/)
 - Practice set for this track: [PRACTICE.md](../PRACTICE.md)
+
+## Summary
+
+- **15-second answer shape:** State the definition, give a tiny concrete example, and volunteer the classic gotcha.
+- **Data model & traps:** Remember pass-by-object-reference (rebind vs mutate), `is` vs `==`, mutable defaults, late-binding closures, and `Decimal` vs binary float.
+- **Right data structures:** Pick `set`/`dict` for `O(1)` lookup (`dict.fromkeys` for stable dedupe), `deque` for two-ended queues, and generators for single-pass `O(1)`-memory streams.
+- **Full-stack readiness:** Match concurrency to the bottleneck (GIL: `asyncio`/threads for I/O, processes for CPU), test via injected fakes/`spec` mocks, and deploy behind Gunicorn/Uvicorn.
 
 ## Next
 

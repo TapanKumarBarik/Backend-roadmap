@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Anything you must "undo" — release a lock, close a file, roll back a transaction, restore a setting — belongs in a context manager. Return **`True` from `__exit__` only if you really mean to swallow the exception**; the default (`None`/`False`) lets it propagate.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the file; then make `Transaction.__exit__` return `True` and notice the exception disappears — the classic bug (`propagated: boom` is no longer printed). Then run the [context-manager lab](#try-it--context-manager-lab-runnable) below. Model the transaction as `begin → work → commit | rollback` in [LLD Studio](/tools/lld-studio/) — it's the Template Method / RAII shape.
 
 ## A puzzle: the cleanup that always ran
@@ -599,6 +601,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: context managers](/practice/quiz/python-interview-context-managers/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What does `with` guarantee when the body raises an exception?</strong></summary>
+
+As long as `__enter__` succeeded, Python guarantees `__exit__(exc_type, exc_val, tb)` runs when exiting the block—whether normally, via exception, or via `return`/`break`/`continue`.
+
+</details>
+
+<details>
+<summary><strong>2. What does returning `True` from `__exit__` do?</strong></summary>
+
+Returning a truthy value (`True`) suppresses the exception so execution continues after the `with` block; returning `False` or `None` (the default) lets the exception propagate.
+
+</details>
+
+<details>
+<summary><strong>3. What happens if a `@contextmanager` generator omits `try/finally` around `yield`?</strong></summary>
+
+If the `with` body raises, the exception is thrown at the `yield` point and any cleanup code after `yield` is skipped. Always wrap `yield` in `try ... finally`.
+
+</details>
+
+<details>
+<summary><strong>4. In `with mgr() as x:`, what is `x` bound to?</strong></summary>
+
+`x` is bound to the return value of `mgr().__enter__()`, which is often `self` (like `open()`) or a connection/cursor, not necessarily the context manager object itself.
+
+</details>
+
+<details>
+<summary><strong>5. How do you safely open a dynamic list of files so all opened ones close if the third fails?</strong></summary>
+
+Use `contextlib.ExitStack()`: `with ExitStack() as stack: files = [stack.enter_context(open(p)) for p in paths]`. Already-opened files are closed in reverse order even if a later `open()` raises.
+
+</details>
+
+<details>
+<summary><strong>6. Why can't a `@contextmanager` instance be entered twice?</strong></summary>
+
+Generator-based context managers are single-use iterators. For a reusable manager, implement a class with `__enter__` and `__exit__` that resets or creates fresh state on each `__enter__`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Context Managers](/practice/quiz/lld-py-11-context-managers/).
+
+> [!cheatsheet] Context Managers and `with` — Master Cheat Sheet
+> ### 1. Protocol & Execution
+> - **`with cm as x:`:** Calls `x = cm.__enter__()`, runs body, and always calls `cm.__exit__(exc_type, exc, tb)` if `__enter__` succeeded.
+> - **Exception Handling:** `__exit__` returning `True` suppresses the exception; returning `False`/`None` propagates it.
+> - **`@contextmanager`:** Single `yield` inside `try: yield val finally: cleanup` (single-use; use a class for reusable managers).
+>
+> ### 2. `contextlib` Toolbox
+> - **`ExitStack`:** Manage a dynamic number of resources; unwinds in LIFO order even when mid-loop acquisition fails.
+> - **`suppress(Err)`:** Explicitly ignore specific expected exceptions.
+> - **`closing(obj)` / `nullcontext()` / `ContextDecorator`:** Close non-CM objects, provide optional no-op CMs, or use a CM as a `@decorator`.
+>
+> ### 3. Interview Checklist
+> - [ ] Wrap every `yield` in `@contextmanager` with `try/finally`
+> - [ ] Never return `True` from `__exit__` unless you intentionally want to swallow exceptions
+> - [ ] Use `ExitStack` instead of nested dynamic `with` blocks
+> - [ ] Use `async with` (`__aenter__`/`__aexit__` or `@asynccontextmanager`) for async resources
+
 ## Check yourself
 
 > [!check]
@@ -620,6 +685,13 @@ For more practice, take the full quiz set [Python interview: context managers](/
 - [Python reference: the `with` statement](https://docs.python.org/3/reference/compound_stmts.html#the-with-statement)
 - [`contextlib` documentation](https://docs.python.org/3/library/contextlib.html)
 - [PEP 343: the "with" statement](https://peps.python.org/pep-0343/)
+
+## Summary
+
+- **Deterministic cleanup:** `with` binds `as x` to `__enter__()` and always runs `__exit__(exc_type, exc, tb)` on exit, even on exceptions or early returns.
+- **Propagate by default:** Only return `True` from `__exit__` when intentionally suppressing an exception; rollbacks should clean up and return `False`/`None`.
+- **`@contextmanager` safety:** Wrap the single `yield` in `try/finally` so cleanup runs on errors, and use a class when the manager must be reusable.
+- **Dynamic resources:** Use `contextlib.ExitStack` to open a variable number of resources and unwind them in reverse order.
 
 ## Next
 

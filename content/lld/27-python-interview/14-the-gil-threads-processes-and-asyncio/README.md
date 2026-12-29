@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Choose by *what the work waits on*. Waiting on network/disk → **asyncio** (best at scale) or **threads** (simplest with blocking libraries). Burning CPU → **`multiprocessing` / `ProcessPoolExecutor`** (or C/NumPy code that releases the GIL). Mixed → async front, process pool for CPU.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Run the benchmark and compare the timings for your machine, then run the lab at the end of section 3 (a deterministic lost update, a frozen event loop, a measured `Semaphore` cap, and `run_in_executor` with a process pool). Change the CPU task size and watch the process pool's start-up overhead matter for tiny jobs. Draw the three models as lanes in [LLD Studio](/tools/lld-studio/): *threads share memory; processes don't; coroutines share a thread*.
 
 ## A puzzle: four threads, one lock, 4000
@@ -509,6 +511,71 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: the GIL, threads, processes and asyncio](/practice/quiz/python-interview-gil-threads-processes/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What does the CPython GIL prevent, and what does it allow?</strong></summary>
+
+The GIL allows only one thread to execute Python bytecode at a time in a process (blocking CPU parallelism for pure Python), but it is released during blocking I/O and by many C extensions (NumPy, DB drivers).
+
+</details>
+
+<details>
+<summary><strong>2. Why is `counter += 1` still NOT thread-safe despite the GIL?</strong></summary>
+
+`counter += 1` compiles to multiple bytecode steps (load, add, store), and CPython can switch threads between instructions, causing lost updates. Protect shared state with a `threading.Lock` or `queue.Queue`.
+
+</details>
+
+<details>
+<summary><strong>3. Which concurrency model fits 1,000 concurrent HTTP calls vs CPU-heavy image processing?</strong></summary>
+
+1,000 outbound HTTP calls → `asyncio` (with a `Semaphore` to bound concurrency) or `ThreadPoolExecutor` for blocking clients. CPU-heavy Python → `ProcessPoolExecutor` / `multiprocessing`.
+
+</details>
+
+<details>
+<summary><strong>4. Why is `if __name__ == "__main__":` mandatory when using `ProcessPoolExecutor` on Windows/macOS?</strong></summary>
+
+The `spawn` start method launches fresh Python processes that re-import the main module; without the guard, child processes recursively spawn new pools.
+
+</details>
+
+<details>
+<summary><strong>5. How do you run a CPU-bound function from an `async def` endpoint without freezing the event loop?</strong></summary>
+
+Offload it to a long-lived `ProcessPoolExecutor` via `await asyncio.get_running_loop().run_in_executor(pool, cpu_fn, arg)`.
+
+</details>
+
+<details>
+<summary><strong>6. How do you prevent deadlocks when acquiring multiple locks?</strong></summary>
+
+Always acquire multiple locks in a consistent global order (e.g., sorted by resource ID), use `with lock:`, and avoid holding locks across slow I/O calls.
+
+</details>
+
+For more practice, take the full 16-question quiz: [The GIL, Threads, Processes and asyncio](/practice/quiz/lld-py-14-gil-threads-processes/).
+
+> [!cheatsheet] The GIL, Threads, Processes & `asyncio` — Master Cheat Sheet
+> ### 1. Picking the Right Model
+> - **I/O-Bound (many waits):** `asyncio` (single thread, scales to thousands of connections, requires async libs).
+> - **I/O-Bound (blocking libs):** `ThreadPoolExecutor` (GIL released during I/O; pool sizes 10s–100s).
+> - **CPU-Bound:** `ProcessPoolExecutor` (separate processes, true parallelism; args/results must be picklable, batch tiny tasks) or C/NumPy extensions.
+> - **Mixed:** Async front-end + `loop.run_in_executor(process_pool, cpu_fn, arg)`.
+>
+> ### 2. Safety & Pitfalls
+> - **Shared State:** `x += 1` is NOT atomic—use `threading.Lock`, `queue.Queue`, or message passing.
+> - **Deadlocks:** Acquire locks in a fixed global order, use `with lock:`, never do I/O while holding a lock.
+> - **Processes:** Guard entry point with `if __name__ == "__main__":` for `spawn`.
+> - **Context:** `threading.local` for thread-local state; `contextvars` for `asyncio` task-local state.
+>
+> ### 3. Interview Checklist
+> - [ ] Explain *why* the GIL exists (refcounting safety) and when it is released (I/O, C extensions)
+> - [ ] Never use threads for pure-Python CPU work or blocking calls inside `async def`
+> - [ ] Bound concurrency with `Semaphore` or fixed pool sizes
+> - [ ] Mention PEP 703 optional free-threaded builds (3.13+) accurately without assuming it's default
+
 ## Check yourself
 
 > [!check]
@@ -530,6 +597,13 @@ For more practice, take the full quiz set [Python interview: the GIL, threads, p
 - [Python docs: `threading`](https://docs.python.org/3/library/threading.html) · [`multiprocessing`](https://docs.python.org/3/library/multiprocessing.html) · [`concurrent.futures`](https://docs.python.org/3/library/concurrent.futures.html)
 - [PEP 703: making the GIL optional](https://peps.python.org/pep-0703/)
 - [Python docs: GIL FAQ](https://docs.python.org/3/faq/library.html#can-t-we-get-rid-of-the-global-interpreter-lock)
+
+## Summary
+
+- **What the GIL does:** CPython's GIL serializes Python bytecode execution to one thread at a time, but releases on blocking I/O and in C extensions.
+- **Pick by bottleneck:** Use `asyncio` or `ThreadPoolExecutor` for I/O-bound work, `ProcessPoolExecutor` for CPU-bound Python, and `run_in_executor` for mixed workloads.
+- **Locks still matter:** `counter += 1` can lose updates across thread switches; guard shared state with `Lock` (in fixed order to prevent deadlocks) or `Queue`.
+- **Process trade-offs:** Processes require picklable arguments, `if __name__ == "__main__":` guards, and task batching to amortize IPC/spawn overhead.
 
 ## Next
 

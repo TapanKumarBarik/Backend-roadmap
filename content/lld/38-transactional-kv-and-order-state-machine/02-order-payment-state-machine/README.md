@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The legal moves are data, the event id makes it idempotent, the version makes it safe.** Check the duplicate first, then the table, and remember an event only after its move succeeded.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw the order states with their legal arrows, then mark which arrows a late `SHIPPED` webhook would try to use.
 
 ## A puzzle: a webhook that arrived twice and one that arrived early
@@ -374,6 +376,70 @@ Out of order: buffer by sequence number, release in order
 ---
 
 ## Check yourself
+
+> [!cheatsheet] Order & Payment State Machine — Master Cheat Sheet
+> ### 1. Transition Table, Idempotency & Concurrency
+> - **Data-Driven Table:** Define `ALLOWED: dict[State, set[State]]`; terminal states (`DELIVERED`, `CANCELLED`, `REFUNDED`) map to `set()`.
+> - **Idempotent `apply()`:** Check `event_id in seen` first (return `"duplicate"`), then check `target in ALLOWED[state]`; record `event_id` **only after** the transition succeeds.
+> - **Optimistic Locking:** Carry `expected_version` on every save (`UPDATE ... SET state=?, version=version+1 WHERE id=? AND version=?`) so concurrent refunds/cancels cannot both win.
+> - **Out-of-Order & Outbox:** Buffer early webhooks by sequence number (or retry `DELIVER` until `SHIP` commits) and emit downstream Kafka events via the **Transactional Outbox** in the same DB transaction.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Never record an `event_id` when a transition is rejected (so an early event can be retried later)
+> - [ ] Keep an append-only transition `history` for auditing
+> - [ ] Combine state guard + optimistic version check on financial transitions like `REFUNDED`
+> - [ ] Never dual-write DB + Kafka outside one transaction
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Order State Machine Quiz](/practice/quiz/lld-sys-38-02-order-state-machine/).
+
+<details>
+<summary><strong>1. Why should <code>apply()</code> record <code>event_id</code> only <em>after</em> the state transition succeeds?</strong></summary>
+
+If an event arrives early (e.g., <code>DELIVERED</code> before <code>SHIPPED</code>) and is rejected, recording its <code>event_id</code> on rejection would cause future legitimate retries of that same event to be falsely treated as duplicates.
+</details>
+
+<details>
+<summary><strong>2. What does an empty set <code>set()</code> in the <code>ALLOWED</code> table represent?</strong></summary>
+
+A <strong>terminal state</strong> (such as <code>DELIVERED</code>, <code>CANCELLED</code>, or <code>REFUNDED</code>) from which no further transitions are permitted.
+</details>
+
+<details>
+<summary><strong>3. How does optimistic version checking prevent two concurrent refund requests from both succeeding?</strong></summary>
+
+Both readers load <code>version = V</code>. The first writer updates the state and increments <code>version</code> to <code>V + 1</code>; the second writer's save fails with a version conflict because <code>expected_version (V) != current_version (V + 1)</code>.
+</details>
+
+<details>
+<summary><strong>4. How should the system handle a carrier <code>DELIVERED</code> webhook that arrives 200ms before <code>SHIPPED</code>?</strong></summary>
+
+The state machine must reject <code>PAID -&gt; DELIVERED</code> rather than corrupting state; the event consumer either buffers it in a sequence buffer or NACKs/retries it with short backoff until <code>SHIPPED</code> commits.
+</details>
+
+<details>
+<summary><strong>5. Why use the Transactional Outbox pattern instead of calling Kafka right after <code>db.commit()</code>?</strong></summary>
+
+If the DB commit succeeds and the Kafka publish fails (or the process crashes between them), downstream services miss the event. Writing the event to an <code>outbox</code> table in the same DB transaction guarantees atomicity.
+</details>
+
+<details>
+<summary><strong>6. What is the correct check order inside <code>apply(event_id, target)</code>?</strong></summary>
+
+1) Check if <code>event_id</code> was already seen (return <code>"duplicate"</code>); 2) check if <code>target</code> is in <code>ALLOWED[state]</code> (else reject); 3) update state, version, history, and record <code>event_id</code>.
+</details>
+
+---
+
+## Summary
+
+- **Explicit transition table:** Represent legal moves as data (`state -> set[next_states]`) with empty sets for terminal states.
+- **Safe idempotency:** Deduplicate on `event_id` first, validate against the table second, and record `event_id` only on success.
+- **Optimistic concurrency:** Enforce `expected_version` on saves to prevent double-refunds or lost updates.
+- **Event ordering & atomicity:** Sequence out-of-order webhooks before applying and publish side effects via the Transactional Outbox.
 
 > [!check]
 > - I can write the legal moves of an order as a table and reject every other jump

@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: The GIL, Threads, Processes and asyncio",
+  "topic": "python",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/14-the-gil-threads-processes-and-asyncio/README.md",
+  "description": "CPython GIL, threads vs processes vs asyncio, atomic vs non-atomic operations, deadlocks, ProcessPoolExecutor, and PEP 703.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the CPython Global Interpreter Lock (GIL) do?",
+      "options": [
+        { "id": "a", "text": "Prevents creating more than one thread" },
+        { "id": "b", "text": "Allows only one thread to execute Python bytecode at a time in a process" },
+        { "id": "c", "text": "Makes all Python code thread-safe automatically" },
+        { "id": "d", "text": "Blocks all network I/O" }
+      ],
+      "answer": ["b"],
+      "explanation": "The GIL serializes Python bytecode execution to protect CPython's non-atomic reference counting."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do Python threads still speed up I/O-bound workloads?",
+      "options": [
+        { "id": "a", "text": "The GIL is released while a thread waits on blocking I/O (network, disk, sleep)" },
+        { "id": "b", "text": "Threads bypass the OS kernel" },
+        { "id": "c", "text": "Python compiles I/O to machine code" },
+        { "id": "d", "text": "Threads have separate GILs" }
+      ],
+      "answer": ["a"],
+      "explanation": "While one thread waits on I/O, it releases the GIL so other threads can run."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or false: Because of the GIL, `counter += 1` across multiple threads is atomic and never loses updates.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`counter += 1` is multiple bytecode instructions (load, add, store); thread switches in between cause lost updates."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which tool should you use for CPU-bound pure-Python work?",
+      "options": [
+        { "id": "a", "text": "`threading.Thread`" },
+        { "id": "b", "text": "`asyncio.gather`" },
+        { "id": "c", "text": "`ProcessPoolExecutor` / `multiprocessing` (or C/NumPy extensions that release the GIL)" },
+        { "id": "d", "text": "`contextlib.ExitStack`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Processes have separate Python interpreters and GILs, giving true multi-core CPU parallelism."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens if you pass a lambda or an open file handle to `ProcessPoolExecutor.submit()`?",
+      "options": [
+        { "id": "a", "text": "It fails because arguments and results must be picklable across process boundaries" },
+        { "id": "b", "text": "It shares memory directly" },
+        { "id": "c", "text": "It falls back to threads" },
+        { "id": "d", "text": "It works for all Python objects" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multiprocessing serializes arguments and results with `pickle`, which cannot serialize lambdas, locks, or open files."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is `if __name__ == '__main__':` required when using `ProcessPoolExecutor` with the `spawn` start method (Windows/macOS)?",
+      "options": [
+        { "id": "a", "text": "Without it, worker processes re-import the module and recursively spawn more pools" },
+        { "id": "b", "text": "Python refuses to import `concurrent.futures` without it" },
+        { "id": "c", "text": "It disables the GIL" },
+        { "id": "d", "text": "It enables pickling" }
+      ],
+      "answer": ["a"],
+      "explanation": "`spawn` imports the main script in each child process, so top-level pool creation must be guarded."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "For 1,000 concurrent outbound HTTP requests per incoming request, which architecture scales best?",
+      "options": [
+        { "id": "a", "text": "`asyncio` with `httpx.AsyncClient` and an `asyncio.Semaphore` to bound concurrency" },
+        { "id": "b", "text": "Spawning 1,000 OS processes" },
+        { "id": "c", "text": "A single sequential `for` loop with `requests.get`" },
+        { "id": "d", "text": "1,000 daemon threads with no pool limit" }
+      ],
+      "answer": ["a"],
+      "explanation": "`asyncio` handles thousands of concurrent I/O waits on one thread with minimal memory, bounded by a `Semaphore`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you run a CPU-heavy pure-Python function from inside an `async def` handler?",
+      "options": [
+        { "id": "a", "text": "Call it directly inside `async def`" },
+        { "id": "b", "text": "Use `await loop.run_in_executor(process_pool, cpu_fn, arg)`" },
+        { "id": "c", "text": "Use `asyncio.sleep(0)`" },
+        { "id": "d", "text": "Wrap it in `@functools.wraps`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Offloading to a `ProcessPoolExecutor` avoids freezing the event loop and bypasses the GIL."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent deadlocks when two threads must acquire `lock_a` and `lock_b`?",
+      "options": [
+        { "id": "a", "text": "Always acquire locks in a fixed global order (e.g., sorted by resource ID)" },
+        { "id": "b", "text": "Use daemon threads" },
+        { "id": "c", "text": "Remove both locks" },
+        { "id": "d", "text": "Use `time.sleep` between acquires" }
+      ],
+      "answer": ["a"],
+      "explanation": "A consistent global lock ordering breaks circular wait conditions and prevents deadlocks."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why shouldn't you use a `ProcessPoolExecutor` for 1-millisecond pure-Python tasks?",
+      "options": [
+        { "id": "a", "text": "Process spawn and pickling IPC overhead will dominate the 1 ms compute time" },
+        { "id": "b", "text": "Processes cannot return integers" },
+        { "id": "c", "text": "Processes share the same GIL" },
+        { "id": "d", "text": "Python forbids tasks under 10 ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batch tiny tasks (`chunksize`) or keep them in-process so IPC overhead doesn't outweigh parallelism."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `ThreadPoolExecutor.map(fn, items)` guarantee about the returned results?",
+      "options": [
+        { "id": "a", "text": "Results are yielded in completion order" },
+        { "id": "b", "text": "Results are yielded in the original `items` input order" },
+        { "id": "c", "text": "Results are sorted alphabetically" },
+        { "id": "d", "text": "Exceptions are silently ignored" }
+      ],
+      "answer": ["b"],
+      "explanation": "`executor.map` preserves input order, whereas `concurrent.futures.as_completed` yields in completion order."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: C extensions like NumPy and `hashlib` can release the GIL so threads can run them in parallel.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "C extensions that don't touch Python objects can release the GIL (`Py_BEGIN_ALLOW_THREADS`)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the `asyncio` equivalent of `threading.local()` for per-task context (like request IDs)?",
+      "options": [
+        { "id": "a", "text": "`contextvars.ContextVar`" },
+        { "id": "b", "text": "`global`" },
+        { "id": "c", "text": "`weakref.WeakSet`" },
+        { "id": "d", "text": "`__slots__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`contextvars` isolates state per async task rather than per OS thread."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did PEP 703 introduce in Python 3.13?",
+      "options": [
+        { "id": "a", "text": "Removal of `asyncio`" },
+        { "id": "b", "text": "An optional, experimental free-threaded build without the GIL" },
+        { "id": "c", "text": "Automatic thread locking on `+=`" },
+        { "id": "d", "text": "Removal of `ProcessPoolExecutor`" }
+      ],
+      "answer": ["b"],
+      "explanation": "PEP 703 added an opt-in free-threaded CPython build (`3.13t`), while standard builds still keep the GIL."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why are daemon threads risky for work that holds files or DB transactions?",
+      "options": [
+        { "id": "a", "text": "Daemon threads are killed abruptly when the main thread exits, skipping cleanup" },
+        { "id": "b", "text": "Daemon threads cannot acquire locks" },
+        { "id": "c", "text": "Daemon threads ignore the GIL" },
+        { "id": "d", "text": "Daemon threads run in separate processes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefer non-daemon threads with a cooperative shutdown signal (`threading.Event`)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which thread receives OS signals like `SIGINT` (Ctrl-C) in Python?",
+      "options": [
+        { "id": "a", "text": "All threads simultaneously" },
+        { "id": "b", "text": "The main thread only" },
+        { "id": "c", "text": "A random worker thread" },
+        { "id": "d", "text": "Only daemon threads" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python delivers signals exclusively to the main thread."
+    }
+  ]
+}

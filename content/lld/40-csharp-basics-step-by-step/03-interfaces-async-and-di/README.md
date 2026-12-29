@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Depend on an interface, receive it in the constructor, let the container choose the lifetime, and never block on a `Task`.** A fake in a test and a real class in production are the same to the caller.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the C# puzzle below with `dotnet run file.cs`, then move `Console.WriteLine("after call")` below the `await` and predict the order before you run it.
 
 ## A puzzle: what prints first after an await, and where a cancel lands
@@ -387,6 +389,70 @@ Test: FakePaymentGateway records calls and plays scripted answers
 ---
 
 ## Check yourself
+
+> [!cheatsheet] C# Interfaces, `async/await` & DI — Master Cheat Sheet
+> ### 1. Interfaces, Lifetimes & Async
+> - **Constructor Injection:** Depend on `IPaymentGateway`, not a concrete class; pass it via the constructor so tests can supply `FakePaymentGateway`.
+> - **DI Lifetimes:** `Transient` (new per resolve), `Scoped` (one per request/scope), `Singleton` (one per process). A `Singleton` injecting a `Scoped` service is a **Captive Dependency** bug.
+> - **Non-Blocking `async/await`:** An `async` method runs synchronously until its first `await`, then yields the thread. Never block on `.Result` or `.Wait()` (causes thread-pool starvation and deadlocks).
+> - **Cooperative Cancellation:** Pass `CancellationToken ct = default` down every async call and check `ct.ThrowIfCancellationRequested()` between work items.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Use `Task.FromResult(...)` in synchronous fakes instead of `async` to avoid state-machine allocations
+> - [ ] Use `IHttpClientFactory` instead of `new HttpClient()` per request to prevent socket exhaustion
+> - [ ] Never `await` a `ValueTask<T>` more than once
+> - [ ] Enable DI scope validation in development to catch captive dependencies at startup
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question C# Interfaces, Async & DI Quiz](/practice/quiz/lld-sys-40-03-csharp-interfaces-di/).
+
+<details>
+<summary><strong>1. Why should a service receive <code>IPaymentGateway</code> through its constructor rather than calling <code>new StripeGateway()</code>?</strong></summary>
+
+Constructor injection decouples the service from the concrete implementation, allowing unit tests to pass an in-memory fake without network calls and letting the DI container manage lifetimes.
+</details>
+
+<details>
+<summary><strong>2. What is a "Captive Dependency" bug in .NET Dependency Injection?</strong></summary>
+
+When a longer-lived service (like a <code>Singleton</code>) injects a shorter-lived service (like a <code>Scoped</code> <code>DbContext</code>), capturing it for the lifetime of the application and causing concurrency/stale-state bugs.
+</details>
+
+<details>
+<summary><strong>3. Why should you never call <code>.Result</code> or <code>.Wait()</code> on a <code>Task</code> inside async application code?</strong></summary>
+
+Blocking a thread while waiting for an async <code>Task</code> can exhaust the thread pool under load and deadlock if the continuation needs the blocked synchronization context.
+</details>
+
+<details>
+<summary><strong>4. How does <code>CancellationToken</code> stop an in-progress batch loop?</strong></summary>
+
+Cancellation is <strong>cooperative</strong>: the caller triggers <code>cts.Cancel()</code>, and the worker periodically checks <code>ct.ThrowIfCancellationRequested()</code> (or passes <code>ct</code> to async I/O) to exit cleanly between items.
+</details>
+
+<details>
+<summary><strong>5. Why does a fake like <code>FakePaymentGateway</code> use <code>Task.FromResult(true)</code> instead of marking the method <code>async</code>?</strong></summary>
+
+When a method performs no <code>await</code>, <code>Task.FromResult</code> returns an already-completed <code>Task</code> without allocating a compiler-generated async state machine.
+</details>
+
+<details>
+<summary><strong>6. What is the one strict rule when returning <code>ValueTask&lt;T&gt;</code> for synchronous-fast-path methods?</strong></summary>
+
+A <code>ValueTask&lt;T&gt;</code> may only be <code>await</code>ed <strong>once</strong>—never await it twice or access <code>.Result</code> before completion.
+</details>
+
+---
+
+## Summary
+
+- **Dependency inversion:** Depend on interfaces via constructor injection so production and test doubles are interchangeable.
+- **Lifetime discipline:** Match `Transient`, `Scoped`, and `Singleton` lifetimes carefully and never let a singleton capture a scoped service.
+- **Async all the way:** Use `await` rather than `.Result`/`.Wait()`, and prefer `Task.FromResult` in synchronous fakes.
+- **Cooperative cancellation:** Thread `CancellationToken` through every async boundary and check it at safe points.
 
 > [!check]
 > - I can depend on an interface and receive it through the constructor

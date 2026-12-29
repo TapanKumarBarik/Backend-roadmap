@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Iterators, Generators and yield",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/05-iterators-generators-and-yield/README.md",
+  "description": "The iterator protocol, generators, lazy O(1) memory pipelines, single-pass exhaustion, yield from, PEP 479, and cleanup.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which two dunder methods define an iterator in Python?",
+      "options": [
+        { "id": "a", "text": "`__len__` and `__getitem__`" },
+        { "id": "b", "text": "`__iter__` (returns `self`) and `__next__` (raises `StopIteration` when done)" },
+        { "id": "c", "text": "`__enter__` and `__exit__`" },
+        { "id": "d", "text": "`__call__` and `__yield__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "An iterator implements `__next__` to produce values until `StopIteration` and `__iter__` returning `self`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between an iterable and an iterator?",
+      "options": [
+        { "id": "a", "text": "An iterable implements `__iter__` to return an iterator; an iterator also implements `__next__`" },
+        { "id": "b", "text": "Lists are iterators; generators are iterables only" },
+        { "id": "c", "text": "Iterators can always be indexed with `[0]`" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `list` is an iterable (not an iterator); `iter(my_list)` returns a single-use `list_iterator`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When does the body of a generator function `def gen(): print('hi'); yield 1` print `'hi'`?",
+      "options": [
+        { "id": "a", "text": "When `g = gen()` is called" },
+        { "id": "b", "text": "When `next(g)` is called for the first time" },
+        { "id": "c", "text": "When the module is imported" },
+        { "id": "d", "text": "When `g` is garbage collected" }
+      ],
+      "answer": ["b"],
+      "explanation": "Calling a generator function returns a suspended generator object; execution begins on the first `next()`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you iterate over the same generator object `g` a second time?",
+      "options": [
+        { "id": "a", "text": "It restarts from the beginning" },
+        { "id": "b", "text": "It yields nothing because `g` is exhausted" },
+        { "id": "c", "text": "It raises `ValueError`" },
+        { "id": "d", "text": "It yields the last item forever" }
+      ],
+      "answer": ["b"],
+      "explanation": "Generators are single-use iterators; once exhausted they immediately raise `StopIteration`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main advantage of `(x * x for x in range(10_000_000))` over `[x * x for x in range(10_000_000)]`?",
+      "options": [
+        { "id": "a", "text": "It supports `len()` and slicing" },
+        { "id": "b", "text": "It uses `O(1)` memory by producing values lazily one at a time" },
+        { "id": "c", "text": "It can be looped over multiple times" },
+        { "id": "d", "text": "It runs on multiple CPU cores" }
+      ],
+      "answer": ["b"],
+      "explanation": "A generator expression computes one item on demand without allocating an `O(n)` list in memory."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `result = yield from inner()` evaluate to when `inner()` finishes with `return 'done'`?",
+      "options": [
+        { "id": "a", "text": "`None`" },
+        { "id": "b", "text": "`'done'`" },
+        { "id": "c", "text": "Raises `RuntimeError`" },
+        { "id": "d", "text": "A tuple of all yielded items" }
+      ],
+      "answer": ["b"],
+      "explanation": "`yield from` delegates to `inner()`, forwards its yields, and evaluates to `inner()`'s return value (from `StopIteration.value`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Under PEP 479, what happens if `raise StopIteration` executes directly inside a generator function's body?",
+      "options": [
+        { "id": "a", "text": "The generator ends cleanly" },
+        { "id": "b", "text": "Python converts it into a `RuntimeError`" },
+        { "id": "c", "text": "It restarts the generator" },
+        { "id": "d", "text": "It is ignored" }
+      ],
+      "answer": ["b"],
+      "explanation": "PEP 479 turns an uncaught `StopIteration` inside a generator into `RuntimeError` so accidental `next()` failures aren't masked."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What exception is injected at the suspended `yield` when `gen.close()` is called?",
+      "options": [
+        { "id": "a", "text": "`StopIteration`" },
+        { "id": "b", "text": "`GeneratorExit`" },
+        { "id": "c", "text": "`KeyboardInterrupt`" },
+        { "id": "d", "text": "`SystemExit`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`gen.close()` raises `GeneratorExit` at the suspended `yield`, triggering `finally` and `with` cleanup blocks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you ensure deterministic cleanup if a consumer stops reading a generator that holds an open file?",
+      "options": [
+        { "id": "a", "text": "Wrap it in `with contextlib.closing(gen):` or call `gen.close()`" },
+        { "id": "b", "text": "Rely on `len(gen)`" },
+        { "id": "c", "text": "Use `itertools.tee`" },
+        { "id": "d", "text": "Wait for the process to exit" }
+      ],
+      "answer": ["a"],
+      "explanation": "`contextlib.closing` calls `gen.close()` on exit from the `with` block, deterministically running the generator's `finally`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you call `g.send(5)` on a freshly created generator before calling `next(g)` or `g.send(None)`?",
+      "options": [
+        { "id": "a", "text": "It assigns `5` to the first `yield`" },
+        { "id": "b", "text": "It raises `TypeError: can't send non-None value to a just-started generator`" },
+        { "id": "c", "text": "It returns `5`" },
+        { "id": "d", "text": "It skips the first `yield`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A generator must be primed to its first `yield` with `next(g)` or `g.send(None)` before sending non-`None` values."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: In `ge = (x * 10 for x in data); data = [100]`, iterating `ge` yields `[1000]`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The outermost iterable (`data`) is bound when the generator expression is created, so rebinding `data` does not change what `ge` iterates."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `itertools` function lets you take the first `k` items from any iterator or generator?",
+      "options": [
+        { "id": "a", "text": "`itertools.islice(it, k)`" },
+        { "id": "b", "text": "`it[:k]`" },
+        { "id": "c", "text": "`itertools.tee(it, k)`" },
+        { "id": "d", "text": "`itertools.count(k)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generators don't support slice syntax `[:k]`; `itertools.islice(it, k)` lazily pulls at most `k` items."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can you make a custom class `Countdown` reusable across multiple `for` loops?",
+      "options": [
+        { "id": "a", "text": "Make `__iter__` return `self` and store the counter on `self`" },
+        { "id": "b", "text": "Have `__iter__` return a fresh iterator (or be a generator method) on each call" },
+        { "id": "c", "text": "Raise `StopIteration` in `__init__`" },
+        { "id": "d", "text": "Implement `__len__` only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating the iterable (`__iter__` creates a new iterator per loop) from the iterator allows independent, nested, and repeated loops."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: `any(x == 3 for x in gen())` pulls all items from `gen()` before returning `True`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`any()` short-circuits as soon as it sees the first truthy item, pulling no further values from the generator."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What trade-off does `a, b = itertools.tee(it)` have if `a` is consumed far ahead of `b`?",
+      "options": [
+        { "id": "a", "text": "It restarts `it` from scratch" },
+        { "id": "b", "text": "It buffers all items consumed by `a` in memory until `b` reads them" },
+        { "id": "c", "text": "It raises `MemoryError` immediately" },
+        { "id": "d", "text": "It drops items from `b`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`tee` caches values between the fastest and slowest consumer, which can consume `O(n)` memory if one branch lags."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When processing a 50 GB log file for the top 10 error messages, why should you stream with a generator?",
+      "options": [
+        { "id": "a", "text": "To keep file memory `O(1)` while `Counter` only tracks distinct error messages" },
+        { "id": "b", "text": "Because `open()` cannot read files larger than 1 GB without `yield`" },
+        { "id": "c", "text": "Because generators automatically parallelize across CPU cores" },
+        { "id": "d", "text": "To sort the file in place" }
+      ],
+      "answer": ["a"],
+      "explanation": "Streaming lines lazily avoids loading 50 GB into RAM; memory is bounded by distinct error keys."
+    }
+  ]
+}

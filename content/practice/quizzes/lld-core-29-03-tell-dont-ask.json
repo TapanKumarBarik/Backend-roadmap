@@ -1,0 +1,417 @@
+{
+  "title": "LLD: Tell, Don't Ask & Hiding Representation",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/03-tell-dont-ask-and-hiding-representation/README.md",
+  "description": "Tell, Don't Ask vs. anemic models, the Law of Demeter, hiding internal representation (cents vs. decimals), and avoiding getter/setter theatre.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does \"Tell, Don't Ask\" mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never write any getter or read-only property"
+        },
+        {
+          "id": "b",
+          "text": "Tell an object what action to perform instead of pulling its state out to make decisions outside"
+        },
+        {
+          "id": "c",
+          "text": "Always print error messages to stdout"
+        },
+        {
+          "id": "d",
+          "text": "Make all methods static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Instead of `if acct.balance >= 50: acct.balance -= 50`, call `acct.withdraw(50)` so the rule lives with the data."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main problem with \"asking\" (`if wallet.balance >= price: wallet.set_balance(...)`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is illegal in Python"
+        },
+        {
+          "id": "b",
+          "text": "The business rule escapes into every caller and inevitably drifts across copies"
+        },
+        {
+          "id": "c",
+          "text": "It uses too much RAM"
+        },
+        {
+          "id": "d",
+          "text": "It prevents unit testing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When callers enforce the rule themselves, every call site must remember all invariants and edge cases."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `order.customer.address.city` violate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Liskov Substitution Principle"
+        },
+        {
+          "id": "b",
+          "text": "The Law of Demeter (train wreck)"
+        },
+        {
+          "id": "c",
+          "text": "Immutability"
+        },
+        {
+          "id": "d",
+          "text": "Constructor injection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Reaching through multiple collaborators couples the caller to the internal object graph."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you fix `order.customer.address.city` using the Law of Demeter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make `address` a global variable"
+        },
+        {
+          "id": "b",
+          "text": "Ask your direct collaborator: `order.shipping_city()`"
+        },
+        {
+          "id": "c",
+          "text": "Add a setter for `city` on `Order`"
+        },
+        {
+          "id": "d",
+          "text": "Convert `Order` to a dictionary"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Talking to your immediate friend (`order.shipping_city()`) hides the internal chain."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is `text.strip().lower().replace(\"-\", \"_\")` NOT a Law of Demeter violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because `str` is a built-in type and each call returns a new immutable string value, not an internal collaborator"
+        },
+        {
+          "id": "b",
+          "text": "Because Python ignores Demeter on strings"
+        },
+        {
+          "id": "c",
+          "text": "Because it has fewer than four dots"
+        },
+        {
+          "id": "d",
+          "text": "Because strings are mutable"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fluent transformations on immutable values are pipelines, not navigation through internal object structure."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is an \"anemic domain model\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with no fields"
+        },
+        {
+          "id": "b",
+          "text": "A class that is just a bag of getters/setters while all business rules live in external service functions"
+        },
+        {
+          "id": "c",
+          "text": "A class with too many private methods"
+        },
+        {
+          "id": "d",
+          "text": "An abstract base class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Anemic models strip objects of behaviour and leave rules scattered in external services."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does \"hiding representation\" let you change without breaking callers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class name"
+        },
+        {
+          "id": "b",
+          "text": "How data is stored internally (for example, switching from float/Decimal to integer cents)"
+        },
+        {
+          "id": "c",
+          "text": "The language from Python to C#"
+        },
+        {
+          "id": "d",
+          "text": "The public method names"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If callers only use `deposit(amount)` and `formatted_balance()`, changing internal storage from Decimal to integer cents breaks nothing."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Generating `get_x()` and `set_x()` for every field provides real encapsulation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Blind getters and setters are \"encapsulation theatre\"—they expose the same mutable state as public fields."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which method design is preferred over `order.set_status(\"shipped\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "order.ship()"
+        },
+        {
+          "id": "b",
+          "text": "order._status = \"shipped\""
+        },
+        {
+          "id": "c",
+          "text": "order.set_all(status=\"shipped\")"
+        },
+        {
+          "id": "d",
+          "text": "Order.STATUS = \"shipped\""
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Named domain actions like `ship()` and `cancel()` enforce valid state transitions instead of arbitrary field writes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "According to the Law of Demeter, a method `m` on object `O` should only call methods on:",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any object reachable through 3 or more hops"
+        },
+        {
+          "id": "b",
+          "text": "`O` itself, `m`'s parameters, objects `m` creates, and `O`'s direct fields"
+        },
+        {
+          "id": "c",
+          "text": "Global singletons only"
+        },
+        {
+          "id": "d",
+          "text": "Subclasses of `O` only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "These four categories are your \"direct friends\"; anything obtained by reaching inside a friend is a stranger."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Read-only properties for displaying facts (like `balance` for a UI) are compatible with Tell, Don't Ask.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Querying a read-only fact to display it is fine; querying it to make a mutation decision for the object is the smell."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is storing money as integer cents internally often better than `float`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Integers avoid binary floating-point rounding drift (`0.1 + 0.2 != 0.3`)"
+        },
+        {
+          "id": "b",
+          "text": "Floats cannot represent negative numbers"
+        },
+        {
+          "id": "c",
+          "text": "Integers automatically format with a currency symbol"
+        },
+        {
+          "id": "d",
+          "text": "Python does not have a `float` type"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Integer cents (or `Decimal`) avoid binary float rounding errors in financial math."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should per-object mutable state (like a list of items) be initialized?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the class body"
+        },
+        {
+          "id": "b",
+          "text": "Inside `__init__` on `self`"
+        },
+        {
+          "id": "c",
+          "text": "In a static method"
+        },
+        {
+          "id": "d",
+          "text": "In the module top level"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Class-level mutable attributes are shared across all instances; per-object state belongs in `__init__`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Hiding representation means callers should know whether `BankAccount` stores a cached `_balance` or sums a `_ledger` on demand.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Callers should only rely on the public contract, not the internal storage choice."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a symptom of \"getter/setter theatre\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every field has a `get_` and `set_` method that does no validation and exposes raw internals"
+        },
+        {
+          "id": "b",
+          "text": "Using `@property` for a computed total"
+        },
+        {
+          "id": "c",
+          "text": "Validating negative deposits in `deposit()`"
+        },
+        {
+          "id": "d",
+          "text": "Returning a tuple from `items()`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Unvalidated getters and setters on every field are just public fields in disguise."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If `Account` exposes `withdraw(amount)` instead of `set_balance(new_balance)`, what improves?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule `amount > 0` and `amount <= balance` lives in one place inside `Account`"
+        },
+        {
+          "id": "b",
+          "text": "Callers must now compute the new balance themselves"
+        },
+        {
+          "id": "c",
+          "text": "The account becomes immutable"
+        },
+        {
+          "id": "d",
+          "text": "No constructor is needed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Behaviour and invariant checks stay together inside `Account`."
+    }
+  ]
+}

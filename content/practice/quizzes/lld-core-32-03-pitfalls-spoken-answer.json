@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Pitfalls, Anti-Patterns & Spoken Answer",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/32-oop-pillar-4-polymorphism/03-pitfalls-and-spoken-answer/README.md",
+  "description": "Polymorphism pitfalls: isinstance ladders, narrowing override signatures, C# new-hiding vs. override, calling virtual methods in constructors, and spoken interview answers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when a caller uses an `if isinstance(a, Dog): ... elif isinstance(a, Cat): ... else: return \"?\"` ladder and a new `Bird` subclass is added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises a helpful compile error"
+        },
+        {
+          "id": "b",
+          "text": "It silently falls into `else` and returns `\"?\"` instead of using `Bird`'s behaviour"
+        },
+        {
+          "id": "c",
+          "text": "Python automatically adds an `elif Bird` branch"
+        },
+        {
+          "id": "d",
+          "text": "It calls `Dog`'s method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Type-checking ladders silently mishandle new subclasses when they fall through to a generic `else`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the rule on method parameter signatures when a child overrides a parent method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The child may accept **the same or wider** arguments (e.g., optional defaults), never **narrower**"
+        },
+        {
+          "id": "b",
+          "text": "The child must always require more mandatory arguments than the parent"
+        },
+        {
+          "id": "c",
+          "text": "The child may drop parameters the parent requires"
+        },
+        {
+          "id": "d",
+          "text": "Signatures do not matter in overrides"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A caller using the parent interface may pass any arguments the parent accepts; a narrower child signature crashes with `TypeError`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is narrowing an override signature (`Parent.send(self, msg, urgent=False)` -> `Child.send(self, msg)`) dangerous?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fails immediately when the file is imported"
+        },
+        {
+          "id": "b",
+          "text": "It works for `child.send(\"hi\")` and only crashes later when a caller passes `urgent=True` through the parent contract"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids overriding methods with fewer parameters at syntax level"
+        },
+        {
+          "id": "d",
+          "text": "It makes `msg` optional"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The bug hides until a caller exercises the full parent signature."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In C#, what does the `new` keyword on a derived method (`public new void Pay()`) do compared to `override`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It enables runtime polymorphism"
+        },
+        {
+          "id": "b",
+          "text": "It **hides** the base method, so which method runs depends on the variable's **declared static type** rather than the runtime object"
+        },
+        {
+          "id": "c",
+          "text": "It makes the method abstract"
+        },
+        {
+          "id": "d",
+          "text": "It deletes the base method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With `new`, `Base b = new Child(); b.Pay();` calls `Base.Pay()`, defeating polymorphism."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you NEVER call a `virtual` / overridable method inside a base class constructor (`__init__` or C# constructor)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the child's fields have **not been initialized yet** when the base constructor runs, leading to `AttributeError` or `null` bugs"
+        },
+        {
+          "id": "b",
+          "text": "Because Python forbids calling `self` methods in `__init__`"
+        },
+        {
+          "id": "c",
+          "text": "Because constructors cannot return values"
+        },
+        {
+          "id": "d",
+          "text": "Because it makes the class abstract"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "During `Base.__init__`, `Child.__init__` has not finished setting up `Child`'s attributes yet."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Does Python support Java/C++-style compile-time method overloading (multiple `def f` with different parameter types in one class)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, Python keeps all definitions"
+        },
+        {
+          "id": "b",
+          "text": "No; the second `def f` in the same class simply overwrites the first—use default args, `*args`, or `@functools.singledispatch` instead"
+        },
+        {
+          "id": "c",
+          "text": "Yes, via the `overload` keyword at runtime"
+        },
+        {
+          "id": "d",
+          "text": "Only for static methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Python, later `def` statements rebind the name; `@singledispatch` or default arguments handle type/arity variation."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "An `override` method in a subclass is allowed to accept an *extra optional* parameter with a default value without breaking callers of the parent.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Callers using the parent signature still work unchanged because the extra parameter has a default."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What four parts belong in a crisp 60-second spoken interview answer on polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "History of C++, memory layout, garbage collection, and SQL"
+        },
+        {
+          "id": "b",
+          "text": "1) Definition, 2) one concrete example, 3) the main benefit (open for extension), and 4) one pitfall (e.g. `isinstance` ladders or LSP/signature narrowing)"
+        },
+        {
+          "id": "c",
+          "text": "Reciting all 23 GoF design patterns"
+        },
+        {
+          "id": "d",
+          "text": "Only naming Python dunder methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Definition -> example -> benefit -> pitfall shows both practical fluency and judgment."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Python, why is branching on the runtime type of an argument inside a method (`if isinstance(x, list): ... elif isinstance(x, dict): ...`) usually a smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It couples the method to specific types instead of relying on an iterator/protocol or `@singledispatch`"
+        },
+        {
+          "id": "b",
+          "text": "`isinstance` only works on integers"
+        },
+        {
+          "id": "c",
+          "text": "It raises `RecursionError`"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be unit tested"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefer structural protocols (like `Iterable`) or `@singledispatch` when type-based dispatch is genuinely needed."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In C#, `Base x = new Child(); x.Method();` calls `Child.Method()` when `Method` is `virtual` in `Base` and `override` in `Child`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Virtual dispatch resolves to the runtime type (`Child`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in Python if `Base.__init__` calls `self.setup()`, and `Child` overrides `setup()` to read `self.items` initialized *after* `super().__init__()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raises `AttributeError: 'Child' object has no attribute 'items'` during construction"
+        },
+        {
+          "id": "b",
+          "text": "Python waits until `Child.__init__` finishes before running `self.setup()`"
+        },
+        {
+          "id": "c",
+          "text": "It initializes `self.items` to `[]` automatically"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; `self.items` is already set"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`super().__init__()` runs before the rest of `Child.__init__`, so `self.items` does not exist yet."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How can you fix a constructor that needs customizable initialization without calling an overridable method on `self`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pass the needed values or collaborator directly into `__init__`, or use a factory/template method called *after* construction"
+        },
+        {
+          "id": "b",
+          "text": "Use global variables"
+        },
+        {
+          "id": "c",
+          "text": "Ignore `AttributeError`"
+        },
+        {
+          "id": "d",
+          "text": "Use `new` in C#"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Passing dependencies as constructor arguments guarantees every field is ready before methods run."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In `@functools.singledispatch`, dispatch is chosen by the type of the **first** argument.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`@singledispatch` registers type-specific handlers based on the first argument's type."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which is a valid LSP-safe override for `def log(self, message: str)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`def log(self, message: str, level: str = \"INFO\")`"
+        },
+        {
+          "id": "b",
+          "text": "`def log(self, message: str, level: str)` (required extra arg)"
+        },
+        {
+          "id": "c",
+          "text": "`def log(self)` (drops `message`)"
+        },
+        {
+          "id": "d",
+          "text": "`def log(self, code: int)` (rejects `str`)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Adding an optional parameter with a default keeps every `obj.log(\"hi\")` call working."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In C#, using `new` instead of `override` on a method is a safe way to achieve runtime polymorphism.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "`new` hides the base method statically and breaks polymorphic dispatch through base references."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If `Parent` has `def export(self, fmt=\"csv\")` and `Child` overrides `def export(self)` with no parameters, what happens when a polymorphic caller calls `item.export(\"json\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It crashes with `TypeError` because `Child` narrowed the signature"
+        },
+        {
+          "id": "b",
+          "text": "It exports JSON anyway"
+        },
+        {
+          "id": "c",
+          "text": "Python falls back to `Parent.export`"
+        },
+        {
+          "id": "d",
+          "text": "It prints a warning and returns `\"\"`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Never narrow an overridden method's accepted parameters."
+    }
+  ]
+}

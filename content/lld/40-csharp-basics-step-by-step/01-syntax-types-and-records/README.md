@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **`sealed record` for value objects, `decimal` for money, `<Nullable>enable</Nullable>` for null safety.** Each has a Python counterpart: a frozen dataclass, `Decimal`, and `T | None`.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the C# puzzle below with `dotnet run file.cs`, then write the same checks in Python with a frozen dataclass and `Decimal`.
 
 ## A puzzle: a record, a class and two kinds of number
@@ -370,6 +372,69 @@ Python:  @dataclass(frozen=True)   Decimal   T | None
 ---
 
 ## Check yourself
+
+> [!cheatsheet] C# Syntax, Types, `record`s & Nullability — Master Cheat Sheet
+> ### 1. Records, Money & Null Safety
+> - **`sealed record` vs `class`:** Records compare by **value** (fields), generate `GetHashCode()` and `ToString()`, and support non-destructive `with` copies (`a with { Cents = 999 }`). Plain classes compare by reference.
+> - **`with` & Invariants:** `a with { ... }` uses a copy constructor + `init` setters, bypassing the primary constructor—use `get`-only properties or validate inside `init` if invariants must hold.
+> - **`decimal` for Money:** `0.1m + 0.2m == 0.3m` is exact; `double` is binary floating-point (`0.1 + 0.2 != 0.3`). Note `Math.Round(2.5m)` defaults to banker's rounding (`ToEven` = `2`); pass `MidpointRounding.AwayFromZero` for `3`.
+> - **Nullable Reference Types:** With `<Nullable>enable</Nullable>`, `string` is non-null and `string?` may be `null`; use `?.` (null-conditional) and `??` (null-coalescing).
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Use `sealed record` for domain value objects (`Money`, `OrderId`); reserve `readonly record struct` for tiny ($\le 16$-byte) hot-path values
+> - [ ] Enable `<TreatWarningsAsErrors>true</TreatWarningsAsErrors>` so `CS8602` null warnings fail the build
+> - [ ] Map C# to Python: `sealed record` $\leftrightarrow$ `@dataclass(frozen=True)`, `decimal` $\leftrightarrow$ `Decimal`, `string?` $\leftrightarrow$ `str | None`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question C# Syntax, Types & Records Quiz](/practice/quiz/lld-sys-40-01-csharp-syntax-records/).
+
+<details>
+<summary><strong>1. What is the difference between <code>==</code> on a C# <code>record</code> versus a plain <code>class</code>?</strong></summary>
+
+A <code>record</code> compares by <strong>value</strong> (all fields equal) and generates a matching <code>GetHashCode()</code>, whereas a plain <code>class</code> compares by <strong>reference</strong> (whether both variables point to the same heap object).
+</details>
+
+<details>
+<summary><strong>2. What subtle validation trap exists when using <code>with</code> expressions on a positional <code>record</code>?</strong></summary>
+
+A <code>with</code> expression clones the record via a compiler-generated copy constructor and invokes <code>init</code> property setters, bypassing constructor body validation. Validate inside <code>init</code> accessors or omit <code>init</code> setters to protect invariants.
+</details>
+
+<details>
+<summary><strong>3. Why must financial amounts use <code>decimal</code> (or <code>long</code> cents) instead of <code>double</code>?</strong></summary>
+
+<code>double</code> is base-2 floating-point where <code>0.1 + 0.2 != 0.3</code>. <code>decimal</code> is base-10, so <code>0.1m + 0.2m == 0.3m</code> is exact.
+</details>
+
+<details>
+<summary><strong>4. What does <code>Math.Round(2.5m)</code> return by default in C#?</strong></summary>
+
+<code>2</code>, because C# defaults to <code>MidpointRounding.ToEven</code> (banker's rounding). To get <code>3</code>, pass <code>MidpointRounding.AwayFromZero</code>.
+</details>
+
+<details>
+<summary><strong>5. What does <code>email?.Length ?? -1</code> evaluate to when <code>email</code> is <code>null</code>?</strong></summary>
+
+<code>?.</code> short-circuits to <code>null</code> without throwing a <code>NullReferenceException</code>, and <code>??</code> supplies the fallback value <code>-1</code>.
+</details>
+
+<details>
+<summary><strong>6. What are the Python equivalents of C#'s <code>sealed record</code>, <code>decimal</code>, and <code>string?</code>?</strong></summary>
+
+<code>@dataclass(frozen=True)</code>, <code>decimal.Decimal</code>, and <code>str | None</code>.
+</details>
+
+---
+
+## Summary
+
+- **Value objects with `record`:** `sealed record` gives value equality, hashing, and `with` copying; protect invariants in `init` accessors or `get`-only properties.
+- **Exact money math:** Store money in `decimal` or integer `long` cents, and specify `MidpointRounding` explicitly when rounding.
+- **Compile-time null safety:** Enable `<Nullable>enable</Nullable>` (and warnings-as-errors) and handle `T?` cleanly with `?.` and `??`.
+- **Direct Python mapping:** Frozen dataclasses, `Decimal`, and `T | None` express the exact same design guarantees in Python.
 
 > [!check]
 > - I can write a `sealed record` and say how it differs from a plain class

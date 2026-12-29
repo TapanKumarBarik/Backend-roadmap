@@ -28,6 +28,8 @@ After this lecture you will be able to:
 
 > [!key] **To add a format you write one new class and register it; the caller does not change.** If you had to edit the caller, the abstraction leaked.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Add a fourth format (say, TSV) to the exporter in the mini project and count how many existing lines you had to change. The answer should be zero.
 
 ## A puzzle: two exporters and a missing format
@@ -330,6 +332,40 @@ God contract = too many methods; split into small roles (ISP)
 Test         = one contract test, run against the real class and the fake
 ```
 
+## Quiz
+
+1. **How does a registry let you add a new export format without editing `export(rows, fmt)`?**
+   <details><summary>Show Answer</summary>`export()` looks up `fmt` in a dictionary mapping format names to exporters, so adding a format only requires writing and registering the new exporter.</details>
+2. **What should happen when someone passes an unknown format to `export(rows, fmt)`?**
+   <details><summary>Show Answer</summary>Raise a clear error (such as `ValueError`) that names the unknown format and lists the supported formats—never return `None` silently.</details>
+3. **What is the gotcha with decorator-based registration (`@register_exporter("csv")`)?**
+   <details><summary>Show Answer</summary>The decorator only runs when the module containing that exporter is imported, so the app must import its exporter modules at startup.</details>
+4. **When is Template Method (`ABC` with a fixed workflow) better than a plain function registry?**
+   <details><summary>Show Answer</summary>When all formats share the same multi-step skeleton (such as validate, format header, format rows) and differ in only one or two abstract steps.</details>
+5. **Why run both per-exporter tests and a shared contract test?**
+   <details><summary>Show Answer</summary>Per-exporter tests check exact output (CSV/JSON syntax), while the shared contract test proves every exporter handles edge cases (like empty rows) consistently.</details>
+6. **What four points should you hit when explaining this design in an interview?**
+   <details><summary>Show Answer</summary>1) The **contract**, 2) the **registry** (open/closed extension), 3) **unknown-format error handling**, and 4) **contract + unit tests**.</details>
+
+For more practice, take the full quiz set [LLD: Practice, Pluggable Exporter & Interview Q&A](/practice/quiz/lld-core-30-04-practice-mini-project/) (16 questions).
+
+> [!cheatsheet] Pluggable Exporter & Abstraction Interview — Master Cheat Sheet
+> ### 1. Pluggable Registry Architecture
+> - **Dispatcher:** `export(rows, fmt)` looks up `fmt` in a registry and calls the `Exporter` contract—no `if/elif`.
+> - **Registration:** Register via `register(name, exporter)` or `@register_exporter(name)` (ensure modules are imported).
+> - **Template Method:** Use an `ABC` when implementations share a fixed step-by-step skeleton with small varying hooks.
+>
+> ### 2. Error Handling & Contract Discipline
+> - **Fail Loudly:** Unknown format names raise a clear `ValueError` listing known formats, never `None`.
+> - **Consistent Return:** Every exporter honours the exact same input/output types and edge-case rules.
+> - **ISP:** Keep the `Exporter` contract minimal so new formats are trivial to add.
+>
+> ### 3. Interview Checklist
+> - [ ] State the `Exporter` contract first (input, output, error promises)
+> - [ ] Show how a registry eliminates `if/elif` edits when adding formats
+> - [ ] Handle unknown keys explicitly with a helpful error message
+> - [ ] Test each exporter's format AND run a shared contract test across all of them
+
 ## Check yourself
 
 > [!check]
@@ -354,6 +390,13 @@ Test         = one contract test, run against the real class and the fake
 - [Dependency Inversion Principle (Robert C. Martin's SOLID principle)](https://en.wikipedia.org/wiki/Dependency_inversion_principle)
 - [Refactoring Guru: Template Method](https://refactoring.guru/design-patterns/template-method)
 - [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
+
+## Summary
+
+- **Replace `if/elif` with a registry:** Map format names to `Exporter` implementations so adding a format never requires editing `export()`.
+- **Fail loudly on unknown keys:** Raise a clear error listing known formats instead of returning `None` or silently falling back.
+- **Use Template Method for shared skeletons:** When formats share a multi-step pipeline, fix the order in an `ABC` and leave only the varying steps abstract.
+- **Verify both format and contract:** Pair format-specific unit tests with a shared contract test suite, and explain contract, registry, errors, and tests in interviews.
 
 ## Next
 

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **An override may accept more than the parent, never less.** Anything narrower breaks the caller who trusts the parent's contract.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then add a new bird and see which function needs an edit.
 
 > [!TIP]
@@ -337,6 +339,39 @@ For more practice, take the full quiz set [OOP pillar 4: pitfalls and the spoken
 | Constructor rule | Never call `virtual` / overridable methods inside `__init__` or constructors |
 | Python overloading | Not supported; use defaults, `*args`, or `@singledispatch` |
 
+## Quiz
+
+1. **Why do `isinstance` ladders silently break when a new subclass is added?**
+   <details><summary>Show Answer</summary>The new subclass falls through to a default `else` branch (or is ignored) instead of running its own polymorphic behaviour.</details>
+2. **What is the signature rule when overriding a parent method?**
+   <details><summary>Show Answer</summary>An override may accept the **same or wider** arguments (e.g., an extra parameter with a default), never **narrower**—otherwise callers using the parent's full signature crash with `TypeError`.</details>
+3. **Why is C#'s `new` method modifier dangerous for polymorphism?**
+   <details><summary>Show Answer</summary>`new` **hides** the base method instead of overriding it, so the variable's declared static type—not the runtime object—decides which method runs.</details>
+4. **Why should a base constructor never call a `virtual` / overridable method?**
+   <details><summary>Show Answer</summary>When the base constructor runs, the child's constructor has not initialized child fields yet, causing `AttributeError` in Python or `null` bugs in C#.</details>
+5. **How does Python handle what other languages do with method overloading?**
+   <details><summary>Show Answer</summary>Python does not overload by parameter types in a class (later `def` overwrites earlier `def`); use default arguments, `*args`, or `@functools.singledispatch`.</details>
+6. **What are the four beats of a strong spoken interview answer on polymorphism?**
+   <details><summary>Show Answer</summary>1) **Define** it ("same call, runtime-chosen behaviour"), 2) give **one concrete example**, 3) state the **benefit** (add variants without editing callers), and 4) name **one pitfall** (`isinstance` ladders or narrowing signatures).</details>
+
+For more practice, take the full quiz set [LLD: Pitfalls, Anti-Patterns & Spoken Answer](/practice/quiz/lld-core-32-03-pitfalls-spoken-answer/) (16 questions).
+
+> [!cheatsheet] Polymorphism Pitfalls & Spoken Answer — Master Cheat Sheet
+> ### 1. Common Pitfalls
+> - **Silent `isinstance` Fallthrough:** New subclasses hit `else` and return wrong defaults instead of failing or dispatching.
+> - **Narrowed Overrides:** Never drop parameters or add required arguments in an override; only widen (e.g. optional defaults).
+> - **Overridables in `__init__`:** Base constructors run before child fields exist—never call overridable methods from `__init__`.
+>
+> ### 2. Language-Specific Traps
+> - **C# `new` vs. `override`:** `new` hides statically (declared type wins); `override` dispatches dynamically (runtime type wins).
+> - **Python Overloading:** Multiple `def`s with the same name overwrite each other; use defaults, `*args`, or `@singledispatch`.
+>
+> ### 3. Spoken Interview Answer Checklist
+> - [ ] **Define:** Same call, behaviour chosen by the runtime object
+> - [ ] **Example:** `total_area(shapes)` or `hub.broadcast(msg)`
+> - [ ] **Benefit:** New type = new class; callers stay untouched
+> - [ ] **Pitfall:** Avoid `isinstance` ladders, `new` hiding, constructor dispatch, and narrowed overrides
+
 ## Check yourself
 
 > [!check]
@@ -357,6 +392,13 @@ For more practice, take the full quiz set [OOP pillar 4: pitfalls and the spoken
 - [Microsoft Learn: Knowing when to use `override` and `new`](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/knowing-when-to-use-override-and-new-keywords)
 - [Python docs: Data model](https://docs.python.org/3/reference/datamodel.html)
 - [Wikipedia: Liskov substitution principle](https://en.wikipedia.org/wiki/Liskov_substitution_principle)
+
+## Summary
+
+- **Never narrow override signatures:** An override must accept everything the parent accepts (same or wider arguments), never fewer or stricter.
+- **Avoid `new` hiding and constructor dispatch:** In C#, always use `override` (not `new`) for polymorphism, and never call overridable methods inside `__init__` or constructors.
+- **Know Python's dispatch tools:** Python has no compile-time method overloading; use default arguments, `*args`, or `@functools.singledispatch`.
+- **Deliver a 4-part spoken answer:** Define polymorphism, give one concrete example, state the extensibility benefit, and call out one pitfall.
 
 ## Next
 

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Every implementation must keep the behaviour, not just the method names.** A caller depends on `BlobStore`; a file, a bucket, a cache or a fake can stand behind it.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Write a `FakeStore` for a class of yours that writes to disk, and run one test against both the real store and the fake.
 
 ## A puzzle: a save that returned a file path
@@ -517,6 +519,40 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [OOP pillar 2: worked storage abstraction and anti-patterns](/practice/quiz/oop-abstraction-worked-storage/) (16 questions).
 
+## Quiz
+
+1. **Why should `BlobStore.save(data)` return an opaque handle instead of a file path?**
+   <details><summary>Show Answer</summary>A file path leaks local filesystem assumptions; an opaque key/handle works identically across memory, disk, S3, and test fakes.</details>
+2. **Why is matching method signatures alone not enough for a valid implementation?**
+   <details><summary>Show Answer</summary>Implementations must also keep the same **behavioural contract**—such as whether a missing key returns `None` or raises `BlobNotFoundError`.</details>
+3. **Where should backend-specific settings like `root_dir` or `s3_bucket` live?**
+   <details><summary>Show Answer</summary>In the concrete implementation's constructor (`DiskBlobStore(root_dir)`), never as parameters on the `BlobStore` interface.</details>
+4. **Name three abstraction anti-patterns highlighted in this lesson.**
+   <details><summary>Show Answer</summary>1) **God interface** (too many unrelated methods), 2) **Leaky return value / parameter** (exposing paths, SQL, or HTTP codes), and 3) **Type-checking the implementation** (`isinstance(store, DiskStorage)` in callers).</details>
+5. **How do you verify that every `BlobStore` implementation obeys the same contract?**
+   <details><summary>Show Answer</summary>Write one **contract test suite** and run it against every concrete implementation and your test fake.</details>
+6. **Can a caching decorator wrap a `BlobStore` without changing callers?**
+   <details><summary>Show Answer</summary>Yes—as long as `CachedBlobStore` implements `BlobStore` and preserves the exact same behavioural guarantees.</details>
+
+For more practice, take the full quiz set [LLD: Worked Storage Abstraction & Anti-Patterns](/practice/quiz/lld-core-30-03-worked-storage/) (16 questions).
+
+> [!cheatsheet] Worked Storage Abstraction — Master Cheat Sheet
+> ### 1. Clean Contract Design
+> - **Opaque Handles:** `save(data) -> key` and `load(key) -> bytes` work across memory, disk, cloud, and fakes.
+> - **Hide Config:** Pass `root_dir`, `bucket`, or credentials to concrete constructors, never to `BlobStore` methods.
+> - **Behavioural Parity:** Every backend must honour the same return types, edge cases, and error types.
+>
+> ### 2. Abstraction Anti-Patterns
+> - **God Interface:** Too many unrelated methods; split into small, focused roles.
+> - **Leaky Abstraction:** Exposing file paths, SQL cursors, or HTTP status codes through the contract.
+> - **Concrete Type Checks:** `isinstance(store, DiskStore)` in callers breaks substitutability.
+>
+> ### 3. Verification Checklist
+> - [ ] Run one shared contract test suite against all backends (memory, disk, fake)
+> - [ ] Keep driver-specific exceptions wrapped in domain errors at the boundary
+> - [ ] Use `abstract class` for shared state/template steps; `interface` / `Protocol` for pure roles
+> - [ ] Decorators (`CachedBlobStore`) must preserve the wrapped contract identically
+
 ## Check yourself
 
 > [!check]
@@ -541,6 +577,13 @@ For more practice, take the full quiz set [OOP pillar 2: worked storage abstract
 - [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
 - [Microsoft Learn: Abstract and sealed classes](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/abstract-and-sealed-classes-and-class-members)
 - [Microsoft Learn: Interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+
+## Summary
+
+- **Speak the caller's language:** Design storage contracts around opaque keys and `bytes` (`save`, `load`, `delete`), not file paths or cloud bucket names.
+- **Honour behaviour, not just names:** Every implementation—real or fake—must share the same edge-case and error semantics.
+- **Configure at construction:** Pass backend-specific settings (`root_dir`, `bucket`) into concrete constructors so the `BlobStore` API stays clean.
+- **Eliminate anti-patterns:** Avoid God interfaces, leaky return values, and `isinstance` checks on concrete implementations; verify parity with shared contract tests.
 
 ## Next
 

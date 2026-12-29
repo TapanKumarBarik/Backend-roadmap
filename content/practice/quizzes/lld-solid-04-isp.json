@@ -1,0 +1,425 @@
+{
+  "title": "SOLID in Depth: Interface Segregation Principle (ISP)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/04-interface-segregation-principle/README.md",
+  "description": "Role interfaces shaped by callers, spotting fat interfaces via NotImplementedError stubs, reducing blast radius, and avoiding over-splitting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Interface Segregation Principle (ISP) state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every interface must have exactly one method"
+        },
+        {
+          "id": "b",
+          "text": "No client should be forced to depend on methods it does not use"
+        },
+        {
+          "id": "c",
+          "text": "A class can implement at most one interface"
+        },
+        {
+          "id": "d",
+          "text": "Interfaces should never be used in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ISP keeps interfaces small and role-shaped so clients depend only on the methods they actually call."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the `FatMachine` vs. `Printer` puzzle, what happened when `OldPrinter` inherited `FatMachine`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`OldPrinter.scan(\"x\")` raised `NotImplementedError(\"no scanner\")` because it was forced to carry methods it could not support"
+        },
+        {
+          "id": "b",
+          "text": "`OldPrinter` gained hardware scanning"
+        },
+        {
+          "id": "c",
+          "text": "`SmallPrinter` also raised `NotImplementedError`"
+        },
+        {
+          "id": "d",
+          "text": "`print_job` failed on `SmallPrinter`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A fat interface forces simple implementations to lie or throw `NotImplementedError` on unsupported methods."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does a fat `Machine` interface (`print`, `scan`, `fax`) hurt a client that only calls `print`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Changing the `fax` signature widens the blast radius, forcing the print-only client to rebuild, retest, or redeploy"
+        },
+        {
+          "id": "b",
+          "text": "It prevents `print` from returning strings"
+        },
+        {
+          "id": "c",
+          "text": "It deletes the `scan` method"
+        },
+        {
+          "id": "d",
+          "text": "It has no effect on callers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Callers coupled to a fat interface are impacted by changes to methods they never invoke."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does `OfficeAllInOne` work after splitting `Machine` into `Printer`, `Scanner`, and `FaxSender`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It must be split into three separate physical machines"
+        },
+        {
+          "id": "b",
+          "text": "One `OfficeAllInOne` class implements all three role interfaces together"
+        },
+        {
+          "id": "c",
+          "text": "It can only implement `Printer`"
+        },
+        {
+          "id": "d",
+          "text": "It must inherit from `BasicPrinter`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Role interfaces are cheap to compose: multi-capability classes simply implement all applicable roles."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does an ISP violation often cause an LSP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Implementers of a fat interface stub unsupported methods with `NotImplementedError`, breaking substitutability for callers"
+        },
+        {
+          "id": "b",
+          "text": "Small interfaces force `isinstance` checks"
+        },
+        {
+          "id": "c",
+          "text": "ISP forbids polymorphism"
+        },
+        {
+          "id": "d",
+          "text": "They are unrelated"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`BasicPrinter` implementing `Machine` cannot honour `scan()`, making it a broken substitute."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Drill 1 (`UserRepository` with `find`, `add`, `delete`, `reindex_all`), `ProfilePage` only needs `find`. What is the ISP fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Define `UserReader` with `find` and have `ProfilePage` depend on `UserReader` so its test fake only needs one method"
+        },
+        {
+          "id": "b",
+          "text": "Delete `add`, `delete`, and `reindex_all` from the app"
+        },
+        {
+          "id": "c",
+          "text": "Pass `None` for the unused methods"
+        },
+        {
+          "id": "d",
+          "text": "Make `ProfilePage` inherit from `UserRepository`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shaping `UserReader` around `ProfilePage`'s needs shrinks both coupling and test fakes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Drill 2 (`Worker` with `work()` and `eat()`, where `Robot.eat()` raises `NotImplementedError`), what should you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Split into `Workable` and `Eatable`; `Human` implements both, `Robot` implements only `Workable`"
+        },
+        {
+          "id": "b",
+          "text": "Make `Robot.eat()` return `\"oil\"`"
+        },
+        {
+          "id": "c",
+          "text": "Remove `eat()` from `Human` too"
+        },
+        {
+          "id": "d",
+          "text": "Use `isinstance(w, Robot)` in the scheduler"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Splitting by role ensures `Robot` only promises `Workable` and the scheduler depends only on `Workable`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Drill 3, splitting `Stack` (`push`, `pop`, `peek`) into three single-method interfaces is a good application of ISP even when all callers use them together.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Group methods that callers use together; splitting cohesive roles into meaningless 1-method fragments is over-engineering."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does ISP differ from SRP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SRP is about a class having one reason to change; ISP is about an interface being shaped by what its clients use"
+        },
+        {
+          "id": "b",
+          "text": "SRP only applies to databases; ISP only applies to printers"
+        },
+        {
+          "id": "c",
+          "text": "They are two names for the exact same thing"
+        },
+        {
+          "id": "d",
+          "text": "ISP is only for Go"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A class with one responsibility can still be forced to implement a fat interface if the interface is not segregated."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Python feature provides structural role interfaces similar to Go's small implicit interfaces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`typing.Protocol`"
+        },
+        {
+          "id": "b",
+          "text": "`global`"
+        },
+        {
+          "id": "c",
+          "text": "`__slots__`"
+        },
+        {
+          "id": "d",
+          "text": "`pickle`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Any object with the matching method satisfies a `Protocol` structurally without explicit inheritance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Go, what is an idiomatic example of ISP in the standard library?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 40-method `Stream` interface"
+        },
+        {
+          "id": "b",
+          "text": "Small 1-method interfaces (`io.Reader`, `io.Writer`, `io.Closer`) composed as `io.ReadCloser`"
+        },
+        {
+          "id": "c",
+          "text": "Using `interface{}` for everything"
+        },
+        {
+          "id": "d",
+          "text": "Class inheritance hierarchies"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Go's standard library defines minimal role interfaces and composes them where needed."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In C#, why should a method that only reads items accept `IReadOnlyList<T>` instead of `IList<T>`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So callers can pass arrays, lists, or read-only views without exposing mutation methods the method does not use"
+        },
+        {
+          "id": "b",
+          "text": "Because `IList<T>` has no `Count`"
+        },
+        {
+          "id": "c",
+          "text": "Because `IReadOnlyList<T>` is faster to compile"
+        },
+        {
+          "id": "d",
+          "text": "To allow the method to call `Add()`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Taking the narrowest role interface (`IReadOnlyList<T>`) communicates intent and accepts more implementations safely."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Unit test fakes that have to implement 8 stub methods even though the class under test only calls 1 method are a classic smell of an ISP violation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Bloated test fakes signal that the injected interface is wider than the client actually needs."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Whose perspective should drive how you split an interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The largest implementing class"
+        },
+        {
+          "id": "b",
+          "text": "The **callers** (clients), grouping methods that each client uses together"
+        },
+        {
+          "id": "c",
+          "text": "Alphabetical order of method names"
+        },
+        {
+          "id": "d",
+          "text": "The database schema"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Look at your callers, not the implementation: an implementation can happily implement multiple caller-shaped roles."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Swiss Army knife analogy, what does handing a 30-function Swiss Army knife to someone who asked for a screwdriver illustrate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependency inversion"
+        },
+        {
+          "id": "b",
+          "text": "Forcing a client to depend on capabilities it does not use (fat interface)"
+        },
+        {
+          "id": "c",
+          "text": "Composition over inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Shotgun surgery"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Clients should only depend on the exact capability they need, and devices should only promise what they do."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In `def print_report(device: Printer): return device.print_doc(\"report\")`, why does `print_report` accept both `BasicPrinter` and `OfficeAllInOne`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because `print_report` asks only for the `Printer` role, which both classes implement"
+        },
+        {
+          "id": "b",
+          "text": "Because `BasicPrinter` inherits from `OfficeAllInOne`"
+        },
+        {
+          "id": "c",
+          "text": "Because `print_report` uses `isinstance`"
+        },
+        {
+          "id": "d",
+          "text": "Because `Printer` has `scan()` and `fax()`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Typing the parameter as the smallest needed role (`Printer`) keeps the caller decoupled and flexible."
+    }
+  ]
+}

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A LINQ query is a recipe, not a result.** Nothing runs until you enumerate it, every enumeration runs it again, and `ToList()` takes a snapshot.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the C# puzzle below with `dotnet run file.cs`, then change the order of the `nums.Add(...)` calls and predict the output before you run it.
 
 ## A puzzle: a query that runs three times
@@ -359,6 +361,70 @@ return IReadOnlyList<T> / IReadOnlyDictionary<K,V>, never the raw List<T>
 ---
 
 ## Check yourself
+
+> [!cheatsheet] C# Collections, LINQ & Generics — Master Cheat Sheet
+> ### 1. Deferred Execution, Grouping & Generics
+> - **Lazy LINQ:** `Where`, `Select`, and `OrderBy` build a query recipe without executing; `foreach`, `ToList()`, `Count()`, and `First()` trigger execution—and re-running `query` re-evaluates it against current source data.
+> - **Snapshots:** Call `.ToList()` once when you need a stable snapshot or want to avoid multiple passes over a sequence.
+> - **`GroupBy` vs Python `itertools.groupby`:** C# `GroupBy` groups all matching keys anywhere in the input; Python's `itertools.groupby` only groups adjacent items, so always `sorted(..., key=...)` first.
+> - **Reified Generics & Read-Only Views:** `.NET` `List<int>` stores unboxed 32-bit ints in a contiguous array; expose `_items.AsReadOnly()` (`ReadOnlyCollection<T>`) as `IReadOnlyList<T>` so callers cannot cast back to `List<T>` and mutate.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Materialize with `.ToList()` when enumerating a LINQ query more than once
+> - [ ] Use `dict.TryGetValue(key, out var val)` instead of `ContainsKey` + indexer (1 hash probe instead of 2)
+> - [ ] Return `_list.AsReadOnly()` rather than raw `_list` behind `IReadOnlyList<T>`
+> - [ ] Remember to sort before `itertools.groupby` in Python
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question C# Collections, LINQ & Generics Quiz](/practice/quiz/lld-sys-40-02-csharp-linq-generics/).
+
+<details>
+<summary><strong>1. When does a LINQ query like <code>nums.Where(n =&gt; n &gt; 1)</code> actually execute?</strong></summary>
+
+Only when it is <strong>enumerated</strong> (e.g., by <code>foreach</code>, <code>ToList()</code>, <code>Count()</code>, or <code>First()</code>)—not when the query variable is constructed.
+</details>
+
+<details>
+<summary><strong>2. If you add an item to <code>nums</code> after building <code>var q = nums.Where(...)</code> and then call <code>q.Count()</code>, is the new item included?</strong></summary>
+
+Yes. Because LINQ uses deferred execution, every enumeration runs the query again over the current contents of <code>nums</code> unless you previously materialized a snapshot with <code>ToList()</code>.
+</details>
+
+<details>
+<summary><strong>3. What is the key difference between C#'s <code>GroupBy</code> and Python's <code>itertools.groupby</code>?</strong></summary>
+
+C#'s <code>GroupBy</code> gathers all elements with the same key regardless of position. Python's <code>itertools.groupby</code> only groups consecutive elements with the same key, so you must sort by the key first.
+</details>
+
+<details>
+<summary><strong>4. Why is <code>dict.TryGetValue(k, out var v)</code> preferred over <code>ContainsKey(k)</code> followed by <code>dict[k]</code>?</strong></summary>
+
+<code>ContainsKey</code> + <code>dict[k]</code> hashes and probes the dictionary twice; <code>TryGetValue</code> performs a single lookup.
+</details>
+
+<details>
+<summary><strong>5. If a property returns <code>IReadOnlyList&lt;T&gt;</code> backed directly by <code>_items</code> (a <code>List&lt;T&gt;</code>), how can a caller still mutate it, and how do you prevent that?</strong></summary>
+
+A caller can cast <code>((List&lt;T&gt;)obj.Items).Clear()</code>. Returning <code>_items.AsReadOnly()</code> wraps it in a <code>ReadOnlyCollection&lt;T&gt;</code> that throws <code>NotSupportedException</code> on mutation attempts.
+</details>
+
+<details>
+<summary><strong>6. Why does <code>List&lt;int&gt;</code> in .NET use less memory than <code>list[int]</code> in Python or <code>List&lt;Integer&gt;</code> in Java?</strong></summary>
+
+.NET generics are <strong>reified</strong>, so <code>List&lt;int&gt;</code> stores raw unboxed 32-bit integers in a contiguous <code>int[]</code> rather than heap-allocated boxed objects/pointers.
+</details>
+
+---
+
+## Summary
+
+- **Deferred execution:** LINQ operators build lazy pipelines that re-run on every enumeration; use `ToList()` once for a snapshot.
+- **Grouping trap:** C# `GroupBy` is global, while Python `itertools.groupby` is adjacency-based and requires sorting first.
+- **Efficient lookups:** Prefer `TryGetValue` over `ContainsKey` + indexer to avoid double hashing.
+- **Safe, reified collections:** .NET generics avoid boxing, and returning `_list.AsReadOnly()` protects internal state even against casts.
 
 > [!check]
 > - I can say that a LINQ query is lazy and runs again on every enumeration

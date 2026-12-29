@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A class diagram shows types; an object diagram shows values.** Never put `title = Dune` in a class box or `String` in an object box.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then draw `Account` as a class box and as two object boxes.
 
 ## A puzzle: one class box, two objects
@@ -375,6 +377,72 @@ KEEP SMALL   draw what the requirement mentions, nothing more
 > - I can draw an object as `name : Class` with values
 > - I can say what is shared by a class and what is per object
 > - I can explain why a diagram shows structure, not every line of code
+
+> [!cheatsheet] Class Boxes & Class vs. Object — Master Cheat Sheet
+> ### 1. Class Box & Visibility
+> - **Three Compartments:** Top = `PascalCase` name (with optional `<<interface>>`, `<<abstract>>`, `<<enumeration>>`); Middle = attributes (`visibility name : type`); Bottom = methods (`visibility name(params) return`).
+> - **Visibility & Modifiers:** `+` public, `-` private, `#` protected, `~` package/internal; static members are underlined (or `$` in Mermaid) and abstract members are italicized (or `*` in Mermaid).
+>
+> ### 2. Class Diagram vs. Object Diagram
+> - **Class Diagram:** Blueprint showing **types** (`-balanceCents : int`) and the 2–4 key behavioural methods; omit noisy getters/setters.
+> - **Object Diagram:** Runtime snapshot titled `name : Class` (e.g., `book1 : Book`) showing concrete **values** (`title = "Dune"`).
+>
+> ### 3. Diagramming Checklist
+> - [ ] Keep class boxes to 2–4 story-carrying methods; leave out trivial getters, setters, and constructors
+> - [ ] Never put runtime values (`title = Dune`) in a class box or types (`String`) in an object box
+> - [ ] Mark shared class-level state as static (`$` / underlined) and instance state without it
+> - [ ] Draw the smallest diagram that answers the design question (6 boxes beat 60)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Class Boxes & Objects Quiz](/practice/quiz/lld-uml-01-class-boxes-objects/).
+
+<details>
+<summary><strong>1. What are the three compartments of a UML class box from top to bottom?</strong></summary>
+
+Top: class name (in <code>PascalCase</code>, with any stereotype above it). Middle: attributes (<code>visibility name : type</code>). Bottom: operations/methods (<code>visibility name(params) return</code>).
+</details>
+
+<details>
+<summary><strong>2. What do the UML visibility symbols <code>+</code>, <code>-</code>, <code>#</code>, and <code>~</code> mean?</strong></summary>
+
+<code>+</code> is public, <code>-</code> is private, <code>#</code> is protected, and <code>~</code> is package/internal.
+</details>
+
+<details>
+<summary><strong>3. How are static and abstract members marked in UML and Mermaid?</strong></summary>
+
+In classic UML, static members are underlined and abstract members are italicized. In Mermaid <code>classDiagram</code> syntax, static members end with <code>$</code> and abstract members end with <code>*</code>.
+</details>
+
+<details>
+<summary><strong>4. What is the key difference between a class diagram and an object diagram?</strong></summary>
+
+A class diagram models the static blueprint with attribute <strong>names and types</strong>, whereas an object diagram captures a runtime snapshot of specific instances titled <code>name : Class</code> with concrete <strong>values</strong>.
+</details>
+
+<details>
+<summary><strong>5. Why should you omit trivial getters and setters from a UML class box?</strong></summary>
+
+Readers assume basic accessors exist. Listing 12 trivial methods creates visual noise that hides the 2–4 behavioural methods that actually carry the design story.
+</details>
+
+<details>
+<summary><strong>6. In the Account puzzle, why did <code>a.deposit(5)</code> change Ann's balance to 15 while Bob stayed at 0 and <code>Account.bank</code> stayed "Acme"?</strong></summary>
+
+Instance attributes (<code>owner</code>, <code>balance</code>) live per object in each instance's <code>__dict__</code>, while <code>bank</code> is a class (static) attribute shared by all instances on <code>Account</code>.
+</details>
+
+---
+
+## Summary
+
+- **Class boxes** organize structure into three rows: name (with optional stereotype), attributes (`visibility name : type`), and key behavioural methods.
+- **Visibility & modifiers** use `+`, `-`, `#`, `~` for access, underlining (`$`) for class-level static members, and italics (`*`) for abstract members.
+- **Class vs. object** separates compile-time types (class blueprint) from runtime values (`name : Class` instance snapshots).
+- **Signal over noise:** omit boilerplate getters/setters and keep diagrams focused on the few classes and methods needed to explain the requirement.
 
 ## Go deeper on the site
 

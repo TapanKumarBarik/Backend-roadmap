@@ -1,0 +1,211 @@
+{
+  "title": "LLD Python: Functions, *args, **kwargs, Closures and Scope",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/03-functions-args-kwargs-closures-and-scope/README.md",
+  "description": "Parameter kinds, *args/**kwargs packing and unpacking, LEGB scope resolution, closures, late binding, and recursion limits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In `def f(*args, **kwargs):`, what types are `args` and `kwargs` inside `f`?",
+      "options": [
+        { "id": "a", "text": "`list` and `dict`" },
+        { "id": "b", "text": "`tuple` and `dict`" },
+        { "id": "c", "text": "`tuple` and `set`" },
+        { "id": "d", "text": "`list` and `tuple`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`*args` collects extra positional arguments into a `tuple`; `**kwargs` collects extra keyword arguments into a `dict`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `def f(a, /, b, *, c):`, which call is valid?",
+      "options": [
+        { "id": "a", "text": "`f(a=1, b=2, c=3)`" },
+        { "id": "b", "text": "`f(1, 2, 3)`" },
+        { "id": "c", "text": "`f(1, b=2, c=3)`" },
+        { "id": "d", "text": "`f(1, 2)`" }
+      ],
+      "answer": ["c"],
+      "explanation": "`a` is positional-only (before `/`), `b` can be positional or keyword, and `c` is keyword-only (after `*`) with no default."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does LEGB stand for in Python name resolution?",
+      "options": [
+        { "id": "a", "text": "Lexical, Environment, Global, Base" },
+        { "id": "b", "text": "Local, Enclosing, Global, Built-in" },
+        { "id": "c", "text": "Local, External, Generic, Bound" },
+        { "id": "d", "text": "Loop, Enclosing, Global, Block" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python searches Local, then Enclosing function scopes, then Global (module), then Built-in."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `[lambda: i for i in range(3)]` evaluate to when each lambda is called?",
+      "options": [
+        { "id": "a", "text": "`[0, 1, 2]`" },
+        { "id": "b", "text": "`[2, 2, 2]`" },
+        { "id": "c", "text": "`[0, 0, 0]`" },
+        { "id": "d", "text": "Raises `NameError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "All three lambdas close over the same loop variable `i`, whose final value is `2`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you fix the late-binding loop closure bug?",
+      "options": [
+        { "id": "a", "text": "Use `global i`" },
+        { "id": "b", "text": "Bind the current value early with `lambda i=i: i` or `functools.partial`" },
+        { "id": "c", "text": "Wrap the list comprehension in `tuple(...)`" },
+        { "id": "d", "text": "Use `nonlocal i`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default arguments are evaluated once when each lambda is created, capturing the current value of `i`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between `global x` and `nonlocal x`?",
+      "options": [
+        { "id": "a", "text": "`global` targets module scope; `nonlocal` targets the nearest enclosing function scope" },
+        { "id": "b", "text": "`nonlocal` targets module scope; `global` targets built-ins" },
+        { "id": "c", "text": "They are identical" },
+        { "id": "d", "text": "`nonlocal` creates a new variable in the current function" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nonlocal` rebinds a variable in an enclosing function's scope and cannot reach module globals."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `x = 10; def f(): print(x); x = 20; f()` raise `UnboundLocalError`?",
+      "options": [
+        { "id": "a", "text": "`x` is immutable" },
+        { "id": "b", "text": "Assigning `x = 20` inside `f` makes `x` local for the whole function, so `print(x)` reads an unassigned local" },
+        { "id": "c", "text": "Functions cannot read module globals" },
+        { "id": "d", "text": "`print` shadows `x`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python determines scope statically at compile time: any assignment to `x` in `f` makes `x` local throughout `f`."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Python's `if` and `for` blocks create their own separate local scopes like functions do.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "In Python, modules, classes, and functions create scopes, not `if` or `for` blocks."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where does Python store variables captured by a closure?",
+      "options": [
+        { "id": "a", "text": "In `sys.modules`" },
+        { "id": "b", "text": "In cell objects referenced by `__closure__`" },
+        { "id": "c", "text": "In `builtins.__dict__`" },
+        { "id": "d", "text": "In `globals()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Captured enclosing variables are stored in cell objects accessible via `fn.__closure__`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if you call `f(a=1, **{'a': 2})` on `def f(a): ...`?",
+      "options": [
+        { "id": "a", "text": "`a` becomes `2`" },
+        { "id": "b", "text": "`a` becomes `1`" },
+        { "id": "c", "text": "Raises `TypeError: got multiple values for keyword argument 'a'`" },
+        { "id": "d", "text": "`a` becomes `(1, 2)`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Passing the same keyword argument both explicitly and via `**` raises `TypeError`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: CPython performs tail-call optimization (TCO) on tail-recursive functions.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "CPython does not optimize tail calls; deep recursion hits `sys.getrecursionlimit()` and raises `RecursionError`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why are keyword-only parameters (`def send(msg, *, retry=False, urgent=False):`) recommended for boolean flags?",
+      "options": [
+        { "id": "a", "text": "They run faster" },
+        { "id": "b", "text": "They force readable call sites (`send('hi', urgent=True)`) instead of cryptic `send('hi', False, True)`" },
+        { "id": "c", "text": "They use less memory" },
+        { "id": "d", "text": "They make the function thread-safe" }
+      ],
+      "answer": ["b"],
+      "explanation": "Keyword-only flags prevent positional argument mix-ups and make call sites self-documenting."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which standard-library helper provides a thread-safe atomic counter for CPython?",
+      "options": [
+        { "id": "a", "text": "`itertools.count()`" },
+        { "id": "b", "text": "`functools.partial()`" },
+        { "id": "c", "text": "`collections.deque()`" },
+        { "id": "d", "text": "`math.fsum()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In CPython, `next(itertools.count())` executes in C under the GIL without releasing it mid-increment."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `def wrapper(*args, **kwargs): return target(*args, **kwargs)` do?",
+      "options": [
+        { "id": "a", "text": "Converts all arguments to strings" },
+        { "id": "b", "text": "Forwards any positional and keyword arguments to `target`" },
+        { "id": "c", "text": "Drops keyword arguments" },
+        { "id": "d", "text": "Caches the return value" }
+      ],
+      "answer": ["b"],
+      "explanation": "Packing with `*args, **kwargs` and unpacking with `*args, **kwargs` transparently forwards calls."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Mutating `kwargs` inside `def f(**kwargs): kwargs['x'] = 1` mutates the dictionary passed as `f(**d)` by the caller.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`**kwargs` creates a brand-new dictionary for the call, so modifying `kwargs` does not affect the caller's dict `d`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you avoid `def f(*args, **kwargs)` on a normal public API that isn't forwarding?",
+      "options": [
+        { "id": "a", "text": "It is a syntax error in Python 3.12+" },
+        { "id": "b", "text": "It hides the function's contract from callers, type checkers, and IDE autocomplete" },
+        { "id": "c", "text": "It forbids positional arguments" },
+        { "id": "d", "text": "It makes the function a generator" }
+      ],
+      "answer": ["b"],
+      "explanation": "Explicit parameters document the contract, catch typos early, and enable static analysis and IDE support."
+    }
+  ]
+}

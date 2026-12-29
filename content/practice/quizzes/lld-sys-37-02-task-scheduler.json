@@ -1,0 +1,211 @@
+{
+  "title": "LLD: Delayed & Recurring Task Scheduler",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/37-pub-sub-and-task-scheduler/02-task-scheduler/README.md",
+  "description": "Min-heap scheduling on (run_at, counter, task), Condition.wait, monotonic clocks, O(1) lazy cancellation, and fixed-rate vs fixed-delay.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which data structure lets a task scheduler peek the next due job in O(1) and insert a new job in O(log n)?",
+      "options": [
+        { "id": "a", "text": "Min-heap keyed by run_at" },
+        { "id": "b", "text": "Unsorted list" },
+        { "id": "c", "text": "Hash set" },
+        { "id": "d", "text": "Stack" }
+      ],
+      "answer": ["a"],
+      "explanation": "A min-heap keeps the smallest run_at at index 0 in O(1) and supports push/pop in O(log n)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do we include a monotonic integer counter in the heap tuple (run_at, counter, task)?",
+      "options": [
+        { "id": "a", "text": "To break ties FIFO and prevent Python from comparing unorderable task payloads (TypeError)" },
+        { "id": "b", "text": "To encrypt the task payload" },
+        { "id": "c", "text": "To make the heap a max-heap" },
+        { "id": "d", "text": "To count cancelled tasks" }
+      ],
+      "answer": ["a"],
+      "explanation": "When two tasks share the exact same run_at, the unique counter breaks ties in FIFO order without comparing task objects."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is Condition.wait(timeout) strictly better than a while-loop with time.sleep(0.05)?",
+      "options": [
+        { "id": "a", "text": "Condition.wait sleeps with 0% CPU until the exact deadline or an earlier insert notify()" },
+        { "id": "b", "text": "time.sleep(0.05) cannot be used in Python" },
+        { "id": "c", "text": "Condition.wait executes tasks on the heap thread" },
+        { "id": "d", "text": "Condition.wait sorts the heap automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Polling wastes CPU and adds jitter; Condition.wait wakes at the exact deadline or immediately when notified."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you cancel a scheduled task in O(1) without scanning the binary heap?",
+      "options": [
+        { "id": "a", "text": "Sort the heap on every cancel" },
+        { "id": "b", "text": "Set task.cancelled = True (lazy tombstone) and discard it when popped from the top" },
+        { "id": "c", "text": "Clear the entire heap" },
+        { "id": "d", "text": "Wait until the task finishes running" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lazy tombstone deletion marks the task cancelled in O(1) and skips it when it reaches heap[0]."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should happen if lazy-cancelled tombstones accumulate to over 50% of the heap?",
+      "options": [
+        { "id": "a", "text": "Compact/rebuild the heap with only active tasks" },
+        { "id": "b", "text": "Ignore it forever" },
+        { "id": "c", "text": "Switch to wall-clock time" },
+        { "id": "d", "text": "Run the cancelled tasks anyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compacting the heap when tombstones exceed 50% bounds memory growth and keeps heap height small."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why must a scheduler use a monotonic clock instead of wall-clock time (time.time() / DateTime.UtcNow)?",
+      "options": [
+        { "id": "a", "text": "Wall-clock time can jump forward or backward on NTP sync or DST changes" },
+        { "id": "b", "text": "Monotonic clocks return formatted ISO strings" },
+        { "id": "c", "text": "Wall-clock time is always slower" },
+        { "id": "d", "text": "Monotonic clocks sync across servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "A wall-clock jump can fire all future tasks at once or stall the scheduler."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A recurring job runs every 10s, and one execution takes 12s. What does fixed-rate scheduling do?",
+      "options": [
+        { "id": "a", "text": "Schedules the next run at prev_run_at + 10s (trying to catch up)" },
+        { "id": "b", "text": "Schedules the next run at completion_time + 10s" },
+        { "id": "c", "text": "Cancels the job permanently" },
+        { "id": "d", "text": "Halves the interval to 5s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixed-rate anchors on prev_run_at + interval, whereas fixed-delay anchors on completion_time + interval."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which recurring mode guarantees a 10-second quiet gap after each execution finishes?",
+      "options": [
+        { "id": "a", "text": "Fixed-rate" },
+        { "id": "b", "text": "Fixed-delay" },
+        { "id": "c", "text": "Cron-burst" },
+        { "id": "d", "text": "Busy-wait" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fixed-delay schedules the next run at completion_time + interval, preventing overlapping runs."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The dispatcher thread should run task callbacks synchronously inside its heap loop.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Running tasks on the dispatcher thread stalls all other due tasks; hand them to a bounded worker pool."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens to a task scheduled with a run_at in the past?",
+      "options": [
+        { "id": "a", "text": "It is silently dropped" },
+        { "id": "b", "text": "It is due immediately and runs on the next pass" },
+        { "id": "c", "text": "It raises ValueError" },
+        { "id": "d", "text": "It waits 24 hours" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because run_at <= now is already true, the dispatcher picks it up on the next pass."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When a new task is inserted with a run_at earlier than the current heap[0], what must the scheduler do?",
+      "options": [
+        { "id": "a", "text": "Call condition.notify() so the sleeping dispatcher wakes and recalculates its wait timeout" },
+        { "id": "b", "text": "Wait for the old timeout to expire" },
+        { "id": "c", "text": "Rebuild the worker pool" },
+        { "id": "d", "text": "Drop the earlier task" }
+      ],
+      "answer": ["a"],
+      "explanation": "Notifying the condition variable prevents the dispatcher from oversleeping past the new earlier deadline."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the puzzle, pushing two tuples (1, {'a': 1}) and (1, {'b': 2}) onto a Python heap without a counter raises TypeError.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Equal timestamps force Python to compare the dict payloads with <, which raises TypeError."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you unit test a delayed task scheduler without slow time.sleep() calls?",
+      "options": [
+        { "id": "a", "text": "Inject a controllable fake clock and advance it deterministically in tests" },
+        { "id": "b", "text": "Use random sleep intervals" },
+        { "id": "c", "text": "Only test tasks with 0ms delay" },
+        { "id": "d", "text": "Disable assertions in CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting a fake clock lets tests step through virtual time instantaneously."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In C#, which generic collection introduced in .NET 6 models a min-heap cleanly?",
+      "options": [
+        { "id": "a", "text": "PriorityQueue<TElement, TPriority>" },
+        { "id": "b", "text": "Stack<T>" },
+        { "id": "c", "text": "HashSet<T>" },
+        { "id": "d", "text": "LinkedList<T>" }
+      ],
+      "answer": ["a"],
+      "explanation": "PriorityQueue<TElement, TPriority> provides O(log n) Enqueue and Dequeue."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why use a bounded worker pool rather than spawning a brand-new thread per due task?",
+      "options": [
+        { "id": "a", "text": "A burst of 10,000 due tasks would otherwise exhaust OS threads and memory" },
+        { "id": "b", "text": "Python cannot spawn threads dynamically" },
+        { "id": "c", "text": "Worker pools bypass the heap" },
+        { "id": "d", "text": "New threads cannot run lambdas" }
+      ],
+      "answer": ["a"],
+      "explanation": "A bounded pool caps concurrency and prevents thread-explosion under bursts."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Python's itertools.count(), calling next(counter) yields strictly increasing integers suitable for FIFO tie-breaking.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each call returns a unique increasing integer, ensuring earlier-scheduled tasks sort before later ones at the same timestamp."
+    }
+  ]
+}

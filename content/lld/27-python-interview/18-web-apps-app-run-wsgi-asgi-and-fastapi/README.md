@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] `app.run()` / `flask run` / `uvicorn --reload` are for development. In production run the app under a real server (gunicorn with workers, or uvicorn/gunicorn+uvicorn workers) behind a reverse proxy (nginx / cloud LB), with the `if __name__ == "__main__"` guard around any `app.run`.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file — sections 1–4 need only the standard library; section 5 needs `pip install fastapi httpx` (and `pydantic`, which FastAPI pulls in). Then run the [web lab](#try-it--web-lab-runnable) below: it serves a WSGI app with the stdlib's `wsgiref` (that is all `app.run()` is), writes an ASGI middleware, and **measures** a blocking call inside `async def` against a plain `def` on a real uvicorn server. Draw request flow through proxy → server → middleware → handler in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: a web app in ten lines
@@ -643,6 +645,70 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: web apps, WSGI, ASGI and FastAPI](/practice/quiz/python-interview-web-apps-wsgi-asgi/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What is the difference between WSGI and ASGI?</strong></summary>
+
+**WSGI** (`app(environ, start_response)`) is synchronous and HTTP-only (one request per worker thread/process). **ASGI** (`await app(scope, receive, send)`) is asynchronous and supports HTTP, WebSockets, and lifespan events.
+
+</details>
+
+<details>
+<summary><strong>2. Why must `app.run(debug=True)` never be used in production?</strong></summary>
+
+`app.run()` uses a single-process, non-hardened dev server, and `debug=True` exposes an interactive debugger console capable of executing arbitrary Python code.
+
+</details>
+
+<details>
+<summary><strong>3. In FastAPI, when should a route handler be `async def` vs plain `def`?</strong></summary>
+
+Use `async def` only when all I/O inside is awaited/non-blocking (runs on the event loop). Use plain `def` for synchronous blocking libraries so FastAPI runs it in a threadpool instead of stalling the loop.
+
+</details>
+
+<details>
+<summary><strong>4. How does FastAPI `Depends` handle repeated dependencies in one request, and how do you override it in tests?</strong></summary>
+
+`Depends` caches the resolved dependency per request by default (unless `use_cache=False`). In tests, set `app.dependency_overrides[get_db] = fake_db` without monkeypatching.
+
+</details>
+
+<details>
+<summary><strong>5. If you run Gunicorn with 4 worker processes, is an in-process Python dict cache shared across requests?</strong></summary>
+
+No. Each worker is a separate OS process with its own memory and GIL, so in-process globals are isolated per worker. Shared state belongs in Redis or a database.
+
+</details>
+
+<details>
+<summary><strong>6. What HTTP status code does FastAPI return when a Pydantic request body fails validation?</strong></summary>
+
+`422 Unprocessable Entity` with a structured `detail` list naming the failing fields (`loc`) and error types.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Web Apps — app.run, WSGI, ASGI and FastAPI](/practice/quiz/lld-py-18-wsgi-asgi-fastapi/).
+
+> [!cheatsheet] Web Apps (`app.run`, WSGI, ASGI & FastAPI) — Master Cheat Sheet
+> ### 1. Protocols & Servers
+> - **WSGI (Sync):** `app(environ, start_response) -> [bytes]`; served by Gunicorn / uWSGI / Waitress.
+> - **ASGI (Async):** `await app(scope, receive, send)`; HTTP + WebSockets + lifespan; served by Uvicorn / Hypercorn.
+> - **Production Topology:** Reverse proxy (nginx / ALB) → Gunicorn (`-w N` worker processes, or Uvicorn workers) → app; each worker has its own memory and GIL.
+>
+> ### 2. FastAPI & Middleware
+> - **`async def` vs `def`:** `async def` runs on the event loop (never block!); `def` runs in a threadpool.
+> - **Validation & Errors:** Pydantic validates inputs (422) and generates OpenAPI; map domain exceptions with `@app.exception_handler`.
+> - **DI (`Depends`):** Per-request cached by default; swap in tests via `app.dependency_overrides`.
+> - **Middleware:** Callable wrapping another callable (Chain of Responsibility).
+>
+> ### 3. Interview Checklist
+> - [ ] Guard `app.run()` with `if __name__ == "__main__":` and never ship `debug=True`
+> - [ ] Never call `time.sleep()` or `requests.get()` inside an `async def` route
+> - [ ] Externalize shared state (sessions, rate limits, caches) to Redis/DB across workers
+> - [ ] Keep routes thin; put business logic in services and configure outbound timeouts
+
 ## Check yourself
 
 > [!check]
@@ -664,6 +730,13 @@ For more practice, take the full quiz set [Python interview: web apps, WSGI, ASG
 - [PEP 3333: WSGI](https://peps.python.org/pep-3333/) · [ASGI spec](https://asgi.readthedocs.io/en/latest/)
 - [FastAPI: Dependencies](https://fastapi.tiangolo.com/tutorial/dependencies/) · [Concurrency and async/await](https://fastapi.tiangolo.com/async/)
 - [Flask: Deploying to production](https://flask.palletsprojects.com/en/stable/deploying/)
+
+## Summary
+
+- **WSGI vs ASGI:** Web frameworks expose a standard callable—synchronous `app(environ, start_response)` for WSGI or asynchronous `await app(scope, receive, send)` for ASGI.
+- **Dev vs production:** `app.run()` is only a dev server; production runs multiple worker processes (Gunicorn/Uvicorn) behind a reverse proxy with shared state in Redis/DB.
+- **FastAPI concurrency rule:** Use `async def` only with non-blocking awaited I/O; use plain `def` for blocking libraries so they run in a threadpool.
+- **Clean testing & boundaries:** Pydantic handles boundary validation (422), exception handlers map domain errors, and `Depends` + `dependency_overrides` enable clean test doubles.
 
 ## Next
 

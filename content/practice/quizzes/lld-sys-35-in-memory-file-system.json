@@ -1,0 +1,213 @@
+{
+  "title": "LLD: In-Memory File System",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/35-in-memory-file-system/README.md",
+  "description": "Composite pattern for File and Directory, path resolution with . and .., type guards for cd/cat/ls, and extensions like RBAC and find.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which design pattern lets File and Directory share a single FsNode abstraction so size() works uniformly on both?",
+      "options": [
+        { "id": "a", "text": "Composite" },
+        { "id": "b", "text": "Flyweight" },
+        { "id": "c", "text": "Singleton" },
+        { "id": "d", "text": "Builder" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Composite pattern treats individual leaves (File) and containers (Directory) uniformly through a shared FsNode interface."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Directory.size() compute its result in an in-memory file system?",
+      "options": [
+        { "id": "a", "text": "It returns the count of immediate children" },
+        { "id": "b", "text": "It returns 0 for all directories" },
+        { "id": "c", "text": "It sums child.size() recursively across all children" },
+        { "id": "d", "text": "It returns the length of the directory name" }
+      ],
+      "answer": ["c"],
+      "explanation": "A directory's size is the recursive sum of the sizes of its child nodes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When resolving a path, where does traversal start if the path begins with '/'?",
+      "options": [
+        { "id": "a", "text": "At cwd" },
+        { "id": "b", "text": "At root" },
+        { "id": "c", "text": "At cwd.parent" },
+        { "id": "d", "text": "It raises ValueError" }
+      ],
+      "answer": ["b"],
+      "explanation": "A leading '/' indicates an absolute path, so resolution starts from the root directory."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What should _resolve() do when it encounters an empty segment '' or '.'?",
+      "options": [
+        { "id": "a", "text": "Raise FileNotFoundError" },
+        { "id": "b", "text": "Reset to root" },
+        { "id": "c", "text": "Move to parent" },
+        { "id": "d", "text": "Stay on the current node and continue" }
+      ],
+      "answer": ["d"],
+      "explanation": "Empty segments (from leading/trailing/double slashes) and '.' refer to the current directory."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should happen when '..' is resolved at the root directory?",
+      "options": [
+        { "id": "a", "text": "Stay at root" },
+        { "id": "b", "text": "Raise FileNotFoundError" },
+        { "id": "c", "text": "Return None" },
+        { "id": "d", "text": "Create a new parent directory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Root has no parent (parent is None), so 'curr = curr.parent or self.root' keeps it at root."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Suppose /app/b.txt is a File. What should _resolve('/app/b.txt/x') do?",
+      "options": [
+        { "id": "a", "text": "Create a directory named b.txt" },
+        { "id": "b", "text": "Return b.txt" },
+        { "id": "c", "text": "Raise FileNotFoundError because b.txt is not a Directory" },
+        { "id": "d", "text": "Ignore '/x' and return b.txt" }
+      ],
+      "answer": ["c"],
+      "explanation": "Walking into a File as if it were a Directory must fail with FileNotFoundError (or NotADirectoryError), never AttributeError."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Calling cd('/app/b.txt') when b.txt is a File should succeed and set cwd to b.txt.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "cd must check isinstance(node, Directory) and raise NotADirectoryError when given a File."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What should cat('/app/logs') do when '/app/logs' is a Directory?",
+      "options": [
+        { "id": "a", "text": "Return the list of file names" },
+        { "id": "b", "text": "Raise IsADirectoryError" },
+        { "id": "c", "text": "Return an empty string" },
+        { "id": "d", "text": "Concatenate all files inside" }
+      ],
+      "answer": ["b"],
+      "explanation": "cat reads file content; passing a Directory must raise IsADirectoryError."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does ls('/app/a.txt') return when given a File path?",
+      "options": [
+        { "id": "a", "text": "The file's content" },
+        { "id": "b", "text": "An empty list" },
+        { "id": "c", "text": "A single-element list containing the file name" },
+        { "id": "d", "text": "The parent directory's children" }
+      ],
+      "answer": ["c"],
+      "explanation": "Standard in-memory FS semantics return [node.name] when ls is called on a File, and sorted child names on a Directory."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does ls() sort directory child names before returning them?",
+      "options": [
+        { "id": "a", "text": "To guarantee deterministic, lexicographical output regardless of insertion order" },
+        { "id": "b", "text": "Because Python dicts cannot be iterated directly" },
+        { "id": "c", "text": "To reduce memory usage" },
+        { "id": "d", "text": "To filter out hidden files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sorting child keys guarantees a stable, predictable order independent of creation order."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is storing a parent reference on each FsNode useful?",
+      "options": [
+        { "id": "a", "text": "It eliminates the need for a children dictionary" },
+        { "id": "b", "text": "It lets '..' resolve in O(1) without re-walking from root" },
+        { "id": "c", "text": "It automatically sorts children" },
+        { "id": "d", "text": "It prevents duplicate filenames" }
+      ],
+      "answer": ["b"],
+      "explanation": "With a parent pointer, stepping up via '..' is an O(1) pointer hop."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does File.size() measure UTF-8 byte size accurately in Python and C#?",
+      "options": [
+        { "id": "a", "text": "len(content) in Python and content.Length in C#" },
+        { "id": "b", "text": "len(content.encode('utf-8')) in Python and Encoding.UTF8.GetByteCount(Content) in C#" },
+        { "id": "c", "text": "sys.getsizeof(content)" },
+        { "id": "d", "text": "content.count(' ')" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multi-byte UTF-8 characters take more than 1 byte, so UTF-8 byte count gives the true byte size."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If ls() is called far more often than mkdir() or write_file(), how can you avoid sorting keys on every ls()?",
+      "options": [
+        { "id": "a", "text": "Store children in a sorted structure like SortedDictionary in C#" },
+        { "id": "b", "text": "Store children in a hash set" },
+        { "id": "c", "text": "Cache the entire file system as a string" },
+        { "id": "d", "text": "Disable mkdir" }
+      ],
+      "answer": ["a"],
+      "explanation": "A balanced tree / SortedDictionary keeps keys sorted on write so reads don't re-sort."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which combination of patterns best supports 'find / -name \"*.log\"' with composable filters?",
+      "options": [
+        { "id": "a", "text": "Singleton and Prototype" },
+        { "id": "b", "text": "Visitor/DFS traversal with Specification predicates" },
+        { "id": "c", "text": "Memento and Flyweight" },
+        { "id": "d", "text": "Adapter and Bridge" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Visitor or DFS walks Directory.children and tests each node against composable Specification predicates."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In mkdir('/a/b/c'), if 'b' already exists as a File, mkdir should overwrite it with a Directory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "mkdir must raise NotADirectoryError (or InvalidOperationException) if an intermediate segment is already a File."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How would you cleanly add chmod / RBAC permissions to FsNode?",
+      "options": [
+        { "id": "a", "text": "Hardcode admin checks inside File.size()" },
+        { "id": "b", "text": "Add PermissionMask + ownerId on FsNode and delegate checks to a PermissionChecker strategy" },
+        { "id": "c", "text": "Duplicate the FileSystem class for each role" },
+        { "id": "d", "text": "Store permissions in a global list" }
+      ],
+      "answer": ["b"],
+      "explanation": "Attaching metadata to FsNode and delegating authorization to a PermissionChecker strategy keeps FileSystem clean and extensible."
+    }
+  ]
+}

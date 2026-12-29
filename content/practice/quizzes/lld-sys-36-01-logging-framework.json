@@ -1,0 +1,213 @@
+{
+  "title": "LLD: Logging Framework",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/01-logging-framework/README.md",
+  "description": "Level gating, lazy message evaluation, Formatter vs Appender separation, and non-blocking bounded AsyncAppender queues.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the correct order of stages in a high-throughput logging pipeline?",
+      "options": [
+        { "id": "a", "text": "Format -> Gate -> Deliver" },
+        { "id": "b", "text": "Deliver -> Format -> Gate" },
+        { "id": "c", "text": "Gate (level check) -> Format -> Deliver (async queue)" },
+        { "id": "d", "text": "Acquire global lock -> Write to disk -> Check level" }
+      ],
+      "answer": ["c"],
+      "explanation": "Gating first ensures suppressed log levels incur zero formatting or queuing overhead."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does logger.debug(json.dumps(cart)) still waste CPU when min_level is INFO?",
+      "options": [
+        { "id": "a", "text": "Python and C# evaluate method arguments eagerly before entering logger.debug()" },
+        { "id": "b", "text": "INFO includes DEBUG" },
+        { "id": "c", "text": "json.dumps runs on a background thread" },
+        { "id": "d", "text": "The formatter runs before the level check" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eager argument evaluation runs json.dumps(cart) before logger.debug() can check the level."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you avoid eager serialization cost for suppressed DEBUG logs?",
+      "options": [
+        { "id": "a", "text": "Pass a lazy Callable / Func<string> or guard with is_enabled(LogLevel.DEBUG)" },
+        { "id": "b", "text": "Use an unbounded queue" },
+        { "id": "c", "text": "Catch exceptions in the formatter" },
+        { "id": "d", "text": "Increase the mutex timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "A lambda/Func<string> is only invoked after the level check passes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should Formatter and Appender be separate abstractions?",
+      "options": [
+        { "id": "a", "text": "To force every appender to use JSON" },
+        { "id": "b", "text": "To avoid an N x M class explosion coupling formats to destinations" },
+        { "id": "c", "text": "Because Python does not allow inheritance" },
+        { "id": "d", "text": "So appenders can bypass level filtering" }
+      ],
+      "answer": ["b"],
+      "explanation": "Separating Formatter (Strategy) from Appender (Sink) lets any format pair with any output destination."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What caused the synchronous file-lock stampede in the production war story?",
+      "options": [
+        { "id": "a", "text": "Too many JSON keys" },
+        { "id": "b", "text": "Holding a global mutex across slow disk write()/flush() calls" },
+        { "id": "c", "text": "Using IntEnum for LogLevel" },
+        { "id": "d", "text": "Using UTC timestamps" }
+      ],
+      "answer": ["b"],
+      "explanation": "All 200 HTTP worker threads piled up behind the single lock while disk fsync() stalled."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the danger of using an unbounded queue in AsyncAppender?",
+      "options": [
+        { "id": "a", "text": "Logs will be formatted twice" },
+        { "id": "b", "text": "If the sink stalls, queued log strings grow until the process crashes with OOM" },
+        { "id": "c", "text": "It blocks the caller thread immediately" },
+        { "id": "d", "text": "It drops DEBUG logs" }
+      ],
+      "answer": ["b"],
+      "explanation": "An unbounded queue buffers without limit during a sink outage, exhausting memory."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When AsyncAppender's bounded queue is full, what should append() do?",
+      "options": [
+        { "id": "a", "text": "Block the request thread until space opens" },
+        { "id": "b", "text": "Drop the line without blocking and increment dropped_count" },
+        { "id": "c", "text": "Crash the process" },
+        { "id": "d", "text": "Resize the queue to infinity" }
+      ],
+      "answer": ["b"],
+      "explanation": "Backpressure drops rather than stalling request threads, and dropped_count keeps loss visible."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Python, queue.Queue.put_nowait() blocks the caller when maxsize is reached.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "put_nowait() immediately raises queue.Full when the bounded queue is full, allowing non-blocking drop handling."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In C#, which bounded async primitive pairs with BoundedChannelFullMode.DropWrite for an AsyncLogAppender?",
+      "options": [
+        { "id": "a", "text": "Channel.CreateBounded<string>" },
+        { "id": "b", "text": "List<string>" },
+        { "id": "c", "text": "StringBuilder" },
+        { "id": "d", "text": "HashSet<string>" }
+      ],
+      "answer": ["a"],
+      "explanation": "System.Threading.Channels.Channel.CreateBounded supports non-blocking TryWrite with DropWrite."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is keeping a dropped_count metric important?",
+      "options": [
+        { "id": "a", "text": "So log loss under backpressure is observable rather than silent" },
+        { "id": "b", "text": "To automatically retry dropped logs forever" },
+        { "id": "c", "text": "To speed up JSON serialization" },
+        { "id": "d", "text": "To sort log records by timestamp" }
+      ],
+      "answer": ["a"],
+      "explanation": "Operators need alerts when dropped_count rises so they know telemetry is being shed."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How should PII or JWT secrets be prevented from reaching log sinks?",
+      "options": [
+        { "id": "a", "text": "Disable ERROR logs" },
+        { "id": "b", "text": "Add a redacting Formatter or SensitiveDataFilter before serialization" },
+        { "id": "c", "text": "Only log on Mondays" },
+        { "id": "d", "text": "Store logs in RAM only" }
+      ],
+      "answer": ["b"],
+      "explanation": "Redaction at the Formatter/Filter stage ensures secrets never leave the process."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A LogRecord should be immutable once created so multiple appenders can safely read it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Frozen dataclasses / sealed records prevent one appender from mutating a record seen by another."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does AsyncAppender.close() do during graceful shutdown?",
+      "options": [
+        { "id": "a", "text": "Deletes all queued logs" },
+        { "id": "b", "text": "Pushes a sentinel (None / Complete) and joins the drain worker" },
+        { "id": "c", "text": "Sets min_level to DEBUG" },
+        { "id": "d", "text": "Kills the main thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Signaling completion and joining the worker ensures buffered logs are flushed before exit."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the puzzle, a logger at INFO with capacity 2 receives DEBUG(costly), INFO(costly), INFO('second'), ERROR('third'). How many times did costly() run?",
+      "options": [
+        { "id": "a", "text": "0 times" },
+        { "id": "b", "text": "1 time" },
+        { "id": "c", "text": "2 times" },
+        { "id": "d", "text": "4 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "The DEBUG call was gated out before calling costly(), so costly() ran only once for the INFO call."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In that same puzzle, what happens to ERROR('third') when the capacity-2 queue already holds 2 items?",
+      "options": [
+        { "id": "a", "text": "It evicts the first item" },
+        { "id": "b", "text": "It blocks until space is free" },
+        { "id": "c", "text": "It is dropped and dropped becomes 1" },
+        { "id": "d", "text": "It raises RuntimeError" }
+      ],
+      "answer": ["c"],
+      "explanation": "The puzzle's bounded queue drops on overflow, returns False, and increments dropped to 1."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Python base type makes LogLevel values directly comparable with >= ?",
+      "options": [
+        { "id": "a", "text": "IntEnum" },
+        { "id": "b", "text": "str" },
+        { "id": "c", "text": "dict" },
+        { "id": "d", "text": "set" }
+      ],
+      "answer": ["a"],
+      "explanation": "IntEnum members are integers, so level >= self.min_level works cleanly."
+    }
+  ]
+}

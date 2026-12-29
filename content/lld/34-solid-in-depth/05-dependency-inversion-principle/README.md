@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Business code names an interface it owns; something at the edge plugs the real one in.** Time, randomness and the network count as dependencies too.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 > [!TIP]
@@ -542,6 +544,72 @@ For more practice, take the full quiz set [SOLID in depth: dependency inversion]
 > - I can inject the clock, randomness and network as dependencies
 > - I can wire real parts only at the edge of the program
 > - I can test business code with a fake instead of a real service
+
+> [!cheatsheet] Dependency Inversion Principle (DIP) — Master Cheat Sheet
+> ### 1. DIP vs. DI vs. IoC
+> - **Dependency Inversion (Principle):** High-level policy and low-level detail both depend on an abstraction **owned by the policy** (`OrderService` -> `OrderStore` <- `SqlOrderStore`).
+> - **Dependency Injection (Technique):** Passing collaborators in from outside (constructor, method, or container); injecting a concrete class still has no inversion.
+> - **Inversion of Control (IoC):** A framework or container invokes your code instead of your code calling it.
+>
+> ### 2. Boundaries & Composition Root
+> - **Wrap Volatile/I/O Boundaries:** Databases, networks, file systems, `Clock` (`datetime.now()`), and randomness—so tests pass in-memory fakes/spies and run in milliseconds.
+> - **Composition Root:** Wire concrete implementations in one place at startup (`main` / `Program.cs` / DI container), never inside domain services.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Ensure the interface (`PaymentGateway`, `OrderStore`) lives in the **policy** package, not the adapter package
+> - [ ] Eliminate `new ConcreteDetail()` and `datetime.now()` calls inside business logic
+> - [ ] Skip interfaces for pure, stable helpers like `slugify(text)`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Dependency Inversion Principle Quiz](/practice/quiz/lld-solid-05-dip/).
+
+<details>
+<summary><strong>1. What is the difference between Dependency Inversion (DIP) and Dependency Injection (DI)?</strong></summary>
+
+<strong>DIP</strong> is the architectural rule that high-level policy should depend on abstractions it owns rather than concrete details. <strong>DI</strong> is the technique of passing dependencies in from outside (e.g., via constructor)—you can inject a concrete class and still violate DIP.
+</details>
+
+<details>
+<summary><strong>2. In a layered app with <code>billing</code> (policy) and <code>stripe_adapter</code> (detail), which package should own the <code>PaymentGateway</code> interface?</strong></summary>
+
+<code>billing</code>. If the interface lived in <code>stripe_adapter</code>, the business layer would still import and depend on the adapter package, so nothing would be inverted.
+</details>
+
+<details>
+<summary><strong>3. Why should <code>datetime.now()</code> and random generators be treated as dependencies and injected via a <code>Clock</code> or port?</strong></summary>
+
+Calling system time or randomness directly makes unit tests slow, non-deterministic, or flaky around boundaries like midnight. Injecting a <code>FixedClock</code> lets tests verify expiration rules deterministically in milliseconds.
+</details>
+
+<details>
+<summary><strong>4. What is the "composition root" and where does it live?</strong></summary>
+
+The composition root is the single place near application startup (such as <code>main()</code> or <code>Program.cs</code>) where concrete implementations are instantiated and wired into services.
+</details>
+
+<details>
+<summary><strong>5. Why did <code>Welcome()</code> fail in the puzzle while <code>WelcomeDI(spy)</code> succeeded?</strong></summary>
+
+<code>Welcome()</code> hard-wired <code>self.mailer = SmtpMailer()</code> inside its constructor, forcing a real network call. <code>WelcomeDI(port)</code> accepted an abstraction, allowing tests to pass an in-memory <code>Spy</code>.
+</details>
+
+<details>
+<summary><strong>6. When is creating an interface for DIP over-engineering?</strong></summary>
+
+When wrapping pure, stable internal helpers (like <code>slugify(text)</code>) that have no I/O, no external state, and no testing difficulty.
+</details>
+
+---
+
+## Summary
+
+- **Invert the source dependency:** high-level business policy defines and owns the port/interface; low-level adapters (`SqlOrderStore`, `SmtpMailer`) implement it.
+- **Inject at the boundary:** pass databases, networks, clocks, and randomness through constructors so domain rules stay pure and testable with in-memory fakes.
+- **Wire at the composition root:** keep concrete class instantiation confined to startup/DI configuration, never inside business services.
+- **Be pragmatic:** wrap I/O and volatile boundaries, not pure deterministic helper functions.
 
 ## Go deeper on the site
 

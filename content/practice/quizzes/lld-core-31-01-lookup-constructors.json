@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Lookup, Constructors & Overriding",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/31-oop-pillar-3-inheritance/01-lookup-constructors-and-overriding/README.md",
+  "description": "Attribute lookup order, MRO, super().__init__(), overriding vs. extending methods, instance shadowing, isinstance/issubclass, and object root.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In what order does Python look up an attribute on an instance `obj`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global scope -> class -> instance"
+        },
+        {
+          "id": "b",
+          "text": "Instance (`obj.__dict__`) -> class -> parent classes in `__mro__` order -> `object`"
+        },
+        {
+          "id": "c",
+          "text": "Parent classes -> instance -> child class"
+        },
+        {
+          "id": "d",
+          "text": "Alphabetical order of base classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python checks the instance first, then walks `type(obj).__mro__` up to `object`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if a subclass defines `__init__` and forgets to call `super().__init__(...)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python calls the parent `__init__` automatically anyway"
+        },
+        {
+          "id": "b",
+          "text": "The parent's `__init__` never runs, leaving parent attributes missing on the child instance"
+        },
+        {
+          "id": "c",
+          "text": "It raises a `SyntaxError`"
+        },
+        {
+          "id": "d",
+          "text": "The child inherits no methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Defining `__init__` overrides the parent constructor; without `super().__init__()`, parent setup is skipped."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the difference between overriding a method and extending it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Overriding replaces the parent method completely; extending calls `super().method()` inside the override to keep parent behaviour plus add new work"
+        },
+        {
+          "id": "b",
+          "text": "Extending deletes the parent method"
+        },
+        {
+          "id": "c",
+          "text": "Overriding is only allowed in C#"
+        },
+        {
+          "id": "d",
+          "text": "There is no difference"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Calling `super().method()` lets the child build on the parent's work rather than duplicating it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `Child.__mro__` show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All instances created from `Child`"
+        },
+        {
+          "id": "b",
+          "text": "The exact linear tuple of classes Python searches during attribute/method lookup"
+        },
+        {
+          "id": "c",
+          "text": "Private attributes of `Child`"
+        },
+        {
+          "id": "d",
+          "text": "Memory addresses of methods"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`__mro__` (Method Resolution Order) is the exact search order from `Child` up to `object`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If `Person` has class attribute `role = \"person\"` and `p = Person()` sets `p.role = \"guest\"`, what happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Person.role` changes to `\"guest\"` for all instances"
+        },
+        {
+          "id": "b",
+          "text": "`p.role` shadows the class attribute for `p` only; `Person.role` stays `\"person\"`"
+        },
+        {
+          "id": "c",
+          "text": "Python raises `AttributeError`"
+        },
+        {
+          "id": "d",
+          "text": "All subclasses lose `role`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assigning on `p` writes to `p.__dict__`, shadowing the class attribute on that single instance."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "For `s = Student(\"Ada\")` where `Student` inherits from `Person`, what do `isinstance(s, Person)` and `type(s) is Person` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both return `True`"
+        },
+        {
+          "id": "b",
+          "text": "`isinstance(s, Person)` is `True`; `type(s) is Person` is `False`"
+        },
+        {
+          "id": "c",
+          "text": "Both return `False`"
+        },
+        {
+          "id": "d",
+          "text": "`isinstance(s, Person)` is `False`; `type(s) is Person` is `True`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`isinstance` respects inheritance; `type(s) is Person` checks exact class identity only."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Every class in Python 3 implicitly inherits from `object` at the root of its MRO.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "All classes end at `object` in Python 3, which provides default `__repr__`, `__eq__`, etc."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `issubclass(Student, Person)` return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`True` if `Student` is `Person` or inherits (directly or indirectly) from `Person`"
+        },
+        {
+          "id": "b",
+          "text": "`True` only if `Student` is an instance"
+        },
+        {
+          "id": "c",
+          "text": "`False` if `Student` overrides `__init__`"
+        },
+        {
+          "id": "d",
+          "text": "A list of methods"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`issubclass(A, B)` checks class inheritance relationships (including `issubclass(A, A) == True`)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In C#, how does a child constructor call its parent constructor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`super().__init__(...)`"
+        },
+        {
+          "id": "b",
+          "text": "`: base(...)` in the constructor signature"
+        },
+        {
+          "id": "c",
+          "text": "`parent.init(...)`"
+        },
+        {
+          "id": "d",
+          "text": "`this.base(...)`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# uses `: base(args)` on the constructor declaration."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In C#, a method in a base class can be overridden by default without marking it `virtual` or `abstract`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "C# methods are non-virtual by default; the base class must mark them `virtual` or `abstract`, and the child uses `override`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `super()` actually mean in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always call the immediate parent class hardcoded by name"
+        },
+        {
+          "id": "b",
+          "text": "Call the *next* class in `type(self).__mro__` after the current class"
+        },
+        {
+          "id": "c",
+          "text": "Call `object` directly"
+        },
+        {
+          "id": "d",
+          "text": "Create a new superclass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`super()` delegates to the next class in the runtime MRO, which is crucial for cooperative multiple inheritance."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you avoid hardcoding `Parent.__init__(self, ...)` instead of `super().__init__(...)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hardcoding `Parent` breaks cooperative multiple inheritance and makes refactoring the base class brittle"
+        },
+        {
+          "id": "b",
+          "text": "`Parent.__init__` is a syntax error"
+        },
+        {
+          "id": "c",
+          "text": "`super()` is faster at the CPU level"
+        },
+        {
+          "id": "d",
+          "text": "Python forbids calling `Parent.__init__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`super()` follows the MRO dynamically and avoids skipping or duplicating classes in diamonds."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Python, `isinstance(True, int)` is `True` because `bool` subclasses `int`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`bool` is a subclass of `int` in Python."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If `Teacher` does NOT define `__init__`, what happens when you call `Teacher(\"Bob\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python raises `TypeError`"
+        },
+        {
+          "id": "b",
+          "text": "Python walks `Teacher.__mro__` and runs the parent `Person.__init__`"
+        },
+        {
+          "id": "c",
+          "text": "No `__init__` runs at all"
+        },
+        {
+          "id": "d",
+          "text": "`Teacher` cannot have attributes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Just like any other method, `__init__` is looked up along the MRO if not defined on the child."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When `Child` overrides `greet(self)` without calling `super().greet()`, what happens when `child.greet()` is called?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both parent and child `greet()` run automatically"
+        },
+        {
+          "id": "b",
+          "text": "Only `Child.greet()` runs"
+        },
+        {
+          "id": "c",
+          "text": "Only `Parent.greet()` runs"
+        },
+        {
+          "id": "d",
+          "text": "Python raises `RuntimeError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Lookup stops at the first matching method in `Child.__mro__`, which is `Child.greet`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Using `type(x) is Base` in business logic breaks polymorphism for subclasses of `Base`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Exact `type()` checks reject valid subclasses; use `isinstance()` if a type check is truly needed, or better yet, polymorphism."
+    }
+  ]
+}

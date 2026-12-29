@@ -1,0 +1,215 @@
+{
+  "title": "LLD Python: Metaclasses, Descriptors and @property",
+  "topic": "python",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/16-metaclasses-descriptors-and-property/README.md",
+  "description": "Descriptor protocol (data vs non-data), bound methods, __set_name__, @property, __init_subclass__, and metaclasses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What methods define a data descriptor vs a non-data descriptor?",
+      "options": [
+        { "id": "a", "text": "Data descriptors define `__get__` and `__set__` (or `__delete__`); non-data descriptors define only `__get__`" },
+        { "id": "b", "text": "Data descriptors only work on `@dataclass`" },
+        { "id": "c", "text": "Non-data descriptors define `__set__` only" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Data descriptors (`__set__`/`__delete__`) take priority over `instance.__dict__`; non-data descriptors do not."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In attribute lookup on `obj.attr`, what wins if `Cls.attr` is a data descriptor AND `'attr'` is in `obj.__dict__`?",
+      "options": [
+        { "id": "a", "text": "`obj.__dict__['attr']`" },
+        { "id": "b", "text": "The data descriptor on `Cls`" },
+        { "id": "c", "text": "`__getattr__`" },
+        { "id": "d", "text": "Raises `AttributeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lookup order is: data descriptors on the MRO → `obj.__dict__` → non-data descriptors/class attrs → `__getattr__`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does `obj.method` become a bound method that automatically passes `self`?",
+      "options": [
+        { "id": "a", "text": "Functions are non-data descriptors whose `__get__(obj, Cls)` returns a bound method with `__self__ = obj`" },
+        { "id": "b", "text": "`__init__` binds all methods into `obj.__dict__`" },
+        { "id": "c", "text": "The compiler rewrites `obj.method()` at parse time" },
+        { "id": "d", "text": "Metaclasses inject `self` into every string" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Cls.method.__get__(obj, Cls)` produces a bound method object referencing `obj` and `Cls.method`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if a descriptor stores its value on `self.value = val` instead of on `obj`?",
+      "options": [
+        { "id": "a", "text": "Every instance of the class shares that single value because the descriptor lives on the class" },
+        { "id": "b", "text": "Each instance gets its own isolated value" },
+        { "id": "c", "text": "Python raises `TypeError`" },
+        { "id": "d", "text": "The value is automatically frozen" }
+      ],
+      "answer": ["a"],
+      "explanation": "A descriptor is instantiated once per class attribute, so per-instance data must live in `obj.__dict__` (e.g. using `__set_name__`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should a descriptor's `__get__(self, obj, owner)` return when `obj is None` (accessed on the class, like `Order.qty`)?",
+      "options": [
+        { "id": "a", "text": "`None`" },
+        { "id": "b", "text": "`self` (the descriptor object itself)" },
+        { "id": "c", "text": "Raise `AttributeError`" },
+        { "id": "d", "text": "`owner`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `self` when `obj is None` lets callers inspect the descriptor on the class without crashing."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is `__set_name__(self, owner, name)` called on a descriptor?",
+      "options": [
+        { "id": "a", "text": "When the owning class is created" },
+        { "id": "b", "text": "On every attribute read" },
+        { "id": "c", "text": "Only if you attach the descriptor dynamically after class creation" },
+        { "id": "d", "text": "When `del obj` runs" }
+      ],
+      "answer": ["a"],
+      "explanation": "`type.__new__` calls `__set_name__` on descriptors in the class body at class creation time (attaching one later skips it)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does `@functools.cached_property` only compute its value once and then read directly from `obj.__dict__`?",
+      "options": [
+        { "id": "a", "text": "It is a non-data descriptor (no `__set__`), so storing the result in `obj.__dict__['name']` shadows it on future reads" },
+        { "id": "b", "text": "It uses a metaclass" },
+        { "id": "c", "text": "It mutates the class body" },
+        { "id": "d", "text": "It is a data descriptor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because `cached_property` has no `__set__`, `obj.__dict__` takes precedence once the value is cached there."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is `C().x = 2` rejected when `x` is a `@property` with no `.setter`?",
+      "options": [
+        { "id": "a", "text": "`property` is a data descriptor whose `__set__` raises `AttributeError` when `fset` is `None`" },
+        { "id": "b", "text": "`property` puts `x` in `__slots__`" },
+        { "id": "c", "text": "`property` deletes `__dict__`" },
+        { "id": "d", "text": "Python forbids setting attributes on instances" }
+      ],
+      "answer": ["a"],
+      "explanation": "`property` implements `__set__` and raises `AttributeError: property 'x' of 'C' object has no setter`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a metaclass in Python?",
+      "options": [
+        { "id": "a", "text": "The class of a class (`type` by default), which controls how classes are created" },
+        { "id": "b", "text": "Any class with `__slots__`" },
+        { "id": "c", "text": "A base class for `Exception`" },
+        { "id": "d", "text": "A decorator for functions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Just as classes create instances, metaclasses (subclasses of `type`) create classes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which hook is usually a simpler alternative to a metaclass for auto-registering subclasses of `PluginBase`?",
+      "options": [
+        { "id": "a", "text": "`__init_subclass__(cls, **kwargs)`" },
+        { "id": "b", "text": "`__del__`" },
+        { "id": "c", "text": "`__repr__`" },
+        { "id": "d", "text": "`__getattribute__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "PEP 487's `__init_subclass__` runs whenever a subclass is defined, without metaclass boilerplate or conflicts."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `type('Dyn', (), {'hello': lambda self: 'dyn'})` do?",
+      "options": [
+        { "id": "a", "text": "Returns the type name `'Dyn'`" },
+        { "id": "b", "text": "Dynamically creates a new class named `Dyn` with a `hello` method" },
+        { "id": "c", "text": "Raises `TypeError`" },
+        { "id": "d", "text": "Checks if `'Dyn'` is a class" }
+      ],
+      "answer": ["b"],
+      "explanation": "The 3-argument form `type(name, bases, namespace)` constructs a new class object at runtime."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when `class Z(X, Y): pass` inherits from `X(metaclass=M1)` and `Y(metaclass=M2)` where `M1` and `M2` are unrelated?",
+      "options": [
+        { "id": "a", "text": "Python picks `M1` silently" },
+        { "id": "b", "text": "Python raises `TypeError: metaclass conflict`" },
+        { "id": "c", "text": "Python merges `M1` and `M2` automatically" },
+        { "id": "d", "text": "`Z` gets `type` as its metaclass" }
+      ],
+      "answer": ["b"],
+      "explanation": "A derived class's metaclass must be a subclass of all its bases' metaclasses, or Python raises a metaclass conflict."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if you write `return self.other` inside `def __getattribute__(self, name):`?",
+      "options": [
+        { "id": "a", "text": "It returns `self.other` normally" },
+        { "id": "b", "text": "Infinite recursion (`RecursionError`), because `self.other` re-enters `__getattribute__`" },
+        { "id": "c", "text": "It calls `__getattr__`" },
+        { "id": "d", "text": "It returns `None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Inside `__getattribute__`, always access attributes via `object.__getattribute__(self, name)`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is `__getattr__(self, name)` invoked?",
+      "options": [
+        { "id": "a", "text": "Before `obj.__dict__`" },
+        { "id": "b", "text": "Only as a fallback when normal attribute lookup fails to find `name`" },
+        { "id": "c", "text": "On every attribute access" },
+        { "id": "d", "text": "Only on class attributes" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__getattr__` is the fallback for missing attributes; existing attributes never trigger it."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: `__slots__` entries on a class are implemented as `member_descriptor` objects.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each slot name becomes a C-level `member_descriptor` on the class that reads/writes directly into the instance struct."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the recommended order of preference from simplest to heaviest tool for class/attribute customization?",
+      "options": [
+        { "id": "a", "text": "Metaclass → descriptor → function" },
+        { "id": "b", "text": "Plain function/decorator → `__init_subclass__` → class decorator → descriptor → metaclass" },
+        { "id": "c", "text": "Always start with a metaclass" },
+        { "id": "d", "text": "Override `__getattribute__` first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use the simplest mechanism that solves the problem; metaclasses are a last resort."
+    }
+  ]
+}

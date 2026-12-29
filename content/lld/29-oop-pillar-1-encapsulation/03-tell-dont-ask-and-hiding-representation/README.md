@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Callers say what they want; the object decides.** Expose behaviour and read-only facts, not raw setters, and keep the storage a secret.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Find an `if obj.field ... : obj.field = ...` in your own code and turn it into one method on the object.
 
 ## A puzzle: a wallet that anyone could set to minus five
@@ -417,6 +419,40 @@ Hide     store integer cents, show "12.75"; change storage, not callers
 Fluent chains on immutable values (text.strip().lower()) are fine
 ```
 
+## Quiz
+
+1. **What is the core difference between "Ask" and "Tell, Don't Ask"?**
+   <details><summary>Show Answer</summary>**Ask** pulls state out of an object to make decisions outside (`if acct.balance >= 50: acct.balance -= 50`). **Tell** asks the object to perform the action (`acct.withdraw(50)`) so the rule stays with the data.</details>
+2. **What does the Law of Demeter forbid, and how do you fix `order.customer.address.city`?**
+   <details><summary>Show Answer</summary>It forbids reaching through collaborators' internals ("train wrecks"). Fix it by delegating to your direct friend: `order.shipping_city()`.</details>
+3. **Why is `text.strip().lower()` NOT a Law of Demeter violation?**
+   <details><summary>Show Answer</summary>It is a fluent pipeline on immutable string values, not navigation across internal object relationships.</details>
+4. **Why are blind `get_x()` / `set_x()` pairs on every field an anti-pattern?**
+   <details><summary>Show Answer</summary>They are encapsulation theatre—just public fields with extra syntax—leading to an anemic domain model where rules live outside the class.</details>
+5. **What does "hiding representation" buy you in practice?**
+   <details><summary>Show Answer</summary>You can change internal storage (for example, from `Decimal` to integer cents or a ledger list) without changing any caller code.</details>
+6. **When is a read-only `@property` fine under Tell, Don't Ask?**
+   <details><summary>Show Answer</summary>When callers read a fact to display or log it (such as `acct.balance`), rather than using it to decide and mutate the object from outside.</details>
+
+For more practice, take the full quiz set [LLD: Tell, Don't Ask & Hiding Representation](/practice/quiz/lld-core-29-03-tell-dont-ask/) (16 questions).
+
+> [!cheatsheet] Tell, Don't Ask & Hiding Representation — Master Cheat Sheet
+> ### 1. Tell, Don't Ask & Named Actions
+> - **Tell:** Call `acct.withdraw(50)` instead of reading `acct.balance`, checking it outside, and writing it back.
+> - **Avoid Anemic Models:** Keep business rules inside the domain class, not in external helper scripts.
+> - **Named Transitions:** Prefer `order.ship()` and `order.cancel()` over `order.set_status(...)`.
+>
+> ### 2. Law of Demeter & Representation Hiding
+> - **Talk to Friends:** Only call methods on `self`, parameters, objects you create, or direct fields—never `a.b.c.d()`.
+> - **Fluent Pipelines Are Fine:** Chaining methods on immutable values (`s.strip().lower()`) does not violate Demeter.
+> - **Hide Storage:** Keep internal representation (e.g., integer cents vs. `Decimal`, list vs. dict) private behind stable methods.
+>
+> ### 3. Refactoring Checklist
+> - [ ] Replace external `if obj.field >= x: obj.field -= x` checks with a method on `obj`
+> - [ ] Replace `a.b.c.d()` train wrecks with a single delegating method on `a`
+> - [ ] Remove unused setters; validate inside any setter that must remain
+> - [ ] Keep per-object mutable state in `__init__`, never at class scope
+
 ## Check yourself
 
 > [!check]
@@ -440,6 +476,13 @@ Fluent chains on immutable values (text.strip().lower()) are fine
 - [Python docs: `decimal`](https://docs.python.org/3/library/decimal.html)
 - [Python FAQ: Why are floating-point calculations so inaccurate?](https://docs.python.org/3/faq/design.html#why-are-floating-point-calculations-so-inaccurate)
 - [Microsoft Learn: Static members in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/static-classes-and-static-class-members)
+
+## Summary
+
+- **Tell, don't ask:** Put decisions and invariant checks inside the object that owns the data rather than pulling fields out to decide in callers.
+- **Follow the Law of Demeter:** Talk to direct collaborators (`order.shipping_city()`) instead of chaining through internal structures (`order.customer.address.city`).
+- **Skip getter/setter theatre:** Prefer named domain actions (`ship()`, `withdraw()`) over blind setters that turn classes into anemic data bags.
+- **Hide representation:** Keep storage choices like integer cents or internal ledgers secret so you can refactor internals without breaking callers.
 
 ## Next
 

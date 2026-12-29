@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **A new case should be a new class or entry, not an edit to tested code.** Only open the variation that really changes.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 > [!TIP]
@@ -488,6 +490,73 @@ For more practice, take the full quiz set [SOLID in depth: open/closed](/practic
 > - I can say what "open" and "closed" each mean
 > - I can name the cost of an abstraction built too early
 > - I can decide when a plain `if` is the better answer
+
+> [!cheatsheet] Open/Closed Principle (OCP) — Master Cheat Sheet
+> ### 1. Core Mechanism
+> - **Open for Extension:** Add new variants (e.g., `SameDay` shipping, `Platinum` discount) as new classes or registry entries.
+> - **Closed for Modification:** Tested core logic (`Checkout.shipping_cost`) stays untouched when a new variant is added.
+> - **Tools:** Polymorphic interfaces (`ShippingPolicy`), Strategy pattern, Decorator, Template Method, and plugin registries (`POLICIES` dict / DI container).
+>
+> ### 2. Smells & Trade-Offs
+> - **Smell:** A growing `if/elif` or `switch` ladder on a type tag—especially when duplicated across pricing, invoicing, and analytics.
+> - **Cost:** Indirection and guessing the wrong axis of change (a cross-cutting change still edits every class).
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Wait until the second or third variant before introducing an interface (avoid speculative abstraction)
+> - [ ] Keep the registry/wiring at the edge or DI container, not inside domain logic
+> - [ ] Define explicit failure behaviour for unknown keys (e.g., `KeyError` / `ValueError`)
+> - [ ] Leave simple, stable `if` checks (like `parse_flag`) as plain functions
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Open/Closed Principle Quiz](/practice/quiz/lld-solid-02-ocp/).
+
+<details>
+<summary><strong>1. What do "open for extension" and "closed for modification" mean in practice?</strong></summary>
+
+You can add new behaviour (extension) by writing a new class or registering a new entry, without reopening and editing the source code of existing, tested modules (closed for modification).
+</details>
+
+<details>
+<summary><strong>2. What is the classic code smell that signals an OCP violation?</strong></summary>
+
+A growing <code>if/elif</code> or <code>switch</code> ladder branching on a type string (like <code>order_kind</code> or <code>customer_type</code>) that must be edited every sprint—and is often duplicated across multiple functions.
+</details>
+
+<details>
+<summary><strong>3. In the <code>ShippingPolicy</code> example, where does the mapping of variant names to classes live?</strong></summary>
+
+In a wiring place such as a <code>POLICIES</code> registry or the DI container at startup, keeping the stable <code>Checkout</code> logic completely unaware of concrete variants.
+</details>
+
+<details>
+<summary><strong>4. Why should you wait for the second or third variant before introducing an OCP abstraction?</strong></summary>
+
+Every abstraction adds indirection and locks in a guessed axis of change. If there is only one fixed behaviour (like <code>parse_flag</code>), an interface is speculative noise.
+</details>
+
+<details>
+<summary><strong>5. What kind of requirement change can still force edits across all classes even in an OCP-compliant design?</strong></summary>
+
+A cross-cutting change—for example, requiring every <code>ShippingPolicy</code> to also accept a <code>currency</code> parameter—cuts across the axis of closure and requires updating the interface and all implementations.
+</details>
+
+<details>
+<summary><strong>6. How do SRP and OCP work together?</strong></summary>
+
+SRP separates distinct reasons to change into separate classes, and OCP makes it cheap to add new variants along one of those axes without editing existing tested code.
+</details>
+
+---
+
+## Summary
+
+- **Extend by adding, not editing:** replace growing `if/elif` type ladders with a polymorphic interface and a registry or DI wiring.
+- **Keep core logic closed:** `Checkout` or `apply_discount` depends only on the abstraction (`ShippingPolicy`), so adding `SameDay` never risks existing branches.
+- **Isolate the registry:** some place must know the available variants; keep that mapping in wiring/startup code rather than domain rules.
+- **Avoid premature abstraction:** apply OCP along proven axes of change (usually on the second or third variant), not for stable one-off conditionals.
 
 ## Go deeper on the site
 

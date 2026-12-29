@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Nouns become classes, verbs become methods, "has" becomes a relationship.** Keep only what the requirement mentions.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then add a `Loan` class with a "has" link and run `to_mermaid` again.
 
 ## A puzzle: a diagram generated from the requirements
@@ -556,6 +558,72 @@ For more practice, take the full quiz set [UML: from requirements to class and s
 > - I can leave out classes the requirement never mentions
 > - I can draw one scenario as a sequence diagram
 > - I can generate diagram text from a simple model
+
+> [!cheatsheet] Requirements to UML & Sequence Diagrams — Master Cheat Sheet
+> ### 1. Noun-and-Verb Extraction
+> - **Nouns -> Classes or Attributes:** Domain entities become classes (`Order`, `Customer`); scalar values (`quantity`, `name`) become attributes inside boxes.
+> - **Verbs -> Methods or Links:** Actions become methods (`Order.total()`); ownership/usage verbs (`has`, `places`, `uses`) become UML arrows.
+> - **Varying Behaviour -> `<<interface>>`:** Extract an interface (e.g., `PaymentMethod`) where variants plug in.
+>
+> ### 2. Code-to-Diagram & Sequence Diagrams
+> - **Code -> Diagram:** Parameter = `..>`; passed field = `-->` / `o--`; `new` inside constructor = `*--`; class extends = `<|--`; interface = `<|..`.
+> - **Sequence Diagram:** Lifelines show one scenario over time (`->>` call, `-->>` reply); every call arrow must match a method on the class diagram.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Keep diagrams focused (5–8 boxes per diagram, split by theme if larger)
+> - [ ] Never draw arrows to primitives (`Customer --> String`); put primitives inside the box
+> - [ ] Cross-check sequence diagram messages against class diagram methods so neither drifts
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Requirements to UML & Sequence Diagrams Quiz](/practice/quiz/lld-uml-04-requirements-sequence/).
+
+<details>
+<summary><strong>1. In the noun-and-verb method, how do you separate a class from an attribute?</strong></summary>
+
+Nouns with their own behaviour or multiple fields become classes (e.g., <code>Order</code>, <code>Product</code>), while scalar values like <code>quantity</code> or <code>priceCents</code> become attributes inside a class box.
+</details>
+
+<details>
+<summary><strong>2. In the online shop example, why is <code>Order ..&gt; PaymentMethod</code> a dependency while <code>Order *-- OrderLine</code> is composition?</strong></summary>
+
+<code>Order.pay(method)</code> only receives <code>PaymentMethod</code> as a parameter for one call (dependency), whereas <code>Order</code> creates its <code>OrderLine</code> objects inside its constructor and owns their lifecycle (composition).
+</details>
+
+<details>
+<summary><strong>3. When reading code back into a UML diagram, what does <code>self._engine = Engine()</code> inside <code>Car.__init__</code> indicate?</strong></summary>
+
+Instantiating the part inside the whole's constructor without accepting it from outside indicates <strong>composition</strong> (<code>Car "1" *-- "1" Engine</code>).
+</details>
+
+<details>
+<summary><strong>4. What is the difference between what a class diagram shows and what a sequence diagram shows?</strong></summary>
+
+A class diagram shows static <strong>structure</strong> (classes, attributes, methods, relationships), while a sequence diagram shows dynamic <strong>behaviour over time</strong> for a single scenario (participants, lifelines, and ordered calls/replies).
+</details>
+
+<details>
+<summary><strong>5. How do you verify that a sequence diagram and a class diagram agree?</strong></summary>
+
+Every synchronous call arrow (<code>-&gt;&gt;</code>) targeting a participant in the sequence diagram must correspond to a method defined on that class (or interface) in the class diagram.
+</details>
+
+<details>
+<summary><strong>6. Why should you split a 20-class diagram into smaller themed diagrams?</strong></summary>
+
+A 20+ box diagram overwhelms readers. Splitting by theme (5–8 boxes each, such as Customer/Order vs. Payment Strategy) keeps each diagram readable and focused.
+</details>
+
+---
+
+## Summary
+
+- **Noun-and-verb extraction** turns requirements into candidate classes, scalar attributes, methods, and relationships while filtering out noise not mentioned in the spec.
+- **Code-to-diagram mapping** translates parameters into `..>`, passed fields into `-->`/`o--`, internal `new` calls into `*--`, and inheritance/interfaces into `<|--`/`<|..`.
+- **Sequence diagrams** trace one runtime scenario top-to-bottom using lifelines, `->>` calls, and `-->>` replies.
+- **Diagram consistency** requires every sequence call to match a method on the class diagram and keeping diagrams small (5–8 boxes per view).
 
 ## Go deeper on the site
 

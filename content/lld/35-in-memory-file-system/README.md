@@ -10,6 +10,8 @@
 > 4. A missing name raises `FileNotFoundError`; walking into a file raises too.
 > 5. `cd` must refuse a file; `ls` should return names in a stable order.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!TIP]
 > **Study pack** · [Case 35 · A file in the middle of a path · PDF](/notes/lld-study-pack/lld-machine-coding-extensions.pdf)
 
@@ -348,3 +350,66 @@ Write the code yourself, press **Run tests**, and fix it until every test passes
 - **[Abstract Class With Shared Code](/practice/code/oop-abstract-report/):** a shared base for different node types.
 
 For more practice, take the full quiz set [In-memory file system: composite and path resolution](/practice/quiz/lld-file-system-composite/) (16 questions).
+
+> [!cheatsheet] In-Memory File System — Master Cheat Sheet
+> ### 1. Composite Hierarchy & Resolution
+> - **Composite Pattern:** `File` and `Directory` inherit from `FsNode`, so `size()` is polymorphic—leaves return content byte length, directories sum children recursively.
+> - **Path Traversal (`_resolve`):** Start at `root` for `/` paths or `cwd` for relative paths; skip `""` and `"."`, step to `parent or root` for `".."`, and raise `FileNotFoundError` on missing segments or traversing through a `File`.
+> - **Type Guards:** `cd` and `ls` directory operations must reject `File` nodes (`NotADirectoryError`); `cat` must reject `Directory` nodes (`IsADirectoryError`).
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Keep `parent` pointer on `FsNode` so `".."` works in $O(1)$ without re-parsing from root
+> - [ ] Return sorted names from `ls` (`sorted(children)` or `SortedDictionary`) for deterministic output
+> - [ ] Use UTF-8 byte length (`len(content.encode("utf-8"))`) rather than character count for accurate file sizes
+> - [ ] Add `PermissionChecker` strategy or `Visitor` (`find` with `Specification`) cleanly without changing `FsNode`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question In-Memory File System Quiz](/practice/quiz/lld-sys-35-in-memory-file-system/).
+
+<details>
+<summary><strong>1. Why do both <code>File</code> and <code>Directory</code> inherit from <code>FsNode</code>?</strong></summary>
+
+Using the <strong>Composite</strong> pattern lets callers treat a single file and a directory tree uniformly—for example, <code>node.size()</code> works on both without type-switching in client code.
+</details>
+
+<details>
+<summary><strong>2. What happens when <code>_resolve("/app/b.txt/x")</code> encounters <code>b.txt</code> (a <code>File</code>) in the middle of the path?</strong></summary>
+
+<code>b.txt</code> is not a <code>Directory</code>, so it has no <code>children</code> dictionary. The resolver must raise <code>FileNotFoundError</code> (or <code>NotADirectoryError</code>) immediately instead of crashing with an <code>AttributeError</code>.
+</details>
+
+<details>
+<summary><strong>3. What should <code>cd("..")</code> do when <code>cwd</code> is already the root directory <code>/</code>?</strong></summary>
+
+Stay at <code>root</code> (<code>curr = curr.parent or self.root</code>), matching POSIX shell semantics where <code>/..</code> resolves to <code>/</code>.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>ls()</code> sort child keys before returning them?</strong></summary>
+
+Dictionary iteration order reflects insertion order, which makes directory listings non-deterministic across different creation sequences. Sorting guarantees stable, predictable output.
+</details>
+
+<details>
+<summary><strong>5. How would you support <code>ls /app</code> in $O(k)$ without sorting on every read if reads vastly outnumber writes?</strong></summary>
+
+Store <code>Directory.children</code> in a sorted structure (such as <code>SortedDictionary&lt;string, FsNode&gt;</code> in C# or a sorted key index in Python) so keys are maintained in order on insert/delete.
+</details>
+
+<details>
+<summary><strong>6. Which pattern best supports <code>find / -name "*.log"</code> with composable filters like size or extension?</strong></summary>
+
+Combine a recursive traversal (or <strong>Visitor</strong>) over <code>Directory.children</code> with the <strong>Specification</strong> pattern (<code>NameGlobSpec</code>, <code>MinSizeSpec</code>) to keep search predicates decoupled from node classes.
+</details>
+
+---
+
+## Summary
+
+- **Composite tree:** `File` (leaf) and `Directory` (composite) share `FsNode`, making recursive operations like `size()` uniform.
+- **Segment-by-segment resolution:** Absolute paths start at `root`, relative paths at `cwd`, handling `""`, `.`, and `..` while guarding against missing names or files mid-path.
+- **Strict node-type contracts:** `cd` requires a `Directory` (`NotADirectoryError` on files), `cat` requires a `File` (`IsADirectoryError` on directories), and `ls` returns sorted names.
+- **Extensible operations:** Permissions (`chmod`), sorted listings, and `find` predicates plug in cleanly via Strategy, `SortedDictionary`, and Specification/Visitor.

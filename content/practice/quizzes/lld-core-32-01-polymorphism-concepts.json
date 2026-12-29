@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Polymorphism Concepts & Side-by-Side Code",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/32-oop-pillar-4-polymorphism/01-polymorphism-concepts-and-code/README.md",
+  "description": "Runtime polymorphism, duck typing in Python, virtual/override and interfaces in C#, polymorphic built-ins, and eliminating isinstance ladders.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does polymorphism mean in one sentence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with multiple constructors"
+        },
+        {
+          "id": "b",
+          "text": "The same call (`shape.area()`) runs different behaviour depending on the runtime object"
+        },
+        {
+          "id": "c",
+          "text": "Copying code into two files"
+        },
+        {
+          "id": "d",
+          "text": "Making all methods private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Polymorphism lets callers invoke one method name while each object executes its own implementation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does \"duck typing\" work in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every object must inherit from a `Duck` base class"
+        },
+        {
+          "id": "b",
+          "text": "If an object has the required method (e.g., `.area()`), the caller works with it—no shared base class is needed"
+        },
+        {
+          "id": "c",
+          "text": "Python checks inheritance at compile time"
+        },
+        {
+          "id": "d",
+          "text": "Only built-in types are polymorphic"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python dispatches on the method's presence at runtime regardless of inheritance."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `if isinstance(s, Circle): ... elif isinstance(s, Rect): ...` a design smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding a new `Triangle` forces you to find and edit every `if/elif` ladder in the codebase"
+        },
+        {
+          "id": "b",
+          "text": "`isinstance` is a syntax error in Python 3"
+        },
+        {
+          "id": "c",
+          "text": "Circles cannot have an `area()`"
+        },
+        {
+          "id": "d",
+          "text": "It uses too many threads"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Type-switching ladders violate Open/Closed and scatter type knowledge across callers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When you replace an `isinstance` ladder with polymorphic `shape.area()`, what does adding a `Triangle` cost?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Editing `total_area()` and every caller"
+        },
+        {
+          "id": "b",
+          "text": "Writing one new `Triangle` class with `.area()`, while `total_area()` does not change at all"
+        },
+        {
+          "id": "c",
+          "text": "Rewriting `Circle` and `Rect`"
+        },
+        {
+          "id": "d",
+          "text": "Deleting the base class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "New behaviour is added by adding a new class, not modifying existing callers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In C#, how is runtime polymorphism enabled for classes implementing a base class or interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By using `static` methods everywhere"
+        },
+        {
+          "id": "b",
+          "text": "By implementing an `interface` or marking base methods `virtual`/`abstract` and child methods `override`"
+        },
+        {
+          "id": "c",
+          "text": "By using `isinstance` in C#"
+        },
+        {
+          "id": "d",
+          "text": "By making all classes `sealed`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# dispatches interface calls and `virtual`/`override` methods dynamically based on the runtime object."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Python built-ins like `len()`, `+`, and `sorted()` are examples of polymorphism because they work across many different types.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`len()` delegates to `__len__()`, working uniformly on strings, lists, dicts, sets, and custom classes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which special dunder method lets a custom class work with Python's built-in `len(obj)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "__size__"
+        },
+        {
+          "id": "b",
+          "text": "__len__"
+        },
+        {
+          "id": "c",
+          "text": "__count__"
+        },
+        {
+          "id": "d",
+          "text": "__str__"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Implementing `__len__(self)` plugs your class into `len()`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the core dependency rule of polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Depend on the concrete class (`Circle`)"
+        },
+        {
+          "id": "b",
+          "text": "Depend on the contract (`Shape` / `.area()`), not on the concrete class"
+        },
+        {
+          "id": "c",
+          "text": "Depend on `type(obj).__name__`"
+        },
+        {
+          "id": "d",
+          "text": "Depend on global dictionaries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Depending on the contract keeps callers decoupled from concrete implementations."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Python, `typing.Protocol` lets you get static type-checker safety *and* duck typing without requiring inheritance.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`Protocol` checks method shapes statically while preserving Python's structural duck typing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens when a C# method calls `shape.Area()` where `shape` is typed as `IShape`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It always runs `IShape`'s empty body"
+        },
+        {
+          "id": "b",
+          "text": "It dispatches at runtime to the concrete `Circle.Area()` or `Rect.Area()` implementation"
+        },
+        {
+          "id": "c",
+          "text": "It fails to compile unless cast with `(Circle)shape`"
+        },
+        {
+          "id": "d",
+          "text": "It calls `Object.ToString()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interface dispatch in C# resolves to the runtime object's implementation."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `def total_area(shapes): return sum(s.area() for s in shapes)`, what happens if you pass a `Triangle` with `area()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works immediately without touching `total_area`"
+        },
+        {
+          "id": "b",
+          "text": "It raises `TypeError` because `Triangle` was created after `total_area`"
+        },
+        {
+          "id": "c",
+          "text": "It returns `0`"
+        },
+        {
+          "id": "d",
+          "text": "You must recompile `total_area`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`total_area` only asks each item for `.area()`, so any compatible object works."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Polymorphism requires every participating class in Python to inherit from the exact same `ABC`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In Python, duck typing and `Protocol` allow polymorphism without a shared base class (though `ABC` is great when you want explicit runtime enforcement)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is \"ad-hoc\" or operator polymorphism in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using `try/except` around every line"
+        },
+        {
+          "id": "b",
+          "text": "Operator `+` meaning addition for `int`, concatenation for `str`, and custom `__add__` for `Vector`"
+        },
+        {
+          "id": "c",
+          "text": "Writing `if type(x) == int`"
+        },
+        {
+          "id": "d",
+          "text": "Using `sealed` classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dunder methods like `__add__` let `+` work polymorphically across types."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If a caller inspects `obj.kind == \"circle\"` before calling a helper, what has happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Polymorphism was bypassed in favour of manual type-tag branching"
+        },
+        {
+          "id": "b",
+          "text": "The code achieved maximum decoupling"
+        },
+        {
+          "id": "c",
+          "text": "Duck typing is active"
+        },
+        {
+          "id": "d",
+          "text": "The Liskov principle was strengthened"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Switching on `.kind` or `isinstance` reimplements dispatch manually in the caller."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In C#, `List<IShape>` can hold `Circle` and `Rectangle` instances together and call `.Area()` on each.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "All `IShape` implementations can be stored in `List<IShape>` and called polymorphically."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the main maintainability win of polymorphism?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer files on disk"
+        },
+        {
+          "id": "b",
+          "text": "Existing, tested caller code does not need to be edited when new variants are introduced"
+        },
+        {
+          "id": "c",
+          "text": "Zero unit tests are needed"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates all constructors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Isolating variants behind a shared contract protects existing callers from churn."
+    }
+  ]
+}

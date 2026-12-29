@@ -1,0 +1,215 @@
+{
+  "title": "LLD Python: Rapid-Fire Python",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/20-rapid-fire-python/README.md",
+  "description": "High-yield Python interview rapid-fire: floats/Decimal, is vs ==, dict order, Timsort stability, truthiness, slicing, and complexity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `0.1 + 0.2 == 0.3` evaluate to in Python?",
+      "options": [
+        { "id": "a", "text": "`True`" },
+        { "id": "b", "text": "`False` (binary float gives `0.30000000000000004`)" },
+        { "id": "c", "text": "Raises `ValueError`" },
+        { "id": "d", "text": "`None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Binary floating-point cannot represent `0.1` or `0.2` exactly; use `math.isclose()` or `Decimal('0.1')`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between `Decimal(0.1)` and `Decimal('0.1')`?",
+      "options": [
+        { "id": "a", "text": "They are identical" },
+        { "id": "b", "text": "`Decimal(0.1)` inherits the float's binary rounding error; `Decimal('0.1')` is exact" },
+        { "id": "c", "text": "`Decimal('0.1')` raises `TypeError`" },
+        { "id": "d", "text": "`Decimal(0.1)` is rounded to 2 decimal places" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always construct `Decimal` from strings or integers for exact decimal arithmetic."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `[1, 2] == [1, 2]` and `[1, 2] is [1, 2]` evaluate to?",
+      "options": [
+        { "id": "a", "text": "`True` and `True`" },
+        { "id": "b", "text": "`True` and `False`" },
+        { "id": "c", "text": "`False` and `False`" },
+        { "id": "d", "text": "`False` and `True`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Two separate list literals have equal values (`==`) but different object identities (`is` is `False`)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `(-7) // 2` evaluate to in Python?",
+      "options": [
+        { "id": "a", "text": "`-3`" },
+        { "id": "b", "text": "`-4` (floor division rounds toward negative infinity)" },
+        { "id": "c", "text": "`-3.5`" },
+        { "id": "d", "text": "`3`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`//` floors toward `-inf` (`-4`), whereas `int(-7 / 2)` truncates toward zero (`-3`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `list(dict.fromkeys([3, 1, 3, 2, 1]))` return?",
+      "options": [
+        { "id": "a", "text": "`[1, 2, 3]`" },
+        { "id": "b", "text": "`[3, 1, 2]` (deduplicated, preserving first-seen order)" },
+        { "id": "c", "text": "`[3, 3, 1, 1, 2]`" },
+        { "id": "d", "text": "Raises `TypeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python dicts preserve insertion order and deduplicate keys in `O(n)` average time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In `od = {'x': 1, 'y': 2}; od['x'] = 10`, what is `list(od)`?",
+      "options": [
+        { "id": "a", "text": "`['y', 'x']`" },
+        { "id": "b", "text": "`['x', 'y']` (updating an existing key preserves its position)" },
+        { "id": "c", "text": "Undefined order" },
+        { "id": "d", "text": "`['x']`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Updating a key keeps its original insertion position; only deleting and re-inserting moves it to the end."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `sorted([('a', 1), ('b', 1), ('c', 2)], key=lambda r: r[1], reverse=True)` return?",
+      "options": [
+        { "id": "a", "text": "`[('c', 2), ('b', 1), ('a', 1)]`" },
+        { "id": "b", "text": "`[('c', 2), ('a', 1), ('b', 1)]` (Timsort is stable even with `reverse=True`)" },
+        { "id": "c", "text": "`[('a', 1), ('b', 1), ('c', 2)]`" },
+        { "id": "d", "text": "Raises `TypeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python's `sorted()` is stable, preserving original order among equal keys even when `reverse=True`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of these is truthy in Python?",
+      "options": [
+        { "id": "a", "text": "`0.0`" },
+        { "id": "b", "text": "`[]`" },
+        { "id": "c", "text": "`'False'` (a non-empty string)" },
+        { "id": "d", "text": "`range(0)`" }
+      ],
+      "answer": ["c"],
+      "explanation": "Any non-empty string (including `'False'` or `' '`) is truthy; empty containers, `0`, `0.0`, `None`, and `False` are falsy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `sum([True, True, False])` return?",
+      "options": [
+        { "id": "a", "text": "`True`" },
+        { "id": "b", "text": "`2` (`bool` is a subclass of `int`, where `True == 1` and `False == 0`)" },
+        { "id": "c", "text": "Raises `TypeError`" },
+        { "id": "d", "text": "`0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`isinstance(True, int)` is `True` in Python."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `[1, 2][5:]` evaluate to?",
+      "options": [
+        { "id": "a", "text": "Raises `IndexError`" },
+        { "id": "b", "text": "`[]` (slicing clamps out-of-range bounds silently)" },
+        { "id": "c", "text": "`None`" },
+        { "id": "d", "text": "`[2]`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Out-of-range slices return empty sequences instead of raising `IndexError`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which structure gives `O(1)` append and pop at *both* ends?",
+      "options": [
+        { "id": "a", "text": "`list` (`insert(0, x)` is `O(n)`)" },
+        { "id": "b", "text": "`collections.deque`" },
+        { "id": "c", "text": "`tuple`" },
+        { "id": "d", "text": "`set`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`deque.appendleft` and `deque.popleft` are `O(1)`, unlike `list.insert(0, x)` / `list.pop(0)` which are `O(n)`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Removing keys from a dictionary while iterating over `for k in d:` works safely without copying.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Mutating a dict's size during iteration raises `RuntimeError: dictionary changed size during iteration`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `1 == 1.0` and `hash(1) == hash(1.0)` evaluate to?",
+      "options": [
+        { "id": "a", "text": "`False` and `False`" },
+        { "id": "b", "text": "`True` and `True` (numeric equality and hash consistency)" },
+        { "id": "c", "text": "`True` and `False`" },
+        { "id": "d", "text": "Raises `TypeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because `1 == 1.0` is `True`, Python ensures `hash(1) == hash(1.0)` so `{1: 'a'}[1.0]` works."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `round(2.5)` return in Python 3?",
+      "options": [
+        { "id": "a", "text": "`3`" },
+        { "id": "b", "text": "`2` (round-half-to-even / banker's rounding)" },
+        { "id": "c", "text": "`2.5`" },
+        { "id": "d", "text": "Raises `ValueError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python 3's `round()` uses round-half-to-even to avoid systematic upward bias."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is `1 < 3 < 2` in Python?",
+      "options": [
+        { "id": "a", "text": "`True`" },
+        { "id": "b", "text": "`False` (chained comparisons mean `(1 < 3) and (3 < 2)`)" },
+        { "id": "c", "text": "Raises `TypeError`" },
+        { "id": "d", "text": "`(1 < 3) < 2`, which is `True`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python chains comparisons with `and`, evaluating the middle term once."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the best 15-second structure for answering rapid-fire Python interview questions?",
+      "options": [
+        { "id": "a", "text": "Definition → tiny 3-line example → the classic gotcha" },
+        { "id": "b", "text": "Say 'it depends' with no follow-up" },
+        { "id": "c", "text": "Recite a 5-minute history of CPython" },
+        { "id": "d", "text": "Say 'never use X' without trade-offs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Giving a concise definition, small example, and the key gotcha shows both fluency and production awareness."
+    }
+  ]
+}

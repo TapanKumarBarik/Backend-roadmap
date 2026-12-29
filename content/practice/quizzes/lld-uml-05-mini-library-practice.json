@@ -1,0 +1,425 @@
+{
+  "title": "UML: Mini Library Practice and Interview",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/05-practice-mini-library-and-interview/README.md",
+  "description": "End-to-end modeling of a mini library, enforcing loan limits and return invariants, code-to-diagram drills, and UML interview questions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Mini Library puzzle, what does `lib.lend(\"bob\", \"A\")` return if Ann already borrowed book `A`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`\"ok\"`"
+        },
+        {
+          "id": "b",
+          "text": "`\"unavailable\"`"
+        },
+        {
+          "id": "c",
+          "text": "`\"limit reached\"`"
+        },
+        {
+          "id": "d",
+          "text": "`False`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`lend` checks `b.on_loan` first and returns `\"unavailable\"` when the book is already out."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Mini Library puzzle, `Member.LIMIT` is 2. Ann borrows `A` and `B`, then calls `lib.lend(\"ann\", \"C\")`. What is returned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`\"ok\"`"
+        },
+        {
+          "id": "b",
+          "text": "`\"unavailable\"`"
+        },
+        {
+          "id": "c",
+          "text": "`\"limit reached\"`"
+        },
+        {
+          "id": "d",
+          "text": "It raises `KeyError`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With 2 active loans, `len(m.loans) >= Member.LIMIT` triggers and returns `\"limit reached\"`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `lend` return short status strings like `\"unavailable\"` or `\"limit reached\"` instead of just `True`/`False`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python cannot return booleans from methods"
+        },
+        {
+          "id": "b",
+          "text": "So the caller knows the exact reason a lend was refused and can display or act on it"
+        },
+        {
+          "id": "c",
+          "text": "Because UML requires every method to return `str`"
+        },
+        {
+          "id": "d",
+          "text": "To avoid storing `on_loan`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning a specific reason string lets callers distinguish between a book being out and a member hitting their loan cap."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What two state updates must `give_back(name, title)` perform to keep the library consistent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete the book and remove the member"
+        },
+        {
+          "id": "b",
+          "text": "Remove the book from `member.loans` AND set `book.on_loan = False`"
+        },
+        {
+          "id": "c",
+          "text": "Increment `Member.LIMIT` and reset `books`"
+        },
+        {
+          "id": "d",
+          "text": "Only set `book.on_loan = False`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both the member's loan slot and the book's availability flag must be freed together."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Exercise 5, `class Library: def __init__(self, books): self._books = books` is drawn as `Library *-- Book`. What is the bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`books` is passed in from outside, so `Library` did not create them—that is aggregation (`o--`), not composition (`*--`)"
+        },
+        {
+          "id": "b",
+          "text": "A list in Python is always inheritance"
+        },
+        {
+          "id": "c",
+          "text": "`Library` should be an interface"
+        },
+        {
+          "id": "d",
+          "text": "There is no bug; any list is composition"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Composition means the whole constructs and exclusively owns its parts; passed-in lists are aggregation."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Seeing a `list` field in Python code is enough by itself to know whether a relationship is aggregation or composition.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The list alone proves nothing; you must check who created the objects and whether anything else holds references to them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the Mini Library project, why is `Library`–`Shelf` composition while `Library`–`Book` is aggregation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Shelves are created by the library and have no life apart from it, whereas books can exist outside or move libraries"
+        },
+        {
+          "id": "b",
+          "text": "Books inherit from shelves"
+        },
+        {
+          "id": "c",
+          "text": "Shelves are passed into `Library.report(printer)`"
+        },
+        {
+          "id": "d",
+          "text": "Books have no attributes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shelves belong exclusively to one library and are created internally (`*--`); books are external parts (`o--`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Mini Library project, what is `Loan` (which records `due_date` for a `Member` borrowing a `Book`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A primitive attribute on `Library`"
+        },
+        {
+          "id": "b",
+          "text": "An association class capturing link-specific data between `Member` and `Book`"
+        },
+        {
+          "id": "c",
+          "text": "A subclass of `ReportPrinter`"
+        },
+        {
+          "id": "d",
+          "text": "An enum"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A due date belongs to the borrowing relationship between a specific member and book, making `Loan` an association class."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the relationship between `Library` and `ReportPrinter` in `Library.report(printer)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition"
+        },
+        {
+          "id": "b",
+          "text": "Aggregation"
+        },
+        {
+          "id": "c",
+          "text": "Dependency (`Library ..> ReportPrinter`)"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`printer` is only a method parameter of `report()`, so it is a dependency."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Exercise 4, which of `(Playlist, Song)`, `(Invoice, InvoiceLine)`, and `(Company, Employee)` is composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Playlist` and `Song`"
+        },
+        {
+          "id": "b",
+          "text": "`Invoice` and `InvoiceLine`"
+        },
+        {
+          "id": "c",
+          "text": "`Company` and `Employee`"
+        },
+        {
+          "id": "d",
+          "text": "All three"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An `InvoiceLine` has no meaning without its `Invoice` (composition); songs and employees outlive playlists and companies (aggregation)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Exercise 7, `Flight \"1\" --> \"0..1\" Pilot` and `Flight \"1\" --> \"1..*\" Passenger`. What must `Flight.__init__` enforce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`pilot` must never be `None`, and `passengers` may be empty"
+        },
+        {
+          "id": "b",
+          "text": "`pilot` is optional (`None` allowed) and `passengers` must be non-empty (raise if empty)"
+        },
+        {
+          "id": "c",
+          "text": "Both `pilot` and `passengers` must be `None`"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 1 passenger is required"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`0..1` allows `None` for `pilot`, while `1..*` requires at least one `Passenger`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Exercise 8, `Cart` keeps `Product`s via `add(product)` and takes `payer` in `checkout(payer)`. What are the two UML arrows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Cart \"1\" o-- \"*\" Product` and `Cart ..> Payer`"
+        },
+        {
+          "id": "b",
+          "text": "`Cart *-- Product` and `Cart --> Payer`"
+        },
+        {
+          "id": "c",
+          "text": "`Cart <|-- Product` and `Cart <|.. Payer`"
+        },
+        {
+          "id": "d",
+          "text": "`Cart ..> Product` and `Cart o-- Payer`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Products are passed in and stored in `_items` (aggregation/association); `payer` is only a parameter of `checkout` (dependency)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the Mini Library project, `PrintedBook` and `EBook` are kinds of `Book`, and both implement `Borrowable`. Which arrows connect them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Book <|-- PrintedBook`, `Book <|-- EBook`, and `Borrowable <|..` to the classes"
+        },
+        {
+          "id": "b",
+          "text": "`Book *-- PrintedBook` and `Borrowable --> EBook`"
+        },
+        {
+          "id": "c",
+          "text": "`Book ..> PrintedBook` and `Borrowable <|-- EBook`"
+        },
+        {
+          "id": "d",
+          "text": "`PrintedBook o-- Book`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Subclasses of `Book` use inheritance (`<|--`), and implementing `Borrowable` uses realization (`<|..`)."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "How you show an interface on a UML diagram is either with `<<interface>>` above the name or as a lollipop circle on the class.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "UML supports both the `<<interface>>` stereotype (used in Mermaid) and the compact lollipop notation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the `Dog` and `Robot` `Speaker` exercise, why do both implement `Speaker` instead of `Robot` inheriting from `Dog`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A robot is not a dog (fails *is-a*), so both realize a shared `Speaker` contract (`<<interface>>`) with `speak()`"
+        },
+        {
+          "id": "b",
+          "text": "Python does not support inheritance"
+        },
+        {
+          "id": "c",
+          "text": "`Robot` cannot have methods"
+        },
+        {
+          "id": "d",
+          "text": "`Dog` is static"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Use realization of an interface when unrelated types share a capability like `speak()`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What four elements should you cover when explaining your Mini Library design in an interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the SQL schema and CSS styles"
+        },
+        {
+          "id": "b",
+          "text": "The classes, the relationships (with multiplicities), one end-to-end scenario, and one trade-off"
+        },
+        {
+          "id": "c",
+          "text": "Every private getter and setter"
+        },
+        {
+          "id": "d",
+          "text": "Only the Big-O complexity of Python dicts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Walking through classes, relationships/multiplicities, one concrete scenario, and a trade-off gives a complete, structured LLD answer."
+    }
+  ]
+}

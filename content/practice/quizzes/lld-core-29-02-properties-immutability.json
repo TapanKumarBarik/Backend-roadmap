@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Properties, Defensive Copies & Immutability",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/02-properties-defensive-copies-immutability/README.md",
+  "description": "Validating properties, derived values, defensive copies on input and output, read-only views, and immutable value objects.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when a getter returns `self._items` directly (where `_items` is a Python `list`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python automatically freezes the returned list"
+        },
+        {
+          "id": "b",
+          "text": "The caller receives a reference to the internal list and can mutate it, bypassing class checks"
+        },
+        {
+          "id": "c",
+          "text": "It raises a TypeError"
+        },
+        {
+          "id": "d",
+          "text": "It returns a tuple"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning the internal mutable list hands callers a back door to `append()` or `clear()` your private state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which return value safely prevents callers from mutating an internal list in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "return self._items"
+        },
+        {
+          "id": "b",
+          "text": "return tuple(self._items)"
+        },
+        {
+          "id": "c",
+          "text": "return self._items.sort()"
+        },
+        {
+          "id": "d",
+          "text": "return iter(self._items)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning `tuple(self._items)` (or a shallow/deep copy) prevents callers from mutating the internal list."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you also copy mutable arguments passed *into* `__init__` (`self._items = list(items)`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To sort them automatically"
+        },
+        {
+          "id": "b",
+          "text": "Because the caller still holds a reference to the original list and could mutate it later"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids storing passed lists"
+        },
+        {
+          "id": "d",
+          "text": "To convert strings to tuples"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without a defensive copy on input, the caller can mutate the list they passed in and corrupt your object."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is `copy.deepcopy()` needed instead of `list(self._items)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When `_items` contains only integers"
+        },
+        {
+          "id": "b",
+          "text": "When `_items` contains nested mutable objects like dicts or lists"
+        },
+        {
+          "id": "c",
+          "text": "Always, even for strings"
+        },
+        {
+          "id": "d",
+          "text": "Never in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A shallow copy (`list(...)`) copies only the outer container; nested mutable objects still alias without `deepcopy`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should derived values (like `total` from `items`) be handled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stored in a second field and manually synced everywhere"
+        },
+        {
+          "id": "b",
+          "text": "Computed on demand (for example via `@property`) from the source fields"
+        },
+        {
+          "id": "c",
+          "text": "Passed into every method by the caller"
+        },
+        {
+          "id": "d",
+          "text": "Stored as a class attribute"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Computing derived values prevents the stored summary from drifting out of sync with the underlying data."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If a `@property` has a validating `@x.setter`, how should `__init__` set `x`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bypass the setter and write `self._x = x` directly without checking"
+        },
+        {
+          "id": "b",
+          "text": "Assign `self.x = x` so the constructor uses the exact same validation as the setter"
+        },
+        {
+          "id": "c",
+          "text": "Leave `x` unset"
+        },
+        {
+          "id": "d",
+          "text": "Call `del self.x`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assigning `self.x = x` in `__init__` ensures validation is not duplicated and cannot drift."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A `@dataclass(frozen=True)` instance cannot have its attributes reassigned after creation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Frozen dataclasses raise `FrozenInstanceError` on attribute assignment."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you produce a modified version of a `@dataclass(frozen=True)` object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mutate `obj.field = new_val` directly"
+        },
+        {
+          "id": "b",
+          "text": "Use `dataclasses.replace(obj, field=new_val)` to return a new instance"
+        },
+        {
+          "id": "c",
+          "text": "Call `obj.update()`"
+        },
+        {
+          "id": "d",
+          "text": "Delete and recreate the class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`dataclasses.replace()` creates a new immutable instance with the updated field."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why are immutable value objects safe to use as dictionary keys and set elements?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They have a stable hash and value-based equality"
+        },
+        {
+          "id": "b",
+          "text": "Python converts all frozen objects to strings"
+        },
+        {
+          "id": "c",
+          "text": "Dictionaries only accept dataclasses"
+        },
+        {
+          "id": "d",
+          "text": "They do not have `__eq__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Because their fields cannot change, their hash remains constant for the lifetime of the object."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the C# equivalent of an immutable value object like `@dataclass(frozen=True)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "static class"
+        },
+        {
+          "id": "b",
+          "text": "record (or readonly struct)"
+        },
+        {
+          "id": "c",
+          "text": "interface"
+        },
+        {
+          "id": "d",
+          "text": "delegate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# `record` types provide value-based equality and immutability with `init`-only properties and `with` expressions."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In C#, returning `IReadOnlyList<T>` backed by `List<T>` creates a snapshot copy of the list.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A read-only view wraps the live list (callers cannot mutate through it, but they see later updates); `ToList()` or `AsReadOnly()` have distinct snapshot vs. view semantics."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the main advantage of immutability for encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "You never need a constructor"
+        },
+        {
+          "id": "b",
+          "text": "Once constructed validly, there are no mutating doors that can ever break the invariant"
+        },
+        {
+          "id": "c",
+          "text": "It makes all lists mutable"
+        },
+        {
+          "id": "d",
+          "text": "It disables type checking"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Immutable objects are valid on construction and can never transition into an invalid state afterward."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does `with` in C# (`var p2 = p1 with { X = 10 };`) correspond to in Python dataclasses?",
+      "options": [
+        {
+          "id": "a",
+          "text": "copy.copy()"
+        },
+        {
+          "id": "b",
+          "text": "dataclasses.replace(p1, x=10)"
+        },
+        {
+          "id": "c",
+          "text": "del p1.x"
+        },
+        {
+          "id": "d",
+          "text": "vars(p1)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both create a new instance with specified fields changed while leaving the original untouched."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A `@dataclass(frozen=True)` containing a mutable `list` field automatically freezes the contents of that list.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The attribute binding is frozen, not the inner list; use a `tuple` inside frozen value objects."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When should you prefer a snapshot copy over a live read-only view?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the caller needs a stable point-in-time picture that will not change under them"
+        },
+        {
+          "id": "b",
+          "text": "Never; snapshots are always wrong"
+        },
+        {
+          "id": "c",
+          "text": "Only when the list is empty"
+        },
+        {
+          "id": "d",
+          "text": "When you want callers to mutate your list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Snapshots isolate the caller from future mutations; live views reflect subsequent changes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Using `@property` lets you start with a plain-looking attribute access (`obj.price`) and add validation later without changing callers.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Callers still write `obj.price` whether it is a plain attribute or a `@property`."
+    }
+  ]
+}

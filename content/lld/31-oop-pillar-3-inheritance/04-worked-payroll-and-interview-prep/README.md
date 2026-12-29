@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Put the shared part in the base class and override only what varies.** The calling loop never changes when you add a type.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then add a `Contractor` class paid per hour and check the loop is untouched.
 
 ## A puzzle: one loop over three kinds of employee
@@ -540,6 +542,40 @@ For more practice, take the full quiz set [OOP pillar 3: worked payroll and inte
 
 **Five habits:** keep trees shallow; call the parent constructor; override with the same contract; make bases abstract; reach for composition when in doubt.
 
+## Quiz
+
+1. **What belongs in the `Employee` base class vs. its subclasses?**
+   <details><summary>Show Answer</summary>The base class holds shared state/formatting (`name`, `summary()`) and the abstract `pay()` contract; each subclass (`Salaried`, `Hourly`, `Manager`) implements only `pay()`.</details>
+2. **How does `Manager` reuse `Salaried`'s pay calculation cleanly?**
+   <details><summary>Show Answer</summary>By inheriting from `Salaried` and returning `super().pay() + self._bonus` (C#: `base.Pay() + _bonus`).</details>
+3. **Why does `total_payroll(employees)` never need an `isinstance` check?**
+   <details><summary>Show Answer</summary>Every employee honours the `Employee.pay()` contract, so `sum(e.pay() for e in employees)` works for all current and future subclasses.</details>
+4. **When should you switch from an `Employee` inheritance tree to composition (`PayStrategy`)?**
+   <details><summary>Show Answer</summary>When an employee's pay model needs to change dynamically at runtime or when roles combine independently.</details>
+5. **Why does the payroll example use integer money units?**
+   <details><summary>Show Answer</summary>To avoid binary floating-point rounding drift when summing payroll across many employees.</details>
+6. **How should you structure your explanation of an inheritance design in an interview?**
+   <details><summary>Show Answer</summary>1) The **base contract** and shared invariants, 2) **what varies** in each subclass, and 3) the **caller loop** that stays unchanged.</details>
+
+For more practice, take the full quiz set [LLD: Worked Payroll, Practice & Interview Q&A](/practice/quiz/lld-core-31-04-worked-payroll/) (16 questions).
+
+> [!cheatsheet] Worked Payroll & Inheritance Interview — Master Cheat Sheet
+> ### 1. Payroll & Template Method Structure
+> - **Base (`ABC`):** Owns shared fields (`name`), shared helpers (`summary()`), and `@abstractmethod def pay()`.
+> - **Subclasses:** Override only `pay()`; `Manager(Salaried)` extends with `super().pay() + self._bonus`.
+> - **Caller Loop:** `sum(e.pay() for e in employees)` has zero `isinstance` branches.
+>
+> ### 2. Python vs. C# Quick Reference
+> - **Inherit / Chain:** `class B(A):` + `super().__init__(...)` vs. `class B : A` + `: base(...)`.
+> - **Override:** Automatic in Python vs. `virtual`/`abstract` + `override` in C#.
+> - **Integer Money:** Store cents/whole units as `int` (or `Decimal`)—never `float`.
+>
+> ### 3. Interview Checklist
+> - [ ] Explain base contract -> varying subclasses -> unchanged caller loop
+> - [ ] Enforce invariants (e.g. `hours >= 0`, `rate >= 0`) in every constructor
+> - [ ] Use composition (`PayStrategy`) if roles must change at runtime
+> - [ ] Never inherit if the child would raise `NotImplementedError` on a base method
+
 ## Check yourself
 
 > [!check]
@@ -565,6 +601,13 @@ For more practice, take the full quiz set [OOP pillar 3: worked payroll and inte
 - [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance), the official C# guide.
 - [Microsoft Learn: `sealed` modifier](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/sealed) and [`base` keyword](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/base).
 - [Wikipedia: Liskov substitution principle](https://en.wikipedia.org/wiki/Liskov_substitution_principle) and [Fragile base class](https://en.wikipedia.org/wiki/Fragile_base_class).
+
+## Summary
+
+- **Centralize shared structure, isolate what varies:** Put `name`, `summary()`, and abstract `pay()` in `Employee`, and override only `pay()` in subclasses.
+- **Extend via `super()`:** `Manager(Salaried)` adds its bonus with `super().pay() + self._bonus` without duplicating salary logic.
+- **Keep callers branch-free:** `total_payroll(employees)` loops over `e.pay()` with no `isinstance` checks and exact integer money.
+- **Know when to compose:** If an employee's pay rule must swap at runtime, compose a `PayStrategy` instead of a rigid class tree.
 
 ## Next
 

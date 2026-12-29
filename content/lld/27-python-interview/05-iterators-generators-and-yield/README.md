@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** If you only loop over the result once, use a generator (or generator expression) — `O(1)` memory. If you need to index, `len`, or loop twice, build a list. A generator is *exhausted* after one pass.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file (the second line of output, `[3, 2, 1] []`, is the exhausted-generator trap), then run the [generator lab](#try-it--generator-lab-runnable) below — 13 asserted probes for the follow-ups. Sketch the pipeline `read → filter → map → sink` as boxes in [LLD Studio](/tools/lld-studio/) — that's the Iterator/pipeline pattern.
 
 
@@ -537,6 +539,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: iterators, generators and yield](/practice/quiz/python-interview-iterators-generators/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What is the difference between an iterable and an iterator?</strong></summary>
+
+An **iterable** implements `__iter__` and returns an iterator. An **iterator** implements `__next__` (raising `StopIteration` when exhausted) and `__iter__` (returning `self`).
+
+</details>
+
+<details>
+<summary><strong>2. When does the body of a generator function start executing?</strong></summary>
+
+Calling `g = gen()` only creates and returns the generator object. The body does not start running until the first `next(g)` call.
+
+</details>
+
+<details>
+<summary><strong>3. Why does a second `for` loop over the same generator yield nothing?</strong></summary>
+
+Generators are single-use iterators. Once exhausted, `__next__` immediately raises `StopIteration` on every subsequent pass.
+
+</details>
+
+<details>
+<summary><strong>4. What does `yield from sub` do?</strong></summary>
+
+It delegates iteration to `sub` (yielding its items and forwarding `send`/`throw`/`close`) and evaluates to `sub`'s `return` value (captured from `StopIteration.value`).
+
+</details>
+
+<details>
+<summary><strong>5. What happens if `StopIteration` is raised directly inside a generator body (PEP 479)?</strong></summary>
+
+Python converts an uncaught `StopIteration` inside a generator into a `RuntimeError` so accidental `next()` exhaustion inside a generator does not silently terminate the outer generator.
+
+</details>
+
+<details>
+<summary><strong>6. When should you prefer a list comprehension over a generator expression?</strong></summary>
+
+Use a list comprehension when you need `len()`, indexing, sorting, or multiple passes. Use a generator expression when streaming or feeding a single-pass aggregate like `sum()` or `any()`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Iterators, Generators and yield](/practice/quiz/lld-py-05-iterators-generators-yield/).
+
+> [!cheatsheet] Iterators, Generators and `yield` — Master Cheat Sheet
+> ### 1. The Iterator Protocol
+> - **Iterable:** Has `__iter__()` returning an iterator (e.g. `list`, `dict`, custom container).
+> - **Iterator:** Has `__next__()` returning the next item or raising `StopIteration`, plus `__iter__()` returning `self`.
+> - **Reusable Iterables:** Implement `__iter__` as a generator or return a fresh iterator object so multiple loops don't collide.
+>
+> ### 2. Generators & Lazy Pipelines
+> - **Lazy & `O(1)` Memory:** Calling a `yield` function returns a suspended frame; state freezes at each `yield` and resumes on `next()`.
+> - **Single-Use:** Exhausted generators stay empty; use `yield from` to delegate and capture sub-generator return values.
+> - **Cleanup:** Closing a generator (`gen.close()` or `contextlib.closing`) raises `GeneratorExit` at the suspended `yield` so `finally`/`with` blocks run.
+>
+> ### 3. Interview Checklist
+> - [ ] Stream large files line-by-line with generators instead of `.readlines()`
+> - [ ] Use generator expressions `(x for x in ...)` inside `sum()`, `any()`, and `all()`
+> - [ ] Never call `len()` or index `[0]` on a generator
+> - [ ] Use `itertools.islice`, `chain`, `groupby`, and `count` for composable pipelines
+
 ## Check yourself
 
 > [!check]
@@ -557,6 +622,13 @@ For more practice, take the full quiz set [Python interview: iterators, generato
 - [Python docs: Iterator types](https://docs.python.org/3/library/stdtypes.html#iterator-types)
 - [PEP 255: simple generators](https://peps.python.org/pep-0255/) · [PEP 380: `yield from`](https://peps.python.org/pep-0380/)
 - [`itertools` documentation](https://docs.python.org/3/library/itertools.html)
+
+## Summary
+
+- **Protocol split:** Iterables implement `__iter__` to produce iterators; iterators implement `__next__` and raise `StopIteration` when done.
+- **Lazy execution:** Generator functions (`yield`) and generator expressions (`(...)`) suspend state between items for `O(1)` memory streaming.
+- **Single-pass caveat:** Generators exhaust after one pass; return a reusable iterable or build a list when indexing, `len()`, or multiple passes are needed.
+- **Composition & cleanup:** `yield from` delegates to sub-iterators, `itertools` provides building blocks, and `contextlib.closing` ensures deterministic `finally` cleanup.
 
 ## Next
 

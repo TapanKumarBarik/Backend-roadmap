@@ -1,0 +1,417 @@
+{
+  "title": "LLD: Diamond Problem, Mixins & C# Inheritance",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/31-oop-pillar-3-inheritance/02-diamond-mixins-and-csharp-inheritance/README.md",
+  "description": "Multiple inheritance, the diamond problem, C3 linearization MRO, cooperative super(), mixins, C# single inheritance + interfaces + sealed, and ABCs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the \"diamond problem\" in multiple inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class with no methods"
+        },
+        {
+          "id": "b",
+          "text": "When `D` inherits from `B` and `C`, which both inherit from `A`, raising the risk that `A` runs twice or ambiguously"
+        },
+        {
+          "id": "c",
+          "text": "A syntax error when using `@dataclass`"
+        },
+        {
+          "id": "d",
+          "text": "An infinite loop in `__repr__`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In `D(B, C)` where `B(A)` and `C(A)`, naive lookup could invoke `A.__init__` twice without a linearized MRO."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For `class D(B, C)` where `B(A)` and `C(A)`, what is Python's C3 MRO?",
+      "options": [
+        {
+          "id": "a",
+          "text": "D -> B -> A -> C -> object"
+        },
+        {
+          "id": "b",
+          "text": "D -> B -> C -> A -> object"
+        },
+        {
+          "id": "c",
+          "text": "D -> A -> B -> C -> object"
+        },
+        {
+          "id": "d",
+          "text": "A -> B -> C -> D -> object"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C3 linearization preserves local precedence (`B` before `C`) and visits the shared base `A` once after both."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must every class in a cooperative multiple-inheritance diamond call `super()` instead of `A.__init__(self)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So each class in the MRO runs **exactly once** in linear order"
+        },
+        {
+          "id": "b",
+          "text": "So `A` runs twice for safety"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids calling `A.__init__`"
+        },
+        {
+          "id": "d",
+          "text": "To skip `C` completely"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Cooperative `super()` walks the shared MRO (`D -> B -> C -> A`), ensuring `A` executes once."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a **mixin** in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A standalone domain entity with heavy state"
+        },
+        {
+          "id": "b",
+          "text": "A small class that adds one focused ability (e.g. logging, JSON serialization) and is not meant to be instantiated alone"
+        },
+        {
+          "id": "c",
+          "text": "A replacement for `object`"
+        },
+        {
+          "id": "d",
+          "text": "A C# `sealed` class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mixins bundle a single reusable capability without owning independent domain state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should a mixin be placed in the base class list (`class Order(LogMixin, BaseModel):`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To the **left** of the main base class so its methods are found first in the MRO"
+        },
+        {
+          "id": "b",
+          "text": "Always after `object`"
+        },
+        {
+          "id": "c",
+          "text": "Inside `__init__`"
+        },
+        {
+          "id": "d",
+          "text": "Mixins cannot be listed in `class Order(...)`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Listing `LogMixin` first lets it intercept or augment methods before `BaseModel` in `Order.__mro__`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does C# avoid the diamond problem of inherited state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By using C3 linearization on classes"
+        },
+        {
+          "id": "b",
+          "text": "By allowing **one base class** only, while allowing **many interfaces**"
+        },
+        {
+          "id": "c",
+          "text": "By forbidding inheritance completely"
+        },
+        {
+          "id": "d",
+          "text": "By making all fields `static`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Single class inheritance prevents diamond state ambiguity; multiple interfaces supply capabilities."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the `sealed` keyword do on a C# class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Makes all fields `public`"
+        },
+        {
+          "id": "b",
+          "text": "Prevents any other class from inheriting from it"
+        },
+        {
+          "id": "c",
+          "text": "Turns the class into an interface"
+        },
+        {
+          "id": "d",
+          "text": "Allows multiple inheritance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`sealed` (on a class or an `override` method) stops further subclassing or overriding."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Python, if `B` calls `super().__init__()` and `C` does NOT call `super().__init__()`, `A.__init__()` will still run in `D(B, C)`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "If `C` breaks the cooperative `super()` chain, `A.__init__()` is never reached after `C`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when a mixin needs `**kwargs` in `__init__` in cooperative multiple inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It should accept `**kwargs` and forward `super().__init__(**kwargs)` so arguments pass cleanly down the MRO"
+        },
+        {
+          "id": "b",
+          "text": "It should swallow all arguments and not call `super()`"
+        },
+        {
+          "id": "c",
+          "text": "It must never define `__init__` even if it takes config"
+        },
+        {
+          "id": "d",
+          "text": "It raises `TypeError` by design"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Forwarding `**kwargs` via `super().__init__(**kwargs)` lets each class in the MRO peel off its own parameters."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is an abstract base class (`ABC`) with concrete methods + `@abstractmethod` better than a mixin?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When there is a primary \"is-a\" base with shared state/workflow and required child hooks"
+        },
+        {
+          "id": "b",
+          "text": "When you want to attach logging to unrelated classes"
+        },
+        {
+          "id": "c",
+          "text": "When you need zero inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ABCs model a primary template/base; mixins attach orthogonal capabilities."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "C3 linearization will raise `TypeError: Cannot create a consistent method resolution order (MRO)` if you write an impossible inheritance order.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Python rejects inconsistent base orders at class-definition time."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Python, what is the `@typing.final` decorator used for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Enforcing `sealed` at runtime with a crash"
+        },
+        {
+          "id": "b",
+          "text": "Signaling to static type checkers (like mypy/pyright) that a class or method should not be subclassed/overridden"
+        },
+        {
+          "id": "c",
+          "text": "Making attributes immutable"
+        },
+        {
+          "id": "d",
+          "text": "Creating an abstract method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`@final` is a static type-checking hint in Python, unlike C#'s compiler-enforced `sealed`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you prefer a small mixin or composition over a 5-level inheritance tree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deep trees couple every child to changes at the top and make MRO/state hard to reason about"
+        },
+        {
+          "id": "b",
+          "text": "Python crashes at 4 levels of inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Deep trees cannot have `__init__`"
+        },
+        {
+          "id": "d",
+          "text": "Composition is always faster at runtime"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shallow hierarchies + mixins or composition keep responsibilities clear and decoupled."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A mixin should generally avoid holding heavy independent state of its own.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Stateless (or minimal-state) mixins stay composable and avoid constructor conflicts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `class D(B, C)` with `B(A)` and `C(A)`, if every class prints its name before `super().m()`, what prints?",
+      "options": [
+        {
+          "id": "a",
+          "text": "D, B, C, A"
+        },
+        {
+          "id": "b",
+          "text": "A, B, C, D"
+        },
+        {
+          "id": "c",
+          "text": "D, B, A, C, A"
+        },
+        {
+          "id": "d",
+          "text": "B, C, D"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each class prints on entry along the MRO (`D -> B -> C -> A`), visiting `A` once."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In C# 8+, interfaces can have default method implementations, but they still cannot:",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hold instance fields (instance state)"
+        },
+        {
+          "id": "b",
+          "text": "Be implemented by classes"
+        },
+        {
+          "id": "c",
+          "text": "Declare method signatures"
+        },
+        {
+          "id": "d",
+          "text": "Be used as parameter types"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "C# interfaces still cannot hold instance fields, avoiding the diamond of state."
+    }
+  ]
+}

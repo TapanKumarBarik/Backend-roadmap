@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Keep the data and the rules about that data together.** A class is the blueprint, an object is one thing built from it, and `self` is the object a method runs on.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Type every class in this lecture yourself instead of pasting it. Typing `self` fifty times is how it becomes natural.
 
 ## A puzzle: two dogs and one species
@@ -1056,6 +1058,40 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python basics: your first classes and objects](/practice/quiz/python-basics-first-classes-objects/) (16 questions).
 
+## Quiz
+
+1. **What is the difference between a class attribute and an instance attribute?**
+   <details><summary>Show Answer</summary>A **class attribute** (defined in the class body) is shared by all instances. An **instance attribute** (set on `self` in `__init__`) belongs to that single object.</details>
+2. **Why is `tags = []` in the class body a classic Python bug?**
+   <details><summary>Show Answer</summary>Because that single list is shared across every instance; mutating `a.tags` mutates `b.tags` too. Create per-object lists inside `__init__`.</details>
+3. **What happens when you assign `a.species = "wolf"` while `Dog.species = "dog"`?**
+   <details><summary>Show Answer</summary>It creates an instance attribute on `a` that **shadows** the class attribute for `a` only, leaving `Dog.species` and other instances untouched.</details>
+4. **How does `__repr__` differ from `__str__`?**
+   <details><summary>Show Answer</summary>`__repr__` is for developers and debugging (and is used inside lists like `[a, b]`); `__str__` is for human-readable `print()` output and falls back to `__repr__` if omitted.</details>
+5. **What does `b = a` do for objects, and how do you make an independent copy?**
+   <details><summary>Show Answer</summary>`b = a` binds another name to the **same** object. Use `copy.copy()` for a shallow copy or `copy.deepcopy()` when nested mutable objects exist.</details>
+6. **What does `@dataclass` generate automatically?**
+   <details><summary>Show Answer</summary>It generates `__init__`, `__repr__`, and `__eq__` from type-annotated fields (using `field(default_factory=list)` for mutable defaults).</details>
+
+For more practice, take the full quiz set [LLD: Your First Classes and Objects](/practice/quiz/lld-core-28-11-first-classes-objects/) (16 questions).
+
+> [!cheatsheet] First Classes & Objects — Master Cheat Sheet
+> ### 1. Anatomy of a Class
+> - **Blueprint vs. Instance:** `class Dog:` defines the blueprint; `Dog("Rex")` allocates an instance with its own `self`.
+> - **Attributes:** Set per-object state on `self` in `__init__`; use class attributes only for shared constants.
+> - **Debugging:** Implement `__repr__` for clear developer output; add `__str__` for end-user formatting.
+>
+> ### 2. References, Copying & Dataclasses
+> - **Aliasing:** `b = a` points to the same object; use `copy.copy()` or `copy.deepcopy()` to clone.
+> - **Dataclasses:** `@dataclass` auto-generates `__init__`, `__repr__`, and `__eq__`; use `field(default_factory=...)` for mutable defaults.
+> - **Composition:** Model "has-a" relationships by storing collaborator objects as attributes.
+>
+> ### 3. Design & Bug-Prevention Checklist
+> - [ ] Never put mutable defaults (`[]`, `{}`) directly in the class body
+> - [ ] Keep data and the methods that operate on it together in one cohesive class
+> - [ ] Use `self._name` to signal internal attributes not meant for external mutation
+> - [ ] Verify `isinstance(obj, Cls)` rather than exact `type(obj) is Cls` when checking types
+
 ## Check yourself
 
 > [!check]
@@ -1082,6 +1118,13 @@ For more practice, take the full quiz set [Python basics: your first classes and
 - [Microsoft Learn: Classes in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/classes)
 - [Microsoft Learn: Properties](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/properties)
 - [Microsoft Learn: Records](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
+
+## Summary
+
+- **Classes bundle data and behaviour:** A class is the blueprint; each object gets its own state via `self` inside `__init__`.
+- **Class vs. instance attributes:** Put per-object state on `self` (never mutable `[]` in the class body) so instances do not accidentally share state.
+- **References and copies:** Assignment (`b = a`) creates an alias to the same object; use `copy.copy` or `copy.deepcopy` when you need an independent clone.
+- **Clean defaults with `@dataclass`:** Use `@dataclass` with `field(default_factory=...)` and `__repr__` to cut boilerplate while keeping debugging clear.
 
 ## Next
 

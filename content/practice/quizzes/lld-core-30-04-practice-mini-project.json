@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Practice, Pluggable Exporter & Interview Q&A",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/04-practice-mini-project-and-interview/README.md",
+  "description": "Pluggable exporter with registry and decorator registration, explicit unknown-format errors, template method, and abstraction interview Q&A.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a pluggable exporter design, how do you avoid editing `export(rows, fmt)` whenever a new format is added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add an `elif fmt == \"xml\":` branch inside `export()`"
+        },
+        {
+          "id": "b",
+          "text": "Use a registry mapping format names to exporter implementations so `export()` looks up `registry[fmt]`"
+        },
+        {
+          "id": "c",
+          "text": "Copy-paste `export()` for each format"
+        },
+        {
+          "id": "d",
+          "text": "Ask callers to import every format class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A registry decouples `export()` from concrete formats; adding a format is just registering a new entry."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What should `export(rows, fmt)` do when given an unknown format name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return `None` silently"
+        },
+        {
+          "id": "b",
+          "text": "Fall back to CSV without warning"
+        },
+        {
+          "id": "c",
+          "text": "Raise a clear error (e.g., `ValueError` or `KeyError`) listing the known formats"
+        },
+        {
+          "id": "d",
+          "text": "Print a warning and return an empty string"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Failing loudly with a clear error listing valid formats prevents silent data loss."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How can a decorator like `@register_exporter(\"csv\")` help in a pluggable architecture?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It automatically registers the exporter in the registry when the module loads"
+        },
+        {
+          "id": "b",
+          "text": "It compiles Python to C#"
+        },
+        {
+          "id": "c",
+          "text": "It makes the exporter thread-safe"
+        },
+        {
+          "id": "d",
+          "text": "It prevents exceptions from being raised"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A registration decorator keeps the format name next to its implementation and avoids a central list of edits."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the Template Method pattern in an abstract base class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A base class fixes the overall algorithm skeleton and delegates varying steps to `@abstractmethod` hooks"
+        },
+        {
+          "id": "b",
+          "text": "A class with no methods"
+        },
+        {
+          "id": "c",
+          "text": "A dictionary of string templates"
+        },
+        {
+          "id": "d",
+          "text": "A way to bypass `__init__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Template Method shares the invariant workflow in the base class while subclasses fill in only the varying steps."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If adding a new export format requires editing the `export()` dispatcher function, the abstraction or registry is incomplete.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Open/closed extensibility means adding a format only adds and registers the new exporter."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In an interview walkthrough of the pluggable exporter, which four parts should you cover?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CSS styling, database sharding, DNS, and Docker"
+        },
+        {
+          "id": "b",
+          "text": "The contract, the registry, unknown-format error handling, and per-exporter + contract tests"
+        },
+        {
+          "id": "c",
+          "text": "Only the CSV string formatting"
+        },
+        {
+          "id": "d",
+          "text": "Only the `if/elif` chain"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Covering contract, registry, error handling, and tests demonstrates complete LLD thinking."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a risk of using a module-level decorator registry if an exporter module is never imported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The decorator never runs, so that format is missing from the registry until its module is imported"
+        },
+        {
+          "id": "b",
+          "text": "Python deletes the module"
+        },
+        {
+          "id": "c",
+          "text": "It causes an infinite loop"
+        },
+        {
+          "id": "d",
+          "text": "It turns all functions into classes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Decorator registration only executes when the defining module is imported."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which principle is violated by a 12-method `Exporter` interface when `JsonExporter` only needs 2 of them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Interface Segregation Principle (ISP)"
+        },
+        {
+          "id": "b",
+          "text": "Rule of Three"
+        },
+        {
+          "id": "c",
+          "text": "Law of Demeter"
+        },
+        {
+          "id": "d",
+          "text": "Immutability"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ISP says callers and implementations should not be forced to depend on methods they do not use."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A plain function signature or `Protocol` can serve as the exporter contract when exporters need no shared state.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "When all exporters are stateless transforms, a callable or single-method `Protocol` is simpler than a class hierarchy."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if `CsvExporter` returns `bytes` while `JsonExporter` returns `str` for the same `Exporter.export(rows)` contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Callers break because the return type promise of the contract was violated"
+        },
+        {
+          "id": "b",
+          "text": "Python automatically converts `bytes` to `str`"
+        },
+        {
+          "id": "c",
+          "text": "Nothing; return types do not matter in contracts"
+        },
+        {
+          "id": "d",
+          "text": "It makes the registry faster"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every registered implementation must honour the exact return type and semantics promised by the contract."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you test each exporter individually AND run a contract test across all registered exporters?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Per-exporter tests verify format output (CSV vs. JSON); contract tests verify shared rules like empty rows and error handling"
+        },
+        {
+          "id": "b",
+          "text": "To double the CI runtime"
+        },
+        {
+          "id": "c",
+          "text": "Because `pytest` requires two files"
+        },
+        {
+          "id": "d",
+          "text": "Individual tests cannot call functions"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both layers together catch format bugs and contract drift."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Returning `None` for an unknown format is safer than raising `ValueError`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Returning `None` masks typos until a later `AttributeError` or `TypeError` far from the root cause."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `Exporter.export(rows)`, what does `rows` represent if designed cleanly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A caller-friendly sequence of records/dicts, independent of whether output is CSV, JSON, or Markdown"
+        },
+        {
+          "id": "b",
+          "text": "A raw `sqlite3` cursor tied to one database"
+        },
+        {
+          "id": "c",
+          "text": "An HTTP request object"
+        },
+        {
+          "id": "d",
+          "text": "A local file handle"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Neutral domain inputs keep the exporter reusable across any data source."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When is a Template Method base class better than a simple function registry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When all exporters share a multi-step pipeline (validate -> transform -> header -> body -> footer) and only one or two steps vary"
+        },
+        {
+          "id": "b",
+          "text": "When exporters share zero code"
+        },
+        {
+          "id": "c",
+          "text": "When you only have one format"
+        },
+        {
+          "id": "d",
+          "text": "Never"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Template Method avoids duplicating the shared pipeline across subclasses."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Normalizing format keys (e.g., `fmt.strip().lower()`) inside `export()` prevents surprising lookup failures on `\"CSV\"` vs `\"csv\"`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Normalizing the lookup key at the registry boundary makes the API forgiving without hiding genuinely unknown formats."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does \"depend on the contract, not the concrete class\" look like in the exporter mini-project?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`export(rows, fmt)` looks up an `Exporter` from the registry and calls `.export(rows)` without knowing which class it is"
+        },
+        {
+          "id": "b",
+          "text": "`export(rows, fmt)` imports `CsvExporter` and checks `if fmt == \"csv\"`"
+        },
+        {
+          "id": "c",
+          "text": "Callers instantiate `JsonExporter` directly everywhere"
+        },
+        {
+          "id": "d",
+          "text": "Each exporter calls `export()` recursively"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The dispatcher only knows the `Exporter` contract, never the concrete exporter classes."
+    }
+  ]
+}

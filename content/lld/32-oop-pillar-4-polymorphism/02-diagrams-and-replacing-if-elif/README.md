@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A new case should be one new entry, not an edit to a branch.** Whether the entry is a class or a table row, an unknown key must fail loudly.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then add a new discount kind by adding one table entry only.
 
 ## A puzzle: a discount ladder versus a table
@@ -388,6 +390,39 @@ CHOOSE      behaviour + state -> classes; one small rule -> table or function
 MERMAID     Parent <|-- Child draws the inheritance arrow
 ```
 
+## Quiz
+
+1. **What are the two main ways to replace an `if/elif` type ladder?**
+   <details><summary>Show Answer</summary>**Polymorphic classes** (one class per case implementing a shared method) or a **dispatch table** (`{key: rule}` mapping keys to functions/values).</details>
+2. **When should you pick a dispatch table over polymorphic classes?**
+   <details><summary>Show Answer</summary>When each case is a small, stateless rule or formula. Pick **classes** when variants hold state or coordinate multiple methods (e.g., discount + shipping + badge).</details>
+3. **Why must an unknown key in a dispatch table or factory fail loudly?**
+   <details><summary>Show Answer</summary>Falling through to a silent default or returning `None` hides typos and missing cases until a mysterious failure happens downstream.</details>
+4. **In Mermaid class diagrams, how do you draw inheritance vs. interface realization?**
+   <details><summary>Show Answer</summary>`Parent <|-- Child` (solid line) for inheritance; `Interface <|.. Child` (dashed line) for interface realization.</details>
+5. **What is the signal that multiple `if/elif` ladders belong in polymorphic classes rather than a single table?**
+   <details><summary>Show Answer</summary>When the same type key (`gold`, `silver`) drives 2–3 different operations (`discount`, `shipping`, `badge`) across the codebase.</details>
+6. **Why does replacing an `if/elif` ladder reduce regression risk?**
+   <details><summary>Show Answer</summary>Adding case #11 is one new class or table entry—you never touch the code for cases #1–10.</details>
+
+For more practice, take the full quiz set [LLD: Visual Diagrams & Replacing if/elif Ladders](/practice/quiz/lld-core-32-02-replacing-if-elif/) (16 questions).
+
+> [!cheatsheet] Diagrams & Replacing if/elif Ladders — Master Cheat Sheet
+> ### 1. Classes vs. Dispatch Tables
+> - **Dispatch Table (`{key: rule}`):** Best for small, stateless rules; adding a case = adding one dict entry.
+> - **Polymorphic Classes:** Best when variants carry state or multiple coordinated methods.
+> - **Fail Loudly:** Always raise a clear `ValueError` for unknown keys—never silent `None` or accidental fallback.
+>
+> ### 2. UML & Mermaid Diagrams
+> - **Contract on Parent:** Put the shared method on the parent/interface and each override in the children.
+> - **Mermaid Arrows:** `Parent <|-- Child` (inheritance) and `Interface <|.. Child` (realization).
+>
+> ### 3. Refactoring Checklist
+> - [ ] Spot `if kind == ... elif kind == ...` ladders that grow with every new variant
+> - [ ] Pick a `{key: fn}` table for pure rules; pick classes for stateful or multi-method variants
+> - [ ] Raise an explicit error naming the unknown key when lookup misses
+> - [ ] Keep the caller completely free of type branches
+
 ## Check yourself
 
 > [!check]
@@ -409,6 +444,13 @@ MERMAID     Parent <|-- Child draws the inheritance arrow
 - [Mermaid class diagrams](https://mermaid.js.org/syntax/classDiagram.html)
 - [Microsoft Learn: Polymorphism in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
 - [Python docs: `abc`, Abstract Base Classes](https://docs.python.org/3/library/abc.html)
+
+## Summary
+
+- **Two clean exits from `if/elif` ladders:** Use a `{key: rule}` dispatch table for simple stateless rules, or polymorphic classes when variants carry state or multiple methods.
+- **Fail loudly on unknown keys:** Raise a clear error naming the unknown key rather than falling through to a silent default.
+- **Adding a case = adding an entry:** Both tables and classes let you add new variants without editing existing branch logic.
+- **Diagram the contract clearly:** Show the shared method on the parent/interface with `<|--` (inheritance) or `<|..` (realization) to each child.
 
 ## Next
 

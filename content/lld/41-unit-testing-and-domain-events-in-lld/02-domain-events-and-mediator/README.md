@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A command has one handler and can be refused; an event is a fact with zero or more handlers.** The aggregate records the event, the service publishes it after success, and a failing handler never breaks the payment.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Order`, `OrderService`, `EventBus` and three handlers, and mark where a handler error stops.
 
 ## A puzzle: a handler that fails, and a second payment
@@ -408,6 +410,70 @@ Never: mutate an event in a handler, publish before the change succeeds
 ---
 
 ## Check yourself
+
+> [!cheatsheet] Domain Events & In-Process Mediator — Master Cheat Sheet
+> ### 1. Commands, Events & Bus Isolation
+> - **Command vs Event:** A **Command** (`PayOrder`) is imperative, has **one** handler, and can be rejected. A **Domain Event** (`OrderPaid`) is a past-tense, immutable fact (`@dataclass(frozen=True)` / `sealed record`) with **0..N** handlers that cannot veto it.
+> - **Aggregate Recording:** The aggregate mutates its state and appends events to `self.events`; it never calls email, loyalty, or analytics services directly.
+> - **Publish After Success:** The application service persists/commits the aggregate change first, *then* pulls and publishes `order.pull_events()`.
+> - **Handler Isolation & Outbox:** Wrap each handler in `try/except` so a failing email handler never stops loyalty points or rolls back the payment. For guaranteed delivery across crashes, persist events in a **Transactional Outbox** in the same DB transaction.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Keep domain events immutable so one handler cannot corrupt data seen by another
+> - [ ] Iterate a snapshot of subscribed handlers and isolate exceptions per handler
+> - [ ] Use a `Mediator` pipeline (`behaviors` wrapping 1 command handler) for cross-cutting concerns like logging/validation
+> - [ ] Move from an in-process bus to Kafka/RabbitMQ when you need cross-service delivery or durable replay
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Domain Events & Mediator Quiz](/practice/quiz/lld-sys-41-02-domain-events-mediator/).
+
+<details>
+<summary><strong>1. What is the fundamental difference between a Command and a Domain Event?</strong></summary>
+
+A <strong>Command</strong> (e.g., <code>PayOrder</code>) expresses intent, routes to exactly one handler, and can be rejected. A <strong>Domain Event</strong> (e.g., <code>OrderPaid</code>) records a past-tense fact, broadcasts to zero or more handlers, and cannot be vetoed.
+</details>
+
+<details>
+<summary><strong>2. Why should an aggregate record events internally instead of publishing them inside <code>order.pay()</code>?</strong></summary>
+
+If the subsequent database save or transaction fails and rolls back, publishing inside <code>pay()</code> would have already notified downstream handlers of a payment that never committed.
+</details>
+
+<details>
+<summary><strong>3. What should happen if <code>SendReceiptHandler</code> throws an exception when handling <code>OrderPaid</code>?</strong></summary>
+
+The event bus should catch and record the exception for that handler and continue running the remaining handlers (such as loyalty points)—never rolling back the confirmed payment.
+</details>
+
+<details>
+<summary><strong>4. Why must domain event objects be immutable (<code>@dataclass(frozen=True)</code> / <code>sealed record</code>)?</strong></summary>
+
+Because multiple handlers receive the same event instance; if Handler A mutates a field on the event, Handler B would observe corrupted data.
+</details>
+
+<details>
+<summary><strong>5. How does a Mediator pipeline differ from an Event Bus?</strong></summary>
+
+A <strong>Mediator</strong> dispatches each command/request to <strong>exactly one</strong> handler (optionally wrapped in cross-cutting pipeline behaviors like validation or logging), whereas an <strong>Event Bus</strong> fans out one event to zero or more subscribers.
+</details>
+
+<details>
+<summary><strong>6. When is an in-process Event Bus no longer sufficient, requiring a Transactional Outbox or external broker?</strong></summary>
+
+When side effects must survive process crashes (durability), reach separate microservices, or support replay/horizontal scaling—an in-process bus loses queued work if the process dies.
+</details>
+
+---
+
+## Summary
+
+- **Commands vs. events:** Commands target one handler and can fail; domain events are immutable past-tense facts fanned out to 0..N handlers.
+- **Record then publish:** Aggregates record events during state transitions, and the service publishes them only after the state change succeeds.
+- **Fault isolation:** The in-process bus catches errors per handler so one broken listener never aborts others or rolls back the domain change.
+- **Durability boundary:** Use a Mediator for single-handler command pipelines and a Transactional Outbox + broker when events must survive crashes or cross service boundaries.
 
 > [!check]
 > - I can tell a command from a domain event

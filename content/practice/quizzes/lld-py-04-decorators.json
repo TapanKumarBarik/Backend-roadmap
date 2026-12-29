@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Decorators",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/04-decorators/README.md",
+  "description": "Definition-time wrapping, functools.wraps, decorator factories, stacking order, async decorators, caching, and retry safety.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does `@dec` above `def f(): ...` desugar to?",
+      "options": [
+        { "id": "a", "text": "`f = dec()` on every call" },
+        { "id": "b", "text": "`f = dec(f)` once at definition time" },
+        { "id": "c", "text": "`dec = f(dec)` at import time" },
+        { "id": "d", "text": "Nothing until `f` is first called" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@dec` passes the newly created function `f` to `dec` once when `def` executes and rebinds `f` to the return value."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `@functools.wraps(fn)` preserve on a decorator's wrapper function?",
+      "options": [
+        { "id": "a", "text": "`__name__`, `__doc__`, `__annotations__`, and `__wrapped__`" },
+        { "id": "b", "text": "Only the return type" },
+        { "id": "c", "text": "The bytecode of `fn`" },
+        { "id": "d", "text": "Thread safety" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@functools.wraps(fn)` copies metadata (`__name__`, `__doc__`, `__qualname__`, `__annotations__`) and sets `__wrapped__ = fn`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When stacking `@a` above `@b` above `def f():`, in what order are the decorators applied?",
+      "options": [
+        { "id": "a", "text": "Top-down: `b(a(f))`" },
+        { "id": "b", "text": "Bottom-up: `a(b(f))`" },
+        { "id": "c", "text": "In parallel" },
+        { "id": "d", "text": "Alphabetical order" }
+      ],
+      "answer": ["b"],
+      "explanation": "The decorator closest to `def` (`@b`) wraps `f` first, and `@a` wraps the result: `a(b(f))`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At call time for `@a` above `@b` above `def f():`, which wrapper's 'before' code runs first?",
+      "options": [
+        { "id": "a", "text": "`b`'s wrapper" },
+        { "id": "b", "text": "`a`'s wrapper" },
+        { "id": "c", "text": "`f`'s body" },
+        { "id": "d", "text": "Neither" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because `f` is `a(b(f))`, calling `f()` enters `a`'s wrapper first, which then calls `b`'s wrapper, which calls the original `f`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is `@retry(times=3)`?",
+      "options": [
+        { "id": "a", "text": "A decorator that takes 3 functions" },
+        { "id": "b", "text": "A decorator factory that returns a decorator function" },
+        { "id": "c", "text": "A syntax error unless `times` is positional" },
+        { "id": "d", "text": "A class-only construct" }
+      ],
+      "answer": ["b"],
+      "explanation": "`retry(times=3)` executes first and returns the actual decorator, which then takes `fn` and returns `wrapper`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why do two Flask routes fail with an endpoint collision if a custom decorator forgets `@functools.wraps`?",
+      "options": [
+        { "id": "a", "text": "Flask keys endpoints by `fn.__name__`, which becomes `'wrapper'` for both routes" },
+        { "id": "b", "text": "Flask rejects closures" },
+        { "id": "c", "text": "The decorator deletes the route" },
+        { "id": "d", "text": "Flask requires async wrappers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `functools.wraps`, every decorated view function has `__name__ == 'wrapper'`, causing Flask's endpoint name collision."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens if you decorate an `async def` function with a synchronous `def wrapper(*a, **k):`?",
+      "options": [
+        { "id": "a", "text": "`inspect.iscoroutinefunction` becomes `False` and `finally`/timing runs before the coroutine executes" },
+        { "id": "b", "text": "Python automatically converts `wrapper` to `async def`" },
+        { "id": "c", "text": "It raises `SyntaxError`" },
+        { "id": "d", "text": "The coroutine executes synchronously in a thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "A sync wrapper returns an un-awaited coroutine object immediately, breaking `iscoroutinefunction` checks and post-call timing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you write a single decorator that supports both `@log` and `@log(prefix='x')`?",
+      "options": [
+        { "id": "a", "text": "Accept `fn=None` and keyword-only options; return `decorator(fn)` if `fn is not None` else `decorator`" },
+        { "id": "b", "text": "Use `global fn`" },
+        { "id": "c", "text": "Define two functions with the same name" },
+        { "id": "d", "text": "It is impossible in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `fn is not None` distinguishes bare `@log` (where `fn` is passed directly) from `@log(prefix='x')`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which standard-library helper updates metadata when writing a class-based decorator with `__call__`?",
+      "options": [
+        { "id": "a", "text": "`functools.update_wrapper(self, fn)`" },
+        { "id": "b", "text": "`functools.partial(self, fn)`" },
+        { "id": "c", "text": "`inspect.signature(self)`" },
+        { "id": "d", "text": "`copy.copy(fn)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`functools.update_wrapper(self, fn)` in `__init__` copies `__name__`, `__doc__`, and sets `__wrapped__` on the callable instance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `@functools.lru_cache(maxsize=128)` require of the decorated function's arguments?",
+      "options": [
+        { "id": "a", "text": "They must be strings" },
+        { "id": "b", "text": "They must be hashable" },
+        { "id": "c", "text": "They must be positional-only" },
+        { "id": "d", "text": "They must be mutable" }
+      ],
+      "answer": ["b"],
+      "explanation": "`lru_cache` keys an internal dictionary by the arguments, so unhashable arguments like lists raise `TypeError`."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Using `@functools.lru_cache(maxsize=None)` on a function with unbounded inputs can cause a memory leak.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`maxsize=None` (or `@functools.cache`) never evicts entries, so memory grows without bound as new arguments arrive."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should a `@retry` decorator avoid catching bare `Exception` or `BaseException`?",
+      "options": [
+        { "id": "a", "text": "It would retry programmer bugs (`ValueError`, `TypeError`) and `KeyboardInterrupt` instead of transient faults" },
+        { "id": "b", "text": "Python forbids catching `Exception` in decorators" },
+        { "id": "c", "text": "It slows down the happy path" },
+        { "id": "d", "text": "It clears `__wrapped__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retries should target specific transient exceptions (e.g. `ConnectionError`, `TimeoutError`), never bugs or `KeyboardInterrupt`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do production retry decorators add jitter to exponential backoff?",
+      "options": [
+        { "id": "a", "text": "To make logs shorter" },
+        { "id": "b", "text": "To spread out retries and prevent synchronized thundering-herd storms" },
+        { "id": "c", "text": "To bypass `functools.wraps`" },
+        { "id": "d", "text": "To make non-idempotent calls idempotent" }
+      ],
+      "answer": ["b"],
+      "explanation": "Jitter desynchronizes clients retrying after a shared outage so they don't all hit the server at the exact same instant."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Python's `@` decorator syntax is identical to the GoF Decorator design pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Python's `@` decorates callables at definition time; GoF Decorator wraps objects sharing an interface at runtime."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you inspect hits, misses, and current size of an `@lru_cache` function?",
+      "options": [
+        { "id": "a", "text": "`fn.cache_info()`" },
+        { "id": "b", "text": "`fn.__wrapped__()`" },
+        { "id": "c", "text": "`dis.dis(fn)`" },
+        { "id": "d", "text": "`sys.getrefcount(fn)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`fn.cache_info()` returns a named tuple with `hits`, `misses`, `maxsize`, and `currsize`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does a registration decorator like `@register('users')` work without adding runtime overhead on calls?",
+      "options": [
+        { "id": "a", "text": "It records `fn` in a registry dict at definition time and returns `fn` unchanged" },
+        { "id": "b", "text": "It wraps `fn` in three closures" },
+        { "id": "c", "text": "It runs `fn` at import time" },
+        { "id": "d", "text": "It deletes `fn` from globals" }
+      ],
+      "answer": ["a"],
+      "explanation": "A decorator does not have to return a wrapper; returning `fn` itself registers it at definition time with zero call overhead."
+    }
+  ]
+}

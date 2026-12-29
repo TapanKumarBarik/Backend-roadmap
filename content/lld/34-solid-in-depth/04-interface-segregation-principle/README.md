@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Shape interfaces by what callers need, not by what one class has.** If an implementer stubs a method, the interface asks too much.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 > [!TIP]
@@ -509,6 +511,72 @@ For more practice, take the full quiz set [SOLID in depth: interface segregation
 > - I can show how a fat interface hurts the callers too
 > - I can decide how small an interface should be
 > - I can compose roles on one class that does several jobs
+
+> [!cheatsheet] Interface Segregation Principle (ISP) — Master Cheat Sheet
+> ### 1. Role Interfaces & Blast Radius
+> - **Rule:** Clients should not be forced to depend on methods they do not use.
+> - **Fat Interface Smell:** Implementers stubbing methods with `raise NotImplementedError`, empty bodies, or test fakes mocking unused methods.
+> - **Blast Radius:** A change to `fax()` on a fat `Machine` interface forces print-only clients to recompile/retest.
+>
+> ### 2. Sizing & Language Idioms
+> - **Right Granularity:** Group methods that callers use *together* (e.g., `UserReader` vs. `UserWriter`, `IReadOnlyList<T>` vs. `IList<T>`); avoid splitting cohesive types like `Stack` (`push`, `pop`, `peek`) into 1-method fragments unless callers use them separately.
+> - **Composition:** One concrete class (`OfficeAllInOne`) can implement multiple small role interfaces (`Printer`, `Scanner`, `FaxSender`); Python `typing.Protocol` and Go interfaces make this structural.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Shape interfaces from the **caller's** perspective, not the implementer's
+> - [ ] Type function parameters with the narrowest role they actually call (`device: Printer`)
+> - [ ] Watch how ISP prevents LSP violations (no dishonest `NotImplementedError` stubs)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Interface Segregation Principle Quiz](/practice/quiz/lld-solid-04-isp/).
+
+<details>
+<summary><strong>1. How can you spot an ISP violation in an existing codebase?</strong></summary>
+
+Look for implementations that stub out methods with <code>raise NotImplementedError</code> or empty bodies (like <code>BasicPrinter.scan()</code>), or unit-test fakes that have to stub several methods the caller never invokes.
+</details>
+
+<details>
+<summary><strong>2. Why does a fat interface hurt callers that only use one method of it?</strong></summary>
+
+Any change to an unused method on the fat interface (e.g., changing <code>fax()</code>'s signature) widens the blast radius, forcing print-only clients to rebuild, retest, and redeploy.
+</details>
+
+<details>
+<summary><strong>3. How does a class like <code>OfficeAllInOne</code> work once <code>Machine</code> is split into <code>Printer</code>, <code>Scanner</code>, and <code>FaxSender</code>?</strong></summary>
+
+It implements all three role interfaces at once, while <code>BasicPrinter</code> implements only <code>Printer</code> and callers like <code>print_report(device: Printer)</code> ask only for the role they need.
+</details>
+
+<details>
+<summary><strong>4. How is ISP different from SRP?</strong></summary>
+
+SRP is about keeping a <strong>class</strong> focused on one reason to change (one actor), whereas ISP is about keeping an <strong>interface</strong> focused on the specific subset of methods a client uses.
+</details>
+
+<details>
+<summary><strong>5. Does ISP mean every interface must have only one method?</strong></summary>
+
+No. Group methods that clients use together (like <code>push</code>, <code>pop</code>, and <code>peek</code> on a <code>Stack</code>). Split only when different clients need different subsets of methods.
+</details>
+
+<details>
+<summary><strong>6. Why does Python's <code>typing.Protocol</code> make ISP especially ergonomic?</strong></summary>
+
+<code>Protocol</code> uses structural subtyping (static duck typing), so any class that defines <code>print(self, doc)</code> satisfies <code>Printer</code> without needing explicit inheritance.
+</details>
+
+---
+
+## Summary
+
+- **Caller-shaped roles:** split fat interfaces into focused role interfaces (`Printer`, `Scanner`, `UserReader`) so clients depend only on methods they call.
+- **No dishonest stubs:** eliminating unused methods from an implementer's contract prevents runtime `NotImplementedError` crashes and related LSP violations.
+- **Smaller blast radius & easier fakes:** narrow interfaces isolate callers from unrelated signature changes and keep test doubles minimal.
+- **Group by usage, not method count:** keep methods used together in one role and let multi-capability classes implement multiple interfaces.
 
 ## Go deeper on the site
 

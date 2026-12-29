@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Designing Abstractions & Dependency Inversion",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/30-oop-pillar-2-abstraction/02-designing-abstractions-and-dip/README.md",
+  "description": "Dependency Inversion Principle (DIP), dependency injection, designing contracts from caller needs, leaky abstractions, and avoiding premature abstraction.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Dependency Inversion Principle (DIP) state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Low-level modules should never have interfaces"
+        },
+        {
+          "id": "b",
+          "text": "High-level policy and low-level details should both depend on an abstraction owned by the high-level module"
+        },
+        {
+          "id": "c",
+          "text": "Every class must inherit from a single base class"
+        },
+        {
+          "id": "d",
+          "text": "High-level modules should import concrete database drivers directly"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "DIP inverts source-code dependencies: `Notifier` owns `Channel`, and `EmailChannel` implements `Channel`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Who should own and shape the abstraction contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The third-party vendor SDK"
+        },
+        {
+          "id": "b",
+          "text": "The high-level caller, expressed in the caller's own domain language"
+        },
+        {
+          "id": "c",
+          "text": "The database schema generator"
+        },
+        {
+          "id": "d",
+          "text": "The test runner"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Design the contract around what the caller needs (\"send notification\"), not one vendor's SMTP or HTTP API."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do Dependency Inversion and Dependency Injection relate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are unrelated concepts"
+        },
+        {
+          "id": "b",
+          "text": "Dependency Inversion is the design principle; Dependency Injection (passing the implementation in) is the technique that wires it"
+        },
+        {
+          "id": "c",
+          "text": "Dependency Injection forbids interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Dependency Inversion only works with global singletons"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "You invert the dependency with an interface, then inject the concrete or fake implementation via constructor/parameter."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is a \"leaky abstraction\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An abstraction that has private methods"
+        },
+        {
+          "id": "b",
+          "text": "A contract that forces callers to know implementation details like SMTP hosts, SQL syntax, or HTTP status codes"
+        },
+        {
+          "id": "c",
+          "text": "An interface with only one method"
+        },
+        {
+          "id": "d",
+          "text": "A class that uses constructor injection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If swapping the backend breaks callers because of vendor-specific parameters or exceptions, the abstraction leaked."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does constructor injection make unit testing much easier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It skips running the constructor"
+        },
+        {
+          "id": "b",
+          "text": "Tests can pass a lightweight in-memory fake that implements the same small contract"
+        },
+        {
+          "id": "c",
+          "text": "It disables exceptions in Python"
+        },
+        {
+          "id": "d",
+          "text": "It automatically mocks the network card"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Passing `FakeChannel()` into `Notifier(channel)` tests business logic fast with zero network I/O."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should you NOT introduce an abstraction/interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When you have two real implementations (e.g., Email and SMS)"
+        },
+        {
+          "id": "b",
+          "text": "When there is only one implementation and no test fake or second variant on the horizon"
+        },
+        {
+          "id": "c",
+          "text": "When unit tests need to isolate slow external I/O"
+        },
+        {
+          "id": "d",
+          "text": "When swapping storage backends is an explicit requirement"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Creating an interface for one concrete class with no test need is speculative generality."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Under DIP, `Notifier` should import `EmailSender` directly and instantiate it inside `Notifier.__init__`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Instantiating `EmailSender()` inside `Notifier` hard-couples high-level policy to the concrete detail."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which signature is named by WHAT the caller wants rather than HOW a vendor works?",
+      "options": [
+        {
+          "id": "a",
+          "text": "send_smtp_mime_packet(host, port, tls_ctx, body)"
+        },
+        {
+          "id": "b",
+          "text": "send(recipient, message)"
+        },
+        {
+          "id": "c",
+          "text": "post_sendgrid_v3_json(api_key, payload)"
+        },
+        {
+          "id": "d",
+          "text": "execute_sql_insert(conn_str, row)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`send(recipient, message)` speaks the caller's domain language and hides transport details."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is \"premature abstraction\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Extracting a shared interface after seeing three real implementations"
+        },
+        {
+          "id": "b",
+          "text": "Building speculative layers and plugin registries before you have a second real use case"
+        },
+        {
+          "id": "c",
+          "text": "Injecting a fake in a unit test"
+        },
+        {
+          "id": "d",
+          "text": "Using `@abstractmethod` on a base class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Wait for a second real implementation or test seam before paying the indirection cost."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A fake used in tests should obey the same contract promises as the real implementation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "If the fake behaves differently from the contract, tests pass while production fails."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `Before: Notifier -> EmailSender (SMTP)` vs `After: Notifier -> Channel <- EmailChannel`, what changed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The arrow of dependency from `EmailChannel` now points toward `Channel` instead of `Notifier` owning `EmailSender`"
+        },
+        {
+          "id": "b",
+          "text": "`Notifier` now depends on both `Channel` and `EmailChannel`"
+        },
+        {
+          "id": "c",
+          "text": "`Channel` imports `EmailChannel`"
+        },
+        {
+          "id": "d",
+          "text": "Nothing changed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both `Notifier` and `EmailChannel` depend on `Channel`, inverting the compile/import dependency."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a `Channel` interface throws `SmtpTimeoutException` in its contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is a clean, vendor-neutral contract"
+        },
+        {
+          "id": "b",
+          "text": "It leaks the email transport detail into callers and other channels like SMS or Fake"
+        },
+        {
+          "id": "c",
+          "text": "It prevents unit testing completely"
+        },
+        {
+          "id": "d",
+          "text": "Python converts it to `ValueError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Translate low-level exceptions into domain-level errors at the boundary."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Python, `Notifier` can accept any object matching a `Channel` `Protocol` without `FakeChannel` inheriting from `Channel`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Structural typing via `Protocol` lets any object with a matching `send` method plug right in."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which is a sign of the \"wrong abstraction\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A clean 2-method interface used by 3 backends"
+        },
+        {
+          "id": "b",
+          "text": "An interface crammed with optional flags (`is_email`, `sql_hint`) to force unrelated callers through one shape"
+        },
+        {
+          "id": "c",
+          "text": "A fake that records sent messages in a list"
+        },
+        {
+          "id": "d",
+          "text": "Constructor injection of a clock"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Boolean mode flags and unused parameters mean the abstraction does not fit the callers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the main benefit of defining `Channel` in the high-level module rather than in the `smtp_plugin` module?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The high-level module has zero dependency on any plugin package"
+        },
+        {
+          "id": "b",
+          "text": "The plugin runs faster"
+        },
+        {
+          "id": "c",
+          "text": "Python requires interfaces to be in `__init__.py`"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates the need for tests"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Owning the interface keeps the core domain independent of infrastructure packages."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Dependency Injection requires a heavy IoC framework container in Python.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Plain constructor parameters (`Notifier(channel=EmailChannel())`) are complete dependency injection."
+    }
+  ]
+}

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The hub knows the contract, never the channels.** Adding a channel is adding a class, and one failure must not stop the rest.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then put a second `Broken()` at the front of the hub and check the others still send.
 
 ## A puzzle: a broken channel in the middle
@@ -450,6 +452,40 @@ TEST       use a fake channel that records or raises on purpose
 SMELL      the hub importing every channel class
 ```
 
+## Quiz
+
+1. **What is the `Channel` contract in the Notification Hub, and why keep it to one method?**
+   <details><summary>Show Answer</summary>`Channel.send(user, text)`. A single-method contract is trivial for real providers to implement and trivial to replace with fakes in tests.</details>
+2. **Why must `try/except` sit *inside* the `for ch in channels:` loop?**
+   <details><summary>Show Answer</summary>If `try` is outside the loop, the first failing channel aborts the loop and skips every remaining channel. Inside the loop, one failure is recorded and the rest still run.</details>
+3. **What should `NotificationHub.broadcast()` return?**
+   <details><summary>Show Answer</summary>Both the **sent** deliveries and the **failures** (e.g., `(sent, failures)` or a result object) so the caller can inspect, log, or retry.</details>
+4. **Why is importing concrete channels inside `NotificationHub` a smell?**
+   <details><summary>Show Answer</summary>The hub should depend only on the `Channel` contract; concrete channels are injected from outside so adding a new channel never touches the hub.</details>
+5. **How do you test `NotificationHub` without sending real emails or SMS?**
+   <details><summary>Show Answer</summary>Inject a `FakeChannel` that records `(user, text)` and a `FailingChannel` that raises an exception, then assert both `sent` and `failures`.</details>
+6. **Why should every `Channel` obey the same failure convention (e.g., raise on error)?**
+   <details><summary>Show Answer</summary>If one channel returns `False` and another raises, the hub cannot reliably detect failures without special-casing each channel.</details>
+
+For more practice, take the full quiz set [LLD: Practice, Notification Hub & Interview Q&A](/practice/quiz/lld-core-32-04-notification-hub/) (16 questions).
+
+> [!cheatsheet] Notification Hub & Polymorphism Interview — Master Cheat Sheet
+> ### 1. Hub & Channel Architecture
+> - **Contract:** `Channel.send(user, text)`—small, uniform, zero concrete imports in the hub.
+> - **Broadcast Loop:** `for ch in self._channels:` with `try/except Exception` *inside* the loop.
+> - **Structured Result:** Return both `sent` and `failures` so callers can log or retry partial failures.
+>
+> ### 2. Extensibility & Testing
+> - **Open/Closed:** New channel = new class implementing `Channel`; `NotificationHub` never changes.
+> - **Fakes:** Test delivery and fault isolation deterministically with recording and raising fake channels.
+> - **Defensive Copy:** Store `self._channels = tuple(channels)` in `__init__`.
+>
+> ### 3. Interview Checklist
+> - [ ] Define the single-method `Channel` contract first
+> - [ ] Place `try/except` inside the broadcast loop to isolate per-channel failures
+> - [ ] Return both successes and failures rather than swallowing errors or aborting early
+> - [ ] Verify all channels share one consistent failure contract (e.g., raise on error)
+
 ## Check yourself
 
 > [!check]
@@ -476,6 +512,13 @@ SMELL      the hub importing every channel class
 - [Microsoft Learn: Operator overloading](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/operator-overloading)
 - [Microsoft Learn: Generics in .NET](https://learn.microsoft.com/en-us/dotnet/standard/generics/)
 - [PEP 544: Protocols, structural subtyping](https://peps.python.org/pep-0544/)
+
+## Summary
+
+- **Depend on one small contract:** `Channel.send(user, text)` lets `NotificationHub` broadcast across any channel without concrete imports or `isinstance` checks.
+- **Isolate failures inside the loop:** Wrap each `ch.send()` in `try/except Exception` inside the `for` loop so one broken channel never stops the rest.
+- **Return full visibility:** Return both `sent` and `failures` so callers can react to partial failures.
+- **Add channels without editing the hub:** New channels are new classes; test both delivery and failure paths with lightweight in-memory fakes.
 
 ## Next
 

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Before predicting any output, ask two questions: *Is this object mutable?* and *How many names point at it?* The mutable default argument, `b = a`, `[[0]*3]*3`, and shallow copies are all the same bug.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the file below and compare each printed line to your prediction. Then try [Python Tutor](https://pythontutor.com/) on `[[0]*2]*2` to *see* the arrows. Sketch the aliasing in [LLD Studio](/tools/lld-studio/) as two names → one object.
 
 
@@ -486,6 +488,70 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: mutability, identity and copying](/practice/quiz/python-interview-mutability-identity-copying/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. Why does `grid = [[0] * 3] * 3` cause `grid[0][0] = 1` to update all three rows?</strong></summary>
+
+Multiplying the outer list `[row] * 3` copies the reference to the same inner list three times, so all three rows are aliases to one list object.
+
+</details>
+
+<details>
+<summary><strong>2. What happens when you run `t = ([1], 2); t[0] += [9]`?</strong></summary>
+
+`list.__iadd__` mutates `t[0]` in place to `[1, 9]`, and then Python raises `TypeError` when trying to assign the result back to `t[0]` because tuples do not support item assignment.
+
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `a.copy()` and `copy.deepcopy(a)`?</strong></summary>
+
+`a.copy()` (or `a[:]`) creates a shallow copy of the outer container while keeping references to the same inner objects. `copy.deepcopy(a)` recursively copies nested objects and tracks visited objects in a memo dict to handle cycles.
+
+</details>
+
+<details>
+<summary><strong>4. Why can't a `list` be used as a dictionary key?</strong></summary>
+
+Lists are mutable and unhashable (`__hash__ = None`). If a key's contents changed after insertion, its hash would change and the dictionary could no longer locate it.
+
+</details>
+
+<details>
+<summary><strong>5. Why does `x += 1` work on an immutable `int` without mutating it?</strong></summary>
+
+For immutable types like `int`, `str`, and `tuple`, `+=` computes a new object and rebinds the name `x` to that new object, leaving other aliases untouched.
+
+</details>
+
+<details>
+<summary><strong>6. If a class defines `__eq__` without `__hash__`, what happens when you put an instance in a `set`?</strong></summary>
+
+Python automatically sets `__hash__ = None` when `__eq__` is defined without `__hash__`, so inserting an instance into a `set` or `dict` raises `TypeError: unhashable type`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Mutability, Identity and Copying](/practice/quiz/lld-py-02-mutability-identity-copying/).
+
+> [!cheatsheet] Mutability, Identity and Copying — Master Cheat Sheet
+> ### 1. Mutable vs Immutable Types
+> - **Immutable (`int`, `float`, `bool`, `str`, `bytes`, `tuple`, `frozenset`):** Never change in place; operations like `+=` or `.upper()` return a new object and rebind the name.
+> - **Mutable (`list`, `dict`, `set`, `bytearray`, user classes):** Mutate in place; every alias sees the change.
+> - **Shallow Immutability:** A `tuple` cannot rebind its slots, but a mutable object inside a tuple (e.g. `([1], 2)`) can still be mutated in place.
+>
+> ### 2. Copying, Hashing & Comparisons
+> - **Shallow Copy (`a[:]`, `list(a)`, `copy.copy`):** New outer container, shared inner objects.
+> - **Deep Copy (`copy.deepcopy`):** Recursively copies nested objects and handles self-referential cycles via a memo dict.
+> - **Equality vs Identity:** `==` calls `__eq__` (values); `is` compares object identity (use only for `None` and sentinels).
+> - **Hashability:** Dict keys and set elements must be hashable; defining `__eq__` without `__hash__` disables hashing.
+>
+> ### 3. Interview Checklist
+> - [ ] Replace `def f(x=[])` with `def f(x=None)` and `[[0]*n]*m` with a list comprehension
+> - [ ] Return copies or tuples from getters instead of leaking internal mutable lists
+> - [ ] Use frozen dataclasses or tuples for shared data and dictionary keys
+> - [ ] Never use `is` for string or number comparisons
+
 ## Check yourself
 
 > [!check]
@@ -506,6 +572,13 @@ For more practice, take the full quiz set [Python interview: mutability, identit
 - [Python docs: `copy` module](https://docs.python.org/3/library/copy.html)
 - [Python FAQ: why are default values shared between objects?](https://docs.python.org/3/faq/programming.html#why-are-default-values-shared-between-objects)
 - [Ned Batchelder — Facts and myths about Python names and values](https://nedbatchelder.com/text/names.html)
+
+## Summary
+
+- **In-place vs rebinding:** Mutable objects (`list`, `dict`, `set`) change in place across all aliases, while immutable objects (`int`, `str`, `tuple`) force name rebinding.
+- **Aliasing traps:** Mutable default arguments (`def f(x=[])`) and `[[0] * n] * m` both create unintended shared references to a single mutable object.
+- **Shallow vs deep copy:** Shallow copies (`a[:]`, `copy.copy`) share nested objects; `copy.deepcopy` clones nested graphs and handles cycles.
+- **Identity & hashing:** Use `==` for values and `is` only for `None`/sentinels; use immutable, hashable types for dict keys and set members.
 
 ## Next
 

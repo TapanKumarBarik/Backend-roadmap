@@ -1,0 +1,213 @@
+{
+  "title": "LLD: Unit Testing, Fakes, Stubs, Mocks & Clocks",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/41-unit-testing-and-domain-events-in-lld/01-unit-testing-fakes-mocks/README.md",
+  "description": "Isolating hidden inputs (time, randomness, I/O) behind constructor seams, choosing Fakes vs Mocks, TimeProvider, and Barrier concurrency tests.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which four hidden inputs most commonly make unit tests slow or flaky?",
+      "options": [
+        { "id": "a", "text": "Time, randomness, network, and files/databases" },
+        { "id": "b", "text": "Loops, classes, functions, and integers" },
+        { "id": "c", "text": "Comments, docstrings, enums, and tuples" },
+        { "id": "d", "text": "Constants, static helpers, and dataclasses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-deterministic or slow external inputs must be placed behind injectable seams."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between a Fake and a Stub?",
+      "options": [
+        { "id": "a", "text": "A Fake is a working in-memory implementation with real state; a Stub returns canned answers" },
+        { "id": "b", "text": "A Stub is a real database; a Fake is a network call" },
+        { "id": "c", "text": "A Fake throws exceptions on every call" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "FakeRepo or FakeClock implements working behavior in memory, whereas a Stub returns fixed canned values."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When should you prefer an in-memory Fake over a Mock with Verify()?",
+      "options": [
+        { "id": "a", "text": "For stateful collaborators like repositories and clocks, so internal refactors don't break tests" },
+        { "id": "b", "text": "Never; always mock every method" },
+        { "id": "c", "text": "Only when testing private methods" },
+        { "id": "d", "text": "Only in integration tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fakes test observable state transitions without coupling tests to exact internal method-call sequences."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When is a Mock or Spy the right test double?",
+      "options": [
+        { "id": "a", "text": "For verifying an outgoing side effect, such as confirming an alert email was sent once" },
+        { "id": "b", "text": "For replacing a pure math function" },
+        { "id": "c", "text": "For storing rows in a fake database" },
+        { "id": "d", "text": "For advancing simulated time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spies and mocks verify outbound interactions where there is no local state to query."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you test a 60-second TTL cache or token bucket refill without calling time.sleep(60)?",
+      "options": [
+        { "id": "a", "text": "Inject a Clock / IClock seam and call fake_clock.advance(60)" },
+        { "id": "b", "text": "Set the OS clock forward" },
+        { "id": "c", "text": "Skip the test in CI" },
+        { "id": "d", "text": "Use time.sleep(0.1) and hope" }
+      ],
+      "answer": ["a"],
+      "explanation": "FakeClock advances virtual time instantaneously in 0ms."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should SystemClock use time.monotonic() (or Stopwatch.GetTimestamp) rather than datetime.now() for elapsed-time checks?",
+      "options": [
+        { "id": "a", "text": "Wall-clock time can jump backward/forward on NTP sync or DST, causing negative elapsed time" },
+        { "id": "b", "text": "time.monotonic() returns a timezone-aware date string" },
+        { "id": "c", "text": "datetime.now() is always 0" },
+        { "id": "d", "text": "time.monotonic() cannot be used in rate limiters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monotonic clocks only move forward at a steady pace."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you test a retry-with-backoff helper without actually waiting for backoff delays?",
+      "options": [
+        { "id": "a", "text": "Inject the sleep function (sleep=fake_sleep) and assert the recorded delay list" },
+        { "id": "b", "text": "Set max_retries to 0" },
+        { "id": "c", "text": "Run the test on a faster CPU" },
+        { "id": "d", "text": "Remove backoff from production code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting sleep lets the test record every requested delay as data in microseconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What problem does monkey-patching globals (@patch) cause under parallel test runners like pytest -n auto?",
+      "options": [
+        { "id": "a", "text": "Shared global state races and breaks isolation; constructor DI keeps each test's doubles local" },
+        { "id": "b", "text": "@patch makes tests run too fast" },
+        { "id": "c", "text": "@patch only works on async functions" },
+        { "id": "d", "text": "It disables garbage collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fresh constructor-injected doubles per test guarantee complete test isolation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What built-in .NET 8 abstraction replaces custom IClock interfaces and even supports FakeTimeProvider for Task.Delay?",
+      "options": [
+        { "id": "a", "text": "System.TimeProvider" },
+        { "id": "b", "text": "System.Random" },
+        { "id": "c", "text": "System.Console" },
+        { "id": "d", "text": "System.StringBuilder" }
+      ],
+      "answer": ["a"],
+      "explanation": "TimeProvider + FakeTimeProvider in .NET 8+ abstracts UTC time, monotonic timestamps, and timers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you deterministically test a thread-safe TokenBucket for race conditions without time.sleep()?",
+      "options": [
+        { "id": "a", "text": "Use threading.Barrier(N) so all N threads hit allow() at the exact same instant and assert invariants" },
+        { "id": "b", "text": "Run 1 thread" },
+        { "id": "c", "text": "Sleep randomly between 1ms and 50ms" },
+        { "id": "d", "text": "Disable locks during testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Barrier aligns N worker threads to maximize contention deterministically."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which test double is simply a parameter filler that is never actually used by the code under test?",
+      "options": [
+        { "id": "a", "text": "Dummy" },
+        { "id": "b", "text": "Fake" },
+        { "id": "c", "text": "Spy" },
+        { "id": "d", "text": "Mock" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Dummy satisfies a required signature parameter without affecting behavior."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Sharing one global FakeRepo instance across multiple unit tests is a good practice to save memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Every test should create fresh doubles so test order never leaks state."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the puzzle, Bucket(clock, capacity=2, per_second=1) handles 3 immediate allow() calls. What does [b.allow() for _ in range(3)] return?",
+      "options": [
+        { "id": "a", "text": "[True, True, False]" },
+        { "id": "b", "text": "[True, True, True]" },
+        { "id": "c", "text": "[False, False, False]" },
+        { "id": "d", "text": "[True, False, False]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Capacity is 2, so the first two calls consume 1 token each and the third returns False."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In that same puzzle, after advancing the fake clock by 0.5s (rate=1/s), what does b.allow() return, and then after another 0.5s?",
+      "options": [
+        { "id": "a", "text": "False, then True" },
+        { "id": "b", "text": "True, then True" },
+        { "id": "c", "text": "False, then False" },
+        { "id": "d", "text": "True, then False" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 0.5s only 0.5 tokens have refilled (< 1 -> False); at 1.0s a full token is available (True)."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Mocking private methods of a class makes unit tests brittle when refactoring.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Tests should verify public behavior through injected seams, not private implementation details."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a Spy test double do?",
+      "options": [
+        { "id": "a", "text": "Records calls (arguments, count) so the test can inspect them afterward" },
+        { "id": "b", "text": "Connects to production PostgreSQL" },
+        { "id": "c", "text": "Randomizes test execution order" },
+        { "id": "d", "text": "Replaces the Python interpreter" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Spy records invocations (and optionally returns scripted values) for post-hoc assertions."
+    }
+  ]
+}

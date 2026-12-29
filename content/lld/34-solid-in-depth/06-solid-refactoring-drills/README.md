@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Change the structure, never the behaviour.** Record the output first and run the same check after every step.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 > [!TIP]
@@ -549,6 +551,74 @@ For more practice, take the full quiz set [SOLID in depth: refactoring drills](/
 > - I can fix a class in a safe order: SRP, DIP, OCP, then ISP and LSP
 > - I can prove after each step that nothing changed
 > - I can keep the result from being over-engineered
+
+> [!cheatsheet] SOLID Refactoring Drills — Master Cheat Sheet
+> ### 1. Safe Refactoring Sequence
+> - **Step 0 — Record Baseline:** Capture outputs on representative inputs (`[22.95, 95.0, 30.57]`) as a regression safety net before touching structure.
+> - **Step 1 — SRP:** Split mixed concerns (validation, pricing, fees, notification) by actor so each unit is small.
+> - **Step 2 — DIP:** Inject external side effects (`Notifier`, store) via constructor instead of hard-coding them.
+> - **Step 3 — OCP:** Replace `if/elif` type ladders with a registry of polymorphic strategies (`DISCOUNTS`, `FEES`).
+> - **Step 4 & 5 — ISP & LSP:** Keep each interface narrow (`Discount.apply`, `FeeRule.fee`) and run shared contract assertions across all implementations.
+> - **Step 6 — Re-run Recording:** Confirm identical output after every step.
+>
+> ### 2. Smell-to-Principle Quick Map
+> - **Multi-team edits / unrelated imports** -> SRP; **Repeated `if/elif` on type** -> OCP; **`isinstance` / `NotImplementedError`** -> LSP; **Stubbed methods / fat fakes** -> ISP; **`new Concrete()` / `datetime.now()`** -> DIP.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Always record baseline behaviour before refactoring
+> - [ ] Fix **SRP before OCP** so abstractions are placed on the right units
+> - [ ] Add a contract check whenever you register a new strategy (catch LSP bugs like `Platinum` raising prices)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SOLID Refactoring Drills Quiz](/practice/quiz/lld-solid-06-refactoring-drills/).
+
+<details>
+<summary><strong>1. What is Step 0 before refactoring a messy class, and why is it non-negotiable?</strong></summary>
+
+Record the existing behaviour on representative inputs (e.g., <code>[22.95, 95.0, 30.57]</code>) and re-run that exact check after every step to prove the structure changed without altering behaviour.
+</details>
+
+<details>
+<summary><strong>2. Why should you apply SRP before OCP when a class breaks multiple SOLID principles?</strong></summary>
+
+Splitting the mixed responsibilities first gives you small, cohesive units. Applying OCP before SRP risks building an interface hierarchy around a class that is still doing three unrelated jobs.
+</details>
+
+<details>
+<summary><strong>3. In the <code>OrderProcessor</code> refactor, how were ISP and OCP satisfied together?</strong></summary>
+
+Pricing and payment fees were given separate one-method interfaces (<code>Discount.apply</code> and <code>FeeRule.fee</code>) backed by registries (<code>DISCOUNTS</code>, <code>FEES</code>), so neither caller depends on methods it doesn't use and new variants add one class + one entry.
+</details>
+
+<details>
+<summary><strong>4. In Drill 3, a teammate registers <code>Platinum</code> returning <code>amount * 1.1</code>. Which principle catches this and how?</strong></summary>
+
+<strong>LSP</strong>, caught by the shared contract test (<code>assert 0 &lt;= d.apply(100.0) &lt;= 100.0</code>), because a discount must never increase the price.
+</details>
+
+<details>
+<summary><strong>5. How do you know whether a refactoring is over-engineered?</strong></summary>
+
+When pure, stable helpers (like <code>slugify</code>) are wrapped in interfaces, factories, and registries without any variation or testing pain, or when classes that always change together are split apart.
+</details>
+
+<details>
+<summary><strong>6. In what order do you refactor a tangled class that has mixed actors, a type switch, and a hard-coded HTTP client?</strong></summary>
+
+1) Record baseline outputs, 2) Split by actor (<strong>SRP</strong>), 3) Inject the external client behind a port (<strong>DIP</strong>), 4) Replace the type switch with a registry (<strong>OCP</strong>), and 5) Verify narrow interfaces and contract tests (<strong>ISP &amp; LSP</strong>).
+</details>
+
+---
+
+## Summary
+
+- **Baseline first:** record outputs on representative cases before refactoring and verify identical results after every step.
+- **Refactor in order:** apply **SRP** (split by actor) -> **DIP** (inject external boundaries) -> **OCP** (open proven axes with registries) -> **ISP/LSP** (narrow roles and shared contract tests).
+- **Diagnose accurately:** map symptoms like `if/elif` ladders, `NotImplementedError`, stubbed fakes, and `new Concrete()` to the exact principle they violate.
+- **Stay pragmatic:** stop adding abstractions once real change and testing pain are solved; leave pure, stable helpers as plain functions.
 
 ## Go deeper on the site
 

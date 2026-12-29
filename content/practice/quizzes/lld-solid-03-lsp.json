@@ -1,0 +1,425 @@
+{
+  "title": "SOLID in Depth: Liskov Substitution Principle (LSP)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/03-liskov-substitution-principle/README.md",
+  "description": "Behavioural subtyping, preconditions and postconditions, Rectangle/Square and Bird/Penguin violations, contract tests, and composition over broken inheritance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Liskov Substitution Principle (LSP) require?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every class must have at least two subclasses"
+        },
+        {
+          "id": "b",
+          "text": "Code written against a parent type must keep working correctly with any subtype without surprises"
+        },
+        {
+          "id": "c",
+          "text": "Subclasses must override every parent method"
+        },
+        {
+          "id": "d",
+          "text": "All fields must be mutable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "LSP (behavioural subtyping) requires subtypes to honour all contracts and invariants callers rely on from the parent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does `stretch(Square(1))` return `16` instead of `20` when `Square` inherits from mutable `Rectangle`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`stretch` has a math bug"
+        },
+        {
+          "id": "b",
+          "text": "`Square` couples `width` and `height`, breaking `Rectangle`'s contract that setting one side leaves the other unchanged"
+        },
+        {
+          "id": "c",
+          "text": "Python's `*` operator rounds integers"
+        },
+        {
+          "id": "d",
+          "text": "`Rectangle.area()` is private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Geometry's *is-a* does not hold for mutable setters: `Square` breaks `Rectangle`'s independent-sides invariant."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the precondition rule for a valid subtype?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A subtype may strengthen preconditions (reject inputs the parent accepted)"
+        },
+        {
+          "id": "b",
+          "text": "A subtype may keep or **weaken** preconditions (accept at least the same inputs, or more)"
+        },
+        {
+          "id": "c",
+          "text": "A subtype must reject all `None` inputs"
+        },
+        {
+          "id": "d",
+          "text": "Preconditions only apply to constructors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Accepting more inputs (e.g., any iterable instead of only `list`) cannot break existing callers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the postcondition rule for a valid subtype?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A subtype may keep or **strengthen** postconditions (promise at least as much, or more)"
+        },
+        {
+          "id": "b",
+          "text": "A subtype may weaken postconditions (return `None` where the parent promised a string)"
+        },
+        {
+          "id": "c",
+          "text": "A subtype must return a completely unrelated type"
+        },
+        {
+          "id": "d",
+          "text": "Postconditions are optional in typed languages"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Strengthening a postcondition satisfies everything callers already expected from the parent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the `Bird` / `Penguin` puzzle, how was the LSP violation fixed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By catching `NotImplementedError` inside `migrate()`"
+        },
+        {
+          "id": "b",
+          "text": "By keeping `move()` on `Bird2` and moving `fly()` to a narrower `Flyer` subtype, so `Penguin2` never inherits `fly()`"
+        },
+        {
+          "id": "c",
+          "text": "By making `Penguin.fly()` return `\"swims\"`"
+        },
+        {
+          "id": "d",
+          "text": "By deleting `Sparrow`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Put optional capabilities (`fly`) in a narrower type so non-flying birds never promise what they cannot do."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you fix the `Rectangle` and `Square` hierarchy cleanly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make `Rectangle` inherit from `Square`"
+        },
+        {
+          "id": "b",
+          "text": "Make both immutable siblings implementing a shared `Shape` / `IShape` interface with `area()`"
+        },
+        {
+          "id": "c",
+          "text": "Add `isinstance(rect, Square)` inside `stretch()`"
+        },
+        {
+          "id": "d",
+          "text": "Raise `NotImplementedError` in `Square.set_height`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Immutable `Rectangle` and `Square` both honour `Shape.area()` without conflicting mutable-setter invariants."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why are `isinstance(obj, Subclass)` checks in a caller considered an LSP smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`isinstance` is a syntax error in Python 3"
+        },
+        {
+          "id": "b",
+          "text": "They show the caller cannot trust the base contract and must inspect concrete subtypes"
+        },
+        {
+          "id": "c",
+          "text": "They make code run too fast"
+        },
+        {
+          "id": "d",
+          "text": "They only work on integers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If a caller must ask which subclass it holds, the hierarchy has failed substitutability."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a **contract test** for LSP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A test written once against the base type's promises and executed against every subtype/implementation"
+        },
+        {
+          "id": "b",
+          "text": "A separate custom test written differently for each subclass"
+        },
+        {
+          "id": "c",
+          "text": "A legal review of open-source licenses"
+        },
+        {
+          "id": "d",
+          "text": "A test that mocks every method"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Running the same contract assertions on every subtype catches broken promises immediately."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Drill 1, `ReadOnlyStack(Stack)` overrides `push(x)` to `raise PermissionError(\"read only\")`. What is the clean fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return `None` instead of raising `PermissionError`"
+        },
+        {
+          "id": "b",
+          "text": "Extract a `ReadableStack` interface (`peek`, `size`) and let `Stack` extend it with `push` and `pop`"
+        },
+        {
+          "id": "c",
+          "text": "Make `push` a static method"
+        },
+        {
+          "id": "d",
+          "text": "Catch `PermissionError` in every caller"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Give read-only callers the narrower `ReadableStack` type so no subtype has to refuse `push`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Drill 2, `Parser.parse(text: str)` accepts any string, while `StrictParser(Parser)` raises `ValueError` on non-ASCII text. Which rule is broken?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Precondition was **strengthened** (subtype accepts fewer inputs than the parent)"
+        },
+        {
+          "id": "b",
+          "text": "Postcondition was strengthened"
+        },
+        {
+          "id": "c",
+          "text": "Static method was overridden"
+        },
+        {
+          "id": "d",
+          "text": "No rule is broken"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Callers of `Parser` expect any `str` to work; rejecting non-ASCII strings strengthens the precondition."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In Drill 3, `SummaryReport(Report)` accepting any iterable where `Report.build` required a `list` satisfies LSP.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Weakening a precondition (accepting more) never breaks callers that pass a `list`."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "LSP applies only to class inheritance and does not apply to interface implementations like two `PaymentGateway` adapters.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "LSP applies to any substitution behind a base type or interface, including consistent return and error contracts across adapters."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In .NET, how does `IReadOnlyList<T>` vs. `IList<T>` prevent an LSP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lets read-only collections implement `IReadOnlyList<T>` without exposing `Add()` that would throw `NotSupportedException`"
+        },
+        {
+          "id": "b",
+          "text": "It makes all lists mutable"
+        },
+        {
+          "id": "c",
+          "text": "It disables garbage collection"
+        },
+        {
+          "id": "d",
+          "text": "It forces every list to be a `Square`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Separating read-only from mutable interfaces avoids throwing `NotSupportedException` on mutation methods."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the USB-C cable analogy, why does a charging-only USB-C cable fail LSP when plugged into a monitor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has a different physical connector"
+        },
+        {
+          "id": "b",
+          "text": "It matches the plug shape (method signature) but fails the promised behaviour (video signal)"
+        },
+        {
+          "id": "c",
+          "text": "It is too short"
+        },
+        {
+          "id": "d",
+          "text": "Monitors do not use contracts"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Matching method signatures without fulfilling the behavioural promise breaks substitution."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which override in a subclass is an immediate red flag for an LSP violation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An override that calls `super()` and adds logging"
+        },
+        {
+          "id": "b",
+          "text": "An override that does nothing (`pass`), returns `None` unexpectedly, or raises `NotImplementedError`"
+        },
+        {
+          "id": "c",
+          "text": "An override that returns a more specific subtype (covariant return)"
+        },
+        {
+          "id": "d",
+          "text": "An override that accepts a wider input type"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Empty or throwing overrides remove promised parent behaviour."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you do when you discover a subclass cannot honour the parent's contract?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep the inheritance and document a warning comment"
+        },
+        {
+          "id": "b",
+          "text": "Stop inheriting—use composition or extract a narrower shared interface"
+        },
+        {
+          "id": "c",
+          "text": "Delete the unit tests"
+        },
+        {
+          "id": "d",
+          "text": "Make all parent methods private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Replace broken inheritance with composition or narrower role interfaces."
+    }
+  ]
+}

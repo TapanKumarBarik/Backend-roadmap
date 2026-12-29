@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Ask: if the whole is deleted, do the parts still exist?** Yes means aggregation, no means composition; a brief use is only a dependency.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then add a `Garage` that is given its cars from outside and predict, before running, whether the cars survive `del garage`.
 
 ## A puzzle: which parts survive when the whole is deleted
@@ -509,6 +511,73 @@ RULE         draw the weakest line that is still true
 > - I can use one deletion test to choose aggregation or composition
 > - I can map each relationship to a code shape
 > - I can pick the weakest relationship that is still true
+
+> [!cheatsheet] Dependency, Association, Aggregation & Composition — Master Cheat Sheet
+> ### 1. The Four Relationships
+> - **Dependency (`A ..> B`):** Brief use (parameter, local variable, or return type); no field stored.
+> - **Association (`A --> B`):** Long-lived reference stored in a field; both objects have independent lifetimes.
+> - **Aggregation (`A o-- B`):** Whole–part where parts are passed in from outside and **outlive** the whole (e.g., `Team` and `Player`).
+> - **Composition (`A *-- B`):** Whole–part where the whole **creates and owns** its parts; parts die with the whole (e.g., `House` and `Room`).
+>
+> ### 2. Association Class & Direction
+> - **Association Class:** Promote a link to its own class (e.g., `Enrollment` with `grade`) when the relationship itself holds data.
+> - **Direction:** Default to uni-directional (`-->`); bi-directional (`--`) doubles sync complexity.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Run the deletion test: "If the whole is deleted, do the parts survive?" (Yes = aggregation, No = composition)
+> - [ ] Check code shape: `new Part()` inside constructor = composition; `Part` passed in = aggregation/association; parameter only = dependency
+> - [ ] Always draw the **weakest** relationship that is still true
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Dependency, Association, Aggregation & Composition Quiz](/practice/quiz/lld-uml-02-dependency-composition/).
+
+<details>
+<summary><strong>1. When should you draw a dependency (<code>A ..&gt; B</code>) instead of an association (<code>A --&gt; B</code>)?</strong></summary>
+
+Draw a dependency when <code>A</code> only uses <code>B</code> briefly as a method parameter, local variable, or return type and does not store <code>B</code> in a field.
+</details>
+
+<details>
+<summary><strong>2. What is the single deletion test that separates aggregation from composition?</strong></summary>
+
+Ask: "If the whole is deleted, do the parts still exist?" If yes (like <code>Player</code>s when a <code>Team</code> disbands), it is <strong>aggregation</strong> (<code>o--</code>). If no (like <code>Room</code>s when a <code>House</code> is destroyed), it is <strong>composition</strong> (<code>*--</code>).
+</details>
+
+<details>
+<summary><strong>3. How can you spot composition versus aggregation in code?</strong></summary>
+
+In composition, the whole instantiates its parts internally (e.g., <code>self._rooms = [Room(n) for n in room_names]</code>) and no outside owner holds them. In aggregation, parts are created outside and passed in via the constructor or an <code>add</code> method.
+</details>
+
+<details>
+<summary><strong>4. Why should you default to uni-directional associations instead of bi-directional ones?</strong></summary>
+
+Bi-directional associations require keeping references on both sides in sync whenever a link is added or removed. Uni-directional associations avoid that coupling unless navigation in both directions is truly needed.
+</details>
+
+<details>
+<summary><strong>5. When do you introduce an association class like <code>Enrollment</code>?</strong></summary>
+
+When the relationship itself carries attributes (such as <code>grade</code> or <code>date</code>) that belong to neither <code>Student</code> nor <code>Course</code> alone, but to the specific pair.
+</details>
+
+<details>
+<summary><strong>6. Why is <code>Airplane *-- Engine</code> usually wrong in a maintenance or repair-shop model?</strong></summary>
+
+If engines can be removed, repaired, and swapped between planes, an engine has an independent lifetime and can move across wholes—making it aggregation (or association), not composition.
+</details>
+
+---
+
+## Summary
+
+- **Dependency (`..>`)** is the weakest link: a class uses another temporarily via a parameter, local variable, or return type without keeping a field.
+- **Association (`-->`)** means one object keeps a reference to another in a field, with independent lifecycles and optional association classes for link-specific data.
+- **Aggregation (`o--`)** represents a shared whole–part where parts are passed in from outside and survive if the whole is destroyed.
+- **Composition (`*--`)** represents exclusive ownership where the whole creates its parts and their lifecycles end together.
 
 ## Go deeper on the site
 

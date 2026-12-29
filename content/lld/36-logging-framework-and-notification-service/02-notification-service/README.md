@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Retry the transient, dedupe by key, and record the key only after success.** Give up at a limit and report it.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 
@@ -409,6 +411,70 @@ DLQ      give up -> dead-letter queue, never loop forever
 ```
 
 ## Check yourself
+
+> [!cheatsheet] Notification Service — Master Cheat Sheet
+> ### 1. Channels, Idempotency & Retries
+> - **Channel Contract:** `EmailSender`, `SmsSender`, and `PushSender` implement one `ChannelSender.send(notification)` interface behind a router.
+> - **Idempotency Key:** Check `idempotency_key` before sending; record the key **only after** a successful send so transient failures can still be retried.
+> - **Bounded Backoff + DLQ:** Retry transient errors with exponential backoff plus jitter (`base * 2^attempt + jitter`) up to `max_retries`, then route exhausted payloads to a Dead-Letter Queue (DLQ).
+> - **Category Preferences:** Separate `TRANSACTIONAL` (OTPs, receipts—bypass marketing opt-out) from `MARKETING` (respect opt-outs and quiet hours).
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Forward `Idempotency-Key` to external providers so timeout retries don't double-send
+> - [ ] Never retry permanent errors (4xx invalid email/number) on the retry loop
+> - [ ] Isolate high-priority transactional queues from bulk marketing campaigns
+> - [ ] Return `202 Accepted` from API threads and dispatch asynchronously via workers
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Notification Service Quiz](/practice/quiz/lld-sys-36-02-notification-service/).
+
+<details>
+<summary><strong>1. Why must the <code>idempotency_key</code> be recorded only <em>after</em> a successful send?</strong></summary>
+
+If you record the key before calling the provider and the send fails transiently, subsequent retries will see the key as "already sent" and silently drop the notification.
+</details>
+
+<details>
+<summary><strong>2. Why add random jitter to exponential backoff between retries?</strong></summary>
+
+Pure exponential backoff causes all failed workers from an outage spike to wake up and retry at the exact same instant (a thundering herd). Jitter spreads retries out over time.
+</details>
+
+<details>
+<summary><strong>3. What happens when a user opts out of marketing notifications and requests a password-reset OTP?</strong></summary>
+
+Because the OTP has category <code>TRANSACTIONAL</code>, the preference filter bypasses marketing opt-outs and delivers the security code, while still suppressing <code>MARKETING</code> promos.
+</details>
+
+<details>
+<summary><strong>4. What should the service do after exhausting <code>max_retries</code> on a transient provider outage?</strong></summary>
+
+Stop retrying, report the failure, and push the payload to a <strong>Dead-Letter Queue (DLQ)</strong> for inspection or later replay—never loop forever.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a 1-million-email marketing blast from delaying urgent OTPs?</strong></summary>
+
+Separate traffic into priority queues (e.g., <code>notifications.high</code> for transactional OTPs and <code>notifications.bulk</code> for marketing) with dedicated worker pools so bulk jobs cannot starve high-priority SLAs.
+</details>
+
+<details>
+<summary><strong>6. Why pass an <code>Idempotency-Key</code> header to the third-party SMS/email provider as well as checking locally?</strong></summary>
+
+If the provider actually accepted the request just before your client timed out, your retry will hit the provider again; a provider-side idempotency key ensures the end user still receives only one message.
+</details>
+
+---
+
+## Summary
+
+- **Uniform channel contract:** Put Email, SMS, and Push behind a single `ChannelSender` interface routed by `Channel`.
+- **Safe retries:** Retry only transient failures using exponential backoff with jitter and a strict `max_retries` cap, sending exhausted messages to a DLQ.
+- **End-to-end idempotency:** Deduplicate on `idempotency_key` (recorded only after success) and forward it to providers to prevent duplicate OTPs.
+- **Category-aware preferences:** Enforce opt-outs for `MARKETING` notifications without ever blocking `TRANSACTIONAL` alerts.
 
 > [!check]
 > - I can put channels behind one `send` contract

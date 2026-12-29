@@ -1,0 +1,211 @@
+{
+  "title": "LLD: Snake & Ladder",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/01-snake-and-ladder/README.md",
+  "description": "Unified jumps table, cycle validation, exact-finish rule, injectable Dice for deterministic testing, and BFS minimum throws.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why model snakes and ladders as a single jumps dictionary {start: end} instead of separate Snake and Ladder classes?",
+      "options": [
+        { "id": "a", "text": "They differ only in direction (start > end vs start < end), so one table gives O(1) lookup and shared validation" },
+        { "id": "b", "text": "Python does not support two classes in one file" },
+        { "id": "c", "text": "Ladders cannot start on even squares" },
+        { "id": "d", "text": "Snakes are always longer than ladders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unifying them eliminates duplicate validation logic and O(N) linear scans per move."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Under exact-finish rules on a 100-square board, a player at 97 rolls a 5. What happens?",
+      "options": [
+        { "id": "a", "text": "They win immediately" },
+        { "id": "b", "text": "They bounce back to 98" },
+        { "id": "c", "text": "They stay at 97 and the turn advances to the next player" },
+        { "id": "d", "text": "The game raises ValueError" }
+      ],
+      "answer": ["c"],
+      "explanation": "Overshooting 100 leaves the player in place and passes the turn."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which validations should Board.__init__ enforce on jumps?",
+      "options": [
+        { "id": "a", "text": "Start in 1..size-1, end in 1..size, start != end, and no cycles" },
+        { "id": "b", "text": "Only check that jumps is non-empty" },
+        { "id": "c", "text": "Allow jumps from size to 1" },
+        { "id": "d", "text": "Only validate when a player lands on a jump" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating at construction time prevents invalid boards, self-loops, and infinite jump cycles."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you detect cycles in chained jumps (e.g., 10 -> 25 -> 10) in O(|J|) time?",
+      "options": [
+        { "id": "a", "text": "3-color DFS (unvisited, visiting, visited) over jumps.keys()" },
+        { "id": "b", "text": "Play 10,000 random games" },
+        { "id": "c", "text": "Sort the dictionary keys" },
+        { "id": "d", "text": "Check only if start == end" }
+      ],
+      "answer": ["a"],
+      "explanation": "A back-edge to a 'visiting' node in DFS immediately proves a cycle."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you make Snake & Ladder unit tests 100% deterministic?",
+      "options": [
+        { "id": "a", "text": "Inject a Dice interface/protocol (e.g., FixedDice) through the Game constructor" },
+        { "id": "b", "text": "Call random.randint directly inside Game.move()" },
+        { "id": "c", "text": "Retry the test until it passes" },
+        { "id": "d", "text": "Hardcode dice rolls to always return 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constructor-injecting Dice lets tests script exact roll sequences."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should Game.move(roll) return if a winner has already been declared?",
+      "options": [
+        { "id": "a", "text": "'game over' without moving anyone" },
+        { "id": "b", "text": "Reset all players to 0" },
+        { "id": "c", "text": "Let the second player keep playing for second place" },
+        { "id": "d", "text": "Move the winner past size" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once winner is set, further moves are rejected with 'game over'."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which algorithm computes the minimum number of dice throws to reach square N from square 1?",
+      "options": [
+        { "id": "a", "text": "Breadth-First Search (BFS) over the board graph" },
+        { "id": "b", "text": "Merge Sort" },
+        { "id": "c", "text": "Binary Search" },
+        { "id": "d", "text": "Bellman-Ford with negative weights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each dice throw has unit cost 1, so BFS finds the shortest path in O(size) time."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In the puzzle, when Ann is at 0 and rolls 4 on a board with ladder 4 -> 14, she ends the turn at 14.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "She moves to 4, then immediately takes the jump 4 -> 14."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why add a max_turns guard when simulating a full automated game loop?",
+      "options": [
+        { "id": "a", "text": "To prevent a worker from hanging forever on an adversarial or unwinnable board" },
+        { "id": "b", "text": "To make the dice roll 7" },
+        { "id": "c", "text": "To allow players to skip snakes" },
+        { "id": "d", "text": "To disable exact finish" }
+      ],
+      "answer": ["a"],
+      "explanation": "A max_turns bound protects servers/tests from infinite loops."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If chained jumps are allowed (10 -> 25 -> 40), how can Board keep next_pos() O(1) at runtime?",
+      "options": [
+        { "id": "a", "text": "Pre-flatten jumps[u] = final_target during Board construction after cycle checking" },
+        { "id": "b", "text": "Follow chains on every move with a while loop" },
+        { "id": "c", "text": "Delete the second jump" },
+        { "id": "d", "text": "Only allow ladders to chain" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flattening acyclic jump chains at construction keeps runtime lookup O(1)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the 3-consecutive-sixes variant, what happens when a player rolls three 6s in a row?",
+      "options": [
+        { "id": "a", "text": "They win automatically" },
+        { "id": "b", "text": "Their turn is forfeited and their position resets to turn_start_pos" },
+        { "id": "c", "text": "They get a fourth roll" },
+        { "id": "d", "text": "All snakes are removed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Saving turn_start_pos before the bonus loop lets you restore it on the third consecutive 6."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A jump can start on the final winning square (start == size).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Landing on size wins the game, so jumps must only start on squares 1..size-1."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does Game rotate turns fairly among N players?",
+      "options": [
+        { "id": "a", "text": "Using order[self.turn % len(self.order)] and incrementing self.turn += 1" },
+        { "id": "b", "text": "Picking a random player each turn" },
+        { "id": "c", "text": "Always moving player 0 until they win" },
+        { "id": "d", "text": "Sorting players by position each turn" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modular indexing (or a deque rotated per turn) cycles through players in order."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which pattern does swappable Dice (FixedDice vs StandardDice) illustrate?",
+      "options": [
+        { "id": "a", "text": "Strategy / Dependency Injection" },
+        { "id": "b", "text": "Singleton" },
+        { "id": "c", "text": "Flyweight" },
+        { "id": "d", "text": "Memento" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting a Dice strategy decouples turn mechanics from randomness."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "When a player overshoots the final square and stays put, their turn still ends and passes to the next player.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "self.turn += 1 runs even when target > self.size."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In BFS for minimum dice throws on a board of size S, what is the time complexity?",
+      "options": [
+        { "id": "a", "text": "O(S)" },
+        { "id": "b", "text": "O(S^2)" },
+        { "id": "c", "text": "O(6^S)" },
+        { "id": "d", "text": "O(1)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each of the S squares is visited at most once with 6 outgoing edges, giving O(6S) = O(S)."
+    }
+  ]
+}

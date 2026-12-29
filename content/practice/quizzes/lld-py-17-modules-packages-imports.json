@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Modules, Packages and Imports",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/17-modules-packages-and-imports/README.md",
+  "description": "Import lifecycle, sys.modules caching, sys.path, circular imports, packages vs namespace packages, and python -m.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When `import foo` runs for the first time, when does Python insert `foo` into `sys.modules`?",
+      "options": [
+        { "id": "a", "text": "After `foo.py` finishes executing" },
+        { "id": "b", "text": "Before executing `foo.py`'s body, so recursive/circular imports see the module object" },
+        { "id": "c", "text": "Only if `foo` has `__init__.py`" },
+        { "id": "d", "text": "When the program exits" }
+      ],
+      "answer": ["b"],
+      "explanation": "Inserting the module object into `sys.modules` before execution prevents infinite import loops, though circular imports can still see partially initialized modules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if `foo.py` fails with an exception halfway through its first import?",
+      "options": [
+        { "id": "a", "text": "Python leaves the half-executed module in `sys.modules`" },
+        { "id": "b", "text": "Python removes `foo` from `sys.modules` so the next import attempt doesn't reuse a broken module" },
+        { "id": "c", "text": "Python ignores the exception" },
+        { "id": "d", "text": "Python retries the import automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "If module execution raises, Python cleans up the failed entry from `sys.modules`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why can `from config import TIMEOUT` become stale if `config.TIMEOUT` is later reassigned or `importlib.reload(config)` runs?",
+      "options": [
+        { "id": "a", "text": "`from ... import ...` binds `TIMEOUT` to the object at import time, not to the `config` module" },
+        { "id": "b", "text": "`importlib.reload` only reloads functions" },
+        { "id": "c", "text": "Constants cannot be reloaded" },
+        { "id": "d", "text": "`TIMEOUT` is stored in `__slots__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `import config` and `config.TIMEOUT` looks up the attribute on the module object at use time."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which is the cleanest architectural fix for a circular import between `orders.py` and `payments.py`?",
+      "options": [
+        { "id": "a", "text": "Wrap both files in `try/except ImportError`" },
+        { "id": "b", "text": "Extract the shared types/code into a third module (or invert the dependency)" },
+        { "id": "c", "text": "Put everything in one 10,000-line file" },
+        { "id": "d", "text": "Use `from payments import *`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A circular import is usually a dependency-direction smell; extracting shared definitions or inverting with a Protocol fixes the root cause."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How can you break a circular import that exists *only* for type annotations?",
+      "options": [
+        { "id": "a", "text": "Put the import inside `if typing.TYPE_CHECKING:` and use string/postponed annotations" },
+        { "id": "b", "text": "Delete all type annotations" },
+        { "id": "c", "text": "Use `global`" },
+        { "id": "d", "text": "Run `importlib.reload`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`typing.TYPE_CHECKING` is `False` at runtime and `True` for `mypy`/`pyright`, breaking runtime cycles cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What causes `ImportError: attempted relative import with no known parent package`?",
+      "options": [
+        { "id": "a", "text": "Running a file inside a package directly (`python pkg/sub.py`) instead of `python -m pkg.sub`" },
+        { "id": "b", "text": "Using `importlib`" },
+        { "id": "c", "text": "Having an `__init__.py` file" },
+        { "id": "d", "text": "Using absolute imports" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running a file by path sets `__name__ == '__main__'` and `__package__ == None`; `python -m pkg.sub` sets `__package__` properly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the purpose of `if __name__ == '__main__':`?",
+      "options": [
+        { "id": "a", "text": "To make a file runnable as a script while preventing its CLI/main code from running when imported" },
+        { "id": "b", "text": "To speed up `.pyc` compilation" },
+        { "id": "c", "text": "To hide private functions" },
+        { "id": "d", "text": "To create a namespace package" }
+      ],
+      "answer": ["a"],
+      "explanation": "`__name__` is `'__main__'` only when executed directly or via `-m`, not when imported."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What distinguishes a regular package from a namespace package?",
+      "options": [
+        { "id": "a", "text": "A regular package has an `__init__.py` file; a namespace package does not and can span multiple `sys.path` directories" },
+        { "id": "b", "text": "Namespace packages cannot contain `.py` files" },
+        { "id": "c", "text": "Regular packages cannot have submodules" },
+        { "id": "d", "text": "Namespace packages require `pyproject.toml`" }
+      ],
+      "answer": ["a"],
+      "explanation": "PEP 420 namespace packages omit `__init__.py` and aggregate submodules across multiple search paths."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is naming a local file `json.py` or `random.py` a classic bug?",
+      "options": [
+        { "id": "a", "text": "The script directory is first on `sys.path`, so your file shadows the standard-library module" },
+        { "id": "b", "text": "Python forbids those filenames" },
+        { "id": "c", "text": "It breaks `.pyc` files" },
+        { "id": "d", "text": "It causes a syntax error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Local files earlier in `sys.path` shadow stdlib modules with the same name."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: A module is a singleton across multiple worker processes (e.g., 4 Gunicorn workers share one `sys.modules`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each OS process has its own Python interpreter and its own `sys.modules` dictionary."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `__all__ = ['Foo', 'bar']` in a module control?",
+      "options": [
+        { "id": "a", "text": "Which names are exported by `from module import *`" },
+        { "id": "b", "text": "Which names are compiled to `.pyc`" },
+        { "id": "c", "text": "Which names are thread-safe" },
+        { "id": "d", "text": "Which names are visible to `import module`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`__all__` defines the public export list for wildcard imports (`import *`) and documentation tools."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you avoid running database connections or HTTP requests at module top level?",
+      "options": [
+        { "id": "a", "text": "It slows startup, triggers side effects on test/CLI imports, and breaks forked worker processes" },
+        { "id": "b", "text": "Python forbids I/O outside functions" },
+        { "id": "c", "text": "It deletes `sys.modules`" },
+        { "id": "d", "text": "It turns the module into a namespace package" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep module top-level limited to definitions and constants; initialize resources explicitly in functions or lifespan hooks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Instead of `sys.path.append('..')` hacks in scripts, what is the recommended way to make your package importable?",
+      "options": [
+        { "id": "a", "text": "Add a `pyproject.toml` and install in editable mode (`pip install -e .`), or run with `python -m`" },
+        { "id": "b", "text": "Copy all files into `site-packages` manually" },
+        { "id": "c", "text": "Use `importlib.reload` everywhere" },
+        { "id": "d", "text": "Put all code in `__init__.py`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proper packaging (`pyproject.toml` + `pip install -e .`) makes imports work consistently across tests, CLIs, and IDEs."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Deleting `__pycache__` breaks your Python program permanently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`__pycache__` is purely a bytecode cache; Python safely recompiles `.pyc` files on the next import."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if the same file `pkg/mod.py` is imported both as `__main__` (when run directly) and as `pkg.mod`?",
+      "options": [
+        { "id": "a", "text": "It is executed twice as two separate module objects in `sys.modules`, duplicating classes and globals" },
+        { "id": "b", "text": "Python merges them automatically" },
+        { "id": "c", "text": "Python raises `ImportError`" },
+        { "id": "d", "text": "The second import is ignored" }
+      ],
+      "answer": ["a"],
+      "explanation": "`sys.modules` keys by module name (`'__main__'` vs `'pkg.mod'`), which can cause `isinstance` mismatches."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is `from module import *` discouraged in production code?",
+      "options": [
+        { "id": "a", "text": "It pollutes the namespace, hides where names came from, and causes silent name collisions" },
+        { "id": "b", "text": "It is a syntax error in Python 3.12" },
+        { "id": "c", "text": "It bypasses `sys.modules`" },
+        { "id": "d", "text": "It disables `__pycache__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Explicit imports make dependencies clear to readers and static analyzers."
+    }
+  ]
+}

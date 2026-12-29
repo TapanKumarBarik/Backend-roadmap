@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A child must keep every promise of its parent.** If it cannot, or if it depends on how the parent works inside, hold the parent as a field instead.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then wrap a `list` in a class that exposes only `add` and `count`.
 
 ## A puzzle: a rectangle that stopped being a rectangle
@@ -435,6 +437,40 @@ COMPOSE    hold the object, delegate the calls you want, hide the rest
 DEFAULT    shallow trees; inherit for true is-a, compose for has-a
 ```
 
+## Quiz
+
+1. **What does the Liskov Substitution Principle (LSP) require?**
+   <details><summary>Show Answer</summary>Any code written against a parent class must work correctly when passed any child class, without special-casing or breaking assumptions.</details>
+2. **Why does mutable `Square(Rectangle)` violate LSP?**
+   <details><summary>Show Answer</summary>A caller setting `r.width = 5; r.height = 4` expects `r.area() == 20`. A `Square` that couples width and height returns `16`, breaking `Rectangle`'s contract.</details>
+3. **What is the fragile base class problem?**
+   <details><summary>Show Answer</summary>When a subclass depends on internal implementation details of the parent (like whether `add_all` calls `self.add`), so an internal parent refactor silently breaks the child.</details>
+4. **Why is `class Stack(list):` a bad design?**
+   <details><summary>Show Answer</summary>It inherits `insert`, `sort`, `remove`, and `extend`, letting callers bypass stack rules—and overriding `append` misses `extend` in CPython.</details>
+5. **How does composition solve both `Stack(list)` and fragile base classes?**
+   <details><summary>Show Answer</summary>Hold the collaborator as a private field (`self._items = []`) and delegate only the exact methods you want to expose.</details>
+6. **How can `Rectangle` and `Square` be modeled without violating LSP?**
+   <details><summary>Show Answer</summary>Make them immutable value objects or independent siblings implementing a read-only `Shape` contract (`area()`) without coupled mutators.</details>
+
+For more practice, take the full quiz set [LLD: LSP, Fragile Base Class & Composition](/practice/quiz/lld-core-31-03-lsp-composition/) (16 questions).
+
+> [!cheatsheet] LSP, Fragile Base Class & Composition — Master Cheat Sheet
+> ### 1. Liskov Substitution Principle (LSP)
+> - **Rule:** Subtypes must honour every promise of the parent—never throw unexpected `NotImplementedError` or narrow preconditions.
+> - **Square/Rectangle Trap:** English "is-a" is not behavioural "is-a"; coupled `width`/`height` setters break `Rectangle` callers.
+> - **Fix:** Model `Rectangle` and `Square` as immutable values or siblings under `Shape.area()`.
+>
+> ### 2. Fragile Base Class & Composition
+> - **Fragile Base:** Subclasses that rely on parent internal self-calls (`add_all` -> `add`) break when the parent refactors.
+> - **Never Subclass `list`/`dict`:** `class Stack(list)` leaks `insert`/`sort` and misses `extend` in CPython.
+> - **Composition:** Hold `self._items = []` privately and expose only `push`, `pop`, `peek`.
+>
+> ### 3. Design Checklist
+> - [ ] Test substitutability: can every caller of `Parent` use `Child` unchanged?
+> - [ ] Default to composition ("has-a") unless true behavioural "is-a" holds
+> - [ ] Never subclass built-in mutable containers (`list`, `dict`, `set`)
+> - [ ] Keep inheritance trees shallow (1–2 levels)
+
 ## Check yourself
 
 > [!check]
@@ -456,6 +492,13 @@ DEFAULT    shallow trees; inherit for true is-a, compose for has-a
 - [Wikipedia: Fragile base class](https://en.wikipedia.org/wiki/Fragile_base_class)
 - [Python docs: `collections.UserList`](https://docs.python.org/3/library/collections.html#collections.UserList)
 - [Microsoft Learn: Inheritance in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/inheritance)
+
+## Summary
+
+- **LSP tests behaviour, not English:** Code written for a parent must work unchanged with any child; mutable `Square(Rectangle)` fails this test.
+- **Avoid fragile base classes:** Inheritance couples children to parent internals (`add_all` calling `self.add`), so internal refactors can break subclasses.
+- **Do not subclass `list` or `dict`:** `Stack(list)` leaks `insert` and `sort` and misses `extend` when overriding `append`.
+- **Default to composition:** Hold collaborators privately (`self._items = []`) and delegate only the exact operations your contract promises.
 
 ## Next
 

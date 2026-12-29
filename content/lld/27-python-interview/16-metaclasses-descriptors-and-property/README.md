@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] "Metaclasses are deeper magic than 99% of users should ever worry about." Prefer, in order: a plain function/decorator → `__init_subclass__` → a class decorator → a descriptor → a metaclass.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file (expected output is right below it). Then run the [descriptor lab](#try-it--descriptor-lab-runnable) — probe 1 shows the shared-state bug when a descriptor stores its value on itself, and probe 3 shows `__set_name__` being skipped when a descriptor is attached after class creation. Sketch the lookup order in [LLD Studio](/tools/lld-studio/).
 
 ## A puzzle: an attribute that refuses bad values
@@ -634,6 +636,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: metaclasses, descriptors and property](/practice/quiz/python-interview-metaclasses-descriptors/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What is the difference between a data descriptor and a non-data descriptor?</strong></summary>
+
+A **data descriptor** defines `__set__` (or `__delete__`) in addition to `__get__` and takes precedence over `instance.__dict__`. A **non-data descriptor** defines only `__get__` (like functions and `cached_property`) and can be shadowed by `instance.__dict__`.
+
+</details>
+
+<details>
+<summary><strong>2. Why does `obj.method` return a bound method while `Cls.method` returns a plain function?</strong></summary>
+
+Python functions are non-data descriptors. On `obj.method`, `function.__get__(obj, Cls)` returns a bound method with `__self__ = obj`; on `Cls.method` (`obj is None`), it returns the plain function.
+
+</details>
+
+<details>
+<summary><strong>3. What bug occurs if a descriptor stores its value on `self` instead of on `obj`?</strong></summary>
+
+Because the descriptor instance lives on the **class**, storing the value on `self` makes every instance of that class share one value. Use `__set_name__` and store per-instance state in `obj.__dict__`.
+
+</details>
+
+<details>
+<summary><strong>4. When should you use `__init_subclass__` instead of a metaclass?</strong></summary>
+
+Use `__init_subclass__` whenever you just need a hook when subclasses are created (e.g., plugin registration or validating class attributes). It is simpler, avoids metaclass conflicts, and composes with `super()`.
+
+</details>
+
+<details>
+<summary><strong>5. How does `@property` prevent someone from assigning to a read-only attribute?</strong></summary>
+
+`property` is a data descriptor (it defines `__set__`). When no setter function is registered, calling `obj.x = 2` invokes `property.__set__`, which raises `AttributeError`.
+
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `__getattr__` and `__getattribute__`?</strong></summary>
+
+`__getattr__` is only called as a fallback when normal attribute lookup fails. `__getattribute__` intercepts **every** attribute access and will infinitely recurse unless you delegate with `object.__getattribute__(self, name)`.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Metaclasses, Descriptors and @property](/practice/quiz/lld-py-16-metaclasses-descriptors/).
+
+> [!cheatsheet] Metaclasses, Descriptors & `@property` — Master Cheat Sheet
+> ### 1. Descriptor Protocol & Lookup Order
+> - **Lookup Priority:** Data descriptor (class MRO) → `instance.__dict__` → non-data descriptor / class attr → `__getattr__`.
+> - **Data vs Non-Data:** Data defines `__get__` + `__set__` (`property`, `__slots__`); non-data defines `__get__` only (functions, `classmethod`, `cached_property`).
+> - **`__set_name__(self, owner, name)`:** Learns the attribute name automatically at class creation; store values on `obj`, never on `self`, and return `self` when `obj is None`.
+>
+> ### 2. Class Hooks & Metaclasses
+> - **Preference Ladder:** Plain function / decorator → `__init_subclass__` → class decorator → descriptor → metaclass.
+> - **`__init_subclass__(cls, **kw)`:** Clean hook for plugin registries and subclass validation without metaclass conflicts; call `super().__init_subclass__(**kw)`.
+> - **Metaclass (`type`):** `type(name, bases, ns)` builds classes dynamically; override `__new__`/`__init__`/`__call__` only for ORM/framework-level magic.
+>
+> ### 3. Interview Checklist
+> - [ ] Explain how `@property` and bound methods both rely on descriptors
+> - [ ] Store descriptor state on `obj.__dict__` (using `__set_name__`), never on the descriptor itself
+> - [ ] Reach for `__init_subclass__` before writing a custom metaclass
+> - [ ] Use `__getattr__` for fallbacks; use `object.__getattribute__` if overriding `__getattribute__`
+
 ## Check yourself
 
 > [!check]
@@ -655,6 +720,13 @@ For more practice, take the full quiz set [Python interview: metaclasses, descri
 - [Descriptor HowTo Guide](https://docs.python.org/3/howto/descriptor.html)
 - [Data model: customizing class creation](https://docs.python.org/3/reference/datamodel.html#customizing-class-creation)
 - [PEP 487: `__init_subclass__` and `__set_name__`](https://peps.python.org/pep-0487/)
+
+## Summary
+
+- **Descriptor protocol:** Data descriptors (`__get__` + `__set__`) beat `instance.__dict__`, while non-data descriptors (`__get__` only, such as functions and `cached_property`) can be shadowed.
+- **`@property` & methods:** Built-in `property`, `classmethod`, `staticmethod`, `__slots__`, and bound methods are all implemented via descriptors.
+- **Per-instance descriptor state:** Use `__set_name__` to pick up the attribute name and store values on `obj`, returning `self` when accessed on the class (`obj is None`).
+- **Prefer simpler hooks:** Use `__init_subclass__` or class decorators for registries and validation; reserve custom metaclasses for framework-level abstractions.
 
 ## Next
 

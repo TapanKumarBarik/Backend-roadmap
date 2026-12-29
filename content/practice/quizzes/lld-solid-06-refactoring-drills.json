@@ -1,0 +1,425 @@
+{
+  "title": "SOLID in Depth: Refactoring Drills",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/34-solid-in-depth/06-solid-refactoring-drills/README.md",
+  "description": "Diagnosing SOLID smells, recording baseline behaviour before refactoring, applying SRP -> DIP -> OCP -> ISP -> LSP safely, and avoiding over-engineering.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is Step 0 before refactoring a messy class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Delete all existing methods and start from scratch"
+        },
+        {
+          "id": "b",
+          "text": "Record the existing behaviour on representative inputs so you can verify identical output after every step"
+        },
+        {
+          "id": "c",
+          "text": "Create an interface for every helper function"
+        },
+        {
+          "id": "d",
+          "text": "Rename all variables"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Refactoring changes structure without changing behaviour; a recorded baseline proves nothing broke."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When a class breaks SRP, OCP, and DIP together, which principle should you fix first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "OCP first"
+        },
+        {
+          "id": "b",
+          "text": "SRP first, because splitting the mixed jobs gives small cohesive units before introducing interfaces"
+        },
+        {
+          "id": "c",
+          "text": "LSP first"
+        },
+        {
+          "id": "d",
+          "text": "ISP first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Applying OCP before SRP puts an interface hierarchy around a class that still does three unrelated jobs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the recommended safe refactoring order presented in the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LSP -> ISP -> OCP -> DIP -> SRP"
+        },
+        {
+          "id": "b",
+          "text": "Record baseline -> SRP -> DIP -> OCP -> ISP & LSP -> Re-run recording"
+        },
+        {
+          "id": "c",
+          "text": "OCP -> SRP -> Delete tests"
+        },
+        {
+          "id": "d",
+          "text": "DIP -> LSP -> Record baseline"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Split by actor (SRP), inject external boundaries (DIP), open type switches (OCP), then verify narrow interfaces and contracts (ISP & LSP)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the `OrderGod` puzzle, adding a `fifth` discount rule (80%) after refactoring required:",
+      "options": [
+        {
+          "id": "a",
+          "text": "Editing `OrderService.place()` and `Store.save()`"
+        },
+        {
+          "id": "b",
+          "text": "Adding one entry `DISCOUNTS[\"fifth\"] = ...` without modifying any existing class"
+        },
+        {
+          "id": "c",
+          "text": "Rewriting `Pricing` from scratch"
+        },
+        {
+          "id": "d",
+          "text": "Restarting the database"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Because `Pricing` used a `DISCOUNTS` registry (OCP), adding `fifth` needed zero edits to existing classes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the `OrderProcessor` refactor, what was the recorded baseline output that had to remain identical?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[22.95, 95.0, 30.57]`"
+        },
+        {
+          "id": "b",
+          "text": "`[10.0, 20.0, 30.0]`"
+        },
+        {
+          "id": "c",
+          "text": "`[0, 0, 0]`"
+        },
+        {
+          "id": "d",
+          "text": "`[\"ok\"]`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Running `record(lambda: OrderProcessor2(EmailNotifier()))` produced the exact same `[22.95, 95.0, 30.57]`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the `OrderProcessor` refactor, why were `Discount` (`apply`) and `FeeRule` (`fee`) kept as two separate one-method interfaces instead of one `Rules` interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To satisfy ISP: pricing only needs `apply` and payment fees only need `fee`, so neither depends on unused methods"
+        },
+        {
+          "id": "b",
+          "text": "Because Python interfaces can only have one method"
+        },
+        {
+          "id": "c",
+          "text": "Because `FeeRule` is static"
+        },
+        {
+          "id": "d",
+          "text": "To violate DIP"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keeping `Discount` and `FeeRule` separate avoids forcing either caller to depend on methods it never calls."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Drill 3, a teammate registers `Platinum` returning `amount * 1.1`. Which principle catches this and how?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SRP, by counting lines"
+        },
+        {
+          "id": "b",
+          "text": "LSP, via the contract test `assert 0 <= d.apply(100.0) <= 100.0` (a discount must never raise the price)"
+        },
+        {
+          "id": "c",
+          "text": "ISP, because `Platinum` has no `fee` method"
+        },
+        {
+          "id": "d",
+          "text": "DIP, because `Platinum` uses `Clock`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A discount returning more than the input breaks the `Discount` behavioural contract—caught immediately by the LSP contract test."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Drill 1, `class Ostrich(Bird): def fly(self): raise Exception(\"cannot fly\")` primarily breaks which principle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SRP"
+        },
+        {
+          "id": "b",
+          "text": "OCP"
+        },
+        {
+          "id": "c",
+          "text": "LSP"
+        },
+        {
+          "id": "d",
+          "text": "DIP"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`Ostrich` cannot honour `Bird.fly()`, breaking behavioural substitutability (LSP)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Drill 1, `class Service: def __init__(self): self.api = HttpClient(\"https://prod.example.com\")` primarily breaks which principle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LSP"
+        },
+        {
+          "id": "b",
+          "text": "DIP"
+        },
+        {
+          "id": "c",
+          "text": "ISP"
+        },
+        {
+          "id": "d",
+          "text": "OCP"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hard-coding a concrete `HttpClient` and production URL inside `Service` violates DIP."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Drill 1, `class Report` with `build()`, `save_to_s3()`, and `email()` primarily breaks which principle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SRP"
+        },
+        {
+          "id": "b",
+          "text": "LSP"
+        },
+        {
+          "id": "c",
+          "text": "OCP"
+        },
+        {
+          "id": "d",
+          "text": "ISP"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Report building, S3 storage, and emailing change for different actors (SRP)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Drill 1, `def price(kind): if kind == \"a\": ... elif kind == \"b\": ...` primarily breaks which principle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DIP"
+        },
+        {
+          "id": "b",
+          "text": "OCP"
+        },
+        {
+          "id": "c",
+          "text": "LSP"
+        },
+        {
+          "id": "d",
+          "text": "ISP"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every new `kind` forces editing the `if/elif` chain (OCP)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Drill 4, wrapping a pure, stable helper like `slugify` in an interface, factory, and registry is good practice because it maximizes SOLID compliance.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "SOLID pays off where there is real change or testing pain; wrapping pure, stable helpers adds indirection with no benefit."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is `OrderProcessor2` reading `DISCOUNTS[order[\"customer\"]]` from a registry acceptable under OCP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the registry is the extension point—adding a new tier adds a class and a registry entry without editing `OrderProcessor2.process()`"
+        },
+        {
+          "id": "b",
+          "text": "Because dictionaries are immune to bugs"
+        },
+        {
+          "id": "c",
+          "text": "Because `OrderProcessor2` has no `__init__`"
+        },
+        {
+          "id": "d",
+          "text": "Because `DISCOUNTS` is private"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The workflow stays closed to new tiers while the registry serves as the plug-in point."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which smell points to an **ISP** violation during a diagnosis?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Implementing classes with empty methods and unit-test fakes with many unused stubs"
+        },
+        {
+          "id": "b",
+          "text": "Two teams editing the same file"
+        },
+        {
+          "id": "c",
+          "text": "Calling `datetime.now()` inside a rule"
+        },
+        {
+          "id": "d",
+          "text": "Using `Decimal` for money"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Empty stubs and bloated test fakes indicate the interface is too wide for its clients."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "After refactoring `OrderProcessor` into `Validator`, `DISCOUNTS`, `FEES`, and `Notifier`, `Gold().apply(100.0)` can be unit-tested in isolation without constructing a notifier.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Each small strategy and collaborator can be tested independently."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you do if you notice two classes created during a refactor always change together for the exact same reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add another interface between them"
+        },
+        {
+          "id": "b",
+          "text": "Merge them back together—they were split too far"
+        },
+        {
+          "id": "c",
+          "text": "Split them into four classes"
+        },
+        {
+          "id": "d",
+          "text": "Wrap them in a singleton"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Classes that always change together belong to one responsibility; merging them avoids shotgun surgery."
+    }
+  ]
+}

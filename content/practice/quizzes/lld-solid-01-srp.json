@@ -1,0 +1,417 @@
+{
+  "title": "SOLID in Depth: Single Responsibility Principle (SRP)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/34-solid-in-depth/01-single-responsibility-principle/README.md",
+  "description": "Actor-based responsibility, splitting domain logic from persistence and formatting, avoiding shotgun surgery, and SRP testing benefits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is Robert C. Martin's modern definition of the Single Responsibility Principle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every class must have at most one public method"
+        },
+        {
+          "id": "b",
+          "text": "A module should be responsible to one, and only one, actor"
+        },
+        {
+          "id": "c",
+          "text": "Every file should contain at most 50 lines"
+        },
+        {
+          "id": "d",
+          "text": "Every function must have zero side effects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In *Clean Architecture*, SRP is defined around actors—the stakeholder groups who can request a change."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the `InvoiceGod` vs. split `Invoice` puzzle, what changed after splitting into `Invoice`, `InvoiceRepository`, and `render`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The computed total changed from 250 to 200"
+        },
+        {
+          "id": "b",
+          "text": "The output stayed identical (`[250]` and `TOTAL: 250`), but each reason to change now edits a separate unit"
+        },
+        {
+          "id": "c",
+          "text": "`Invoice` could no longer compute totals"
+        },
+        {
+          "id": "d",
+          "text": "A SQL database became mandatory for tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "SRP does not change runtime behaviour; it isolates what must be edited when business rules, storage, or layout change."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the `Invoice` example (`total`, `save`, `render`), which three actors own those three concerns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Finance (money rules), Platform (storage), and Design (layout)"
+        },
+        {
+          "id": "b",
+          "text": "Only the compiler"
+        },
+        {
+          "id": "c",
+          "text": "HR, Legal, and Sales"
+        },
+        {
+          "id": "d",
+          "text": "Frontend, QA, and Support"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Finance changes rounding/tax rules, Platform changes persistence, and Design changes the receipt layout."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A class with ten methods automatically violates the Single Responsibility Principle.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "SRP is about actors and reasons to change, not method count; a cohesive class with ten methods serving one actor satisfies SRP."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is **shotgun surgery**?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deleting a database table in production"
+        },
+        {
+          "id": "b",
+          "text": "Over-splitting by method count so that one business change forces edits across many tiny classes"
+        },
+        {
+          "id": "c",
+          "text": "Putting all logic into a single 1,000-line controller"
+        },
+        {
+          "id": "d",
+          "text": "Using constructor injection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Splitting classes that always change together creates shotgun surgery; merge them back."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Drill 2, `Temperature` has `to_fahrenheit()` and `to_kelvin()`. Should those be split into separate classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, every conversion must be its own class"
+        },
+        {
+          "id": "b",
+          "text": "No, all members serve the same temperature concern and would change together"
+        },
+        {
+          "id": "c",
+          "text": "Yes, unless Python 3.12 is used"
+        },
+        {
+          "id": "d",
+          "text": "Only if `celsius` is static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Splitting `Temperature` by method count would add classes with no new reason to change."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the quick 'and' sentence test for SRP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count how many `and` keywords appear in `total()`"
+        },
+        {
+          "id": "b",
+          "text": "Describe the class in one sentence without using the word 'and'"
+        },
+        {
+          "id": "c",
+          "text": "Ensure the class name contains 'And'"
+        },
+        {
+          "id": "d",
+          "text": "Check that every method uses `and`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "'It calculates an invoice total' passes; 'It calculates totals *and* saves them *and* prints them' signals multiple responsibilities."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does SRP directly make unit testing easier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It eliminates the need for assertions"
+        },
+        {
+          "id": "b",
+          "text": "A class with one responsibility needs fewer collaborators, so tests need fewer fakes (e.g., no DB fake to test `Invoice.total()`)"
+        },
+        {
+          "id": "c",
+          "text": "It automatically generates pytest fixtures"
+        },
+        {
+          "id": "d",
+          "text": "It turns all methods into static functions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When a unit test needs a database, mailer, and clock to check one business rule, the class has too many jobs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Drill 1 (`UserService.register`), validation, hashing, SQL insert, welcome email, and audit log were mixed. How should `register` be structured?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep `register` as a thin workflow coordinating collaborators (`PasswordHasher`, `UserRepository`, `WelcomeMailer`, `AuditLog`)"
+        },
+        {
+          "id": "b",
+          "text": "Inline all SQL and SMTP calls directly inside `User`"
+        },
+        {
+          "id": "c",
+          "text": "Delete the audit log"
+        },
+        {
+          "id": "d",
+          "text": "Put all five steps into static methods on `str`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The workflow keeps the order of steps while delegating each actor's concern to its own collaborator."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Drill 3 (`SalesReport` with `monthly_totals`, `to_csv`, `to_pdf`, `email_to_manager`), what should remain on `SalesReport`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only `email_to_manager`"
+        },
+        {
+          "id": "b",
+          "text": "The data (`rows`) and `monthly_totals()`, while `CsvExporter`, `PdfExporter`, and `ReportMailer` take a `SalesReport`"
+        },
+        {
+          "id": "c",
+          "text": "Only `to_csv` and `to_pdf`"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; delete `SalesReport`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Analysts own the numbers; spreadsheet/PDF formatting and email delivery belong to separate collaborators."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If a class has two *hypothetical* reasons to change that have never actually happened, you should still split it immediately just in case.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Leave it until the second reason to change actually arrives, avoiding speculative over-splitting."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does **cohesion** mean in the context of SRP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many external libraries a class imports"
+        },
+        {
+          "id": "b",
+          "text": "How strongly the parts of a class belong together and change together for the same actor"
+        },
+        {
+          "id": "c",
+          "text": "How deeply a class inherits from base classes"
+        },
+        {
+          "id": "d",
+          "text": "How fast a constructor executes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "High cohesion means the fields and methods of a class work together for one actor's responsibility."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In an ASP.NET Core or FastAPI code review, which classic violation breaks SRP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A controller/route handler that parses HTTP, runs business rules, executes raw SQL, and formats custom JSON"
+        },
+        {
+          "id": "b",
+          "text": "A thin controller delegating to a domain service and repository"
+        },
+        {
+          "id": "c",
+          "text": "A Pydantic schema validating request fields"
+        },
+        {
+          "id": "d",
+          "text": "A repository encapsulating SQL queries"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "HTTP translation, domain rules, and SQL persistence belong to different actors and should be separated."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should you do if a 'split' produces a class with one method and only one caller, with no separate state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add three interfaces on top of it"
+        },
+        {
+          "id": "b",
+          "text": "Keep it as a plain function instead of a single-method wrapper class"
+        },
+        {
+          "id": "c",
+          "text": "Split it into two classes"
+        },
+        {
+          "id": "d",
+          "text": "Make it a singleton"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A one-method, one-caller unit without its own state is usually cleaner as a function."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Two teams experiencing frequent merge conflicts in the same file is a common symptom of an SRP violation.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "When multiple actors/teams edit the same class for unrelated reasons, merge conflicts and accidental regressions follow."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the restaurant analogy, why do we separate the Head Chef, Bookkeeper, and Sign Painter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So changing the tax rate never stops the kitchen and repainting the menu never corrupts the ledger"
+        },
+        {
+          "id": "b",
+          "text": "Because restaurants cannot use interfaces"
+        },
+        {
+          "id": "c",
+          "text": "To make every person do all three jobs"
+        },
+        {
+          "id": "d",
+          "text": "To increase coupling between teams"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Separating roles by actor isolates changes so one team's edit does not break another's work."
+    }
+  ]
+}

@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Invariants and Access Control",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/29-oop-pillar-1-encapsulation/01-invariants-and-access-control/README.md",
+  "description": "Class invariants, validate-first-mutate-second, one-door state transitions, and Python vs. C# access control.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is a class invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A constant that never changes at compile time"
+        },
+        {
+          "id": "b",
+          "text": "A condition that must always hold true whenever no method is running"
+        },
+        {
+          "id": "c",
+          "text": "A unit test that runs once at startup"
+        },
+        {
+          "id": "d",
+          "text": "A private helper method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An invariant (such as `0 <= reserved <= on_hand`) must hold after construction and after every public method returns."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should you state a class's invariants before writing its methods?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python requires invariants in a docstring"
+        },
+        {
+          "id": "b",
+          "text": "They tell you which fields must be hidden and what every mutator must check"
+        },
+        {
+          "id": "c",
+          "text": "They eliminate the need for constructors"
+        },
+        {
+          "id": "d",
+          "text": "They make objects immutable automatically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Knowing what must never break tells you which fields cannot be left public and what guards each method needs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does \"validate first, mutate second\" guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The code runs faster"
+        },
+        {
+          "id": "b",
+          "text": "A failed call raises an error and leaves the object's state completely unchanged"
+        },
+        {
+          "id": "c",
+          "text": "No exceptions are ever raised"
+        },
+        {
+          "id": "d",
+          "text": "Private fields become read-only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Checking preconditions before any assignment ensures partial updates never corrupt the object."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is a public field like `self.balance` dangerous for an invariant?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Callers can modify it directly, bypassing every validation rule"
+        },
+        {
+          "id": "b",
+          "text": "Public fields use more memory"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids reading public fields"
+        },
+        {
+          "id": "d",
+          "text": "It prevents `__repr__` from working"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "If outside code can write `acct.balance = -500`, the class cannot guarantee its invariant."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Python's `_name` differ from C#'s `private`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python's `_name` is enforced by the bytecode compiler"
+        },
+        {
+          "id": "b",
+          "text": "Python's `_name` is a convention; C#'s `private` is enforced by the compiler (CS0122)"
+        },
+        {
+          "id": "c",
+          "text": "C#'s `private` is only a naming convention"
+        },
+        {
+          "id": "d",
+          "text": "Both raise a runtime exception when accessed outside"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# blocks access to `private` members at compile time; Python relies on the `_name` convention and `@property`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does double underscore (`__name`) in Python actually do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Makes the attribute cryptographically secure"
+        },
+        {
+          "id": "b",
+          "text": "Performs name mangling (`_ClassName__name`) to avoid accidental subclass collisions"
+        },
+        {
+          "id": "c",
+          "text": "Freezes the attribute so it cannot be changed"
+        },
+        {
+          "id": "d",
+          "text": "Exposes the attribute as a read-only property"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name mangling prevents accidental name clashes in subclasses, not determined external access."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A constructor should validate its arguments and refuse to build an invalid object.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Valid-on-construction ensures no half-built or broken object ever exists."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do Encapsulation, Information Hiding, and Abstraction differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are exact synonyms"
+        },
+        {
+          "id": "b",
+          "text": "Encapsulation is the mechanism (bundling data + guards), information hiding is the goal (hiding internals), abstraction is the caller's simplified view"
+        },
+        {
+          "id": "c",
+          "text": "Abstraction is only for C#; encapsulation is only for Python"
+        },
+        {
+          "id": "d",
+          "text": "Information hiding means deleting all documentation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each term has a distinct role: mechanism (encapsulation), goal (hiding internals), and external contract (abstraction)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the \"one door\" pattern for mutating state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every public method routes its state change through one validated internal helper or method"
+        },
+        {
+          "id": "b",
+          "text": "A class may only have one public method total"
+        },
+        {
+          "id": "c",
+          "text": "All classes in a file share one constructor"
+        },
+        {
+          "id": "d",
+          "text": "Every field has a public setter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Routing mutations through a single validated path prevents one method from forgetting a check."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In C#, you should start members as `public` and make them `private` later if needed.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Start `private` by default and expose only the minimal surface callers need."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Python, how do you let callers read `_balance` while blocking `acct.balance = -10`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use `@property` with no setter"
+        },
+        {
+          "id": "b",
+          "text": "Use `global _balance`"
+        },
+        {
+          "id": "c",
+          "text": "Define `__del__`"
+        },
+        {
+          "id": "d",
+          "text": "Store it in a list"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A `@property` without a `@balance.setter` allows reading `acct.balance` while raising `AttributeError` on assignment."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When a reservation system has `0 <= reserved <= on_hand`, what should `reserve(qty)` do if `reserved + qty > on_hand`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clamp `reserved` to `on_hand` silently"
+        },
+        {
+          "id": "b",
+          "text": "Set `reserved` first and then raise"
+        },
+        {
+          "id": "c",
+          "text": "Raise an exception before changing `reserved`"
+        },
+        {
+          "id": "d",
+          "text": "Return `-1` and leave `reserved` negative"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Validate first and raise a clear error without mutating state."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In C#, `CS0122` is the compiler error raised when external code tries to access a `private` member.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The C# compiler rejects private member access with CS0122."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is `init()` after construction considered an anti-pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It creates temporal coupling and allows an invalid, half-built object to exist before `init()` is called"
+        },
+        {
+          "id": "b",
+          "text": "Python does not allow methods named `init`"
+        },
+        {
+          "id": "c",
+          "text": "It doubles memory usage"
+        },
+        {
+          "id": "d",
+          "text": "It breaks `isinstance()`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Objects should be valid the moment the constructor returns."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which access modifier in C# allows access from the class itself and its subclasses, but not unrelated classes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "public"
+        },
+        {
+          "id": "b",
+          "text": "private"
+        },
+        {
+          "id": "c",
+          "text": "protected"
+        },
+        {
+          "id": "d",
+          "text": "internal"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "`protected` restricts access to the declaring class and derived classes."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Encapsulation automatically makes a class thread-safe.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Encapsulation protects invariants in single-threaded call sequences; concurrency still requires locks or atomic operations."
+    }
+  ]
+}

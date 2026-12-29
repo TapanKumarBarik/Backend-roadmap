@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] "Python is slow" is not a diagnosis. Profile, find the one hot spot, and fix *that* — usually an algorithm (`list` membership → `set`), a repeated I/O/DB call, or a blocking call in async code. Leaks in Python are almost always *objects you still reference* (caches, globals, closures, listeners), not lost memory.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Run the section 3 file (expected output is just below it) and watch `freed n1 / freed n2` appear only at `gc.collect()`, while the `weakref` parent is freed the instant `del p` runs. Then run the [memory lab](#try-it--memory-lab-runnable) — it reproduces the `lru_cache` leak, the stored-traceback leak and the `+=` slowdown with asserts. Draw the object graph of the cycle in [LLD Studio](/tools/lld-studio/) — a cycle is just two arrows pointing at each other.
 
 ## A puzzle: the object that vanished on del
@@ -538,6 +540,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: memory, garbage collection and performance](/practice/quiz/python-interview-memory-gc-performance/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. How does CPython free most objects, and when does the `gc` module step in?</strong></summary>
+
+CPython frees objects **immediately** when their reference count hits zero. The generational cycle collector (`gc`) runs periodically to reclaim unreachable reference cycles (like `a.next = b; b.prev = a`).
+
+</details>
+
+<details>
+<summary><strong>2. Does `del x` immediately free the object's memory?</strong></summary>
+
+No. `del x` only deletes the name binding `x`. The object is freed only if its reference count drops to zero (no other names, containers, or cycles hold it).
+
+</details>
+
+<details>
+<summary><strong>3. How do `weakref.ref` and `WeakValueDictionary` prevent memory leaks?</strong></summary>
+
+A weak reference points to an object without incrementing its reference count, so the object can still be garbage-collected when no strong references remain.
+
+</details>
+
+<details>
+<summary><strong>4. What is the difference between `x in big_list` and `x in big_set`?</strong></summary>
+
+`x in big_list` is an `O(n)` linear scan, whereas `x in big_set` is an `O(1)` average hash lookup—turning `O(n^2)` loops into `O(n)`.
+
+</details>
+
+<details>
+<summary><strong>5. Why is `"".join(parts)` preferred over `s += chunk` in a loop?</strong></summary>
+
+If another reference aliases `s` (or on non-CPython runtimes), `s += chunk` cannot resize in place and copies the whole string each iteration (`O(n^2)`), whereas `"".join` allocates once (`O(n)`).
+
+</details>
+
+<details>
+<summary><strong>6. Which tool shows *where* memory was allocated over time to diagnose a leak?</strong></summary>
+
+`tracemalloc` (`tracemalloc.start()`, taking snapshots, and comparing diffs) pinpoints the exact files and lines allocating retained objects.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Memory, Garbage Collection and Performance](/practice/quiz/lld-py-13-memory-gc-performance/).
+
+> [!cheatsheet] Memory, Garbage Collection & Performance — Master Cheat Sheet
+> ### 1. Memory & GC in CPython
+> - **Reference Counting:** Immediate, deterministic deallocation when `refcount == 0` (`del x` removes the name, not necessarily the object).
+> - **Cycle Collector (`gc`):** Generational collector (gens 0/1/2) reclaims unreachable reference cycles.
+> - **Weak References:** Use `weakref.ref`, `WeakValueDictionary`, and `WeakSet` for caches and parent back-pointers so objects aren't pinned alive.
+>
+> ### 2. Profiling & Optimization Order
+> - **Measure First:** `cProfile` / `py-spy` (hot spots), `timeit` (microbenchmarks), `tracemalloc` (allocation diffs), `sys.getsizeof` (shallow only!).
+> - **High-Impact Fixes:** Algorithm & data structure (`list` → `set`/`dict`) → reduce I/O & N+1 queries → right concurrency model → C-backed libs/built-ins → generators/`__slots__`.
+> - **Leak Culprits:** Unbounded caches (`lru_cache(maxsize=None)`), global lists, lingering callbacks, stored tracebacks.
+>
+> ### 3. Interview Checklist
+> - [ ] Explain refcounting + cyclic GC + `weakref`
+> - [ ] Never optimize before profiling with `cProfile` or `tracemalloc`
+> - [ ] Replace `x in list` loops with `set` and `s += x` loops with `"".join()`
+> - [ ] Bound every cache (`maxsize` / TTL) and stream large files/queries
+
 ## Check yourself
 
 > [!check]
@@ -559,6 +624,13 @@ For more practice, take the full quiz set [Python interview: memory, garbage col
 - [`gc` — garbage collector interface](https://docs.python.org/3/library/gc.html)
 - [`tracemalloc`](https://docs.python.org/3/library/tracemalloc.html) · [`weakref`](https://docs.python.org/3/library/weakref.html)
 - [The Python Profilers](https://docs.python.org/3/library/profile.html) · [PEP 442: safe object finalization](https://peps.python.org/pep-0442/)
+
+## Summary
+
+- **Refcounting + cycle GC:** CPython frees objects immediately at `refcount == 0`, while the generational `gc` reclaims reference cycles; `weakref` breaks back-pointer and cache cycles.
+- **Leaks are lingering references:** Memory growth comes from unbounded caches, globals, callbacks, or stored tracebacks—diagnose with `tracemalloc` snapshot diffs.
+- **Profile before tuning:** Use `cProfile`, `py-spy`, and `timeit` to find the real bottleneck before touching micro-optimizations.
+- **Data structures & streaming win:** Swapping `list` membership for `set`/`dict`, using `"".join()`, streaming with generators, and bounding caches yield the biggest gains.
 
 ## Next
 

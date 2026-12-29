@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Web Apps — app.run, WSGI, ASGI and FastAPI",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/18-web-apps-app-run-wsgi-asgi-and-fastapi/README.md",
+  "description": "WSGI vs ASGI protocols, app.run() vs gunicorn/uvicorn, FastAPI async def vs def, Depends, and multi-worker state.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the signature of a WSGI application callable?",
+      "options": [
+        { "id": "a", "text": "`app(environ, start_response)` returning an iterable of `bytes`" },
+        { "id": "b", "text": "`async def app(scope, receive, send)`" },
+        { "id": "c", "text": "`app(request)` returning a string" },
+        { "id": "d", "text": "`app(host, port)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "PEP 3333 WSGI is a synchronous callable taking `(environ, start_response)` and returning an iterable of byte chunks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does ASGI support that WSGI does not?",
+      "options": [
+        { "id": "a", "text": "Async I/O concurrency, WebSockets, Server-Sent Events, and lifespan events" },
+        { "id": "b", "text": "HTTP GET requests" },
+        { "id": "c", "text": "JSON responses" },
+        { "id": "d", "text": "Multiple Gunicorn worker processes" }
+      ],
+      "answer": ["a"],
+      "explanation": "ASGI (`await app(scope, receive, send)`) is asynchronous and handles long-lived connections like WebSockets and startup/shutdown lifespans."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `app.run()` in Flask actually start?",
+      "options": [
+        { "id": "a", "text": "A hardened multi-worker production cluster" },
+        { "id": "b", "text": "A built-in single-process development server (Werkzeug) around the WSGI app" },
+        { "id": "c", "text": "An nginx reverse proxy" },
+        { "id": "d", "text": "A Redis cache" }
+      ],
+      "answer": ["b"],
+      "explanation": "`app.run()` is for local development only; production uses gunicorn or uvicorn behind a reverse proxy."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `app.run(debug=True)` dangerous in production?",
+      "options": [
+        { "id": "a", "text": "The interactive Werkzeug debugger console can execute arbitrary Python code on error pages" },
+        { "id": "b", "text": "It disables HTTP POST" },
+        { "id": "c", "text": "It deletes `.pyc` files" },
+        { "id": "d", "text": "It forces ASGI mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never expose the dev debugger in production; it is an RCE risk and single-process."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In FastAPI, what happens if you put a blocking `time.sleep(0.2)` inside an `async def` endpoint?",
+      "options": [
+        { "id": "a", "text": "FastAPI automatically moves it to a threadpool" },
+        { "id": "b", "text": "It blocks the event loop so concurrent requests execute serially instead of overlapping" },
+        { "id": "c", "text": "It raises `RuntimeError`" },
+        { "id": "d", "text": "It spawns a new process" }
+      ],
+      "answer": ["b"],
+      "explanation": "`async def` endpoints run directly on the event loop; blocking calls stall every other request on that worker."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does FastAPI execute a plain synchronous `def` endpoint?",
+      "options": [
+        { "id": "a", "text": "On the event loop, blocking all requests" },
+        { "id": "b", "text": "In an AnyIO worker threadpool so blocking I/O does not freeze the event loop" },
+        { "id": "c", "text": "In a separate OS process per request" },
+        { "id": "d", "text": "It rejects plain `def` endpoints" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use plain `def` when calling synchronous libraries (like `requests` or sync SQLAlchemy) so FastAPI dispatches them to the threadpool."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "By default, how does FastAPI's `Depends(get_db)` behave if two dependencies in the same request both depend on `get_db`?",
+      "options": [
+        { "id": "a", "text": "`get_db` is called once and its result is cached for that request (`use_cache=True`)" },
+        { "id": "b", "text": "`get_db` is called twice" },
+        { "id": "c", "text": "`get_db` is cached forever across all requests" },
+        { "id": "d", "text": "It raises `ValueError`" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastAPI caches `Depends` results per request unless `use_cache=False` is passed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you swap a FastAPI dependency like `get_db` for a fake in tests without monkeypatching?",
+      "options": [
+        { "id": "a", "text": "`app.dependency_overrides[get_db] = fake_db`" },
+        { "id": "b", "text": "`global get_db`" },
+        { "id": "c", "text": "`importlib.reload(app)`" },
+        { "id": "d", "text": "Edit `sys.modules`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`app.dependency_overrides` lets `TestClient` tests substitute fakes cleanly (remember to `.clear()` after)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What HTTP status code does FastAPI return when a Pydantic `BaseModel` request body fails validation?",
+      "options": [
+        { "id": "a", "text": "`400 Bad Request`" },
+        { "id": "b", "text": "`422 Unprocessable Entity`" },
+        { "id": "c", "text": "`500 Internal Server Error`" },
+        { "id": "d", "text": "`404 Not Found`" }
+      ],
+      "answer": ["b"],
+      "explanation": "FastAPI returns `422` with a JSON `detail` array describing each invalid field."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Multiple Gunicorn/Uvicorn worker processes share in-memory Python global variables (like a module-level `dict` cache).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each worker is a separate OS process with isolated memory and its own GIL; share state via Redis or a database."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which design pattern does WSGI/ASGI middleware implement?",
+      "options": [
+        { "id": "a", "text": "Singleton" },
+        { "id": "b", "text": "Chain of Responsibility / Decorator (a callable wrapping an inner app callable)" },
+        { "id": "c", "text": "Flyweight" },
+        { "id": "d", "text": "Builder" }
+      ],
+      "answer": ["b"],
+      "explanation": "Middleware wraps the inner `app` callable to inspect or modify requests/responses before and after delegation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do multiple Gunicorn workers utilize multiple CPU cores despite Python's GIL?",
+      "options": [
+        { "id": "a", "text": "Each worker is a separate OS process with its own Python interpreter and GIL" },
+        { "id": "b", "text": "Gunicorn disables the GIL in C" },
+        { "id": "c", "text": "Workers use `asyncio.sleep`" },
+        { "id": "d", "text": "Threads bypass the GIL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-process workers give each worker its own GIL, scaling across CPU cores."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Where should DB connection pools or HTTP clients be created and closed in a modern FastAPI/ASGI app?",
+      "options": [
+        { "id": "a", "text": "At module import time" },
+        { "id": "b", "text": "In the ASGI `lifespan` context manager" },
+        { "id": "c", "text": "Inside `__del__`" },
+        { "id": "d", "text": "Inside `if __name__ == '__main__':`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using `lifespan` avoids import-time side effects, prevents sharing sockets across process forks, and ensures graceful shutdown."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should a production Python app server (gunicorn/uvicorn) sit behind a reverse proxy like nginx or a cloud load balancer?",
+      "options": [
+        { "id": "a", "text": "The proxy handles TLS termination, slow-client buffering, static files, and load balancing across instances" },
+        { "id": "b", "text": "Uvicorn cannot speak HTTP" },
+        { "id": "c", "text": "Nginx compiles Python to bytecode" },
+        { "id": "d", "text": "Proxies provide `Depends`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverse proxies protect application workers from slow clients and handle TLS, compression, and routing."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should domain exceptions (like `ConflictError`) be mapped to HTTP status codes in FastAPI?",
+      "options": [
+        { "id": "a", "text": "Register `@app.exception_handler(DomainError)` at the app boundary" },
+        { "id": "b", "text": "Return `200 OK` with an error string" },
+        { "id": "c", "text": "Catch `BaseException` in every function" },
+        { "id": "d", "text": "Let them crash the worker" }
+      ],
+      "answer": ["a"],
+      "explanation": "Central exception handlers keep domain services HTTP-agnostic while returning clean status codes at the boundary."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Wrapping `app.run()` inside `if __name__ == '__main__':` prevents importing the app module from starting a dev server.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Gunicorn/Uvicorn and tests import your module rather than running it as `__main__`, so the guard prevents accidental dev-server startup."
+    }
+  ]
+}

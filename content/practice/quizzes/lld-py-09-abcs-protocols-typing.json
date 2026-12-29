@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: ABCs, Protocols, Duck Typing and Type Hints",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/09-abcs-protocols-duck-typing-and-type-hints/README.md",
+  "description": "Duck typing, EAFP vs LBYL, nominal ABCs, structural typing.Protocol, @runtime_checkable, and type hint runtime behavior.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Python do with type hints like `def double(x: int) -> int:` when `double('hi')` is called?",
+      "options": [
+        { "id": "a", "text": "Raises `TypeError` immediately" },
+        { "id": "b", "text": "Converts `'hi'` to an `int`" },
+        { "id": "c", "text": "Runs normally — type hints are metadata in `__annotations__` and are not enforced at runtime" },
+        { "id": "d", "text": "Logs a warning" }
+      ],
+      "answer": ["c"],
+      "explanation": "CPython stores annotations but does not check them at call time; static checkers like `mypy` or `pyright` enforce them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When does a subclass of `abc.ABC` with an unimplemented `@abstractmethod` raise `TypeError`?",
+      "options": [
+        { "id": "a", "text": "When the subclass is defined" },
+        { "id": "b", "text": "When you try to instantiate the subclass" },
+        { "id": "c", "text": "When the module is compiled to `.pyc`" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python raises `TypeError: Can't instantiate abstract class ...` when you call `SubClass()`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the key difference between `abc.ABC` and `typing.Protocol`?",
+      "options": [
+        { "id": "a", "text": "`ABC` is nominal (requires inheritance/register); `Protocol` is structural (matching methods suffice)" },
+        { "id": "b", "text": "`Protocol` is only for integers" },
+        { "id": "c", "text": "`ABC` cannot contain concrete methods" },
+        { "id": "d", "text": "`Protocol` enforces types at runtime automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "A class satisfies a `Protocol` simply by having the required methods/attributes, with no inheritance needed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `@runtime_checkable` on a `Protocol` actually verify in `isinstance(obj, Proto)`?",
+      "options": [
+        { "id": "a", "text": "Full parameter and return type compatibility" },
+        { "id": "b", "text": "Only that attributes/methods with the right names exist on `obj`" },
+        { "id": "c", "text": "That `obj` inherits from `Proto`" },
+        { "id": "d", "text": "That `obj` is immutable" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@runtime_checkable` only checks attribute presence, not method signatures or type annotations."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: You can instantiate a `Protocol` class directly like `Greeter()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Calling `Protocol()` directly raises `TypeError: Protocols cannot be instantiated`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When is `abc.ABC` a better choice than `typing.Protocol`?",
+      "options": [
+        { "id": "a", "text": "When subclasses share real template-method implementation or you need runtime instantiation checks" },
+        { "id": "b", "text": "When you want zero coupling to third-party classes" },
+        { "id": "c", "text": "When defining a pure DI boundary" },
+        { "id": "d", "text": "When you want structural subtyping" }
+      ],
+      "answer": ["a"],
+      "explanation": "ABCs shine for shared base implementations and runtime enforcement of abstract methods."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when you call `MyABC.register(ThirdParty)`?",
+      "options": [
+        { "id": "a", "text": "`ThirdParty` inherits all methods from `MyABC`" },
+        { "id": "b", "text": "`isinstance(ThirdParty(), MyABC)` becomes `True`, even if `ThirdParty` is missing abstract methods" },
+        { "id": "c", "text": "Python checks all method signatures on `ThirdParty`" },
+        { "id": "d", "text": "`ThirdParty` becomes abstract" }
+      ],
+      "answer": ["b"],
+      "explanation": "Virtual subclass registration affects `isinstance`/`issubclass` without inheriting code or enforcing abstract methods."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which style is EAFP ('Easier to Ask Forgiveness than Permission')?",
+      "options": [
+        { "id": "a", "text": "`if hasattr(x, 'quack'): return x.quack()`" },
+        { "id": "b", "text": "`try: return x.quack() except AttributeError: return 'n/a'`" },
+        { "id": "c", "text": "`if isinstance(x, Duck): return x.quack()`" },
+        { "id": "d", "text": "`assert type(x) is Duck`" }
+      ],
+      "answer": ["b"],
+      "explanation": "EAFP tries the operation and handles the exception, which is idiomatic for Python duck typing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you resolve string/forward-reference type annotations on a function `f` at runtime?",
+      "options": [
+        { "id": "a", "text": "`typing.get_type_hints(f)`" },
+        { "id": "b", "text": "`dir(f)`" },
+        { "id": "c", "text": "`dis.dis(f)`" },
+        { "id": "d", "text": "`eval(f)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`typing.get_type_hints(f)` evaluates stringified annotations in the function's globals/locals."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should a dependency-injection boundary like `PaymentGateway` be a small `Protocol`?",
+      "options": [
+        { "id": "a", "text": "Tests can pass a simple fake object with `.charge()` without inheriting or monkeypatching" },
+        { "id": "b", "text": "Protocols run faster than classes" },
+        { "id": "c", "text": "Protocols automatically retry failed payments" },
+        { "id": "d", "text": "Protocols are required by `pytest`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structural typing with small role-sized protocols makes faking boundaries effortless and decouples tests from implementations."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you run `issubclass(Cls, Proto)` on a `@runtime_checkable` Protocol that declares a non-method data attribute?",
+      "options": [
+        { "id": "a", "text": "Returns `True` if `Cls` has the attribute" },
+        { "id": "b", "text": "Raises `TypeError: Protocols with non-method members don't support issubclass()`" },
+        { "id": "c", "text": "Returns `False`" },
+        { "id": "d", "text": "Adds the attribute to `Cls`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`isinstance` works for data-member protocols, but `issubclass` refuses protocols with non-method members."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the Interface Segregation Principle (ISP) advice for `Protocol` design?",
+      "options": [
+        { "id": "a", "text": "Put all 15 service methods into one giant `Protocol`" },
+        { "id": "b", "text": "Keep protocols small and role-sized (e.g., `Clock`, `Mailer`) so fakes stay tiny" },
+        { "id": "c", "text": "Never define methods on a `Protocol`" },
+        { "id": "d", "text": "Use `Any` everywhere" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fat protocols force every test fake and adapter to implement methods it doesn't use."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Using `isinstance(x, ConcreteClass)` everywhere in business logic defeats duck typing and makes testing harder.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Checking concrete types blocks fakes and adapters; program to a `Protocol` or behaviour instead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tools actually enforce Python type hints before code runs in production?",
+      "options": [
+        { "id": "a", "text": "CPython's `.pyc` compiler" },
+        { "id": "b", "text": "Static type checkers like `mypy` and `pyright` in CI/editors" },
+        { "id": "c", "text": "The garbage collector" },
+        { "id": "d", "text": "`__slots__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Static type checkers (`mypy`, `pyright`) analyze hints without running the code."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the best practice for function parameter and return type annotations?",
+      "options": [
+        { "id": "a", "text": "Accept concrete `list`, return `Iterable`" },
+        { "id": "b", "text": "Accept wide abstractions (`Iterable`, `Mapping`), return concrete types (`list`, `dict`)" },
+        { "id": "c", "text": "Use `Any` for all parameters" },
+        { "id": "d", "text": "Omit return types" }
+      ],
+      "answer": ["b"],
+      "explanation": "Accepting `Iterable` or `Mapping` lets callers pass generators, tuples, or dicts, while concrete return types give callers full capabilities."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why is sprinkling `Any` to silence `mypy` errors an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "`Any` disables type checking silently and lets type bugs slip through" },
+        { "id": "b", "text": "`Any` slows down runtime execution" },
+        { "id": "c", "text": "`Any` is removed in Python 3.12" },
+        { "id": "d", "text": "`Any` breaks `dataclasses`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Any` turns off static checks; prefer `object`, narrow unions, or generics."
+    }
+  ]
+}

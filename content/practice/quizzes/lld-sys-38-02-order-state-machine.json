@@ -1,0 +1,211 @@
+{
+  "title": "LLD: Order & Payment State Machine",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/38-transactional-kv-and-order-state-machine/02-order-payment-state-machine/README.md",
+  "description": "Data-driven transition tables, terminal states, idempotent event deduplication, optimistic version locking, and out-of-order webhook handling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How should legal state transitions be represented in an Order state machine?",
+      "options": [
+        { "id": "a", "text": "As a data table mapping each state to its set of allowed next states" },
+        { "id": "b", "text": "As deeply nested if/elif chains scattered across controllers" },
+        { "id": "c", "text": "As a boolean flag per state" },
+        { "id": "d", "text": "By allowing any state to jump to any other state" }
+      ],
+      "answer": ["a"],
+      "explanation": "A transition table makes legal edges explicit, auditable, and easy to validate in O(1)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How is a terminal state like DELIVERED, CANCELLED, or REFUNDED represented in the ALLOWED table?",
+      "options": [
+        { "id": "a", "text": "Mapped to an empty set()" },
+        { "id": "b", "text": "Omitted from the dictionary so KeyError is raised" },
+        { "id": "c", "text": "Mapped to itself" },
+        { "id": "d", "text": "Mapped to CREATED" }
+      ],
+      "answer": ["a"],
+      "explanation": "An empty set means zero outgoing transitions are permitted from that state."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In apply(event_id, target), what must be checked FIRST?",
+      "options": [
+        { "id": "a", "text": "Whether event_id is already in seen (return 'duplicate')" },
+        { "id": "b", "text": "Whether target is in ALLOWED[state]" },
+        { "id": "c", "text": "Whether history is empty" },
+        { "id": "d", "text": "Whether the user is logged in" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking event_id first makes repeated webhook deliveries harmless idempotent no-ops."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When should apply(event_id, target) add event_id to the seen set?",
+      "options": [
+        { "id": "a", "text": "Before checking the transition table" },
+        { "id": "b", "text": "Only after the transition succeeds" },
+        { "id": "c", "text": "Even when the transition is rejected" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["b"],
+      "explanation": "If an event arrives early and is rejected, recording its ID on failure would block valid retries later."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why do we attach an integer version to an Order and check expected_version on save?",
+      "options": [
+        { "id": "a", "text": "Optimistic locking prevents two concurrent writers (e.g., two refund requests) from both succeeding" },
+        { "id": "b", "text": "To sort orders by price" },
+        { "id": "c", "text": "To replace the transition table" },
+        { "id": "d", "text": "To compress the history list" }
+      ],
+      "answer": ["a"],
+      "explanation": "If two writers read version V, only the first update matching version=V succeeds; the second gets a conflict."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A carrier webhook sends DELIVERED 200ms before SHIPPED arrives. What should the state machine do?",
+      "options": [
+        { "id": "a", "text": "Jump straight from PAID to DELIVERED" },
+        { "id": "b", "text": "Reject PAID -> DELIVERED so state is never corrupted; buffer or retry until SHIPPED commits" },
+        { "id": "c", "text": "Cancel the order" },
+        { "id": "d", "text": "Mark DELIVERED as duplicate" }
+      ],
+      "answer": ["b"],
+      "explanation": "The machine must never skip states; an event sequencer or retry queue holds early events until prerequisites arrive."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you atomically update order state in the DB and publish an OrderPaid event to Kafka?",
+      "options": [
+        { "id": "a", "text": "Call db.commit() then kafka.send()" },
+        { "id": "b", "text": "Use the Transactional Outbox pattern: insert into an outbox table in the same DB transaction" },
+        { "id": "c", "text": "Send to Kafka before starting the DB transaction" },
+        { "id": "d", "text": "Skip Kafka entirely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Writing the outbox row inside the same DB transaction avoids dual-write split-brain failures."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In the puzzle, after CREATED -> PAID -> SHIPPED -> DELIVERED, applying REFUNDED succeeds.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "DELIVERED is a terminal state in the puzzle's table (ALLOWED['DELIVERED'] == set()), so REFUNDED is rejected."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why keep an append-only history list (or audit log) on the Order?",
+      "options": [
+        { "id": "a", "text": "To audit every state transition and debug how an order reached its current state" },
+        { "id": "b", "text": "To store credit card numbers" },
+        { "id": "c", "text": "To speed up dictionary lookups" },
+        { "id": "d", "text": "To allow rolling back DELIVERED orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "A transition history provides a complete audit trail for support and debugging."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does an out-of-order event sequencer do when it receives sequence #3 before #2?",
+      "options": [
+        { "id": "a", "text": "Drops #3 permanently" },
+        { "id": "b", "text": "Buffers #3 until #2 arrives, then releases #2 and #3 in order" },
+        { "id": "c", "text": "Applies #3 immediately" },
+        { "id": "d", "text": "Resets the sequence counter to 0" }
+      ],
+      "answer": ["b"],
+      "explanation": "Buffering future sequence numbers and releasing contiguous runs preserves causal order."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which behavioral design pattern models state-dependent behavior when transitions carry rich per-state rules?",
+      "options": [
+        { "id": "a", "text": "State pattern" },
+        { "id": "b", "text": "Flyweight pattern" },
+        { "id": "c", "text": "Builder pattern" },
+        { "id": "d", "text": "Composite pattern" }
+      ],
+      "answer": ["a"],
+      "explanation": "The State pattern encapsulates state-specific transitions and actions, while a table works well for pure edge validation."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An idempotent event handler returns a 'duplicate' status without mutating state or appending to history when the same event_id arrives twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Idempotency guarantees repeated delivery produces the same end state and no duplicate side effects."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why use an Enum for OrderState instead of raw strings in production Python/C#?",
+      "options": [
+        { "id": "a", "text": "Type safety and preventing silent typos like 'PAId' or 'SHIPED'" },
+        { "id": "b", "text": "Enums cannot be stored in sets" },
+        { "id": "c", "text": "Strings cannot be dictionary keys" },
+        { "id": "d", "text": "Enums disable optimistic locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enums catch invalid state names at compile/type-check time."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What SQL pattern implements optimistic concurrency control on an orders table?",
+      "options": [
+        { "id": "a", "text": "UPDATE orders SET state = :next, version = version + 1 WHERE id = :id AND version = :expected" },
+        { "id": "b", "text": "DELETE FROM orders WHERE id = :id" },
+        { "id": "c", "text": "SELECT * FROM orders" },
+        { "id": "d", "text": "TRUNCATE TABLE orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking affected_rows == 1 ensures no concurrent writer modified the row since it was read."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the puzzle, what does o.apply('e2', 'DELIVERED') return when o.state is 'PAID'?",
+      "options": [
+        { "id": "a", "text": "'ok'" },
+        { "id": "b", "text": "'duplicate'" },
+        { "id": "c", "text": "'rejected PAID->DELIVERED'" },
+        { "id": "d", "text": "'game over'" }
+      ],
+      "answer": ["c"],
+      "explanation": "PAID only allows SHIPPED or REFUNDED, so jumping to DELIVERED is rejected."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A refund operation needs both a state guard (only from PAID) and a version check (preventing concurrent double refunds).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "State guard enforces business legality; version check enforces concurrency safety."
+    }
+  ]
+}

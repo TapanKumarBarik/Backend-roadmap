@@ -1,0 +1,425 @@
+{
+  "title": "UML: From Requirements to Class and Sequence Diagrams",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/33-uml-class-diagram-relationships/04-requirements-to-uml-and-sequence-diagrams/README.md",
+  "description": "Noun-and-verb extraction from requirements, mapping code back to UML diagrams, sequence diagram notation, and avoiding common diagram anti-patterns.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the noun-and-verb method for turning a requirements paragraph into UML, what do nouns become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only methods"
+        },
+        {
+          "id": "b",
+          "text": "Candidate classes (or attributes if they are scalar values like price or quantity)"
+        },
+        {
+          "id": "c",
+          "text": "Only sequence diagram lifelines"
+        },
+        {
+          "id": "d",
+          "text": "Only multiplicities"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nouns identify candidate classes; scalar nouns (name, price, quantity) become attributes inside a box."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the online shop worked example, why is `quantity` an attribute of `OrderLine` rather than its own class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because UML does not allow classes with numeric names"
+        },
+        {
+          "id": "b",
+          "text": "Because `quantity` is a scalar value with no independent identity or behaviour"
+        },
+        {
+          "id": "c",
+          "text": "Because `OrderLine` cannot have associations"
+        },
+        {
+          "id": "d",
+          "text": "Because `quantity` is a verb"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scalar values without their own behaviour or sub-fields stay as attributes inside a class box."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the online shop example, what relationship connects `Order` to `PaymentMethod`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition (`Order *-- PaymentMethod`)"
+        },
+        {
+          "id": "b",
+          "text": "Dependency (`Order ..> PaymentMethod`), because `method` is only a parameter of `Order.pay(method)`"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance (`PaymentMethod <|-- Order`)"
+        },
+        {
+          "id": "d",
+          "text": "Aggregation (`Order o-- PaymentMethod`)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Order` does not store a `PaymentMethod` field; it receives one temporarily in `pay(method)`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If the requirement changes to 'add gift cards' as a new payment method, what changes in the online shop design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Order.pay` must be rewritten with an `if/elif`"
+        },
+        {
+          "id": "b",
+          "text": "One new class (`GiftCardPayment`) realizes `PaymentMethod`; `Order.pay` and existing arrows do not change"
+        },
+        {
+          "id": "c",
+          "text": "`Customer` must own `PaymentMethod` by composition"
+        },
+        {
+          "id": "d",
+          "text": "Every existing diagram arrow must be redrawn"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Putting `PaymentMethod` behind `<<interface>>` isolates `Order` so new payment variants only add a realizing class."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When translating code back to a UML diagram, what does `self._driver = driver` (where `driver` is passed into `__init__`) become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependency (`Car ..> Driver`)"
+        },
+        {
+          "id": "b",
+          "text": "Composition (`Car *-- Driver`)"
+        },
+        {
+          "id": "c",
+          "text": "Association (`Car --> Driver`)"
+        },
+        {
+          "id": "d",
+          "text": "Inheritance (`Driver <|-- Car`)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A field reference passed in from outside is an association (`-->`), whereas `Engine()` created inside is composition (`*--`)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the `Car` / `Garage` code-to-diagram exercise, what is the relationship between `Garage` and `Car` if `Garage` only has `inspect(self, car: Car)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dependency (`Garage ..> Car`)"
+        },
+        {
+          "id": "b",
+          "text": "Composition (`Garage *-- Car`)"
+        },
+        {
+          "id": "c",
+          "text": "Association (`Garage --> Car`)"
+        },
+        {
+          "id": "d",
+          "text": "Realization (`Car <|.. Garage`)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Garage` has no `Car` field; `car` is only a method parameter, which is a dependency (`..>`)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A sequence diagram shows static class structure, while a class diagram shows one scenario over time.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is the opposite: class diagrams show static structure, and sequence diagrams show one runtime scenario over time."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Mermaid `sequenceDiagram` syntax, what do `->>` and `-->>` represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`->>` is inheritance and `-->>` is realization"
+        },
+        {
+          "id": "b",
+          "text": "`->>` is a call message and `-->>` is a reply/return"
+        },
+        {
+          "id": "c",
+          "text": "`->>` is composition and `-->>` is aggregation"
+        },
+        {
+          "id": "d",
+          "text": "Both mean asynchronous deletion"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Mermaid sequence diagrams, `->>` draws a solid call arrow and `-->>` draws a dashed reply arrow."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a sequence diagram, which direction does time flow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Left to right"
+        },
+        {
+          "id": "b",
+          "text": "Top to bottom"
+        },
+        {
+          "id": "c",
+          "text": "Bottom to top"
+        },
+        {
+          "id": "d",
+          "text": "Right to left"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each participant has a vertical lifeline and time flows downward from top to bottom."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can you check that your sequence diagram and class diagram agree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Verify that both have the exact same number of lines"
+        },
+        {
+          "id": "b",
+          "text": "Verify that every call arrow in the sequence diagram matches a method on the target class/interface in the class diagram"
+        },
+        {
+          "id": "c",
+          "text": "Ensure the sequence diagram includes every getter and setter"
+        },
+        {
+          "id": "d",
+          "text": "Remove all multiplicities from the class diagram"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If `Order` calls `P.pay()` in the sequence diagram, `PaymentMethod` must list `pay()` in the class diagram."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is drawing `Customer --> String` an anti-pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`String` is a primitive/built-in value type and belongs inside `Customer` as an attribute (`-String name`), not as a separate box"
+        },
+        {
+          "id": "b",
+          "text": "Strings must always use composition `*--`"
+        },
+        {
+          "id": "c",
+          "text": "Customers cannot have names"
+        },
+        {
+          "id": "d",
+          "text": "Mermaid forbids the word `String`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Primitives are attributes inside the class box, never separate boxes connected by arrows."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many boxes should a single class diagram typically contain before you split it by theme?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 to 8 boxes"
+        },
+        {
+          "id": "b",
+          "text": "25 to 30 boxes"
+        },
+        {
+          "id": "c",
+          "text": "At least 50 boxes"
+        },
+        {
+          "id": "d",
+          "text": "Exactly 2 boxes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keep each diagram to 5–8 boxes; split larger models by theme so readers do not get lost."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Generating Mermaid text directly from a simple data model (like the `to_mermaid` puzzle) helps prevent the diagram from drifting out of sync with the model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Deriving the diagram from the model guarantees the diagram and model cannot silently diverge."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "When converting code to UML, what does `class A(IB)` where `IB` is an interface become?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`IB <|-- A`"
+        },
+        {
+          "id": "b",
+          "text": "`IB <|.. A`"
+        },
+        {
+          "id": "c",
+          "text": "`A *-- IB`"
+        },
+        {
+          "id": "d",
+          "text": "`A ..> IB`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Implementing an interface is realization (`IB <|.. A`), drawn with a dotted line and hollow triangle."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the online shop example, why is `Order` -> `OrderLine` composition while `OrderLine` -> `Product` is association?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Order` creates its `OrderLine`s and owns them; `OrderLine` merely references a shared `Product` that outlives the order"
+        },
+        {
+          "id": "b",
+          "text": "`Product` is created inside `OrderLine.__init__`"
+        },
+        {
+          "id": "c",
+          "text": "`OrderLine` is only a parameter of `Order.total()`"
+        },
+        {
+          "id": "d",
+          "text": "`OrderLine` inherits from `Product`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deleting an order destroys its order lines, but the catalog `Product` continues to exist."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the `to_mermaid` puzzle, what relationship does `has` emit between `Library` and `Book`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Library o-- Book`"
+        },
+        {
+          "id": "b",
+          "text": "`Library <|-- Book`"
+        },
+        {
+          "id": "c",
+          "text": "`Library ..> Book`"
+        },
+        {
+          "id": "d",
+          "text": "`Book *-- Library`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`to_mermaid` formats each entry in `spec[\"has\"]` as an aggregation line `Library o-- Book`."
+    }
+  ]
+}

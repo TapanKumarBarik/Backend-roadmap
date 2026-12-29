@@ -1,0 +1,213 @@
+{
+  "title": "LLD: C# Syntax, Types, Records & Nullability",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/40-csharp-basics-step-by-step/01-syntax-types-and-records/README.md",
+  "description": "Value equality with sealed record, with-expression pitfalls, decimal vs double for money, MidpointRounding, and nullable reference types.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'a == b' compare when a and b are instances of 'public sealed record Money(long Cents, string Currency)'?",
+      "options": [
+        { "id": "a", "text": "Their field values (Cents and Currency)" },
+        { "id": "b", "text": "Their heap memory references" },
+        { "id": "c", "text": "Only their Currency string" },
+        { "id": "d", "text": "It fails to compile" }
+      ],
+      "answer": ["a"],
+      "explanation": "C# records generate value-based Equals, ==, and GetHashCode across all properties."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Given two separate instances x = new MoneyClass(500, 'USD') and y = new MoneyClass(500, 'USD') where MoneyClass is a plain class, what is new HashSet<MoneyClass> { x, y }.Count?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "0" },
+        { "id": "d", "text": "Throws ArgumentException" }
+      ],
+      "answer": ["b"],
+      "explanation": "Plain classes use reference equality and identity hash codes, so x and y are distinct in a HashSet."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does 'var c = a with { Cents = 999 };' do to the original record 'a'?",
+      "options": [
+        { "id": "a", "text": "Mutates a.Cents in place" },
+        { "id": "b", "text": "Leaves 'a' unchanged and creates a new Money copy with Cents = 999" },
+        { "id": "c", "text": "Deletes 'a' from memory" },
+        { "id": "d", "text": "Throws InvalidOperationException" }
+      ],
+      "answer": ["b"],
+      "explanation": "The 'with' expression performs non-destructive mutation by cloning the record."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What validation trap exists when using 'with' on a positional record that validates in its primary constructor?",
+      "options": [
+        { "id": "a", "text": "'with' uses a copy constructor + init setters, bypassing the primary constructor's validation" },
+        { "id": "b", "text": "'with' runs the primary constructor twice" },
+        { "id": "c", "text": "'with' only works on mutable classes" },
+        { "id": "d", "text": "'with' converts decimal to double" }
+      ],
+      "answer": ["a"],
+      "explanation": "To enforce invariants on 'with', validate inside init accessors or omit init setters."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When should you use 'readonly record struct' instead of 'sealed record'?",
+      "options": [
+        { "id": "a", "text": "For tiny, high-frequency values (<= 16 bytes, like Point2D) in hot loops to avoid heap allocations" },
+        { "id": "b", "text": "For large domain entities with 20 fields" },
+        { "id": "c", "text": "Whenever you need class inheritance" },
+        { "id": "d", "text": "For database connections" }
+      ],
+      "answer": ["a"],
+      "explanation": "readonly record struct avoids GC pressure for small values, whereas sealed record is the default for domain Value Objects."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In C#, what does '0.1m + 0.2m == 0.3m' evaluate to?",
+      "options": [
+        { "id": "a", "text": "True" },
+        { "id": "b", "text": "False" },
+        { "id": "c", "text": "Throws OverflowException" },
+        { "id": "d", "text": "Null" }
+      ],
+      "answer": ["a"],
+      "explanation": "The 'm' suffix creates base-10 decimal values, which represent 0.1, 0.2, and 0.3 exactly."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In C#, '0.1 + 0.2 == 0.3' (using double) evaluates to True.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Binary floating-point (double) cannot represent 0.1 or 0.2 exactly, so 0.1 + 0.2 != 0.3."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Math.Round(2.5m) return by default in C#?",
+      "options": [
+        { "id": "a", "text": "2 (MidpointRounding.ToEven / banker's rounding)" },
+        { "id": "b", "text": "3 (AwayFromZero)" },
+        { "id": "c", "text": "2.5" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Math.Round defaults to MidpointRounding.ToEven, rounding 2.5 to the nearest even integer 2."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you round 2.5m to 3m in C#?",
+      "options": [
+        { "id": "a", "text": "Math.Round(2.5m, MidpointRounding.AwayFromZero)" },
+        { "id": "b", "text": "Math.Round(2.5m, MidpointRounding.ToEven)" },
+        { "id": "c", "text": "(double)2.5m" },
+        { "id": "d", "text": "Math.Floor(2.5m)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing MidpointRounding.AwayFromZero rounds half-way values away from zero."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With <Nullable>enable</Nullable>, what is the difference between 'string' and 'string?'?",
+      "options": [
+        { "id": "a", "text": "'string' is non-nullable (compiler warns on null); 'string?' explicitly allows null" },
+        { "id": "b", "text": "'string?' is a number" },
+        { "id": "c", "text": "'string' is mutable and 'string?' is immutable" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nullable reference types make nullability explicit in the type system."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Given 'string? email = null;', what does 'email?.Length ?? -1' evaluate to?",
+      "options": [
+        { "id": "a", "text": "Throws NullReferenceException" },
+        { "id": "b", "text": "0" },
+        { "id": "c", "text": "-1" },
+        { "id": "d", "text": "null" }
+      ],
+      "answer": ["c"],
+      "explanation": "?. evaluates to null without throwing, and ?? provides the fallback -1."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why add <TreatWarningsAsErrors>true</TreatWarningsAsErrors> alongside <Nullable>enable</Nullable> in .csproj?",
+      "options": [
+        { "id": "a", "text": "So CS8602 possible-null-dereference warnings fail the build instead of being ignored" },
+        { "id": "b", "text": "To disable null checking at runtime" },
+        { "id": "c", "text": "To convert all classes to structs" },
+        { "id": "d", "text": "To speed up Math.Round" }
+      ],
+      "answer": ["a"],
+      "explanation": "Promoting nullability warnings to compiler errors enforces null-safety across CI."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the Python equivalent of C#'s 'sealed record Money(long Cents, string Currency)'?",
+      "options": [
+        { "id": "a", "text": "@dataclass(frozen=True)" },
+        { "id": "b", "text": "dict" },
+        { "id": "c", "text": "list" },
+        { "id": "d", "text": "global variable" }
+      ],
+      "answer": ["a"],
+      "explanation": "A frozen dataclass gives immutability, value equality, hashing, and dataclasses.replace()."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the Python equivalent of C#'s 'decimal' for exact financial arithmetic?",
+      "options": [
+        { "id": "a", "text": "decimal.Decimal" },
+        { "id": "b", "text": "float" },
+        { "id": "c", "text": "complex" },
+        { "id": "d", "text": "bool" }
+      ],
+      "answer": ["a"],
+      "explanation": "decimal.Decimal provides base-10 exact arithmetic and configurable rounding modes."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In C#, ReferenceEquals(a, b) is True for two separately constructed records 'a = new Money(500, \"USD\")' and 'b = new Money(500, \"USD\")'.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "a == b is True (value equality), but ReferenceEquals(a, b) is False because they are two distinct objects on the heap."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the Python equivalent of C#'s 'string?' type annotation?",
+      "options": [
+        { "id": "a", "text": "str | None" },
+        { "id": "b", "text": "str[]" },
+        { "id": "c", "text": "Any" },
+        { "id": "d", "text": "bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "str | None (or Optional[str]) tells static type checkers the value may be None."
+    }
+  ]
+}

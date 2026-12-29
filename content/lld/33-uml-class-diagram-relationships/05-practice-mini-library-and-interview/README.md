@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Model it, then code it, then explain it from the diagram.** The rules (one book, one loan; a member limit) are multiplicities in disguise.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then set `LIMIT = 1` and see which of the four lend calls changes.
 
 ## A puzzle: a book on loan and a member at the limit
@@ -450,6 +452,72 @@ KEEP       diagram and code the same size
 > - I can return the reason as a short status
 > - I can free the book and the member's slot on return
 > - I can explain the design from the diagram
+
+> [!cheatsheet] Mini Library & UML Interview — Master Cheat Sheet
+> ### 1. Mini Library Model & Invariants
+> - **Structure:** `Library` aggregates `Book` and `Member` (`o--`), composes `Shelf` (`*--`), and uses `ReportPrinter` (`..>`); `Loan` is an association class holding `due_date`.
+> - **Lend & Return Rules:** `lend` checks availability first (`"unavailable"`), then member quota (`"limit reached"`), then marks `on_loan = True` and appends to `member.loans` (`"ok"`). `give_back` updates both sides.
+>
+> ### 2. Interview Rapid-Fire Rules
+> - **A Python `list` field** proves nothing by itself—check *who creates* the items and *who else holds* them to distinguish composition vs. aggregation.
+> - **Association class** (`Loan`, `Enrollment`) holds attributes that belong to the link between two classes, not either class alone.
+>
+> ### 3. Practice & Interview Checklist
+> - [ ] Model nouns, relationships, and multiplicities (`Member "1" --> "0..3" Loan`) before coding
+> - [ ] Return clear status reasons on refusal instead of silent `False`
+> - [ ] Keep both sides of a state transition (`b.on_loan` and `m.loans`) in sync on lend and return
+> - [ ] Walk the interviewer through classes, relationships, one sequence scenario, and one trade-off
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Mini Library & UML Interview Quiz](/practice/quiz/lld-uml-05-mini-library-practice/).
+
+<details>
+<summary><strong>1. In the Mini Library puzzle, in what order does <code>lend(name, title)</code> check its rules, and why does that matter?</strong></summary>
+
+It checks <code>b.on_loan</code> first (returning <code>"unavailable"</code>) and then <code>len(m.loans) &gt;= Member.LIMIT</code> (returning <code>"limit reached"</code>). Returning a specific reason string lets callers distinguish why a lend failed.
+</details>
+
+<details>
+<summary><strong>2. Why is <code>Library(books)</code> with a list passed into <code>__init__</code> aggregation rather than composition?</strong></summary>
+
+Because the <code>Book</code> objects were created outside and passed in, so they can outlive the <code>Library</code>. Composition requires the whole to create and exclusively own its parts.
+</details>
+
+<details>
+<summary><strong>3. When does a UML model need an association class like <code>Loan</code>?</strong></summary>
+
+When the relationship between two classes has its own data—such as <code>due_date</code> for a <code>Member</code> borrowing a <code>Book</code>—that does not belong on either class alone.
+</details>
+
+<details>
+<summary><strong>4. How does a multiplicity like <code>Member "1" --&gt; "0..3" Loan</code> show up in the Mini Library code?</strong></summary>
+
+It becomes the runtime guard <code>if len(m.loans) &gt;= Member.LIMIT: return "limit reached"</code> enforced before creating a new loan.
+</details>
+
+<details>
+<summary><strong>5. In the Mini Library project, why is <code>Library</code>–<code>Shelf</code> composition while <code>Library</code>–<code>Book</code> is aggregation?</strong></summary>
+
+Shelves are created by the <code>Library</code> and make no sense without it (composition, <code>*--</code>), whereas books can exist independently or be moved between libraries (aggregation, <code>o--</code>).
+</details>
+
+<details>
+<summary><strong>6. What must <code>give_back(name, title)</code> update to keep the model consistent?</strong></summary>
+
+It must both remove the book from <code>member.loans</code> and set <code>book.on_loan = False</code> so both the member's quota and the book's availability are freed together.
+</details>
+
+---
+
+## Summary
+
+- **Model first:** translate domain rules (one active loan per book, max 3 loans per member) into multiplicities and association classes (`Loan`) before writing code.
+- **Explicit status & invariants:** validate availability and quota in `lend`, return descriptive status strings, and update both `Book` and `Member` atomically on `give_back`.
+- **Code reveals ownership:** a `list` field alone does not distinguish aggregation from composition—check whether parts are passed in or instantiated internally.
+- **Interview structure:** present the class diagram, key multiplicities, one end-to-end sequence scenario, and a concrete design trade-off.
 
 ## Go deeper on the site
 

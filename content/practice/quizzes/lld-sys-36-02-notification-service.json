@@ -1,0 +1,211 @@
+{
+  "title": "LLD: Notification Service",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/36-logging-framework-and-notification-service/02-notification-service/README.md",
+  "description": "Multi-channel dispatch, exponential backoff with jitter, idempotency keys, category-aware preferences, and Dead-Letter Queues.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When should a NotificationService record an idempotency_key as sent?",
+      "options": [
+        { "id": "a", "text": "Before calling the channel sender" },
+        { "id": "b", "text": "Only after the channel sender succeeds" },
+        { "id": "c", "text": "Only when retries are exhausted" },
+        { "id": "d", "text": "Never; idempotency keys are only for logging" }
+      ],
+      "answer": ["b"],
+      "explanation": "Recording the key before sending would cause a transient failure's retry to be wrongly treated as a duplicate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens when a client retries a request with the same idempotency_key after the first attempt succeeded?",
+      "options": [
+        { "id": "a", "text": "The service sends the notification a second time" },
+        { "id": "b", "text": "The service treats it as a no-op and does not re-send" },
+        { "id": "c", "text": "The service routes it to the DLQ" },
+        { "id": "d", "text": "The service switches channels automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Seeing the key in the sent store makes the duplicate request a safe no-op."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do we add random jitter to exponential backoff between retries?",
+      "options": [
+        { "id": "a", "text": "To make logs harder to read" },
+        { "id": "b", "text": "To spread out retries and avoid thundering-herd spikes against a recovering provider" },
+        { "id": "c", "text": "To bypass idempotency checks" },
+        { "id": "d", "text": "To double the number of retries" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without jitter, all failed callers retry at the exact same backoff intervals simultaneously."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A user opts out of marketing emails. What should happen when they request a password-reset OTP?",
+      "options": [
+        { "id": "a", "text": "Suppress the OTP because they opted out" },
+        { "id": "b", "text": "Send the OTP because TRANSACTIONAL notifications bypass marketing opt-outs" },
+        { "id": "c", "text": "Send it to the DLQ" },
+        { "id": "d", "text": "Retry 10 times" }
+      ],
+      "answer": ["b"],
+      "explanation": "Category-aware preferences separate TRANSACTIONAL alerts (OTPs, receipts) from MARKETING promos."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where should a notification go after all max_retries attempts fail?",
+      "options": [
+        { "id": "a", "text": "Retry in an infinite loop" },
+        { "id": "b", "text": "A Dead-Letter Queue (DLQ) for inspection and replay" },
+        { "id": "c", "text": "Record it in sent_keys as delivered" },
+        { "id": "d", "text": "Delete the user's account" }
+      ],
+      "answer": ["b"],
+      "explanation": "Giving up at a limit and routing to a DLQ prevents infinite loops and preserves failed payloads."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Permanent errors (such as an invalid email syntax 4xx response) should be retried with exponential backoff.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only transient errors (timeouts, 5xx, rate limits) should be retried; permanent errors fail immediately."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why forward the Idempotency-Key header to the external SMS/email provider?",
+      "options": [
+        { "id": "a", "text": "So the provider deduplicates if it accepted the first request right before our client timed out" },
+        { "id": "b", "text": "To encrypt the SMS body" },
+        { "id": "c", "text": "To skip template rendering" },
+        { "id": "d", "text": "To avoid needing a local DLQ" }
+      ],
+      "answer": ["a"],
+      "explanation": "Client timeouts can happen after the provider already queued the message; provider-side idempotency prevents duplicate SMS delivery."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent a 1,000,000-email marketing blast from delaying urgent OTPs?",
+      "options": [
+        { "id": "a", "text": "Put both in one FIFO queue" },
+        { "id": "b", "text": "Use priority-separated queues (notifications.high vs notifications.bulk) with isolated worker pools" },
+        { "id": "c", "text": "Disable retries for OTPs" },
+        { "id": "d", "text": "Send marketing synchronously on the API thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dedicated queues and worker pools isolate high-priority transactional SLAs from bulk traffic."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why shouldn't an API checkout thread call SendGrid/Twilio synchronously?",
+      "options": [
+        { "id": "a", "text": "Because third-party latency or outages will stall core API responses" },
+        { "id": "b", "text": "Because HTTP cannot send JSON" },
+        { "id": "c", "text": "Because Python cannot open sockets in web handlers" },
+        { "id": "d", "text": "Because templates only work offline" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enqueueing notifications and returning 202 Accepted decouples core API latency from external providers."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the puzzle, a provider fails the first 2 attempts and succeeds on the 3rd with retries=3. What backoff waits are recorded?",
+      "options": [
+        { "id": "a", "text": "[1, 2]" },
+        { "id": "b", "text": "[1, 2, 4]" },
+        { "id": "c", "text": "[0, 0]" },
+        { "id": "d", "text": "[]" }
+      ],
+      "answer": ["a"],
+      "explanation": "Attempt 0 fails (wait 2^0=1), attempt 1 fails (wait 2^1=2), attempt 2 succeeds."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How are Email, SMS, and Push channels unified in NotificationService?",
+      "options": [
+        { "id": "a", "text": "With giant if/elif blocks inside every caller" },
+        { "id": "b", "text": "Behind one ChannelSender interface/contract with a send(notification) method" },
+        { "id": "c", "text": "By inheriting Email from SMS" },
+        { "id": "d", "text": "By storing all channels in one string" }
+      ],
+      "answer": ["b"],
+      "explanation": "A shared ChannelSender contract lets the router dispatch polymorphically by Channel."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Tight-loop retries with zero backoff during a provider outage can amplify outbound traffic and trigger rate-limit (429) bans.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Immediate retries multiply load on an already struggling provider."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In C#, which thread-safe collection is suitable for the in-memory DLQ in NotificationDispatcher?",
+      "options": [
+        { "id": "a", "text": "ConcurrentQueue<NotificationPayload>" },
+        { "id": "b", "text": "List<NotificationPayload>" },
+        { "id": "c", "text": "HashSet<NotificationPayload>" },
+        { "id": "d", "text": "SortedList<string, string>" }
+      ],
+      "answer": ["a"],
+      "explanation": "ConcurrentQueue<T> supports lock-free thread-safe Enqueue from multiple worker threads."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which field in Notification is checked first inside NotificationService.dispatch()?",
+      "options": [
+        { "id": "a", "text": "subject" },
+        { "id": "b", "text": "idempotency_key" },
+        { "id": "c", "text": "body" },
+        { "id": "d", "text": "channel" }
+      ],
+      "answer": ["b"],
+      "explanation": "Deduplicating on idempotency_key first avoids redundant preference checks and sends."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What pattern describes selecting EmailSender, SmsSender, or PushSender from a dictionary keyed by Channel?",
+      "options": [
+        { "id": "a", "text": "Strategy / Registry dispatch" },
+        { "id": "b", "text": "Memento" },
+        { "id": "c", "text": "Composite" },
+        { "id": "d", "text": "Interpreter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mapping Channel -> ChannelSender strategy decouples dispatch from concrete channel implementations."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Making Notification a frozen dataclass / sealed record prevents workers from accidentally mutating the payload mid-retry.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Immutable payloads are safe to share across retry attempts and DLQ storage."
+    }
+  ]
+}

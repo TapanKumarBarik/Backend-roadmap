@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Context Managers and with",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/11-context-managers/README.md",
+  "description": "The with statement protocol (__enter__/__exit__), exception suppression, @contextmanager, ExitStack, suppress, and reusable managers.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the `with` statement guarantee if `__enter__` succeeds and the body raises an exception?",
+      "options": [
+        { "id": "a", "text": "`__exit__` is skipped so the exception surfaces faster" },
+        { "id": "b", "text": "`__exit__(exc_type, exc_val, tb)` is always called before leaving the block" },
+        { "id": "c", "text": "The exception is automatically suppressed" },
+        { "id": "d", "text": "`__enter__` runs a second time" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python guarantees `__exit__` runs on normal exit, `return`, `break`, `continue`, or exception."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In `with expr as x:`, what is `x` bound to?",
+      "options": [
+        { "id": "a", "text": "`expr` itself always" },
+        { "id": "b", "text": "The return value of `expr.__enter__()`" },
+        { "id": "c", "text": "The return value of `expr.__exit__()`" },
+        { "id": "d", "text": "`None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`as x` binds the value returned by `__enter__()`, which may be `self` or another resource handle."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when `__exit__` returns `True` after receiving an exception?",
+      "options": [
+        { "id": "a", "text": "The exception is re-raised" },
+        { "id": "b", "text": "The exception is suppressed and execution continues after the `with` block" },
+        { "id": "c", "text": "Python raises `RuntimeError`" },
+        { "id": "d", "text": "`__enter__` is retried" }
+      ],
+      "answer": ["b"],
+      "explanation": "A truthy return from `__exit__` suppresses the exception; `False` or `None` lets it propagate."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When no exception occurs in a `with` block, what arguments are passed to `__exit__`?",
+      "options": [
+        { "id": "a", "text": "`()` (no arguments)" },
+        { "id": "b", "text": "`(None, None, None)`" },
+        { "id": "c", "text": "`(True, None, None)`" },
+        { "id": "d", "text": "`(StopIteration, None, None)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__exit__(self, exc_type, exc_val, exc_tb)` receives three `None`s on normal exit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What bug occurs if a `@contextmanager` generator has `setup(); yield; cleanup()` without `try/finally`?",
+      "options": [
+        { "id": "a", "text": "`cleanup()` is skipped whenever the `with` body raises an exception" },
+        { "id": "b", "text": "`yield` runs twice" },
+        { "id": "c", "text": "Python raises `SyntaxError`" },
+        { "id": "d", "text": "The exception is swallowed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exceptions in the `with` body are thrown at `yield`, bypassing code after `yield` unless wrapped in `try/finally`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: A context manager created with `@contextlib.contextmanager` can be entered multiple times using the same instance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`@contextmanager` wraps a single-use generator; re-entering the same instance raises `RuntimeError`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which `contextlib` tool lets you open a variable number of resources and close all opened ones in reverse order if one fails?",
+      "options": [
+        { "id": "a", "text": "`contextlib.suppress`" },
+        { "id": "b", "text": "`contextlib.ExitStack`" },
+        { "id": "c", "text": "`contextlib.nullcontext`" },
+        { "id": "d", "text": "`contextlib.redirect_stdout`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`ExitStack.enter_context()` registers each manager and unwinds all entered ones in LIFO order even on mid-loop errors."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is `contextlib.suppress(FileNotFoundError)` a cleaner replacement for?",
+      "options": [
+        { "id": "a", "text": "`try: ... except FileNotFoundError: pass`" },
+        { "id": "b", "text": "`try: ... except: pass`" },
+        { "id": "c", "text": "`with open(...)`" },
+        { "id": "d", "text": "`finally: ...`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`suppress` explicitly ignores only the named exception types instead of swallowing all errors."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `with A() as a, B() as b:`, which context manager's `__exit__` runs first?",
+      "options": [
+        { "id": "a", "text": "`A`" },
+        { "id": "b", "text": "`B`" },
+        { "id": "c", "text": "They run in parallel" },
+        { "id": "d", "text": "Whichever raised" }
+      ],
+      "answer": ["b"],
+      "explanation": "Context managers unwind in LIFO (stack) order: `B` exits first, then `A`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is `contextlib.nullcontext()` useful for?",
+      "options": [
+        { "id": "a", "text": "Providing a no-op context manager when a lock or resource is optional (`with lock or nullcontext():`)" },
+        { "id": "b", "text": "Suppressing `NullPointerError`" },
+        { "id": "c", "text": "Closing `None`" },
+        { "id": "d", "text": "Allocating zero-copy buffers" }
+      ],
+      "answer": ["a"],
+      "explanation": "`nullcontext(enter_result=None)` avoids duplicating the `with` body in `if/else` branches."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which base class lets a class-based context manager also be used as a `@decorator` on functions?",
+      "options": [
+        { "id": "a", "text": "`contextlib.ContextDecorator`" },
+        { "id": "b", "text": "`contextlib.closing`" },
+        { "id": "c", "text": "`functools.wraps`" },
+        { "id": "d", "text": "`abc.ABC`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inheriting from `ContextDecorator` wraps decorated function calls in `with self:`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `contextlib.closing(obj)` do on exit?",
+      "options": [
+        { "id": "a", "text": "Deletes `obj`" },
+        { "id": "b", "text": "Calls `obj.close()`" },
+        { "id": "c", "text": "Calls `obj.__del__()`" },
+        { "id": "d", "text": "Suppresses `OSError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`closing` adapts objects that have a `.close()` method (like generators or legacy streams) to work with `with`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which two dunder methods define an asynchronous context manager for `async with`?",
+      "options": [
+        { "id": "a", "text": "`__enter__` and `__exit__`" },
+        { "id": "b", "text": "`__aenter__` and `__aexit__`" },
+        { "id": "c", "text": "`__iter__` and `__next__`" },
+        { "id": "d", "text": "`__await__` and `__close__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`async with` awaits `__aenter__()` on entry and awaits `__aexit__(exc_type, exc, tb)` on exit."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Using `tempfile.NamedTemporaryFile('w', delete=False)` inside `with` automatically deletes the file on exit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`with` closes the file handle, but with `delete=False` your code is still responsible for calling `os.remove(path)`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A transaction manager rolls back on error in `__exit__`, and callers never see the exception. What is the bug?",
+      "options": [
+        { "id": "a", "text": "`__exit__` returned `True` (or a truthy value), suppressing the exception" },
+        { "id": "b", "text": "`__enter__` returned `self`" },
+        { "id": "c", "text": "The body used `raise`" },
+        { "id": "d", "text": "`__exit__` was not async" }
+      ],
+      "answer": ["a"],
+      "explanation": "A transaction manager should roll back and return `False`/`None` so the caller still knows the operation failed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if an exception is raised inside `__enter__` itself?",
+      "options": [
+        { "id": "a", "text": "`__exit__` is still called" },
+        { "id": "b", "text": "`__exit__` is NOT called for that manager, because acquisition never completed" },
+        { "id": "c", "text": "The body still runs" },
+        { "id": "d", "text": "Python suppresses it" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__exit__` only runs if `__enter__` succeeded; clean up partial work inside `__enter__` before raising."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Testing — pytest, Fixtures and Mocking",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/19-testing-pytest-fixtures-and-mocking/README.md",
+  "description": "pytest fixtures and scopes, yield teardown, parametrize, Mock(spec=...), patch target rules, monkeypatch, and testable design.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "If `orders.py` has `from payments import charge`, where must `unittest.mock.patch` target to replace `charge`?",
+      "options": [
+        { "id": "a", "text": "`'payments.charge'`" },
+        { "id": "b", "text": "`'orders.charge'` (where the name is looked up)" },
+        { "id": "c", "text": "`'charge'`" },
+        { "id": "d", "text": "Anywhere; Python updates all references" }
+      ],
+      "answer": ["b"],
+      "explanation": "Patch where the name is looked up at call time (`orders.charge`), because `from payments import charge` already bound a reference in `orders`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a `pytest` fixture using `yield`, when does the teardown code after `yield` run?",
+      "options": [
+        { "id": "a", "text": "Only if the test passes" },
+        { "id": "b", "text": "After the test finishes, even if the test failed (unless setup itself raised before `yield`)" },
+        { "id": "c", "text": "Before the test starts" },
+        { "id": "d", "text": "Only once at session end regardless of scope" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fixture teardown after `yield` runs even on test failure, though not if setup raised prior to `yield`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should you prefer `Mock(spec=Gateway)` over a bare `Mock()`?",
+      "options": [
+        { "id": "a", "text": "`spec=Gateway` raises `AttributeError` on typos like `mock.chrage()` instead of silently fabricating a method" },
+        { "id": "b", "text": "`Mock(spec=...)` runs faster" },
+        { "id": "c", "text": "Bare `Mock()` cannot record calls" },
+        { "id": "d", "text": "`spec=` automatically calls the real gateway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `spec=` or `create_autospec` keeps mocks honest when method names or signatures change."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the difference between a stub, a mock, and a fake?",
+      "options": [
+        { "id": "a", "text": "Stub returns canned answers; Mock records/verifies calls; Fake is a working simplified implementation" },
+        { "id": "b", "text": "They are three names for the exact same thing" },
+        { "id": "c", "text": "Fakes are only for databases; stubs are only for clocks" },
+        { "id": "d", "text": "Mocks never record calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prefer fakes/stubs with state assertions; use mocks when verifying outgoing side-effect commands."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does `pytest` discover fixtures defined in `conftest.py`?",
+      "options": [
+        { "id": "a", "text": "You must `from conftest import ...` in every test file" },
+        { "id": "b", "text": "`pytest` automatically discovers `conftest.py` fixtures for all tests in that directory and subdirectories" },
+        { "id": "c", "text": "Only if `conftest.py` is installed via `pip`" },
+        { "id": "d", "text": "Only for `scope='session'` fixtures" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tests request `conftest.py` fixtures simply by naming them as function parameters."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the difference between `@pytest.fixture` (default `scope='function'`) and `@pytest.fixture(scope='session')`?",
+      "options": [
+        { "id": "a", "text": "Function-scoped fixtures are rebuilt per test; session-scoped fixtures are created once and shared across all tests" },
+        { "id": "b", "text": "Session-scoped fixtures cannot use `yield`" },
+        { "id": "c", "text": "Function-scoped fixtures share mutable state across tests" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default function scope isolates tests; sharing mutable state in a `session` fixture causes order-dependent flakiness."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens when you try `monkeypatch.setattr(datetime, 'now', ...)` on Python's built-in `datetime.datetime`?",
+      "options": [
+        { "id": "a", "text": "It works cleanly" },
+        { "id": "b", "text": "It raises `TypeError` because `datetime.datetime` is an immutable C extension type" },
+        { "id": "c", "text": "It freezes system time" },
+        { "id": "d", "text": "It patches `time.sleep` too" }
+      ],
+      "answer": ["b"],
+      "explanation": "Built-in C types cannot be mutated; inject a `now` clock callable into your code instead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `monkeypatch.setenv('API_KEY', 'test')` guarantee?",
+      "options": [
+        { "id": "a", "text": "The env var persists permanently after `pytest` exits" },
+        { "id": "b", "text": "The change is automatically undone when the test finishes" },
+        { "id": "c", "text": "It writes to `.env`" },
+        { "id": "d", "text": "It only works on Linux" }
+      ],
+      "answer": ["b"],
+      "explanation": "`monkeypatch` automatically restores all modified attributes, dict entries, and environment variables after each test."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does `@pytest.mark.xfail(strict=True)` do if the marked test unexpectedly passes?",
+      "options": [
+        { "id": "a", "text": "Counts it as passed" },
+        { "id": "b", "text": "Fails the test run with `XPASS(strict)` so stale `xfail` markers are caught" },
+        { "id": "c", "text": "Skips the test" },
+        { "id": "d", "text": "Re-runs the test" }
+      ],
+      "answer": ["b"],
+      "explanation": "`strict=True` ensures an expected failure doesn't silently stay marked `xfail` after the underlying bug is fixed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you compare floating-point results in `pytest` assertions?",
+      "options": [
+        { "id": "a", "text": "`assert result == pytest.approx(0.3)`" },
+        { "id": "b", "text": "`assert result is 0.3`" },
+        { "id": "c", "text": "`assert str(result) == '0.3'`" },
+        { "id": "d", "text": "`assert result == 0.1 + 0.2`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`pytest.approx` handles floating-point rounding tolerances cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Injecting dependencies through constructors (or `Depends`) is generally preferable to `unittest.mock.patch`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Dependency injection lets tests pass simple fakes or `Mock(spec=...)` directly without brittle import-path patching."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `@pytest.mark.parametrize('a,b', [(1, 1), (2, 3)])` give you?",
+      "options": [
+        { "id": "a", "text": "A single test that stops at the first tuple" },
+        { "id": "b", "text": "Separate test cases per tuple with clear case IDs (e.g., `test_eq[2-3]`) when one fails" },
+        { "id": "c", "text": "Parallel process execution" },
+        { "id": "d", "text": "Automatic mocking" }
+      ],
+      "answer": ["b"],
+      "explanation": "`parametrize` runs each input tuple as an independent test case and reports exactly which case failed."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which built-in `pytest` fixture gives each test a unique temporary directory?",
+      "options": [
+        { "id": "a", "text": "`tmp_path`" },
+        { "id": "b", "text": "`capsys`" },
+        { "id": "c", "text": "`caplog`" },
+        { "id": "d", "text": "`monkeypatch`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tmp_path` provides a `pathlib.Path` to a fresh temporary directory per test."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is asserting every internal private method call with `mock.assert_called_with(...)` an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It couples tests to internal implementation details, breaking tests on harmless refactors" },
+        { "id": "b", "text": "`assert_called_with` is deprecated" },
+        { "id": "c", "text": "It slows down `pytest` collection" },
+        { "id": "d", "text": "It disables `conftest.py`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Test public behavior and outputs; only mock external boundaries (network, email, DB, clock)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you assert that a call raises `ValueError` with a specific message pattern in `pytest`?",
+      "options": [
+        { "id": "a", "text": "`with pytest.raises(ValueError, match='regex'):`" },
+        { "id": "b", "text": "`assert raises(ValueError)`" },
+        { "id": "c", "text": "`@pytest.mark.raises(ValueError)`" },
+        { "id": "d", "text": "`try/except: pass`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`with pytest.raises(ValueError, match=...) as info:` checks both the exception type and message."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Using `time.sleep(0.5)` in unit tests to wait for background work is a reliable best practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`sleep()` makes test suites slow and still flaky under CI CPU load; inject a fake clock or wait on an `Event`/condition."
+    }
+  ]
+}

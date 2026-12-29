@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Closures capture **variables**, not values. If a closure is created in a loop and called later, it sees the variable's *final* value. Bind the value early with a default argument (`lambda i=i: ...`) or `functools.partial`.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the example in section 3 (it ends by printing the counter's captured cell), then run the [scope lab](#try-it--scope-lab-runnable) below — nine asserted probes covering the follow-up questions. Model "function + captured environment" as an object in [LLD Studio](/tools/lld-studio/) — a closure is a tiny object with one method.
 
 
@@ -496,6 +498,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: functions, *args/**kwargs, closures and scope](/practice/quiz/python-interview-functions-closures-scope/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. In `def f(a, /, b, *, c):`, how can `a` and `c` be passed?</strong></summary>
+
+`a` is positional-only (before `/`), `b` can be positional or keyword, and `c` is keyword-only (after `*`).
+
+</details>
+
+<details>
+<summary><strong>2. What does the LEGB rule stand for?</strong></summary>
+
+Python's name resolution order: **L**ocal, **E**nclosing function scopes, **G**lobal (module), and **B**uilt-in.
+
+</details>
+
+<details>
+<summary><strong>3. Why does `[lambda: i for i in range(3)]` return `[2, 2, 2]`?</strong></summary>
+
+Closures capture the variable `i` (via a cell), not its value at each iteration. When the lambdas are called after the loop finishes, `i` is `2`. Fix it with `lambda i=i: i` or `functools.partial`.
+
+</details>
+
+<details>
+<summary><strong>4. When do you need `nonlocal` instead of `global`?</strong></summary>
+
+Use `nonlocal` inside a nested function to rebind a variable from an enclosing function scope. `global` targets the module-level namespace and cannot target an enclosing function's local variable.
+
+</details>
+
+<details>
+<summary><strong>5. Why does assigning to a variable at the bottom of a function cause `UnboundLocalError` if you read it earlier in the same function?</strong></summary>
+
+Any assignment in a function body marks that name as local for the entire function at compile time (unless declared `global` or `nonlocal`), so reading it before assignment raises `UnboundLocalError`.
+
+</details>
+
+<details>
+<summary><strong>6. Does Python optimize tail recursion?</strong></summary>
+
+No. Python has no tail-call optimization and raises `RecursionError` when call depth hits `sys.getrecursionlimit()` (typically 1000). Use iteration or an explicit stack for deep inputs.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Functions, *args, **kwargs, Closures and Scope](/practice/quiz/lld-py-03-functions-closures-scope/).
+
+> [!cheatsheet] Functions, `*args`, `**kwargs`, Closures & Scope — Master Cheat Sheet
+> ### 1. Parameters & Unpacking
+> - **Five Parameter Kinds:** `def f(pos_only, /, normal, *args, kw_only, **kwargs)`.
+> - **Packing:** `*args` collects extra positional args into a `tuple`; `**kwargs` collects extra keyword args into a `dict`.
+> - **Call-Site Unpacking:** `f(*seq, **mapping)` unpacks iterables and dicts into arguments.
+>
+> ### 2. Scope (LEGB) & Closures
+> - **LEGB Order:** Local → Enclosing → Global → Built-in.
+> - **Binding Rules:** Any assignment in a function makes the name local; use `nonlocal` for enclosing scopes and `global` for module scope.
+> - **Late Binding Trap:** Loop closures share one cell variable; bind early with `lambda i=i: ...`, `functools.partial`, or a factory function.
+>
+> ### 3. Interview Checklist
+> - [ ] Use keyword-only parameters (`*`) for boolean flags so call sites stay readable
+> - [ ] Keep public APIs explicit; reserve `*args, **kwargs` for wrappers and forwarding
+> - [ ] Spot late-binding loop closures and explain cell objects (`__closure__`)
+> - [ ] Convert deep recursion to an explicit stack/loop to avoid `RecursionError`
+
 ## Check yourself
 
 > [!check]
@@ -516,6 +581,13 @@ For more practice, take the full quiz set [Python interview: functions, *args/**
 - [Python tutorial: defining functions](https://docs.python.org/3/tutorial/controlflow.html#more-on-defining-functions)
 - [PEP 570: positional-only parameters](https://peps.python.org/pep-0570/)
 - [Python reference: naming and binding](https://docs.python.org/3/reference/executionmodel.html#naming-and-binding)
+
+## Summary
+
+- **Structured signatures:** Python supports positional-only (`/`), normal, `*args` (tuple), keyword-only (`*`), and `**kwargs` (dict) parameters.
+- **LEGB resolution:** Names resolve Local → Enclosing → Global → Built-in, and any assignment in a function marks that name local unless `global` or `nonlocal` is declared.
+- **Closures & late binding:** Closures capture cell variables rather than snapshot values, so loop-created closures need early binding (`i=i` or `partial`).
+- **No tail-call optimization:** Deep recursion hits `sys.getrecursionlimit()` and raises `RecursionError`, so large inputs should use iteration.
 
 ## Next
 

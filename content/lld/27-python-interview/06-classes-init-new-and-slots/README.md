@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Mutable *class* attributes are shared by every instance; assignment through an instance creates a **new instance attribute** that shadows the class one. Put per-object state in `__init__`; put constants and defaults for immutable values on the class.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file, then add `print(Account.__dict__.keys())` and `print(a.__dict__)` at the end of `main()` to see where each attribute lives. Then run the [class lab](#try-it--class-lab-runnable) below — eleven asserted probes, including a deterministic singleton race. Draw the lookup chain *instance → class → base classes* in [LLD Studio](/tools/lld-studio/).
 
 
@@ -567,6 +569,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: classes, __init__, __new__ and __slots__](/practice/quiz/python-interview-classes-init-new-slots/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. In what order do `__new__` and `__init__` run when you call `MyClass()`?</strong></summary>
+
+`__new__(cls, ...)` runs first to allocate and return the instance; if it returns an instance of `cls`, `__init__(self, ...)` then runs to initialize it.
+
+</details>
+
+<details>
+<summary><strong>2. Why does `self.count += 1` not update a class attribute `count = 0`?</strong></summary>
+
+`self.count += 1` reads `Class.count` and assigns the result to `self.count` on the instance `__dict__`, shadowing the class attribute without changing it.
+
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `@classmethod` and `@staticmethod`?</strong></summary>
+
+`@classmethod` receives the class (`cls`) as its first argument (ideal for subclass-aware alternative constructors), while `@staticmethod` receives no implicit first argument.
+
+</details>
+
+<details>
+<summary><strong>4. What does `__slots__` save, and what does it take away?</strong></summary>
+
+`__slots__` replaces the per-instance `__dict__` with fixed slots to save memory on many small objects, but blocks arbitrary new attributes and `__weakref__` unless explicitly included (and subclasses must also declare `__slots__`).
+
+</details>
+
+<details>
+<summary><strong>5. Does `__secret` make an attribute truly private in Python?</strong></summary>
+
+No. Double-underscore names are name-mangled to `_ClassName__secret` to avoid accidental subclass collisions, not to enforce access control.
+
+</details>
+
+<details>
+<summary><strong>6. What happens when a `__new__`-based singleton returns an existing instance?</strong></summary>
+
+Python still calls `__init__` on the returned object on every `Single()` call, so `__init__` must guard against re-initializing state (or you should use a module-level instance / DI container).
+
+</details>
+
+For more practice, take the full 16-question quiz: [Classes, __init__, __new__ and __slots__](/practice/quiz/lld-py-06-classes-init-new-slots/).
+
+> [!cheatsheet] Classes, `__init__`, `__new__` and `__slots__` — Master Cheat Sheet
+> ### 1. Object Construction
+> - **`__new__(cls)`:** Allocates and returns the instance; override for singletons, flyweights, or immutable subclasses (`int`, `str`, `tuple`).
+> - **`__init__(self)`:** Initializes the already-created instance and returns `None`; runs every time `__new__` returns an instance of `cls`.
+>
+> ### 2. Attributes, Methods & Slots
+> - **Lookup Order:** `instance.__dict__` → `class` → base classes via MRO (data descriptors win first).
+> - **Class vs Instance:** Never put mutable defaults (like `items = []`) on the class; assign per-instance state in `__init__`.
+> - **`@classmethod` vs `@staticmethod`:** Use `@classmethod` (`cls(...)`) for alternative constructors; `@staticmethod` for namespaced helpers.
+> - **`__slots__`:** Eliminates per-instance `__dict__` to reduce RAM; repeat `__slots__` in subclasses or they regain `__dict__`.
+>
+> ### 3. Interview Checklist
+> - [ ] Explain `__new__` (create) vs `__init__` (initialize)
+> - [ ] Spot class-attribute shadowing (`self.x += 1` vs `Cls.x += 1`)
+> - [ ] Use `cls(...)` rather than hardcoded `ClassName(...)` inside `@classmethod`
+> - [ ] Prefer module-level instances or DI over `__new__` singletons
+
 ## Check yourself
 
 > [!check]
@@ -587,6 +652,13 @@ For more practice, take the full quiz set [Python interview: classes, __init__, 
 - [Python tutorial: classes](https://docs.python.org/3/tutorial/classes.html)
 - [Python data model: `__new__` and `__slots__`](https://docs.python.org/3/reference/datamodel.html#object.__new__)
 - [Descriptor HowTo Guide](https://docs.python.org/3/howto/descriptor.html)
+
+## Summary
+
+- **Creation lifecycle:** `__new__` allocates the object and `__init__` initializes it; `__init__` runs every time `__new__` returns an instance of `cls`.
+- **Attribute lookup & shadowing:** Instance attributes live in `__dict__` and shadow class attributes on assignment; mutable class attributes are shared across all instances.
+- **Method decorators:** `@classmethod` receives `cls` for subclass-safe factories; `@staticmethod` is a plain function in the class namespace.
+- **`__slots__` trade-off:** `__slots__` removes `__dict__` to save memory on large populations of small objects at the cost of dynamic attributes and subclass layout rules.
 
 ## Next
 

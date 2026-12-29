@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Every hidden input goes behind a seam you pass in.** Time becomes a `Clock`, randomness a function, storage a repository; then a test hands over a fake and runs in microseconds.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `RateLimiter(Clock)` with `SystemClock` and `FakeClock` and mark the one line that changed when the clock was injected.
 
 ## A puzzle: a rate limiter tested with a clock we move by hand
@@ -414,6 +416,70 @@ Never: patch private methods, share doubles between tests, assert on wall-clock 
 ---
 
 ## Check yourself
+
+> [!cheatsheet] Designing for Testability — Master Cheat Sheet
+> ### 1. Seams & Test Doubles
+> - **Hidden Inputs:** Time, randomness, network, filesystem, and global state cause flaky tests. Put each behind a small seam (`Clock` / `TimeProvider`, `Repo`, `sleep` fn) and inject via the constructor.
+> - **Five Test Doubles:** **Dummy** (fills a param), **Stub** (canned answers), **Fake** (working in-memory version like `FakeClock`/`FakeRepo`), **Spy** (records calls), **Mock** (verifies expected calls).
+> - **Fakes Over Mocks:** Prefer stateful fakes for repositories and clocks so tests survive internal refactoring; reserve mocks/spies for verifying outgoing side effects (e.g., email sent once).
+> - **No `sleep()` in Tests:** Advance `FakeClock.advance(60)` in 0ms and inject `fake_sleep` into retry helpers to assert backoff delays as data.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Use `time.monotonic()` (or `Stopwatch.GetTimestamp` / `TimeProvider`) for elapsed-time math, never wall-clock `datetime.now()`
+> - [ ] Create fresh test doubles per test with zero shared global state
+> - [ ] Avoid `@patch` on internals when constructor injection can pass a clean seam
+> - [ ] Test concurrency races deterministically with `threading.Barrier(N)` rather than `time.sleep()`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Unit Testing, Fakes & Mocks Quiz](/practice/quiz/lld-sys-41-01-unit-testing-fakes/).
+
+<details>
+<summary><strong>1. What are the four main hidden inputs that make unit tests slow or flaky?</strong></summary>
+
+System time, randomness, network calls, and filesystem/database I/O. Putting each behind an injected seam makes tests fast and deterministic.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a Fake and a Mock?</strong></summary>
+
+A <strong>Fake</strong> is a lightweight, working in-memory implementation (like <code>FakeRepo</code> or <code>FakeClock</code>) that maintains real state, whereas a <strong>Mock</strong> (or Spy) records and asserts specific method calls and arguments.
+</details>
+
+<details>
+<summary><strong>3. Why should you prefer a <code>FakeRepository</code> over mocking repository calls with <code>Verify()</code>?</strong></summary>
+
+Mocks that assert internal call sequences break whenever you refactor implementation details even if behaviour is unchanged. A stateful fake tests real save-and-query behaviour cleanly.
+</details>
+
+<details>
+<summary><strong>4. How do you test a 60-second TTL cache or token bucket refill without waiting 60 seconds in CI?</strong></summary>
+
+Inject a <code>Clock</code> seam (<code>SystemClock</code> in production, <code>FakeClock</code> in tests) and call <code>fake_clock.advance(60)</code> to jump time instantaneously.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>time.monotonic()</code> (or .NET <code>TimeProvider.GetTimestamp()</code>) better than <code>datetime.now()</code> for measuring elapsed time?</strong></summary>
+
+Wall-clock time can jump backward or forward due to NTP sync or DST, producing negative elapsed durations. Monotonic clocks only tick forward.
+</details>
+
+<details>
+<summary><strong>6. How can you test a thread-safe <code>TokenBucket</code> for race conditions without <code>time.sleep()</code>?</strong></summary>
+
+Use a <code>threading.Barrier(N)</code> so $N$ worker threads align and call <code>allow()</code> at the exact same instant, then assert that exact invariants (e.g., at most <code>capacity</code> allowed) hold.
+</details>
+
+---
+
+## Summary
+
+- **Inject seams for hidden inputs:** Abstract time, randomness, sleep, and I/O behind small interfaces passed through the constructor.
+- **Instant time & retries:** `FakeClock` and injected `sleep` functions test TTLs, rate limits, and backoff schedules in microseconds.
+- **Fakes for state, mocks for side effects:** Use in-memory fakes for stateful collaborators and spies/mocks only for outbound notifications or calls.
+- **Deterministic concurrency:** Test race conditions with synchronization `Barrier`s and fresh per-test doubles, never `time.sleep()` or shared globals.
 
 > [!check]
 > - I can name the sources of flaky tests: time, randomness, network and files

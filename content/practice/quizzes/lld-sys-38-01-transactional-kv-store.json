@@ -1,0 +1,211 @@
+{
+  "title": "LLD: In-Memory Transactional KV Store",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/38-transactional-kv-and-order-state-machine/01-transactional-kv-store/README.md",
+  "description": "Layered transaction stack for BEGIN/COMMIT/ROLLBACK, tombstone sentinels for deletes, and O(1) COUNT(value) across nested transactions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must BEGIN push an empty delta dictionary instead of deepcopying the entire store?",
+      "options": [
+        { "id": "a", "text": "Copying N keys on every BEGIN is O(N) time and memory, whereas pushing {} is O(1)" },
+        { "id": "b", "text": "Python dicts cannot be copied" },
+        { "id": "c", "text": "Deepcopy breaks string keys" },
+        { "id": "d", "text": "Nested transactions are impossible with copies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta layers store only modified keys, keeping BEGIN and ROLLBACK O(1)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In what order does GET search the transaction layers?",
+      "options": [
+        { "id": "a", "text": "Base first, then oldest layer to newest" },
+        { "id": "b", "text": "Newest (top) layer down to oldest layer, then base" },
+        { "id": "c", "text": "Alphabetical order of layer keys" },
+        { "id": "d", "text": "Only the top layer is ever checked" }
+      ],
+      "answer": ["b"],
+      "explanation": "Walking reversed(layers) ensures the most recent write or tombstone shadows older values."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why use a private TOMB = object() sentinel for DELETE inside a transaction instead of None?",
+      "options": [
+        { "id": "a", "text": "None might be a valid stored value, whereas a unique sentinel unambiguously means deleted" },
+        { "id": "b", "text": "object() uses less memory than None" },
+        { "id": "c", "text": "Python forbids None as a dict value" },
+        { "id": "d", "text": "TOMB automatically deletes keys from base immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "A unique sentinel object() distinguishes 'deleted in this layer' from 'not modified' or 'set to None'."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What must COMMIT do when a tombstone from the popped layer is merged into base (no layers remain)?",
+      "options": [
+        { "id": "a", "text": "Store TOMB in base" },
+        { "id": "b", "text": "Remove the key from base with base.pop(key, None)" },
+        { "id": "c", "text": "Store None in base" },
+        { "id": "d", "text": "Raise KeyError" }
+      ],
+      "answer": ["b"],
+      "explanation": "Base has no layer beneath it to shadow, so a committed delete must remove the key from base."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When committing a nested transaction into a still-open parent transaction, what happens to a tombstone?",
+      "options": [
+        { "id": "a", "text": "It is copied as TOMB into the parent layer so outer/base values stay hidden until the parent commits or rolls back" },
+        { "id": "b", "text": "It is discarded" },
+        { "id": "c", "text": "It deletes directly from base bypassing the parent" },
+        { "id": "d", "text": "It triggers a rollback" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping TOMB in the parent layer preserves isolation if the parent later rolls back."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the time complexity of ROLLBACK in the layered KV store?",
+      "options": [
+        { "id": "a", "text": "O(1)" },
+        { "id": "b", "text": "O(N) where N is base size" },
+        { "id": "c", "text": "O(W log W)" },
+        { "id": "d", "text": "O(D * N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "ROLLBACK simply pops the top delta dictionary in O(1)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the time complexity of COMMIT when the top transaction wrote W keys?",
+      "options": [
+        { "id": "a", "text": "O(1)" },
+        { "id": "b", "text": "O(W)" },
+        { "id": "c", "text": "O(N) where N is total keys in base" },
+        { "id": "d", "text": "O(W^2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "COMMIT iterates only over the W entries present in the popped top layer."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the worst-case time complexity of GET with D nested open transactions?",
+      "options": [
+        { "id": "a", "text": "O(D)" },
+        { "id": "b", "text": "O(N)" },
+        { "id": "c", "text": "O(W * N)" },
+        { "id": "d", "text": "O(log N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the worst case, GET checks all D layers plus base, each an O(1) dict lookup."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you support COUNT(value) in O(1) even with nested transactions?",
+      "options": [
+        { "id": "a", "text": "Scan base and all layers on every COUNT call" },
+        { "id": "b", "text": "Maintain running value counts plus a per-layer count_delta dict merged on COMMIT and discarded on ROLLBACK" },
+        { "id": "c", "text": "Sort all values in a list" },
+        { "id": "d", "text": "Disallow DELETE inside transactions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Updating count deltas per layer on SET/DELETE keeps COUNT(value) an O(1) lookup."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "If a key 'a' is set to 1 in base, set to 2 in layer 1, and deleted in layer 2, rolling back layer 2 makes get('a') return 2.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Popping layer 2 removes the tombstone, exposing '2' in layer 1."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Calling SET('a', 10) when 'a' already has value 10 should still increment value_counts[10] by 1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must decrement old_val's count and increment new_val's count (or no-op if old_val == new_val) so counts stay accurate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Python standard library class implements a similar newest-first layered dictionary lookup?",
+      "options": [
+        { "id": "a", "text": "collections.ChainMap" },
+        { "id": "b", "text": "collections.deque" },
+        { "id": "c", "text": "heapq" },
+        { "id": "d", "text": "bisect" }
+      ],
+      "answer": ["a"],
+      "explanation": "ChainMap searches a sequence of mappings from first to last, though a custom stack handles tombstones cleanly."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which design pattern is most closely associated with capturing and restoring state for ROLLBACK?",
+      "options": [
+        { "id": "a", "text": "Memento" },
+        { "id": "b", "text": "Flyweight" },
+        { "id": "c", "text": "Bridge" },
+        { "id": "d", "text": "Visitor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Delta layers act as lightweight incremental mementos for transaction rollback."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens if DELETE('missing_key') is called when no transaction is open?",
+      "options": [
+        { "id": "a", "text": "base.pop(key, None) safely does nothing without crashing" },
+        { "id": "b", "text": "It pushes a tombstone into base" },
+        { "id": "c", "text": "It opens a transaction" },
+        { "id": "d", "text": "It clears base" }
+      ],
+      "answer": ["a"],
+      "explanation": "Popping with a default of None is a safe no-op when deleting a non-existent key at the base level."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If COMMIT is called when layers is empty (no active transaction), the store should handle or reject it cleanly rather than silently corrupting base.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Attempting to commit or rollback with no open transaction should return an error/status or raise a clear exception."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the puzzle, 'a' starts at 1 in base; tx1 sets 'a'=2; tx2 deletes 'a', then rolls back; tx1 deletes 'a' and commits. What is get('a')?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "None" },
+        { "id": "d", "text": "TOMB" }
+      ],
+      "answer": ["c"],
+      "explanation": "tx1's tombstone commits into base, removing 'a', so get('a') returns None."
+    }
+  ]
+}

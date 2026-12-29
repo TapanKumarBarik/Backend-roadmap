@@ -1,0 +1,211 @@
+{
+  "title": "LLD Python: How Python Runs Your Code",
+  "topic": "python",
+  "difficulty": "beginner",
+  "module": "lld/27-python-interview/01-how-python-runs-your-code/README.md",
+  "description": "CPython compilation to bytecode, VM execution, names bound to objects, definition-time defaults, sys.modules caching, and LOAD_FAST vs LOAD_GLOBAL.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does CPython do with your `.py` source file before running it?",
+      "options": [
+        { "id": "a", "text": "Interprets raw text line by line without compiling" },
+        { "id": "b", "text": "Compiles it to an AST and bytecode, then executes it in a VM" },
+        { "id": "c", "text": "Compiles it directly to native x86 machine code" },
+        { "id": "d", "text": "Translates it to C and invokes gcc" }
+      ],
+      "answer": ["b"],
+      "explanation": "CPython parses source into an AST, compiles it to a bytecode code object, and runs that bytecode in the CPython virtual machine."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is stored inside `__pycache__/*.pyc` files?",
+      "options": [
+        { "id": "a", "text": "Native machine code for faster arithmetic" },
+        { "id": "b", "text": "Cached bytecode for imported modules to speed up loading" },
+        { "id": "c", "text": "Runtime variable values from the last run" },
+        { "id": "d", "text": "Encrypted copies of the source code" }
+      ],
+      "answer": ["b"],
+      "explanation": "`.pyc` files cache compiled bytecode for imported modules, keyed by Python version and source timestamp/hash."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "True or false: Python caches a `.pyc` file in `__pycache__` for the top-level script you run directly with `python app.py`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only imported modules are cached as `.pyc` files; the main script executed directly is compiled in memory without writing a `.pyc`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Python's object model, what is a variable?",
+      "options": [
+        { "id": "a", "text": "A typed memory box that copies values on assignment" },
+        { "id": "b", "text": "A name in a namespace bound to an object" },
+        { "id": "c", "text": "A compile-time pointer with a fixed type" },
+        { "id": "d", "text": "A register slot on the CPU" }
+      ],
+      "answer": ["b"],
+      "explanation": "Variables are names (labels) in a namespace bound to objects on the heap; types belong to objects, not names."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is the default value expression in `def f(x=[]):` evaluated?",
+      "options": [
+        { "id": "a", "text": "Every time `f()` is called without arguments" },
+        { "id": "b", "text": "Only when `x` is mutated inside `f`" },
+        { "id": "c", "text": "Once, when the `def` statement executes at definition time" },
+        { "id": "d", "text": "When the program exits" }
+      ],
+      "answer": ["c"],
+      "explanation": "`def` is an executable statement; default expressions are evaluated once at definition time and stored on the function object."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens when Python executes `import utils` a second time in the same process?",
+      "options": [
+        { "id": "a", "text": "It re-executes `utils.py` from top to bottom" },
+        { "id": "b", "text": "It returns the cached module object from `sys.modules`" },
+        { "id": "c", "text": "It raises `ImportError`" },
+        { "id": "d", "text": "It creates a fresh namespace copy of `utils`" }
+      ],
+      "answer": ["b"],
+      "explanation": "First import executes the module and caches it in `sys.modules`; later imports return that cached module object."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is accessing a local variable faster than accessing a global variable in CPython?",
+      "options": [
+        { "id": "a", "text": "Locals use `LOAD_FAST` (indexed array lookup) while globals use `LOAD_GLOBAL` (dict lookup)" },
+        { "id": "b", "text": "Globals are stored on disk" },
+        { "id": "c", "text": "Locals skip reference counting" },
+        { "id": "d", "text": "Globals are always strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Frame locals live in a fixed array indexed by integer (`LOAD_FAST`), whereas globals and builtins require dictionary lookups (`LOAD_GLOBAL`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which comparison checks whether two names refer to the exact same object in memory?",
+      "options": [
+        { "id": "a", "text": "`a == b`" },
+        { "id": "b", "text": "`a is b`" },
+        { "id": "c", "text": "`a in b`" },
+        { "id": "d", "text": "`type(a) == type(b)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`is` compares object identity (`id(a) == id(b)`), whereas `==` calls `__eq__` to compare values."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: You should use `is` to compare integers like `x is 1000` for faster equality checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Small-int caching (-5 to 256) and constant folding are implementation details; using `is` with literals triggers a `SyntaxWarning` and can fail for 1000."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which standard-library module lets you inspect the bytecode instructions of a Python function?",
+      "options": [
+        { "id": "a", "text": "`ast`" },
+        { "id": "b", "text": "`dis`" },
+        { "id": "c", "text": "`gc`" },
+        { "id": "d", "text": "`inspect`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`dis.dis(fn)` disassembles a function's code object into human-readable bytecode instructions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `a = [1, 2]; b = a` do?",
+      "options": [
+        { "id": "a", "text": "Copies the list into `b`" },
+        { "id": "b", "text": "Binds `b` to the same list object as `a`" },
+        { "id": "c", "text": "Freezes `a` so it cannot be mutated" },
+        { "id": "d", "text": "Creates a shallow copy of the elements" }
+      ],
+      "answer": ["b"],
+      "explanation": "Assignment in Python never copies; it binds another name to the existing object."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When are free/global names inside a function body looked up?",
+      "options": [
+        { "id": "a", "text": "When `def` runs" },
+        { "id": "b", "text": "When the module is compiled to `.pyc`" },
+        { "id": "c", "text": "At call time, when the function executes" },
+        { "id": "d", "text": "Only once, on the first call" }
+      ],
+      "answer": ["c"],
+      "explanation": "Default arguments are evaluated at definition time, but names referenced in the function body are looked up at call time."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: In CPython, `def` and `class` are executable statements that run when control flow reaches them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`def` and `class` execute at runtime to construct function and class objects and bind them to names."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the idiomatic way to write a function that needs an optional list parameter?",
+      "options": [
+        { "id": "a", "text": "`def add(item, items=[]):`" },
+        { "id": "b", "text": "`def add(item, items=None):` and create `[]` inside if `items is None`" },
+        { "id": "c", "text": "`def add(item, items=list()):`" },
+        { "id": "d", "text": "`def add(item, items=()):` and mutate it" }
+      ],
+      "answer": ["b"],
+      "explanation": "Using `None` as the sentinel default avoids sharing one mutable list across calls."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you force Python to re-execute an already-imported module?",
+      "options": [
+        { "id": "a", "text": "Write `import mod` a second time" },
+        { "id": "b", "text": "Call `importlib.reload(mod)`" },
+        { "id": "c", "text": "Delete the `.pyc` file while running" },
+        { "id": "d", "text": "Call `mod.__init__()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`importlib.reload(mod)` re-executes the module's code in its existing module object."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which flag helps profile how long each module import takes at startup?",
+      "options": [
+        { "id": "a", "text": "`python -X importtime`" },
+        { "id": "b", "text": "`python -O`" },
+        { "id": "c", "text": "`python -B`" },
+        { "id": "d", "text": "`python -u`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`python -X importtime` prints self and cumulative import times for every imported module."
+    }
+  ]
+}

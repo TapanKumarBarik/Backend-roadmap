@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Classes, __init__, __new__ and __slots__",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/06-classes-init-new-and-slots/README.md",
+  "description": "Object creation with __new__ and __init__, class vs instance attributes, shadowing, @classmethod vs @staticmethod, __slots__, and name mangling.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When calling `MyClass(x)`, which method runs first?",
+      "options": [
+        { "id": "a", "text": "`__init__`" },
+        { "id": "b", "text": "`__new__`" },
+        { "id": "c", "text": "`__call__`" },
+        { "id": "d", "text": "`__slots__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`type.__call__` invokes `__new__(cls, ...)` to allocate the object and then `__init__(self, ...)` to initialize it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When should you override `__new__` instead of `__init__`?",
+      "options": [
+        { "id": "a", "text": "For every class with more than two fields" },
+        { "id": "b", "text": "When subclassing immutable built-ins (`int`, `str`, `tuple`) or implementing flyweights/singletons" },
+        { "id": "c", "text": "To validate normal mutable attributes" },
+        { "id": "d", "text": "Whenever you use `@classmethod`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Immutable built-ins must be initialized at allocation time in `__new__`; `__init__` is for normal setup."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if `class A: items = []` is used across two instances `a1 = A(); a2 = A(); a1.items.append(1)`?",
+      "options": [
+        { "id": "a", "text": "`a2.items` remains `[]`" },
+        { "id": "b", "text": "`a2.items` becomes `[1]` because both instances share the class attribute" },
+        { "id": "c", "text": "Python raises `AttributeError`" },
+        { "id": "d", "text": "`a1` copies the list automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Class attributes live on the class and are shared by all instances; mutating `a1.items` mutates `A.items`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Given `class A: count = 0`, what does `a = A(); a.count += 1` do?",
+      "options": [
+        { "id": "a", "text": "Increments `A.count` to `1`" },
+        { "id": "b", "text": "Creates an instance attribute `a.count = 1` that shadows `A.count`, leaving `A.count == 0`" },
+        { "id": "c", "text": "Raises `TypeError`" },
+        { "id": "d", "text": "Updates all instances of `A`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`a.count += 1` reads `A.count` (`0`) and writes `1` into `a.__dict__['count']`, shadowing the class attribute."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should a `@classmethod` factory call `cls(...)` rather than `Account(...)`?",
+      "options": [
+        { "id": "a", "text": "`cls(...)` constructs an instance of the subclass when called on a subclass" },
+        { "id": "b", "text": "`Account(...)` is a syntax error inside a class body" },
+        { "id": "c", "text": "`cls(...)` skips `__init__`" },
+        { "id": "d", "text": "`cls(...)` is thread-safe" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `cls(...)` respects inheritance so `SavingsAccount.from_json(...)` returns a `SavingsAccount`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is `@staticmethod`?",
+      "options": [
+        { "id": "a", "text": "A method that receives `cls` as its first argument" },
+        { "id": "b", "text": "A plain function placed in the class namespace that receives neither `self` nor `cls`" },
+        { "id": "c", "text": "A method that cannot be overridden" },
+        { "id": "d", "text": "A thread-safe lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@staticmethod` is a namespaced utility function with no implicit `self` or `cls` parameter."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the primary benefit of declaring `__slots__ = ('x', 'y')` on a class?",
+      "options": [
+        { "id": "a", "text": "Instances become immutable" },
+        { "id": "b", "text": "It eliminates the per-instance `__dict__`, saving memory when creating many small objects" },
+        { "id": "c", "text": "It adds automatic type checking" },
+        { "id": "d", "text": "It makes the class a singleton" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__slots__` stores fields in fixed descriptor slots instead of a hash-table `__dict__` per instance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens if a slotted class `class P: __slots__ = ('x',)` is subclassed by `class Q(P): pass` without `__slots__`?",
+      "options": [
+        { "id": "a", "text": "`Q` also has no `__dict__`" },
+        { "id": "b", "text": "`Q` gets a `__dict__` again, losing the memory savings for extra attributes" },
+        { "id": "c", "text": "Python raises `TypeError`" },
+        { "id": "d", "text": "`Q` cannot inherit `x`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Subclasses of a slotted class must define `__slots__ = ()` (or their new slots) to avoid recreating `__dict__`."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Defining `__slots__` without `'__weakref__'` prevents creating weak references to instances of that class.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without `'__dict__'` or `'__weakref__'` in `__slots__`, `weakref.ref(obj)` raises `TypeError`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does Python handle an attribute named `self.__secret` inside `class Vault:`?",
+      "options": [
+        { "id": "a", "text": "It enforces compiler-level privacy and blocks all external access" },
+        { "id": "b", "text": "It name-mangles it to `_Vault__secret` to avoid accidental subclass clashes" },
+        { "id": "c", "text": "It stores it in a global dictionary" },
+        { "id": "d", "text": "It encrypts the value" }
+      ],
+      "answer": ["b"],
+      "explanation": "Double-underscore name mangling is renaming (`_Class__attr`), not true access control."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: If `__new__` returns an already-existing cached instance of `cls`, Python skips calling `__init__`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`type.__call__` always calls `__init__` whenever `__new__` returns an instance of `cls`, even if it is a cached singleton."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can a naive `if cls._instance is None:` check inside `__new__` fail under multiple threads?",
+      "options": [
+        { "id": "a", "text": "Two threads can both see `_instance is None` and create two separate instances (check-then-act race)" },
+        { "id": "b", "text": "`__new__` cannot be called from threads" },
+        { "id": "c", "text": "The GIL prevents `__new__` from returning" },
+        { "id": "d", "text": "`cls._instance` is always local to a thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a lock around the check-and-create, two threads can interleave and construct multiple instances."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens if you inherit from two classes that both define non-empty `__slots__`?",
+      "options": [
+        { "id": "a", "text": "Python merges the slots automatically" },
+        { "id": "b", "text": "Python raises `TypeError: multiple bases have instance lay-out conflict`" },
+        { "id": "c", "text": "Python converts them to a `__dict__`" },
+        { "id": "d", "text": "The second base's slots are ignored" }
+      ],
+      "answer": ["b"],
+      "explanation": "C-level slot layouts from two non-empty slotted bases cannot be combined in multiple inheritance."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does `@functools.cached_property` fail on a slotted class that has no `'__dict__'`?",
+      "options": [
+        { "id": "a", "text": "`cached_property` needs the instance `__dict__` to store the cached value" },
+        { "id": "b", "text": "`__slots__` forbids properties" },
+        { "id": "c", "text": "`cached_property` only works on `@staticmethod`" },
+        { "id": "d", "text": "Slotted classes cannot have methods" }
+      ],
+      "answer": ["a"],
+      "explanation": "`cached_property` caches its result directly into `instance.__dict__`, raising `TypeError` if `__dict__` is absent."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the simplest, most Pythonic way to implement a singleton in an application?",
+      "options": [
+        { "id": "a", "text": "A module-level instance (or a DI container singleton)" },
+        { "id": "b", "text": "A metaclass with `eval`" },
+        { "id": "c", "text": "A global list" },
+        { "id": "d", "text": "A `while True` loop in `__init__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modules are imported once and cached in `sys.modules`, and DI containers keep singletons testable."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In attribute lookup on an instance `obj.attr` (for a regular attribute), what is checked first?",
+      "options": [
+        { "id": "a", "text": "Base classes" },
+        { "id": "b", "text": "The class `__dict__`" },
+        { "id": "c", "text": "`obj.__dict__` (after checking data descriptors on the class)" },
+        { "id": "d", "text": "Built-ins" }
+      ],
+      "answer": ["c"],
+      "explanation": "After data descriptors on the class, Python checks `obj.__dict__` before falling back to class and base attributes."
+    }
+  ]
+}

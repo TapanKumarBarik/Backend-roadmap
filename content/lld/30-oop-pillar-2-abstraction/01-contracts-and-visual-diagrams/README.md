@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A contract is smaller and simpler than the thing it hides.** Callers write `store.load(uid)`; they never name `MemoryStorage`.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Open [LLD Studio](/tools/lld-studio/) and draw `Shape`, `Circle` and `Printable` with the right arrows: inheritance solid, realization dashed.
 
 ## A puzzle: a storage that forgot to load
@@ -658,6 +660,40 @@ Rule            the contract must be smaller than what it hides; keep it to a fe
 Not always      a plain class with one implementation needs no interface
 ```
 
+## Quiz
+
+1. **How do abstraction and encapsulation complement each other?**
+   <details><summary>Show Answer</summary>**Abstraction** defines the simplified external contract (what callers can ask for), while **encapsulation** hides and protects the internal state and invariants (how it stays valid).</details>
+2. **When does Python's `ABC` catch a missing `@abstractmethod` compared to C#?**
+   <details><summary>Show Answer</summary>Python raises `TypeError` at **runtime when you instantiate** the incomplete subclass; C# catches it at **compile time** (`CS0534`).</details>
+3. **What is the key difference between `ABC` and `typing.Protocol` in Python?**
+   <details><summary>Show Answer</summary>`ABC` uses nominal inheritance (`class Disk(Storage)`) and enforces at instantiation; `Protocol` uses structural typing (any class with matching methods qualifies without inheriting).</details>
+4. **In UML / Mermaid class diagrams, how do inheritance and realization arrows differ?**
+   <details><summary>Show Answer</summary>**Inheritance** uses a solid line with a hollow triangle (`--|>`); **interface realization** uses a dashed line with a hollow triangle (`..|>`).</details>
+5. **When should you pick an abstract class vs. an interface / Protocol?**
+   <details><summary>Show Answer</summary>Pick an **abstract class** when subclasses share state, constructors, or template logic; pick an **interface / Protocol** for a capability shared across unrelated classes or easy test fakes.</details>
+6. **Why should a contract stay small?**
+   <details><summary>Show Answer</summary>A small contract (1–2 methods) is easier for new implementations to satisfy and trivial to replace with a fake in unit tests.</details>
+
+For more practice, take the full quiz set [LLD: Contracts, Side-by-Side Code & Visual Diagrams](/practice/quiz/lld-core-30-01-contracts-diagrams/) (16 questions).
+
+> [!cheatsheet] Contracts & Visual Diagrams — Master Cheat Sheet
+> ### 1. Python & C# Contract Tools
+> - **Python `ABC`:** Nominal inheritance + `@abstractmethod`; raises `TypeError` on instantiation if incomplete.
+> - **Python `Protocol`:** Structural subtyping—no inheritance required; checked statically by type checkers.
+> - **C# `abstract` / `interface`:** Compile-time enforcement (`CS0144` on instantiation, `CS0534` on missing override).
+>
+> ### 2. UML & Mermaid Notation
+> - **Stereotypes:** Mark interfaces `<<interface>>` and abstract classes `<<abstract>>`.
+> - **Arrows:** Solid hollow triangle (`--|>`) = inheritance; dashed hollow triangle (`..|>`) = realization.
+> - **Caller Rule:** Callers depend only on the contract (`store.load(uid)`), never `MemoryStorage`.
+>
+> ### 3. Design Checklist
+> - [ ] Keep contracts smaller than the implementations they hide
+> - [ ] Inherit from `ABC` (not just `@abstractmethod`) when runtime enforcement is needed
+> - [ ] Prefer `Protocol` or `interface` for small capabilities and test fakes
+> - [ ] Skip creating an interface when there is only one implementation and no test seam needed
+
 ## Check yourself
 
 > [!check]
@@ -681,6 +717,13 @@ Not always      a plain class with one implementation needs no interface
 - [Real Python: Python interfaces and abstract base classes](https://realpython.com/python-interface/)
 - [Microsoft Learn: Abstract and sealed classes](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/abstract-and-sealed-classes-and-class-members)
 - [Microsoft Learn: Interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+
+## Summary
+
+- **Abstraction is a contract:** Expose what callers need (`save`, `load`) while hiding how concrete backends work.
+- **Python offers `ABC` and `Protocol`:** `ABC` enforces abstract methods at instantiation time; `Protocol` matches by structural shape without inheritance.
+- **C# enforces contracts at compile time:** `abstract` classes and `interface` types trigger `CS0144` / `CS0534` before code even runs.
+- **Keep contracts small and diagrams accurate:** Use `<<interface>>` and dashed realization arrows (`..|>`) in UML, and avoid interfaces for single-implementation classes.
 
 ## Next
 

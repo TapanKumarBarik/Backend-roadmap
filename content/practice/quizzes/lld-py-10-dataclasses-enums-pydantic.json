@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: dataclasses, NamedTuple, Enum and pydantic",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/10-dataclasses-namedtuples-enums-and-pydantic/README.md",
+  "description": "Choosing between dataclass, frozen dataclass, NamedTuple, Enum/StrEnum, and pydantic for domain models and boundary validation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which methods does `@dataclass` generate automatically by default?",
+      "options": [
+        { "id": "a", "text": "`__init__`, `__repr__`, and `__eq__`" },
+        { "id": "b", "text": "`__hash__` and `__lt__` only" },
+        { "id": "c", "text": "`__iter__` and `__len__`" },
+        { "id": "d", "text": "`model_validate` and `model_dump`" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default `@dataclass` generates `__init__`, `__repr__`, and `__eq__`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does `@dataclass(frozen=True)` add?",
+      "options": [
+        { "id": "a", "text": "Runtime type validation" },
+        { "id": "b", "text": "Shallow immutability (attribute assignment raises `FrozenInstanceError`) and `__hash__`" },
+        { "id": "c", "text": "Deep immutability of nested lists" },
+        { "id": "d", "text": "JSON serialization" }
+      ],
+      "answer": ["b"],
+      "explanation": "`frozen=True` blocks attribute reassignment and generates `__hash__`, though nested mutable objects inside fields can still mutate."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does `@dataclass` raise `ValueError` on `items: list = []`?",
+      "options": [
+        { "id": "a", "text": "Lists are not allowed in dataclasses" },
+        { "id": "b", "text": "All instances would share one mutable list; use `field(default_factory=list)`" },
+        { "id": "c", "text": "Defaults must be `None`" },
+        { "id": "d", "text": "It requires `frozen=True`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`default_factory` calls `list()` per instance so each object gets its own list."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is wrong with `at: datetime = datetime.now()` in a `@dataclass`?",
+      "options": [
+        { "id": "a", "text": "It raises `ValueError` at class definition" },
+        { "id": "b", "text": "`datetime.now()` is evaluated once at class definition, giving every instance the same timestamp" },
+        { "id": "c", "text": "It crashes `asdict()`" },
+        { "id": "d", "text": "Nothing; each instance gets a fresh timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use `field(default_factory=datetime.now)` so each instance gets its own creation time."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "True or false: `@dataclass` enforces field type annotations at runtime when constructing an instance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Dataclasses ignore type hints at runtime; validate in `__post_init__` or use `pydantic` at boundaries."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you create a modified copy of a frozen dataclass `obj`?",
+      "options": [
+        { "id": "a", "text": "`obj.x = 5`" },
+        { "id": "b", "text": "`dataclasses.replace(obj, x=5)`" },
+        { "id": "c", "text": "`obj.copy(x=5)`" },
+        { "id": "d", "text": "`obj._replace(x=5)`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`dataclasses.replace()` returns a new instance with the specified fields updated (`_replace` is for `NamedTuple`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is a potential pitfall of `NamedTuple` for domain value objects?",
+      "options": [
+        { "id": "a", "text": "It is mutable" },
+        { "id": "b", "text": "`Point(1, 2) == (1, 2) == Size(1, 2)` is `True` because it subclasses `tuple`" },
+        { "id": "c", "text": "It cannot be hashed" },
+        { "id": "d", "text": "It cannot be unpacked" }
+      ],
+      "answer": ["b"],
+      "explanation": "Different `NamedTuple` types with the same values compare equal to each other and to plain tuples; `@dataclass` checks the class."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `class Color(Enum): RED = 1; CRIMSON = 1`, what is `Color.CRIMSON`?",
+      "options": [
+        { "id": "a", "text": "A separate enum member" },
+        { "id": "b", "text": "An alias for `Color.RED`, so `len(Color) == 1`" },
+        { "id": "c", "text": "Raises `ValueError` automatically" },
+        { "id": "d", "text": "Equal to `1`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Duplicate enum values create aliases unless the class is decorated with `@enum.unique`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `StrEnum` (Python 3.11+) often preferred over plain `Enum` for API status strings?",
+      "options": [
+        { "id": "a", "text": "`StrEnum` members are `str` instances and serialize directly with `json.dumps`" },
+        { "id": "b", "text": "`StrEnum` is mutable" },
+        { "id": "c", "text": "`Enum` cannot have string values" },
+        { "id": "d", "text": "`StrEnum` validates HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plain `Enum` raises `TypeError` in `json.dumps`, whereas `StrEnum` is a `str` subclass."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you choose `pydantic.BaseModel` over `@dataclass`?",
+      "options": [
+        { "id": "a", "text": "For untrusted external inputs (HTTP JSON, config files) that need validation, coercion, and error reporting" },
+        { "id": "b", "text": "Inside tight inner loops for maximum speed" },
+        { "id": "c", "text": "Whenever you want zero dependencies" },
+        { "id": "d", "text": "Only for enum definitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `pydantic` at trust boundaries and lighter `@dataclass` objects inside the domain."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In pydantic v2, what does `Strict(qty='3')` do when `model_config = ConfigDict(strict=True)` is set on `qty: int`?",
+      "options": [
+        { "id": "a", "text": "Coerces `'3'` to `3`" },
+        { "id": "b", "text": "Raises `ValidationError` because `'3'` is a `str`, not an `int`" },
+        { "id": "c", "text": "Stores `'3'` as a string" },
+        { "id": "d", "text": "Returns `None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Default pydantic coerces `'3'` to `3`, while `strict=True` rejects type mismatches."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is `dataclasses.InitVar[str]` used for?",
+      "options": [
+        { "id": "a", "text": "A field passed to `__init__` and `__post_init__` that is NOT stored as an attribute on the instance" },
+        { "id": "b", "text": "A class-level constant" },
+        { "id": "c", "text": "A mutable default" },
+        { "id": "d", "text": "A read-only property" }
+      ],
+      "answer": ["a"],
+      "explanation": "`InitVar` lets you pass e.g. a raw `password` to `__post_init__` to hash it without keeping the raw password on `self`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: `dataclasses.asdict(obj)` recursively converts nested dataclasses into dicts and copies collections.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`asdict()` recursively converts nested dataclasses, lists, and dicts into fresh dict/list structures."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `@dataclass(slots=True)` (Python 3.10+) do?",
+      "options": [
+        { "id": "a", "text": "Generates `__slots__` for the dataclass, saving memory and preventing typos on attribute assignment" },
+        { "id": "b", "text": "Makes the dataclass frozen" },
+        { "id": "c", "text": "Enables multiple inheritance" },
+        { "id": "d", "text": "Validates types" }
+      ],
+      "answer": ["a"],
+      "explanation": "`slots=True` removes the per-instance `__dict__` and blocks accidental unknown attributes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where should validation logic live on a plain `@dataclass`?",
+      "options": [
+        { "id": "a", "text": "In `__post_init__`" },
+        { "id": "b", "text": "In `__repr__`" },
+        { "id": "c", "text": "In `__hash__`" },
+        { "id": "d", "text": "In `asdict()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`__post_init__` runs right after the generated `__init__` and is the place to enforce invariants."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why should you avoid `IntEnum` unless matching wire-format integer codes?",
+      "options": [
+        { "id": "a", "text": "`IntEnum` members compare equal to plain ints (`Level.LOW == 1`), which can leak across domains" },
+        { "id": "b", "text": "`IntEnum` cannot be iterated" },
+        { "id": "c", "text": "`IntEnum` is mutable" },
+        { "id": "d", "text": "`IntEnum` is deprecated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plain `Enum` keeps enum members distinct from raw integers (`Plain.LOW != 1`)."
+    }
+  ]
+}

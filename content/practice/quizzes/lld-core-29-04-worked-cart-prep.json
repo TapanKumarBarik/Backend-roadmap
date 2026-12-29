@@ -1,0 +1,409 @@
+{
+  "title": "LLD: Worked Cart, Wallet Mini-Project & Interview Q&A",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/29-oop-pillar-1-encapsulation/04-worked-cart-and-interview-prep/README.md",
+  "description": "End-to-end encapsulated shopping Cart and Wallet design, integer cents, edge cases, anti-patterns, and interview walkthroughs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the worked `Cart` design, how should money be stored internally?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As binary `float` dollars"
+        },
+        {
+          "id": "b",
+          "text": "As integer cents (`int`)"
+        },
+        {
+          "id": "c",
+          "text": "As formatted strings like `\"$12.50\"`"
+        },
+        {
+          "id": "d",
+          "text": "As a global variable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Storing integer cents avoids binary floating-point rounding drift."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should `Cart.total_cents` be maintained?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Stored as a separate field updated manually in every method"
+        },
+        {
+          "id": "b",
+          "text": "Computed on demand from the cart lines"
+        },
+        {
+          "id": "c",
+          "text": "Passed in by the caller on checkout"
+        },
+        {
+          "id": "d",
+          "text": "Calculated only when the cart is created"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Computing `total_cents` from the lines guarantees it can never drift out of sync."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should `Cart.add_item(sku, qty, price_cents)` do if `qty < 1` or `price_cents < 0`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ignore the call silently"
+        },
+        {
+          "id": "b",
+          "text": "Clamp `qty` to 1"
+        },
+        {
+          "id": "c",
+          "text": "Raise `ValueError` before modifying the cart"
+        },
+        {
+          "id": "d",
+          "text": "Remove the item instead"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Validate inputs first and raise a clear error without mutating the cart."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "If `Cart.lines()` returns a representation of the items, how do you prevent callers from mutating the cart through the return value?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Return a `tuple` of immutable line objects (or copies)"
+        },
+        {
+          "id": "b",
+          "text": "Return `self._lines` directly"
+        },
+        {
+          "id": "c",
+          "text": "Ask callers politely in a comment not to mutate it"
+        },
+        {
+          "id": "d",
+          "text": "Return `None`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Returning a tuple of frozen `CartLine` objects (or copies) closes the back door."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when a caller tries to remove more quantity than is currently in the cart?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The quantity becomes negative"
+        },
+        {
+          "id": "b",
+          "text": "The cart raises `ValueError` and leaves the existing quantity unchanged"
+        },
+        {
+          "id": "c",
+          "text": "The cart deletes all items"
+        },
+        {
+          "id": "d",
+          "text": "It sets price to 0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A cart line invariant (`qty >= 1`) forbids negative quantities; validate first and raise."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In what order should you explain an encapsulated class like `Cart` or `Wallet` in an interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Start with database tables, then CSS"
+        },
+        {
+          "id": "b",
+          "text": "State the invariants first, then the constructor/methods that guard them, then what is exposed read-only"
+        },
+        {
+          "id": "c",
+          "text": "List every private variable name first"
+        },
+        {
+          "id": "d",
+          "text": "Start by writing getters and setters"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Leading with invariants shows you design around correctness and boundaries."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A `Wallet` that allows `withdraw(0)` or `withdraw(-10)` violates basic input validation invariants.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Deposits and withdrawals should require positive amounts (`amount > 0`)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which of these is a classic encapsulation anti-pattern?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Computing `total` from `_lines`"
+        },
+        {
+          "id": "b",
+          "text": "Storing `total` separately and forgetting to update it in `remove_item()`"
+        },
+        {
+          "id": "c",
+          "text": "Using `@dataclass(frozen=True)` for `CartLine`"
+        },
+        {
+          "id": "d",
+          "text": "Validating `qty > 0` in `add_item()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Duplicating derived state creates sync bugs when one mutator forgets to update the cached field."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should `CartLine` be immutable (`frozen=True`) if returned to callers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So callers cannot mutate `line.qty = 999` after receiving a copy of the lines"
+        },
+        {
+          "id": "b",
+          "text": "Because frozen objects are faster to serialize to JSON"
+        },
+        {
+          "id": "c",
+          "text": "Python forbids mutable classes inside lists"
+        },
+        {
+          "id": "d",
+          "text": "It makes `qty` negative"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Even a copied list of mutable `CartLine` objects would let callers mutate the line objects inside."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Python, `if not isinstance(amount_cents, int) or isinstance(amount_cents, bool)` is a good check because `bool` is a subclass of `int`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "In Python `isinstance(True, int)` is `True`, so guarding against `bool` prevents `True` from acting like `1`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should `Wallet.transfer_to(other, amount_cents)` do if `other` is the same wallet (`self is other`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Double the balance"
+        },
+        {
+          "id": "b",
+          "text": "Raise `ValueError` or handle as a validated no-op rather than corrupting balances"
+        },
+        {
+          "id": "c",
+          "text": "Delete both wallets"
+        },
+        {
+          "id": "d",
+          "text": "Set balance to 0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Self-transfer is a classic edge case interviewers push on; handle it explicitly."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If `Wallet.withdraw(amount)` fails due to insufficient funds, what must be true afterwards?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The balance is set to 0"
+        },
+        {
+          "id": "b",
+          "text": "The balance and transaction history remain identical to before the call"
+        },
+        {
+          "id": "c",
+          "text": "A failed entry is forced into the balance"
+        },
+        {
+          "id": "d",
+          "text": "The wallet is frozen permanently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Failed calls must leave the object completely unchanged."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Encapsulation guarantees that two concurrent threads calling `wallet.withdraw()` at the same time cannot race.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Concurrency requires locking or atomic primitives in addition to encapsulation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the danger of a \"God Cart\" that also handles payment gateway HTTP calls and email receipts?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It violates single responsibility and mixes domain invariants with external I/O"
+        },
+        {
+          "id": "b",
+          "text": "It makes `Cart` too fast"
+        },
+        {
+          "id": "c",
+          "text": "Python limits classes to 5 methods"
+        },
+        {
+          "id": "d",
+          "text": "It prevents integer math"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keep `Cart` focused on cart invariants; delegate payment and notifications to separate collaborators."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When `Cart.remove_item(sku, qty)` reduces a line's quantity to `0`, what should happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep a `qty=0` line forever"
+        },
+        {
+          "id": "b",
+          "text": "Remove the line entry from `_lines` completely"
+        },
+        {
+          "id": "c",
+          "text": "Set `price_cents` to negative"
+        },
+        {
+          "id": "d",
+          "text": "Raise `KeyError` on future reads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Maintaining the invariant that every stored line has `qty >= 1` keeps the cart clean."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Returning `tuple(self._history)` from `Wallet.history` protects the internal list from external `append()` or `clear()`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Tuples are immutable, so callers cannot mutate the returned sequence."
+    }
+  ]
+}

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A min-heap on `(run_at, counter)` gives the next task in order.** The counter breaks ties and the clock must be monotonic.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 
@@ -410,6 +412,70 @@ Clock      monotonic, not wall time
 ```
 
 ## Check yourself
+
+> [!cheatsheet] Delayed & Recurring Task Scheduler — Master Cheat Sheet
+> ### 1. Min-Heap, Ties & Cancellation
+> - **Min-Heap Key:** Store `(run_at, seq_counter, task)` in a min-heap so the earliest due task is always at `heap[0]`.
+> - **Monotonic Tie-Breaker:** `itertools.count()` guarantees FIFO ordering when two tasks share the same `run_at` and prevents `TypeError` from comparing task payloads.
+> - **O(1) Lazy Cancel:** Mark `task.cancelled = True` instead of scanning the heap; discard cancelled tasks when popped, and compact/rebuild if tombstones exceed 50%.
+> - **Monotonic Clock & Condition:** Use `time.monotonic()` (immune to NTP/wall-clock jumps) and `Condition.wait(timeout)` so the dispatcher sleeps with 0% CPU until the next deadline or an earlier insert `notify()`.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Execute due tasks on a bounded worker pool, never on the dispatcher thread
+> - [ ] Distinguish fixed-rate (`prev_run_at + interval`) vs. fixed-delay (`completion_time + interval`) for recurring jobs
+> - [ ] Run tasks scheduled in the past on the next pass rather than dropping them
+> - [ ] Inject a fake/controllable clock so unit tests run deterministically without `sleep()`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Task Scheduler Quiz](/practice/quiz/lld-sys-37-02-task-scheduler/).
+
+<details>
+<summary><strong>1. Why include an increasing <code>counter</code> in the heap tuple <code>(run_at, counter, task)</code>?</strong></summary>
+
+When two tasks have the exact same <code>run_at</code>, Python's <code>heapq</code> compares the next element in the tuple. Without a unique integer counter, it tries to compare <code>task</code> objects/dicts and raises <code>TypeError</code>—and the counter also preserves FIFO order for equal deadlines.
+</details>
+
+<details>
+<summary><strong>2. Why is <code>Condition.wait(timeout)</code> better than polling with <code>time.sleep(0.05)</code>?</strong></summary>
+
+Polling burns CPU when idle and adds up to 50ms of firing jitter. <code>Condition.wait(next_run_at - now)</code> sleeps in the OS kernel with 0% CPU and wakes immediately on <code>notify()</code> if an earlier task is scheduled.
+</details>
+
+<details>
+<summary><strong>3. How do you cancel a scheduled task in $O(1)$ without scanning the binary heap?</strong></summary>
+
+Use lazy tombstone deletion: set <code>task.cancelled = True</code> in $O(1)$ and skip/discard it when it reaches the top of the heap, compacting the heap only if cancelled entries exceed a threshold (e.g., 50%).
+</details>
+
+<details>
+<summary><strong>4. Why must the scheduler use a monotonic clock instead of wall-clock time?</strong></summary>
+
+Wall-clock time (<code>time.time()</code> / <code>DateTime.UtcNow</code>) can jump forward or backward due to NTP sync or DST, causing tasks to fire prematurely or stall. Monotonic time only moves forward at a steady rate.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between fixed-rate and fixed-delay recurring scheduling?</strong></summary>
+
+Fixed-rate schedules the next run at <code>prev_run_at + interval</code> (aiming for steady cadence, risking overlap if a run is slow), whereas fixed-delay schedules at <code>completion_time + interval</code> (guaranteeing a quiet gap between runs).
+</details>
+
+<details>
+<summary><strong>6. Why shouldn't the dispatcher thread execute task callbacks directly?</strong></summary>
+
+A slow or blocking task would stall the dispatcher loop and delay every other due task in the heap. Dispatching to a bounded worker pool keeps the timer loop responsive.
+</details>
+
+---
+
+## Summary
+
+- **Ordered heap:** Key pending jobs by `(run_at, counter, task)` in a min-heap for $O(\log n)$ scheduling and deterministic FIFO tie-breaking.
+- **Zero-CPU waiting:** Use a monotonic clock with `Condition.wait(timeout)` and wake on earlier inserts via `notify()`.
+- **Lazy cancellation:** Mark cancelled tasks as tombstones in $O(1)$ and discard them when popped, rebuilding only when tombstones accumulate.
+- **Isolated execution:** Hand due tasks to a bounded worker pool and choose fixed-rate vs. fixed-delay explicitly for recurring jobs.
 
 > [!check]
 > - I can keep pending tasks in a min-heap keyed by run time

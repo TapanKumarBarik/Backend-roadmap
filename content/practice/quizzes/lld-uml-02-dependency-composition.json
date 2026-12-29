@@ -1,0 +1,417 @@
+{
+  "title": "UML: Dependency, Association, Aggregation and Composition",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/33-uml-class-diagram-relationships/02-dependency-association-aggregation-composition/README.md",
+  "description": "Distinguishing dependency, association, aggregation, and composition by lifetime, ownership, code shape, and association classes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which UML arrow represents a dependency (`A` uses `B` briefly)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dotted line with an open arrowhead (`A ..> B`)"
+        },
+        {
+          "id": "b",
+          "text": "Solid line with an open arrowhead (`A --> B`)"
+        },
+        {
+          "id": "c",
+          "text": "Hollow diamond (`A o-- B`)"
+        },
+        {
+          "id": "d",
+          "text": "Filled diamond (`A *-- B`)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A dotted line with an open arrowhead (`..>`) denotes a dependency where `A` uses `B` temporarily without storing it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In code, how does a dependency differ from an association?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A dependency is stored as a field, while an association is a parameter"
+        },
+        {
+          "id": "b",
+          "text": "A dependency appears only as a parameter, local variable, or return type—never a field"
+        },
+        {
+          "id": "c",
+          "text": "A dependency requires inheritance"
+        },
+        {
+          "id": "d",
+          "text": "An association cannot be uni-directional"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rule of thumb: no field, no association. If `B` is only a parameter or local variable, it is a dependency."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the single deletion test that distinguishes aggregation from composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Does the whole have more than three fields?"
+        },
+        {
+          "id": "b",
+          "text": "If the whole is deleted, do the parts still exist?"
+        },
+        {
+          "id": "c",
+          "text": "Are the parts stored in a Python dictionary?"
+        },
+        {
+          "id": "d",
+          "text": "Do the parts have public constructors?"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If the parts survive when the whole is deleted, it is aggregation; if they die with the whole, it is composition."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the `House` and `Team` puzzle, what happens after `del house` and `del team` followed by `gc.collect()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both the `Room` and the `Player` are garbage-collected"
+        },
+        {
+          "id": "b",
+          "text": "The `Room` dies (`None`), while the `Player` survives because an external owner still references it"
+        },
+        {
+          "id": "c",
+          "text": "The `Player` dies, while the `Room` survives"
+        },
+        {
+          "id": "d",
+          "text": "Neither is collected"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`House` owned its `Room`s (composition), so deleting `house` left no other owner; `Team` only held an external `Player` (aggregation)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which diamond shape is used for composition, and where is it placed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hollow diamond at the part end"
+        },
+        {
+          "id": "b",
+          "text": "Filled diamond at the whole end (`Whole *-- Part`)"
+        },
+        {
+          "id": "c",
+          "text": "Hollow diamond at the whole end (`Whole o-- Part`)"
+        },
+        {
+          "id": "d",
+          "text": "Filled diamond at the part end"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition uses a filled diamond (`*--`) attached to the owning whole."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which code pattern is the tell-tale sign of composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The part is passed into `add_part(part)` from outside"
+        },
+        {
+          "id": "b",
+          "text": "The whole creates the part inside its constructor (`new Part()`) and nobody else holds it"
+        },
+        {
+          "id": "c",
+          "text": "The part is only used as a parameter in one method"
+        },
+        {
+          "id": "d",
+          "text": "The part inherits from the whole"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When the whole constructs its own parts internally and owns them exclusively, that is composition."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Defaulting to uni-directional associations (`A --> B`) is better than bi-directional (`A -- B`) unless you truly need to navigate both ways.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Bi-directional associations force you to keep both sides in sync; default to one-way navigation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why do we introduce an association class like `Enrollment` between `Student` and `Course`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because UML does not allow `*` multiplicity on associations"
+        },
+        {
+          "id": "b",
+          "text": "Because attributes like `grade` and `date` belong to the pair, not to `Student` or `Course` alone"
+        },
+        {
+          "id": "c",
+          "text": "Because `Student` must own `Course` by composition"
+        },
+        {
+          "id": "d",
+          "text": "To convert an association into a dependency"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When the relationship itself carries data, promote the link to an association class."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `ReportPrinter.print(report: Report)`, what is the relationship between `ReportPrinter` and `Report`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition"
+        },
+        {
+          "id": "b",
+          "text": "Aggregation"
+        },
+        {
+          "id": "c",
+          "text": "Association"
+        },
+        {
+          "id": "d",
+          "text": "Dependency"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "`ReportPrinter` stores no `Report` field; it uses `Report` only for the duration of `print()`."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In code, aggregation and plain association look identical (a field holding a reference to an externally created object).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Both store references passed in from outside; the hollow diamond is a design statement that the relation is whole–part."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which rule helps you avoid over-coupling on a UML diagram?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always use composition just in case"
+        },
+        {
+          "id": "b",
+          "text": "Draw the weakest relationship that is still true"
+        },
+        {
+          "id": "c",
+          "text": "Draw every link as an unlabelled solid line"
+        },
+        {
+          "id": "d",
+          "text": "Always make associations bi-directional"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pick the weakest true line (dependency < association < aggregation < composition) because weaker coupling is easier to change."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a model where engines can be removed and swapped between airplanes, what is the relationship between `Airplane` and `Engine`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Composition, because engines are mechanical"
+        },
+        {
+          "id": "b",
+          "text": "Aggregation (or association), because the engine can outlive and move between planes"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Dependency"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition requires exclusive ownership and shared lifetime; swappable engines are aggregation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the multiplicity on the diamond side of a composition relationship (`Whole *-- Part`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`*`"
+        },
+        {
+          "id": "b",
+          "text": "`0..*`"
+        },
+        {
+          "id": "c",
+          "text": "`1` (a part belongs to exactly one whole)"
+        },
+        {
+          "id": "d",
+          "text": "`0..1`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "In composition, a part belongs exclusively to one whole, so the diamond end has multiplicity `1`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Drawing every connection as a plain unlabelled line `A -- B` is good practice because it leaves options open.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "An unlabelled plain line is ambiguous; specify arrowheads, diamonds, and multiplicities."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `Team` and `Player`, why is `Team \"1\" o-- \"0..*\" Player` aggregation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Team` creates `Player` objects in its constructor"
+        },
+        {
+          "id": "b",
+          "text": "`Player`s are created outside, can join another team, and survive if the team disbands"
+        },
+        {
+          "id": "c",
+          "text": "`Team` only takes `Player` as a local variable"
+        },
+        {
+          "id": "d",
+          "text": "`Player` inherits from `Team`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Team` gathers `Player`s as parts, but the players have independent lifetimes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If `Student` holds `_courses: list[Course]` and `Course` holds no reference to `Student`, which UML line is accurate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Student \"*\" --> \"0..*\" Course`"
+        },
+        {
+          "id": "b",
+          "text": "`Student \"*\" ..> \"0..*\" Course`"
+        },
+        {
+          "id": "c",
+          "text": "`Student \"1\" *-- \"1..*\" Course`"
+        },
+        {
+          "id": "d",
+          "text": "`Course <|-- Student`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`Student` keeps a field of `Course`s (uni-directional association `-->`) and neither owns the other's lifetime."
+    }
+  ]
+}

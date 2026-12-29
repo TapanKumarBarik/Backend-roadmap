@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A number on a line is a rule.** "An order has `1..*` lines" means your code must refuse an order with none.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then change `len(self.lines) < 1` to `< 0` and watch the empty order pass.
 
 ## A puzzle: a rule that came from a number on a line
@@ -468,6 +470,74 @@ ORDER        weakest true line first; inheritance only for a real is-a
 > - I can write multiplicity as `1`, `0..1`, `*` or `1..*`
 > - I can turn a multiplicity into a check in code
 > - I can read a diagram aloud, one line per sentence
+
+> [!cheatsheet] Inheritance, Realization & Multiplicity — Master Cheat Sheet
+> ### 1. Inheritance vs. Realization
+> - **Inheritance (`Parent <|-- Child`):** Solid line with hollow triangle at the parent; true *is-a* specialization (`Car` is a `Vehicle`).
+> - **Realization (`Interface <|.. Class`):** Dotted line with hollow triangle at the `<<interface>>`; class fulfills a contract (`Invoice` implements `Printable`).
+>
+> ### 2. Multiplicity & Code Rules
+> - **`1`:** Required field/argument, never null.
+> - **`0..1`:** Optional/nullable (`X | None` / `X?`).
+> - **`*` / `0..*`:** List that may be empty.
+> - **`1..*`:** Non-empty list—enforce in constructor (raise if empty).
+>
+> ### 3. Verification Checklist
+> - [ ] Run the *is-a* substitutability test before using inheritance (otherwise compose)
+> - [ ] Use a dotted triangle (`<|..`) for interfaces, never a solid inheritance line
+> - [ ] Enforce every `1..*` or bounded range (`2..5`) in constructor/mutator validation
+> - [ ] Read every diagram line aloud as a plain sentence to verify direction and multiplicity
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Inheritance, Realization & Multiplicity Quiz](/practice/quiz/lld-uml-03-inheritance-multiplicity/).
+
+<details>
+<summary><strong>1. How do the UML arrows for inheritance and realization differ?</strong></summary>
+
+Both use a hollow triangle pointing at the supertype, but <strong>inheritance</strong> uses a <strong>solid line</strong> (<code>Parent &lt;|-- Child</code>) while <strong>realization</strong> uses a <strong>dotted line</strong> (<code>Interface &lt;|.. Class</code>).
+</details>
+
+<details>
+<summary><strong>2. Why should <code>Stack</code> NOT inherit from <code>List</code> even though a stack can reuse list methods?</strong></summary>
+
+Inheritance models a true <em>is-a</em> relationship where the child can stand in anywhere the parent is expected. A <code>Stack</code> cannot safely expose arbitrary list operations like <code>insert(0, x)</code>, so it should use composition instead.
+</details>
+
+<details>
+<summary><strong>3. How does a multiplicity of <code>1..*</code> translate into constructor code?</strong></summary>
+
+It becomes a validation rule: the constructor must check that the collection is non-empty (e.g., <code>if not lines: raise ValueError(...)</code>) and reject an empty list.
+</details>
+
+<details>
+<summary><strong>4. In <code>Customer "1" --&gt; "0..*" Order</code>, how do you read the multiplicity?</strong></summary>
+
+Read multiplicity at the far end: one <code>Customer</code> places zero or many <code>Order</code>s, and each <code>Order</code> belongs to exactly one <code>Customer</code>.
+</details>
+
+<details>
+<summary><strong>5. What two questions decide between aggregation and composition when a class holds parts?</strong></summary>
+
+1) <strong>Lifecycle test:</strong> if the whole is deleted, do the parts die too? 2) <strong>Ownership test:</strong> does each part belong to at most one whole? "Yes" to both means composition; otherwise aggregation.
+</details>
+
+<details>
+<summary><strong>6. What does it mean if you cannot read a UML relationship line aloud as a clear sentence?</strong></summary>
+
+It signals that the arrow direction, relationship type, or multiplicity is wrong or underspecified—fix the line before writing code.
+</details>
+
+---
+
+## Summary
+
+- **Inheritance (`<|--`)** models a true *is-a* hierarchy with a solid line and hollow triangle at the parent; prefer composition when inheriting solely for code reuse.
+- **Realization (`<|..`)** connects an implementing class to an `<<interface>>` (or `ABC`/`Protocol`) with a dotted line and hollow triangle.
+- **Multiplicity** (`1`, `0..1`, `*`, `1..*`) encodes domain invariants that must be enforced in constructors and mutators.
+- **Reading aloud** and applying the **lifecycle + ownership** flowchart ensures every line on the diagram represents the weakest accurate coupling.
 
 ## Go deeper on the site
 

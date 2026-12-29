@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Count the groups of people who would edit the class, not the methods.** One actor per class is the target.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Take the quiz [SRP: Single Responsibility Principle](/practice/quiz/srp-single-responsibility/) first, without reading on, then read this lecture and take it again.
 
 > [!TIP]
@@ -555,6 +557,73 @@ For more practice, take the full quiz set [SOLID in depth: single responsibility
 > - I can tell a real split from over-splitting into tiny classes
 > - I can explain how SRP makes tests need fewer fakes
 > - I can review a class for an SRP problem in an interview
+
+> [!cheatsheet] Single Responsibility Principle (SRP) — Master Cheat Sheet
+> ### 1. Core Definition & Seams
+> - **Actor-Based Rule:** A module should be responsible to one, and only one, **actor** (a stakeholder group such as Finance, Platform, or Design).
+> - **Typical Split:** Separate domain rules (`Invoice.total()`), persistence (`InvoiceRepository.save()`), and presentation (`InvoicePrinter.render()`).
+> - **Cohesion vs. Coupling:** High cohesion groups members that change together for the same actor; SRP reduces accidental coupling and merge conflicts across teams.
+>
+> ### 2. Guardrails Against Over-Splitting
+> - **Shotgun Surgery:** Splitting by method count creates tiny one-method classes that always change together—merge them back.
+> - **The "And" Test:** Describe the class in one sentence without the word "and" ("calculates an invoice total" passes; "calculates totals *and* saves *and* prints" fails).
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Identify the distinct actors who can request edits to the class
+> - [ ] Split only when two different reasons to change actually exist or have occurred
+> - [ ] Keep cohesive helpers (like `Temperature.to_fahrenheit` and `to_kelvin`) together
+> - [ ] Verify unit tests of domain logic require zero database or formatter fakes
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Single Responsibility Principle Quiz](/practice/quiz/lld-solid-01-srp/).
+
+<details>
+<summary><strong>1. What does "one reason to change" mean in Robert C. Martin's modern definition of SRP?</strong></summary>
+
+It means a class or module should be responsible to <strong>one actor</strong>—one group of stakeholders (like Finance, Platform, or Design) who would request changes for the same business reason.
+</details>
+
+<details>
+<summary><strong>2. Why is "one method per class" a misreading of SRP?</strong></summary>
+
+A cohesive class like <code>Temperature</code> (with <code>to_fahrenheit</code> and <code>to_kelvin</code>) can have multiple methods that serve one actor and change together. Splitting by method count causes <strong>shotgun surgery</strong>.
+</details>
+
+<details>
+<summary><strong>3. In the Invoice example, how does splitting into <code>Invoice</code>, <code>InvoiceRepository</code>, and <code>InvoicePrinter</code> improve testing?</strong></summary>
+
+<code>Invoice.total()</code> can be unit-tested with just a list of line items—no database connection, mock repository, or layout assertions needed.
+</details>
+
+<details>
+<summary><strong>4. In the <code>UserService.register</code> drill, how do you preserve the workflow without violating SRP?</strong></summary>
+
+Keep <code>register</code> as a thin orchestrator that coordinates collaborators (validator, <code>PasswordHasher</code>, <code>UserRepository</code>, <code>WelcomeMailer</code>, <code>AuditLog</code>), so each actor's concern changes independently.
+</details>
+
+<details>
+<summary><strong>5. What is "shotgun surgery" and when should you merge classes back together?</strong></summary>
+
+Shotgun surgery happens when a single conceptual change forces edits across many tiny classes. If two classes always change together for the same reason, merge them back into one cohesive unit.
+</details>
+
+<details>
+<summary><strong>6. What is the quick sentence test for spotting an SRP violation?</strong></summary>
+
+Try describing what the class does in one sentence without using the word <strong>"and"</strong>. If you have to say "it calculates totals <em>and</em> saves to SQL <em>and</em> renders text," it has multiple responsibilities.
+</details>
+
+---
+
+## Summary
+
+- **One actor per class:** SRP groups code that changes for the same stakeholder, preventing cross-team merge conflicts and accidental regressions.
+- **Separate domain, storage, and presentation:** keep business calculations independent of persistence and formatting so each piece is easy to change and test.
+- **Avoid shotgun surgery:** do not split by method count or create speculative one-method wrappers when members change together.
+- **Workflow orchestration:** a thin service method can coordinate multiple collaborators as long as each collaborator owns its own reason to change.
 
 ## Go deeper on the site
 

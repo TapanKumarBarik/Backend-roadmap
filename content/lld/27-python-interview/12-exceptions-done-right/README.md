@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] Never `except:` or `except Exception: pass` in business code. Each `except` clause should answer: *what do I do about this here that the caller can't?* If the answer is "nothing", don't catch it.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file — it prints `__cause__` for the translated errors and `__context__` vs `__cause__` for an implicit chain — then run the [exceptions lab](#try-it--exceptions-lab-runnable) below (14 asserted probes, including a deterministic EAFP-vs-LBYL race). The section 3 code needs Python 3.11+ (`except*`, `add_note`). Then design the exception tree for your own service in [LLD Studio](/tools/lld-studio/): one base `AppError`, a few domain subclasses, and a single boundary handler.
 
 ## A puzzle: the finally that beat the return
@@ -665,6 +667,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: exceptions done right](/practice/quiz/python-interview-exceptions/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. In `try / except / else / finally`, when does `else` run?</strong></summary>
+
+`else` runs **only if the `try` block completed without raising an exception**, and exceptions raised inside `else` are **not** caught by the preceding `except` clauses.
+
+</details>
+
+<details>
+<summary><strong>2. What is the difference between `raise DomainError() from err` and `raise DomainError()` inside an `except` block?</strong></summary>
+
+`from err` sets `__cause__` explicitly (clear translation across layers); raising without `from` sets `__context__` implicitly; `from None` hides the original context in tracebacks.
+
+</details>
+
+<details>
+<summary><strong>3. Why is a bare `except:` dangerous even compared to `except Exception:`?</strong></summary>
+
+A bare `except:` catches `BaseException` subclasses like `KeyboardInterrupt` (Ctrl-C) and `SystemExit`, preventing clean shutdowns, whereas `except Exception:` leaves them alone.
+
+</details>
+
+<details>
+<summary><strong>4. What happens if you put `return` inside a `finally` block?</strong></summary>
+
+`return` in `finally` overrides any pending return value from `try`/`except` and **silently swallows** any in-flight exception. Never return from `finally`.
+
+</details>
+
+<details>
+<summary><strong>5. Why does Python's EAFP style often beat LBYL for file or dict operations?</strong></summary>
+
+Checking first (`os.path.exists`) and then acting (`open`) has a TOCTOU race window where state can change between check and use; EAFP (`try/except FileNotFoundError`) is atomic.
+
+</details>
+
+<details>
+<summary><strong>6. What happens to an exception raised inside an `asyncio.create_task()` background task?</strong></summary>
+
+The exception stays stored on the `Task` without crashing the loop immediately and only surfaces when the task is awaited (or via `task.exception()`).
+
+</details>
+
+For more practice, take the full 16-question quiz: [Exceptions Done Right](/practice/quiz/lld-py-12-exceptions-done-right/).
+
+> [!cheatsheet] Exceptions Done Right — Master Cheat Sheet
+> ### 1. `try / except / else / finally`
+> - **Clause Order:** Put specific subclasses *before* base classes (`KeyError` before `LookupError`).
+> - **`else` & `finally`:** `else` runs only on success (not protected by `except`); `finally` always runs (never `return` inside `finally`).
+> - **Re-raising:** Bare `raise` preserves the original traceback; `raise NewError(...) from err` sets `__cause__`; `from None` suppresses context.
+>
+> ### 2. Service Error Architecture
+> - **Hierarchy:** One `AppError` base with domain subclasses and structured fields (avoid parsing `str(err)`).
+> - **Single Boundary:** Translate infra errors at adapters with `from err`; map to HTTP status codes and `logger.exception(...)` once at the boundary.
+> - **EAFP vs LBYL:** Prefer EAFP (`try/except`) to avoid check-then-act races; use LBYL when failure is frequent and the check is cheap.
+>
+> ### 3. Interview Checklist
+> - [ ] Never use bare `except:` or `except Exception: pass`
+> - [ ] Always preserve cause with `raise DomainError(...) from err`
+> - [ ] Use `ExceptionGroup` / `except*` (3.11+) when handling concurrent batch failures
+> - [ ] Log once with traceback at the boundary, not at every intermediate layer
+
 ## Check yourself
 
 > [!check]
@@ -686,6 +751,13 @@ For more practice, take the full quiz set [Python interview: exceptions done rig
 - [Python tutorial: errors and exceptions](https://docs.python.org/3/tutorial/errors.html)
 - [Built-in exceptions](https://docs.python.org/3/library/exceptions.html)
 - [PEP 654: Exception Groups and `except*`](https://peps.python.org/pep-0654/)
+
+## Summary
+
+- **Control flow precision:** `else` runs only when `try` succeeds (unprotected by `except`), `finally` always runs, and returning inside `finally` swallows exceptions.
+- **Explicit chaining:** Re-raise with bare `raise`, translate across boundaries with `raise DomainError(...) from err` (`__cause__`), and avoid bare `except:` which catches `KeyboardInterrupt`.
+- **Clean domain hierarchy:** Define an `AppError` tree with structured attributes and log/map to HTTP responses once at the outer boundary.
+- **EAFP over racy checks:** Prefer `try/except` for atomic attempts instead of check-then-act `if` guards when external state can change.
 
 ## Next
 

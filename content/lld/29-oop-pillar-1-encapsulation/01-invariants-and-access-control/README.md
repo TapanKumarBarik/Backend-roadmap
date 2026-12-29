@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Write the invariant first, then hide what could break it.** Constructors refuse to build an invalid object; every method that changes state checks before it changes.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Open the `Stock` class from the puzzle and write its invariant as one sentence. Then list every line that could break it, and close each one.
 
 ## A puzzle: a reserved count that exceeded the stock
@@ -353,6 +355,40 @@ C#           private = compiler guarantee (CS0122); start private, open up what 
 Three words  encapsulation = mechanism | information hiding = goal | abstraction = view
 ```
 
+## Quiz
+
+1. **What is a class invariant, and when must it hold?**
+   <details><summary>Show Answer</summary>An invariant is a rule (such as `0 <= reserved <= on_hand`) that must hold after construction and whenever no method is currently executing.</details>
+2. **Why does "validate first, mutate second" matter?**
+   <details><summary>Show Answer</summary>If validation fails and raises an exception, no fields have been modified yet, so the object remains in its previous valid state.</details>
+3. **How do Python and C# differ on `private` access control?**
+   <details><summary>Show Answer</summary>C# enforces `private` at compile time (`CS0122`). Python uses the `_name` convention plus read-only `@property` accessors.</details>
+4. **What does Python's `__name` double-underscore prefix actually do?**
+   <details><summary>Show Answer</summary>It performs name mangling (`_ClassName__name`) to prevent accidental subclass name collisions—it is not a security boundary.</details>
+5. **What is the difference between Encapsulation, Information Hiding, and Abstraction?**
+   <details><summary>Show Answer</summary>**Encapsulation** bundles data and guarding methods; **information hiding** keeps internal representation secret; **abstraction** exposes only the essential contract.</details>
+6. **Why should constructors refuse invalid arguments instead of relying on a later `init()` call?**
+   <details><summary>Show Answer</summary>An object should be valid from the moment it is created; separate `init()` methods create temporal coupling and allow half-built objects.</details>
+
+For more practice, take the full quiz set [LLD: Invariants and Access Control](/practice/quiz/lld-core-29-01-invariants-access-control/) (16 questions).
+
+> [!cheatsheet] Invariants & Access Control — Master Cheat Sheet
+> ### 1. Invariants & State Transitions
+> - **Invariant First:** Write down the rules that must always hold (`0 <= reserved <= on_hand`) before writing any code.
+> - **Valid on Construction:** Validate all arguments in `__init__` / constructor so no invalid object can ever exist.
+> - **Validate, Then Mutate:** Check every precondition before assigning state so failed calls leave the object untouched.
+>
+> ### 2. Python vs. C# Access Control
+> - **Python:** `_name` by convention + read-only `@property` (no setter); `__name` is name mangling, not security.
+> - **C#:** `private` by default (enforced at compile time with `CS0122`); open up only what callers need.
+> - **Three Terms:** Encapsulation = mechanism; Information Hiding = goal; Abstraction = caller's simplified view.
+>
+> ### 3. Design Checklist
+> - [ ] State the class invariants in plain English before coding
+> - [ ] Route all mutations through one validated method ("one door")
+> - [ ] Never leave a public writable field for state governed by an invariant
+> - [ ] Ensure failed method calls raise cleanly without partial state updates
+
 ## Check yourself
 
 > [!check]
@@ -376,6 +412,13 @@ Three words  encapsulation = mechanism | information hiding = goal | abstraction
 - [Real Python: Python property()](https://realpython.com/python-property/)
 - [Microsoft Learn: Access modifiers in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/access-modifiers)
 - [Microsoft Learn: Properties in C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/properties)
+
+## Summary
+
+- **Invariants define what to protect:** State the rules that must always hold between method calls before deciding which fields to hide.
+- **One validated door:** Constructors must refuse invalid state, and mutators must validate first and mutate second so failures leave state untouched.
+- **Python vs. C# enforcement:** C# enforces `private` at compile time (`CS0122`), while Python combines `_name` conventions with read-only `@property` accessors.
+- **Keep the three terms distinct:** Encapsulation is the bundling/guarding mechanism, information hiding is the goal, and abstraction is the caller-facing contract.
 
 ## Next
 

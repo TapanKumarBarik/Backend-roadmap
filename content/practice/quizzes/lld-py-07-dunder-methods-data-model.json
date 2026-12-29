@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Dunder Methods and the Data Model",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/07-dunder-methods-and-the-data-model/README.md",
+  "description": "Python data model protocols: __repr__ vs __str__, __eq__ and __hash__, NotImplemented, __radd__, @total_ordering, and sequence dunders.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Who is `__repr__` primarily intended for?",
+      "options": [
+        { "id": "a", "text": "End users in UI labels" },
+        { "id": "b", "text": "Developers, debugging, logs, and container representations" },
+        { "id": "c", "text": "JSON serialization" },
+        { "id": "d", "text": "Garbage collection" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__repr__` should be unambiguous for developers; `__str__` is for user-facing display and falls back to `__repr__`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If you implement `__eq__` on a class without implementing `__hash__`, what happens?",
+      "options": [
+        { "id": "a", "text": "Python hashes all instance attributes automatically" },
+        { "id": "b", "text": "Python sets `__hash__ = None`, making instances unhashable" },
+        { "id": "c", "text": "It uses `id(self)` as the hash" },
+        { "id": "d", "text": "It raises `SyntaxError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Overriding `__eq__` without `__hash__` disables hashing so `a == b` and `hash(a) == hash(b)` cannot silently diverge."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What should `__add__` return when given an operand type it does not support?",
+      "options": [
+        { "id": "a", "text": "`False`" },
+        { "id": "b", "text": "`NotImplemented`" },
+        { "id": "c", "text": "Raise `NotImplementedError`" },
+        { "id": "d", "text": "`None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `NotImplemented` lets Python try the reflected method `other.__radd__(self)`."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the difference between `NotImplemented` and `NotImplementedError`?",
+      "options": [
+        { "id": "a", "text": "`NotImplemented` is a singleton value returned by operators; `NotImplementedError` is an exception" },
+        { "id": "b", "text": "They are aliases for the same object" },
+        { "id": "c", "text": "`NotImplemented` is an exception" },
+        { "id": "d", "text": "`NotImplementedError` triggers `__radd__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Raising `NotImplementedError` aborts the operation immediately instead of allowing Python to try reflected dunders."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `sum([Money(10), Money(20)])` fail unless `Money` implements `__radd__`?",
+      "options": [
+        { "id": "a", "text": "`sum()` starts with `0`, so the first step is `0 + Money(10)`, which falls back to `Money.__radd__(0)`" },
+        { "id": "b", "text": "`sum()` only works on floats" },
+        { "id": "c", "text": "`sum()` calls `__mul__`" },
+        { "id": "d", "text": "`sum()` requires `__len__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`int.__add__(0, Money(10))` returns `NotImplemented`, so Python calls `Money.__radd__(0)`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If `obj` defines `__len__` on its class, and you assign `obj.__len__ = lambda: 99` on the instance, what does `len(obj)` return?",
+      "options": [
+        { "id": "a", "text": "`99`" },
+        { "id": "b", "text": "Whatever `type(obj).__len__(obj)` returns" },
+        { "id": "c", "text": "Raises `TypeError`" },
+        { "id": "d", "text": "`0`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Special methods are looked up on the type (`type(obj).__len__`), bypassing `obj.__dict__`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If a class implements `__eq__` and `__lt__`, what does `@functools.total_ordering` provide?",
+      "options": [
+        { "id": "a", "text": "`__hash__` and `__repr__`" },
+        { "id": "b", "text": "The remaining comparison methods (`__le__`, `__gt__`, `__ge__`)" },
+        { "id": "c", "text": "`__add__` and `__sub__`" },
+        { "id": "d", "text": "Thread-safe sorting" }
+      ],
+      "answer": ["b"],
+      "explanation": "`@total_ordering` derives `<=`, `>`, and `>=` from `__eq__` and one ordering method like `__lt__`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which dunder method does `bool(x)` check first?",
+      "options": [
+        { "id": "a", "text": "`__len__`" },
+        { "id": "b", "text": "`__bool__`, falling back to `__len__` (non-zero), else `True`" },
+        { "id": "c", "text": "`__eq__`" },
+        { "id": "d", "text": "`__str__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python checks `__bool__` first; if absent, it checks `__len__ != 0`; if neither exists, objects are truthy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which dunder method does `x in container` check first if defined?",
+      "options": [
+        { "id": "a", "text": "`__contains__`, falling back to `__iter__` or `__getitem__`" },
+        { "id": "b", "text": "`__len__`" },
+        { "id": "c", "text": "`__hash__`" },
+        { "id": "d", "text": "`__repr__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`in` calls `__contains__` when available and otherwise scans using `__iter__` or the `__getitem__` sequence protocol."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: `sorted(items)` requires both `__lt__` and `__gt__` to be defined on the elements.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Python's `sorted()` and `list.sort()` rely only on `__lt__` (`<`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `__call__` enable on an instance `fn_obj`?",
+      "options": [
+        { "id": "a", "text": "Calling `fn_obj(arg)` as if it were a function" },
+        { "id": "b", "text": "Using `with fn_obj:`" },
+        { "id": "c", "text": "Using `len(fn_obj)`" },
+        { "id": "d", "text": "Inheriting from `int`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`__call__` makes class instances callable, useful for stateful strategies, validators, and decorators."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which dunder controls custom f-string formatting like `f'{temp:.0f}'`?",
+      "options": [
+        { "id": "a", "text": "`__repr__`" },
+        { "id": "b", "text": "`__format__(self, spec)`" },
+        { "id": "c", "text": "`__str__`" },
+        { "id": "d", "text": "`__bytes__`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`format(obj, spec)` and f-string format specifiers invoke `obj.__format__(spec)`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `v += [2]`, what is the difference between defining `__iadd__` vs only `__add__`?",
+      "options": [
+        { "id": "a", "text": "`__iadd__` mutates in place (visible to aliases); falling back to `__add__` rebinds `v` to a new object" },
+        { "id": "b", "text": "There is no difference" },
+        { "id": "c", "text": "`__iadd__` is only for integers" },
+        { "id": "d", "text": "`__add__` mutates in place" }
+      ],
+      "answer": ["a"],
+      "explanation": "`+=` calls `__iadd__` if present (in-place mutation) and falls back to `__add__` + rebinding otherwise."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Hashing mutable fields in `__hash__` is safe as long as you don't put the object in a `list`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If an object's hash changes while it is in a `dict` or `set`, lookups break and the container is corrupted."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should `__str__` and `__repr__` avoid network calls or raising exceptions?",
+      "options": [
+        { "id": "a", "text": "Loggers, tracebacks, and debuggers call them implicitly and would crash or stall" },
+        { "id": "b", "text": "Python forbids `import` inside dunders" },
+        { "id": "c", "text": "`__str__` runs at compile time" },
+        { "id": "d", "text": "They run inside `__del__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dunders like `__repr__` and `__str__` should be fast, pure, and side-effect free."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens if `__str__` returns `None` instead of a `str`?",
+      "options": [
+        { "id": "a", "text": "Python prints `'None'`" },
+        { "id": "b", "text": "Python raises `TypeError: __str__ returned non-string (type NoneType)`" },
+        { "id": "c", "text": "Python falls back to `__repr__`" },
+        { "id": "d", "text": "It prints an empty string" }
+      ],
+      "answer": ["b"],
+      "explanation": "`__str__` and `__repr__` must always return a `str` or `str()` raises `TypeError`."
+    }
+  ]
+}

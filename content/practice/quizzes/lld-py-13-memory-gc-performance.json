@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Memory, Garbage Collection and Performance",
+  "topic": "python",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/13-memory-garbage-collection-and-performance/README.md",
+  "description": "CPython reference counting, generational cycle collector, weakref, tracemalloc, profiling with cProfile/timeit, and O(1) data structures.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does CPython normally free an object's memory?",
+      "options": [
+        { "id": "a", "text": "Only when the process exits" },
+        { "id": "b", "text": "Immediately when its reference count drops to zero" },
+        { "id": "c", "text": "Every 60 seconds via a background thread" },
+        { "id": "d", "text": "Only when `gc.collect()` is called manually" }
+      ],
+      "answer": ["b"],
+      "explanation": "CPython's primary memory management is deterministic reference counting; objects are freed as soon as `refcount == 0`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why can't reference counting alone free a reference cycle (e.g., `a.child = b; b.parent = a`)?",
+      "options": [
+        { "id": "a", "text": "Both objects still have a reference count of at least 1 even when unreachable from the program" },
+        { "id": "b", "text": "Reference counts are stored as floats" },
+        { "id": "c", "text": "Python forbids circular attributes" },
+        { "id": "d", "text": "The GIL blocks freeing cycles" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unreachable cycles keep each other's refcounts above zero, so CPython's generational cycle collector (`gc`) must detect and break them."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does `del x` actually do in Python?",
+      "options": [
+        { "id": "a", "text": "Force-frees the object's memory regardless of other references" },
+        { "id": "b", "text": "Removes the name `x`; the object is freed only if that was its last reference" },
+        { "id": "c", "text": "Runs `gc.collect()`" },
+        { "id": "d", "text": "Sets `x = None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`del` unbinds the name (decrementing the refcount by 1); other aliases still keep the object alive."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you break a parent-child reference cycle cleanly without waiting for `gc`?",
+      "options": [
+        { "id": "a", "text": "Store the back-reference using `weakref.ref(parent)`" },
+        { "id": "b", "text": "Use `global parent`" },
+        { "id": "c", "text": "Copy the parent with `deepcopy`" },
+        { "id": "d", "text": "Add `__del__` to both classes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A weak reference does not increment the reference count, allowing the parent to be freed immediately when no strong refs remain."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `weakref.WeakValueDictionary` do when a cached value has no remaining strong references?",
+      "options": [
+        { "id": "a", "text": "Keeps the value alive forever" },
+        { "id": "b", "text": "Automatically removes the entry when the value is garbage-collected" },
+        { "id": "c", "text": "Raises `KeyError` on `del obj`" },
+        { "id": "d", "text": "Serializes the value to disk" }
+      ],
+      "answer": ["b"],
+      "explanation": "`WeakValueDictionary` lets caches hold objects without preventing their collection."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Python, what is the most common cause of a 'memory leak'?",
+      "options": [
+        { "id": "a", "text": "Unbounded caches, global lists, lingering callbacks, or stored tracebacks still holding references" },
+        { "id": "b", "text": "Forgetting to call `free(x)`" },
+        { "id": "c", "text": "Using `int` instead of `float`" },
+        { "id": "d", "text": "Importing `sys`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Objects that remain reachable from long-lived structures (like `@lru_cache(maxsize=None)` or global registries) are never freed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which built-in module lets you take memory snapshots and compare which lines allocated retained objects?",
+      "options": [
+        { "id": "a", "text": "`tracemalloc`" },
+        { "id": "b", "text": "`timeit`" },
+        { "id": "c", "text": "`dis`" },
+        { "id": "d", "text": "`sys.getsizeof`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`tracemalloc.take_snapshot()` and `.compare_to()` pinpoint allocation growth by file and line number."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: `sys.getsizeof(my_list)` returns the total deep memory of the list plus all objects inside it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`sys.getsizeof` is shallow—for a list it only measures the container's pointer array, not the referenced elements."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `x in big_set` dramatically faster than `x in big_list` inside a loop?",
+      "options": [
+        { "id": "a", "text": "Set membership is `O(1)` average hash lookup vs `O(n)` linear scan for lists" },
+        { "id": "b", "text": "Sets use multiple CPU cores" },
+        { "id": "c", "text": "Lists are stored on disk" },
+        { "id": "d", "text": "Sets compress integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Replacing repeated `x in list` checks with a `set` turns `O(n^2)` scans into `O(n)`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why is `''.join(parts)` preferred over `s += chunk` in a loop?",
+      "options": [
+        { "id": "a", "text": "`s += chunk` can copy the entire string on every step (`O(n^2)`), especially if `s` is aliased, whereas `join` is `O(n)`" },
+        { "id": "b", "text": "`+=` is a syntax error on strings" },
+        { "id": "c", "text": "`join` skips UTF-8 encoding" },
+        { "id": "d", "text": "`join` uses `__slots__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`''.join(parts)` computes the total size once and copies each piece once."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What should you always do *before* optimizing a slow Python service?",
+      "options": [
+        { "id": "a", "text": "Add `__slots__` to every class" },
+        { "id": "b", "text": "Profile with `cProfile` or `py-spy` on realistic data to find the actual hot spot" },
+        { "id": "c", "text": "Rewrite everything in C" },
+        { "id": "d", "text": "Disable the garbage collector" }
+      ],
+      "answer": ["b"],
+      "explanation": "Measure first; most bottlenecks are algorithmic (`O(n^2)`), repeated I/O, or blocking calls, not micro-syntax."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many generations does CPython's cyclic garbage collector have?",
+      "options": [
+        { "id": "a", "text": "1" },
+        { "id": "b", "text": "3 (generations 0, 1, and 2)" },
+        { "id": "c", "text": "10" },
+        { "id": "d", "text": "None" }
+      ],
+      "answer": ["b"],
+      "explanation": "CPython's cyclic GC uses 3 generations (0, 1, 2), inspectable via `gc.get_threshold()` and `gc.get_stats()`."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Using `__del__` is the recommended way to close files and database connections in Python.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`__del__` timing is non-deterministic (especially with cycles or other implementations); use `with` context managers."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which tool is designed specifically for micro-benchmarking small Python expressions?",
+      "options": [
+        { "id": "a", "text": "`timeit`" },
+        { "id": "b", "text": "`tracemalloc`" },
+        { "id": "c", "text": "`gc`" },
+        { "id": "d", "text": "`weakref`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`timeit` runs snippets repeatedly to compare micro-implementations accurately."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does `@lru_cache(maxsize=100)` avoid the memory leak of an unbounded dict?",
+      "options": [
+        { "id": "a", "text": "It evicts the least-recently-used entries once `currsize` reaches `100`" },
+        { "id": "b", "text": "It stores values on disk" },
+        { "id": "c", "text": "It disables reference counting" },
+        { "id": "d", "text": "It clears itself every 10 calls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Setting a bounded `maxsize` caps memory usage, whereas `maxsize=None` grows indefinitely."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When does `__slots__` make a meaningful memory difference?",
+      "options": [
+        { "id": "a", "text": "When creating millions of small instances, by removing each instance's `__dict__`" },
+        { "id": "b", "text": "For a singleton config object" },
+        { "id": "c", "text": "When reading a single 10 GB file into a string" },
+        { "id": "d", "text": "To speed up network I/O" }
+      ],
+      "answer": ["a"],
+      "explanation": "`__slots__` eliminates the per-instance `__dict__`, which matters at large instance counts."
+    }
+  ]
+}

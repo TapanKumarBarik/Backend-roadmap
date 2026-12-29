@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Write the caller once against a method name, and let each object supply its own version.** A new type then costs a new class, not a new branch.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then add a `Triangle` class and confirm `total_area` needs no change.
 
 ## A puzzle: adding a shape without touching the caller
@@ -891,6 +893,40 @@ WIN            new type = new class; the calling code does not change
 RULE           depend on the contract, not on the concrete class
 ```
 
+## Quiz
+
+1. **What is polymorphism in one sentence?**
+   <details><summary>Show Answer</summary>The same call (`shape.area()`) invokes different behaviour depending on the runtime object receiving it.</details>
+2. **How does Python's duck typing enable polymorphism without inheritance?**
+   <details><summary>Show Answer</summary>Any object that provides the expected method (`.area()`) works in `total_area(shapes)`, regardless of its base class—and `typing.Protocol` adds static checking on top.</details>
+3. **Why is an `if isinstance(s, Circle) ... elif isinstance(s, Rect)` ladder a smell?**
+   <details><summary>Show Answer</summary>Every new shape forces you to edit and re-test every caller that has that ladder, instead of just adding a new class.</details>
+4. **How do C# classes and interfaces achieve the same polymorphic dispatch?**
+   <details><summary>Show Answer</summary>Through `interface` implementations or `virtual`/`abstract` base methods with `override` in derived classes.</details>
+5. **How are Python built-ins like `len()` and `+` polymorphic?**
+   <details><summary>Show Answer</summary>They delegate to dunder methods (`__len__`, `__add__`), so one call works uniformly across strings, lists, dicts, and custom classes.</details>
+6. **What is the core rule when writing a polymorphic caller?**
+   <details><summary>Show Answer</summary>Depend on the **contract** (`Shape` / `.area()`), never on the concrete class.</details>
+
+For more practice, take the full quiz set [LLD: Polymorphism Concepts & Side-by-Side Code](/practice/quiz/lld-core-32-01-polymorphism-concepts/) (16 questions).
+
+> [!cheatsheet] Polymorphism Concepts & Code — Master Cheat Sheet
+> ### 1. Core Idea & Mechanisms
+> - **Polymorphism:** Same call (`shape.area()`), behaviour chosen by the runtime object.
+> - **Python Duck Typing:** Has the method -> works; pair with `typing.Protocol` for static checks.
+> - **C# Dispatch:** `interface` or `virtual`/`abstract` + `override` on a shared base.
+>
+> ### 2. Built-ins & Smells
+> - **Polymorphic Built-ins:** `len()`, `+`, `sorted()` dispatch via dunder methods (`__len__`, `__add__`, `__lt__`).
+> - **The Smell:** `if isinstance(x, A) ... elif isinstance(x, B)` or `if x.kind == ...` in callers.
+> - **The Win:** Adding a new variant = adding a new class; existing callers stay untouched.
+>
+> ### 3. Design Checklist
+> - [ ] Write callers against the contract, never concrete types
+> - [ ] Replace `isinstance` / `.kind` ladders with polymorphic methods
+> - [ ] Use `typing.Protocol` or `ABC` to document the expected method shape
+> - [ ] Implement standard dunders (`__len__`, `__repr__`) when building container/value types
+
 ## Check yourself
 
 > [!check]
@@ -911,6 +947,13 @@ RULE           depend on the contract, not on the concrete class
 - [Python docs: `typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol)
 - [Microsoft Learn: Polymorphism in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
 - [PEP 544: Protocols, structural subtyping](https://peps.python.org/pep-0544/)
+
+## Summary
+
+- **Same call, different behaviour:** Polymorphism lets one caller (`shape.area()`) work uniformly across many object types.
+- **Python duck typing vs. C# contracts:** Python dispatches on method presence (optionally checked statically with `Protocol`), while C# uses `interface` or `virtual`/`override`.
+- **Built-ins are polymorphic:** `len()`, `+`, and `sorted()` work across types via dunder methods.
+- **Eliminate type ladders:** Replace `isinstance` and `.kind` branches in callers with a shared contract so new types require zero caller edits.
 
 ## Next
 

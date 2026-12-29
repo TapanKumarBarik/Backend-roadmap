@@ -1,0 +1,211 @@
+{
+  "title": "LLD: Deck of Cards",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/39-snake-and-ladder-and-deck-of-cards/02-deck-of-cards/README.md",
+  "description": "Immutable Card value objects, unbiased Fisher-Yates shuffle with injected RNG, O(1) tail dealing, and HandEvaluator strategies.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should Card(rank, suit) be an immutable value object (@dataclass(frozen=True) / sealed record)?",
+      "options": [
+        { "id": "a", "text": "Two cards with the same rank and suit compare equal by value and are safe to hash in sets/dicts" },
+        { "id": "b", "text": "So callers can change a card's suit mid-hand" },
+        { "id": "c", "text": "Because frozen classes cannot be printed" },
+        { "id": "d", "text": "To make a 52-card deck have 104 cards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Value equality and immutability make Card safe as a set member and prevent accidental mutation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does the Fisher-Yates shuffle guarantee every permutation is equally likely?",
+      "options": [
+        { "id": "a", "text": "For i from n-1 down to 1, swap a[i] with a[j] where j is uniform in 0..i" },
+        { "id": "b", "text": "For i from 0 to n-1, swap a[i] with a random index in 0..n-1" },
+        { "id": "c", "text": "Sort the deck by a random float key twice" },
+        { "id": "d", "text": "Reverse the deck and cut it in half" }
+      ],
+      "answer": ["a"],
+      "explanation": "Choosing j in 0..i produces exactly n! equally probable choice sequences."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is swapping a[i] with a random index in 0..n-1 for every i biased?",
+      "options": [
+        { "id": "a", "text": "It produces n^n outcomes, which is not divisible by n! for n >= 3" },
+        { "id": "b", "text": "It leaves the first card untouched" },
+        { "id": "c", "text": "It takes O(n^2) time" },
+        { "id": "d", "text": "It duplicates cards" }
+      ],
+      "answer": ["a"],
+      "explanation": "By the pigeonhole principle, n^n outcomes cannot map uniformly onto n! permutations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should Ace scoring (11 vs 1 vs 14) live in a HandEvaluator Strategy rather than on Card?",
+      "options": [
+        { "id": "a", "text": "Different games score the same Card differently, so Strategy lets Blackjack and Poker share Card and Deck" },
+        { "id": "b", "text": "Because Card cannot hold methods" },
+        { "id": "c", "text": "Because Poker has no Aces" },
+        { "id": "d", "text": "To make shuffling slower" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decoupling scoring from Card keeps Deck reusable across games."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does Deck.draw() pop from the end of the internal list (_cards.pop()) instead of index 0 (_cards.pop(0))?",
+      "options": [
+        { "id": "a", "text": "pop() from the tail is O(1), whereas pop(0) shifts all remaining elements in O(N)" },
+        { "id": "b", "text": "pop(0) returns None" },
+        { "id": "c", "text": "pop() sorts the deck" },
+        { "id": "d", "text": "Python lists only support pop() on strings" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tail removal avoids O(N) array shifts on every deal."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does BlackjackEvaluator score a hand containing two Aces and a Nine?",
+      "options": [
+        { "id": "a", "text": "31 (bust)" },
+        { "id": "b", "text": "21 (one Ace stays 11, the other converts to 1 by subtracting 10)" },
+        { "id": "c", "text": "11" },
+        { "id": "d", "text": "19" }
+      ],
+      "answer": ["b"],
+      "explanation": "11 + 11 + 9 = 31 > 21, so one Ace is reduced by 10 to give 21."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Exposing the internal _cards list directly as a public property is safe because callers won't modify it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Exposing _cards lets callers peek at upcoming cards or mutate the deck; expose only remaining(), draw(), and shuffle()."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you make Deck.shuffle() deterministic and testable?",
+      "options": [
+        { "id": "a", "text": "Inject the random source (e.g., random.Random(seed) or a scripted rand_below) into shuffle()" },
+        { "id": "b", "text": "Use global random.shuffle without a seed" },
+        { "id": "c", "text": "Never shuffle in tests" },
+        { "id": "d", "text": "Use current timestamp in milliseconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting the RNG lets tests script exact swaps or seed reproducibly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a standard 52-card deck (4 suits x 13 ranks), what is len(set(deck))?",
+      "options": [
+        { "id": "a", "text": "52" },
+        { "id": "b", "text": "13" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "17" }
+      ],
+      "answer": ["a"],
+      "explanation": "All 52 cards are unique and hashable, so the set has size 52."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the puzzle, after dealing a[:5] from the shuffled deck and keeping rest = a[5:], what is len(set(dealt) & set(rest))?",
+      "options": [
+        { "id": "a", "text": "0" },
+        { "id": "b", "text": "5" },
+        { "id": "c", "text": "47" },
+        { "id": "d", "text": "52" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dealing removes cards from the deck, so dealt and remaining cards are disjoint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If multiple dealer threads share a multi-table Shoe/Deck, how do you prevent two players from drawing the same Card?",
+      "options": [
+        { "id": "a", "text": "Protect draw(), shuffle(), and reset() with a lock (or confine the deck to one actor)" },
+        { "id": "b", "text": "Make Card mutable" },
+        { "id": "c", "text": "Use pop(0)" },
+        { "id": "d", "text": "Disable shuffling" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronizing draw/shuffle/reset prevents race conditions on _cards."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In regulated online gaming, how can a server prove a shuffle was committed before cards were dealt?",
+      "options": [
+        { "id": "a", "text": "Use a CSPRNG, publish a SHA-256 hash of (sequence + salt) before dealing, and reveal both afterward" },
+        { "id": "b", "text": "Use random.Random(1)" },
+        { "id": "c", "text": "Shuffle after dealing" },
+        { "id": "d", "text": "Print the deck to stdout" }
+      ],
+      "answer": ["a"],
+      "explanation": "A cryptographic commitment hash proves the deck order was fixed before any cards were revealed."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A winner(hands, evaluator) function needs to know whether Ace is high or low.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "winner() only calls evaluator.score(hand) and compares scores; all rank rules live in the HandEvaluator."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens when you sort [Card('A','S'), Card('2','H'), Card('K','D')] with key=ace_low?",
+      "options": [
+        { "id": "a", "text": "['A', '2', 'K']" },
+        { "id": "b", "text": "['2', 'K', 'A']" },
+        { "id": "c", "text": "['K', '2', 'A']" },
+        { "id": "d", "text": "['2', 'A', 'K']" }
+      ],
+      "answer": ["a"],
+      "explanation": "ace_low maps 'A' (index 12) -> (12 + 1) % 13 = 0, placing Ace before '2'."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should Deck.draw() do if the deck is empty?",
+      "options": [
+        { "id": "a", "text": "Raise an explicit error (e.g., EmptyDeckError / IndexError) rather than returning a fake card" },
+        { "id": "b", "text": "Return Card('A', 'S')" },
+        { "id": "c", "text": "Silently loop back to index 0" },
+        { "id": "d", "text": "Return None without telling the caller" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failing loudly on an empty deck prevents duplicate cards from entering play."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Sorting a shuffled deck by (suit, ace_high(card)) should produce the exact same set of cards as sorting the original unshuffled deck.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A valid shuffle is a permutation: it reorders cards without adding, removing, or duplicating any card."
+    }
+  ]
+}

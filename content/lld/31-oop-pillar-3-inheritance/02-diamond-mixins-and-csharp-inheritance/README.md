@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A diamond is safe when every class calls `super()`.** C3 gives each class exactly one place in the order, so each parent runs once.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the puzzle above, then make `B.who` return just `"B"` and see what `D().who()` prints.
 
 ## A puzzle: a diamond that visits each parent once
@@ -418,6 +420,40 @@ ABSTRACT   ABC + @abstractmethod: base has shared code, children fill the gap
 PREFER     mixin or composition over a deep tree
 ```
 
+## Quiz
+
+1. **For `class D(B, C)` where both `B` and `C` inherit from `A`, what is the MRO?**
+   <details><summary>Show Answer</summary>`D -> B -> C -> A -> object`. Python's C3 linearization keeps `B` before `C` and places `A` once after both.</details>
+2. **How does cooperative `super()` prevent `A` from running twice in a diamond?**
+   <details><summary>Show Answer</summary>Each class delegates to `super()` (the next class in `D.__mro__`), so execution flows linearly `D -> B -> C -> A` and `A` runs exactly once.</details>
+3. **What is a mixin, and where should it sit in the inheritance list?**
+   <details><summary>Show Answer</summary>A **mixin** adds one small, focused ability (like logging or serialization) without standing alone. List it to the **left** of the main base class (`class Order(LogMixin, Base):`) so it appears earlier in the MRO.</details>
+4. **How does C# prevent the diamond problem?**
+   <details><summary>Show Answer</summary>C# allows only **one base class** (no diamond of state) while allowing **many interfaces** for capabilities.</details>
+5. **What does `sealed` do in C# compared to `@final` in Python?**
+   <details><summary>Show Answer</summary>C# `sealed` is enforced by the compiler to forbid subclassing or overriding. Python's `@final` is a static type-checker hint only.</details>
+6. **Why prefer a mixin or composition over a deep inheritance tree?**
+   <details><summary>Show Answer</summary>Deep trees create fragile coupling and confusing MROs; shallow trees, mixins, or composition keep each piece independent.</details>
+
+For more practice, take the full quiz set [LLD: Diamond Problem, Mixins & C# Inheritance](/practice/quiz/lld-core-31-02-diamond-mixins/) (16 questions).
+
+> [!cheatsheet] Diamond Problem, Mixins & C# Inheritance — Master Cheat Sheet
+> ### 1. MRO & Cooperative `super()`
+> - **C3 Linearization:** `D(B, C)` with `B(A), C(A)` resolves as `D -> B -> C -> A -> object`.
+> - **Cooperative `super()`:** Every class in the hierarchy calls `super()` (and forwards `**kwargs` if needed) so `A` runs once.
+> - **Broken Chain:** If any class skips `super()`, the rest of the MRO is cut off.
+>
+> ### 2. Mixins & C# Inheritance
+> - **Mixin:** One small capability, no standalone state, listed *before* the main base class.
+> - **C# Model:** Single base class + multiple interfaces; no diamond of state.
+> - **`sealed` / `@final`:** C# `sealed` blocks subclassing at compile time; Python `@final` is a type-checker hint.
+>
+> ### 3. Design Checklist
+> - [ ] Check `Class.__mro__` whenever using multiple inheritance
+> - [ ] Call `super()` cooperatively in every class of a diamond
+> - [ ] Keep mixins small, focused, and free of heavy state
+> - [ ] Prefer a mixin or composition over a deep inheritance tree
+
 ## Check yourself
 
 > [!check]
@@ -439,6 +475,13 @@ PREFER     mixin or composition over a deep tree
 - [Raymond Hettinger: Python's super() considered super!](https://rhettinger.wordpress.com/2011/05/26/super-considered-super/)
 - [Python docs: `abc`, Abstract Base Classes](https://docs.python.org/3/library/abc.html)
 - [Microsoft Learn: Interfaces in C#](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces)
+
+## Summary
+
+- **C3 MRO orders diamonds cleanly:** `D(B, C)` with `B(A), C(A)` resolves to `D -> B -> C -> A -> object`, visiting each parent once.
+- **Cooperative `super()` is mandatory:** Every class in a multiple-inheritance chain must call `super()` so no ancestor is skipped or run twice.
+- **Mixins add focused capabilities:** Keep mixins small and stateless, and list them to the left of the main base class.
+- **C# avoids state diamonds:** C# allows one base class (`sealed` to stop inheritance) plus multiple interfaces.
 
 ## Next
 

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **A stack of change layers plus a private tombstone object.** `BEGIN` pushes an empty dict, `ROLLBACK` pops it, `COMMIT` folds it into the layer below, and a delete is a tombstone, never `None`.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a base store and two layers, then mark which layer answers `get("a")` after a delete in the top one.
 
 ## A puzzle: a delete inside a transaction
@@ -395,6 +397,70 @@ Never: deepcopy on BEGIN, None as "deleted", commit that drops the layer
 ---
 
 ## Check yourself
+
+> [!cheatsheet] Transactional Key-Value Store — Master Cheat Sheet
+> ### 1. Layered Transactions & Tombstones
+> - **Change Layers:** Keep `_base` plus a stack `layers: list[dict]` (one dict per open `BEGIN`). `BEGIN` is $O(1)$ (push `{}`); `ROLLBACK` is $O(1)$ (pop top layer).
+> - **Newest-First Reads:** `GET` walks `reversed(layers)` down to `_base`, returning on the first layer that contains `key`.
+> - **Private Tombstone:** Use a unique sentinel `TOMB = object()` for `DELETE` inside a transaction—never `None`—so deletes shadow outer values even when `None` is a valid value.
+> - **Commit Semantics:** `COMMIT` pops the top layer and merges its keys into the layer below; when merging into `_base`, a `TOMB` removes the key from `_base` instead of storing `TOMB`.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Never `deepcopy` the entire store on `BEGIN`
+> - [ ] Support $O(1)$ `COUNT(value)` across nested transactions using per-layer `count_delta` dicts
+> - [ ] Handle `COMMIT`/`ROLLBACK` with no open transaction gracefully (raise or return error)
+> - [ ] Guard multi-threaded access with a lock or per-session isolation if concurrent writers exist
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Transactional KV Store Quiz](/practice/quiz/lld-sys-38-01-transactional-kv-store/).
+
+<details>
+<summary><strong>1. Why shouldn't <code>BEGIN</code> copy the entire key-value store?</strong></summary>
+
+Copying $N$ keys on every <code>BEGIN</code> makes starting a transaction $O(N)$ in time and memory. Pushing an empty delta dictionary is $O(1)$ and stores only keys touched in that transaction.
+</details>
+
+<details>
+<summary><strong>2. Why use a private <code>TOMB = object()</code> sentinel for deletes instead of <code>None</code>?</strong></summary>
+
+If <code>None</code> is a valid stored value—or if lookup code treats <code>None</code> as "missing"—a delete cannot be distinguished from a key set to <code>None</code>. A unique sentinel unambiguously shadows lower layers.
+</details>
+
+<details>
+<summary><strong>3. What happens when a tombstone is committed all the way down into <code>base</code>?</strong></summary>
+
+When merging into <code>base</code> (no remaining open layers), any key mapped to <code>TOMB</code> must be removed via <code>base.pop(key, None)</code> rather than stored as a tombstone, otherwise a deleted key could leak or linger.
+</details>
+
+<details>
+<summary><strong>4. What are the time complexities of <code>BEGIN</code>, <code>ROLLBACK</code>, <code>GET</code>, and <code>COMMIT</code>?</strong></summary>
+
+<code>BEGIN</code> and <code>ROLLBACK</code> are $O(1)$. <code>GET</code> is $O(D)$ where $D$ is the nesting depth. <code>COMMIT</code> is $O(W)$ where $W$ is the number of keys written in the top layer.
+</details>
+
+<details>
+<summary><strong>5. How do you support <code>COUNT(value)</code> in $O(1)$ even with nested transactions?</strong></summary>
+
+Maintain a running <code>value_counts</code> map plus a per-layer <code>count_delta</code> dictionary. On <code>SET</code> or <code>DELETE</code>, decrement the old value's count and increment the new value's count in the top layer's delta; discard on <code>ROLLBACK</code> or merge upward on <code>COMMIT</code>.
+</details>
+
+<details>
+<summary><strong>6. In what order must <code>GET</code> search the transaction layers?</strong></summary>
+
+From the newest (top) layer down to the oldest layer and finally <code>base</code>, stopping at the first layer that mentions the key.
+</details>
+
+---
+
+## Summary
+
+- **Stack of deltas:** `BEGIN` pushes an empty dict in $O(1)$, `ROLLBACK` pops it in $O(1)$, and `GET` reads newest-first in $O(\text{depth})$.
+- **Tombstone shadowing:** Deleting inside a transaction writes a unique `TOMB` sentinel so outer values stay hidden until `ROLLBACK` or `COMMIT`.
+- **Clean base merge:** `COMMIT` folds writes into the parent layer and removes tombstoned keys when reaching `base`.
+- **$O(1)$ `COUNT(value)`:** Track per-layer count deltas alongside value writes so counts stay accurate across nested rollbacks and commits.
 
 > [!check]
 > - I can explain why `BEGIN` must not copy the whole store

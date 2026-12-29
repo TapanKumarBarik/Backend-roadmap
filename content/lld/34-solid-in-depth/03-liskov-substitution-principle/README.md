@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **A subtype may accept more and promise more, never less.** If a caller must ask which subclass it holds, the hierarchy is wrong.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 > [!TIP]
@@ -553,6 +555,72 @@ For more practice, take the full quiz set [SOLID in depth: Liskov substitution](
 > - I can write one contract test that every subtype must pass
 > - I can replace a wrong inheritance with composition
 > - I can explain why `isinstance` checks are a smell
+
+> [!cheatsheet] Liskov Substitution Principle (LSP) — Master Cheat Sheet
+> ### 1. Behavioural Subtyping Rules
+> - **Preconditions:** A subtype may keep or **weaken** them (accept more inputs), never strengthen them.
+> - **Postconditions:** A subtype may keep or **strengthen** them (promise more), never weaken them.
+> - **Invariants & Exceptions:** Preserve all base invariants and never throw unexpected exception types or `NotImplementedError`.
+>
+> ### 2. Classic Violations & Fixes
+> - **Mutable `Square(Rectangle)`:** Couples `width` and `height`, breaking `stretch(rect)`. Fix: immutable `Shape` interface (`Rectangle` and `Square` as siblings).
+> - **`Penguin(Bird).fly()`:** Raises `NotImplementedError`. Fix: move `fly()` to `FlyingBird` so `Penguin` never inherits an unfulfillable promise.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Write one shared **contract test** against the base type and run it on every implementation
+> - [ ] Audit for `isinstance` checks in callers and empty/throwing overrides in subclasses
+> - [ ] Apply LSP to interface implementations (e.g., `PaymentGateway` error contracts), not just class inheritance
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Liskov Substitution Principle Quiz](/practice/quiz/lld-solid-03-lsp/).
+
+<details>
+<summary><strong>1. Why does mutable <code>Square</code> inheriting from <code>Rectangle</code> violate LSP?</strong></summary>
+
+Callers of <code>Rectangle</code> rely on <code>width</code> and <code>height</code> changing independently. <code>Square</code> couples both sides, so <code>stretch(rect)</code> sets <code>width=5, height=4</code> and gets area <code>16</code> instead of <code>20</code>—silently breaking the base contract.
+</details>
+
+<details>
+<summary><strong>2. What are the precondition and postcondition rules for a valid subtype?</strong></summary>
+
+A subtype may <strong>weaken</strong> preconditions (accept at least everything the parent accepts, or more) and <strong>strengthen</strong> postconditions (promise at least what the parent promises, or more), while preserving invariants.
+</details>
+
+<details>
+<summary><strong>3. Which code smells commonly indicate an LSP violation?</strong></summary>
+
+<code>isinstance</code> / type checks in callers, overrides that <code>pass</code>, return <code>None</code>, or raise <code>NotImplementedError</code>, and subclass constructors or methods that reject inputs the parent accepted.
+</details>
+
+<details>
+<summary><strong>4. How do you fix the <code>Penguin(Bird)</code> flying problem without breaking callers?</strong></summary>
+
+Keep general behaviour like <code>move()</code> or <code>eat()</code> on <code>Bird</code>, and introduce a narrower <code>FlyingBird</code> (or <code>Flyer</code>) type that defines <code>fly()</code>, so <code>Penguin</code> never promises to fly.
+</details>
+
+<details>
+<summary><strong>5. How does a contract test defend against LSP regressions?</strong></summary>
+
+You write one test function against the base contract (e.g., <code>check_shape_contract(make_shape, expected_area)</code>) and run every new subtype through it; any broken promise fails immediately in CI.
+</details>
+
+<details>
+<summary><strong>6. Does LSP apply to interfaces/protocols as well as class inheritance?</strong></summary>
+
+Yes. Any two implementations of an interface (such as two <code>PaymentGateway</code> adapters) must honour the same behavioral and error contracts so callers can substitute them transparently.
+</details>
+
+---
+
+## Summary
+
+- **Behavioural subtyping:** a subtype must honour the parent's contract—accepting the same or wider inputs, promising the same or stronger outputs, and preserving invariants.
+- **Real-world taxonomy != code subtyping:** a mutable `Square` is not a substitutable `Rectangle`, and a `ReadOnlyStack` is not a substitutable `Stack`; model shared capabilities with narrower interfaces or immutable siblings.
+- **Eliminate surprise failures:** never override a method to `pass` or raise `NotImplementedError`, and never force callers into `isinstance` branching.
+- **Verify with contract tests:** run one shared contract test suite against every implementation of a base type or interface.
 
 ## Go deeper on the site
 

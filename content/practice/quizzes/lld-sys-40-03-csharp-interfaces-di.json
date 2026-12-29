@@ -1,0 +1,211 @@
+{
+  "title": "LLD: C# Interfaces, async/await & DI",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/03-interfaces-async-and-di/README.md",
+  "description": "Constructor injection, DI lifetimes (Transient/Scoped/Singleton), captive dependencies, async/await vs .Result, and CancellationToken.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should CheckoutService depend on IPaymentGateway in its constructor instead of calling 'new StripeGateway()'?",
+      "options": [
+        { "id": "a", "text": "So tests can inject a FakePaymentGateway without network calls and production can swap implementations" },
+        { "id": "b", "text": "Because C# forbids 'new' inside classes" },
+        { "id": "c", "text": "Because interfaces run faster than classes" },
+        { "id": "d", "text": "To avoid async/await" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constructor injection decouples business logic from concrete external dependencies."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In .NET DI, what are the three standard service lifetimes?",
+      "options": [
+        { "id": "a", "text": "Transient, Scoped, Singleton" },
+        { "id": "b", "text": "Static, Dynamic, Frozen" },
+        { "id": "c", "text": "Local, Global, Thread" },
+        { "id": "d", "text": "Public, Private, Internal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transient = new every resolve; Scoped = one per request/scope; Singleton = one per process."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a 'Captive Dependency' bug in Dependency Injection?",
+      "options": [
+        { "id": "a", "text": "A Singleton service injecting a Scoped (or shorter-lived) service like DbContext, keeping it alive forever" },
+        { "id": "b", "text": "A Transient service injecting a Singleton" },
+        { "id": "c", "text": "Two interfaces implemented by one class" },
+        { "id": "d", "text": "A missing NuGet package" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Scoped DbContext captured by a Singleton lives for the whole process, causing concurrency and stale-tracking bugs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When does an 'async' method in C# yield control back to its caller?",
+      "options": [
+        { "id": "a", "text": "Before the first line of the method runs" },
+        { "id": "b", "text": "At the first 'await' on an incomplete Task" },
+        { "id": "c", "text": "Only after the entire method finishes" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["b"],
+      "explanation": "An async method runs synchronously until it hits an await on an incomplete Task, then returns a Task."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should you never call '.Result' or '.Wait()' on a Task in async code?",
+      "options": [
+        { "id": "a", "text": "It blocks the thread, risking thread-pool starvation and deadlocks" },
+        { "id": "b", "text": "It cancels the CancellationToken" },
+        { "id": "c", "text": "It returns null instead of T" },
+        { "id": "d", "text": "It converts Task<T> to ValueTask<T>" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blocking on async Tasks can deadlock synchronization contexts and starve the thread pool."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the puzzle, WorkAsync('job') prints 'job start', awaits Task.Delay(20), and Main prints 'after call' before awaiting t. What prints first?",
+      "options": [
+        { "id": "a", "text": "'after call' then 'job start'" },
+        { "id": "b", "text": "'job start' then 'after call' then 'job end'" },
+        { "id": "c", "text": "'job end' then 'job start'" },
+        { "id": "d", "text": "Nothing prints" }
+      ],
+      "answer": ["b"],
+      "explanation": "WorkAsync runs synchronously up to await Task.Delay(20), prints 'job start', returns t, then Main prints 'after call'."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should FakePaymentGateway.ChargeAsync return Task.FromResult(true) instead of using 'async Task<bool>'?",
+      "options": [
+        { "id": "a", "text": "It performs no await, so Task.FromResult avoids allocating an async state machine" },
+        { "id": "b", "text": "Interfaces cannot have async implementations" },
+        { "id": "c", "text": "Task.FromResult runs on a new thread" },
+        { "id": "d", "text": "async methods cannot return bool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning Task.FromResult directly avoids unnecessary compiler state-machine overhead."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does CancellationToken work in .NET?",
+      "options": [
+        { "id": "a", "text": "It forcibly kills the worker thread at any instruction" },
+        { "id": "b", "text": "Cooperatively: code passes ct down and checks ct.ThrowIfCancellationRequested() at safe points" },
+        { "id": "c", "text": "It restarts the process" },
+        { "id": "d", "text": "It only works with databases" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cooperative cancellation lets methods clean up and exit via OperationCanceledException at safe checkpoints."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When should you use ValueTask<T> instead of Task<T>?",
+      "options": [
+        { "id": "a", "text": "On hot paths that complete synchronously most of the time (e.g., cache hits) to avoid Task heap allocations" },
+        { "id": "b", "text": "Whenever you want to await the same result multiple times" },
+        { "id": "c", "text": "For every controller endpoint by default" },
+        { "id": "d", "text": "Only in single-threaded console apps" }
+      ],
+      "answer": ["a"],
+      "explanation": "ValueTask<T> avoids heap allocation on synchronous completion, with the rule that it may only be awaited once."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "It is safe to await the same ValueTask<T> instance twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A ValueTask<T> must only be awaited once; awaiting it multiple times is undefined/invalid."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should you inject IHttpClientFactory instead of doing 'new HttpClient()' per request?",
+      "options": [
+        { "id": "a", "text": "Creating and disposing HttpClient per request causes SocketException from ephemeral port exhaustion" },
+        { "id": "b", "text": "new HttpClient() cannot send POST requests" },
+        { "id": "c", "text": "IHttpClientFactory disables TLS" },
+        { "id": "d", "text": "HttpClient is not thread-safe for GET" }
+      ],
+      "answer": ["a"],
+      "explanation": "IHttpClientFactory pools underlying message handlers and rotates DNS cleanly."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "'async void' should be avoided everywhere except top-level UI event handlers because exceptions cannot be awaited or caught by callers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always return Task or Task<T> from async methods so callers can await them and handle exceptions."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a DI container, which lifetime creates one fresh instance every time the service is requested?",
+      "options": [
+        { "id": "a", "text": "Transient" },
+        { "id": "b", "text": "Scoped" },
+        { "id": "c", "text": "Singleton" },
+        { "id": "d", "text": "Static" }
+      ],
+      "answer": ["a"],
+      "explanation": "Transient services are instantiated anew on every resolution."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What exception does ct.ThrowIfCancellationRequested() throw when cancelled?",
+      "options": [
+        { "id": "a", "text": "OperationCanceledException" },
+        { "id": "b", "text": "NullReferenceException" },
+        { "id": "c", "text": "TimeoutException" },
+        { "id": "d", "text": "InvalidCastException" }
+      ],
+      "answer": ["a"],
+      "explanation": "ThrowIfCancellationRequested raises OperationCanceledException when IsCancellationRequested is true."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the puzzle's Process(new[] { 1, 2, 3 }, cts), item 2 calls cts.Cancel() after adding 20? Wait: cts.Token.ThrowIfCancellationRequested() runs at the start of each iteration. What happens on item 3?",
+      "options": [
+        { "id": "a", "text": "Item 3 throws OperationCanceledException before adding 30" },
+        { "id": "b", "text": "Item 3 completes normally" },
+        { "id": "c", "text": "Item 1 is removed" },
+        { "id": "d", "text": "cts.IsCancellationRequested becomes False" }
+      ],
+      "answer": ["a"],
+      "explanation": "Item 2 triggers cts.Cancel(), so at the top of item 3's loop ThrowIfCancellationRequested() throws."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Passing CancellationToken ct = default to async service methods lets callers abort abandoned HTTP requests before wasting DB work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Forwarding CancellationToken to DB and HTTP calls stops wasted work when a client disconnects."
+    }
+  ]
+}

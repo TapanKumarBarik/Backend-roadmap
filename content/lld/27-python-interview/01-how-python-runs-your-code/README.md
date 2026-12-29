@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Say "compiled to bytecode, then interpreted by a VM" — never just "interpreted." And say "names bound to objects" — never "variables are boxes holding values." Those two phrases fix 80% of Python-internals questions.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the example below, then run the four-probe lab in section 4 (small-int identity, `LOAD_FAST` vs `LOAD_GLOBAL`, import caching, constant folding). Disassemble your own function with `python -m dis yourfile.py`. For the LLD side, sketch `Name → Object → Type` in [LLD Studio](/tools/lld-studio/).
 
 
@@ -416,6 +418,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: how Python runs your code](/practice/quiz/python-interview-how-python-runs/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. Does Python compile source code before running it?</strong></summary>
+
+Yes. CPython compiles source code to an AST and then to **bytecode** (stored in a code object and cached as `.pyc` files in `__pycache__` for imported modules) before the virtual machine executes it.
+
+</details>
+
+<details>
+<summary><strong>2. When are default argument expressions evaluated in a `def` statement?</strong></summary>
+
+Once, at **definition time** when the `def` statement executes, not on each function call. That is why a mutable default like `[]` is shared across calls.
+
+</details>
+
+<details>
+<summary><strong>3. What happens on the second `import mymodule` in the same process?</strong></summary>
+
+Python finds `"mymodule"` in `sys.modules` and returns the cached module object without re-executing the module's top-level code.
+
+</details>
+
+<details>
+<summary><strong>4. Why are local variable lookups (`LOAD_FAST`) faster than global lookups (`LOAD_GLOBAL`)?</strong></summary>
+
+Local variables are stored in a fixed-size array on the frame and accessed by integer index (`LOAD_FAST`), whereas globals and builtins require dictionary lookups (`LOAD_GLOBAL`).
+
+</details>
+
+<details>
+<summary><strong>5. When should you use `is` instead of `==`?</strong></summary>
+
+Use `is` only to check object identity with singletons like `None` (`x is None`) or sentinel objects. Always use `==` for value equality.
+
+</details>
+
+<details>
+<summary><strong>6. Does `b = a` copy the object that `a` refers to?</strong></summary>
+
+No. Assignment binds the name `b` to the exact same object that `a` refers to; it never copies data.
+
+</details>
+
+For more practice, take the full 16-question quiz: [How Python Runs Your Code](/practice/quiz/lld-py-01-how-python-runs/).
+
+> [!cheatsheet] How Python Runs Your Code — Master Cheat Sheet
+> ### 1. Execution Pipeline & Bytecode
+> - **Source to VM:** Source → Parser (AST) → Compiler (code object / bytecode) → CPython VM evaluation loop.
+> - **`.pyc` Cache:** `__pycache__/*.pyc` caches bytecode of *imported* modules (keyed by Python version and source hash/mtime) to speed up loading, not runtime execution.
+> - **Modules:** Top-level code executes once on first `import`; subsequent imports return the cached module from `sys.modules`.
+>
+> ### 2. Names, Objects & Lookups
+> - **Names vs Boxes:** Variables are names in a namespace bound to heap objects; every object has `id`, `type`, value, and refcount.
+> - **Definition Time vs Call Time:** `def` and `class` are executable statements; default arguments are evaluated once at `def` time, while body names are resolved at call time.
+> - **Fast vs Slow:** Locals use `LOAD_FAST` (frame array index); globals/builtins use `LOAD_GLOBAL` (dict lookup).
+>
+> ### 3. Interview Checklist
+> - [ ] Describe Python as "compiled to bytecode, then executed by a VM"
+> - [ ] Explain variables as labels/names bound to objects, not memory boxes
+> - [ ] Spot shared mutable defaults (`def f(x=[])`) and replace with `None`
+> - [ ] Use `==` for values and `is` only for `None` / sentinels
+
 ## Check yourself
 
 > [!check]
@@ -435,6 +500,13 @@ For more practice, take the full quiz set [Python interview: how Python runs you
 - [Python reference: execution model](https://docs.python.org/3/reference/executionmodel.html)
 - [`dis` — disassembler for Python bytecode](https://docs.python.org/3/library/dis.html)
 - [Ned Batchelder — Facts and myths about Python names and values](https://nedbatchelder.com/text/names.html)
+
+## Summary
+
+- **Two-step execution:** CPython compiles source to bytecode (cached as `.pyc` for imported modules) and runs it in a virtual machine.
+- **Names bound to objects:** Assignment binds a label to an object without copying; `==` checks value equality while `is` checks identity.
+- **Definition time vs call time:** `def` executes when reached and evaluates default arguments once, which causes the mutable default trap.
+- **Cached imports & fast locals:** `sys.modules` caches imported modules after their first run, and local variables use fast array-indexed `LOAD_FAST` lookups.
 
 ## Next
 

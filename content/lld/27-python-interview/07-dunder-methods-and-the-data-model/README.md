@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Golden rule:** Dunders are called **by Python, on the type**, not by you. Define `__repr__` always (for debugging), `__eq__` and `__hash__` *together*, and return `NotImplemented` (not `False` or an exception) when you don't know how to handle the other operand.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Run the section 3 file, then delete `__hash__` from `Money` and re-run — `{a, Money(500)}` in `main()` now raises `TypeError: unhashable type: 'Money'`. Then run the [data-model lab](#try-it--data-model-lab-runnable) below (13 asserted probes). In [LLD Studio](/tools/lld-studio/) model `Money` as a **value object**: equality by value, immutable, hashable.
 
 
@@ -539,6 +541,69 @@ More practice on the same ideas:
 
 For more practice, take the full quiz set [Python interview: dunder methods and the data model](/practice/quiz/python-interview-dunder-data-model/) (16 questions).
 
+## Quiz
+
+<details>
+<summary><strong>1. What is the difference between `__repr__` and `__str__`?</strong></summary>
+
+`__repr__` is unambiguous and aimed at developers (used by containers and the REPL); `__str__` is human-readable for `print()` and `str()`, falling back to `__repr__` if omitted.
+
+</details>
+
+<details>
+<summary><strong>2. What happens if you define `__eq__` without `__hash__`?</strong></summary>
+
+Python sets `__hash__ = None`, making instances unhashable so they cannot be used as `dict` keys or `set` members.
+
+</details>
+
+<details>
+<summary><strong>3. Why should a binary dunder like `__add__` return `NotImplemented` instead of raising `TypeError` for unknown types?</strong></summary>
+
+Returning `NotImplemented` tells Python to try the right operand's reflected method (`other.__radd__(self)`) before giving up with `TypeError`.
+
+</details>
+
+<details>
+<summary><strong>4. Why does `sum([Money(1), Money(2)])` require `__radd__`?</strong></summary>
+
+`sum()` starts with `0`, so the first step evaluates `0 + Money(1)`. `int.__add__` returns `NotImplemented`, causing Python to call `Money.__radd__(0)`.
+
+</details>
+
+<details>
+<summary><strong>5. If you patch `obj.__len__ = lambda: 99` on an instance, what does `len(obj)` return?</strong></summary>
+
+It still calls `type(obj).__len__(obj)` because Python looks up special (dunder) methods on the **type**, not in the instance `__dict__`.
+
+</details>
+
+<details>
+<summary><strong>6. What is the difference between `NotImplemented` and `NotImplementedError`?</strong></summary>
+
+`NotImplemented` is a singleton return value for unsupported binary operations; `NotImplementedError` is an exception raised by unimplemented abstract/stub methods.
+
+</details>
+
+For more practice, take the full 16-question quiz: [Dunder Methods and the Data Model](/practice/quiz/lld-py-07-dunder-methods-data-model/).
+
+> [!cheatsheet] Dunder Methods and the Data Model — Master Cheat Sheet
+> ### 1. Core Protocols
+> - **Representation:** Always write `__repr__` (unambiguous); add `__str__` only for user-facing formatting.
+> - **Equality & Hashing:** Define `__eq__` and `__hash__` together over immutable fields; equal objects must have equal hashes.
+> - **Ordering & Truthiness:** Implement `__lt__` + `@functools.total_ordering` for comparisons; `bool(x)` checks `__bool__`, then `__len__`, else `True`.
+>
+> ### 2. Operators, Sequences & Lookup
+> - **Binary Operators:** Return `NotImplemented` (never `NotImplementedError`) for unknown types so `__radd__` / `__req__` can run.
+> - **Sequences:** `__len__` + `__getitem__` (supporting `int` and `slice`) enable indexing, iteration, `in`, and `reversed()`; `__iter__` and `__contains__` take priority if defined.
+> - **Type-Level Lookup:** Built-ins (`len(x)`, `x + y`) look up dunders on `type(x)`, bypassing `x.__dict__`.
+>
+> ### 3. Interview Checklist
+> - [ ] Always define `__repr__`; never do I/O or raise inside `__str__` / `__repr__`
+> - [ ] Keep value objects immutable (`@dataclass(frozen=True)`) when hashing
+> - [ ] Implement `__radd__` when supporting `sum()` or mixed-type arithmetic
+> - [ ] Use `__call__` for stateful callables (strategies, validators, class decorators)
+
 ## Check yourself
 
 > [!check]
@@ -559,6 +624,13 @@ For more practice, take the full quiz set [Python interview: dunder methods and 
 - [Python data model](https://docs.python.org/3/reference/datamodel.html)
 - [`functools.total_ordering`](https://docs.python.org/3/library/functools.html#functools.total_ordering)
 - Luciano Ramalho, *Fluent Python* (2nd ed.), Part II: Data structures / the Python data model
+
+## Summary
+
+- **Python protocols:** Built-ins and operators (`len`, `+`, `==`, `[]`, `for`, `with`) dispatch to dunder methods looked up on the **type**, not the instance.
+- **`__repr__` vs `__str__`:** Always implement `__repr__` for debugging; add `__str__` only when end users need a different format.
+- **Hash invariant:** Defining `__eq__` disables `__hash__` unless you also implement `__hash__` over the same immutable fields.
+- **Reflected ops:** Return `NotImplemented` for unsupported operands so Python can fall back to `__radd__` and friends before raising `TypeError`.
 
 ## Next
 

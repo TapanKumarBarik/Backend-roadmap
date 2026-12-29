@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The high-level code owns the contract; the details plug into it.** Design the abstraction from the caller's needs, not from one vendor's API.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Take a class of yours that creates its own `EmailSender` inside. Change it to receive a `Channel` through the constructor, and write a fake that records what it was sent.
 
 ## A puzzle: one service, three notifiers
@@ -490,6 +492,40 @@ Not yet         one implementation and no fake = delete the interface; wait for 
 Smells          premature abstraction, speculative generality, wrong abstraction
 ```
 
+## Quiz
+
+1. **What does the Dependency Inversion Principle (DIP) actually invert?**
+   <details><summary>Show Answer</summary>It inverts the source-code dependency arrow: instead of high-level policy depending on low-level details (`Notifier -> EmailSender`), both depend on an abstraction owned by the high-level policy (`Notifier -> Channel <- EmailChannel`).</details>
+2. **How do Dependency Inversion and Dependency Injection differ?**
+   <details><summary>Show Answer</summary>**Dependency Inversion** is the design principle (depend on abstractions); **Dependency Injection** is the technique of passing the concrete or fake implementation in from outside (e.g. via the constructor).</details>
+3. **Why should you design an abstraction from the caller's needs rather than a vendor's SDK?**
+   <details><summary>Show Answer</summary>Vendor-shaped contracts leak transport details (SMTP hosts, HTTP codes, SQL) into callers and break when you swap providers.</details>
+4. **What makes an abstraction "leaky"?**
+   <details><summary>Show Answer</summary>When callers must know implementation details—such as file paths, SQL errors, or HTTP status codes—to use the contract correctly.</details>
+5. **When is it wrong to add an interface or abstraction?**
+   <details><summary>Show Answer</summary>When there is only **one** implementation and no test fake or second variant needed; wait for the second real case before adding indirection.</details>
+6. **How does DIP make unit testing fast and deterministic?**
+   <details><summary>Show Answer</summary>Because the contract is small and injected, tests can pass an in-memory **fake** that records calls instead of hitting real networks or databases.</details>
+
+For more practice, take the full quiz set [LLD: Designing Abstractions & Dependency Inversion](/practice/quiz/lld-core-30-02-abstractions-dip/) (16 questions).
+
+> [!cheatsheet] Designing Abstractions & DIP — Master Cheat Sheet
+> ### 1. Dependency Inversion & Injection
+> - **DIP:** High-level policy owns the abstraction; low-level details implement it (`Notifier -> Channel <- EmailChannel`).
+> - **DI (Technique):** Pass collaborators in via constructor/parameters—no `new EmailSender()` hardcoded inside `Notifier`.
+> - **Test Fakes:** Small, caller-owned contracts make in-memory fakes trivial to inject.
+>
+> ### 2. Good vs. Leaky Contracts
+> - **Caller Language:** Name operations by *what* the caller wants (`send(user, text)`), not *how* (`post_sendgrid_json`).
+> - **No Leaks:** Do not expose SMTP hosts, SQL errors, or HTTP status codes in the contract.
+> - **Rule of Two:** Wait for a second real implementation or a test seam before introducing an interface.
+>
+> ### 3. Design Checklist
+> - [ ] Define the contract in the high-level module using the caller's domain terms
+> - [ ] Inject dependencies through `__init__` / constructor parameters
+> - [ ] Translate vendor-specific exceptions into domain errors at the adapter boundary
+> - [ ] Delete speculative interfaces that only have one concrete class and no test fake
+
 ## Check yourself
 
 > [!check]
@@ -511,6 +547,13 @@ Smells          premature abstraction, speculative generality, wrong abstraction
 - [Joel Spolsky: The Law of Leaky Abstractions](https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/)
 - [Python docs: `unittest.mock` and test doubles](https://docs.python.org/3/library/unittest.mock.html)
 - [Microsoft Learn: Dependency injection in .NET](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection)
+
+## Summary
+
+- **Invert the dependency:** High-level code owns the abstraction (`Channel`) and low-level adapters (`EmailChannel`, `FakeChannel`) plug into it.
+- **Inject from outside:** Pass dependencies into constructors so production code and fast in-memory test fakes share the exact same seam.
+- **Design from caller needs:** Keep contracts small, stable, and free of vendor leaks like SMTP hosts, SQL, or HTTP status codes.
+- **Avoid premature abstraction:** Wait until you have a second real implementation or a testing need before adding an interface.
 
 ## Next
 

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Publishers know topics, not subscribers; one bad subscriber must not stop the others.** Deliver from a snapshot, outside the lock.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 
@@ -411,6 +413,70 @@ Empty    publish with no subscribers is not an error
 ```
 
 ## Check yourself
+
+> [!cheatsheet] In-Memory Pub-Sub Broker — Master Cheat Sheet
+> ### 1. Delivery, Isolation & Replay
+> - **Snapshot Delivery:** Copy the subscriber list under the lock, then release the lock before invoking handlers so callbacks can `subscribe`/`unsubscribe` without `RuntimeError` or deadlock.
+> - **Fault Isolation:** Wrap each subscriber call in `try/except` and record errors per subscriber so one failing handler never aborts delivery to others.
+> - **Slow-Consumer Isolation:** Give each subscriber its own bounded `Queue` / `Channel` and worker so one slow consumer cannot stall the publisher or fast consumers.
+> - **Offset Replay:** Store messages in an append-only log per topic and track a per-consumer `offset` cursor to support `seek(offset)` and reconnect replay.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Treat publishing to a topic with zero subscribers as a clean no-op
+> - [ ] Support Consumer Groups via one shared queue per `(topic, group_id)`
+> - [ ] Evict or close disconnected short-lived subscribers (e.g., WebSockets) to prevent leaks
+> - [ ] Never hold the broker lock while executing user-supplied subscriber callbacks
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question In-Memory Pub-Sub Quiz](/practice/quiz/lld-sys-37-01-in-memory-pub-sub/).
+
+<details>
+<summary><strong>1. Why must <code>publish()</code> iterate over a copy (snapshot) of the subscriber list outside the lock?</strong></summary>
+
+A subscriber callback might call <code>subscribe()</code> or <code>unsubscribe()</code> during delivery. Iterating the live collection mutates it mid-loop, and holding the lock during callbacks risks deadlocks if a handler calls back into the broker.
+</details>
+
+<details>
+<summary><strong>2. What should happen when one subscriber raises an exception during <code>publish()</code>?</strong></summary>
+
+Catch and record the error for that subscriber, then continue delivering the message to all remaining subscribers.
+</details>
+
+<details>
+<summary><strong>3. How do you prevent one slow subscriber from slowing down all other subscribers on the same topic?</strong></summary>
+
+Give each subscriber its own bounded queue and dedicated consumer worker. The publisher enqueues non-blockingly and drops or flags slow consumers without delaying fast ones.
+</details>
+
+<details>
+<summary><strong>4. What is the difference between fan-out pub-sub and a Consumer Group?</strong></summary>
+
+In fan-out, every subscriber gets its own copy of every message. In a Consumer Group, all workers in <code>(topic, group_id)</code> pull from one shared queue so each message is processed by only one worker in the group.
+</details>
+
+<details>
+<summary><strong>5. How do you support message replay after a subscriber crashes and restarts?</strong></summary>
+
+Persist published messages in an append-only log per topic and track an integer <code>offset</code> per <code>(topic, subscriber)</code>; on reconnect, serve from <code>log[offset:]</code>.
+</details>
+
+<details>
+<summary><strong>6. Should publishing to a topic with zero subscribers raise an error?</strong></summary>
+
+No. Publishers are decoupled from subscribers and should not know or care whether anyone is currently listening; returning <code>0</code> delivered is normal.
+</details>
+
+---
+
+## Summary
+
+- **Snapshot & unlock:** Copy subscribers under the lock and invoke handlers outside it so dynamic `subscribe`/`unsubscribe` never deadlocks or mutates mid-iteration.
+- **Per-subscriber isolation:** Catch exceptions per handler and isolate slow consumers behind their own bounded queues.
+- **Consumer groups & replay:** Share a queue per `(topic, group_id)` for competing consumers, and back topics with an append-only log + offsets for replay.
+- **Clean lifecycle:** Empty topics are valid no-ops, and transient subscribers must be unsubscribed/evicted on disconnect to avoid leaks.
 
 > [!check]
 > - I can map topics to subscribers and publish to each

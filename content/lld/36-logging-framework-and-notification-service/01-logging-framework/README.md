@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Gate first, format second, deliver last.** A dropped line should cost almost nothing, and a slow sink must never block the caller.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Read the puzzle at the top and predict its output before you open the answer.
 
 
@@ -414,6 +416,69 @@ Visible  keep a dropped counter, never lose lines silently
 ```
 
 ## Check yourself
+
+> [!cheatsheet] Logging Framework — Master Cheat Sheet
+> ### 1. Pipeline & Non-Blocking Design
+> - **Gate First:** Check `level >= min_level` before building or formatting any message; pass `Callable[[], str]` / `Func<string>` for expensive payloads so disabled `DEBUG` logs allocate nothing.
+> - **Separate Concerns:** `Formatter` (Strategy: text, JSON, redacting) converts a `LogRecord` to a string; `Appender` (Observer/Sink: console, file, OTel) writes it.
+> - **Bounded Async Queue:** Wrap slow I/O sinks in `AsyncAppender` (`queue.Queue(maxsize=...)` / `Channel.CreateBounded`). Use non-blocking enqueue (`put_nowait` / `TryWrite`) and increment `dropped_count` on overflow.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Never hold a global logger lock across disk `fsync()` or network I/O
+> - [ ] Bound the async queue to prevent OOM during sink outages
+> - [ ] Expose `dropped_count` as a metric so backpressure loss is observable
+> - [ ] Drain and flush remaining queued logs gracefully on `close()` / `DisposeAsync()`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Logging Framework Quiz](/practice/quiz/lld-sys-36-01-logging-framework/).
+
+<details>
+<summary><strong>1. Why must the level check happen before formatting or evaluating the message?</strong></summary>
+
+When <code>DEBUG</code> is disabled in production, checking the level first avoids allocating <code>LogRecord</code> objects and serializing large payloads (such as <code>json.dumps(cart)</code>) that will be discarded anyway.
+</details>
+
+<details>
+<summary><strong>2. Why does <code>logger.debug(json.dumps(cart))</code> still burn CPU even when <code>min_level</code> is <code>INFO</code>?</strong></summary>
+
+Both Python and C# evaluate method arguments <strong>eagerly</strong> before entering <code>logger.debug()</code>. Passing a lazy lambda (<code>lambda: json.dumps(cart)</code> / <code>Func&lt;string&gt;</code>) or guarding with <code>is_enabled()</code> defers evaluation until the gate passes.
+</details>
+
+<details>
+<summary><strong>3. What happens if a synchronous <code>FileAppender</code> holds a global lock during disk <code>fsync()</code>?</strong></summary>
+
+Every request thread calling <code>logger.info()</code> piles up on that single mutex, turning a 350ms disk stall into a service-wide latency spike and health-check timeout.
+</details>
+
+<details>
+<summary><strong>4. Why should an <code>AsyncAppender</code> use a bounded queue rather than an unbounded queue?</strong></summary>
+
+If the downstream sink goes down or slows to a crawl, an unbounded queue accumulates millions of log strings in RAM until the process crashes with Out-Of-Memory (OOM).
+</details>
+
+<details>
+<summary><strong>5. What should <code>AsyncAppender</code> do when its bounded queue is full?</strong></summary>
+
+Drop the log line (or apply a drop-oldest/drop-newest policy), return immediately so the caller thread never blocks, and increment a visible <code>dropped_count</code> counter/metric.
+</details>
+
+<details>
+<summary><strong>6. Why separate <code>Formatter</code> from <code>Appender</code> instead of putting JSON formatting inside <code>FileAppender</code>?</strong></summary>
+
+Combining them creates an $N \times M$ class explosion. Keeping <code>Formatter</code> as a Strategy and <code>Appender</code> as a Sink lets any formatter pair with any destination without duplicating code.
+</details>
+
+---
+
+## Summary
+
+- **Three-stage pipeline:** Gate by `LogLevel` first, format via a `Formatter` strategy second, and deliver to `Appender` sinks last.
+- **Lazy evaluation:** Accept `Callable` / `Func<string>` or check `is_enabled()` so suppressed debug logs incur near-zero CPU and allocation cost.
+- **Backpressure over blocking:** An `AsyncAppender` with a bounded queue (`queue.Queue` / `Channel.CreateBounded`) decouples request threads from slow disk or network sinks.
+- **Observable loss:** Track `dropped_count` when the queue overflows and flush cleanly on shutdown, never letting logging stall or OOM the application.
 
 > [!check]
 > - I can separate level filtering, formatting and delivery

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **An immutable `Card`, a Fisher-Yates shuffle with an injected random source, and scoring as a strategy.** The data never changes; only the question "what is this hand worth?" does.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Card`, `Deck` and `HandEvaluator` with two evaluators, and mark which class knows about aces.
 
 ## A puzzle: the same ace, high and low
@@ -465,6 +467,70 @@ Blackjack ace: count all aces as 1, add 10 once if it still fits in 21
 ---
 
 ## Check yourself
+
+> [!cheatsheet] Deck of Cards — Master Cheat Sheet
+> ### 1. Value Objects, Shuffling & Scoring Strategy
+> - **Immutable `Card`:** Use `@dataclass(frozen=True)` (Python) or `sealed record` (C#) with `rank` and `suit`; equal by value and safe in `set`/`dict`.
+> - **Fisher-Yates Shuffle:** Loop `i` from `n - 1` down to `1`, pick `j = rng.randint(0, i)`, and swap `a[i], a[j]` so all $N!$ permutations are equally likely.
+> - **Injected RNG:** Pass `random.Random` / `rand_below` into `shuffle()` so seeded tests are reproducible.
+> - **Swappable `HandEvaluator`:** Keep `Card` game-agnostic; inject a `HandEvaluator` Strategy (`BlackjackEvaluator`, `HighCardEvaluator`) so `winner()` never hardcodes rank rules.
+>
+> ### 2. Design & Interview Checklist
+> - [ ] Draw from the tail (`pop()`) in $O(1)$ instead of `pop(0)` ($O(n)$)
+> - [ ] Never expose the mutable internal `_cards` list directly
+> - [ ] Count Blackjack Aces as `11` initially and subtract `10` while `total > 21 and aces > 0`
+> - [ ] Guard multi-table shoes with a lock or single-threaded actor if dealers share a deck
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Deck of Cards Quiz](/practice/quiz/lld-sys-39-02-deck-of-cards/).
+
+<details>
+<summary><strong>1. Why should <code>Card</code> be an immutable value object (<code>@dataclass(frozen=True)</code> / <code>sealed record</code>)?</strong></summary>
+
+Two <code>Card("A", "S")</code> instances represent the same card, so they must compare equal by value and have a stable hash for <code>set</code>/<code>dict</code> membership without ever mutating rank or suit.
+</details>
+
+<details>
+<summary><strong>2. Why is swapping each index <code>i</code> with a random index in <code>0..n-1</code> biased, unlike Fisher-Yates (<code>0..i</code>)?</strong></summary>
+
+Choosing from <code>0..n-1</code> $n$ times creates $N^N$ equally likely outcomes, which does not divide $N!$ evenly (for $N \ge 3$), so some permutations occur more often than others. Fisher-Yates produces exactly $N!$ paths.
+</details>
+
+<details>
+<summary><strong>3. Why should <code>Card</code> not store a hardcoded integer <code>value</code> (like Ace = 11)?</strong></summary>
+
+Ace is 11 or 1 in Blackjack, 14 in Ace-high Poker, and 1 in Ace-low games. Moving scoring into a <code>HandEvaluator</code> Strategy lets one <code>Card</code> and <code>Deck</code> serve any card game.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>Deck.draw()</code> pop from the end of the list instead of index <code>0</code>?</strong></summary>
+
+<code>pop()</code> from the tail is $O(1)$, whereas <code>pop(0)</code> shifts all remaining elements in $O(N)$ time.
+</details>
+
+<details>
+<summary><strong>5. How does <code>BlackjackEvaluator</code> score a hand with two Aces and a Nine?</strong></summary>
+
+It starts with both Aces as 11 (<code>11 + 11 + 9 = 31</code>), then converts one Ace to 1 by subtracting 10 while <code>total &gt; 21</code>, yielding <code>21</code> instead of busting.
+</details>
+
+<details>
+<summary><strong>6. How do you make <code>Deck.shuffle()</code> deterministic in unit tests?</strong></summary>
+
+Inject the random source (e.g., <code>random.Random(seed)</code> or a scripted <code>rand_below</code> function) into the deck/shuffler rather than calling global <code>random</code> state.
+</details>
+
+---
+
+## Summary
+
+- **Value object cards:** Model `Card(rank, suit)` as an immutable, hashable value object with no game-specific scoring baked in.
+- **Unbiased, testable shuffle:** Use Fisher-Yates (`0..i`) with an injected RNG so every permutation is uniform and tests are repeatable.
+- **$O(1)$ dealing:** Keep `_cards` private and deal from the tail (`pop()`) so cards are never duplicated or shifted in $O(N)$.
+- **Strategy-based scoring:** Swap `HandEvaluator` implementations (Blackjack, High-Card, Poker) without touching `Card` or `Deck`.
 
 > [!check]
 > - I can model a card as an immutable value object that works as a set member

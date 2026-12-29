@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: Exceptions Done Right",
+  "topic": "python",
+  "difficulty": "intermediate",
+  "module": "lld/27-python-interview/12-exceptions-done-right/README.md",
+  "description": "try/except/else/finally semantics, exception chaining (from vs __context__), EAFP vs LBYL, ExceptionGroup, and service error design.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In `try / except / else / finally`, when does the `else` block run?",
+      "options": [
+        { "id": "a", "text": "Always, even if `try` raised" },
+        { "id": "b", "text": "Only if `try` completed without raising an exception" },
+        { "id": "c", "text": "Only if `except` ran" },
+        { "id": "d", "text": "After `finally`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`else` runs only on success, and exceptions inside `else` are not caught by the preceding `except` clauses."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens if a `finally` block executes `return 'done'` while an exception is propagating?",
+      "options": [
+        { "id": "a", "text": "The exception still propagates" },
+        { "id": "b", "text": "The exception is silently swallowed and `'done'` is returned" },
+        { "id": "c", "text": "Python raises `SyntaxError`" },
+        { "id": "d", "text": "Both `'done'` and the exception are returned" }
+      ],
+      "answer": ["b"],
+      "explanation": "A `return` inside `finally` overrides any pending return and swallows in-flight exceptions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a bare `except:` considered worse than `except Exception:`?",
+      "options": [
+        { "id": "a", "text": "Bare `except:` also catches `KeyboardInterrupt` and `SystemExit` (`BaseException`)" },
+        { "id": "b", "text": "Bare `except:` is slower" },
+        { "id": "c", "text": "`except Exception:` catches syntax errors" },
+        { "id": "d", "text": "Bare `except:` cannot log" }
+      ],
+      "answer": ["a"],
+      "explanation": "Catching `BaseException` swallows Ctrl-C and `sys.exit()`, making processes unresponsive."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does `raise DomainError('failed') from err` set?",
+      "options": [
+        { "id": "a", "text": "Sets `DomainError.__cause__ = err` (explicit chaining)" },
+        { "id": "b", "text": "Deletes `err`'s traceback" },
+        { "id": "c", "text": "Suppresses `DomainError`" },
+        { "id": "d", "text": "Converts `err` into a string" }
+      ],
+      "answer": ["a"],
+      "explanation": "`from err` records `err` as `__cause__` so tracebacks show the root infrastructure cause."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `raise DomainError('failed') from None` do?",
+      "options": [
+        { "id": "a", "text": "Raises `None`" },
+        { "id": "b", "text": "Sets `__cause__ = None` and `__suppress_context__ = True` to hide the original exception from tracebacks" },
+        { "id": "c", "text": "Re-raises the original exception" },
+        { "id": "d", "text": "Logs a warning" }
+      ],
+      "answer": ["b"],
+      "explanation": "`from None` suppresses the implicit `__context__` chain when displaying the traceback."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In `try: raise KeyError('k')` followed by `except LookupError:` then `except KeyError:`, which clause runs?",
+      "options": [
+        { "id": "a", "text": "`except KeyError:`" },
+        { "id": "b", "text": "`except LookupError:` because `KeyError` is a subclass of `LookupError` and it appears first" },
+        { "id": "c", "text": "Both clauses" },
+        { "id": "d", "text": "Neither" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python matches `except` clauses top-to-bottom; always list more specific subclasses before base classes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happens to the exception variable `e` after `except ValueError as e:` finishes?",
+      "options": [
+        { "id": "a", "text": "It remains in local scope" },
+        { "id": "b", "text": "Python deletes `e` at the end of the `except` block to break traceback reference cycles" },
+        { "id": "c", "text": "It becomes `None`" },
+        { "id": "d", "text": "It becomes global" }
+      ],
+      "answer": ["b"],
+      "explanation": "Python clears `e` on exit from the `except` block (`del e`), so accessing `e` afterwards raises `NameError`."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does EAFP (`try: with open(p) ... except FileNotFoundError:`) often beat LBYL (`if os.path.exists(p): open(p)`)?",
+      "options": [
+        { "id": "a", "text": "LBYL has a race condition: the file can be deleted between `exists()` and `open()`" },
+        { "id": "b", "text": "`os.path.exists` is deprecated" },
+        { "id": "c", "text": "`open()` never raises `FileNotFoundError`" },
+        { "id": "d", "text": "EAFP runs in a separate thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "EAFP avoids check-then-act races against external state like filesystems and concurrent dictionaries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is `except*` (Python 3.11+) used for?",
+      "options": [
+        { "id": "a", "text": "Catching all exceptions like bare `except:`" },
+        { "id": "b", "text": "Handling matching sub-exceptions inside an `ExceptionGroup` and re-raising the rest" },
+        { "id": "c", "text": "Retrying failed functions" },
+        { "id": "d", "text": "Catching syntax errors" }
+      ],
+      "answer": ["b"],
+      "explanation": "`except* T` splits an `ExceptionGroup`, handles matching exceptions of type `T`, and propagates any remaining exceptions."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Inside an `except` block, bare `raise` preserves the original traceback frames.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bare `raise` re-raises the active exception with its full original traceback intact."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens when a background `threading.Thread` raises an uncaught exception?",
+      "options": [
+        { "id": "a", "text": "It crashes the main thread immediately" },
+        { "id": "b", "text": "It terminates only that thread and invokes `threading.excepthook`" },
+        { "id": "c", "text": "It retries the thread" },
+        { "id": "d", "text": "It raises in `t.join()` automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Uncaught thread exceptions kill only that thread (unlike `Future.result()`, which re-raises on the caller)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens when an `asyncio.create_task()` coroutine raises an exception and nobody awaits it?",
+      "options": [
+        { "id": "a", "text": "It crashes the event loop immediately" },
+        { "id": "b", "text": "The exception sits on the task silently until awaited (or logged on GC)" },
+        { "id": "c", "text": "It is converted to `None`" },
+        { "id": "d", "text": "It restarts the task" }
+      ],
+      "answer": ["b"],
+      "explanation": "Failed tasks surface their exception when awaited or via `task.exception()`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the best practice for logging exceptions in a layered backend service?",
+      "options": [
+        { "id": "a", "text": "Catch, log, and re-raise at every single layer" },
+        { "id": "b", "text": "Log once at the outer boundary with `logger.exception(...)` and let domain errors propagate cleanly" },
+        { "id": "c", "text": "Print `str(err)` and return `None`" },
+        { "id": "d", "text": "Parse `str(err)` to pick HTTP status codes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Logging at every layer floods logs with duplicates; translate with `from` at adapters and log once at the boundary."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should domain exceptions carry structured attributes (e.g. `self.reason`) rather than relying on `str(err)`?",
+      "options": [
+        { "id": "a", "text": "Parsing error message strings is brittle; structured fields make handling and testing reliable" },
+        { "id": "b", "text": "Python exceptions cannot have string messages" },
+        { "id": "c", "text": "`str(err)` is always empty" },
+        { "id": "d", "text": "Structured fields skip `__traceback__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `err.reason` or exception subclasses is resilient to wording changes in human-readable messages."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Using exceptions for ordinary control flow in tight hot paths is faster than `dict.get()` or `if` checks.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Raising and catching exceptions allocates tracebacks and unwinds frames; when misses are frequent, `dict.get()` is faster and clearer."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does `str(KeyError('user'))` return compared to `str(ValueError('user'))`?",
+      "options": [
+        { "id": "a", "text": "Both return `'user'` without quotes" },
+        { "id": "b", "text": "`KeyError` returns `\"'user'\"` (with `repr` quotes), while `ValueError` returns `'user'`" },
+        { "id": "c", "text": "`KeyError` returns `None`" },
+        { "id": "d", "text": "Both raise `TypeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "`KeyError.__str__` formats its argument with `repr()`, which can surprise log parsers."
+    }
+  ]
+}

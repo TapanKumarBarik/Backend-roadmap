@@ -1,0 +1,417 @@
+{
+  "title": "LLD: Your First Classes and Objects",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/28-python-basics-step-by-step/11-your-first-classes-and-objects/README.md",
+  "description": "Classes vs. objects, __init__ and self, class vs. instance attributes, shadowing, __repr__/__str__, references, and dataclasses.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the relationship between a class and an object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A class is a blueprint; an object is a concrete instance built from that blueprint"
+        },
+        {
+          "id": "b",
+          "text": "A class is a function; an object is a module"
+        },
+        {
+          "id": "c",
+          "text": "They are two names for the exact same thing"
+        },
+        {
+          "id": "d",
+          "text": "An object defines methods; a class holds only runtime values"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A class defines the structure and methods; each object (instance) has its own state created from it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Python, what does `self` refer to inside a method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The class itself"
+        },
+        {
+          "id": "b",
+          "text": "The specific object instance on which the method was called"
+        },
+        {
+          "id": "c",
+          "text": "The parent module"
+        },
+        {
+          "id": "d",
+          "text": "A global dictionary of all objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python passes the receiving instance as the first argument (`self`) to instance methods."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should per-object attributes like `name` or `items = []` be assigned?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Directly in the class body"
+        },
+        {
+          "id": "b",
+          "text": "Inside `__init__` on `self`"
+        },
+        {
+          "id": "c",
+          "text": "As global variables outside the class"
+        },
+        {
+          "id": "d",
+          "text": "Inside `__repr__`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assigning `self.items = []` inside `__init__` gives each object its own independent list."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you define `tags = []` in the class body and call `a.tags.append(\"x\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only `a` gets `\"x\"`"
+        },
+        {
+          "id": "b",
+          "text": "Python raises AttributeError"
+        },
+        {
+          "id": "c",
+          "text": "Every instance sharing the class attribute sees `\"x\"`"
+        },
+        {
+          "id": "d",
+          "text": "A new list is automatically copied for `a`"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Mutating a mutable class attribute affects the single shared list seen by all instances."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when you assign `a.species = \"wolf\"` on an instance `a` whose class has `species = \"dog\"`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes `Dog.species` for all dogs"
+        },
+        {
+          "id": "b",
+          "text": "It creates an instance attribute on `a` that shadows the class attribute for `a` only"
+        },
+        {
+          "id": "c",
+          "text": "It raises TypeError"
+        },
+        {
+          "id": "d",
+          "text": "It deletes `species` from the class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assigning on `a` creates an entry in `a.__dict__`, shadowing `Dog.species` without altering the class."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the main purpose of `__repr__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To delete an object from memory"
+        },
+        {
+          "id": "b",
+          "text": "To return an unambiguous, developer-friendly string representation for debugging"
+        },
+        {
+          "id": "c",
+          "text": "To compare two objects for equality"
+        },
+        {
+          "id": "d",
+          "text": "To make attributes private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`__repr__` is used by `repr()`, debuggers, and container printing (e.g. `[a, b]`)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Assigning `b = a` for two objects creates an independent deep copy of `a`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "`b = a` binds a second name to the exact same object in memory."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which module provides `@dataclass` to auto-generate `__init__`, `__repr__`, and `__eq__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "collections"
+        },
+        {
+          "id": "b",
+          "text": "dataclasses"
+        },
+        {
+          "id": "c",
+          "text": "typing"
+        },
+        {
+          "id": "d",
+          "text": "functools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The `dataclasses` module provides the `@dataclass` decorator."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In `@dataclass`, how do you safely give each instance its own empty list default?",
+      "options": [
+        {
+          "id": "a",
+          "text": "items: list = []"
+        },
+        {
+          "id": "b",
+          "text": "items: list = field(default_factory=list)"
+        },
+        {
+          "id": "c",
+          "text": "items: list = None()"
+        },
+        {
+          "id": "d",
+          "text": "items = list"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`field(default_factory=list)` calls `list()` per instance, avoiding a shared mutable default."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Python, prefixing an attribute with a single underscore (`self._balance`) makes it impossible to access from outside.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Single underscore is a convention signaling internal use; Python does not enforce hard privacy at runtime."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does `isinstance(a, Dog)` check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whether `a` is an instance of `Dog` or a subclass of `Dog`"
+        },
+        {
+          "id": "b",
+          "text": "Whether `a` has the exact same attributes as `Dog`"
+        },
+        {
+          "id": "c",
+          "text": "Whether `a` is a string named \"Dog\""
+        },
+        {
+          "id": "d",
+          "text": "Whether `Dog` is a module"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`isinstance(obj, Cls)` returns True if `obj` is an instance of `Cls` or any subclass of it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When you design a small system like a Library with Books, what design rule keeps classes clean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Put every method in one giant class"
+        },
+        {
+          "id": "b",
+          "text": "Give each class one clear responsibility and keep methods next to the data they use"
+        },
+        {
+          "id": "c",
+          "text": "Store all data in global dicts instead of objects"
+        },
+        {
+          "id": "d",
+          "text": "Use class attributes for every field"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cohesive classes own their own data and expose focused behaviour."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which built-in function returns a readable string for `print(obj)` when defined, falling back to `__repr__` if absent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "__str__"
+        },
+        {
+          "id": "b",
+          "text": "__init__"
+        },
+        {
+          "id": "c",
+          "text": "__len__"
+        },
+        {
+          "id": "d",
+          "text": "__dict__"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "`print(obj)` calls `__str__` if defined, and falls back to `__repr__`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which function from the `copy` module copies nested mutable objects recursively?",
+      "options": [
+        {
+          "id": "a",
+          "text": "copy.copy()"
+        },
+        {
+          "id": "b",
+          "text": "copy.deepcopy()"
+        },
+        {
+          "id": "c",
+          "text": "copy.shallow()"
+        },
+        {
+          "id": "d",
+          "text": "vars()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`copy.deepcopy()` recursively copies nested containers so changes to inner objects do not alias."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Composition means one object holds references to other objects (for example, a Library holding Books).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Composition models \"has-a\" relationships by storing collaborator objects as attributes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where are an instance's own attributes typically stored in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In `obj.__dict__`"
+        },
+        {
+          "id": "b",
+          "text": "In `sys.argv`"
+        },
+        {
+          "id": "c",
+          "text": "In `Cls.__bases__`"
+        },
+        {
+          "id": "d",
+          "text": "In `__init__.__code__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Standard Python instances store their per-instance attributes in `obj.__dict__` (accessible via `vars(obj)`)."
+    }
+  ]
+}

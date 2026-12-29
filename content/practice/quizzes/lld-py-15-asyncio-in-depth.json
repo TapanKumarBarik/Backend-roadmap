@@ -1,0 +1,213 @@
+{
+  "title": "LLD Python: asyncio in Depth",
+  "topic": "python",
+  "difficulty": "advanced",
+  "module": "lld/27-python-interview/15-asyncio-in-depth/README.md",
+  "description": "Event loop, coroutines vs tasks, TaskGroup vs gather, timeouts, Semaphore, asyncio.Lock, to_thread, and CancelledError.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What happens when you call `coro = fetch()` on an `async def fetch():` without `await`?",
+      "options": [
+        { "id": "a", "text": "`fetch` runs immediately in the background" },
+        { "id": "b", "text": "Nothing runs yet; it only creates a coroutine object" },
+        { "id": "c", "text": "It blocks the main thread" },
+        { "id": "d", "text": "It raises `RuntimeError`" }
+      ],
+      "answer": ["b"],
+      "explanation": "A coroutine object does nothing until awaited or scheduled with `create_task`, `gather`, or `TaskGroup`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between `await coro()` and `task = asyncio.create_task(coro())`?",
+      "options": [
+        { "id": "a", "text": "`await coro()` runs it sequentially right here; `create_task` schedules it on the loop to run concurrently" },
+        { "id": "b", "text": "`create_task` spawns a new OS process" },
+        { "id": "c", "text": "`await` runs in a thread pool" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wrapping a coroutine in a `Task` schedules it immediately so multiple tasks can overlap their `await` waits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does calling `time.sleep(0.5)` inside an `async def` break `asyncio.wait_for(..., timeout=0.1)`?",
+      "options": [
+        { "id": "a", "text": "Blocking the single event loop thread prevents the timeout callback from firing until `time.sleep` finishes" },
+        { "id": "b", "text": "`wait_for` ignores `time.sleep` by design" },
+        { "id": "c", "text": "`time.sleep` raises `CancelledError`" },
+        { "id": "d", "text": "`time.sleep` runs in another process" }
+      ],
+      "answer": ["a"],
+      "explanation": "A synchronous blocking call freezes the entire event loop, including scheduled timers and deadlines."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In what order does `await asyncio.gather(job('a', 0.3), job('b', 0.1))` return its results?",
+      "options": [
+        { "id": "a", "text": "Completion order: `['b', 'a']`" },
+        { "id": "b", "text": "Input order: `['a', 'b']`" },
+        { "id": "c", "text": "Random order" },
+        { "id": "d", "text": "Alphabetical order" }
+      ],
+      "answer": ["b"],
+      "explanation": "`gather` runs tasks concurrently (`b` finishes first), but returns results in the input argument order."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What advantage does `asyncio.TaskGroup` (Python 3.11+) have over `asyncio.gather`?",
+      "options": [
+        { "id": "a", "text": "Structured concurrency: if one task fails, sibling tasks are automatically cancelled and errors are raised as an `ExceptionGroup`" },
+        { "id": "b", "text": "It bypasses the GIL for CPU work" },
+        { "id": "c", "text": "It ignores exceptions" },
+        { "id": "d", "text": "It doesn't require an event loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "`TaskGroup` ensures no background tasks leak or keep running orphaned when one sibling fails."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: Because `asyncio` runs on one thread, two coroutines can never have a race condition on shared state.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If a read-modify-write spans an `await`, another coroutine can interleave at the `await` and overwrite the state; use `asyncio.Lock`."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you limit an `asyncio` fan-out of 1,000 requests so at most 20 run concurrently?",
+      "options": [
+        { "id": "a", "text": "Wrap each request in `async with asyncio.Semaphore(20):`" },
+        { "id": "b", "text": "Use `asyncio.sleep(20)`" },
+        { "id": "c", "text": "Use `threading.Lock()`" },
+        { "id": "d", "text": "Use `asyncio.gather` without limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "`asyncio.Semaphore(n)` caps the number of coroutines inside the critical section concurrently."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you call a synchronous blocking I/O library (like `requests.get`) safely from `async def`?",
+      "options": [
+        { "id": "a", "text": "`await asyncio.to_thread(requests.get, url)`" },
+        { "id": "b", "text": "Call `requests.get(url)` directly" },
+        { "id": "c", "text": "`asyncio.run(requests.get(url))`" },
+        { "id": "d", "text": "`await requests.get(url)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`asyncio.to_thread` runs the blocking function in the default thread pool executor without stalling the event loop."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happens when `task.cancel()` is called on a running task?",
+      "options": [
+        { "id": "a", "text": "The OS kills the thread immediately" },
+        { "id": "b", "text": "`asyncio.CancelledError` is thrown into the coroutine at its next `await`" },
+        { "id": "c", "text": "The task finishes normally and returns `None`" },
+        { "id": "d", "text": "The event loop stops" }
+      ],
+      "answer": ["b"],
+      "explanation": "Cancellation is cooperative: `CancelledError` is injected at the next `await`; clean up in `finally` and re-raise if caught."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should you never swallow `asyncio.CancelledError` without re-raising it?",
+      "options": [
+        { "id": "a", "text": "Swallowing it breaks timeouts (`wait_for`/`timeout`), `TaskGroup` cancellation, and graceful shutdown" },
+        { "id": "b", "text": "It causes a syntax error" },
+        { "id": "c", "text": "It deletes the event loop" },
+        { "id": "d", "text": "It converts the task to a thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Python 3.8+, `CancelledError` inherits from `BaseException`; catching and swallowing it leaves cancelled tasks stuck running."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you call `asyncio.run(work())` from inside an already-running `async def` function?",
+      "options": [
+        { "id": "a", "text": "It creates a nested event loop" },
+        { "id": "b", "text": "It raises `RuntimeError: asyncio.run() cannot be called from a running event loop`" },
+        { "id": "c", "text": "It runs `work()` in a thread" },
+        { "id": "d", "text": "It returns `work()`'s result" }
+      ],
+      "answer": ["b"],
+      "explanation": "Only call `asyncio.run()` once at the synchronous entry point; inside async code, just `await work()`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why should you keep a reference to fire-and-forget tasks created with `asyncio.create_task()`?",
+      "options": [
+        { "id": "a", "text": "The event loop only holds a weak reference, so an unreferenced task can be garbage-collected mid-execution" },
+        { "id": "b", "text": "`create_task` returns `None` otherwise" },
+        { "id": "c", "text": "To make the task run faster" },
+        { "id": "d", "text": "To bypass `Semaphore`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Store background tasks in a `set` with `task.add_done_callback(tasks.discard)` or use `TaskGroup`."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which primitive provides bounded producer-consumer backpressure in `asyncio`?",
+      "options": [
+        { "id": "a", "text": "`asyncio.Queue(maxsize=N)`" },
+        { "id": "b", "text": "`collections.deque()`" },
+        { "id": "c", "text": "`queue.Queue()`" },
+        { "id": "d", "text": "`list`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`await q.put(item)` suspends the producer when `maxsize` is reached, applying natural backpressure."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can you detect slow blocking callbacks on the event loop during development?",
+      "options": [
+        { "id": "a", "text": "Run with `asyncio.run(main(), debug=True)`" },
+        { "id": "b", "text": "Use `sys.getrefcount`" },
+        { "id": "c", "text": "Disable `await`" },
+        { "id": "d", "text": "Use `time.sleep(0)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Debug mode logs callbacks that block the loop longer than `slow_callback_duration` (default 100 ms)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How do you safely submit a coroutine to an event loop running in *another* thread?",
+      "options": [
+        { "id": "a", "text": "`asyncio.run_coroutine_threadsafe(coro, loop)`" },
+        { "id": "b", "text": "`asyncio.create_task(coro)`" },
+        { "id": "c", "text": "`await coro`" },
+        { "id": "d", "text": "`loop.run_until_complete(coro)` directly from the other thread" }
+      ],
+      "answer": ["a"],
+      "explanation": "`run_coroutine_threadsafe` safely schedules the coroutine on the target loop thread and returns a `concurrent.futures.Future`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Writing `for url in urls: await fetch(url)` executes all `fetch` calls concurrently.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`await` in a loop waits for each call to finish before starting the next (sequential); use `TaskGroup` or `gather` for concurrency."
+    }
+  ]
+}

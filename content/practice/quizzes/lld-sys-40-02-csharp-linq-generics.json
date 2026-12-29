@@ -1,0 +1,211 @@
+{
+  "title": "LLD: C# Collections, LINQ & Generics",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/40-csharp-basics-step-by-step/02-collections-linq-and-generics/README.md",
+  "description": "Deferred LINQ execution, ToList() snapshots, GroupBy vs itertools.groupby, TryGetValue, reified generics, and AsReadOnly().",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does 'var q = nums.Where(n => n > 1);' actually run the predicate?",
+      "options": [
+        { "id": "a", "text": "Immediately on that line" },
+        { "id": "b", "text": "Only when 'q' is enumerated (e.g., foreach, ToList(), Count(), First())" },
+        { "id": "c", "text": "At compile time" },
+        { "id": "d", "text": "Only when nums is cleared" }
+      ],
+      "answer": ["b"],
+      "explanation": "LINQ uses deferred execution: Where/Select build a lazy recipe that runs upon enumeration."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If you build 'var q = nums.Where(n => n > 1);', add 4 to nums, and then call q.ToList(), is 4 included?",
+      "options": [
+        { "id": "a", "text": "Yes, because the query reads the current state of nums when enumerated" },
+        { "id": "b", "text": "No, because q captured a snapshot when created" },
+        { "id": "c", "text": "It throws InvalidOperationException" },
+        { "id": "d", "text": "Only if nums is an array" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because q is lazy, adding 4 before enumerating means 4 is seen when ToList() runs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does calling .ToList() on a LINQ query give you?",
+      "options": [
+        { "id": "a", "text": "A materialized snapshot that will not change if the source list is modified later" },
+        { "id": "b", "text": "Another lazy query" },
+        { "id": "c", "text": "A sorted dictionary" },
+        { "id": "d", "text": "A compile-time constant" }
+      ],
+      "answer": ["a"],
+      "explanation": "ToList() executes the query once and stores the results in a concrete List<T>."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Enumerating the same lazy LINQ query twice (e.g., Count() then foreach) executes the filter/projection pipeline twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Every enumeration re-runs the recipe from the start unless you materialize it once with ToList()."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does C# LINQ's GroupBy differ from Python's itertools.groupby?",
+      "options": [
+        { "id": "a", "text": "LINQ GroupBy gathers all matching keys anywhere in the sequence; itertools.groupby only groups consecutive neighbours" },
+        { "id": "b", "text": "LINQ GroupBy requires sorting first; itertools.groupby does not" },
+        { "id": "c", "text": "They behave identically on unsorted data" },
+        { "id": "d", "text": "LINQ GroupBy only works on integers" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Python you must sort by the key before calling itertools.groupby, or non-adjacent items form separate groups."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is 'if (dict.TryGetValue(k, out var v))' preferred over 'if (dict.ContainsKey(k)) return dict[k];'?",
+      "options": [
+        { "id": "a", "text": "TryGetValue hashes and probes the dictionary once instead of twice" },
+        { "id": "b", "text": "ContainsKey throws on missing keys" },
+        { "id": "c", "text": "TryGetValue sorts the dictionary" },
+        { "id": "d", "text": "dict[k] is O(N)" }
+      ],
+      "answer": ["a"],
+      "explanation": "TryGetValue avoids a redundant second hash lookup."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If a class exposes 'public IReadOnlyList<Line> Lines => _lines;', how can a caller still mutate _lines?",
+      "options": [
+        { "id": "a", "text": "By casting ((List<Line>)obj.Lines).Clear()" },
+        { "id": "b", "text": "By calling ToList()" },
+        { "id": "c", "text": "By using foreach" },
+        { "id": "d", "text": "It is completely impossible" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exposing the raw List<T> reference through an interface does not stop a downcast back to List<T>."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent callers from downcasting an IReadOnlyList<T> back to List<T> and mutating it?",
+      "options": [
+        { "id": "a", "text": "Return _lines.AsReadOnly() (a ReadOnlyCollection<T> wrapper)" },
+        { "id": "b", "text": "Return _lines as object" },
+        { "id": "c", "text": "Make _lines public" },
+        { "id": "d", "text": "Use ArrayList" }
+      ],
+      "answer": ["a"],
+      "explanation": "AsReadOnly() wraps the list in ReadOnlyCollection<T>, which throws NotSupportedException on any mutation attempt."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does List<int> in C# have lower memory overhead than List<Integer> in Java or list[int] in Python?",
+      "options": [
+        { "id": "a", "text": ".NET generics are reified, storing raw unboxed 32-bit ints in a contiguous int[]" },
+        { "id": "b", "text": "C# compresses integers with gzip" },
+        { "id": "c", "text": "C# List<int> has a fixed max size of 100" },
+        { "id": "d", "text": "Java and Python store ints on disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reified generics eliminate boxing and per-element heap object headers for value types."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A List<int> in C# can accidentally hold a string at runtime if you forget a type check.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "C# generics are statically type-checked by the compiler; adding a string to List<int> is a compile error."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Python construct is the closest counterpart to a lazy LINQ Where/Select chain?",
+      "options": [
+        { "id": "a", "text": "Generator expressions / itertools" },
+        { "id": "b", "text": "List comprehensions evaluated eagerly" },
+        { "id": "c", "text": "Sets" },
+        { "id": "d", "text": "Tuples" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generators evaluate lazily item-by-item only when iterated."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the puzzle, after 'snapshot = query.ToList()' (holding 2,3,4), nums.Add(5) is called. What is snapshot.Count vs query.Count()?",
+      "options": [
+        { "id": "a", "text": "snapshot.Count is 3, query.Count() is 4" },
+        { "id": "b", "text": "Both are 3" },
+        { "id": "c", "text": "Both are 4" },
+        { "id": "d", "text": "snapshot.Count is 4, query.Count() is 3" }
+      ],
+      "answer": ["a"],
+      "explanation": "snapshot is a frozen List<int> of 3 items, while query re-evaluates over nums and sees 5 as well."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In C# LINQ, how do you sort by Total descending and break ties by Name ascending?",
+      "options": [
+        { "id": "a", "text": ".OrderByDescending(r => r.Total).ThenBy(r => r.Name)" },
+        { "id": "b", "text": ".OrderByDescending(r => r.Total).OrderBy(r => r.Name)" },
+        { "id": "c", "text": ".SortBy(r => r.Total)" },
+        { "id": "d", "text": ".GroupBy(r => r.Name)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calling a second OrderBy replaces the primary sort; secondary keys must use ThenBy."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Calling .OrderBy(x => x.A).OrderBy(x => x.B) preserves x.A as the primary sort key.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must use .ThenBy(x => x.B) for secondary sorting; a second OrderBy discards the first ordering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which interface should a domain class return for a read-only dictionary property?",
+      "options": [
+        { "id": "a", "text": "IReadOnlyDictionary<K, V>" },
+        { "id": "b", "text": "Dictionary<K, V>" },
+        { "id": "c", "text": "Hashtable" },
+        { "id": "d", "text": "IDictionary" }
+      ],
+      "answer": ["a"],
+      "explanation": "IReadOnlyDictionary<K, V> exposes lookup and enumeration without Add/Remove/Clear."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does 'var rows = orders.GroupBy(o => o.Item1)...' do before 'foreach (var r in rows)' runs?",
+      "options": [
+        { "id": "a", "text": "Nothing executes yet; it builds the deferred query pipeline" },
+        { "id": "b", "text": "It allocates all grouped lists immediately" },
+        { "id": "c", "text": "It sorts orders in place" },
+        { "id": "d", "text": "It mutates orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "GroupBy, Select, OrderByDescending, and ThenBy are all deferred until foreach iterates rows."
+    }
+  ]
+}
