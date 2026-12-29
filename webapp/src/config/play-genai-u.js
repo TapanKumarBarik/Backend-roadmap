@@ -1,0 +1,131 @@
+// The words of four pieces of the LangChain and LangGraph track (lessons 11, 12, 14 and 16: lib/play/widgets/genaiLc{Crash,Reducer,Recursion,Resume}.js, group "genaiu"). Loaded with the piece,
+// never from the first-page bundle. Every figure a piece shows comes from the lesson's own printed output or from counting in the piece; none is written here.
+
+export const PLAY_GENAI_U = {
+  crash: {
+    toy: 'Lab step 1 and Program 2 of the lesson, counted instead of run. Each step stands for a paid call, and the service fails once at step k and works on the second try. The chain is run again from its first step. The graph has a SQLite checkpoint and is resumed with invoke(None, config). A real job has steps of different cost, and the resume still runs the failing step a second time, so that step has to be safe to repeat.',
+    steps: 'Steps in the job',
+    at: 'The service fails once at step',
+    presets: 'Start from',
+    lab: 'The lab: five steps',
+    program2: 'Program 2: research, draft, publish',
+    program2Hint: 'In Program 2 only research and draft are paid calls; publish is the step that fails.',
+    result: (n, k, chain, graph) => `A job of ${n} steps whose step ${k} fails once: the chain makes ${chain} calls and the graph makes ${graph}. A job with no failure makes ${n}.`,
+    chainTitle: 'Chain: run it again from the start',
+    graphTitle: 'Graph with a checkpointer: resume from the saved step',
+    run1: 'Run 1',
+    run2Chain: 'Run 2, again',
+    run2Graph: 'Run 2, invoke(None, config)',
+    fails: 'fails',
+    again: 'again',
+    chipFails: (name) => `${name}, fails`,
+    chipAgain: (name) => `${name}, a call run 1 had already made`,
+    factCalls: 'Calls in all',
+    factCallsHow: (name, clean) => `${name}; a job with no failure makes ${clean}`,
+    factAgain: 'Finished steps done again',
+    factAgainHow: (name, k) => (name === 'chain' ? `the ${k} step${k === 1 ? '' : 's'} before the failing one are paid for twice, and the failing step runs again too` : 'none: the failing step runs again, the finished ones are read from the checkpoint'),
+    tableTitle: 'The lab\'s table, for the same number of steps',
+    tableHead: ['Crash at step', 'Chain: calls (run 1 + re-run)', 'Graph: calls (run 1 + resume)'],
+    note: 'The saving is exactly the work done before the failure, and it grows with the position of the failure. When step 1 fails the two are equal. The resume does not retry for you: the failing step ran once and raised, and the caller decided to run again.'
+  },
+  reducer: {
+    toy: 'Program 2 and Lab step 1 of the lesson, counted: the lists are numbers here, never built. A node proposes a change and the reducer of the key decides what it means. If a node returns the whole state, the old entries come back as a "change" and an appending reducer adds them a second time.',
+    partA: 'A node adds one line: return only the line, or return the whole state',
+    reducerLabel: 'Reducer on the list key',
+    reducers: { add: 'operator.add (append)', last20: 'keep the last 20', last5: 'keep the last 5' },
+    hopsLabel: 'Hops (nodes in a row)',
+    hopsValue: (t) => `${t} hop${t === 1 ? '' : 's'}`,
+    partial: 'Returns only the new line',
+    whole: 'Returns the whole state',
+    barLabel: (what, n) => `${what}: ${n} entries`,
+    scale: 'The bars are on a log scale: every doubling of the list is the same step to the right.',
+    result: (t, red, p, w, formula) => `After ${t} hop${t === 1 ? '' : 's'} with ${red}: a node that returns only its line leaves ${p} entr${p === 1 ? 'y' : 'ies'}, a node that returns the whole state leaves ${w}${formula ? ` (2^${t} - 1)` : ''}.`,
+    hide: 'A bounded reducer hides the bug and does not fix it: the node is still wrong, and at a few hops the capped and the unbounded list can be the same length. The fix is the partial update.',
+    tableTitle: 'The tables of the lesson at this reducer',
+    tableHead: ['Hops', 'Only the update', 'Whole state'],
+    partB: 'Two parallel nodes write one integer key',
+    toyB: 'The "change one thing and predict" of the lab: the two nodes write in one super-step, and the merge applied a then b (the order the previous lesson saw in 30 runs; do not write a reducer that depends on it). The key is an integer, so its channel starts at 0, and the reducer is applied to that start as well as to the two writes.',
+    writeA: 'Node a writes',
+    writeB: 'Node b writes',
+    reducerB: 'Reducer on the integer key',
+    reducersB: { add: 'operator.add', builtinMax: 'the builtin max', lambdaMax: 'lambda old, new: max(old, new)', lambdaMin: 'lambda old, new: min(old, new)', lambdaNew: 'lambda old, new: new' },
+    steps: (s) => `start ${s[0]}, after a ${s[1]}, after b ${s[2]}`,
+    resultB: (v) => `The key ends at ${v}.`,
+    errorB: (e) => `Building the graph raises ${e}. A reducer has to be a Python function: wrap the builtin in a lambda.`,
+    minNote: 'The min lambda gives 0, not the smaller of the two writes, because 0 is the smallest and the reducer is applied to the start. For a key where "no value yet" matters, start from None and handle it in the reducer.'
+  },
+  recursion: {
+    toy: 'The counting of Programs 1 to 3 of the lesson, computed here; the recursion limit and the loops are not run. One node runs per super-step in these loops, so a node run is a super-step. The agent and tools names are the lesson\'s: the agent node calls a scripted model, the tools node runs a tool. The default of 10,007 is the one printed on langgraph 1.3.6.',
+    modes: { finite: 'The agent makes k tool calls, then answers', endless: 'The agent never stops asking for a tool' },
+    modeLabel: 'Which loop',
+    limitLabel: 'recursion_limit',
+    presetsLabel: 'Set the limit to',
+    defaultName: '10,007 (the default)',
+    kLabel: 'Tool calls k before the answer',
+    softLabel: 'Soft landing: the agent node reads remaining_steps',
+    soft: { off: 'none: the agent calls the model every time', on: (t) => `answers itself when remaining_steps <= ${t}` },
+    finite: (k, limit, r, smallest, ok) => `${k} tool call${k === 1 ? '' : 's'} then the answer needs ${r} node runs (the agent ${k + 1} times, tools ${k}). With recursion_limit ${limit} ${ok ? `it finishes: the smallest limit that lets it finish is ${smallest}.` : `it raises GraphRecursionError: the limit must be at least ${smallest} (${r} node runs plus one).`}`,
+    endlessErr: (limit, ran, agent, tools) => `recursion_limit ${limit}: ${ran.toLocaleString('en-US')} node runs (${agent.toLocaleString('en-US')} agent, ${tools.toLocaleString('en-US')} tools), then GraphRecursionError, and the caller gets no answer.`,
+    endlessOk: (limit, ran, messages, lookups) => `recursion_limit ${limit}: the agent node answered itself after ${lookups} lookups, ${ran} node runs, and the run finished with ${messages} messages.`,
+    endlessLate: (limit, ran) => `recursion_limit ${limit}: the agent node answered on its last allowed run (${ran} node runs), and END needed one more step: GraphRecursionError. A node that writes the final answer must run with remaining_steps of at least 1.`,
+    timeline: 'The node runs, in order. The small number is remaining_steps when that node ran',
+    runLabel: (n, node, rem) => `Run ${n}: ${node}, remaining_steps ${rem}`,
+    gap: (n) => `${n.toLocaleString('en-US')} more`,
+    endAnswer: 'END: the answer',
+    endError: 'GraphRecursionError',
+    answers: 'answers',
+    factRuns: 'Node runs made',
+    factRunsHow: (limit) => `the limit counts node runs: at most ${limit.toLocaleString('en-US')} here`,
+    factNeeded: 'Node runs it needs',
+    factNeededHow: (k) => `2 x ${k} + 1 (the agent ${k + 1} times, tools ${k})`,
+    factSmallest: 'Smallest limit that finishes',
+    factSmallestHow: (k) => `2 x ${k} + 2: one more than the node runs`,
+    factFirst: 'remaining_steps on the first run',
+    factFirstHow: 'limit - 1, and 0 on the last run the limit allows',
+    tableTitle: 'Program 2\'s table',
+    tableHead: ['Tool calls k', 'Node runs', 'Smallest limit (2k + 2)'],
+    note: 'In practice: choose the largest number of tool calls you will allow, M, and set recursion_limit to 2M + 2. The recursion limit is a net below your own counter: it ends the run with an exception, and the counter ends it with a result.'
+  },
+  resume: {
+    label: 'interrupt() and the resume, one call at a time',
+    unit: 'Moment',
+    toy: 'Lab step 1 of the lesson, replayed. A counted "model call" writes the draft that the person is asked about. In one layout it sits above interrupt() in the same node, in the other it is a node of its own before the node that asks. The checkpointer is real in the lesson; here nothing runs.',
+    layoutLabel: 'Where the model call is',
+    layouts: { one: 'One node: the call is above interrupt()', two: 'Two nodes: the call is its own node before the one that asks' },
+    listLabel: 'What ran, in order',
+    factCalls: 'Model calls so far',
+    factStarts: 'Times the node that asks has started',
+    factSaw: 'What the person was asked',
+    factEnd: 'The draft the state ends with',
+    none: '-',
+    callTag: (n) => `Call ${n}`,
+    nodes: { both: 'node both', write: 'node write', ask: 'node ask' },
+    kinds: {
+      start: (node) => `${node} starts from its first line`,
+      interrupt: (text) => text,
+      answer: (text) => text,
+      saved: (text) => text
+    },
+    start: {
+      one: 'Before the first call: one node, both, writes a draft with a model call and then calls interrupt() to ask "Send this?".',
+      two: 'Before the first call: two nodes. write makes the model call. ask only calls interrupt() with the draft it finds in the state.'
+    },
+    call1: {
+      one: 'Call 1, invoke(input, config): both starts, makes model call 1 (draft number 1) and reaches interrupt(). The call ends and returns the question. The node did not finish, so next is both.',
+      two: 'Call 1, invoke(input, config): write makes model call 1 (draft number 1) and finishes, so the checkpoint holds the draft. ask starts, reaches interrupt() and the call ends with the question. next is ask.'
+    },
+    paused: {
+      one: 'Paused. Nothing runs while the person thinks, in this process or any other. The saved thread is the checkpoint and the question: the answer can arrive in a new call, hours later.',
+      two: 'Paused. Nothing runs while the person thinks. The checkpoint already holds draft number 1, written once.'
+    },
+    call2: {
+      one: 'Call 2, invoke(Command(resume="yes"), config): both starts again from its first line, makes model call 2 (draft number 2), and interrupt() now returns the saved "yes". The state ends with draft number 2: a text that nobody approved.',
+      two: 'Call 2, invoke(Command(resume="yes"), config): ask starts again from its first line and interrupt() returns the saved "yes". write does not run again. The state ends with draft number 1, the one the person saw.'
+    },
+    verdict: {
+      one: 'One node: model calls = 2. The question showed draft number 1 and the state ends with draft number 2: what was approved is not what was sent.',
+      two: 'Two nodes: model calls = 1. The state ends with the draft the person saw. The fix costs one more node and one more key in the state.'
+    },
+    rule: 'The rule: everything in the node above the interrupt() call runs on both passes. Put expensive or irreversible work in a node before the one that asks, or make it safe to repeat.'
+  }
+};

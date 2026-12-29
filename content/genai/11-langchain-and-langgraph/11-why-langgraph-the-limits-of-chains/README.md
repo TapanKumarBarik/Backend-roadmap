@@ -79,6 +79,8 @@ A writer (scripted here, a model in a real system) must produce a release note o
 
 Now the crash. The job has three steps: research (paid), draft (paid) and publish (a service that is down the first time). As a chain, run 1 pays for research and draft, then fails at publish. Run 2 has to start again, so it pays for research and draft a second time: **two paid calls repeated**. As a graph with a SQLite checkpointer, run 1 fails at publish too, but the checkpoint holds the facts and the draft and records that `publish` is next. After a restart (a new connection to the same file and a new compiled graph) `invoke(None, config)` runs **only** `publish`: zero paid calls repeated. The chain is not wrong, it just has nowhere to put what it knew.
 
+<!-- play: genai-lc-crash -->
+
 ---
 
 ## 4. Runnable Python Example: Six Programs
