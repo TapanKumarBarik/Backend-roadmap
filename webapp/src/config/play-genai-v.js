@@ -65,5 +65,38 @@ export const PLAY_GENAI_V = {
     bytesTitle: 'The three rows of the byte table',
     bytesHead: ['Tokens', 'Streamed', 'One response', 'Ratio', 'Bytes per token'],
     note: 'Streaming is a perceived-latency tool: the model generates one token after another either way, so the whole answer arrives at the same time. Its value grows with the length of the answer and shrinks with the speed of the model, and it pays for itself in extra bytes, parsing work and log volume.'
+  },
+
+  route: {
+    toy: 'Section 3 of lesson 17: the four models, their context sizes, prices and quality tiers are made up by the lesson, and so are the six requests. The point is the order of the rules: a model that fails a hard constraint is removed whatever it costs, and cost only chooses among the models that are left. Real quality is a measurement on your own task, not a label.',
+    presetsLabel: 'The six requests of the lesson',
+    inLabel: 'Input tokens',
+    outLabel: 'Output tokens',
+    toolsLabel: 'The request needs tools',
+    privateLabel: 'The note is private (only the local model may see it)',
+    tierLabel: 'Lowest acceptable quality tier',
+    tiers: { 1: 'tier 1', 2: 'tier 2', 3: 'tier 3' },
+    gridTitle: 'Each model against each hard constraint',
+    head: ['Model', 'Fits', 'Tools', 'Tier', 'Private', 'Cost', 'Result'],
+    modelInfo: (m) => `${num(m.context)} tokens, ${m.tools ? 'tools' : 'no tools'}, tier ${m.tier}, ${m.local ? 'local' : 'hosted'}, $${m.priceIn} in / $${m.priceOut} out per million`,
+    yes: 'yes',
+    no: 'no',
+    na: 'not needed',
+    cost: (x) => `$${x.toFixed(x < 0.001 ? 6 : 5)}`,
+    results: { chosen: 'chosen', eligible: 'eligible', removed: 'removed' },
+    whyTitle: 'Why each model stays or goes',
+    reasons: {
+      context: (r) => `the request needs ${num(r.need)} tokens and the context holds ${num(r.have)}`,
+      tools: () => 'the request needs tools and this model has none',
+      tier: (r) => `its tier is ${r.have} and the request needs at least ${r.need}`,
+      private: () => 'the note is private and this model is hosted'
+    },
+    stays: (cost) => `passes every constraint; the request would cost $${cost.toFixed(6)}`,
+    goes: (list) => `removed, whatever its price: ${list}`,
+    verdictChosen: (name, n, total, cost) => `${name} is chosen: ${n} of ${total} models are eligible and it is the cheapest of them, $${cost.toFixed(6)} for this request.`,
+    verdictOnly: (name, cost) => `${name} is chosen: it is the only eligible model ($${cost.toFixed(6)} for this request).`,
+    verdictRefuse: 'REFUSE: no model satisfies the constraints. The router says so and does not pick the cheapest model that breaks one.',
+    caption: (name, why) => `${name || 'This request'}: ${why}.`,
+    note: 'Constraints are filters and costs are tie-breakers. A router that added a privacy penalty to the price of hosted models would send the long private note to the cheapest hosted model whenever the penalty was smaller than the saving; this one refuses.'
   }
 };

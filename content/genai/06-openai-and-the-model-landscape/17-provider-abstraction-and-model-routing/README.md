@@ -103,6 +103,8 @@ private note, long        30,000    500  False      1     True  ->  REFUSE      
 
 **Reading it.** The short classification goes to the free local model, the 60,000-token summary to the hosted small model (the local one cannot hold it, and the small one is the cheapest of the three that can), the tool-using step to the medium model (the small one is tier 1, so only the medium and large models are eligible, and the medium one is cheaper) and the hard reasoning task to the large model, the only one left. The last two requests are the point. A private note that fits the local model goes there; **a private note of 30,000 tokens has no eligible model, and the router refuses.** A router that treated privacy as one more cost term (a penalty added to the price of hosted models) would send that note to the cheapest hosted model whenever the penalty was smaller than the saving. Constraints are filters, and costs are tie-breakers.
 
+<!-- play: genai-api-route -->
+
 **What the example does not say.** The tiers are labels I made up; real quality is a measurement on your own task, and the cheapest model that satisfies the constraints may not be good enough. Section 5, Step 6 measures one router against a labelled set to show how much of the possible gain a simple signal captures.
 
 ---
