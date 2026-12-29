@@ -63,6 +63,8 @@ The vector is 1,536 bytes for a 384-dimension float32 model, and a record like t
 
 **What goes wrong, and the fix.** The flaw in "add 10 to 20 percent overlap and the boundary problem is solved" is that the percentage is chosen without looking at the answers. If typical answers are 30 tokens long, an overlap of 12 tokens protects almost none of them. The repair is to choose O from the length of the answers you need to keep whole: measure it, as Section 5 does for the 20 questions (median 32 tokens, 19 of 20 up to 61), and then read the cost off the inflation factor. The second flaw is subtler, and Section 5 measures it: the guarantee says some chunk holds the answer, but retrieval returns only the top k chunks, and the two chunks that overlap the same place are likely to rank next to each other and use up two of the slots.
 
+<!-- play: genai-emb-overlap -->
+
 ---
 
 ## 4. Runnable Python Example: The Guarantee and a Stable Id
