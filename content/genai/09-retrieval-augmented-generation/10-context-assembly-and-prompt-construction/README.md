@@ -71,6 +71,8 @@ Providers that cache prompts match the **beginning** of the prompt. Whatever is 
 
 **What goes wrong, and the fix.** Nothing is wrong with the loop in isolation: it uses 136 of 140 tokens, which looks efficient. The error is that **filling the budget is not the goal**. The leftover chunk is there because it is short, not because it is relevant or current. Two checks catch it: filter on document status before packing (Program 2 does, and logs every drop), and keep a relevance floor so that a short, low-ranked chunk is not admitted just because it fits. A third check is cheap and general: print the assembled prompt for ten real questions and read it.
 
+<!-- play: genai-rag-budget -->
+
 ---
 
 ## 4. Runnable Python Example: Token Accounting and a Small Assembler
