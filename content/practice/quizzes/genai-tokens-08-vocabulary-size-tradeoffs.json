@@ -463,6 +463,60 @@
         "d"
       ],
       "explanation": "That choice makes the vocabulary 51.9% of 2.02B parameters, about 4.04 GB: twice the budget. Smaller vocabulary, tying, or both cut the share."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "SentencePiece BPE was trained on 292 KB of Python documentation at 1,000, 2,000, 4,000 and 8,000 pieces. What happened to the share of pieces seen at least five times in the training text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed near 100%, because every piece was learned from the training text itself"
+        },
+        {
+          "id": "b",
+          "text": "It fell from 94% to 85% to 42% to 17% as the vocabulary grew"
+        },
+        {
+          "id": "c",
+          "text": "It rose with vocabulary size, because longer pieces repeat more often"
+        },
+        {
+          "id": "d",
+          "text": "It was identical at 4,000 and 8,000 pieces because the corpus was fixed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A piece being learned from the text does not mean it occurs often: with a fixed small corpus the extra entries are rare ones, the same mechanism that makes under-trained tokens. At 8,000 pieces 83% occurred fewer than five times."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "The lesson timed a matrix-vector product with an output matrix of 32,000 to 256,000 rows (numpy, float32, this machine's CPU). What did it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Time grew with the square of the vocabulary, since softmax compares every pair of entries"
+        },
+        {
+          "id": "b",
+          "text": "Time stayed constant, because the product needs only one multiply per output"
+        },
+        {
+          "id": "c",
+          "text": "Time was proportional to the vocabulary at a constant 43 GB/s, a memory-bound step"
+        },
+        {
+          "id": "d",
+          "text": "Time fell for larger vocabularies, because the CPU cache grows with the matrix"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "12.4 ms at 32,000 rows and 97.9 ms at 256,000 is the 8x ratio of the sizes, with about 23 ms per gigabyte throughout. Reading the matrix dominates, which is why a vocabulary twice as large makes this step twice as slow; a GPU has different bandwidth but the same proportionality."
     }
   ]
 }

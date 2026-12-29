@@ -203,6 +203,109 @@ $$V_{\max} = \frac{s}{1 - s} \cdot \frac{B}{m\,d}.$$
 
 Tying doubles the vocabulary you can afford at the same share, because $m$ halves. The other half of the trade, what a bigger vocabulary buys, has diminishing returns: each extra entry is a merge that serves fewer and fewer places in the text, so the tokens saved per added entry fall as the vocabulary grows. The lab measures both on small, honest examples.
 
+### Two measurements the tables above only assume: the benefit curve on real text, and the cost of reading the matrix
+
+**The benefit side on real text.** Step 2 grows a vocabulary on a 102-word toy corpus. The same experiment on a real text, with a real trainer: SentencePiece BPE (0.2.3) trained at six vocabulary sizes on 292,327 bytes of the Python language reference (`pydoc_data.topics`, alternate documents), then counted on the other half (225,131 bytes). The last column asks how many of the pieces were seen at least five times in the training text, the practical test for whether an embedding row has had enough examples. One run; a corpus this small makes the effect at the top of the range arrive early, which is exactly the point.
+
+```python
+import os
+import tempfile
+from collections import Counter
+
+import sentencepiece as spm
+from pydoc_data.topics import topics
+
+names = sorted(topics)
+train_text = "\n".join(topics[n] for i, n in enumerate(names) if i % 2 == 0)
+test_text = "\n".join(topics[n] for i, n in enumerate(names) if i % 2 == 1)
+lines = [ln for ln in test_text.split("\n") if ln.strip()]
+test_bytes = len(test_text.encode())
+work = tempfile.mkdtemp()
+train_path = os.path.join(work, "train.txt")
+open(train_path, "w", encoding="utf-8").write(train_text)
+train_lines = [ln for ln in train_text.split("\n") if ln.strip()]
+print(f"train {len(train_text.encode()):,} bytes, held-out {test_bytes:,} bytes; BPE trained with SentencePiece {spm.__version__}")
+print()
+print(f"{'vocab V':>7} {'tokens N':>9} {'bytes/token':>11} {'table MiB':>9} {'saved per added entry':>22} {'pieces seen 5+ times in training':>34}")
+prev = None
+for v in (300, 500, 1000, 2000, 4000, 8000):
+    prefix = os.path.join(work, f"bpe{v}")
+    spm.SentencePieceTrainer.train(input=train_path, model_prefix=prefix, vocab_size=v, model_type="bpe",
+                                   character_coverage=1.0, minloglevel=2, hard_vocab_limit=False)
+    sp = spm.SentencePieceProcessor(model_file=prefix + ".model")
+    n = sum(len(x) for x in sp.encode(lines))
+    train_counts = Counter(i for x in sp.encode(train_lines) for i in x)
+    five = sum(1 for i in range(3, sp.get_piece_size()) if train_counts[i] >= 5)
+    gain = "" if prev is None else f"{(prev[1] - n) / (v - prev[0]):.2f}"
+    print(f"{v:>7} {n:>9,} {test_bytes / n:>11.2f} {v * 4096 * 2 / 2**20:>9.0f} {gain:>22} {five:>12,} of {sp.get_piece_size() - 3:,} ({five / (sp.get_piece_size() - 3):.0%})")
+    prev = (v, n)
+```
+
+**Output:**
+
+```text
+train 292,327 bytes, held-out 225,131 bytes; BPE trained with SentencePiece 0.2.3
+
+vocab V  tokens N bytes/token table MiB  saved per added entry   pieces seen 5+ times in training
+    300   105,689        2.13         2                                 291 of 297 (98%)
+    500    87,590        2.57         4                  90.50          485 of 497 (98%)
+   1000    69,793        3.23         8                  35.59          941 of 997 (94%)
+   2000    57,581        3.91        16                  12.21        1,693 of 1,997 (85%)
+   4000    51,074        4.41        31                   3.25        1,692 of 3,997 (42%)
+   8000    47,545        4.74        62                   0.88        1,328 of 7,997 (17%)
+```
+
+The curve has the shape the lesson predicts. Going from 300 to 500 entries removes 90.5 tokens per added entry; from 1,000 to 2,000, 12.2; from 4,000 to 8,000, 0.9. Quadrupling the vocabulary from 2,000 to 8,000 shortens the held-out text by 17.4% (57,581 to 47,545 tokens) while the table grows fourfold, whereas going from 300 to 500 entries cuts it by 17.1% (105,689 to 87,590) for an extra 2 MiB. The table column grows linearly, at the same 8 KiB per entry in every row.
+
+The last column is the part a table of parameter counts cannot show. At 1,000 pieces 94% of the pieces occur at least five times in the training text; at 2,000, 85%; at 4,000 only 42%; at 8,000 only 17%. With 292 KB of training text the vocabulary has run out of text to learn from: at 8,000 entries, 83% of the pieces occur fewer than five times in the very text they were learned from. A production tokenizer is trained on far more text, so the point at which this happens comes much later, but the mechanism is the same one that creates under-trained tokens (Checkpoint 2): a vocabulary size is a promise that the training data can keep. The number to take from this run is not "2,000 is right", it is that the right size depends on how much text you have and how diverse it is.
+
+**The cost side on a real machine.** The reading cost of the output matrix at each generated token was an estimate from an assumed bandwidth in Section 6. Measure it instead. The program multiplies one hidden state of 4,096 numbers by an output matrix with 32,000 to 256,000 rows (one row per vocabulary entry) in `numpy` 2.6.0 on this machine's CPU, in float32 (4 bytes per number, twice the fp16 of the lesson's arithmetic), and takes the best of seven timings.
+
+```python
+import time
+
+import numpy as np
+
+d = 4096
+rng = np.random.default_rng(0)
+h = rng.standard_normal(d, dtype=np.float32)            # one hidden state: batch of 1
+
+
+def best_of(fn, repeats=7, inner=5):
+    best = float("inf")
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        for _ in range(inner):
+            fn()
+        best = min(best, (time.perf_counter() - t0) / inner)
+    return best
+
+
+print(f"this machine, CPU, numpy {np.__version__}, float32, one hidden state of {d} numbers; best of 7 timings")
+print(f"{'vocab V':>8} {'matrix GB':>9} {'ms per token':>12} {'GB/s read':>9} {'ms / matrix GB':>14}")
+for V in (32_000, 64_000, 128_256, 256_000):
+    W = rng.standard_normal((V, d), dtype=np.float32)   # output matrix, one row per vocabulary entry
+    t = best_of(lambda: W @ h)
+    gb = V * d * 4 / 1e9
+    print(f"{V:>8,} {gb:>9.2f} {t * 1e3:>12.2f} {gb / t:>9.1f} {t * 1e3 / gb:>14.2f}")
+    del W
+```
+
+**Output:**
+
+```text
+this machine, CPU, numpy 2.6.0, float32, one hidden state of 4096 numbers; best of 7 timings
+ vocab V matrix GB ms per token GB/s read ms / matrix GB
+  32,000      0.52        12.36      42.4          23.58
+  64,000      1.05        24.33      43.1          23.20
+ 128,256      2.10        48.62      43.2          23.14
+ 256,000      4.19        97.93      42.8          23.35
+```
+
+The time per token is linear in the vocabulary: 12.4 ms for 32,000 entries, 97.9 ms for 256,000, exactly the 8x ratio of the sizes within 1%. The throughput stays at about 43 GB/s whatever the size, and the last column (about 23 ms per gigabyte of matrix) is constant. That is the signature of a memory-bound step: the arithmetic per byte read is two operations (one multiply and one add per element), so the machine spends its time fetching the matrix, and the matrix is read in full for every token a single sequence generates. These are CPU numbers for one laptop; a GPU has a very different bandwidth (check its spec sheet, as in Section 6) and a batch of requests shares one read of the matrix across all sequences. What carries over is the proportionality: a vocabulary twice as large makes this step twice as slow, whatever the hardware.
+
+Put the two measurements next to each other and the design problem is visible. The benefit curve flattens (0.9 tokens saved per entry at the top of the range) while the cost line stays straight (the same milliseconds per gigabyte for every added row), so there is a size beyond which each extra entry costs more than it saves. Where that point lies depends on the training text, the model size and the hardware, and no table in this lesson can give it to you: it has to be measured for your own case.
+
 ---
 
 ## Hands-on lab: invert the budget, watch the return diminish, count how much of a vocabulary gets used
@@ -443,6 +546,8 @@ Word and subword frequencies are heavy-tailed (a few tokens are very common and 
 - **Does doubling the accepted share double the vocabulary?** No: the limit follows s/(1-s), so 10% allows 52,796 tied entries and 20% allows 118,792.
 - **Do added vocabulary entries pay off evenly?** No: on the toy corpus the first entries saved 19.6 tokens each and the last saved 1.0, while the table grew by the same 8 KiB per entry at d = 4096 in fp16.
 - **How much of a vocabulary does a body of text use?** On 540,000 characters of Python source only 8.2% of `cl100k_base` and 4.1% of `o200k_base` appeared, and the 100 most common tokens covered 50% of the text.
+- **Does the diminishing return show up with a real trainer?** Yes: SentencePiece BPE on 292 KB of Python documentation saved 90.5 tokens per added entry from 300 to 500 pieces and 0.9 from 4,000 to 8,000, and at 8,000 only 17% of the pieces occurred five times in training.
+- **Is reading the output matrix really proportional to the vocabulary?** On this machine's CPU (numpy, float32) one matrix-vector product took 12.4 ms at 32,000 entries and 97.9 ms at 256,000, about 43 GB/s throughout, so a vocabulary twice as big made the step twice as slow.
 - **Why does the vocabulary's share fall as models grow?** It scales with the hidden size d while the rest scales roughly with d squared times layers, so it is 13.1% of Llama 3 8B and 21.3% of Llama 3.2 1B even though the 1B is tied.
 
 ## Glossary: terms in one line
