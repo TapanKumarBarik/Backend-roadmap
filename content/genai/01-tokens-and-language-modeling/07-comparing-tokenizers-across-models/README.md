@@ -225,6 +225,86 @@ Two ideas in this lesson reduce to one line of arithmetic each.
 
 **Left-aligned digit groups.** The `cl100k_base` and `o200k_base` pre-tokenization pattern takes digits in groups of up to three from the left, so a number's token boundaries depend on its length, and the ones digit lands in a token of 1, 2 or 3 digits depending on how many digits the number has. A model that adds two numbers must work out place value across tokens whose boundaries do not line up. The lab measures how consistent that cut is over 199,999 integers.
 
+### Nine tokenizers, four texts, one table
+
+Section 2 compares tokenizers by design (algorithm, vocabulary size, digits, indentation). The question a team needs answered is simpler: for my text, which tokenizer is cheapest? The program below counts the UTF-8 bytes per token of nine tokenizers on four texts, so higher means fewer tokens for the same text. The tokenizers are read from the public tokenizer files of the models (loaded with `transformers` 5.27.1, plus `tiktoken` 0.14.0), without downloading any model weights. The texts: 60,000 characters of the Python language reference (`pydoc_data.topics`), the source of Python's own `json/decoder.py` (12,525 bytes), and two short paragraphs of Hindi and Chinese that I wrote for this lesson, each repeated 20 times (7,340 and 3,600 bytes; repetition does not matter to a tokenizer that splits text into chunks first, but they are a single sample of each language, not a corpus). The mirror repositories used for Llama 2, Llama 3 and Mistral are community copies of the tokenizer files (`NousResearch` and `unsloth`), and `len(tokenizer)` counts added tokens, so Llama 2 shows 32,001 rather than 32,000.
+
+```python
+import json.decoder
+import re
+import inspect
+
+import tiktoken
+from pydoc_data.topics import topics
+from transformers import AutoTokenizer
+
+english = "\n".join(topics[n] for n in sorted(topics))[:60_000]
+code = inspect.getsource(json.decoder)
+hindi = ("कृत्रिम बुद्धिमत्ता और मशीन लर्निंग तकनीक आज हर क्षेत्र में इस्तेमाल हो रही है। "
+         "भारत में कई भाषाएँ बोली जाती हैं और हर भाषा की अपनी लिपि है। ") * 20
+chinese = ("人工智能和机器学习技术如今已经应用在各个领域。分词器决定了模型看到的文字被切成多少段，"
+           "也决定了处理中文时需要花多少成本。") * 20
+texts = {"English docs": english, "Python code": code, "Hindi": hindi, "Chinese": chinese}
+
+MODELS = {
+    "gpt2": "gpt2",
+    "Llama 2": "NousResearch/Llama-2-7b-chat-hf",
+    "Mistral 7B v0.3": "unsloth/mistral-7b-instruct-v0.3",
+    "Llama 3": "NousResearch/Meta-Llama-3-8B",
+    "Qwen2.5": "Qwen/Qwen2.5-0.5B",
+    "DeepSeek-V3": "deepseek-ai/DeepSeek-V3",
+    "Gemma 2": "unsloth/gemma-2-9b-it",
+}
+tokenizers = {}
+for label, repo in MODELS.items():
+    try:
+        tokenizers[label] = AutoTokenizer.from_pretrained(repo)
+    except Exception as e:
+        print("could not load", label, type(e).__name__)
+counters = {label: (lambda t, tk=tk: len(tk(t, add_special_tokens=False)["input_ids"])) for label, tk in tokenizers.items()}
+for name in ("cl100k_base", "o200k_base"):
+    enc = tiktoken.get_encoding(name)
+    counters[name] = lambda t, enc=enc: len(enc.encode(t, disallowed_special=()))
+
+print("bytes:", {k: len(v.encode()) for k, v in texts.items()})
+print()
+print(f"{'tokenizer':16} {'vocab':>8} " + " ".join(f"{k:>13}" for k in texts))
+table = {}
+for label, count in counters.items():
+    vocab = len(tokenizers[label]) if label in tokenizers else tiktoken.get_encoding(label).n_vocab
+    table[label] = [len(t.encode()) / count(t) for t in texts.values()]
+    print(f"{label:16} {vocab:>8,} " + " ".join(f"{x:>13.2f}" for x in table[label]))
+print("(cells are UTF-8 bytes per token: higher means fewer tokens for the same text)")
+print()
+print(f"{'best / worst':16} {'':>8} " + " ".join(f"{max(c) / min(c):>12.1f}x" for c in zip(*table.values())))
+print("best tokenizer per text:", {k: max(table, key=lambda m: table[m][i]) for i, k in enumerate(texts)})
+```
+
+**Output:**
+
+```text
+bytes: {'English docs': 60115, 'Python code': 12525, 'Hindi': 7340, 'Chinese': 3600}
+
+tokenizer           vocab  English docs   Python code         Hindi       Chinese
+gpt2               50,257          3.67          2.22          1.68          1.40
+Llama 2            32,001          3.85          3.35          2.37          2.37
+Mistral 7B v0.3    32,768          3.87          3.37          2.46          3.00
+Llama 3           128,256          4.47          4.12          5.17          4.29
+Qwen2.5           151,665          4.46          4.10          2.80          5.29
+DeepSeek-V3       128,815          4.29          3.91          4.83          6.00
+Gemma 2           256,000          4.25          3.64          8.15          4.86
+cl100k_base       100,277          4.47          4.12          2.66          2.61
+o200k_base        200,019          4.44          4.07          8.93          4.62
+(cells are UTF-8 bytes per token: higher means fewer tokens for the same text)
+
+best / worst                       1.2x          1.9x          5.3x          4.3x
+best tokenizer per text: {'English docs': 'Llama 3', 'Python code': 'Llama 3', 'Hindi': 'o200k_base', 'Chinese': 'DeepSeek-V3'}
+```
+
+Read the columns, not the rows. On English documentation the spread is small: from 3.67 bytes per token for `gpt2` to 4.47 for Llama 3 and `cl100k_base` (they tie to two decimals, which fits the lesson's finding that Llama 3 reuses the first 100,256 IDs of `cl100k_base`), a best-to-worst ratio of 1.2. On Python code it is 1.9, mostly indentation, as Step 1 below measures. On Hindi it is 5.3 and on Chinese 4.3, and the ranking changes with the language: `o200k_base` is best on the Hindi sample (8.93) and Gemma 2 is next (8.15), while on Chinese the best is DeepSeek-V3 (6.00), then Qwen2.5 (5.29). On Hindi the weakest after `gpt2` are the two 32,000-entry vocabularies (Llama 2 2.37, Mistral 2.46), and on Chinese Llama 2 (2.37). A large vocabulary is not best in every column either: Qwen2.5 has 151,665 entries and is below Llama 3 on Hindi (2.80 against 5.17), and `cl100k_base` is far below `o200k_base` on both languages (2.66 against 8.93 and 2.61 against 4.62). A bigger vocabulary helps only where the text it was built from covers your language, which is the point lesson 14 develops.
+
+A single "tokens per word" number for a model therefore hides the thing that matters. If your traffic is English prose, any of the eight tokenizers other than `gpt2` is within 15% of the best (3.85 and 3.87 bytes per token for the two 32,000-entry ones against 4.47, and 4.25 to 4.47 for the rest). If it contains Hindi or Chinese, the difference between the best and the worst is a factor of four or five in sequence length, which multiplies the cost per task, the latency and the share of the context window the text takes. Tokenizer counts also say nothing about quality: a model with a worse tokenizer can still be the better model, and the table says nothing about prices. It only gives the factor to apply to a price once you have one.
+
 ---
 
 ## Hands-on lab: price indentation, check the number rule, compute a break-even
@@ -445,6 +525,7 @@ If a tokenizer splits large numbers inconsistently:
 - **Can token IDs move between tokenizers?** No: ID 18059 is ` Vegas` in `cl100k_base` and ` pharm` in `o200k_base`, because an ID is a row of one model's embedding table.
 - **How much cheaper per token must an old tokenizer's model be to tie?** With 69 against 43 tokens it needs a 37.7% discount; a 30% discount still costs 12% more per task.
 - **Where did `o200k_base` pay off in the lesson's benchmark?** Hindi: 14 tokens against 43 in `cl100k_base`, while code and JSON barely changed.
+- **How much does the best tokenizer depend on the text?** In the nine-tokenizer table the best-to-worst ratio in bytes per token was 1.2 on English documentation, 1.9 on Python code, 4.3 on a Chinese paragraph and 5.3 on a Hindi paragraph, with a different winner for Hindi (`o200k_base`) and Chinese (DeepSeek-V3).
 
 ## Glossary: terms in one line
 

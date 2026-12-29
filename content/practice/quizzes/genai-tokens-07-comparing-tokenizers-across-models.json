@@ -490,6 +490,33 @@
         "b"
       ],
       "explanation": "6,000 x 1.6 is about 9,600 (the lesson says 9,630 using the exact ratio). Tokenizer efficiency changes both cost and how much text fits in the window."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the lesson's nine-tokenizer table (bytes per token on four texts), which pattern did the numbers show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer with the largest vocabulary was the best on every one of the four texts"
+        },
+        {
+          "id": "b",
+          "text": "Spread of 1.2x on English but 5.3x on Hindi; the winner changed by language"
+        },
+        {
+          "id": "c",
+          "text": "All tokenizers were within 15% of each other on every text, so the choice only matters for price"
+        },
+        {
+          "id": "d",
+          "text": "Small 32,000-entry vocabularies beat every larger one on code, as they keep whitespace"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "English documentation barely separates the tokenizers (3.67 to 4.47 bytes per token), while Hindi ranges from 1.68 to 8.93 and Chinese from 1.40 to 6.00. o200k_base won on Hindi and DeepSeek-V3 on Chinese; the 256,000-entry Gemma 2 was not best on any text. One sample per language."
     }
   ]
 }
