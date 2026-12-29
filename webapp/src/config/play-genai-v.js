@@ -98,5 +98,31 @@ export const PLAY_GENAI_V = {
     verdictRefuse: 'REFUSE: no model satisfies the constraints. The router says so and does not pick the cheapest model that breaks one.',
     caption: (name, why) => `${name || 'This request'}: ${why}.`,
     note: 'Constraints are filters and costs are tie-breakers. A router that added a privacy penalty to the price of hosted models would send the long private note to the cheapest hosted model whenever the penalty was smaller than the saving; this one refuses.'
+  },
+
+  bucket: {
+    toy: 'Section 4 of lesson 16: a token bucket that is refilled continuously at 60 per minute (1 per second) and never above its capacity, and a request that costs 1. How a real provider sizes its bucket is on its page; the lesson tries both readings of a 60-per-minute limit and so does this piece.',
+    scenarioLabel: 'Requests sent',
+    scenarios: { burst: 'A burst of 10 requests in half a second', steady: '10 requests, one a second', refill: 'The refill table: a bucket of 5, 11 requests' },
+    capacityLabel: 'The bucket holds',
+    capacities: (n) => (n === 60 ? 'a whole minute (60)' : n === 1 ? 'one second (1)' : `${n} requests`),
+    label: 'Requests through the bucket',
+    unit: 'Request',
+    listLabel: 'The requests and what the bucket said',
+    meter: (level, capacity) => `Bucket level ${level.toFixed(2)} of ${capacity}`,
+    meterLabel: (level, capacity) => `Bucket level ${level.toFixed(2)} out of ${capacity}`,
+    time: (t) => `t = ${t.toFixed(2)} s`,
+    pending: 'waiting',
+    accepted: 'accepted',
+    rejected: 'rejected',
+    levelAfter: (x) => `level ${x.toFixed(2)}`,
+    start: (capacity) => `The bucket starts full: ${capacity} of ${capacity}. Press Next to send the first request.`,
+    step: (i, r, capacity) => `Request ${i} at t = ${r.t.toFixed(2)} s: after the refill the bucket holds ${r.before.toFixed(2)} of ${capacity}; a request needs 1, so it is ${r.accepted ? 'accepted' : 'rejected'}, and the level is now ${r.level.toFixed(2)}.`,
+    end: (n, total) => ` That is all ${total} requests: ${n} accepted and ${total - n} rejected.`,
+    tallyTitle: 'The same ten requests in a bucket of each size (the lesson\'s table)',
+    tallyHead: ['How the limit is enforced', 'Burst of 10 in 0.5 s', '10 requests, 1 per s'],
+    tallyRows: { 60: 'A bucket that holds a whole minute (60)', 1: 'A bucket that holds one second (1)' },
+    tally: (n) => `${n} of 10`,
+    note: 'Sending fewer than 60 a minute does not promise you will not be refused: the shape of the traffic matters. After a burst empties the bucket, one request is accepted at each whole second and the half-second ones are refused, because the level only reaches 1.00 at the whole second.'
   }
 };

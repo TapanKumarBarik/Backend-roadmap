@@ -179,6 +179,8 @@ not a fixed window: a bucket that is empty refills a little at a time
 
 A bucket that can hold a minute's worth of requests takes the whole burst. A bucket that holds one second's worth takes the first request and refuses the other nine, although 10 requests in 10 seconds are all accepted by both. So "I send fewer than 60 a minute" does not tell you that you will not be refused: the shape of your traffic matters. The second table shows the refill: after the five-request burst empties the bucket, one request is accepted at each whole second and the half-second ones are refused, because the level only reaches 1.00 at the whole second.
 
+<!-- play: genai-api-bucket -->
+
 **Two limits at once.** A request budget and a token budget are both enforced, and the next program computes which binds for a given request size, with made-up limits of 1,000 requests and 400,000 tokens per minute. It also shows what a cache-aware input limit does, using the Anthropic page's own figure of 2,000,000 input tokens per minute.
 
 ```python
