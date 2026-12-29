@@ -1,6 +1,132 @@
 {
   "corrections": [
     {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems",
+      "title": "Track 12: Agent Orchestration & Multi-Agent Systems",
+      "wrong": "Lessons in this track carried a \"Production War Story Post-Mortem\" section: an outage or loss with a severity, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the lessons were presented as if drawn from production. Several framework claims were also out of date: AutoGen was presented as the recommended stable stack, and two of the libraries the lessons taught (langgraph-swarm, langgraph-supervisor) have since been archived or de-recommended.",
+      "changed": "Every lesson of the track (17 lessons, 00 to 16) was rebuilt and its quiz rewritten. Each incident is replaced by a constructed, labelled worked example or by measurements from a run, and every printed output comes from a run on the framework versions named in each lesson (installed 2026-12-29). The old Go, TypeScript and C# copies of the code were removed. No paid or keyed API was called and framework telemetry was switched off: code runs against a scripted model, a local stand-in server or a small local model, and says which. Behaviour that could not be run is marked as taken from the documentation."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/00-when-one-agent-isnt-enough",
+      "title": "When One Agent Isn't Enough",
+      "wrong": "The lesson carried an invented incident, \"The $62,000 Five-Agent Triage Cascade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. Its failure-mode category shares (41.8 / 36.9 / 21.3%) could not be matched to the paper it cited.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The shares now come from the per-mode figures of the MAST paper (arXiv 2503.13657, v3), which sum to about 44.2 / 32.35 / 23.5%."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/01-multi-agent-topologies-overview",
+      "title": "Multi-Agent Topologies Overview",
+      "wrong": "The lesson carried an invented incident, \"The Swarm-on-a-Pipeline Compliance Outage\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted a $45,000 cost.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. Success rates in the lesson are made-up round numbers and say so; the counts and arithmetic are exact."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/02-the-orchestrator-worker-pattern",
+      "title": "The Orchestrator-Worker Pattern",
+      "wrong": "The lesson carried an invented incident, \"The Unbounded Fan-Out 429 Rate-Limit Cascade\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/03-the-supervisor-pattern",
+      "title": "The Supervisor Pattern",
+      "wrong": "The lesson carried an invented incident, \"The Billing-Compliance Ping-Pong & Paraphrase Incident\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted costs of $1,482 and $28,500. It recommended create_supervisor with forward_message and claimed a \"+980 ms\" forwarding cost with no source.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The langgraph-supervisor README now recommends building the supervisor directly with tools for most uses. The default recursion limit on langgraph 1.3.6 is 10,007."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/04-hierarchical-agent-teams",
+      "title": "Hierarchical Agent Teams",
+      "wrong": "The lesson carried an invented incident, \"The $64,000 Recursive Research-Team Context Avalanche\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It also claimed that tool-selection crowding degrades routing past 4K tokens of descriptions and that flatter two-tier trees beat four-tier ones unless there are over 15 to 20 workers. Neither had a source.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. A test on two small local models found no routing gain from two levels at 8 or 16 workers, and the two-level version used more prompt tokens; the lesson says it is one greedy run on a small set. The AutoGen citation (arXiv 2308.08155) was not opened and was dropped."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/05-swarm-and-handoff-patterns",
+      "title": "Swarm and Handoff Patterns",
+      "wrong": "The lesson carried an invented incident, \"The Infinite Refunds-vs-Fraud Handoff Ping-Pong\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted a $4,200 cost. It taught langgraph-swarm as the way to build a swarm.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. langgraph-swarm was archived by its owner on 2026-12-14 and is read-only; the LangChain handoffs page now makes middleware the default for most cases."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/06-sequential-and-parallel-pipelines",
+      "title": "Sequential and Parallel Pipelines",
+      "wrong": "The lesson carried an invented incident, \"The 12-Way Parallel Compliance Fan-Out Frozen at p99\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. Its fan-out and latency figures were constructed.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. The figures are replaced by counts and timings from runs."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/07-inter-agent-communication",
+      "title": "Inter-Agent Communication",
+      "wrong": "The lesson carried an invented incident, \"The $125,000 Telephone-Game Wire Transfer & Retry Storm\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted amounts of $125,000, $250,000, $400 and $600. Its message-envelope and retry figures were constructed.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/08-shared-state-and-blackboards",
+      "title": "Shared State and Blackboards",
+      "wrong": "The lesson carried an invented incident, \"The $215,000 Silent Lost-Update & PII Leak\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. Its 8.13x token comparison used assumed message sizes, and it said that \"K-1 of K writers conflict\" without measuring it.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. Measured with a real tokenizer, a shared board used 0.9x the tokens of a mesh at 3 agents and 4.8x at 15 agents. A compare-and-swap commit on SQLite took 2.90 attempts per commit at 8 writers, and a blind write lost a field in 231 of 400 trials."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/09-conflict-resolution-and-consensus",
+      "title": "Conflict Resolution and Consensus",
+      "wrong": "The lesson carried an invented incident, \"The $140,000 Sycophantic Migration Outage\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. An agreement-correlation range of 0.35 to 0.75 was unsourced, a \"common shock\" formula was a toy and not a measurement, and a claim about Yao et al. is not in that paper's abstract.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. On the lesson's test, majority voting by the 0.5B model stayed at 70.0% for every number of voters, where independent voters would predict 70.0, 78.4, 83.7 and 90.1%."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/10-multi-agent-with-langgraph",
+      "title": "Multi-Agent With LangGraph",
+      "wrong": "The lesson carried an invented incident, \"Infinite Swarm Ping-Pong & Checkpointer OOM\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It gave the default recursion limit as 25 and taught create_react_agent from langgraph.prebuilt.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. On langgraph 1.3.6 the default recursion limit is 10,007 (an unguarded run ran 10,007 steps) and create_react_agent is deprecated in favour of langchain.agents.create_agent. A constructed 5,110-to-760 token figure is replaced by a measured 7,918 against 43."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/11-crewai",
+      "title": "CrewAI",
+      "wrong": "The lesson carried an invented incident, \"The allow_delegation=True Manager Timeout\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted 94,000 tokens and $0.68. It said a CrewAI agent adds a fixed \"650-token\" scaffold per turn (240 backstory, 190 delegation, 220 ReAct); that figure is wrong.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. On crewai 1.15.56 the plain request had 43 framework tokens in a 65-token request, and delegation adds two tools of about 190 tokens each. The installed code sets max_iter to 25 while the docs page says 20. The latency figures and a 91.8% reduction built on the wrong 650 were removed."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/12-autogen-and-semantic-kernel",
+      "title": "AutoGen and Semantic Kernel",
+      "wrong": "The lesson carried an invented incident, \"False-Positive Termination & Security Starvation\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It presented AutoGen v0.4 as the recommended stable stack, named a \"GroupChatOrchestration\" as Microsoft Agent Framework's, used the parameter max_total_tokens (the real name is max_total_token) and gave token and latency constants (10,500 against 8,820 tokens, 5.34 s) with no source.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. AutoGen is archived on GitHub (last push 2026-11-12; newest release 0.7.5); Microsoft Agent Framework (1.29.0) is its successor and its builder is GroupChatBuilder; GroupChatOrchestration is Semantic Kernel's name. TextMentionTermination is a substring test and fires on \"Do NOT APPROVE\". The constants are replaced by measured counts."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/13-the-openai-agents-sdk",
+      "title": "The OpenAI Agents SDK",
+      "wrong": "The lesson carried an invented incident, \"The Parallel Guardrail Refund Race\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted $46,800 and 312 refunds. It said remove_all_tools makes a handoff safe, gave a Swarm release date and TypeScript SDK claims that could not be verified, and described the SDK as stable.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. remove_all_tools removes tool items only: a score in an ordinary message stayed visible to the specialist, and so did nested history. The SDK is pre-1.0 (0.30.0, uploaded 2026-12-24). The Swarm README says Swarm is replaced by the Agents SDK."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/14-choosing-an-orchestration-approach",
+      "title": "Choosing an Orchestration Approach",
+      "wrong": "The lesson carried an invented incident, \"The $62,000 Role-Play Pipeline Overkill\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. Its 7-axis scores and its total-cost-of-ownership constants had no source.",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. Defaults are read from the packages: group chat has none in AutoGen and Agent Framework, Semantic Kernel 99, LangGraph 10,007, OpenAI Agents SDK 10."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/15-multi-agent-failure-modes",
+      "title": "Multi-Agent Failure Modes",
+      "wrong": "The lesson carried an invented incident, \"The Sycophantic Drift & Fan-Out Storm\", with a company-style scenario, a severity, a duration and money or percentage figures. It did not happen. It quoted a $19,400 cost. It also said the MAST taxonomy came from \"hundreds of traces\", put a lost-update race under mode FM-1.4 (which is loss of conversation history), attributed \"sycophantic\" and per-mode remedies to the paper, and described 41 to 86.7% as failure rates \"underperforming a single agent\".",
+      "changed": "The incident is removed and replaced by a worked example labelled as constructed, or by a measured run. In arXiv 2503.13657 v3, 150 traces built the taxonomy and the dataset has 1,642 annotated traces from 7 frameworks. The 41 to 86.7% are failure rates on 7 open-source systems measured on different benchmarks, not directly comparable, and the paper says gains over single agents often remain minimal. Reproduced in the lesson: a handoff ping-pong (10 calls by default, 3 with a progress-aware guard) and a lost update (1 of 4 findings kept by last-write-wins, 4 with compare-and-swap)."
+    },
+    {
+      "date": "2026-12-29",
+      "page": "genai/12-agent-orchestration-and-multi-agent-systems/16-capstone-project",
+      "title": "Capstone Project",
+      "wrong": "The capstone asked for a 45-scenario evaluation, a 7-axis decision record with total-cost-of-ownership figures, a four-fault drill and a 100-point rubric. The numbers behind them had no source.",
+      "changed": "The capstone is a small, fully run project: a planner, workers, an owned board, a verifier with a round limit and a privileged tool behind an approval, with 10 tests; 9 of 10 deliberate breakages were caught by the first suite and the tenth by one new test."
+    },
+    {
       "date": "2026-12-28",
       "page": "genai/11-langchain-and-langgraph",
       "title": "Track 11: LangChain & LangGraph",
