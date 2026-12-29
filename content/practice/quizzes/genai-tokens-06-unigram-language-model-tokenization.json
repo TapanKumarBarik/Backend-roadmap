@@ -517,6 +517,33 @@
         "c"
       ],
       "explanation": "With 15 words repeated 41 times, whole words are the best use of the vocabulary; only ly, al and s are real subwords. A larger corpus and vocabulary give more general pieces."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "SentencePiece unigram and BPE models, 1,000 pieces each, trained on the same 225,000 characters of Python documentation. What did the lesson measure on the held-out half?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unigram needed about 25% fewer pieces per word because pruning removes redundant pieces"
+        },
+        {
+          "id": "b",
+          "text": "Nearly equal length (2.23 vs 2.24 per word), yet only 23% of words cut alike"
+        },
+        {
+          "id": "c",
+          "text": "Identical segmentations for most words, since both start from the same characters"
+        },
+        {
+          "id": "d",
+          "text": "BPE kept more words whole, because merges always build complete words first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sequence length barely differs at equal vocabulary size, but the cuts do: unigram kept 554 distinct words whole against 260 for BPE and ended `ed` words in a piece `ed` 75% of the time against 19%. One small corpus: an illustration, not a general ranking."
     }
   ]
 }

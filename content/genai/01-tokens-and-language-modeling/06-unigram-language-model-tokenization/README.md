@@ -258,6 +258,116 @@ A word $W$ costs $\min_{\mathbf{x}} \sum_i -\log P(x_i)$ over its segmentations:
 
 A piece that the best segmentation never uses has loss 0 and is free to drop. A piece that many frequent words rely on has a large loss. A piece whose absence makes a word impossible to spell has infinite loss, which is why the real algorithm never removes single characters: every word must stay tokenizable. SentencePiece repeats this (with expected counts from the EM step instead of only the best path) and removes a fraction of the cheapest pieces per round until the vocabulary reaches the target size.
 
+### Unigram and BPE trained on the same text: same size, different pieces
+
+The toy runs show the mechanism. The question a practitioner asks is what the choice changes on real text, so here is the experiment at a size that runs in seconds: train a unigram model and a BPE model with SentencePiece on the same 225,000 characters (half of the 79 documents of the Python language reference that ships with Python as `pydoc_data.topics`), both at 1,000 pieces, and compare them on the other half. `sentencepiece` 0.2.3, one run on this machine; this is one small corpus of English documentation with code, so the percentages are an illustration of the tendencies, not a verdict on either algorithm.
+
+```python
+import os
+import re
+import tempfile
+from collections import Counter
+
+import sentencepiece as spm
+from pydoc_data.topics import topics
+
+MARK = chr(0x2581)                      # the space mark
+names = sorted(topics)
+train_text = "\n".join(topics[n] for i, n in enumerate(names) if i % 2 == 0)
+test_text = "\n".join(topics[n] for i, n in enumerate(names) if i % 2 == 1)
+work = tempfile.mkdtemp()
+with open(os.path.join(work, "train.txt"), "w", encoding="utf-8") as f:
+    f.write(train_text)
+
+models = {}
+for kind in ("unigram", "bpe"):
+    prefix = os.path.join(work, kind)
+    spm.SentencePieceTrainer.train(input=os.path.join(work, "train.txt"), model_prefix=prefix, vocab_size=1000,
+                                   model_type=kind, character_coverage=1.0, minloglevel=2)
+    models[kind] = spm.SentencePieceProcessor(model_file=prefix + ".model")
+
+lines = [ln for ln in test_text.split("\n") if ln.strip()]
+n_words = len(re.findall(r"\w+", test_text))
+print(f"held-out text: {len(test_text.encode()):,} bytes, {n_words:,} words; both models have 1000 pieces")
+for kind, m in models.items():
+    n = sum(len(m.encode(ln)) for ln in lines)
+    print(f"  {kind:8} {n:>7,} pieces = {n / n_words:.3f} pieces per word")
+
+
+def pieces_of(m, w):
+    """The pieces of one word, without the space mark."""
+    return [p.replace(MARK, "") for p in m.encode(w, out_type=str) if p.replace(MARK, "")]
+
+
+words = Counter(re.findall(r"[a-z]+", test_text.lower()))
+seg = {k: {w: pieces_of(m, w) for w in words} for k, m in models.items()}
+same = sum(seg["unigram"][w] == seg["bpe"][w] for w in words)
+whole = {k: sum(len(seg[k][w]) == 1 for w in words) for k in seg}
+print(f"{len(words):,} distinct words: kept whole by unigram {whole['unigram']:,}, by bpe {whole['bpe']:,}; "
+      f"same segmentation in both {same:,} ({same / len(words):.0%})")
+
+print()
+print("unigram | bpe, longer words where they differ:")
+shown = 0
+for w, c in sorted(words.items(), key=lambda kv: -kv[1]):
+    if len(w) >= 9 and seg["unigram"][w] != seg["bpe"][w]:
+        print(f"  {w:14} {'+'.join(seg['unigram'][w]):28} | {'+'.join(seg['bpe'][w])}")
+        shown += 1
+        if shown == 6:
+            break
+
+print()
+print("share of distinct words with the suffix as their own last piece:")
+for suffix in ("ing", "ed", "ly", "er"):
+    cand = [w for w in words if w.endswith(suffix) and len(w) >= len(suffix) + 3]
+    row = [f"{k} {sum(len(seg[k][w]) > 1 and seg[k][w][-1] == suffix for w in cand) / len(cand):.0%}" for k in seg]
+    print(f"  -{suffix:<5} ({len(cand):>3} words)  " + ",  ".join(row))
+
+print()
+uni = models["unigram"]
+scored = sorted(((uni.get_score(i), uni.id_to_piece(i)) for i in range(3, uni.get_piece_size())), reverse=True)
+print("unigram piece scores (log probability, higher = more probable):")
+print("  most probable :", [(p, round(s, 2)) for s, p in scored[:5]])
+print("  least probable:", [(p, round(s, 2)) for s, p in scored[-5:]])
+print(f"  single characters among the 1000 pieces: {sum(len(uni.id_to_piece(i).replace(MARK, '')) == 1 for i in range(3, 1000))}")
+```
+
+**Output:**
+
+```text
+held-out text: 225,131 bytes, 31,137 words; both models have 1000 pieces
+  unigram   69,326 pieces = 2.226 pieces per word
+  bpe       69,793 pieces = 2.241 pieces per word
+2,286 distinct words: kept whole by unigram 554, by bpe 260; same segmentation in both 516 (23%)
+
+unigram | bpe, longer words where they differ:
+  identifier     identifier                   | identifi+er
+  evaluated      evaluated                    | evalu+ated
+  otherwise      otherwise                    | other+wise
+  operation      operation                    | oper+ation
+  typeerror      type+er+r+or                 | type+er+ror
+  equivalent     equivalen+t                  | equivalent
+
+share of distinct words with the suffix as their own last piece:
+  -ing   (157 words)  unigram 85%,  bpe 62%
+  -ed    (253 words)  unigram 75%,  bpe 19%
+  -ly    ( 82 words)  unigram 65%,  bpe 65%
+  -er    ( 81 words)  unigram 47%,  bpe 20%
+
+unigram piece scores (log probability, higher = more probable):
+  most probable : [('▁', -3.08), ('s', -3.38), ('▁the', -3.48), ('.', -3.62), (',', -3.81)]
+  least probable: [('“', -11.81), ('q', -11.81), ('°', -11.81), ('|', -11.81), ('Z', -11.81)]
+  single characters among the 1000 pieces: 129
+```
+
+Read it from the top. The two models are almost equally efficient: 2.226 and 2.241 pieces per word on the held-out half, a difference of under 1%. So at equal vocabulary size neither wins on sequence length, which is the first thing most people expect to differ. What differs is where the cuts fall. Only 23% of the 2,286 distinct held-out words get the same segmentation in both models. The unigram model keeps 554 of them as one piece, against 260 for BPE, and it cuts `operation` as one piece where BPE cuts `oper` + `ation`. It does not always cut better: `equivalent` becomes `equivalen` + `t` in unigram and stays whole in BPE, and `typeerror` becomes four pieces in unigram, three in BPE.
+
+The suffix table is the closest this experiment gets to the claim often made for unigram, that its pieces follow word structure. For words ending in `ing`, 85% of the unigram segmentations end in a piece `ing` against 62% for BPE; for `ed`, 75% against 19%; for `er`, 47% against 20%; for `ly` both models give 65%. That agrees in direction with [Bostrom and Durrett (2020)](https://arxiv.org/abs/2004.03720), whose abstract says the unigram method "recovers subword units that align more closely with morphology" and "matches or outperforms BPE" on downstream tasks in English and Japanese when used to pretrain identical masked language models. The measurement here is not their experiment: it is one tiny corpus, a crude suffix test (a word like `used` is counted as ending in `ed`) and no downstream task, so it shows the tendency on this text and proves nothing about large vocabularies.
+
+The last block shows the property the lesson's toy table had by assumption: every piece in a trained unigram model carries a log probability (`get_score`), the most probable pieces are the space mark (-3.08), `s`, `▁the`, and the least probable ones are rare single characters at -11.81. Of the 1,000 pieces, 129 are single characters; they are the safety net that keeps every word tokenizable, and they stay even when they are very improbable, as the pruning loss explained above predicts (a character that is removed makes some word impossible to spell).
+
+To see how much of this depends on size, rerun the program with `vocab_size` set to 300 and then to 3,000 and predict first: does the gap in whole-word counts between the two models grow or shrink as the vocabulary grows, and do the suffix shares move toward each other? The numbers above are the baseline to compare against; the output will tell you whether your intuition about the two algorithms holds on this text, which it may not.
+
 ---
 
 ## Hands-on lab: count segmentations, price a pruning, sample, and train a toy model
@@ -514,6 +624,8 @@ Confirm your understanding of the Unigram Language Model algorithm.
 - **Why are single characters never pruned?** Removing one can make a word impossible to tokenize, an infinite loss, so every character stays.
 - **What does the exponent alpha do in subword regularization?** At alpha 0 the four segmentations of `undoing` were about 25% each, at 1 the whole word took 49.3%, and at 2 it took 70.6%.
 - **Why can BPE not sample segmentations out of the box?** It has one deterministic merge order and no probabilities, so a trick such as BPE-dropout (randomly skipping merges) is needed.
+- **Does unigram beat BPE on sequence length at equal size?** Not on this text: both 1,000-piece models gave 2.23 to 2.24 pieces per word on held-out documentation, but only 23% of distinct words were cut the same way.
+- **Does unigram cut at suffixes more often?** On the same experiment yes: `ed` was its own last piece in 75% of unigram segmentations against 19% for BPE, and `ing` in 85% against 62%; it is one small corpus, in line with the direction Bostrom and Durrett report.
 
 ## Glossary: terms in one line
 
@@ -522,6 +634,7 @@ Confirm your understanding of the Unigram Language Model algorithm.
 - **pruning loss**: how much more the corpus costs when a piece is removed and its words are re-spelled with the remaining pieces.
 - **subword regularization**: sampling a segmentation in training, with probability proportional to its probability to the power alpha, so the model sees varied cuts.
 - **EM (expectation-maximization)**: the loop that alternates between segmenting the corpus with current probabilities and re-estimating the probabilities from the counts.
+- **piece score**: the log probability a trained unigram model stores for a piece; sentencepiece exposes it as `get_score`.
 
 ---
 
