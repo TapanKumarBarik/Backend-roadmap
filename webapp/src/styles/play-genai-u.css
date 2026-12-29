@@ -1,0 +1,121 @@
+/* Four pieces of the LangChain and LangGraph track (group "genaiu": lib/play/widgets/genaiLc{Crash,Reducer,Recursion,Resume}.js: a crash in step k for a chain and a graph, what a reducer does to writes, what the
+   recursion limit counts, and the node that runs again on resume). The frame, buttons and the step bar are in play.css and play-pieces.css; the classes here start with gu__ so they do not depend on any other genai sheet. */
+
+#content .lec-play { --gu-a: #1d4ed8; --gu-b: #a8400a; --gu-bad: #b3261e; --gu-ok: #1a7f37; --gu-warn: #946200; }
+html[data-theme="dark"] #content .lec-play { --gu-a: #7aa2ff; --gu-b: #f0a35e; --gu-bad: #ff8a80; --gu-ok: #56d364; --gu-warn: #e8bd55; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gu-a: #7aa2ff; --gu-b: #f0a35e; --gu-bad: #ff8a80; --gu-ok: #56d364; --gu-warn: #e8bd55; }
+}
+
+
+#content .lec-play .gu__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gu__toy b { color: var(--fg); }
+#content .lec-play .gu__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gu__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gu__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gu__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gu__segwrap { flex-wrap: wrap; }
+#content .lec-play .gu__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gu__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gu__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gu__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gu__slide b { color: var(--fg); }
+#content .lec-play .gu__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gu__check { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0; font-size: 13.5px; line-height: 1.4; color: var(--fg); }
+#content .lec-play .gu__check input { margin: 3px 0 0; flex: none; }
+#content .lec-play .gu__field { display: grid; gap: 4px; margin: 8px 0; }
+#content .lec-play .gu__field > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gu__select { width: 100%; min-width: 0; max-width: 100%; font-size: 14px; }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gu__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gu__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gu__fact--win { border-left-color: var(--gu-ok); background: color-mix(in srgb, var(--gu-ok) 10%, transparent); }
+#content .lec-play .gu__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gu__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gu__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+#content .lec-play .gu__verdict { margin: 8px 0; padding: 8px 12px; font: 700 13.5px/1.45 var(--sans); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gu__verdict--ok { border-left-color: var(--gu-ok); }
+#content .lec-play .gu__verdict--bad { border-left-color: var(--gu-bad); }
+#content .lec-play .gu__msgs { margin: 6px 0; padding-left: 18px; font: 500 12.5px/1.5 var(--mono); color: var(--fg); }
+#content .lec-play .gu__msgs li { margin: 0 0 6px; overflow-wrap: anywhere; }
+/* tables */
+#content .lec-play .gu__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gu__table { display: table; width: 100%; min-width: 440px; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gu__table th, #content .lec-play .gu__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gu__table thead th:first-child, #content .lec-play .gu__table tbody th { text-align: left; }
+#content .lec-play .gu__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gu__table tbody th { font-weight: 700; }
+#content .lec-play .gu__table--num td { white-space: nowrap; }
+#content .lec-play .gu__table tr.is-now th, #content .lec-play .gu__table tr.is-now td { background: var(--area-tint); }
+#content .lec-play .gu__list { margin: 6px 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--fg); }
+#content .lec-play .gu__list li { margin: 0 0 6px; overflow-wrap: anywhere; }
+
+#content .lec-play .gu__hint, #content .lec-play .gu__fact, #content .lec-play .gu__table, #content .lec-play .gu__msgs, #content .lec-play .gu__msg, #content .lec-play .gu__line, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gu__table { font-size: 11.5px; }
+  #content .lec-play .gu__table th, #content .lec-play .gu__table td { padding: 4px 3px; }
+  #content .lec-play .gu__table thead th { font-size: 10px; }
+  #content .lec-play .gu__line { grid-template-columns: 1fr; gap: 0; }
+  #content .lec-play .gu__msg { grid-template-columns: 22px 70px minmax(0, 1fr); gap: 2px 6px; }
+}
+
+/* these tables are narrow: three or four short columns */
+#content .lec-play .gu__table { min-width: 0; }
+#content .lec-play .gu__num { width: 100%; max-width: 12em; box-sizing: border-box; font: 600 14px var(--mono); }
+#content .lec-play .gu__metertitle { margin: 10px 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+
+/* the crash: two blocks, each with a lane per run, each lane a row of step chips */
+#content .lec-play .gu__pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 18px; margin: 4px 0; }
+#content .lec-play .gu__block { min-width: 0; }
+#content .lec-play .gu__lane { display: grid; gap: 3px; margin: 4px 0 8px; }
+#content .lec-play .gu__lanelabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gu__chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+#content .lec-play .gu__chip { display: grid; justify-items: center; min-width: 40px; margin: 0; padding: 3px 6px; background: var(--bg-sunken); border: 1px solid var(--border-strong); font: 700 12px var(--mono); color: var(--fg); }
+#content .lec-play .gu__chip b { font: 800 12px var(--mono); }
+#content .lec-play .gu__chip small { font: 700 10px var(--mono); text-transform: uppercase; letter-spacing: .02em; color: var(--fg-muted); }
+#content .lec-play .gu__chip.is-fails { border-color: var(--gu-bad); border-width: 2px; background: color-mix(in srgb, var(--gu-bad) 10%, transparent); }
+#content .lec-play .gu__chip.is-fails small { color: var(--gu-bad); }
+#content .lec-play .gu__chip.is-again { border-style: dashed; border-color: var(--gu-b); background: color-mix(in srgb, var(--gu-b) 10%, transparent); }
+#content .lec-play .gu__chip.is-again small { color: var(--gu-b); }
+
+/* the reducer: two log-scale bars */
+#content .lec-play .gu__bars { display: grid; gap: 6px; margin: 8px 0; }
+#content .lec-play .gu__bar { display: grid; grid-template-columns: minmax(0, 118px) minmax(0, 1fr) 76px; align-items: center; gap: 8px; font: 700 12px var(--mono); }
+#content .lec-play .gu__barname { color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gu__bartrack { display: block; height: 18px; border: 1px solid var(--border-strong); overflow: hidden; }
+#content .lec-play .gu__barfill { display: block; height: 100%; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--gu-b) 50%, var(--bg)) 0 5px, color-mix(in srgb, var(--gu-b) 25%, var(--bg)) 5px 7px); }
+#content .lec-play .gu__bar:first-child .gu__barfill { background: color-mix(in srgb, var(--gu-a) 35%, var(--bg)); }
+#content .lec-play .gu__barval { text-align: right; font-variant-numeric: tabular-nums; color: var(--fg); }
+
+/* the recursion limit: one chip per node run */
+#content .lec-play .gu__runs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 10px; padding: 0; list-style: none; }
+#content .lec-play .gu__run { display: grid; justify-items: center; min-width: 52px; margin: 0; padding: 3px 6px; border: 1px solid var(--border-strong); background: var(--bg-sunken); font: 700 11.5px var(--mono); color: var(--fg); }
+#content .lec-play .gu__run small { font: 600 10.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gu__run--agent { border-left: 4px solid var(--gu-a); }
+#content .lec-play .gu__run--tools { border-left: 4px dashed var(--gu-b); }
+#content .lec-play .gu__run--gap { border-style: dotted; background: transparent; }
+#content .lec-play .gu__run em { font: 800 10px var(--mono); font-style: normal; color: var(--gu-ok); text-transform: uppercase; }
+#content .lec-play .gu__run--end { align-self: stretch; align-content: center; padding-inline: 8px; border-width: 2px; background: transparent; }
+#content .lec-play .gu__run--end.is-ok { border-color: var(--gu-ok); }
+#content .lec-play .gu__run--end.is-bad { border-color: var(--gu-bad); color: var(--gu-bad); }
+
+/* the resume: what ran, in order */
+#content .lec-play .gu__events { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#content .lec-play .gu__event { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-left: 4px solid var(--gu-a); background: var(--bg-sunken); font: 500 12px/1.45 var(--mono); }
+#content .lec-play .gu__event.is-second { border-left-color: var(--gu-b); }
+#content .lec-play .gu__event.is-new { background: color-mix(in srgb, var(--gu-b) 12%, transparent); }
+#content .lec-play .gu__event--model { font-weight: 800; }
+#content .lec-play .gu__event--none { border-left-style: dashed; background: transparent; color: var(--fg-muted); }
+#content .lec-play .gu__tag { font: 800 10.5px var(--mono); color: var(--fg-muted); text-transform: uppercase; letter-spacing: .02em; }
+#content .lec-play .gu__etext { min-width: 0; overflow-wrap: anywhere; color: var(--fg); }
+
+#content .lec-play .gu__chip, #content .lec-play .gu__run, #content .lec-play .gu__event, #content .lec-play .gu__verdict, #content .lec-play .gu__bar { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gu__bar { grid-template-columns: minmax(0, 92px) minmax(0, 1fr) 66px; gap: 6px; }
+  #content .lec-play .gu__event { grid-template-columns: 1fr; gap: 0; }
+}
