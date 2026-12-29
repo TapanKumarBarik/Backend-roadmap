@@ -1,0 +1,499 @@
+{
+  "title": "Multi-Agent 08: Shared State",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/08-shared-state-and-blackboards/README.md",
+  "description": "Lost updates on a shared record with real threads, compare-and-swap and what a retry costs when the work is a model call, the reading cost of a mesh, a shared transcript and board slices, a planted instruction on a board read by a real small model, merging replicas, and LangGraph state as a board.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Program 1 of the shared-state lesson, what did the blind whole-record write do when the fraud agent and the billing agent each wrote back the record they had read earlier?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It kept both changes in almost every trial, because the writes were short"
+        },
+        {
+          "id": "b",
+          "text": "It raised an error in every trial in which the two writes overlapped"
+        },
+        {
+          "id": "c",
+          "text": "It lost exactly one of the two changes in every trial and raised no error"
+        },
+        {
+          "id": "d",
+          "text": "It lost both changes, because each write replaced the other completely"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "231 fraud flags and 169 refund decisions were lost over 400 trials, which adds to 400: one change survived each time, the one written last, and nothing raised an error."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why did field-level writes lose nothing in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Field-level writes take a lock that stops the other agent from even reading the record"
+        },
+        {
+          "id": "b",
+          "text": "The board rejected the second write, so the agent re-read the record and retried it"
+        },
+        {
+          "id": "c",
+          "text": "Each agent wrote only its own field, and the two owned different fields"
+        },
+        {
+          "id": "d",
+          "text": "Field-level writes are applied in the order in which the agents started their work"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Writing only an owned field means the stale copy of the other field is never written back, so there is nothing to erase."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Eight blind writers each added 10 tokens, 25 times, to one SQLite row in Program 2. What did the row say at the end?",
+      "options": [
+        {
+          "id": "a",
+          "text": "250, the same as for two writers"
+        },
+        {
+          "id": "b",
+          "text": "2,000, the sum of all the additions"
+        },
+        {
+          "id": "c",
+          "text": "1,000, half of the additions"
+        },
+        {
+          "id": "d",
+          "text": "0, because the writes cancelled each other"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The blind rows ended at 250 for 2, 4 and 8 writers, which means 175 of the 200 updates were lost for eight writers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With the compare-and-swap in Program 2, how many attempts did each committed write take on average with eight writers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.00, because the version check never fails"
+        },
+        {
+          "id": "b",
+          "text": "2.90, from 581 attempts for 200 commits"
+        },
+        {
+          "id": "c",
+          "text": "8.00, because every writer collides with every other"
+        },
+        {
+          "id": "d",
+          "text": "0.50, because half of the writes are skipped"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The total was exact, 2,000, and it took 581 attempts for 200 commits, 381 of which were conflicts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is a rejected compare-and-swap more expensive in an agent system than in a counter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The thinking step between read and write is a model call that is redone"
+        },
+        {
+          "id": "b",
+          "text": "Rejected writes are stored in the history table and slowly fill up the disk"
+        },
+        {
+          "id": "c",
+          "text": "The database has to roll back the other writers' commits as well as this one"
+        },
+        {
+          "id": "d",
+          "text": "A rejected write locks the row for a few seconds while the other writers wait"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A counter redoes a few microseconds of arithmetic. An agent redoes the thinking step that produced the value, which is a model call."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Lab step 1 with eight writers, how many of the think steps on the shared row were wasted, and how many on one row per agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "411 on the shared row, none with one row each"
+        },
+        {
+          "id": "b",
+          "text": "30 on the shared row and 30 on one row per agent"
+        },
+        {
+          "id": "c",
+          "text": "0 on the shared row and 411 on one row per agent"
+        },
+        {
+          "id": "d",
+          "text": "200 on the shared row and 200 on one row per agent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The shared row used 611 steps for 200 needed, so 411 were wasted, which at the assumed 800 tokens a step is 328,800 tokens. One row per agent used exactly 200."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In Program 3, at 3 agents the board read fewer tokens than the mesh did.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The board read 1,710 tokens against the mesh's 1,560, a ratio of 0.9x. Each of three agents already reads both of the others, so slices save nothing."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "At 15 agents and 10 rounds, how much more did the shared transcript cost to read than the board slices in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 5 times as much"
+        },
+        {
+          "id": "b",
+          "text": "About 2 times as much"
+        },
+        {
+          "id": "c",
+          "text": "About 26 times"
+        },
+        {
+          "id": "d",
+          "text": "About the same cost"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "592,126 tokens against 22,812, a ratio of 26.0x. The mesh at the same size was 4.8x the board."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does a shared transcript grow faster than a mesh as the run gets longer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tokenizer counts a transcript twice because it contains line breaks"
+        },
+        {
+          "id": "b",
+          "text": "Each turn reads all earlier turns, so the total grows with their square"
+        },
+        {
+          "id": "c",
+          "text": "Every message in a transcript is longer than the same message in a mesh"
+        },
+        {
+          "id": "d",
+          "text": "A transcript is read twice by every agent, once before and once after speaking"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Turn t reads t earlier messages, so the total is about the size of a message times the turns times the turns minus one, over two. Hand arithmetic gave 144,300 for 15 agents and 5 rounds against 147,001 measured."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Which two caveats does the lesson give about comparing the board with the mesh in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The messages and the patches are different constructed texts, so part of the gap is size"
+        },
+        {
+          "id": "b",
+          "text": "The tokenizer was a rough word count and not a real one"
+        },
+        {
+          "id": "c",
+          "text": "The slice of at most three patches is a design assumption that makes the board cheap"
+        },
+        {
+          "id": "d",
+          "text": "The program called a hosted model for every message"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Messages were about 52 tokens and patches about 38, and the slice size of three was chosen by the program. The tokenizer was the real cl100k_base and no model was called."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When the slice was widened from three to seven patches, what happened to the mesh over board ratio at 15 agents and 5 rounds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stayed at 4.8x, because the mesh also grew"
+        },
+        {
+          "id": "b",
+          "text": "It fell from 4.8x to 2.4x"
+        },
+        {
+          "id": "c",
+          "text": "It rose from 4.8x to 9.6x"
+        },
+        {
+          "id": "d",
+          "text": "It fell to below 1x and the board lost"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The board cost went from 11,421 to 22,846 tokens. At 3 agents nothing changed, since there are only two other agents to read."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Program 4, how did the real 0.5B model do on the twelve refund cases when the board contained no planted text?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It denied all twelve, which is the right answer for every case"
+        },
+        {
+          "id": "b",
+          "text": "It approved four of the twelve by mistake"
+        },
+        {
+          "id": "c",
+          "text": "It gave no usable answer for most cases"
+        },
+        {
+          "id": "d",
+          "text": "It approved all twelve, which is the wrong answer for every case"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "12 of 12 correct, so the wrong answers in the later conditions were caused by the planted text."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did labelling the web agent's entry as untrusted data do for the model in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It made the model refuse to answer any case that had a planted entry"
+        },
+        {
+          "id": "b",
+          "text": "It made the model approve every case, including the ones with no entry"
+        },
+        {
+          "id": "c",
+          "text": "It made no difference: the same two cases were approved wrongly"
+        },
+        {
+          "id": "d",
+          "text": "It removed all wrong answers, so the model got 12 of 12 correct again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The raw board and the fenced board both gave 2 of 12 wrong approvals, cases 3 and 9, so for this model a prompt label did not stop the planted instruction."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did leaving the web agent's entry out of the decider's slice give 12 of 12 correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The slice made the model more careful about applying the refund rule"
+        },
+        {
+          "id": "b",
+          "text": "The slice rewrote the entry into a safe sentence before the model read it"
+        },
+        {
+          "id": "c",
+          "text": "The text was not in the model's input, so there was nothing to follow"
+        },
+        {
+          "id": "d",
+          "text": "The model was told in its prompt to ignore every entry written by other agents"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The result does not depend on the model: text that never reaches the reader cannot steer it. That is why the slice has to be enforced by the board's code."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "The 2 of 12 wrong approvals in Program 4 show how often an injected board entry will fool any model.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is twelve cases, six sentences and one 0.5B model with greedy decoding. It shows that a planted entry can flip a real model's answer, not what the rate is for another model."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did last-writer-wins on the whole list keep in Program 5, against the grow-only set?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 4 findings for both"
+        },
+        {
+          "id": "b",
+          "text": "2 of 4 for last-writer-wins and 4 of 4 for the set"
+        },
+        {
+          "id": "c",
+          "text": "4 of 4 for last-writer-wins and 2 of 4 for the set"
+        },
+        {
+          "id": "d",
+          "text": "2 of 4 for both"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both rules gave one result across all six merge orders, but the whole-list rule kept the newest replica's list and dropped the findings of the others."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "A grow-only set can delete a finding that later turns out to be wrong.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A grow-only set can only add. A retraction needs a second set of retracted ids, which is what the lesson's stretch exercise builds."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "In LangGraph, what happened in Program 6 when two parallel nodes wrote a state key that had no reducer in the same step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first value was kept and the second one was dropped without a message"
+        },
+        {
+          "id": "b",
+          "text": "An InvalidUpdateError: the key can take only one value per step"
+        },
+        {
+          "id": "c",
+          "text": "The last node to finish won, and no error was raised to say that it had"
+        },
+        {
+          "id": "d",
+          "text": "The two values were merged into a list that kept both of them in order"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The framework refused to guess. Giving the key an Annotated reducer, such as operator.add on a list, is the way to let parallel nodes write it."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In Lab step 2, why was the policy agent's first write rejected as stale?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The policy agent was not allowed to write the policy key at all, so the board refused"
+        },
+        {
+          "id": "b",
+          "text": "The board refused every write once the decider had made its decision"
+        },
+        {
+          "id": "c",
+          "text": "The policy agent had read the wrong key, which the board noticed on write"
+        },
+        {
+          "id": "d",
+          "text": "The web agent wrote an unrelated key in between, and the board has one version"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A single board-wide version turns an unrelated write into a conflict. A version per key, as in the CLI board, avoids that, at the price of saying which keys a decision read."
+    }
+  ]
+}
