@@ -21,6 +21,8 @@ A produce importer trims spaces before checking a four-character label. Why does
 
 > [!key] String operations return a value that the caller must use. Changing a published constant can require rebuilding consumers.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · An invisible validation bug
 
 ![Input → Trim result → Saved name](images/interview-trace.svg)
@@ -466,18 +468,21 @@ assert t == "abc" and u == "ABC"                # immutable: original untouched
 
 ---
 
-## One-page cheat sheet
-
-```text
-string immutable: Concat in a loop = O(n^2) allocs -> StringBuilder / string.Join / interpolation
-Interning: identical literals share one object (string.Intern)
-== on string compares VALUE (overloaded) ; ReferenceEquals compares identity
-string = System.String (alias) ; prefer string in code, String for static (String.Join)
-const: compile-time, baked into callers, primitives/strings only
-readonly: runtime, set in ctor/initialiser, can be any type
-static readonly = runtime constant (safe across assemblies)
-Culture: use StringComparison.Ordinal / InvariantCulture for keys
-```
+> [!cheatsheet] Strings, Constants and Immutability — Master Cheat Sheet
+> ### 1. String Behaviour & Performance
+> - **Immutability:** `string` (`System.String`) cannot be mutated in place; methods like `Trim` or `Replace` return a new string that the caller must capture.
+> - **Allocations & Interning:** Concatenating in a loop causes $O(n^2)$ allocations—use `StringBuilder`, `string.Join`, or interpolated string handlers. Identical literals are interned (`string.Intern`).
+> - **Equality & Culture:** `==` on `string` compares value; `ReferenceEquals` checks object identity. Use `StringComparison.Ordinal` or `OrdinalIgnoreCase` for keys and identifiers.
+>
+> ### 2. Constants & Read-Only Fields
+> - **`const`:** Compile-time constant baked into caller IL (primitives and strings only); changing a public `const` requires rebuilding consumers.
+> - **`readonly` / `static readonly`:** Runtime-evaluated in the constructor or static initialiser; can hold any type and is safe across assembly boundaries.
+> - **Unicode:** One displayed grapheme cluster may span multiple UTF-16 `char` code units (`StringInfo` vs. `.Length`).
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Never ignore the return value of `string` transformation methods
+> - [ ] Prefer `static readonly` over `const` for public library values that may change
+> - [ ] Specify `StringComparison.Ordinal` explicitly for protocol, cache-key, and security checks
 
 ---
 
@@ -506,6 +511,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Best Practices for Comparing Strings in .NET](https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-strings)
 - [Microsoft Learn: String.Intern Method](https://learn.microsoft.com/en-us/dotnet/api/system.string.intern)
 - [Microsoft Learn: String interpolation performance in C# 10](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-10#improved-interpolated-strings)
+
+
+## Summary
+
+- **Immutable strings:** Every `string` operation returns a new string; discarding the return value leaves the original unchanged, and loop concatenation creates $O(n^2)$ allocations without `StringBuilder` or `string.Join`.
+- **Comparisons and culture:** `==` on `string` compares characters by value; specify `StringComparison.Ordinal` or `OrdinalIgnoreCase` for keys, headers, and identifiers, and account for multi-`char` Unicode grapheme clusters.
+- **`const` vs. `readonly`:** `const` values are baked into caller IL at compile time, whereas `static readonly` fields are evaluated at runtime and stay safe across assembly updates.
+- **Mutable-target trap:** `readonly` prevents reassigning the reference itself, not mutating the object it points to.
 
 ---
 

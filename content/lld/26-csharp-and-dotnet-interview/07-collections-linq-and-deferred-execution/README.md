@@ -21,6 +21,8 @@ An orders dashboard computes a total twice. The filter variable is unchanged. Wh
 
 > [!key] Deferred operations keep the source and a recipe until consumed. Repeated terminal operations can repeat work and side effects.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · One filter and two totals
 
 ![Filter → Add 20 → Remove 10](images/interview-trace.svg)
@@ -521,17 +523,21 @@ assert list(q) == []                             # exhausted (C# would re-run th
 
 ---
 
-## One-page cheat sheet
-
-```text
-Deferred: Where/Select/OrderBy build a query | Immediate: ToList/ToArray/Count/First/Sum
-Multiple enumeration = work repeated (or DB hit twice) -> materialise with ToList()
-IEnumerable<T>: LINQ-to-Objects, delegates, in memory
-IQueryable<T> : expression trees -> SQL (EF Core). Don't call AsEnumerable too early
-First (throws if none) | FirstOrDefault (default) | Single (exactly one) | SingleOrDefault (0/1)
-Lookup: Dictionary/HashSet O(1) | List.Contains O(n)
-Beware: closure captures in queries, modifying source while enumerating
-```
+> [!cheatsheet] Collections, LINQ and Deferred Execution — Master Cheat Sheet
+> ### 1. Deferred vs. Immediate Execution
+> - **Deferred Operators:** `Where`, `Select`, and `OrderBy` build a query pipeline that executes only when iterated.
+> - **Immediate Operators:** `ToList`, `ToArray`, `Count`, `First`, and `Sum` execute immediately; materialise with `ToList()` to prevent repeated enumeration or duplicate DB hits.
+> - **Element Pickers:** `First` (throws if empty) vs. `FirstOrDefault`; `Single` (requires exactly 1) vs. `SingleOrDefault` (0 or 1).
+>
+> ### 2. `IEnumerable<T>` vs. `IQueryable<T>` & Lookups
+> - **`IEnumerable<T>`:** In-memory LINQ-to-Objects using compiled delegates.
+> - **`IQueryable<T>`:** Builds expression trees translated to SQL by providers like EF Core—avoid calling `AsEnumerable()` before filtering.
+> - **Collection Complexity:** `Dictionary<K, V>` and `HashSet<T>` give $O(1)$ average lookup; `List<T>.Contains` is $O(n)$.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Materialise once (`ToList()` / `ToArray()`) before multiple passes or returning results from a disposed scope
+> - [ ] Keep predicates translatable on `IQueryable<T>` so filtering happens in the database
+> - [ ] Never mutate a collection while iterating it with `foreach`
 
 ---
 
@@ -558,6 +564,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Querying Data with EF Core](https://learn.microsoft.com/en-us/ef/core/querying/)
 - [Microsoft Learn: Generic Collections in .NET](https://learn.microsoft.com/en-us/dotnet/standard/collections/commonly-used-collection-types)
 - [Jon Skeet: Edulinq (Reimplementing LINQ to Objects from Scratch)](https://codeblog.jonskeet.net/category/edulinq/)
+
+
+## Summary
+
+- **Deferred vs. immediate execution:** Query operators (`Where`, `Select`, `OrderBy`) defer work until enumeration, whereas `ToList()`, `ToArray()`, `Count()`, and `First()` execute immediately.
+- **Preventing double work:** Materialise a query once with `ToList()` when iterating multiple times or returning data from a short-lived scope.
+- **`IEnumerable<T>` vs. `IQueryable<T>`:** Keep queries as `IQueryable<T>` until the database boundary so EF Core translates filters to SQL instead of pulling rows into memory.
+- **Right tool for lookups:** Choose `Dictionary<K, V>` or `HashSet<T>` for $O(1)$ membership checks instead of $O(n)$ `List<T>.Contains`.
 
 ---
 

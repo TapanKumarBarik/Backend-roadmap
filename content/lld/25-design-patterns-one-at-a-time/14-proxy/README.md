@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Same interface, controlled access.** Decorator adds behaviour; a proxy controls whether and when the real object is used.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Image` with a `LazyImage` proxy that loads on first use.
 
 
@@ -790,6 +792,76 @@ Proxy CONTROLS access | Decorator ADDS behaviour (often client-composed)
 Python: __getattr__ proxies; C#: DispatchProxy, Castle DynamicProxy, EF lazy proxies
 Pitfalls: surprise latency, N+1 via lazy proxies, identity (proxy != real)
 ```
+
+---
+
+> [!cheatsheet] Proxy — Master Cheat Sheet
+> ### 1. The Four Classic Proxy Types
+> - **Virtual Proxy:** Defers expensive object creation/loading until first actual use.
+> - **Protection Proxy:** Enforces permissions, roles, or rate limits before delegating.
+> - **Remote Proxy:** Represents a networked/out-of-process object locally (gRPC/WCF stub).
+> - **Caching / Retrying Proxy:** Serves cached responses or retries transient connection errors.
+>
+> ### 2. Proxy vs. Neighbor Patterns
+> - **Proxy vs. Decorator:** Same structure, different intent—Proxy *controls access/lifecycle*; Decorator *adds stackable behavior*.
+> - **Proxy vs. Adapter:** Proxy keeps the *exact same* interface; Adapter *changes* an incompatible interface.
+>
+> ### 3. Production & Reliability Checklist
+> - [ ] Never cache failed initializations in a Virtual Proxy (`_real` stays `None` on error so callers can retry)
+> - [ ] Guard lazy initialization with a lock in concurrent code to prevent double instantiation
+> - [ ] Only retry transient/connection errors in a Retrying Proxy—pass domain/4xx errors straight through
+> - [ ] Watch for hidden N+1 SQL queries caused by ORM lazy-loading proxies inside loops
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Proxy Quiz](/practice/quiz/lld-dp-14-proxy/).
+
+<details>
+<summary><strong>1. How does Proxy differ from Decorator if both implement the same interface as the wrapped object?</strong></summary>
+
+By intent: a Proxy **controls access or lifecycle** (lazy loading, auth, rate limiting, remote stubs) often managing the real subject internally, whereas a Decorator **adds stackable behavior** composed by the caller.
+</details>
+
+<details>
+<summary><strong>2. What should a Virtual Proxy do if loading the real object fails on the first call?</strong></summary>
+
+Leave `_real = None` and propagate the exception—never cache a failed load so the next call can retry cleanly.
+</details>
+
+<details>
+<summary><strong>3. What is the N+1 query pitfall with ORM lazy-loading proxies?</strong></summary>
+
+Iterating over $N$ parent entities and accessing a lazy-loaded navigation property inside the loop triggers $N$ hidden extra database queries instead of 1 eager `JOIN`.
+</details>
+
+<details>
+<summary><strong>4. In a Retrying Proxy, which exceptions should be retried?</strong></summary>
+
+Only transient/connection failures (up to a bounded retry limit); permanent errors like `ValueError` or `400 Bad Request` should pass straight through immediately.
+</details>
+
+<details>
+<summary><strong>5. What is a Remote Proxy?</strong></summary>
+
+A local stand-in (like a gRPC client stub) that implements a local interface while serializing calls over the network to a remote service.
+</details>
+
+<details>
+<summary><strong>6. What must a Caching Proxy guard against?</strong></summary>
+
+Stale data (missing TTL/invalidation), unbounded cache growth, caching errors, and leaking cached responses across different user permission levels.
+</details>
+
+---
+
+## Summary
+
+- **Same interface, controlled access:** A Proxy stands in front of a real subject with the exact same contract to gate, defer, cache, or remote-forward calls.
+- **Four core flavors:** Virtual (lazy init), Protection (auth/rate limits), Remote (network stubs), and Caching/Retrying proxies.
+- **Design for failure and concurrency:** Synchronize lazy initialization, never cache failed loads, and only retry transient errors.
+- **Watch hidden costs:** Lazy-loading proxies can cause N+1 queries, and remote proxies can disguise network latency as cheap in-memory calls.
 
 ---
 

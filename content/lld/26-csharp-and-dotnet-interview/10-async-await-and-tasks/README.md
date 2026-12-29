@@ -21,6 +21,8 @@ A pricing API sometimes has a cached answer. Does calling its async method alway
 
 > [!key] An async method runs synchronously until it reaches an incomplete await or finishes. A task represents completion and may describe pending I/O.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 ## A puzzle · When await keeps going
 
 ![Enter quote → Read task → Complete](images/interview-trace.svg)
@@ -678,18 +680,21 @@ assert r == [1, 2, 3] and dt < 0.25
 
 ---
 
-## One-page cheat sheet
-
-```text
-async Task/Task<T> : `await` = non-blocking wait, thread returns to pool
-Task = promise/work item (not a thread) | Thread = OS execution unit
-Deadlock: .Result/.Wait() blocking on a captured SynchronizationContext (UI / legacy ASP.NET)
-Go async all the way down; never block on async code
-async void: only for event handlers (can't await, exceptions crash process)
-ConfigureAwait(false): library code doesn't resume on captured context (ASP.NET Core has none)
-Task.WhenAll (parallel) | WhenAny | Task.Run for CPU-bound off-thread
-CancellationToken: pass it down | ValueTask: avoid alloc when often sync
-```
+> [!cheatsheet] async/await, Tasks and the Deadlock Trap — Master Cheat Sheet
+> ### 1. Tasks, Threads & `await`
+> - **Non-Blocking I/O:** `await` suspends the method and returns the thread to the thread pool until the `Task` / `Task<T>` completes.
+> - **`Task` vs. `Thread`:** A `Task` represents an asynchronous operation/promise, not an OS thread. Use `Task.Run` only to offload CPU-bound work.
+> - **Allocation Optimization:** Use `ValueTask<T>` on hot paths that frequently complete synchronously.
+>
+> ### 2. Deadlocks, Contexts & Composition
+> - **The Deadlock Trap:** Calling `.Result` or `.Wait()` blocks the calling thread while the continuation waits on a captured `SynchronizationContext` (UI / legacy ASP.NET). Go `async` all the way down.
+> - **`ConfigureAwait(false)`:** Library code uses `ConfigureAwait(false)` to avoid resuming on a captured context (ASP.NET Core has no `SynchronizationContext`).
+> - **Composition & Cancellation:** Combine parallel I/O with `Task.WhenAll` / `Task.WhenAny`; pass `CancellationToken` down every async call; reserve `async void` strictly for event handlers.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Never block on async code with `.Result`, `.Wait()`, or `.GetAwaiter().GetResult()`
+> - [ ] Propagate `CancellationToken` through controllers, services, and database/HTTP calls
+> - [ ] Avoid `async void` outside UI/event-handler signatures so exceptions are not lost
 
 ---
 
@@ -717,6 +722,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Stephen Cleary: Async and Await - Best Practices in Asynchronous Programming](https://learn.microsoft.com/en-us/archive/msdn-magazine/2013/march/async-await-best-practices-in-asynchronous-programming)
 - [Stephen Cleary: Don't Block on Async Code](https://blog.stephencleary.com/2012/07/dont-block-on-async-code.html)
 - [Python Documentation: asyncio — Asynchronous I/O](https://docs.python.org/3/library/asyncio.html)
+
+
+## Summary
+
+- **Non-blocking scalability:** `await` frees the calling thread back to the thread pool while I/O is in flight; a `Task` represents work/completion, not an OS thread.
+- **Avoiding deadlocks:** Blocking with `.Result` or `.Wait()` on a captured `SynchronizationContext` deadlocks when the continuation needs that same thread—stay `async` all the way down.
+- **Context and CPU work:** Use `ConfigureAwait(false)` in reusable libraries, and use `Task.Run` only for CPU-bound work rather than wrapping synchronous I/O.
+- **Production hygiene:** Fan out independent I/O with `Task.WhenAll`, pass `CancellationToken` everywhere, and avoid `async void` outside event handlers.
 
 ---
 

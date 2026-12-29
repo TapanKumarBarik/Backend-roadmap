@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Prototype",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
+  "description": "Cloning pre-configured objects, shallow vs. deep copy, pointer aliasing bugs, cycle memoization, why ICloneable is discouraged, and C# records with `with`.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the document puzzle, what did `original.tags` and `deep.tags` print after `shallow.tags.append('shared')`?",
+      "options": [
+        { "id": "a", "text": "['draft'] ['draft']" },
+        { "id": "b", "text": "['draft', 'shared'] ['draft']" },
+        { "id": "c", "text": "['draft', 'shared'] ['draft', 'shared']" },
+        { "id": "d", "text": "['draft'] ['draft', 'shared']" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shallow copy shared the inner list reference with original, while deep copy created an independent list."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the key difference between a shallow copy and a deep copy?",
+      "options": [
+        { "id": "a", "text": "Shallow copy duplicates only top-level fields and shares nested mutable references; deep copy recursively duplicates the entire object graph" },
+        { "id": "b", "text": "Deep copy is always faster than shallow copy" },
+        { "id": "c", "text": "Shallow copy copies private methods; deep copy does not" },
+        { "id": "d", "text": "There is no difference in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "In a shallow copy, nested lists/dicts/objects point to the same heap allocations as the original."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What two flaws cause Microsoft's design guidelines to discourage `ICloneable` in .NET?",
+      "options": [
+        { "id": "a", "text": "It is sealed and synchronous only" },
+        { "id": "b", "text": "It returns untyped `object` (forcing casts) and does not specify whether `Clone()` is shallow or deep" },
+        { "id": "c", "text": "It only works on structs" },
+        { "id": "d", "text": "It requires XML serialization" }
+      ],
+      "answer": ["b"],
+      "explanation": "Ambiguous copy depth causes pointer-aliasing bugs, and returning `object` loses compile-time type safety."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the modern .NET alternative to `ICloneable` when you need explicit polymorphic cloning?",
+      "options": [
+        { "id": "a", "text": "A generic `IPrototype<T>` interface with explicit `CloneShallow()` and `CloneDeep()` methods, or copy constructors" },
+        { "id": "b", "text": "Using `dynamic` everywhere" },
+        { "id": "c", "text": "Calling `GetHashCode()`" },
+        { "id": "d", "text": "Using a static class" }
+      ],
+      "answer": ["a"],
+      "explanation": "Generic IPrototype<T> or copy constructors preserve type safety and make copy depth explicit."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Python's `copy.deepcopy` avoid infinite recursion on cyclic object graphs (`Parent -> Child -> Parent`)?",
+      "options": [
+        { "id": "a", "text": "It raises an error whenever a cycle exists" },
+        { "id": "b", "text": "It tracks visited object IDs in a `memo` dictionary, registering the new shell before recursing" },
+        { "id": "c", "text": "It stops after depth 3" },
+        { "id": "d", "text": "It converts the graph to JSON first" }
+      ],
+      "answer": ["b"],
+      "explanation": "Registering memo[id(self)] = new_obj before descending into children breaks cycles and preserves shared references."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or False: C# 9+ `record` `with` expressions perform a deep copy of nested mutable `List<T>` properties.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "C# `record` `with` expressions perform a shallow copy; nested mutable reference types remain shared."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which objects should you NEVER naively deep-clone?",
+      "options": [
+        { "id": "a", "text": "Objects holding unmanaged OS or network handles (sockets, file descriptors, DB connections, mutexes)" },
+        { "id": "b", "text": "Configuration templates with nested lists of strings" },
+        { "id": "c", "text": "Game enemy stat presets" },
+        { "id": "d", "text": "Document templates with tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Duplicating an OS handle makes two objects think they own the same socket or file descriptor, causing double-dispose crashes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is JSON serialize-then-deserialize (`JsonSerializer.Deserialize(JsonSerializer.Serialize(obj))`) discouraged as a deep-clone mechanism on hot paths?",
+      "options": [
+        { "id": "a", "text": "High CPU serialization cost, Large Object Heap (LOH) allocations, and loss of private/non-mapped state" },
+        { "id": "b", "text": "JSON cannot represent integers" },
+        { "id": "c", "text": "It mutates the original object" },
+        { "id": "d", "text": "It only works in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Serialization round-trips are expensive in CPU/GC and drop private fields or object identity."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a game with 1,000 enemies loaded from heavy config files, how does Prototype help?",
+      "options": [
+        { "id": "a", "text": "Load and parse one template enemy once, then clone it per spawn and tweak position/health" },
+        { "id": "b", "text": "Share one Singleton enemy across all 1,000 positions" },
+        { "id": "c", "text": "Re-parse the config file 1,000 times" },
+        { "id": "d", "text": "Use an Adapter for each enemy" }
+      ],
+      "answer": ["a"],
+      "explanation": "You pay the expensive I/O and parsing cost once, then clone independent instances."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does a `PrototypeRegistry<TKey, TValue>` do?",
+      "options": [
+        { "id": "a", "text": "Stores pre-configured template instances by key and returns fresh clones on Create(key)" },
+        { "id": "b", "text": "Returns the exact same shared mutable instance on every Create(key)" },
+        { "id": "c", "text": "Pools TCP sockets" },
+        { "id": "d", "text": "Translates third-party exceptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Prototype Registry acts as a dynamic template cache, returning independent clones so callers cannot corrupt the template."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Python, what kind of copy do `list.copy()`, `dict.copy()`, and slicing `lst[:]` produce?",
+      "options": [
+        { "id": "a", "text": "Shallow copy" },
+        { "id": "b", "text": "Deep copy" },
+        { "id": "c", "text": "No copy (alias)" },
+        { "id": "d", "text": "Immutable tuple" }
+      ],
+      "answer": ["a"],
+      "explanation": "Built-in container copy methods duplicate the outer container only, sharing nested mutable elements."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `Object.MemberwiseClone()` in C# perform?",
+      "options": [
+        { "id": "a", "text": "A deep copy of the entire object graph" },
+        { "id": "b", "text": "A shallow copy of the current object's fields" },
+        { "id": "c", "text": "JSON serialization" },
+        { "id": "d", "text": "A thread-safe lock" }
+      ],
+      "answer": ["b"],
+      "explanation": "MemberwiseClone copies value fields by value and reference fields as pointers (shallow copy)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When using `PrototypeRegistry`, why should `register()` also store a copy (or `create()` return a fresh deep clone)?",
+      "options": [
+        { "id": "a", "text": "So callers mutating the returned clone—or the original object after registering—cannot corrupt the stored template" },
+        { "id": "b", "text": "To save memory by sharing lists" },
+        { "id": "c", "text": "Because dictionaries cannot store objects" },
+        { "id": "d", "text": "To trigger garbage collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating both registration and creation guarantees templates remain pristine."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Polymorphic cloning via `prototype.Clone()` lets client code duplicate an `IReportTemplate` without knowing its concrete class (`PdfReport` vs `ExcelReport`).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unlike C# `with` or concrete constructors, polymorphic `.clone()` works through an abstract interface."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in a naive recursive deep copy (without a `memo` dict) when `a.child = b` and `b.parent = a`?",
+      "options": [
+        { "id": "a", "text": "It skips `b.parent` automatically" },
+        { "id": "b", "text": "It enters infinite recursion and crashes with RecursionError / StackOverflowException" },
+        { "id": "c", "text": "It converts it to a shallow copy" },
+        { "id": "d", "text": "It deletes `a`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without cycle detection via a memo table, cyclic references recurse forever."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which GoF category does Prototype belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prototype is a Creational pattern that creates new objects by cloning existing ones."
+    }
+  ]
+}

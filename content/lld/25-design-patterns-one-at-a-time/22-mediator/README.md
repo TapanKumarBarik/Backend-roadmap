@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Objects talk to the mediator, not to each other.** Keep the mediator thin.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `ChatRoom` mediator with users who never reference each other.
 
 
@@ -994,6 +996,68 @@ Keep handlers small; one request type -> one handler
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. How does Mediator simplify an N-object communication graph?</strong></summary>
+
+**Answer:** It replaces an `O(N^2)` mesh of direct colleague-to-colleague references with `O(N)` spokes into a single mediator hub.
+
+</details>
+
+<details>
+<summary><strong>2. What is the main architectural risk of the Mediator pattern?</strong></summary>
+
+**Answer:** Because all interactions pass through it, the mediator can accumulate domain logic and turn into an unmaintainable **God Object**.
+
+</details>
+
+<details>
+<summary><strong>3. How does Mediator differ from Observer?</strong></summary>
+
+**Answer:** Observer broadcasts one-way events from a subject to independent listeners (`1 -> N`), whereas Mediator coordinates multi-way peer communication where the hub owns routing rules.
+
+</details>
+
+<details>
+<summary><strong>4. How does Mediator differ from Facade?</strong></summary>
+
+**Answer:** Subsystem classes behind a Facade are unaware of the Facade (one-way simplification), whereas colleagues actively know and communicate through their Mediator (two-way coordination).
+
+</details>
+
+<details>
+<summary><strong>5. In .NET's MediatR, how does `Send` differ from `Publish`?</strong></summary>
+
+**Answer:** `Send` dispatches a command/query to **one** handler (Mediator), while `Publish` broadcasts a notification to **zero or more** handlers (Observer).
+
+</details>
+
+<details>
+<summary><strong>6. When should you skip the Mediator pattern?</strong></summary>
+
+**Answer:** When only two simple objects need to call a method on each other—adding a mediator there introduces unnecessary indirection and obscures call sites.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Mediator](/practice/quiz/lld-dp-22-mediator/).
+
+> [!cheatsheet] Mediator — Master Cheat Sheet
+> ### 1. Structure & Intent
+> - **Star topology:** Colleagues reference only the Mediator, turning `N x N` links into `N` spokes.
+> - **Centralized rules:** Coordination logic (who hears whom, UI widget enabling, chat routing) lives in one place.
+>
+> ### 2. Comparisons & Modern Usage
+> - **Mediator vs. Observer:** Multi-way peer coordination vs. 1-to-many event broadcast.
+> - **Mediator vs. Facade:** Peers know the Mediator; subsystem classes do not know the Facade.
+> - **MediatR:** Keeps the mediator thin by routing each request type to one dedicated `IRequestHandler`.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Remove direct colleague-to-colleague references
+> - [ ] Keep the mediator thin—delegate domain work to focused handlers
+> - [ ] Pair with pipeline behaviors (Chain of Responsibility) only for cross-cutting concerns
+> - [ ] Skip Mediator for simple 1-to-1 service calls where direct injection is clearer
+
 ## Check yourself
 
 > [!check]
@@ -1017,6 +1081,13 @@ Keep handlers small; one request type -> one handler
 - [Refactoring.Guru: Mediator Pattern](https://refactoring.guru/design-patterns/mediator)
 - Gamma, E., Helm, R., Johnson, R., & Vlissides, J. (1994). *Design Patterns: Elements of Reusable Object-Oriented Software*. Addison-Wesley (The Mediator Pattern, pp. 273–282).
 
+
+## Summary
+
+- **Decoupled peers:** Mediator replaces `O(N^2)` direct object-to-object links with `O(N)` connections to a central coordinator.
+- **Keep it thin:** Route messages and coordination rules in the mediator, but offload heavy business logic to focused handlers (as in MediatR) to avoid a God Object.
+- **Know the neighbors:** Use Mediator for multi-way peer coordination, Observer for 1-to-many broadcasts, and Facade for simplifying a subsystem API.
+- **Use with restraint:** Skip Mediator for simple two-object interactions where direct method calls are easier to trace.
 
 ## Next
 

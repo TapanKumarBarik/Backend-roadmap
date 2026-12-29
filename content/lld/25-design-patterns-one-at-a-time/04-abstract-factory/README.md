@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One factory interface creates a matching family.** Swap the factory and every product changes together.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `UiFactory` with `WinFactory` and `MacFactory` and mark which products each creates.
 
 
@@ -804,6 +806,69 @@ Use when: themes, cross-platform UI, DB provider sets
 > - I can switch a whole family by changing one object
 > - I can tell Abstract Factory from Factory Method
 > - I can name the cost of adding a new product kind
+
+> [!cheatsheet] Abstract Factory — Master Cheat Sheet
+> ### 1. Core Structure & Family Consistency
+> - **Intent:** One abstract factory interface (`IUiFactory`, `DbProviderFactory`) exposes multiple creation methods for a **cohesive family** of related products.
+> - **Guarantee:** Callers receive one concrete factory at the boundary, making incompatible mixes (like a light window with a dark button, or a SQL Server command on a Postgres connection) impossible.
+> - **vs. Factory Method:** Factory Method creates **one** product via inheritance; Abstract Factory creates **families** of products via composition.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Emphasize **family consistency**—not just "a factory of factories"
+> - [ ] Explain the asymmetry: adding a new *family* is easy (1 new factory), adding a new *product type* breaks every factory interface/implementation
+> - [ ] Spot the "God Factory" smell when unrelated services (`UserRepo`, `PdfGenerator`) are grouped into one factory
+> - [ ] Note when plain DI at startup suffices vs. runtime per-request/per-tenant family switching
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Abstract Factory Quiz](/practice/quiz/lld-dp-04-abstract-factory/).
+
+<details>
+<summary><strong>1. What core bug does Abstract Factory prevent that individual factories do not?</strong></summary>
+
+Mixing incompatible products from different families—such as pairing a <code>LightWindow</code> with a <code>DarkButton</code> or a PostgreSQL command with a SQL Server connection.
+</details>
+
+<details>
+<summary><strong>2. How does Abstract Factory differ from Factory Method in scope and mechanism?</strong></summary>
+
+Factory Method creates a single product by letting subclasses override a method (inheritance), whereas Abstract Factory creates a family of related products through an injected factory object (composition).
+</details>
+
+<details>
+<summary><strong>3. What is the main architectural weakness of Abstract Factory?</strong></summary>
+
+Adding a new product type (e.g., adding <code>CreateSlider()</code>) requires updating the abstract factory interface and every single concrete factory implementation.
+</details>
+
+<details>
+<summary><strong>4. Why is an interface with <code>CreateUserRepository()</code>, <code>CreatePaymentGateway()</code>, and <code>CreatePdfGenerator()</code> NOT a valid Abstract Factory?</strong></summary>
+
+Those products do not form a cohesive, mutually dependent family; bundling unrelated creations creates a God Factory / Service Locator smell instead of separate DI registrations.
+</details>
+
+<details>
+<summary><strong>5. Give a real-world .NET example of Abstract Factory.</strong></summary>
+
+<code>System.Data.Common.DbProviderFactory</code>, where a single provider factory (<code>SqlClientFactory</code>, <code>NpgsqlFactory</code>) creates matching <code>DbConnection</code>, <code>DbCommand</code>, and <code>DbParameter</code> instances.
+</details>
+
+<details>
+<summary><strong>6. When should you skip Abstract Factory and use plain Dependency Injection instead?</strong></summary>
+
+When the product family is fixed once at application startup (e.g., a single cloud or database provider) rather than switched dynamically at runtime per request or tenant.
+</details>
+
+---
+
+## Summary
+
+- **Family consistency:** Abstract Factory groups creation of related products behind one interface so incompatible parts can never be mixed.
+- **Swap once:** Changing the injected concrete factory swaps the entire family (themes, cloud providers, DB drivers) at once.
+- **Extensibility trade-off:** Adding a new family is trivial; adding a new product kind forces changes across the factory interface and all concrete factories.
+- **Avoid God Factories:** Only group objects that truly belong together—unrelated services belong in normal DI registration.
 
 ## Go deeper on the site
 

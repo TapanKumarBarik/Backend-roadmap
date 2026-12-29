@@ -21,6 +21,8 @@ A discount expires at minute sixty. The team wants to prove the sender is never 
 
 > [!key] A stub supplies a known dependency response. A fixed time removes waiting and scheduling variability.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A test that never sleeps
 
 ![Clock → Expiry rule → Send count](images/interview-trace.svg)
@@ -606,18 +608,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-Unit test: one class, fakes for dependencies, no network/DB, fast, many
-Integration test: real DI + pipeline, WebApplicationFactory<Program>, few and slower
-Stub = canned answers | Mock = verifies calls/interactions | Fake = working simplified impl
-Arrange / Act / Assert; one reason to fail per test
-EF Core InMemory provider != real SQL behaviour -> prefer SQLite/Testcontainers
-xUnit: [Fact], [Theory]+[InlineData], constructor per test (isolation), IClassFixture for shared setup
-Don't mock what you don't own (wrap it) | Don't test private methods
-Time/Random/IO behind interfaces (TimeProvider)
-```
+> [!cheatsheet] Testing: xUnit, Mocks and Integration Tests — Master Cheat Sheet
+> ### 1. Test Pyramid & Test Doubles
+> - **Unit vs. Integration:** Unit tests isolate one class with fakes (fast, no DB/network); integration tests exercise real DI and middleware via `WebApplicationFactory<Program>`.
+> - **Stub vs. Mock vs. Fake:** Stub returns canned answers; Mock verifies interactions/calls; Fake is a working simplified implementation (e.g., in-memory repository).
+> - **Database Fidelity:** EF Core `InMemory` differs from relational SQL constraints and transactions—prefer SQLite in-memory or Testcontainers.
+>
+> ### 2. xUnit & Determinism
+> - **xUnit Mechanics:** `[Fact]` for single cases, `[Theory]` + `[InlineData]` for parameterised cases; fresh test class instance per test, `IClassFixture<T>` for shared setup.
+> - **Structure & Boundaries:** Follow Arrange / Act / Assert with one reason to fail; wrap third-party dependencies you don't own and never test private methods directly.
+> - **Controlling Time & I/O:** Inject `TimeProvider` (`FakeTimeProvider`) instead of calling `DateTime.UtcNow` or `Task.Delay` directly.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Inject `TimeProvider` so time-dependent tests run deterministically without sleeping
+> - [ ] Use `WebApplicationFactory<Program>` to test routing, middleware, auth, and serialization together
+> - [ ] Assert observable behaviour and state changes rather than over-specifying internal mock calls
 
 ---
 
@@ -646,6 +651,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [xUnit.net Documentation: Shared Context between Tests](https://xunit.net/docs/shared-context)
 - [Testcontainers for .NET](https://dotnet.testcontainers.org/)
 - [Pytest Documentation](https://docs.pytest.org/en/stable/)
+
+
+## Summary
+
+- **Balanced test strategy:** Combine fast unit tests (using stubs, fakes, and mocks) with targeted integration tests using `WebApplicationFactory<Program>`.
+- **SQL fidelity:** Prefer SQLite in-memory or Testcontainers over EF Core `InMemory` when testing relational constraints, transactions, or SQL translation.
+- **xUnit isolation and determinism:** Use `[Fact]` and `[Theory]` with per-test isolation (`IClassFixture<T>` for shared setup) and inject `TimeProvider` instead of sleeping or reading `DateTime.UtcNow`.
+- **Clean test boundaries:** Wrap third-party dependencies you don't own, test observable behaviour rather than private methods, and assert state/outcomes.
 
 ---
 

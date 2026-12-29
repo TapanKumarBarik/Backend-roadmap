@@ -1,0 +1,211 @@
+{
+  "title": "25.15 · Strategy",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/15-strategy/README.md",
+  "description": "Assess your understanding of the Strategy pattern, replacing growing if/elif ladders, functional strategies, and Strategy vs. State.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core idea of the Strategy pattern?",
+      "options": [
+        { "id": "a", "text": "Hardcode all algorithms inside one `if/elif` block" },
+        { "id": "b", "text": "Define a family of interchangeable algorithms behind a common interface and inject the chosen one into a context" },
+        { "id": "c", "text": "Use inheritance to override a fixed sequence of steps" },
+        { "id": "d", "text": "Share immutable state across millions of objects" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strategy encapsulates each algorithm behind one contract so you can swap or add algorithms without editing the context."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which SOLID principle does Strategy most directly support when adding a new pricing or shipping rule?",
+      "options": [
+        { "id": "a", "text": "Open/Closed Principle (add a new strategy class/function without modifying existing context code)" },
+        { "id": "b", "text": "Singleton Principle" },
+        { "id": "c", "text": "DRY Principle only" },
+        { "id": "d", "text": "Law of Demeter only" }
+      ],
+      "answer": ["a"],
+      "explanation": "You extend behavior by adding a new strategy implementation rather than editing a growing `if/elif` chain in the context."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Strategy differ from State?",
+      "options": [
+        { "id": "a", "text": "Strategy uses inheritance while State uses composition" },
+        { "id": "b", "text": "In Strategy, the caller/DI picks the algorithm and strategies don't know about each other; in State, states know their valid transitions and trigger switches themselves" },
+        { "id": "c", "text": "State can only have two classes" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["b"],
+      "explanation": "Strategy swaps *how* an operation runs (chosen externally); State models lifecycle behavior where each state transitions to the next."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In Python and C#, a stateless strategy can often be a plain function or `Func<T, TResult>` instead of a full class hierarchy.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When a strategy has only one method and no internal state, passing a callable (`sorted(items, key=...)` or `Func<>`) is idiomatic and concise."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is a class-based Strategy preferred over a bare function?",
+      "options": [
+        { "id": "a", "text": "Never" },
+        { "id": "b", "text": "When the strategy holds configuration/state, has multiple related methods, or needs DI-injected dependencies" },
+        { "id": "c", "text": "Only when writing recursive code" },
+        { "id": "d", "text": "When there is only one algorithm" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stateful, multi-method, or dependency-injected strategies (like a rate table or external API scorer) benefit from a class."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Strategy differ from Template Method?",
+      "options": [
+        { "id": "a", "text": "Strategy uses composition to swap an entire algorithm at runtime; Template Method uses inheritance to let subclasses override steps of a fixed skeleton" },
+        { "id": "b", "text": "Template Method is behavioral while Strategy is creational" },
+        { "id": "c", "text": "Strategy cannot be tested" },
+        { "id": "d", "text": "Template Method uses functions while Strategy uses interfaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composition over inheritance: Strategy swaps the whole algorithm dynamically, whereas Template Method fixes the algorithm order in a base class."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If you select a strategy by name from user config (e.g. `'express'`, `'standard'`), where should the `if/elif` or dictionary lookup live?",
+      "options": [
+        { "id": "a", "text": "Repeated in every business method" },
+        { "id": "b", "text": "In one registry/factory at the composition root, keeping business logic branch-free" },
+        { "id": "c", "text": "Inside the database schema" },
+        { "id": "d", "text": "Inside each strategy's `execute()` method" }
+      ],
+      "answer": ["b"],
+      "explanation": "Centralizing selection in a single registry or DI keyed lookup keeps all domain logic free of conditional branching."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which .NET feature is designed specifically for resolving different Strategy implementations by name or key?",
+      "options": [
+        { "id": "a", "text": "Keyed DI services (`AddKeyedSingleton` / `[FromKeyedServices]`)" },
+        { "id": "b", "text": "`String.Intern`" },
+        { "id": "c", "text": "`GC.Collect`" },
+        { "id": "d", "text": "`lock` statements" }
+      ],
+      "answer": ["a"],
+      "explanation": ".NET Keyed DI Services let you register and resolve named strategy implementations cleanly at the composition root."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "You should always introduce a Strategy interface even for 2 simple, stable branches that will never change.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Over-engineering 2 stable branches with an interface and multiple classes adds unnecessary boilerplate; use Strategy when rules vary or grow."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In `checkout(total, discount=no_discount)`, what role does `no_discount` play?",
+      "options": [
+        { "id": "a", "text": "A Null Object / default Strategy so callers don't need `if discount is not None:` checks" },
+        { "id": "b", "text": "A Proxy" },
+        { "id": "c", "text": "A Singleton" },
+        { "id": "d", "text": "A Mediator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Providing a no-op default strategy eliminates null checks inside the context."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which standard library APIs use the Strategy pattern?",
+      "options": [
+        { "id": "a", "text": "`IComparer<T>` in .NET `List<T>.Sort()` and `key=` in Python `sorted()`" },
+        { "id": "b", "text": "`int` addition" },
+        { "id": "c", "text": "`try/except` blocks" },
+        { "id": "d", "text": "Module `import` statements" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sorting algorithms fix the sort mechanics while accepting a comparison or key-extraction strategy from the caller."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is a lookup table (data dictionary) simpler than Strategy classes?",
+      "options": [
+        { "id": "a", "text": "When variations differ only by static parameters (e.g., tax rate per country) rather than distinct control flow" },
+        { "id": "b", "text": "When each variant calls a completely different external API" },
+        { "id": "c", "text": "When each variant has complex multi-step logic" },
+        { "id": "d", "text": "Never" }
+      ],
+      "answer": ["a"],
+      "explanation": "If only data constants differ (e.g. `{ 'US': 0.08, 'DE': 0.19 }`), a data table is far simpler than separate classes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a `PasswordPolicy` composed of a list of swappable `Rule` strategies, what does each rule return or do?",
+      "options": [
+        { "id": "a", "text": "Evaluates a candidate password against its single criterion and returns an error message or pass" },
+        { "id": "b", "text": "Calls the next rule directly" },
+        { "id": "c", "text": "Hashes the password and saves it to SQL" },
+        { "id": "d", "text": "Modifies the other rules in the list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each rule strategy encapsulates one independent check; the policy context runs them all and aggregates any failures."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Strategy requires the Context to know the concrete class names of all available strategies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Context depends only on the abstract `IStrategy` interface (or callable signature), never on concrete implementations."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a common pitfall when clients must choose a Strategy?",
+      "options": [
+        { "id": "a", "text": "Callers have to understand the differences between strategies in order to pick the right one" },
+        { "id": "b", "text": "Strategies cannot accept arguments" },
+        { "id": "c", "text": "Strategies cannot be unit tested independently" },
+        { "id": "d", "text": "Strategies force global state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because the caller/configuration selects the strategy, clients must know enough about the options (or use a rule-based chooser)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does Strategy belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrency" }
+      ],
+      "answer": ["c"],
+      "explanation": "Strategy is a Behavioral pattern because it encapsulates how objects perform and vary an algorithm."
+    }
+  ]
+}

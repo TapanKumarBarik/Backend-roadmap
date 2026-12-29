@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Builder",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
+  "description": "Eliminating telescoping constructors, fluent builders, atomic Build() validation, immutable products, Step Builders, WebApplicationBuilder, and Python dataclass alternatives.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What readability and safety bug does `Request('/a', 'GET', {}, 5)` illustrate?",
+      "options": [
+        { "id": "a", "text": "The telescoping / positional constructor problem—nothing at the call site says what `5` means" },
+        { "id": "b", "text": "A shallow copy bug" },
+        { "id": "c", "text": "A thread-safety lock bug" },
+        { "id": "d", "text": "An M x N class explosion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Positional parameter lists force callers to memorize argument order and invite silent swaps of same-typed arguments."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the RequestBuilder puzzle, what happened when `.timeout(0)` was called?",
+      "options": [
+        { "id": "a", "text": "It defaulted to 30" },
+        { "id": "b", "text": "It raised ValueError: timeout must be positive" },
+        { "id": "c", "text": "It built the Request with timeout=0" },
+        { "id": "d", "text": "It mutated the previous Request" }
+      ],
+      "answer": ["b"],
+      "explanation": "Validation in the builder step rejected the invalid non-positive timeout immediately."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did `RequestBuilder.build()` pass `dict(self._headers)` instead of `self._headers` directly?",
+      "options": [
+        { "id": "a", "text": "Because Python dicts cannot be passed to __init__" },
+        { "id": "b", "text": "To copy the headers defensively so later builder mutations cannot affect the built Request" },
+        { "id": "c", "text": "To sort the headers alphabetically" },
+        { "id": "d", "text": "To convert keys to uppercase" }
+      ],
+      "answer": ["b"],
+      "explanation": "Defensive copying prevents state bleed if the builder is mutated or reused after build()."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should `build()` return a new immutable product rather than returning the builder itself?",
+      "options": [
+        { "id": "a", "text": "So callers cannot mutate the product after construction and break invariants validated in build()" },
+        { "id": "b", "text": "Because fluent methods cannot return self" },
+        { "id": "c", "text": "To make the product a Singleton" },
+        { "id": "d", "text": "Because Python forbids returning self from methods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating the mutable builder from the immutable product guarantees invariants hold for the product's entire lifetime."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why are public property setters on a domain object dangerous compared to a Builder?",
+      "options": [
+        { "id": "a", "text": "They allow the object to exist in a half-initialized, invalid state across multiple lines and prevent immutability" },
+        { "id": "b", "text": "Setters are slower than reflection" },
+        { "id": "c", "text": "Setters cannot validate integers" },
+        { "id": "d", "text": "Setters only work in C#" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Builder defers object creation until Build() validates all fields atomically."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does a Step Builder (interface chaining) improve on a standard Builder in C#?",
+      "options": [
+        { "id": "a", "text": "It lets the compiler enforce mandatory steps in order before Build() is even visible" },
+        { "id": "b", "text": "It automatically serializes the object to JSON" },
+        { "id": "c", "text": "It makes the builder thread-safe" },
+        { "id": "d", "text": "It removes the need for a Build() method" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each stage interface exposes only the next required step, preventing callers from calling Build() too early."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Builder and Factory differ in creation granularity?",
+      "options": [
+        { "id": "a", "text": "Factory creates an object in a single-shot call (often polymorphic); Builder assembles one complex object across multiple steps" },
+        { "id": "b", "text": "Builder is stateless; Factory is always stateful" },
+        { "id": "c", "text": "Factory only works for strings; Builder only works for HTTP" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factory = WHICH type in one call; Builder = HOW one complex object is assembled step by step."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which ASP.NET Core type uses the Builder pattern to assemble services, logging, and config before freezing into a host?",
+      "options": [
+        { "id": "a", "text": "WebApplicationBuilder (WebApplication.CreateBuilder(args))" },
+        { "id": "b", "text": "DbProviderFactory" },
+        { "id": "c", "text": "ArrayPool<T>" },
+        { "id": "d", "text": "StreamReader" }
+      ],
+      "answer": ["a"],
+      "explanation": "WebApplicationBuilder configures services and providers and produces an immutable WebApplication via .Build()."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: Unlike the immutable product it creates, a Builder instance itself is stateful and mutable and should NOT be shared across concurrent threads.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Builders accumulate configuration mutably during assembly and are intended to be single-threaded and ephemeral."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is writing a 40-line `PointBuilder` with `WithX()` and `WithY()` an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "When the class is a simple 2-3 field value object or DTO with no multi-step assembly or cross-field rules" },
+        { "id": "b", "text": "Whenever X and Y are integers" },
+        { "id": "c", "text": "Only in Python" },
+        { "id": "d", "text": "Never; every class should have a Builder" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple value objects like Point(x, y) or Money(amount, currency) are cleaner as plain constructors or records."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is the classic GoF Builder needed less often in Python than in Java or older C#?",
+      "options": [
+        { "id": "a", "text": "Python has named keyword arguments, default values, and @dataclass(frozen=True) with __post_init__" },
+        { "id": "b", "text": "Python classes cannot have more than 3 parameters" },
+        { "id": "c", "text": "Python does not support method chaining" },
+        { "id": "d", "text": "Python automatically validates all fields" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keyword arguments and frozen dataclasses eliminate positional ambiguity without builder boilerplate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When IS a Builder still valuable in Python?",
+      "options": [
+        { "id": "a", "text": "When assembly happens incrementally across functions/middleware, or for dynamic SQL/AST query builders" },
+        { "id": "b", "text": "For a 2-field Point class" },
+        { "id": "c", "text": "To replace every function in a module" },
+        { "id": "d", "text": "To make a class a Singleton" }
+      ],
+      "answer": ["a"],
+      "explanation": "Libraries like SQLAlchemy use fluent query builders, and multi-layer request assembly benefits from step-by-step construction."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the role of the optional 'Director' in the classic GoF Builder pattern?",
+      "options": [
+        { "id": "a", "text": "To execute a reusable sequence/recipe of builder steps for common presets" },
+        { "id": "b", "text": "To destroy the product after use" },
+        { "id": "c", "text": "To act as a global singleton lock" },
+        { "id": "d", "text": "To replace the Build() method" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Director encapsulates standard construction recipes using a builder's steps."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What problem does cross-field invariant validation inside `Build()` solve (e.g., if payment is Card, CVV is required)?",
+      "options": [
+        { "id": "a", "text": "Individual property setters cannot validate rules that depend on multiple fields together" },
+        { "id": "b", "text": "Setters cannot throw exceptions" },
+        { "id": "c", "text": "Build() runs at compile time" },
+        { "id": "d", "text": "It speeds up JSON parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Build() sees the complete configuration at once and can validate interdependent fields holistically."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Reusing a single builder instance to call `.Build()` twice without resetting or copying internal lists can cause state bleed between products.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without clearing state or copying collections, configuration from the first build leaks into the second."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In modern C#, what language features often replace a Builder when a class just has many optional fields without step-order rules?",
+      "options": [
+        { "id": "a", "text": "Object initializers with `required` and `init`-only properties" },
+        { "id": "b", "text": "ICloneable" },
+        { "id": "c", "text": "Static classes" },
+        { "id": "d", "text": "Double-checked locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "C# `required` and `init` properties give named initialization and post-construction immutability for simple cases."
+    }
+  ]
+}

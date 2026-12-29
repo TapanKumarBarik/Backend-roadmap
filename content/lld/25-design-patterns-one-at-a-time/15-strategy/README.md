@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One interface, many algorithms, chosen from outside.** Add a rule by adding a class.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Checkout` holding a `DiscountStrategy` and add a new discount without touching `Checkout`.
 
 
@@ -797,6 +799,75 @@ Strategy: picked from outside, siblings unaware | State: object switches itself
 .NET: IComparer<T>, keyed DI services | Python: sorted(key=...)
 Don't: strategy for 2 stable cases that never change
 ```
+
+---
+
+> [!cheatsheet] Strategy — Master Cheat Sheet
+> ### 1. Core Structure
+> - **Strategy Contract:** Interface (`IStrategy`) or callable (`Callable` / `Func<>`) representing one interchangeable algorithm.
+> - **Context:** Holds a reference to the strategy and delegates without knowing concrete implementations.
+> - **Selection:** Chosen externally (caller argument, DI keyed service, or composition-root registry).
+>
+> ### 2. Strategy vs. Neighbor Patterns
+> - **Strategy vs. State:** Strategy is picked from outside and siblings are unaware of each other; State transitions between sibling states internally.
+> - **Strategy vs. Template Method:** Strategy swaps the *entire* algorithm via composition; Template Method overrides *steps* via inheritance.
+>
+> ### 3. Idiomatic Usage Checklist
+> - [ ] Use a plain function or `Func<>` when the strategy is stateless and has one method
+> - [ ] Use a class when the strategy holds configuration, state, or injected dependencies
+> - [ ] Centralize string-to-strategy selection in one registry/DI lookup—never scatter `if/elif` in business logic
+> - [ ] Use a simple lookup table when variants only differ by static numbers (e.g. tax rates), not behavior
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Strategy Quiz](/practice/quiz/lld-dp-15-strategy/).
+
+<details>
+<summary><strong>1. What code smell usually signals that you should refactor to Strategy?</strong></summary>
+
+A growing `if/elif` or `switch` ladder inside business logic that must be edited every time a new pricing, sorting, or routing rule is added.
+</details>
+
+<details>
+<summary><strong>2. How does Strategy differ from State?</strong></summary>
+
+In Strategy, the caller/DI picks the algorithm and strategies are independent of one another. In State, the state objects know about valid successor states and trigger transitions themselves.
+</details>
+
+<details>
+<summary><strong>3. When is a plain function better than a Strategy class?</strong></summary>
+
+When the algorithm has a single method and no internal state or injected dependencies (for example, `sorted(items, key=...)` or a `Func<T, R>`).
+</details>
+
+<details>
+<summary><strong>4. Where should strategy selection by name (e.g. <code>"express"</code> vs <code>"standard"</code>) live?</strong></summary>
+
+In a single registry dictionary or keyed DI lookup at the composition root, keeping all downstream business logic branch-free.
+</details>
+
+<details>
+<summary><strong>5. When is a data lookup table simpler than Strategy?</strong></summary>
+
+When variants only differ by static constants (like country tax rates) rather than distinct control flow.
+</details>
+
+<details>
+<summary><strong>6. When is Strategy over-engineering?</strong></summary>
+
+When you have only 2 simple, stable branches that are unlikely to grow or vary at runtime.
+</details>
+
+---
+
+## Summary
+
+- **Swap algorithms via composition:** Encapsulate interchangeable rules behind one interface or callable so adding a rule never edits the Context (Open/Closed Principle).
+- **Prefer functions for stateless rules:** Use classes only when a strategy carries configuration, state, or DI dependencies.
+- **Centralize selection:** Map config keys to strategies once at the composition root (or via .NET keyed DI).
+- **Right-size the abstraction:** Use a lookup table for pure data differences, and avoid Strategy for 2 stable branches.
 
 ---
 

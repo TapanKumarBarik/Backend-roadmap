@@ -21,6 +21,8 @@ A client needs to distinguish an order that does not exist from a server failure
 
 > [!key] Clients can process errors using documented fields. Keep diagnostic internals in restricted logs.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A missing order and a broken server
 
 ![Failure → Classify → Public error](images/interview-trace.svg)
@@ -607,18 +609,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-Global: app.UseExceptionHandler() + services.AddProblemDetails() | IExceptionHandler (.NET 8)
-ProblemDetails: { type, title, status, detail, instance, extensions } - content-type application/problem+json
-Map exceptions -> status: NotFound 404 | Validation 400/422 | Conflict 409 | Unauthorized 401/403 | else 500
-Never leak stack traces/SQL in production (UseDeveloperExceptionPage only in Dev)
-[ApiController] auto 400 uses ValidationProblemDetails (errors dictionary)
-Include a trace id / correlation id for support
-Expected failures: Results.Problem(...) / Result<T> | exceptions for unexpected
-Don't catch-all in controllers; let the handler log once
-```
+> [!cheatsheet] Error Handling and ProblemDetails — Master Cheat Sheet
+> ### 1. Centralised Handling & RFC 9457
+> - **Global Pipeline:** Configure `app.UseExceptionHandler()` + `services.AddProblemDetails()` and implement `IExceptionHandler` (.NET 8+) for typed exception mapping.
+> - **`ProblemDetails` Shape:** Standardised `application/problem+json` payload with `type`, `title`, `status`, `detail`, `instance`, and `extensions` (e.g., `traceId`).
+> - **Validation Responses:** `[ApiController]` automatically returns `ValidationProblemDetails` (400) with an `errors` dictionary.
+>
+> ### 2. Status Mapping & Security
+> - **Exception -> HTTP Status:** `NotFound` -> 404, `Validation` -> 400/422, `Conflict` -> 409, `Unauthorized` -> 401/403, unexpected faults -> 500.
+> - **No Stack-Trace Leaks:** Enable `UseDeveloperExceptionPage()` only in Development; never expose stack traces or SQL errors in Production.
+> - **Expected vs. Unexpected:** Return `Results.Problem(...)` / `Result<T>` for expected domain failures; let unexpected exceptions bubble to the global handler to log once.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Remove redundant try/catch-all blocks from controllers and handle exceptions centrally
+> - [ ] Always attach a `traceId` / correlation ID in `ProblemDetails.Extensions` for supportability
+> - [ ] Return `application/problem+json` consistently across both Minimal APIs and Controllers
 
 ---
 
@@ -646,6 +651,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: IExceptionHandler Interface](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.diagnostics.iexceptionhandler)
 - [Microsoft Learn: ProblemDetails Class](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.mvc.problemdetails)
 - [FastAPI Documentation: Handling Errors](https://fastapi.tiangolo.com/tutorial/handling-errors/)
+
+
+## Summary
+
+- **Centralised error handling:** Use `app.UseExceptionHandler()`, `services.AddProblemDetails()`, and `IExceptionHandler` (.NET 8+) to convert unhandled exceptions in one place.
+- **RFC 9457 `ProblemDetails`:** Return consistent `application/problem+json` payloads (`type`, `title`, `status`, `detail`, `instance`, and `traceId` extensions), with `ValidationProblemDetails` for 400s.
+- **Security in production:** Keep `UseDeveloperExceptionPage()` strictly in Development so stack traces and SQL details never leak to callers.
+- **Clean controller boundaries:** Return `Results.Problem(...)` or `Result<T>` for expected failures and let unexpected exceptions bubble to the global handler.
 
 ---
 

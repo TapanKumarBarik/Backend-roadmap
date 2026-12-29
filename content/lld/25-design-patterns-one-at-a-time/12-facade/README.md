@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One simple door in front of many services.** Keep the rules in the services, not in the facade.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `CheckoutFacade` in front of stock, payment and shipping and mark the single call.
 
 
@@ -789,6 +791,75 @@ Facade SIMPLIFIES | Adapter TRANSLATES | Mediator COORDINATES peers
 Smell: god-facade that grows every method; facade with business rules
 Application services often are facades
 ```
+
+---
+
+> [!cheatsheet] Facade — Master Cheat Sheet
+> ### 1. Core Structure
+> - **Single Entry Point:** Exposes coarse-grained use-case methods (e.g. `place_order()`) over multiple fine-grained subsystem classes.
+> - **Non-Exclusive:** Power users can still call subsystem classes directly when needed.
+> - **One-Way Dependency:** Callers -> Facade -> Subsystem; subsystem classes never reference the Facade.
+>
+> ### 2. Pattern Boundaries
+> - **Facade vs. Adapter:** Facade simplifies *many* classes with a new convenient API; Adapter converts *one* incompatible interface into an expected contract.
+> - **Facade vs. Mediator:** Facade is a one-way entry door; Mediator coordinates bidirectional communication among peer colleagues.
+>
+> ### 3. Design & Testing Checklist
+> - [ ] Keep domain business rules inside subsystem/domain services, not inside the Facade
+> - [ ] Inject subsystem interfaces via constructor so the Facade is easy to unit-test with fakes
+> - [ ] Unwind/compensate partial side effects in reverse order if a multi-step orchestration fails
+> - [ ] Split a growing God-Facade into focused bounded-context facades (e.g. `CheckoutFacade`, `RefundFacade`)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Facade Quiz](/practice/quiz/lld-dp-12-facade/).
+
+<details>
+<summary><strong>1. Does a Facade forbid callers from accessing the underlying subsystem classes directly?</strong></summary>
+
+No. Facade provides a convenient default entry point for common workflows while leaving the lower-level subsystem classes accessible to power users.
+</details>
+
+<details>
+<summary><strong>2. Where should business rules live when you introduce a Facade?</strong></summary>
+
+Inside the subsystem/domain services. The Facade should only orchestrate calls, map inputs/outputs, and handle rollback/compensation—not accumulate domain logic.
+</details>
+
+<details>
+<summary><strong>3. How does Facade differ from Adapter?</strong></summary>
+
+Facade simplifies an entire multi-class subsystem behind a new high-level API, whereas Adapter translates one existing interface into a different interface expected by a client.
+</details>
+
+<details>
+<summary><strong>4. How does Facade differ from Mediator?</strong></summary>
+
+Facade is a one-way entry point (subsystems don't know it exists), whereas Mediator sits in the middle to coordinate bidirectional communication between peer objects.
+</details>
+
+<details>
+<summary><strong>5. What should <code>OrderFacade.place_order()</code> do if payment fails after inventory was reserved?</strong></summary>
+
+Run compensating rollback in reverse order—release the reserved inventory—before returning or raising the failure.
+</details>
+
+<details>
+<summary><strong>6. What is the main anti-pattern to watch for with Facade?</strong></summary>
+
+The **God-Facade**, where every feature in the app gets added to one giant facade class; prevent it by splitting facades per bounded context or use case.
+</details>
+
+---
+
+## Summary
+
+- **Simplify without hiding:** Facade gives callers one clean entry point over a complex subsystem while keeping lower-level classes available for advanced use cases.
+- **Orchestrate, don't own rules:** Keep domain rules in subsystem services and use the Facade only to coordinate sequence, error handling, and clean DTO boundaries.
+- **Know the neighbors:** Facade *simplifies* a subsystem, Adapter *translates* one interface, and Mediator *coordinates* peer-to-peer communication.
+- **Avoid the God-Facade:** Inject subsystem dependencies for testability and split large facades by use case or bounded context.
 
 ---
 

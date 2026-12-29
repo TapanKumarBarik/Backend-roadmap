@@ -21,6 +21,8 @@ Two requests try to claim the last seat. How can each request tell whether it wo
 
 > [!key] Two workers may read the same old value before either writes. Success is determined by comparing the returned value with the expected value.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 ## A puzzle · Two attempts at the last seat
 
 ![One seat → Claim A → Claim B](images/interview-trace.svg)
@@ -677,18 +679,21 @@ assert count == 40_000
 
 ---
 
-## One-page cheat sheet
-
-```text
-Race: shared mutable state + no sync -> lost updates
-lock(obj) { }  : mutual exclusion; lock a PRIVATE readonly object, never `this`/typeof/string
-Interlocked.Increment/CompareExchange: atomic single ops, no lock
-Monitor, SemaphoreSlim (also async: WaitAsync), ReaderWriterLockSlim
-Cannot `await` inside lock (thread-affine) -> SemaphoreSlim
-Deadlock: lock ordering (A then B vs B then A) -> always same order, timeouts
-ConcurrentDictionary: GetOrAdd factory may run twice | Concurrent*: thread-safe, not transactional
-Immutability + message passing (Channel<T>) avoids locks
-```
+> [!cheatsheet] Threading, Locks and Thread Safety — Master Cheat Sheet
+> ### 1. Mutual Exclusion & Atomics
+> - **`lock(obj)`:** Provides mutual exclusion; always lock on a `private readonly object` (or `System.Threading.Lock` in .NET 9+), never `this`, `typeof(...)`, or a `string`.
+> - **Lock-Free Atomics:** Use `Interlocked.Increment` / `CompareExchange` for single-variable atomic updates without lock overhead.
+> - **Async Synchronization:** You cannot `await` inside a `lock` (thread-affine); use `SemaphoreSlim.WaitAsync()` for async mutual exclusion or `ReaderWriterLockSlim` for read-heavy sync workloads.
+>
+> ### 2. Deadlocks & Thread-Safe Collections
+> - **Deadlock Prevention:** Prevent lock-ordering cycles (A->B vs. B->A) by enforcing a global lock order and using timeouts.
+> - **`ConcurrentDictionary` Caveat:** Individual operations are thread-safe, not multi-step transactions; `GetOrAdd` factories may run more than once under contention.
+> - **Lock-Free Design:** Prefer immutability and producer/consumer message passing via `Channel<T>` over shared mutable state.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Keep lock objects `private readonly` and never expose them outside the owning class
+> - [ ] Replace `lock` with `SemaphoreSlim` whenever critical sections contain `await`
+> - [ ] Remember that `ConcurrentDictionary.GetOrAdd` value factories are not guaranteed to execute once
 
 ---
 
@@ -717,6 +722,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Stephen Toub: How SemaphoreSlim Works](https://devblogs.microsoft.com/pfxteam/building-an-async-semaphore/)
 - [Jeffrey Richter: CLR via C# - Chapter 29: Hybrid Thread Synchronization Constructs](https://www.microsoftpressstore.com/store/clr-via-c-sharp-9780735667457)
 - [Python Documentation: threading — Thread-based parallelism](https://docs.python.org/3/library/threading.html)
+
+
+## Summary
+
+- **Safe mutual exclusion:** Protect shared mutable state with `lock` on a `private readonly object` (never `this`, `typeof`, or strings), or `Interlocked` for single-variable atomics.
+- **Async critical sections:** Never `await` inside a `lock`; use `SemaphoreSlim.WaitAsync()` for async mutual exclusion and `ReaderWriterLockSlim` for read-heavy synchronous state.
+- **Deadlocks and concurrent collections:** Prevent lock-ordering cycles with consistent acquisition order and timeouts, and remember `ConcurrentDictionary.GetOrAdd` factories can run multiple times.
+- **Prefer lock-free architectures:** Reduce contention by designing around immutability and `Channel<T>` message passing.
 
 ---
 

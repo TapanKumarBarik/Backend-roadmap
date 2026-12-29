@@ -21,6 +21,8 @@ Two orders total seven. A receipt projection runs twice and both sums are correc
 
 > [!key] A concrete outcome gives the interviewer something to test. A stable operation ID can make duplicate delivery detectable.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A receipt sent four times
 
 ![Orders → Enumerate → Side effects](images/interview-trace.svg)
@@ -816,12 +818,36 @@ Set a 10-minute timer, pick five random questions from section 7, and answer the
 
 ---
 
+> [!cheatsheet] Rapid Fire: C# and .NET Revision — Master Cheat Sheet
+> ### 1. Language, Memory & Concurrency
+> - **Types & Equality:** `struct` / `enum` copy values; `class` / `record class` copy references (`record` adds value equality). `string` is immutable—use `StringComparison.Ordinal` for keys.
+> - **Memory & Cleanup:** Generational GC reclaims memory, not unmanaged handles; wrap `IDisposable` / `IAsyncDisposable` in `using` / `await using`.
+> - **Async & Threading:** Never block on tasks (`.Result`/`.Wait()`); use `Task.WhenAll` + `CancellationToken` for parallel I/O, and `SemaphoreSlim` (not `lock`) around `await`.
+>
+> ### 2. ASP.NET Core, DI & EF Core
+> - **Pipeline & DI:** Middleware runs in registration order (`UseExceptionHandler` -> `UseAuthentication` -> `UseAuthorization`); never inject Scoped services (like `DbContext`) into a Singleton.
+> - **Errors & Security:** Return `ProblemDetails` centrally via `IExceptionHandler`; distinguish `401` (unauthenticated) from `403` (forbidden).
+> - **Data & Testing:** Fix EF Core N+1 with `.Include()` / `.Select()`, use `.AsNoTracking()` for reads, and test pipelines with `WebApplicationFactory<Program>` + `TimeProvider`.
+>
+> ### 3. Rapid-Fire Interview Checklist
+> - [ ] Open every answer with a 1-sentence conclusion plus one concrete CLR/GC/pipeline detail
+> - [ ] State the failure mode (deadlock, captive dependency, N+1, stack-trace reset) and its fix
+> - [ ] Back performance claims with what you would measure (allocations, SQL count, p99 latency)
+
 ## 8. Sources & Further Reading
 
 - [Microsoft Learn: .NET Architecture Guides & Fundamentals](https://learn.microsoft.com/en-us/dotnet/core/)
 - [Microsoft Learn: C# Language Documentation](https://learn.microsoft.com/en-us/dotnet/csharp/)
 - [Microsoft Learn: ASP.NET Core Fundamentals](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/)
 - [Microsoft Learn: Entity Framework Core Documentation](https://learn.microsoft.com/en-us/ef/core/)
+
+
+## Summary
+
+- **Answer with precision:** Lead every rapid-fire answer with a 1-sentence conclusion, one concrete runtime detail (CLR, GC, `SynchronizationContext`, or pipeline), and how you would verify it.
+- **Core C# & concurrency traps:** Watch for shallow copies on `record` `with`, `async` deadlocks from `.Result`/`.Wait()`, `await` inside `lock`, and `throw ex;` resetting stack traces.
+- **ASP.NET Core & DI traps:** Keep middleware in order (`UseExceptionHandler` -> `UseAuthentication` -> `UseAuthorization`), avoid captive Scoped dependencies in Singletons, and return `ProblemDetails` centrally.
+- **EF Core & testing habits:** Prevent N+1 queries with `.Include()`/`.Select()`, use `.AsNoTracking()` for reads, and test pipelines deterministically with `WebApplicationFactory<Program>` and `TimeProvider`.
 
 ---
 

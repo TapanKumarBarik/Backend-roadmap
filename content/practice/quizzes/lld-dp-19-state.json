@@ -1,0 +1,211 @@
+{
+  "title": "25.19 · State",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/19-state/README.md",
+  "description": "Test your mastery of the State pattern, replacing status-enum switch statements, legal transitions, transition tables, and State vs. Strategy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does the State pattern solve?",
+      "options": [
+        { "id": "a", "text": "Sharing immutable fonts across a document" },
+        { "id": "b", "text": "Eliminating sprawling `if status == ...` / `switch` statements repeated across every method of a stateful object" },
+        { "id": "c", "text": "Wrapping an object to add logging" },
+        { "id": "d", "text": "Building a tree of leaves and folders" }
+      ],
+      "answer": ["b"],
+      "explanation": "State moves each state's allowed behavior and transitions into its own class so the Context simply delegates to its current state object."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the State pattern, what happens when an event is invalid in the current state (e.g. calling `ship()` on a `Cancelled` order)?",
+      "options": [
+        { "id": "a", "text": "Silently ignore it and corrupt the order" },
+        { "id": "b", "text": "That state class rejects the illegal transition loudly (e.g. raising an explicit error)" },
+        { "id": "c", "text": "Automatically reset to `Draft`" },
+        { "id": "d", "text": "Wait forever" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each state explicitly defines which operations are legal and fails loudly on illegal transitions."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the key difference between **State** and **Strategy**?",
+      "options": [
+        { "id": "a", "text": "They have identical intent" },
+        { "id": "b", "text": "In Strategy, the caller picks the algorithm and strategies don't know each other; in State, states know their valid successor states and trigger transitions" },
+        { "id": "c", "text": "State uses inheritance while Strategy uses composition" },
+        { "id": "d", "text": "Strategy can only be used once per object" }
+      ],
+      "answer": ["b"],
+      "explanation": "Although both use a Context delegating to an interface, State models an internal lifecycle where transitions move between sibling states."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "In a Turnstile state machine, inserting a coin while already `Unlocked` should transition to `Locked`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Inserting a coin when `Unlocked` keeps the turnstile `Unlocked` (or refunds/thanks); only `push()` transitions `Unlocked -> Locked`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is a **transition table** (`dict[(state, event)] -> next_state`) simpler and better than full State classes?",
+      "options": [
+        { "id": "a", "text": "When states only differ in valid `(state, event) -> next_state` edges and have little per-state behavior" },
+        { "id": "b", "text": "When each state has 10 complex methods with totally different logic" },
+        { "id": "c", "text": "Never; always create 20 classes" },
+        { "id": "d", "text": "Only in C++" }
+      ],
+      "answer": ["a"],
+      "explanation": "A transition table makes the entire state graph visible in one place and is easy to audit for unreachable or dead-end states."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When auditing a finite state machine transition table, what is a **dead-end** (non-terminal sink) vs. an **unreachable** state?",
+      "options": [
+        { "id": "a", "text": "Unreachable has no path from the initial state; a non-terminal dead-end has no outgoing transitions and isn't marked terminal" },
+        { "id": "b", "text": "They mean the exact same thing" },
+        { "id": "c", "text": "An unreachable state has too many outgoing edges" },
+        { "id": "d", "text": "A terminal state is always a bug" }
+      ],
+      "answer": ["a"],
+      "explanation": "Static table audits catch typos, orphaned states unreachable from `start`, and accidental traps with no exit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a state machine with `on_exit` and `on_enter` lifecycle hooks, in what order do hooks fire during a transition from `A` to `B`?",
+      "options": [
+        { "id": "a", "text": "`B.on_enter()` then `A.on_exit()`" },
+        { "id": "b", "text": "`A.on_exit()` first, update current state to `B`, then `B.on_enter()`" },
+        { "id": "c", "text": "Neither hook runs" },
+        { "id": "d", "text": "Only `A.on_exit()` runs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exit the old state cleanly before entering the new state, and do not fire hooks if the transition was rejected as illegal."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "If state objects are stateless (storing all domain data on the `Context`), they can be shared as singletons across many Context instances.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Stateless state objects (Flyweights) eliminate per-transition object allocation when thousands of contexts exist."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In an Order lifecycle (`Draft -> Paid -> Shipped -> Delivered`), where should the `Context` (`Order`) store its domain data (items, total, tracking_id)?",
+      "options": [
+        { "id": "a", "text": "On the `Order` context (passed to states), so data isn't lost when the state object is replaced" },
+        { "id": "b", "text": "Inside the `DraftState` instance only" },
+        { "id": "c", "text": "In a global variable" },
+        { "id": "d", "text": "Nowhere" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping domain data on the Context lets state objects focus purely on state-specific behavior and transitions."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in a vending machine if someone presses `dispense()` before `insert_coin()`?",
+      "options": [
+        { "id": "a", "text": "The `IdleState` / `NoCoinState` rejects the action and stays in `NoCoinState`" },
+        { "id": "b", "text": "It dispenses a free item" },
+        { "id": "c", "text": "It transitions to `HasCoinState`" },
+        { "id": "d", "text": "It deletes all inventory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each state enforces its own preconditions so out-of-order events cannot corrupt inventory or state."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is a common pitfall when using the State pattern for a trivial 2-state boolean toggle (e.g. `is_enabled`)?",
+      "options": [
+        { "id": "a", "text": "Over-engineering: creating an interface and multiple state classes for a simple boolean adds unnecessary boilerplate" },
+        { "id": "b", "text": "Booleans cannot be stored in classes" },
+        { "id": "c", "text": "It causes infinite loops" },
+        { "id": "d", "text": "It breaks serialization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use State when there are 3+ states with distinct per-state behavior and transition rules, not for a simple on/off flag."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a multithreaded system (e.g. concurrent `pay()` and `cancel()` calls on the same `Order`), what must the `Context` guard?",
+      "options": [
+        { "id": "a", "text": "Atomic state transitions (via a lock or compare-and-swap) so two threads cannot both transition from `Draft` to conflicting states" },
+        { "id": "b", "text": "Nothing; Python objects are automatically transactionally isolated" },
+        { "id": "c", "text": "Only the `toString()` method" },
+        { "id": "d", "text": "Disable all state transitions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without synchronization or optimistic concurrency, concurrent events can interleave and leave the context in an invalid state."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "State transitions can be driven either by the State classes themselves (passing `context.set_state(NextState())`) or by a centralized transition table.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Class-driven transitions keep each state self-contained; table-driven transitions centralize the graph for easy auditing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which .NET open-source library is widely used for building clean table/fluent State Machines?",
+      "options": [
+        { "id": "a", "text": "Stateless" },
+        { "id": "b", "text": "Newtonsoft.Json" },
+        { "id": "c", "text": "Dapper" },
+        { "id": "d", "text": "Serilog" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `Stateless` library lets you configure states, triggers, guard clauses, and `OnEntry`/`OnExit` hooks fluently in C#."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How should you test a State machine implementation?",
+      "options": [
+        { "id": "a", "text": "Test only the happy path" },
+        { "id": "b", "text": "Write tests for every state's legal transitions AND verify that every illegal event in each state is rejected cleanly" },
+        { "id": "c", "text": "Test only the initial state" },
+        { "id": "d", "text": "Skip testing transitions" }
+      ],
+      "answer": ["b"],
+      "explanation": "State machine bugs almost always hide in unexpected event/state combinations, so testing illegal transitions is essential."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does State belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Architectural" }
+      ],
+      "answer": ["c"],
+      "explanation": "State is a Behavioral pattern that alters an object's behavior when its internal state changes."
+    }
+  ]
+}

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One interface for leaf and group.** The group forwards the call to its children.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `FsNode` with `File` and `Directory` and trace `size()` down the tree.
 
 
@@ -816,6 +818,69 @@ Combine: Visitor to run new ops over the tree
 > - I can avoid type checks in the client
 > - I can say where to put add and remove
 > - I can name the cost of a very general interface
+
+> [!cheatsheet] Composite — Master Cheat Sheet
+> ### 1. Part-Whole Trees & Uniform Operations
+> - **Structure:** `Component` (shared `op()`) $\leftarrow$ `Leaf` (terminal value) and `Composite` (holds `children` and recurses `op()`).
+> - **Client Simplicity:** Callers invoke `node.total()` or `node.render()` without `isinstance` / `is Folder` type checks.
+> - **Safety vs. Transparency:** Putting `add()`/`remove()` only on `Composite` is **type-safe** (preserves LSP); putting them on `Component` is **transparent** but forces leaves to throw or no-op.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Guard `add()` against **cycles** (self-reference or adding an ancestor as a descendant)
+> - [ ] Switch recursive traversal to an explicit heap `Stack`/`Queue` for very deep trees (avoiding stack overflow)
+> - [ ] Invalidate cached aggregates upward to the root when a leaf mutates
+> - [ ] Cite real examples: file systems, UI visual trees (WPF/DOM), org charts, `CompositeValidator<T>`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Composite Quiz](/practice/quiz/lld-dp-10-composite/).
+
+<details>
+<summary><strong>1. What is the primary benefit of the Composite pattern for client code?</strong></summary>
+
+Clients treat individual leaves and nested composite groups uniformly through one interface, eliminating <code>isinstance</code> / <code>if (node is Folder)</code> branching.
+</details>
+
+<details>
+<summary><strong>2. What is the trade-off between placing <code>add()</code> on <code>Component</code> vs. only on <code>Composite</code>?</strong></summary>
+
+Placing <code>add()</code> on <code>Component</code> gives transparency but forces leaves to throw <code>NotSupportedException</code> or no-op (violating LSP); placing it only on <code>Composite</code> is type-safe and preferred in most real code.
+</details>
+
+<details>
+<summary><strong>3. What happens if a composite directory tree allows an ancestor folder to be added under its own subfolder?</strong></summary>
+
+A cyclic reference is created, causing recursive operations like <code>total()</code> to loop infinitely until a stack overflow or memory exhaustion occurs; prevent this by checking ancestors/descendants in <code>add()</code>.
+</details>
+
+<details>
+<summary><strong>4. How do you prevent stack overflow on a valid composite tree that is 10,000+ levels deep?</strong></summary>
+
+Replace recursive method calls with an iterative traversal using an explicit heap-allocated <code>Stack</code> or <code>Queue</code>.
+</details>
+
+<details>
+<summary><strong>5. If a composite caches folder totals for performance, what must happen when a leaf file's size changes?</strong></summary>
+
+Cache invalidation must bubble up through parent references all the way to the root so ancestor totals do not serve stale sizes.
+</details>
+
+<details>
+<summary><strong>6. How can Composite be used for backend validation pipelines?</strong></summary>
+
+A <code>CompositeValidator&lt;T&gt;</code> implements <code>IValidator&lt;T&gt;</code>, holds a list of child validators (or nested composites), and aggregates all validation errors in one uniform <code>Validate()</code> call.
+</details>
+
+---
+
+## Summary
+
+- **Uniform tree interface:** Composite lets callers invoke operations like `size()` or `validate()` identically on a single leaf or an entire nested subtree.
+- **Safety over transparency:** Prefer putting `add()`/`remove()` on `Composite` rather than forcing leaves to throw unsupported errors on `Component`.
+- **Guard against hazards:** Reject cycles on `add()`, use iterative traversal for extreme depths, and bubble cache invalidations upward when leaves change.
+- **Everyday trees:** Ideal for file systems, UI component trees, pricing bundles, expression ASTs, and composite validators.
 
 ## Go deeper on the site
 

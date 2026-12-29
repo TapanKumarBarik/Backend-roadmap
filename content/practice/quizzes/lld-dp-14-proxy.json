@@ -1,0 +1,211 @@
+{
+  "title": "25.14 · Proxy",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/14-proxy/README.md",
+  "description": "Test your knowledge of Virtual, Protection, Remote, and Caching proxies, dynamic proxies, and common pitfalls like N+1 lazy loading.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core intent of the Proxy pattern?",
+      "options": [
+        { "id": "a", "text": "To translate an incompatible interface into another interface" },
+        { "id": "b", "text": "To provide a stand-in with the same interface that controls access to a real object" },
+        { "id": "c", "text": "To compose a tree of leaves and containers" },
+        { "id": "d", "text": "To broadcast events to many subscribers" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Proxy implements the same subject interface as the real object and controls whether, when, and how calls reach it."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which type of proxy defers creating or loading an expensive real object until its first actual method call?",
+      "options": [
+        { "id": "a", "text": "Protection Proxy" },
+        { "id": "b", "text": "Remote Proxy" },
+        { "id": "c", "text": "Virtual Proxy" },
+        { "id": "d", "text": "Logging Proxy" }
+      ],
+      "answer": ["c"],
+      "explanation": "A Virtual Proxy delays expensive initialization (such as loading a 50 MB image or ORM entity) until it is genuinely needed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which type of proxy checks caller roles, permissions, or rate limits before delegating to the real object?",
+      "options": [
+        { "id": "a", "text": "Virtual Proxy" },
+        { "id": "b", "text": "Protection Proxy" },
+        { "id": "c", "text": "Remote Proxy" },
+        { "id": "d", "text": "Flyweight Proxy" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Protection Proxy enforces authorization or rate-limiting rules before allowing access to the real subject."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A local gRPC stub or WCF client that serializes method calls over a network to a remote service is an example of which proxy?",
+      "options": [
+        { "id": "a", "text": "Remote Proxy" },
+        { "id": "b", "text": "Virtual Proxy" },
+        { "id": "c", "text": "Protection Proxy" },
+        { "id": "d", "text": "Null Object" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Remote Proxy represents an object in a different address space (across the network) behind a local interface."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "A Virtual Proxy that fails to load the real object on the first attempt should cache the exception forever and never retry.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Never cache a failed initialization in a Virtual Proxy; leave `_real = None` on failure so a subsequent call can retry cleanly."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the key difference between Proxy and Decorator?",
+      "options": [
+        { "id": "a", "text": "Proxy uses a different interface from the real object" },
+        { "id": "b", "text": "Proxy controls access/lifecycle of a specific subject (often managing it internally); Decorator adds stackable behavior composed by the client" },
+        { "id": "c", "text": "Decorator cannot delegate calls" },
+        { "id": "d", "text": "Proxy is a creational pattern" }
+      ],
+      "answer": ["b"],
+      "explanation": "Structurally both wrap an interface, but Proxy's intent is access/lifecycle control while Decorator's intent is stackable behavior augmentation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What database performance bug is commonly caused by ORM lazy-loading proxies (e.g., EF Core or SQLAlchemy)?",
+      "options": [
+        { "id": "a", "text": "SQL injection" },
+        { "id": "b", "text": "The N+1 query problem, where accessing a navigation property inside a loop fires one hidden SQL query per row" },
+        { "id": "c", "text": "Deadlocks on read-only tables" },
+        { "id": "d", "text": "Index corruption" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lazy-loading proxies hide I/O behind property access, so iterating 1,000 orders and reading `order.customer.name` silently triggers 1,000 extra queries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What must a Caching Proxy be careful about when storing results?",
+      "options": [
+        { "id": "a", "text": "Cache invalidation/TTL, bounded size, and not serving stale or unauthorized data across different callers" },
+        { "id": "b", "text": "Using only global lists" },
+        { "id": "c", "text": "Never returning cached hits" },
+        { "id": "d", "text": "Mutating the cached value on read" }
+      ],
+      "answer": ["a"],
+      "explanation": "Caching proxies must handle TTL/eviction, key scoping (e.g. per user/permissions), and avoid caching transient errors."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In a multithreaded environment, a Virtual Proxy's lazy initialization (`if self._real is None`) needs synchronization or double-checked locking to avoid constructing the heavy object twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without a lock, two concurrent threads can both see `_real is None` and both instantiate the expensive real subject."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In .NET, which built-in mechanism lets you create dynamic proxies around interfaces without writing a wrapper class for every interface?",
+      "options": [
+        { "id": "a", "text": "`System.Reflection.DispatchProxy` (or Castle DynamicProxy)" },
+        { "id": "b", "text": "`System.String.Intern`" },
+        { "id": "c", "text": "`System.Linq.Enumerable`" },
+        { "id": "d", "text": "`System.IO.Path`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DispatchProxy` intercepts all interface calls dynamically at runtime through a single `Invoke(MethodInfo, object[])` method."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can a Remote Proxy mislead developers if it hides network calls behind a local method signature?",
+      "options": [
+        { "id": "a", "text": "Callers may treat remote calls as cheap in-memory calls and forget timeouts, retries, and network failures" },
+        { "id": "b", "text": "It disables TCP" },
+        { "id": "c", "text": "It prevents JSON serialization" },
+        { "id": "d", "text": "It turns async methods into threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hiding network boundaries completely can cause surprise latency and unhandled partial failures if callers aren't aware of I/O."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a Retrying Proxy wrapping a flaky HTTP client, which errors should be retried?",
+      "options": [
+        { "id": "a", "text": "Every exception, including `ValueError` and `400 Bad Request`" },
+        { "id": "b", "text": "Only transient/connection errors (up to a bounded attempt count), while passing client/domain errors straight through" },
+        { "id": "c", "text": "Only syntax errors" },
+        { "id": "d", "text": "None; proxies never catch exceptions" }
+      ],
+      "answer": ["b"],
+      "explanation": "Retrying permanent errors (like 400 Bad Request or ValueError) wastes time and load; only transient failures should be retried."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How does Proxy differ from Adapter?",
+      "options": [
+        { "id": "a", "text": "Proxy implements the same interface as its subject; Adapter converts an incompatible interface to a different target interface" },
+        { "id": "b", "text": "Proxy always uses inheritance; Adapter never does" },
+        { "id": "c", "text": "Adapter is for caching; Proxy is for SQL" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proxy is a drop-in stand-in with the exact same interface; Adapter translates between two different interfaces."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Python's `weakref.proxy()` creates a proxy that forwards attribute access without keeping the target alive from garbage collection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "`weakref.proxy` acts as a transparent stand-in while holding only a weak reference to the underlying object."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens to reference identity checks (`proxy == real_obj` or `proxy is real_obj`) when using a Proxy?",
+      "options": [
+        { "id": "a", "text": "They are always true" },
+        { "id": "b", "text": "`proxy is real_obj` is false because the proxy is a separate wrapper instance" },
+        { "id": "c", "text": "Python raises a `SyntaxError`" },
+        { "id": "d", "text": "The real object is deleted" }
+      ],
+      "answer": ["b"],
+      "explanation": "Just like Decorator, a Proxy is a distinct object wrapping the real subject, so identity checks differ unless explicitly handled."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does Proxy belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Proxy is a Structural pattern that controls access to an object through a surrogate sharing its interface."
+    }
+  ]
+}

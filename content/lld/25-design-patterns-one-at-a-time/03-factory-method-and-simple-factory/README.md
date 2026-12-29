@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Move `new` out of the caller.** A simple factory is one function; Factory Method lets a subclass decide what to create.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `PaymentFactory.create(kind)` and add a new payment type without touching `Checkout`.
 
 
@@ -749,6 +751,69 @@ Smell: factory that needs a switch edit for every new type
 > - I can add a new type without editing client code
 > - I can say when a plain `if` is fine
 > - I can choose a registry over a growing switch
+
+> [!cheatsheet] Factory Method & Simple Factory — Master Cheat Sheet
+> ### 1. Simple Factory vs. Factory Method vs. Registry
+> - **Simple Factory:** One function or class with conditional/`dict` lookup (`make(kind)`). Simple, but editing a `switch` violates OCP when types grow.
+> - **Factory Method (GoF):** Abstract creator defines `create()` inside a shared workflow; subclasses override which concrete product is returned.
+> - **Registry-Backed Factory:** Creators register `Func<T>` / `Callable` delegates in a dictionary or DI container so new types plug in without editing the factory.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Explain why `"new is glue"` couples callers to concrete types and blocks testing
+> - [ ] Distinguish Simple Factory (one centralized switch) from Factory Method (polymorphic subclasses)
+> - [ ] Show how a registry (`dict[str, Callable]`) avoids class explosion while preserving OCP
+> - [ ] Cite `IHttpClientFactory` (pools `HttpMessageHandler` to prevent `TIME_WAIT` socket exhaustion + stale DNS)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Factory Method and Simple Factory Quiz](/practice/quiz/lld-dp-03-factory-method/).
+
+<details>
+<summary><strong>1. How does a Simple Factory differ from the GoF Factory Method pattern?</strong></summary>
+
+A Simple Factory centralizes creation in one function or class using a conditional or lookup, whereas Factory Method defines an abstract creation method on a base creator and lets subclasses override which concrete product to instantiate.
+</details>
+
+<details>
+<summary><strong>2. What should a factory do when given an unknown kind (e.g., <code>"fax"</code>)?</strong></summary>
+
+Fail loudly with an explicit error (such as <code>KeyError</code> or <code>ArgumentException</code>) rather than returning <code>null</code> or a silent fallback that crashes downstream.
+</details>
+
+<details>
+<summary><strong>3. How do you evolve a 12-branch <code>switch</code> inside a factory to satisfy the Open/Closed Principle?</strong></summary>
+
+Replace the <code>switch</code> with a registry map (<code>dict[str, Callable]</code> or <code>Dictionary&lt;string, Func&lt;T&gt;&gt;</code>) or DI keyed services so new product types register at startup without editing the factory.
+</details>
+
+<details>
+<summary><strong>4. Why does <code>IHttpClientFactory</code> exist in .NET instead of calling <code>new HttpClient()</code> per request?</strong></summary>
+
+Disposing <code>HttpClient</code> per request leaves OS sockets in <code>TIME_WAIT</code> and causes socket exhaustion, while a single static instance misses DNS changes. <code>IHttpClientFactory</code> pools and rotates <code>HttpMessageHandler</code> lifetimes cleanly.
+</details>
+
+<details>
+<summary><strong>5. What is a "leaky abstraction" smell in a factory's callers?</strong></summary>
+
+Callers receiving the abstract interface from the factory and immediately downcasting it to a concrete type (e.g., <code>((EmailNotification)notif).AttachFile(...)</code>) to access product-specific methods.
+</details>
+
+<details>
+<summary><strong>6. When is calling <code>new</code> directly better than introducing a factory?</strong></summary>
+
+When there is only one concrete implementation, construction is trivial, and there is no variation or need to swap implementations at runtime or in tests.
+</details>
+
+---
+
+## Summary
+
+- **Decouple creation:** Factories remove concrete `new` calls from business logic so callers depend only on product abstractions.
+- **Three flavours:** Simple Factory uses one centralized function/switch; Factory Method delegates creation to subclasses; Registry Factory maps keys to creator delegates for OCP without class explosion.
+- **Real-world factories:** `.NET`'s `IHttpClientFactory` and `ILoggerFactory`, and Python's `@classmethod` constructors (`datetime.strptime`, `pathlib.Path`).
+- **Know when to stop:** Avoid factories for single, trivial, non-varying types, and watch out for callers downcasting returned abstractions.
 
 ## Go deeper on the site
 

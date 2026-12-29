@@ -1,0 +1,209 @@
+{
+  "title": "Design Patterns: Iterator (IEnumerable and Generators)",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/21-iterator/README.md",
+  "description": "Walking collections one item at a time with __iter__/__next__, Python generators, C# IEnumerable, and lazy evaluation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of the Iterator pattern?",
+      "options": [
+        { "id": "a", "text": "To sort a collection in place before returning it" },
+        { "id": "b", "text": "To traverse a collection sequentially without exposing its internal representation" },
+        { "id": "c", "text": "To clone a collection so callers can mutate it safely" },
+        { "id": "d", "text": "To synchronize concurrent writes to a shared list" }
+      ],
+      "answer": ["b"],
+      "explanation": "Iterator decouples traversal logic from the underlying data structure (array, tree, paginated API) behind a uniform sequential interface."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Python, how does an iterable differ from an iterator?",
+      "options": [
+        { "id": "a", "text": "An iterable implements __iter__() to return a fresh iterator; an iterator implements __next__() and tracks traversal position" },
+        { "id": "b", "text": "An iterable can only be looped once, while an iterator can be looped infinitely" },
+        { "id": "c", "text": "An iterator must inherit from list, while an iterable cannot" },
+        { "id": "d", "text": "There is no difference; Python treats both identically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating the iterable (collection) from the iterator (cursor) allows multiple independent or repeated loops over the same collection."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Once a Python generator or iterator raises StopIteration, calling next() on it again restarts it from the beginning.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An exhausted iterator stays empty forever and continues raising StopIteration. You must request a new iterator from the iterable."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does implementing `__iter__` as a generator function (using `yield`) allow `for x in obj:` to work multiple times?",
+      "options": [
+        { "id": "a", "text": "Python caches every yielded value in a hidden list" },
+        { "id": "b", "text": "Each call to `__iter__` creates and returns a brand-new generator iterator" },
+        { "id": "c", "text": "`yield` resets the object's fields after the loop ends" },
+        { "id": "d", "text": "Generators automatically clone the collection on exit" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every `for` loop calls `iter(obj)` -> `obj.__iter__()`, which instantiates a fresh generator object with its own independent execution state."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main memory advantage of lazy evaluation with `yield` or C# `yield return`?",
+      "options": [
+        { "id": "a", "text": "It compresses items in memory using gzip" },
+        { "id": "b", "text": "It produces one item on demand (O(1) buffer) instead of materializing the entire sequence up front" },
+        { "id": "c", "text": "It moves the collection from heap to stack" },
+        { "id": "d", "text": "It eliminates garbage collection completely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Lazy iterators compute or fetch only the next element when requested, making them ideal for large files, paginated APIs, or infinite streams."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In C#, what two interfaces form the core of the Iterator pattern?",
+      "options": [
+        { "id": "a", "text": "IComparable<T> and IComparer<T>" },
+        { "id": "b", "text": "IEnumerable<T> (creates the cursor) and IEnumerator<T> (MoveNext/Current)" },
+        { "id": "c", "text": "IDisposable and IAsyncResult" },
+        { "id": "d", "text": "IList<T> and ICollection<T>" }
+      ],
+      "answer": ["b"],
+      "explanation": "`IEnumerable<T>.GetEnumerator()` returns an `IEnumerator<T>`, which advances via `MoveNext()` and exposes `Current`."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In C#, LINQ queries such as `items.Where(...).Select(...)` execute immediately when the variable is assigned.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "LINQ uses deferred execution: the query only runs when enumerated (e.g. via `foreach`, `.ToList()`, or `.Count()`), and re-runs on each enumeration."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in C# if you iterate a `List<T>` with `foreach` and modify the list inside the loop body?",
+      "options": [
+        { "id": "a", "text": "The loop silently skips the modified item" },
+        { "id": "b", "text": "The enumerator throws `InvalidOperationException` because the collection version changed" },
+        { "id": "c", "text": "The list automatically creates a snapshot copy" },
+        { "id": "d", "text": "It causes a compile-time error" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standard .NET collections track a version counter; mutating the collection during enumeration invalidates the enumerator and throws `InvalidOperationException`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which bug is caused by 'multiple enumeration' of a deferred `IEnumerable<T>` in C#?",
+      "options": [
+        { "id": "a", "text": "Calling `.Count()` and then `foreach` re-executes the underlying database query or generator twice" },
+        { "id": "b", "text": "The compiler refuses to build the project" },
+        { "id": "c", "text": "The second loop always returns zero items" },
+        { "id": "d", "text": "It converts the sequence into a dictionary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enumerating a deferred query multiple times re-runs side effects, database queries, or expensive computations. Materialize once with `.ToList()` if you need multiple passes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens if an iterator implements `__iter__(self)` by returning `self`?",
+      "options": [
+        { "id": "a", "text": "It becomes thread-safe" },
+        { "id": "b", "text": "It works in a `for` loop, but it is single-use and cannot be reset or iterated concurrently by two loops" },
+        { "id": "c", "text": "It can be indexed with `obj[0]`" },
+        { "id": "d", "text": "Python raises a TypeError" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning `self` from `__iter__` is standard for an iterator object (like a file handle or generator), which means a second loop over the same instance yields nothing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When traversing a paginated REST API, why is a generator-based iterator better than fetching all pages into a list?",
+      "options": [
+        { "id": "a", "text": "If the caller breaks early after finding a match, remaining pages are never requested" },
+        { "id": "b", "text": "Generators bypass HTTP rate limits" },
+        { "id": "c", "text": "Generators automatically parallelize HTTP requests" },
+        { "id": "d", "text": "Generators convert JSON to binary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy pagination only fetches the next cursor/page when the caller asks for more items, saving bandwidth, latency, and memory on early exit."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Different traversal orders (such as in-order, pre-order, and BFS over the same tree) can be implemented as separate iterators without changing the tree node structure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A key benefit of Iterator is supporting multiple independent traversal algorithms over the same collection."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Python, what exception signals to a `for` loop that an iterator has no more items?",
+      "options": [
+        { "id": "a", "text": "IndexError" },
+        { "id": "b", "text": "EOFError" },
+        { "id": "c", "text": "StopIteration" },
+        { "id": "d", "text": "GeneratorExit" }
+      ],
+      "answer": ["c"],
+      "explanation": "`__next__()` raises `StopIteration` when exhausted, which `for` loops and `list()` catch cleanly."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which pattern is most closely complementary to Iterator when walking a recursive tree structure?",
+      "options": [
+        { "id": "a", "text": "Singleton" },
+        { "id": "b", "text": "Composite" },
+        { "id": "c", "text": "Flyweight" },
+        { "id": "d", "text": "Adapter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Composite represents tree structures uniformly, and Iterator walks those trees without exposing their internal node links."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In C#, what does the `using` block or `finally` inside a `yield return` iterator do when the caller breaks out of `foreach` early?",
+      "options": [
+        { "id": "a", "text": "It is skipped because the method never finished" },
+        { "id": "b", "text": "`foreach` calls `Dispose()` on the `IEnumerator<T>`, which executes the `finally` block for cleanup" },
+        { "id": "c", "text": "It throws an unhandled exception" },
+        { "id": "d", "text": "It waits until process exit" }
+      ],
+      "answer": ["b"],
+      "explanation": "C# `foreach` wraps the enumerator in a `try/finally` that calls `Dispose()`, triggering cleanup in iterator `finally` blocks even on early `break`."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Python, iterating a `list` while removing items from it in place can silently skip elements without raising an error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Python's list iterator tracks an integer index; removing an element shifts subsequent items left, causing the next item to be skipped. Iterate a copy or build a new list instead."
+    }
+  ]
+}

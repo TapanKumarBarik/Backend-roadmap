@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Composite",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
+  "description": "Part-whole tree hierarchies, uniform Leaf and Composite interface, safety vs. transparency for add/remove, cycle detection, deep-tree iteration, and cache invalidation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the folder puzzle, what did `root.total()` and `Folder('empty').total()` return?",
+      "options": [
+        { "id": "a", "text": "22 and 0" },
+        { "id": "b", "text": "12 and 1" },
+        { "id": "c", "text": "10 and None" },
+        { "id": "d", "text": "22 and KeyError" }
+      ],
+      "answer": ["a"],
+      "explanation": "root holds File(10) and Folder('docs', File(5), File(7)), totaling 22; an empty folder sums to 0."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the main benefit of the Composite pattern for client code?",
+      "options": [
+        { "id": "a", "text": "Callers treat individual Leaf objects and nested Composite trees identically without `isinstance` / `is Folder` type checks" },
+        { "id": "b", "text": "It eliminates all recursion from the program" },
+        { "id": "c", "text": "It guarantees only one root exists via Singleton" },
+        { "id": "d", "text": "It converts trees into flat arrays automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "A shared Component interface lets clients call total() or render() uniformly on any node."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the trade-off when placing `add()` and `remove()` on the root `Component` interface (transparency) vs. only on `Composite` (type safety)?",
+      "options": [
+        { "id": "a", "text": "Putting add() on Component forces Leaf classes to throw NotSupportedException or no-op (violating LSP); putting it only on Composite is type-safe" },
+        { "id": "b", "text": "Putting add() on Composite violates LSP" },
+        { "id": "c", "text": "Leaves can always hold children" },
+        { "id": "d", "text": "There is no trade-off" }
+      ],
+      "answer": ["a"],
+      "explanation": "Most real-world code chooses type safety by keeping child-management methods on Composite only."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What bug occurs if a composite directory allows an ancestor folder to be added as a child of its own subfolder?",
+      "options": [
+        { "id": "a", "text": "A cyclic reference causes recursive traversals like `total()` to loop infinitely until stack overflow" },
+        { "id": "b", "text": "The folder size becomes negative" },
+        { "id": "c", "text": "Python automatically breaks the cycle" },
+        { "id": "d", "text": "Files are deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite assumes a tree (DAG); adding an ancestor as a descendant creates a cycle."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prevent a `DirectoryItem.add(item)` method from introducing a cycle?",
+      "options": [
+        { "id": "a", "text": "Reject `item is self` and reject adding `item` if `self` already appears in `item`'s descendant subtree" },
+        { "id": "b", "text": "Allow adding anything and catch StackOverflowException" },
+        { "id": "c", "text": "Limit every folder to 2 files" },
+        { "id": "d", "text": "Use a shallow copy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking self-addition and descendant reachability on add() keeps the structure a valid tree."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you avoid stack overflow on a valid composite tree that is 10,000+ levels deep?",
+      "options": [
+        { "id": "a", "text": "Use an iterative traversal with an explicit heap-allocated Stack or Queue instead of call-stack recursion" },
+        { "id": "b", "text": "Make all nodes Singletons" },
+        { "id": "c", "text": "Use `copy.copy()`" },
+        { "id": "d", "text": "Remove the Component interface" }
+      ],
+      "answer": ["a"],
+      "explanation": "An explicit heap Stack/Queue avoids exhausting the thread's call stack."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "If a Composite folder caches its `total()` size for performance, what must happen when a leaf file inside it changes size?",
+      "options": [
+        { "id": "a", "text": "Cache invalidation must bubble up through parent pointers all the way to the root" },
+        { "id": "b", "text": "Only the leaf invalidates itself" },
+        { "id": "c", "text": "Nothing; parent folders update automatically" },
+        { "id": "d", "text": "The root must be deleted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every ancestor directory's cached aggregate becomes stale when a descendant leaf mutates."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How would you model a pricing bundle that can contain individual `Product`s and nested `Bundle`s?",
+      "options": [
+        { "id": "a", "text": "A `Priceable` interface with `price()`; `Product` returns its price, and `Bundle` sums its children (plus any bundle discount)" },
+        { "id": "b", "text": "An Adapter for each product" },
+        { "id": "c", "text": "A Singleton Cart" },
+        { "id": "d", "text": "An Object Pool of prices" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both Product (Leaf) and Bundle (Composite) implement Priceable, so the cart just calls price()."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does `CompositeValidator<T>` apply the Composite pattern in backend pipelines?",
+      "options": [
+        { "id": "a", "text": "It implements `IValidator<T>`, holds a list of child validators (or nested composites), and aggregates all errors in one `Validate()` call" },
+        { "id": "b", "text": "It validates only the first rule and ignores the rest" },
+        { "id": "c", "text": "It clones the entity before validating" },
+        { "id": "d", "text": "It converts C# exceptions to HTTP 200" }
+      ],
+      "answer": ["a"],
+      "explanation": "Callers invoke Validate(entity) uniformly whether given a single rule or a tree of rules."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which UI framework concept is a classic real-world example of Composite?",
+      "options": [
+        { "id": "a", "text": "A Panel/Container holding buttons, labels, and nested sub-panels, all implementing `render()`/`layout()`" },
+        { "id": "b", "text": "HttpClient socket pooling" },
+        { "id": "c", "text": "A SQL connection string" },
+        { "id": "d", "text": "A Singleton logger" }
+      ],
+      "answer": ["a"],
+      "explanation": "WPF Visual Trees and the browser DOM compose leaves and containers under a uniform node interface."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: In Composite, a `Leaf` node holds a list of child `Component`s.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only Composite nodes hold children; Leaf nodes are terminal nodes with no children."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which GoF pattern is frequently combined with Composite when you want to add new operations over the tree without editing node classes?",
+      "options": [
+        { "id": "a", "text": "Visitor" },
+        { "id": "b", "text": "Singleton" },
+        { "id": "c", "text": "Object Pool" },
+        { "id": "d", "text": "Builder" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visitor lets you define new operations across all Leaf and Composite node types externally."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which SOLID principle is violated when `Leaf.Add(child)` throws `NotSupportedException`?",
+      "options": [
+        { "id": "a", "text": "Liskov Substitution Principle (LSP)" },
+        { "id": "b", "text": "Dependency Inversion Principle (DIP)" },
+        { "id": "c", "text": "DRY" },
+        { "id": "d", "text": "YAGNI" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Leaf cannot safely substitute for a Component in contexts that call `Add(child)`."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Composite is a Structural design pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Composite is a Structural pattern for composing part-whole tree hierarchies."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the key insight of the Composite pattern?",
+      "options": [
+        { "id": "a", "text": "One interface for leaf and group; the group forwards the call to its children" },
+        { "id": "b", "text": "Two hierarchies joined by a reference (M + N)" },
+        { "id": "c", "text": "Translate an incompatible vendor SDK at the boundary" },
+        { "id": "d", "text": "Assemble step by step, validate once in Build()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uniformity between leaf and container hides tree recursion inside the Composite."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In an organization chart modeled with Composite, how would `Manager` and `IndividualContributor` compute total department payroll?",
+      "options": [
+        { "id": "a", "text": "IndividualContributor returns its own salary; Manager returns its own salary plus the sum of `payroll()` on its direct reports" },
+        { "id": "b", "text": "HR runs an `if isinstance(emp, Manager)` loop in the client" },
+        { "id": "c", "text": "Every employee is a Singleton" },
+        { "id": "d", "text": "Manager clones every employee" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both implement a common `Employee` interface, so `payroll()` recurses naturally down the org tree."
+    }
+  ]
+}

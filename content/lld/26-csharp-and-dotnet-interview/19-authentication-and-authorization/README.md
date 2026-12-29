@@ -21,6 +21,8 @@ A test principal has a finance claim. Does finding it prove the identity is auth
 
 > [!key] The authentication scheme establishes a principal using validated credentials. A challenge asks for authentication appropriate to the scheme.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A claim without an authenticated identity
 
 ![Identity → Claim → Policy](images/interview-trace.svg)
@@ -542,18 +544,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-401 Unauthorized = not authenticated | 403 Forbidden = authenticated but not allowed
-AuthN: who are you? (JWT bearer, cookies, OIDC) | AuthZ: what can you do?
-Order: UseAuthentication() BEFORE UseAuthorization()
-JWT: header.payload.signature, validated by issuer, audience, lifetime, signing key; stateless
-Claims -> ClaimsPrincipal | roles are claims | policies = named requirements (+ handlers)
-[Authorize] / [AllowAnonymous] / .RequireAuthorization("policy")
-Resource-based: IAuthorizationService.AuthorizeAsync(user, resource, policy)
-Never put secrets in JWT payload (it's only signed) | short expiry + refresh tokens
-```
+> [!cheatsheet] Authentication and Authorization in ASP.NET Core — Master Cheat Sheet
+> ### 1. AuthN vs. AuthZ & Status Codes
+> - **401 vs. 403:** `401 Unauthorized` means unauthenticated (identity unknown); `403 Forbidden` means authenticated but lacking permission.
+> - **Middleware Order:** Always register `app.UseAuthentication()` **before** `app.UseAuthorization()`.
+> - **JWT Structure:** `header.payload.signature` validated against issuer, audience, lifetime, and signing key; never store secrets in the payload (it is base64url-encoded, not encrypted).
+>
+> ### 2. Claims, Policies & Resource Auth
+> - **Claims & Policies:** Identities carry `ClaimsPrincipal` claims (roles are claims); policies combine named `IAuthorizationRequirement` rules and handlers.
+> - **Enforcement:** Apply `[Authorize]`, `[AllowAnonymous]`, or `.RequireAuthorization("policy")` on endpoints/controllers.
+> - **Resource-Based AuthZ:** Call `IAuthorizationService.AuthorizeAsync(user, resource, policy)` when access depends on the loaded entity (e.g., document owner or department).
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Keep `UseAuthentication()` ahead of `UseAuthorization()` in `Program.cs`
+> - [ ] Use short-lived access tokens with refresh tokens rather than long-lived JWTs
+> - [ ] Test cross-tenant / cross-department access to verify 403 enforcement
 
 ---
 
@@ -583,6 +588,14 @@ The lab constructs synthetic identities for comparison. For a real application, 
 - [Microsoft Learn: Resource-based authorization in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/security/authorization/resourcebased)
 - [RFC 7519: JSON Web Token (JWT)](https://www.rfc-editor.org/rfc/rfc7519.html)
 - [FastAPI Documentation: Security and OAuth2](https://fastapi.tiangolo.com/tutorial/security/)
+
+
+## Summary
+
+- **AuthN vs. AuthZ:** Authentication establishes identity (`401 Unauthorized` when missing/invalid); Authorization checks permissions (`403 Forbidden` when disallowed).
+- **Pipeline order:** Always call `app.UseAuthentication()` before `app.UseAuthorization()`.
+- **JWT validation:** Validate issuer, audience, lifetime, and signing key on stateless bearer tokens, and never place sensitive secrets in the base64url-encoded payload.
+- **Claims, policies, and resources:** Model permissions with `ClaimsPrincipal` claims and named policies, and use `IAuthorizationService.AuthorizeAsync` for entity-level resource checks.
 
 ---
 

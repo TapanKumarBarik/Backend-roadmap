@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Ask what changes, who decides and what the goal is.** One sentence, then an example.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** Pick two look-alike patterns, draw both, and say the difference out loud in one sentence.
 
 
@@ -724,6 +726,69 @@ Decision question: "what varies, and who chooses it?"
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. Strategy and State have nearly identical UML diagrams. What is the one-sentence difference?</strong></summary>
+
+**Answer:** In **Strategy**, the caller/client chooses which algorithm to inject; in **State**, the state machine transitions its own behavior internally based on events.
+
+</details>
+
+<details>
+<summary><strong>2. Decorator, Proxy, and Adapter all wrap another object. How do their intents differ?</strong></summary>
+
+**Answer:** **Decorator** adds behavior (same interface); **Proxy** controls access or lifecycle (same interface); **Adapter** translates an incompatible interface into the expected one.
+
+</details>
+
+<details>
+<summary><strong>3. How do Factory Method, Abstract Factory, and Builder differ?</strong></summary>
+
+**Answer:** **Factory Method** chooses *which* concrete subtype to create; **Abstract Factory** creates a *family* of matching products; **Builder** controls *how* a complex object is assembled step by step.
+
+</details>
+
+<details>
+<summary><strong>4. How do Observer and Mediator differ?</strong></summary>
+
+**Answer:** **Observer** broadcasts one-way events from a subject to unknown listeners (`1 -> N`); **Mediator** acts as a central hub coordinating multi-way peer communication (`N <-> N`).
+
+</details>
+
+<details>
+<summary><strong>5. How do Facade and Adapter differ?</strong></summary>
+
+**Answer:** **Adapter** converts one incompatible interface into another; **Facade** provides a new, simplified entry point over a complex subsystem of many classes.
+
+</details>
+
+<details>
+<summary><strong>6. How do Template Method and Strategy differ?</strong></summary>
+
+**Answer:** **Template Method** uses inheritance (base class fixes the step order, subclasses override hooks), whereas **Strategy** uses composition (caller injects a swappable collaborator).
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Pattern Comparison Drills](/practice/quiz/lld-dp-29-pattern-comparison-drills/).
+
+> [!cheatsheet] Pattern Comparison Drills — Master Cheat Sheet
+> ### 1. High-Frequency Interview Pairs
+> - **Strategy vs. State:** Client picks algorithm (Strategy) vs. object transitions itself (State).
+> - **Decorator / Proxy / Adapter:** Add behavior (same API) vs. control access (same API) vs. translate interface (different API).
+> - **Observer vs. Mediator:** 1-to-many broadcast vs. central hub coordinating peers.
+> - **Facade vs. Adapter:** Simplify a subsystem vs. bridge one incompatible interface.
+> - **Factory / Abstract Factory / Builder:** Which type vs. which family vs. step-by-step assembly.
+>
+> ### 2. Answer Formula
+> - **3-beat comparison:** State the difference in **intent** in one sentence -> contrast **who decides / what varies** -> give a 1-line **real example**.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Lead with intent, never UML box shapes
+> - [ ] Pair every comparison with a concrete backend example (e.g., `PaymentStrategy` vs. `OrderState`)
+> - [ ] Distinguish same-interface wrappers (Decorator/Proxy) from interface-changing wrappers (Adapter)
+> - [ ] Know why Flyweight (shared immutable) differs from Object Pool (exclusive mutable)
+
 ## Check yourself
 
 > [!check]
@@ -746,6 +811,13 @@ Decision question: "what varies, and who chooses it?"
 - [Martin Fowler: Patterns of Enterprise Application Architecture](https://martinfowler.com/books/eaa.html)
 - [Microsoft Learn: Architectural Design Patterns](https://learn.microsoft.com/en-us/dotnet/architecture/modern-web-apps-azure/common-web-application-architectures)
 
+
+## Summary
+
+- **Intent separates look-alikes:** Identical UML shapes serve different goals—always ask what varies, who decides, and whether the interface changes.
+- **Behavioral pairs:** Strategy is chosen by the caller while State transitions itself; Observer broadcasts `1 -> N` while Mediator coordinates peers.
+- **Wrapper trio:** Decorator adds behavior (same interface), Proxy gates access (same interface), and Adapter translates an incompatible interface.
+- **Interview delivery:** State the intent contrast in one sentence and immediately ground it in a concrete code example.
 
 ## Next
 

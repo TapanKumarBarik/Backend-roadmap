@@ -21,6 +21,8 @@ A join returns two lines for order seven. Should a consumer expect one row, two 
 
 > [!key] The context tracks entity states for a unit of work. A read-only query can avoid retaining change-tracking state.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · Two rows for one order
 
 ![Line rows → Identity map → Order object](images/interview-trace.svg)
@@ -643,18 +645,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-DbContext: scoped lifetime, Unit of Work + Identity Map + change tracker, NOT thread-safe
-N+1: 1 query + N lazy loads -> fix: Include / projection (Select) / split query
-Eager Include | Explicit Load | Lazy (proxies; off by default - avoid)
-AsNoTracking for read-only queries (faster, less memory)
-Projection to DTO (Select) beats loading entities
-Deferred execution: query runs at ToList/First/foreach | SaveChanges commits in one transaction
-Code first (model -> migrations) | DB first (scaffold) | migrations in CI, not at app start in prod
-Concurrency: [Timestamp]/rowversion -> DbUpdateConcurrencyException
-```
+> [!cheatsheet] EF Core Interview Questions — Master Cheat Sheet
+> ### 1. DbContext, Tracking & Queries
+> - **`DbContext` Lifetime:** Scoped per request (Unit of Work + Identity Map + Change Tracker); **not** thread-safe—await every operation sequentially.
+> - **Read-Only Performance:** Use `.AsNoTracking()` to skip change-tracker snapshots, or `.Select(...)` projections to DTOs to fetch only needed columns.
+> - **Deferred Execution:** Queries execute on materialisation (`ToList`, `First`, `foreach`); `SaveChangesAsync()` commits tracked changes in a single transaction.
+>
+> ### 2. Loading Strategies, Migrations & Concurrency
+> - **N+1 Queries:** 1 parent query + $N$ per-child queries; fix with `.Include()` (eager loading), `.AsSplitQuery()` (avoid Cartesian explosion), or DTO projection (avoid lazy-loading proxies).
+> - **Code First vs. DB First:** Code First generates migrations from entities; DB First scaffolds entities from an existing database. Run migrations in CI/CD, not on app startup in production.
+> - **Optimistic Concurrency:** Use `[Timestamp]` / `rowversion` tokens and handle `DbUpdateConcurrencyException`.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Register `DbContext` as Scoped and never share one instance across concurrent tasks
+> - [ ] Pair `.AsNoTracking()` or `.Select()` projections with read-only endpoints
+> - [ ] Inspect generated SQL to catch N+1 queries and Cartesian explosions
 
 ---
 
@@ -682,6 +687,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Single vs. Split Queries](https://learn.microsoft.com/en-us/ef/core/querying/single-split-queries)
 - [Microsoft Learn: Tracking vs. No-Tracking Queries](https://learn.microsoft.com/en-us/ef/core/querying/tracking)
 - [Martin Fowler: Unit of Work Pattern](https://martinfowler.com/eaaCatalog/unitOfWork.html)
+
+
+## Summary
+
+- **Scoped `DbContext`:** `DbContext` implements Unit of Work, Identity Map, and Change Tracking—register it as Scoped and never share it across concurrent `await`s.
+- **Query performance:** Use `.AsNoTracking()` for read-only queries and `.Select()` DTO projections to minimise memory and network payload.
+- **Solving N+1 queries:** Replace lazy-loading loops with eager `.Include()` (or `.AsSplitQuery()` for multi-collection joins) and inspect generated SQL.
+- **Migrations and concurrency:** Run migrations in CI/CD rather than production app startup, and handle `[Timestamp]` / `rowversion` conflicts via `DbUpdateConcurrencyException`.
 
 ---
 

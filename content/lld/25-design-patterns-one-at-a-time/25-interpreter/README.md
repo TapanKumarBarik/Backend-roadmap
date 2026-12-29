@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One class per grammar rule, evaluated recursively.** Keep it for tiny languages.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `And`, `Or` and `GreaterThan` expressions that evaluate against a context.
 
 
@@ -974,6 +976,67 @@ Pair with Visitor when you need several operations over the tree
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. What are the three steps to turn rule text into a result with Interpreter?</strong></summary>
+
+**Answer:** **Tokenize** (split raw text into tokens), **Parse** (build the expression tree / AST), and **Evaluate** (walk the AST with `interpret(context)`).
+
+</details>
+
+<details>
+<summary><strong>2. What is the difference between a Terminal and a Non-Terminal expression?</strong></summary>
+
+**Answer:** A **Terminal** expression is a leaf (a literal or variable lookup like `Var("age")`); a **Non-Terminal** expression composes child expressions (like `And`, `Or`, `Gt`, `Add`).
+
+</details>
+
+<details>
+<summary><strong>3. Why is Python's `eval()` NOT a safe replacement for Interpreter on user-supplied rules?</strong></summary>
+
+**Answer:** `eval()` executes arbitrary Python code, creating a critical remote code execution (RCE) vulnerability on untrusted input.
+
+</details>
+
+<details>
+<summary><strong>4. How does Interpreter relate to Composite and Visitor?</strong></summary>
+
+**Answer:** An Interpreter's AST **is** a Composite tree of grammar rules, and **Visitor** pairs with it when you need multiple passes (e.g., evaluate, pretty-print, type-check) over the tree.
+
+</details>
+
+<details>
+<summary><strong>5. When should you abandon hand-rolled Interpreter for a parser generator (ANTLR, Lark) or rule engine?</strong></summary>
+
+**Answer:** When the grammar grows beyond a handful of simple rules—requiring operator precedence, functions, loops, or rich syntax error recovery.
+
+</details>
+
+<details>
+<summary><strong>6. What real-world framework features use Interpreter-like expression trees?</strong></summary>
+
+**Answer:** .NET `Expression<T>` trees (translated to SQL by EF Core) and Django `Q` objects for composable query filters.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Interpreter](/practice/quiz/lld-dp-25-interpreter/).
+
+> [!cheatsheet] Interpreter — Master Cheat Sheet
+> ### 1. Anatomy of a Mini-DSL
+> - **Pipeline:** `text -> tokenize() -> parse() -> AST -> interpret(ctx)`.
+> - **Nodes:** `TerminalExpression` (literals, variables) + `NonTerminalExpression` (`And`, `Or`, `Add`).
+>
+> ### 2. Scope & Safety
+> - **Good fit:** Small, stable rule languages (pricing rules, feature flags, search filters).
+> - **Bad fit:** Large grammars or untrusted `eval()`—use ANTLR/Lark or a sandboxed expression engine.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Separate parsing (once) from evaluation (many times against different contexts)
+> - [ ] Fail loudly with clear errors on unknown operators or malformed tokens
+> - [ ] Never pass untrusted user strings to `eval()`
+> - [ ] Pair with Visitor if you need formatting, validation, or SQL compilation alongside evaluation
+
 ## Check yourself
 
 > [!check]
@@ -998,6 +1061,13 @@ Pair with Visitor when you need several operations over the tree
 - [The ANTLR Project: Parser Generator](https://www.antlr.org/)
 - [Refactoring.Guru: Interpreter Design Pattern](https://refactoring.guru/design-patterns/interpreter)
 
+
+## Summary
+
+- **Grammar as an AST:** Interpreter models each rule of a small language as an expression class (`Terminal` or `NonTerminal`) evaluated recursively against a `context`.
+- **Three-stage flow:** Tokenize the input, parse it into an AST once, and evaluate the AST against runtime contexts.
+- **Keep it small and safe:** Ideal for tiny rule engines and filters; never use `eval()` on user input, and switch to a parser generator (ANTLR/Lark) if the grammar grows.
+- **Pattern synergy:** Structurally an AST is a Composite, and Visitor adds extra passes (validation, formatting, SQL translation) cleanly.
 
 ## Next
 

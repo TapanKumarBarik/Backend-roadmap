@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: How to Answer Any Pattern Question",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
+  "description": "The five-beat pattern answer, starting from pain instead of name, lookup tables vs. branching, functional shortcuts, GoF taxonomy, and avoiding Patternitis.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What should you start with when an interviewer asks about any design pattern?",
+      "options": [
+        { "id": "a", "text": "The Gang of Four book chapter number" },
+        { "id": "b", "text": "The architectural pain or code smell the pattern removes" },
+        { "id": "c", "text": "A complete 10-class UML diagram" },
+        { "id": "d", "text": "The pattern name repeated three times" }
+      ],
+      "answer": ["b"],
+      "explanation": "Starting with the pain (such as a growing conditional or hard-wired dependency) proves you understand why the pattern exists."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 5-step senior answering framework, what comes right after Intent and Tension?",
+      "options": [
+        { "id": "a", "text": "Structure: the core actors and who calls whom" },
+        { "id": "b", "text": "A benchmark of CPU cycles" },
+        { "id": "c", "text": "A list of programming languages" },
+        { "id": "d", "text": "Database schema normalization" }
+      ],
+      "answer": ["a"],
+      "explanation": "After stating intent and the pain/tension, sketch the minimal structure (2-4 boxes), then a real-world case and trade-offs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the vehicle fee puzzle, what happened when 'truck' was added to the lookup table FEES?",
+      "options": [
+        { "id": "a", "text": "It raised a KeyError" },
+        { "id": "b", "text": "It printed 86 without editing fee_table's code" },
+        { "id": "c", "text": "It required rewriting both Bike and Car classes" },
+        { "id": "d", "text": "It printed 50" }
+      ],
+      "answer": ["b"],
+      "explanation": "Data replaced branches: adding FEES['truck'] = (50, 9) yielded 10*0 + 50 + 4*9 = 86 without modifying fee_table."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did fee_branching('truck', 4) do in the puzzle?",
+      "options": [
+        { "id": "a", "text": "Returned 86" },
+        { "id": "b", "text": "Returned 0" },
+        { "id": "c", "text": "Raised ValueError because the if/elif chain had to be edited for new kinds" },
+        { "id": "d", "text": "Fell back to car pricing" }
+      ],
+      "answer": ["c"],
+      "explanation": "Hardcoded branching forces you to open and edit the function whenever a new variant is introduced."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which three categories organize the 23 Gang of Four (GoF) design patterns?",
+      "options": [
+        { "id": "a", "text": "Frontend, Backend, Database" },
+        { "id": "b", "text": "Creational, Structural, Behavioral" },
+        { "id": "c", "text": "Synchronous, Asynchronous, Reactive" },
+        { "id": "d", "text": "Static, Dynamic, Functional" }
+      ],
+      "answer": ["b"],
+      "explanation": "GoF patterns are grouped into Creational (instantiation), Structural (composition), and Behavioral (communication and algorithms)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which GoF category focuses on assembling smaller objects and interfaces into larger flexible structures?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrent" }
+      ],
+      "answer": ["b"],
+      "explanation": "Structural patterns (such as Adapter, Decorator, Facade, Composite) focus on class and object composition."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When is a plain function or lambda (Callable / Func<T>) preferable to a Strategy or Command class?",
+      "options": [
+        { "id": "a", "text": "When the behaviour has one method and holds no mutable state" },
+        { "id": "b", "text": "Whenever you have more than 10 implementations" },
+        { "id": "c", "text": "Only in C++98" },
+        { "id": "d", "text": "Never; every algorithm must have an interface and class" }
+      ],
+      "answer": ["a"],
+      "explanation": "In modern Python and C#, passing a Callable or Func<> avoids heavyweight single-method class hierarchies."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or False: If an algorithm has only one implementation and no foreseeable variation, you should still wrap it in a Strategy interface and Factory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Prematurely applying patterns to static single-implementation code is Patternitis (speculative generality) and violates YAGNI."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is 'Patternitis' (the Golden Hammer antipattern)?",
+      "options": [
+        { "id": "a", "text": "Using a lookup table instead of if/else" },
+        { "id": "b", "text": "Forcing design patterns onto trivial problems that do not need indirection" },
+        { "id": "c", "text": "Writing unit tests before production code" },
+        { "id": "d", "text": "Using dependency injection in ASP.NET Core" }
+      ],
+      "answer": ["b"],
+      "explanation": "Patternitis adds accidental complexity, extra files, and cognitive overhead without solving real variation or coupling."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the .NET ecosystem, which pattern best describes CryptoStream and GZipStream wrapping a base Stream?",
+      "options": [
+        { "id": "a", "text": "Singleton" },
+        { "id": "b", "text": "Decorator" },
+        { "id": "c", "text": "Prototype" },
+        { "id": "d", "text": "Visitor" }
+      ],
+      "answer": ["b"],
+      "explanation": "CryptoStream and GZipStream wrap a Stream and implement Stream, layering encryption or compression transparently."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Python, which standard-library tool acts as a Decorator/Proxy by intercepting calls to cache results?",
+      "options": [
+        { "id": "a", "text": "functools.lru_cache" },
+        { "id": "b", "text": "json.loads" },
+        { "id": "c", "text": "os.path.join" },
+        { "id": "d", "text": "math.sqrt" }
+      ],
+      "answer": ["a"],
+      "explanation": "functools.lru_cache wraps a function with caching and eviction logic without altering its call signature."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If TaxCalculator has an if/elif chain mapping static state codes ('CA', 'NY', 'TX') to fixed decimal rates, what is the cleanest first refactoring?",
+      "options": [
+        { "id": "a", "text": "Create an AbstractTaxFactoryProvider" },
+        { "id": "b", "text": "Replace the branches with a lookup dictionary mapping state codes to Decimal rates" },
+        { "id": "c", "text": "Use the Singleton pattern for TaxCalculator" },
+        { "id": "d", "text": "Use a Prototype deep copy for each tax rate" }
+      ],
+      "answer": ["b"],
+      "explanation": "Static data variations belong in a lookup table; only promote to Strategy objects if states require distinct algorithmic rules."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "An interviewer asks you to 'design a notification system.' When should you name specific design patterns?",
+      "options": [
+        { "id": "a", "text": "In your very first sentence before asking requirements" },
+        { "id": "b", "text": "After clarifying requirements and identifying what varies, as labels for the structure you justified" },
+        { "id": "c", "text": "Only at the end if the interviewer guesses them" },
+        { "id": "d", "text": "Never mention pattern names in LLD interviews" }
+      ],
+      "answer": ["b"],
+      "explanation": "Identify what varies first (e.g., channels -> Strategy/Factory, fan-out -> Observer), then name the pattern as a shared vocabulary label."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Someone suggests: 'Just use Singleton to share app config everywhere.' What is the best senior reply?",
+      "options": [
+        { "id": "a", "text": "Agree and make all config fields public static" },
+        { "id": "b", "text": "Inject one config object via DI (a singleton lifetime, not the GoF Singleton pattern) so tests can swap it" },
+        { "id": "c", "text": "Re-read the config file on every function call" },
+        { "id": "d", "text": "Use a Composite tree for config" }
+      ],
+      "answer": ["b"],
+      "explanation": "Injecting a shared instance via DI avoids hidden global dependencies and keeps unit tests isolated."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: Design patterns are most valuable because they give engineering teams a shared vocabulary for recurring architectural trade-offs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Saying 'let's use an Adapter for this payment SDK' communicates intent, boundaries, and trade-offs immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which SOLID principle is most directly violated by a growing switch/if-elif chain for payment providers inside checkout?",
+      "options": [
+        { "id": "a", "text": "Open/Closed Principle (OCP)" },
+        { "id": "b", "text": "Liskov Substitution Principle (LSP)" },
+        { "id": "c", "text": "Interface Segregation Principle (ISP)" },
+        { "id": "d", "text": "Single-Threaded Execution Principle" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every new payment provider forces modifying and re-testing the core checkout branching logic instead of extending via a new implementation."
+    }
+  ]
+}

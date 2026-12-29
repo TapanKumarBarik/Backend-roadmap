@@ -21,6 +21,8 @@ A shelter publishes its cats through an animal sequence. Does this conversion fr
 
 > [!key] A constraint lets the compiler verify operations inside generic code. An input handler accepting every animal can also accept a cat.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A live view of the shelter
 
 ![Cat list → Animal view → Add a cat](images/interview-trace.svg)
@@ -525,18 +527,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-Generic = one definition, many types, compile-time safe, no boxing for value types (reified)
-Constraints: where T : class | struct | new() | BaseClass | IFace | notnull | unmanaged
-Covariance  out T : producers  IEnumerable<Dog> -> IEnumerable<Animal>
-Contravariance in T: consumers  Action<Animal> -> Action<Dog>
-Arrays are covariant (unsafely!) - List<T> is invariant
-Generic methods infer T from args | static members are per closed type
-default(T) | typeof(T) | open vs closed generic types
-Python: typing.Generic / TypeVar (hints only, erased at runtime)
-```
+> [!cheatsheet] Generics, Constraints and Variance — Master Cheat Sheet
+> ### 1. Reified Generics & Constraints
+> - **Runtime Reification:** .NET generics preserve type arguments at runtime, giving compile-time safety without boxing value types; static fields are distinct per closed type.
+> - **Constraints:** Restrict `T` with `where T : class | struct | new() | BaseClass | IFace | notnull | unmanaged`.
+> - **Type Inspection:** Use `default(T)` and `typeof(T)`; generic methods usually infer `T` from arguments.
+>
+> ### 2. Covariance & Contravariance
+> - **Covariance (`out T`):** Producers (`IEnumerable<Dog>` -> `IEnumerable<Animal>`); `T` appears only in output positions.
+> - **Contravariance (`in T`):** Consumers (`Action<Animal>` -> `Action<Dog>`); `T` appears only in input positions.
+> - **Invariance:** Mutable collections like `List<T>` are invariant; C# arrays are unsafely covariant (can throw `ArrayTypeMismatchException` at runtime).
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Explain why .NET generics avoid boxing `int` in `List<int>` compared to type-erased generics
+> - [ ] Map `out` to producers (return types) and `in` to consumers (input parameters)
+> - [ ] Keep variance modifiers only on interfaces and delegates where type safety holds
 
 ---
 
@@ -564,6 +569,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Covariance and Contravariance in Generics](https://learn.microsoft.com/en-us/dotnet/standard/generics/covariance-and-contravariance)
 - [Microsoft Learn: 'allows ref struct' Anti-Constraint in C# 13](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/where-generic-type-constraint#allows-ref-struct)
 - [CLR via C# (Jeffrey Richter): Chapter on Generics](https://www.microsoftpressstore.com/store/clr-via-c-9780735667457)
+
+
+## Summary
+
+- **Reified generics:** .NET generics preserve type arguments at runtime, delivering compile-time safety, per-closed-type statics, and zero boxing for value types.
+- **Constraints:** Use `where T : ...` (`class`, `struct`, `new()`, interfaces, `notnull`, `unmanaged`) to enable operations on `T` safely at compile time.
+- **Variance rules:** `out T` enables covariance on producers (`IEnumerable<T>`), `in T` enables contravariance on consumers (`Action<T>`), and mutable collections like `List<T>` remain invariant.
+- **Array caveat:** C# arrays are unsafely covariant and validate element writes at runtime, making generic interfaces the safer choice.
 
 ---
 

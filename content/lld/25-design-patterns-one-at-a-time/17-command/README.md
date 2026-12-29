@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Make the request an object.** Then you can queue, log, retry and undo it.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Editor` with an undo stack of `InsertText` commands.
 
 
@@ -944,6 +946,76 @@ Macro command = list of commands | Transaction = all-or-nothing batch
 Command (request as object) | Strategy (swap algorithm) | Memento (state snapshot)
 Pitfalls: command bloat, non-reversible side effects (emails)
 ```
+
+---
+
+> [!cheatsheet] Command — Master Cheat Sheet
+> ### 1. Core Roles
+> - **Command:** Encapsulates a request (`execute()`, optional `undo()`) plus its receiver and arguments.
+> - **Invoker:** Triggers `execute()` (UI button, remote control, job worker, history manager) without knowing the Receiver.
+> - **Receiver:** Performs the actual domain mutation.
+>
+> ### 2. Undo, Redo & Transactions
+> - **Undo/Redo Stacks:** `execute()` pushes to `undo_stack` and **clears `redo_stack`**; `undo()` pops `undo_stack`, reverts, and pushes to `redo_stack`.
+> - **Atomic Macro:** If step $k$ fails, call `undo()` on steps $k-1 \dots 0$ in **reverse order** and re-raise the original error.
+> - **Command vs. Memento vs. Strategy:** Command stores operation deltas + inverse; Memento stores full state snapshots; Strategy swaps algorithms.
+>
+> ### 3. Production & Queueing Checklist
+> - [ ] Store the minimal prior state needed to revert (`old_text`, `deleted_slice`) inside each undoable command
+> - [ ] Bound the undo history stack size in long-lived applications to avoid memory bloat
+> - [ ] Use serializable command DTOs (not closures) for durable job queues, retries, and CQRS
+> - [ ] Model external side effects (emails, payments) with compensating actions rather than naive in-memory `undo()`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Command Quiz](/practice/quiz/lld-dp-17-command/).
+
+<details>
+<summary><strong>1. What are the three core participants in the Command pattern?</strong></summary>
+
+The **Invoker** (triggers the command), the **Command** (encapsulates the request, receiver, and arguments), and the **Receiver** (executes the actual domain work).
+</details>
+
+<details>
+<summary><strong>2. What should happen to the redo stack when a user executes a new command after undoing?</strong></summary>
+
+The `redo_stack` must be cleared because the user has started a new timeline branch.
+</details>
+
+<details>
+<summary><strong>3. How does an atomic MacroCommand handle a failure on step 3 of 4?</strong></summary>
+
+It calls `undo()` on steps 2 and 1 in **reverse order** to roll back partial changes, then re-raises the original exception.
+</details>
+
+<details>
+<summary><strong>4. How does Command differ from Strategy?</strong></summary>
+
+Strategy swaps *how* a single algorithm runs; Command packages *an action to be performed* (target + arguments) as a first-class object so it can be queued, logged, retried, or undone.
+</details>
+
+<details>
+<summary><strong>5. Why can't you use a simple in-memory <code>undo()</code> for sending an email or charging a card?</strong></summary>
+
+External side effects cannot be erased from memory; they require explicit compensating commands (such as issuing a refund).
+</details>
+
+<details>
+<summary><strong>6. What is command coalescing in a text editor?</strong></summary>
+
+Merging adjacent small edits (such as individual keystrokes in a word) into a single undoable command so Ctrl+Z reverts a whole word instead of one character at a time.
+</details>
+
+---
+
+## Summary
+
+- **Reify requests as objects:** Wrapping an action, its receiver, and its arguments in a Command object unlocks queuing, logging, retries, macros, and undo/redo.
+- **Undo/redo via dual stacks:** Track executed commands on an `undo_stack`, move reverted ones to a `redo_stack`, and clear `redo_stack` on any new action.
+- **Atomic macros & coalescing:** Roll back failed macros in reverse order and coalesce fine-grained edits for ergonomic undo.
+- **Keep queued commands serializable:** For background workers and CQRS pipelines, represent commands as plain data payloads rather than live closures.
 
 ---
 

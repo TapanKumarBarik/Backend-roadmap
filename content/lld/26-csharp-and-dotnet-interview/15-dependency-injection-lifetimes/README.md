@@ -21,6 +21,8 @@ A tenant service resolves a request stamp twice during one request and once in a
 
 > [!key] Singleton state can be shared by simultaneous requests. An ordinary transient implementation is constructed for each request to the container.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · Two requests and three resolutions
 
 ![Scope one → Resolve twice → Scope two](images/interview-trace.svg)
@@ -707,18 +709,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-AddTransient  new per resolve | AddScoped  per HTTP request (scope) | AddSingleton  once per app
-Captive dependency: singleton -> scoped/transient = BUG (kept alive, shared across requests)
-Need scoped in singleton/BackgroundService: inject IServiceScopeFactory, CreateScope() per unit of work
-DbContext = Scoped (not thread-safe, change tracker per request)
-IOptions<T> singleton, no reload | IOptionsSnapshot<T> scoped, reloads per request | IOptionsMonitor<T> singleton + OnChange
-ValidateScopes/ValidateOnBuild in Development catch lifetime bugs
-Keyed services (.NET 8): AddKeyedSingleton("a") + [FromKeyedServices]
-Avoid service locator (GetService everywhere)
-```
+> [!cheatsheet] Dependency Injection Lifetimes: Singleton, Scoped and Transient — Master Cheat Sheet
+> ### 1. The Three Lifetimes & Captive Dependencies
+> - **Transient / Scoped / Singleton:** `AddTransient` creates a new instance per resolve; `AddScoped` creates one per HTTP request/scope; `AddSingleton` creates one for the app lifetime.
+> - **Captive Dependency Bug:** Injecting a Scoped or Transient service into a Singleton keeps it alive forever and shares non-thread-safe state across requests.
+> - **Creating Scopes Manually:** In a Singleton or `BackgroundService`, inject `IServiceScopeFactory` and call `CreateScope()` per unit of work.
+>
+> ### 2. Practical Services, Options & Validation
+> - **`DbContext` & Options:** `DbContext` is Scoped (not thread-safe). `IOptions<T>` is Singleton (no reload); `IOptionsSnapshot<T>` is Scoped (reloads per request); `IOptionsMonitor<T>` is Singleton with `OnChange`.
+> - **Validation & Keyed Services:** Enable `ValidateScopes` and `ValidateOnBuild` in Development to catch lifetime bugs early. .NET 8+ supports `AddKeyedSingleton` + `[FromKeyedServices]`.
+> - **Anti-Pattern:** Avoid the Service Locator pattern (`GetService<T>()` scattered through business code).
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Never inject Scoped services (like `DbContext`) directly into a Singleton
+> - [ ] Use `IServiceScopeFactory` inside `BackgroundService` / hosted workers
+> - [ ] Enable scope and build validation in Development
 
 ---
 
@@ -745,6 +750,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Dependency injection guidelines and anti-patterns](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection-guidelines)
 - [Microsoft Learn: Options pattern in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options)
 - [Mark Seemann: Dependency Injection in .NET (Manning Publications)](https://www.manning.com/books/dependency-injection-principles-practices-patterns)
+
+
+## Summary
+
+- **Three lifetimes:** `Transient` creates per resolution, `Scoped` creates once per request/scope, and `Singleton` creates once for the application's lifetime.
+- **Preventing captive dependencies:** Never inject a Scoped service (such as `DbContext`) into a Singleton; use `IServiceScopeFactory.CreateScope()` inside singletons or `BackgroundService`.
+- **Options lifetimes:** Choose `IOptions<T>` for static singleton config, `IOptionsSnapshot<T>` for per-request reloads, and `IOptionsMonitor<T>` for singleton change notifications.
+- **Early validation:** Enable `ValidateScopes` and `ValidateOnBuild` in Development, use keyed services (`.NET 8+`) when needed, and avoid the Service Locator anti-pattern.
 
 ---
 

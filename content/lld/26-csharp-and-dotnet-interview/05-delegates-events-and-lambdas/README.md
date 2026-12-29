@@ -21,6 +21,8 @@ A receipt service subscribes on every reconnect. Why does it still send mail aft
 
 > [!key] A delegate specifies the arguments and return type a callback accepts. A lambda can observe changes made to a captured local.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · The email that survived removal
 
 ![Subscribe twice → Remove once → Publish](images/interview-trace.svg)
@@ -520,18 +522,21 @@ assert [f() for f in fs] == [0, 1, 2]            # bind the value at creation
 
 ---
 
-## One-page cheat sheet
-
-```text
-delegate = type-safe method reference (multicast: += / -=)
-Func<..,TResult> (returns) | Action<..> (void) | Predicate<T> (bool) | custom delegate
-event = delegate + restricted access: outsiders can only += / -=, owner raises it
-Raise safely: handler?.Invoke(this, args)
-Lambda captures variables (closure) -> loop capture is fixed per-iteration for foreach in C# 5+
-Unsubscribe long-lived publisher events -> else memory leak
-Prefer EventHandler<TEventArgs> signature | async events are awkward (async void)
-Observer pattern in the language
-```
+> [!cheatsheet] Delegates, Events and Lambdas — Master Cheat Sheet
+> ### 1. Delegates & Built-In Types
+> - **Delegate:** A type-safe method reference supporting multicast invocation (`+=` / `-=`).
+> - **Standard Delegates:** Use `Func<..., TResult>` for returning values, `Action<...>` for `void`, and `Predicate<T>` for `bool` tests.
+> - **Lambdas & Closures:** Lambdas capture outer variables by reference (a closure); `foreach` loop variables are scoped per-iteration since C# 5+.
+>
+> ### 2. Events & Memory Safety
+> - **`event` Keyword:** Wraps a delegate so external subscribers can only `+=` / `-=`, while only the declaring type can invoke it.
+> - **Safe Invocation:** Raise with `handler?.Invoke(this, args)` using `EventHandler<TEventArgs>`. Avoid `async void` event handlers where exceptions can crash the process.
+> - **Leak Prevention:** Always unsubscribe (`-=`) from long-lived publishers or use weak/lifecycle-scoped subscriptions.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Distinguish a raw `public` delegate field from an encapsulated `event`
+> - [ ] Check closure variable capture inside `for` loops vs. `foreach` loops
+> - [ ] Unsubscribe handlers when short-lived objects subscribe to singleton/long-lived publishers
 
 ---
 
@@ -559,6 +564,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Lambda expressions and anonymous functions](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/lambda-expressions)
 - [Microsoft Learn: Standard .NET event patterns](https://learn.microsoft.com/en-us/dotnet/standard/events/)
 - [Jon Skeet: The Beauty of Closures in C#](https://csharpindepth.com/Articles/Closures)
+
+
+## Summary
+
+- **Type-safe callbacks:** Delegates (`Func`, `Action`, `Predicate`) are multicast method references, while `event` restricts external callers to `+=` and `-=` so only the publisher can invoke them.
+- **Safe event invocation:** Raise events with `handler?.Invoke(this, args)` using `EventHandler<TEventArgs>`, and avoid `async void` handlers whose unhandled exceptions can crash the process.
+- **Closures and loop capture:** Lambdas capture variables rather than values; `foreach` creates a fresh per-iteration variable since C# 5+, whereas `for` loops require a local copy.
+- **Leak prevention:** Unsubscribe (`-=`) from long-lived publishers when short-lived subscribers finish so the publisher does not root them in memory.
 
 ---
 

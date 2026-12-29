@@ -1,0 +1,211 @@
+{
+  "title": "Design Patterns: Interpreter",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/25-interpreter/README.md",
+  "description": "Representing small grammars as expression trees (ASTs), evaluating rules against a context, and knowing when to use a parser generator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core idea of the Interpreter pattern?",
+      "options": [
+        { "id": "a", "text": "Translating a database schema into C# classes" },
+        { "id": "b", "text": "Representing each grammar rule as an expression class in a tree and evaluating it with `interpret(context)`" },
+        { "id": "c", "text": "Caching HTTP responses in memory" },
+        { "id": "d", "text": "Replacing all `if` statements with a Singleton" }
+      ],
+      "answer": ["b"],
+      "explanation": "Interpreter models a small language's grammar as a Composite-like AST of terminal and non-terminal expressions."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three standard stages when evaluating a text expression like `(+ 1 (* 2 3))`?",
+      "options": [
+        { "id": "a", "text": "Compile, Link, Deploy" },
+        { "id": "b", "text": "Tokenize, Parse, Evaluate" },
+        { "id": "c", "text": "Hash, Sort, Reduce" },
+        { "id": "d", "text": "Serialize, Compress, Encrypt" }
+      ],
+      "answer": ["b"],
+      "explanation": "Tokenizing splits text into tokens, parsing builds the AST, and evaluating walks the AST with a context."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Interpreter pattern, what is the difference between a TerminalExpression and a NonTerminalExpression?",
+      "options": [
+        { "id": "a", "text": "TerminalExpression is a leaf (literal/variable); NonTerminalExpression combines child expressions (like `And`, `Or`, `Add`)" },
+        { "id": "b", "text": "TerminalExpression throws an error; NonTerminalExpression catches it" },
+        { "id": "c", "text": "TerminalExpression is async; NonTerminalExpression is sync" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Terminal expressions evaluate directly (e.g. `Var('age')` or `Lit(18)`), while non-terminal expressions recursively evaluate sub-expressions."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Using Python's built-in `eval()` on user-supplied rule strings is a safe substitute for the Interpreter pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`eval()` executes arbitrary Python code and creates a severe remote code execution (RCE) vulnerability on untrusted input."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is the Interpreter pattern the RIGHT choice?",
+      "options": [
+        { "id": "a", "text": "For a full general-purpose programming language with hundreds of grammar rules" },
+        { "id": "b", "text": "For a small, stable domain-specific language (DSL) like feature flags, pricing rules, or search filters" },
+        { "id": "c", "text": "When performance is the #1 bottleneck and you need native machine code" },
+        { "id": "d", "text": "When you only need a single `if a > b` check in code" }
+      ],
+      "answer": ["b"],
+      "explanation": "Interpreter shines for tiny, stable rule languages; complex grammars should use a parser generator (ANTLR, Lark) or embedded engine."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Interpreter relate to the Composite pattern?",
+      "options": [
+        { "id": "a", "text": "An Interpreter's AST IS a Composite tree, with the added domain semantics of representing a grammar and evaluating a context" },
+        { "id": "b", "text": "Interpreter replaces Composite with a flat array" },
+        { "id": "c", "text": "Composite cannot have leaf nodes" },
+        { "id": "d", "text": "They have nothing in common" }
+      ],
+      "answer": ["a"],
+      "explanation": "Structurally both are trees of uniform components; Interpreter specifically models grammar rules and evaluation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What should an Interpreter do when it encounters an unknown operator or malformed token stream?",
+      "options": [
+        { "id": "a", "text": "Return `0` or `None` silently" },
+        { "id": "b", "text": "Raise an explicit parse/evaluation error with clear context" },
+        { "id": "c", "text": "Skip the rest of the input and return `True`" },
+        { "id": "d", "text": "Retry infinitely" }
+      ],
+      "answer": ["b"],
+      "explanation": "Silent fallbacks on invalid syntax hide rule bugs; fail loudly with descriptive syntax or evaluation errors."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the rule `And(Gt(Var('age'), 18), Var('vip'))`, what is the `context` passed to `eval(ctx)`?",
+      "options": [
+        { "id": "a", "text": "The global OS environment" },
+        { "id": "b", "text": "A dictionary/object holding the current variable bindings, such as `{'age': 30, 'vip': True}`" },
+        { "id": "c", "text": "The tokenizer function" },
+        { "id": "d", "text": "A database connection string" }
+      ],
+      "answer": ["b"],
+      "explanation": "The context provides the runtime values that terminal `Var` expressions look up during evaluation."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "The Interpreter pattern requires writing a separate class for every grammar rule, which causes class explosion if the grammar is large.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "One class per rule is clean for 5–15 rules, but becomes unwieldy for large languages."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which pattern pairs naturally with Interpreter when you need to both evaluate AND pretty-print or type-check the expression tree?",
+      "options": [
+        { "id": "a", "text": "Visitor" },
+        { "id": "b", "text": "Singleton" },
+        { "id": "c", "text": "Object Pool" },
+        { "id": "d", "text": "Memento" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visitor lets you add multiple operations (evaluate, format, validate, compile to SQL) over the Interpreter's AST without cluttering the expression classes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In .NET, what built-in feature represents code/expressions as a data tree that can be inspected or compiled at runtime?",
+      "options": [
+        { "id": "a", "text": "`System.Linq.Expressions.Expression<T>` (Expression Trees)" },
+        { "id": "b", "text": "`System.Threading.Timer`" },
+        { "id": "c", "text": "`System.IO.Stream`" },
+        { "id": "d", "text": "`System.Net.Sockets`" }
+      ],
+      "answer": ["a"],
+      "explanation": "C# Expression Trees represent lambda expressions as ASTs that libraries like EF Core interpret into SQL."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Django, what built-in object lets you compose `AND`/`OR`/`NOT` database filter trees?",
+      "options": [
+        { "id": "a", "text": "`Q` objects (`Q(age__gt=18) & Q(vip=True)`)" },
+        { "id": "b", "text": "`HttpResponse`" },
+        { "id": "c", "text": "`MiddlewareMixin`" },
+        { "id": "d", "text": "`Signal`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Django `Q` objects form an expression tree (combining Interpreter and Specification) that compiles into SQL `WHERE` clauses."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Does the Gang of Four Interpreter pattern include a built-in parser specification?",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "GoF Interpreter defines how to represent and evaluate the AST; building the AST from text (tokenizing/parsing) is separate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a common performance optimization if the same interpreted rule is evaluated millions of times?",
+      "options": [
+        { "id": "a", "text": "Re-tokenize and re-parse the string on every call" },
+        { "id": "b", "text": "Parse the string into an AST once and cache/reuse the AST (or compile it to a delegate)" },
+        { "id": "c", "text": "Store the rule in a `sleep()` loop" },
+        { "id": "d", "text": "Convert every expression into a thread" }
+      ],
+      "answer": ["b"],
+      "explanation": "Parsing once and reusing the AST avoids repeated string tokenization and allocation overhead."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should you use instead of hand-rolling Interpreter when a DSL grows complex (operator precedence, functions, loops)?",
+      "options": [
+        { "id": "a", "text": "A parser generator (like ANTLR or Lark) or an embedded scripting/rule engine" },
+        { "id": "b", "text": "Nested `str.split()` calls" },
+        { "id": "c", "text": "A Singleton dictionary" },
+        { "id": "d", "text": "The Prototype pattern" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parser generators handle ambiguity, precedence, and error recovery cleanly once a grammar outgrows a handful of rules."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Specification differ from Interpreter?",
+      "options": [
+        { "id": "a", "text": "Specification focuses on boolean domain predicates (`is_satisfied_by`); Interpreter is broader—evaluating any expression/value (numbers, strings, queries) from a grammar" },
+        { "id": "b", "text": "Specification cannot use `and`/`or`" },
+        { "id": "c", "text": "Interpreter can only return booleans" },
+        { "id": "d", "text": "Specification requires a tokenizer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specification is essentially a specialized boolean Interpreter for domain rules, usually constructed in code rather than parsed from text."
+    }
+  ]
+}

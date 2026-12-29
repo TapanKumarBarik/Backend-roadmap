@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Assemble step by step, validate once in `Build()`.** The caller never sees an incomplete object.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `HttpRequestBuilder` with optional steps and mark where validation happens.
 
 
@@ -905,6 +907,69 @@ Builder != Factory: builder = HOW assembled, factory = WHICH type
 > - I can say why a half-initialised object is dangerous
 > - I can tell Builder from the Factory patterns
 > - I can know when a dataclass or keyword arguments are enough
+
+> [!cheatsheet] Builder — Master Cheat Sheet
+> ### 1. Core Mechanics & Safety
+> - **Problem Solved:** Eliminates telescoping constructors (10+ positional args) and half-initialized mutable objects with public setters.
+> - **Builder vs. Product:** The builder is mutable and single-use (copy collections on `build()`, or provide `reset()`); the returned product is validated once and immutable.
+> - **Step Builder:** Chain stage interfaces (`IUrlStep -> IMethodStep -> IOptionalStep`) when the compiler must enforce required steps before `Build()`.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Contrast **Builder** (multi-step assembly of one complex object) with **Factory** (single-shot polymorphic creation)
+> - [ ] Explain cross-field validation inside `Build()` and defensive copying of mutable collections (`dict(self._headers)`)
+> - [ ] Note `.NET` examples (`WebApplicationBuilder`, `IConfigurationBuilder`, `StringBuilder`)
+> - [ ] Say when NOT to use it: simple 3-field DTOs, or Python `@dataclass(frozen=True)` with keyword arguments and `__post_init__`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Builder Quiz](/practice/quiz/lld-dp-05-builder/).
+
+<details>
+<summary><strong>1. Why is a telescoping constructor dangerous in production code?</strong></summary>
+
+Long chains of positional parameters (especially adjacent booleans, numbers, or <code>null</code>s of the same type) are easy to swap silently and hard to read at call sites.
+</details>
+
+<details>
+<summary><strong>2. Why should <code>build()</code> return a new immutable product rather than returning <code>self</code>?</strong></summary>
+
+Returning a separate immutable product ensures callers cannot mutate the object after construction and guarantees that cross-field invariants validated in <code>build()</code> continue to hold.
+</details>
+
+<details>
+<summary><strong>3. What bug occurs if a builder is reused without resetting or copying internal collections?</strong></summary>
+
+State bleed: mutating internal collections like <code>_headers</code> on a second build can retroactively mutate or leak into previously built products unless copied defensively.
+</details>
+
+<details>
+<summary><strong>4. How can you enforce required builder steps at compile time in C# instead of failing at runtime in <code>Build()</code>?</strong></summary>
+
+Use a <strong>Step Builder</strong> (interface chaining), where each stage interface exposes only the next required method and <code>Build()</code> only appears on the final optional stage.
+</details>
+
+<details>
+<summary><strong>5. How does Builder differ from Factory in granularity and statefulness?</strong></summary>
+
+A Factory is typically stateless and creates a product in one call, often choosing among subclasses. A Builder is stateful and ephemeral, assembling one complex object over multiple steps.
+</details>
+
+<details>
+<summary><strong>6. When is a Builder unnecessary in Python?</strong></summary>
+
+When the object has independent fields with sensible defaults and no multi-layer assembly—named keyword arguments and a frozen <code>@dataclass</code> with <code>__post_init__</code> already solve positional ambiguity cleanly.
+</details>
+
+---
+
+## Summary
+
+- **Step-by-step assembly:** Builder replaces unreadable telescoping constructors and half-built setter objects with named, fluent steps and atomic validation in `build()`.
+- **Immutable products:** Keep the builder mutable and ephemeral, copy internal collections defensively, and return an immutable product.
+- **Compile-time ordering:** Use a Step Builder when mandatory fields must be enforced by the type system before `Build()` is callable.
+- **Language ergonomics:** Prefer keyword arguments or `@dataclass(frozen=True)` in Python (and `init`/`required` properties in C#) for simple DTOs.
 
 ## Go deeper on the site
 

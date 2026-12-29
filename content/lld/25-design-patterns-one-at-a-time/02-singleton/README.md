@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Keep the idea of one instance, drop the global access.** Let a container or the composition root create it once and hand it in.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Config` as a classic singleton and then as an injected object, and mark what a test can replace.
 
 
@@ -782,6 +784,69 @@ Python idiom: a module IS a singleton
 > - I can replace it with a DI container singleton lifetime
 > - I can say when one instance is truly required
 > - I can name the hidden-dependency trade-off
+
+> [!cheatsheet] Singleton — Master Cheat Sheet
+> ### 1. Core Mechanisms & Thread Safety
+> - **C# Gold Standard:** `Lazy<T>` (thread-safe by default) or `static readonly` CLR initialization; double-checked locking requires `volatile` to prevent instruction reordering.
+> - **Python Idioms:** Module-level instance (cached in `sys.modules`), metaclass with `threading.Lock`, or `__new__` (watch out: `__init__` still runs on every call).
+> - **DI Alternative:** `AddSingleton<IService, ServiceImpl>()` gives one shared instance without private constructors or global static access.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Explain why classic GoF Singleton hides dependencies and leaks mutable state across parallel unit tests
+> - [ ] Contrast Singleton object (can implement interfaces, be injected, lazy-loaded) with a `static` class
+> - [ ] Note Reflection and deserialization bypasses on private constructors
+> - [ ] Recommend DI singleton lifetime over global `Instance` unless coordinating a single physical/OS resource
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Singleton Quiz](/practice/quiz/lld-dp-02-singleton/).
+
+<details>
+<summary><strong>1. Why is naive lazy initialization (<code>if (_instance == null) _instance = new ...</code>) broken under concurrency?</strong></summary>
+
+Two threads can both evaluate <code>_instance == null</code> as true before either finishes creating the object, resulting in two separate instances and lost or corrupted state.
+</details>
+
+<details>
+<summary><strong>2. Why must the instance field be marked <code>volatile</code> in C# double-checked locking?</strong></summary>
+
+Without <code>volatile</code>, CPU/compiler instruction reordering can assign the memory reference to <code>_instance</code> before the constructor finishes, letting another thread read a partially constructed object.
+</details>
+
+<details>
+<summary><strong>3. What is the main difference between GoF Singleton and <code>AddSingleton</code> in ASP.NET Core?</strong></summary>
+
+GoF Singleton forces the class itself to hide its constructor and expose a global static <code>Instance</code>. <code>AddSingleton</code> keeps the class a normal injectable type with a public constructor while the DI container manages its single-instance lifetime.
+</details>
+
+<details>
+<summary><strong>4. Why does a global mutable Singleton hurt parallel unit tests?</strong></summary>
+
+Tests share the same in-memory instance, so one test mutating configuration or state contaminates concurrent or subsequent tests and forces brittle reset hooks.
+</details>
+
+<details>
+<summary><strong>5. How does Python's import system naturally provide singleton semantics?</strong></summary>
+
+Python caches imported module objects in <code>sys.modules</code>, so instantiating an object at module top level and importing it gives a single shared instance across the process.
+</details>
+
+<details>
+<summary><strong>6. What is the key architectural difference between a Singleton and a <code>static</code> class in C#?</strong></summary>
+
+A Singleton is an object instance that can implement interfaces, be passed as a parameter, and be lazily initialized or disposed, whereas a <code>static</code> class cannot implement interfaces or be injected polymorphically.
+</details>
+
+---
+
+## Summary
+
+- **Intent vs. anti-pattern:** Singleton ensures one instance, but global static access creates hidden dependencies, temporal coupling, and test state contamination.
+- **Thread-safe creation:** Use `Lazy<T>` or `static readonly` in C#, and module-level singletons or lock-guarded metaclasses/`__new__` in Python.
+- **Double-checked locking trap:** Omitting `volatile` in C# allows another thread to observe a half-constructed instance.
+- **Modern preference:** Keep classes normal and injectable behind an interface, and let the composition root or DI container (`AddSingleton`) manage the single-instance lifetime.
 
 ## Go deeper on the site
 

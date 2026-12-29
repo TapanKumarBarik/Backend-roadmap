@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Abstract Factory",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/04-abstract-factory/README.md",
+  "description": "Product families, preventing mixed-family bugs, Abstract Factory vs. Factory Method, DbProviderFactory, God Factory smells, and the new-product-type trade-off.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary architectural purpose of the Abstract Factory pattern?",
+      "options": [
+        { "id": "a", "text": "To ensure only one instance of a class exists" },
+        { "id": "b", "text": "To create families of related products that must match and never be accidentally mixed" },
+        { "id": "c", "text": "To build one object step by step" },
+        { "id": "d", "text": "To clone existing objects in memory" }
+      ],
+      "answer": ["b"],
+      "explanation": "Abstract Factory enforces family consistency so callers cannot mix incompatible parts (like a Light window with a Dark button)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the UI theme puzzle, how did the 'mixed family' `(light)[dark]` happen?",
+      "options": [
+        { "id": "a", "text": "DarkFactory returned a LightWindow" },
+        { "id": "b", "text": "The caller bypassed a single factory and manually combined LightFactory().window() with DarkFactory().button()" },
+        { "id": "c", "text": "LightButton had a bug in render()" },
+        { "id": "d", "text": "Python's + operator mixed the classes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Picking parts from separate factories produces mismatched families; passing one factory to screen(factory) prevents this."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Abstract Factory differ from Factory Method?",
+      "options": [
+        { "id": "a", "text": "Factory Method creates one product via subclassing (inheritance); Abstract Factory creates a family of products via an injected factory object (composition)" },
+        { "id": "b", "text": "Abstract Factory creates one product; Factory Method creates families" },
+        { "id": "c", "text": "Factory Method is structural; Abstract Factory is behavioral" },
+        { "id": "d", "text": "Abstract Factory cannot use interfaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scope (single product vs. product family) and mechanism (inheritance vs. composition) distinguish the two."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the main weakness of the Abstract Factory pattern?",
+      "options": [
+        { "id": "a", "text": "Adding a new family is very hard" },
+        { "id": "b", "text": "Adding a new product type (e.g., CreateSlider()) requires modifying the factory interface and every concrete factory" },
+        { "id": "c", "text": "It cannot be used with Dependency Injection" },
+        { "id": "d", "text": "It causes shallow-copy bugs" }
+      ],
+      "answer": ["b"],
+      "explanation": "Abstract Factory makes adding new families easy, but adding a new product kind breaks every existing factory implementation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which SOLID principle is strained when adding a new product kind forces changes to every concrete Abstract Factory?",
+      "options": [
+        { "id": "a", "text": "Interface Segregation Principle (ISP)" },
+        { "id": "b", "text": "Liskov Substitution Principle (LSP)" },
+        { "id": "c", "text": "Law of Demeter" },
+        { "id": "d", "text": "DRY" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fat factory interfaces force all concrete factories to implement every new product method."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is an interface with `CreateUserRepository()`, `CreatePaymentGateway()`, and `CreatePdfReportGenerator()` a design smell rather than an Abstract Factory?",
+      "options": [
+        { "id": "a", "text": "Because those three services have no cohesive family relationship; it is a God Factory / Service Locator in disguise" },
+        { "id": "b", "text": "Because C# interfaces can only have two methods" },
+        { "id": "c", "text": "Because repositories cannot be created by factories" },
+        { "id": "d", "text": "Because PDFs are structural" }
+      ],
+      "answer": ["a"],
+      "explanation": "Abstract Factory is strictly for cohesive families designed to collaborate together (e.g., all AWS or all Dark Theme widgets)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which .NET class is a classic real-world Abstract Factory?",
+      "options": [
+        { "id": "a", "text": "System.Data.Common.DbProviderFactory" },
+        { "id": "b", "text": "System.Text.StringBuilder" },
+        { "id": "c", "text": "System.Lazy<T>" },
+        { "id": "d", "text": "System.IO.StreamReader" }
+      ],
+      "answer": ["a"],
+      "explanation": "DbProviderFactory creates a matching DbConnection, DbCommand, DbParameter, and DbDataAdapter for one DB engine."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does `DbProviderFactory` prevent a fatal runtime bug in database layers?",
+      "options": [
+        { "id": "a", "text": "It automatically converts SQL Server queries to MongoDB" },
+        { "id": "b", "text": "It guarantees a PostgreSQL command is never paired with a SQL Server connection" },
+        { "id": "c", "text": "It caches all SQL results in memory" },
+        { "id": "d", "text": "It eliminates the need for connection strings" }
+      ],
+      "answer": ["b"],
+      "explanation": "All ADO.NET primitives produced by one provider factory belong to the same database engine."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: If your backend deploys exclusively to AWS and will never support Azure or GCP, building an `ICloudResourceFactory` is usually speculative over-engineering.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single-variant systems are cleaner when injecting IAmazonS3 and IAmazonSQS directly via DI."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you prefer plain DI registration at startup over an Abstract Factory?",
+      "options": [
+        { "id": "a", "text": "When the family is chosen once at startup (e.g., one DB provider) rather than per request or per tenant at runtime" },
+        { "id": "b", "text": "Whenever you have 5 different UI themes switched by the user at runtime" },
+        { "id": "c", "text": "When you need to prevent mixing families at runtime" },
+        { "id": "d", "text": "Never; Abstract Factory always replaces DI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use Abstract Factory when the family must be selected dynamically at runtime; use DI when it is fixed at startup."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What challenge arises when AWS needs IAM roles/regions and Azure needs connection strings/tenant IDs in an `ICloudResourceFactory`?",
+      "options": [
+        { "id": "a", "text": "Divergent configuration models make a uniform CreateBlobStorage() signature awkward" },
+        { "id": "b", "text": "AWS and Azure cannot both run on Linux" },
+        { "id": "c", "text": "Interfaces cannot return objects" },
+        { "id": "d", "text": "Both providers must use the same port number" }
+      ],
+      "answer": ["a"],
+      "explanation": "Families with wildly different initialization parameters force clumsy config bags or ambient context."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Multi-Theme UI drill, what happens when you pass `HighContrastThemeFactory` to the view engine?",
+      "options": [
+        { "id": "a", "text": "The view engine must still check `if theme == 'HighContrast'`" },
+        { "id": "b", "text": "Both Header and ActionButton are guaranteed to share the high-contrast palette without mixing rules" },
+        { "id": "c", "text": "StandardHeader is paired with HighContrastActionButton" },
+        { "id": "d", "text": "Only buttons are themed" }
+      ],
+      "answer": ["b"],
+      "explanation": "The concrete factory produces a matched Header and ActionButton."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: In practice, the individual `CreateX()` methods inside an Abstract Factory are themselves often implemented as Factory Methods.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Each concrete factory implements the family's creation methods, just like individual factory methods."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How many classes/methods do you add when introducing a brand-new **family** (e.g., `SolarizedThemeFactory`) to an existing Abstract Factory?",
+      "options": [
+        { "id": "a", "text": "Zero changes to existing factories—just add one new concrete factory and its concrete product classes" },
+        { "id": "b", "text": "You must edit every existing concrete factory" },
+        { "id": "c", "text": "You must edit the client screen() function" },
+        { "id": "d", "text": "You must convert all products to singletons" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a new family is open for extension and requires no edits to existing factories or client code."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which GoF category does Abstract Factory belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Architectural" }
+      ],
+      "answer": ["a"],
+      "explanation": "Abstract Factory is a Creational pattern focused on instantiating families of related objects."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which phrase best summarizes the Abstract Factory key insight?",
+      "options": [
+        { "id": "a", "text": "One factory interface creates a matching family; swap the factory and every product changes together" },
+        { "id": "b", "text": "One global instance shared across the whole process" },
+        { "id": "c", "text": "Assemble one object step by step and validate in Build()" },
+        { "id": "d", "text": "Treat a leaf and a tree identically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Swapping the injected factory swaps the entire family consistently."
+    }
+  ]
+}

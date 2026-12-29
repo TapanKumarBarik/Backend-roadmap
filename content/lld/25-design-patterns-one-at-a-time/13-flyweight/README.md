@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Share the repeated, immutable part and pass the rest in.** The shared object must not change.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a million `Tree` objects sharing a few `TreeType` flyweights and mark the position as extrinsic.
 
 
@@ -846,6 +848,74 @@ String interning = built-in flyweight (sys.intern, string.Intern)
 Flyweight (share data) | Pool (reuse then release) | Singleton (exactly one)
 Measure first: premature optimisation otherwise
 ```
+
+---
+
+> [!cheatsheet] Flyweight — Master Cheat Sheet
+> ### 1. State Split
+> - **Intrinsic State:** Repeated, context-independent, **immutable** data stored inside the shared Flyweight (e.g., font family, tree mesh/texture).
+> - **Extrinsic State:** Unique, per-occurrence data stored by the caller and passed into methods (e.g., `(x, y)` coordinates, character index).
+>
+> ### 2. Pattern Boundaries
+> - **Flyweight vs. Object Pool:** Flyweight shares *immutable* objects concurrently across many callers; Object Pool lends *mutable* objects exclusively to one borrower at a time.
+> - **Flyweight vs. Singleton:** Singleton enforces 1 global instance; Flyweight caches 1 shared instance *per unique intrinsic key*.
+>
+> ### 3. Implementation Checklist
+> - [ ] Enforce immutability (`@dataclass(frozen=True, slots=True)` in Python, `readonly record` in C#)
+> - [ ] Guard the Flyweight Factory cache with a lock or `ConcurrentDictionary` under concurrency
+> - [ ] Use weak references or refcounting if dynamic keys must be evicted to prevent cache leaks
+> - [ ] Profile memory first—only introduce Flyweight when object count causes real RAM pressure
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Flyweight Quiz](/practice/quiz/lld-dp-13-flyweight/).
+
+<details>
+<summary><strong>1. What is the difference between intrinsic and extrinsic state?</strong></summary>
+
+Intrinsic state is repeated, context-independent, and immutable (shared inside the Flyweight); extrinsic state varies per occurrence and is passed in by the caller.
+</details>
+
+<details>
+<summary><strong>2. Why must a Flyweight's intrinsic state be immutable?</strong></summary>
+
+Because thousands or millions of contexts point to the same shared instance—mutating it for one caller would silently corrupt every other caller.
+</details>
+
+<details>
+<summary><strong>3. How does Flyweight differ from Object Pool?</strong></summary>
+
+Flyweight shares one immutable instance concurrently among many users at once, whereas Object Pool lends an exclusive mutable resource (like a DB connection) to one user at a time and takes it back.
+</details>
+
+<details>
+<summary><strong>4. Name two built-in examples of Flyweight in Python or .NET.</strong></summary>
+
+String interning (`sys.intern()` in Python, `string.Intern()` in .NET) and Python's small integer cache (`-5` to `256`).
+</details>
+
+<details>
+<summary><strong>5. How can a Flyweight Factory cause a memory leak?</strong></summary>
+
+If it caches unbounded dynamic keys forever without eviction (e.g., `WeakValueDictionary` or reference counting), unused flyweights are never garbage-collected.
+</details>
+
+<details>
+<summary><strong>6. When should you skip the Flyweight pattern?</strong></summary>
+
+When you only have a small number of objects or haven't measured a memory bottleneck—the extra factory and extrinsic-state passing add unnecessary complexity.
+</details>
+
+---
+
+## Summary
+
+- **Split state to save RAM:** Keep repeated, immutable intrinsic state in shared Flyweights and pass per-instance extrinsic state from the outside.
+- **Factory-managed reuse:** A Flyweight Factory caches one canonical instance per intrinsic key (thread-safely) so millions of contexts share a handful of objects.
+- **Immutability is mandatory:** Use frozen/readonly types (`frozen=True, slots=True` / `record`) so shared state can never be mutated.
+- **Know when to use it:** Prefer Flyweight only when profiling shows high object-count memory pressure, and evict dynamic keys if the key space is unbounded.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Singleton",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
+  "description": "Thread-safe Singleton creation in C# and Python, volatile double-checked locking, DI singleton lifetimes vs. GoF Singleton, static classes, and test isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the Config vs. Config2 puzzle, what did `a is b` and `b.values` print after setting `a.values['debug'] = True`?",
+      "options": [
+        { "id": "a", "text": "False {}" },
+        { "id": "b", "text": "True {'debug': True}" },
+        { "id": "c", "text": "True {}" },
+        { "id": "d", "text": "False {'debug': True}" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because Config.__new__ returns the cached _instance, a and b are the exact same object and share mutable state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is naive lazy initialization (`if (_instance == null) _instance = new ...`) broken under concurrent load?",
+      "options": [
+        { "id": "a", "text": "Two threads can both pass the null check before either assigns _instance, creating two instances" },
+        { "id": "b", "text": "The compiler refuses to compile null checks in static methods" },
+        { "id": "c", "text": "It causes an immediate StackOverflowException" },
+        { "id": "d", "text": "It deletes the instance after each call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without synchronization, a race condition on first access allows multiple threads to instantiate separate objects."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must the static instance field be marked `volatile` in C# double-checked locking?",
+      "options": [
+        { "id": "a", "text": "To force garbage collection after every read" },
+        { "id": "b", "text": "To prevent CPU/compiler instruction reordering from exposing a partially constructed object" },
+        { "id": "c", "text": "To allow Reflection to bypass the private constructor" },
+        { "id": "d", "text": "To make the class serializable" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without volatile, memory assignment to _instance can be reordered before the constructor finishes, letting another thread read an uninitialized object."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the recommended, idiomatic way to implement a thread-safe lazy Singleton in modern C#?",
+      "options": [
+        { "id": "a", "text": "System.Lazy<T>" },
+        { "id": "b", "text": "A busy-wait while loop" },
+        { "id": "c", "text": "A public non-readonly static field" },
+        { "id": "d", "text": "Reflection Activator.CreateInstance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lazy<T> handles thread-safe lazy initialization and memory barriers cleanly out of the box."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What subtle trap occurs in Python when implementing a Singleton by overriding `__new__`?",
+      "options": [
+        { "id": "a", "text": "__new__ cannot return an existing object" },
+        { "id": "b", "text": "Python still invokes __init__ on every MyClass() call, even when __new__ returns the cached instance" },
+        { "id": "c", "text": "__new__ only works for dataclasses" },
+        { "id": "d", "text": "Python forbids class attributes starting with an underscore" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because __init__ runs every time MyClass() is called, it can accidentally re-initialize state unless guarded or moved into __new__."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Python's import system naturally give you singleton semantics?",
+      "options": [
+        { "id": "a", "text": "Python compiles every class into a C static struct" },
+        { "id": "b", "text": "Imported modules are executed once and cached in sys.modules" },
+        { "id": "c", "text": "Every Python class only allows one instance by default" },
+        { "id": "d", "text": "The GIL deletes duplicate objects" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creating an instance at module top level and importing it returns the same object across the process via sys.modules."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does `AddSingleton<IService, ServiceImpl>()` in ASP.NET Core differ from the classic GoF Singleton pattern?",
+      "options": [
+        { "id": "a", "text": "AddSingleton requires ServiceImpl to have a private constructor" },
+        { "id": "b", "text": "ServiceImpl stays a normal injectable class with a public constructor, and the DI container manages its single-instance lifetime" },
+        { "id": "c", "text": "AddSingleton creates a new instance on every HTTP request" },
+        { "id": "d", "text": "There is no difference; both use static Instance properties" }
+      ],
+      "answer": ["b"],
+      "explanation": "DI singleton lifetime decouples lifecycle management from the class itself, preserving constructor injection and unit testability."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does classic GoF Singleton hurt parallel unit tests?",
+      "options": [
+        { "id": "a", "text": "Private constructors cannot run in xUnit or pytest" },
+        { "id": "b", "text": "Tests share global mutable state, so one test's mutations contaminate other concurrent tests" },
+        { "id": "c", "text": "Singletons cannot be called from async methods" },
+        { "id": "d", "text": "Singletons double test memory usage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Shared global mutable state causes flaky, order-dependent test failures when tests run in parallel."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which statement accurately contrasts a Singleton with a `static` class in C#?",
+      "options": [
+        { "id": "a", "text": "A static class can implement interfaces, whereas a Singleton cannot" },
+        { "id": "b", "text": "A Singleton is an object instance that can implement interfaces, be injected, and be lazily loaded; a static class cannot" },
+        { "id": "c", "text": "A static class can be passed as a method parameter" },
+        { "id": "d", "text": "Singletons cannot hold state" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Singleton is a real object supporting interfaces, polymorphism, lazy loading, and IDisposable; static classes cannot implement interfaces."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or False: In C#, making a constructor `private` completely prevents callers from creating a second instance via Reflection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reflection with BindingFlags.NonPublic | BindingFlags.Instance can invoke a private constructor and create a rogue instance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which built-in Python value is a true singleton tested with `is`?",
+      "options": [
+        { "id": "a", "text": "None" },
+        { "id": "b", "text": "An empty list []" },
+        { "id": "c", "text": "An empty dict {}" },
+        { "id": "d", "text": "Every float" }
+      ],
+      "answer": ["a"],
+      "explanation": "None (NoneType) is a true singleton in Python, which is why `x is None` checks object identity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What pattern does `logging.getLogger(name)` in Python implement?",
+      "options": [
+        { "id": "a", "text": "Multiton (a registry of named singletons)" },
+        { "id": "b", "text": "Builder" },
+        { "id": "c", "text": "Bridge" },
+        { "id": "d", "text": "Composite" }
+      ],
+      "answer": ["a"],
+      "explanation": "logging.getLogger(name) returns the same Logger instance for a given name key across the entire process."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does Microsoft advise treating `HttpClient` as a long-lived singleton (or using `IHttpClientFactory`)?",
+      "options": [
+        { "id": "a", "text": "HttpClient is not thread-safe for concurrent GETs" },
+        { "id": "b", "text": "Rapidly creating and disposing HttpClient leaves OS sockets in TIME_WAIT and exhausts sockets" },
+        { "id": "c", "text": "HttpClient can only make one request in its lifetime" },
+        { "id": "d", "text": "HttpClient is a static class" }
+      ],
+      "answer": ["b"],
+      "explanation": "Disposing HttpClient per request exhausts ephemeral TCP ports because sockets linger in TIME_WAIT."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which SOLID principle does a classic GoF Singleton violate by managing both domain logic and its own global lifetime?",
+      "options": [
+        { "id": "a", "text": "Single Responsibility Principle (SRP)" },
+        { "id": "b", "text": "Interface Segregation Principle (ISP)" },
+        { "id": "c", "text": "Liskov Substitution Principle (LSP)" },
+        { "id": "d", "text": "Law of Demeter only" }
+      ],
+      "answer": ["a"],
+      "explanation": "The class takes on two responsibilities: its business domain behaviour and enforcing single-instance lifecycle control."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the Refactoring Drill, how did we make `OrderService` testable instead of calling `PaymentGatewaySingleton.Instance.Charge(amount)`?",
+      "options": [
+        { "id": "a", "text": "Added a Reset() method to PaymentGatewaySingleton" },
+        { "id": "b", "text": "Extracted IPaymentGateway and injected it through OrderService's constructor" },
+        { "id": "c", "text": "Made OrderService a static class" },
+        { "id": "d", "text": "Locked the entire OrderService class" }
+      ],
+      "answer": ["b"],
+      "explanation": "Constructor injection makes the dependency explicit and lets tests pass a mock IPaymentGateway."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or False: When a single physical coordinator (like a hardware port driver) is truly needed, registering it as a DI singleton lifetime is preferred over hardcoding `MyClass.Instance` inside callers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "DI singleton lifetime gives you one instance at runtime while keeping callers decoupled and testable."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "25.17 · Command",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/17-command/README.md",
+  "description": "Test your knowledge of the Command pattern, undo/redo stacks, macro rollback, CQRS, and Command vs. Strategy vs. Memento.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the Command pattern do?",
+      "options": [
+        { "id": "a", "text": "Turns a request/action into a standalone object containing its receiver, arguments, `execute()`, and optionally `undo()`" },
+        { "id": "b", "text": "Shares immutable state across many objects" },
+        { "id": "c", "text": "Enforces a fixed algorithm skeleton via inheritance" },
+        { "id": "d", "text": "Converts an incompatible interface" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reifying a request as an object lets you queue, log, retry, schedule, batch, and undo operations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the Command pattern, what are the roles of **Invoker**, **Command**, and **Receiver**?",
+      "options": [
+        { "id": "a", "text": "Invoker triggers `command.execute()`; Command delegates to the Receiver; Receiver performs the actual domain work" },
+        { "id": "b", "text": "Receiver triggers the Invoker" },
+        { "id": "c", "text": "Invoker implements all domain logic directly" },
+        { "id": "d", "text": "Command is always a database table" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Invoker (e.g., button, job queue, history manager) is decoupled from the Receiver (e.g., Document, BankAccount) via the Command interface."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How do you implement multi-step **Undo and Redo** with Command?",
+      "options": [
+        { "id": "a", "text": "Use a single boolean flag" },
+        { "id": "b", "text": "Maintain an `undo_stack` and a `redo_stack`; executing a new command pushes to `undo_stack` and clears `redo_stack`" },
+        { "id": "c", "text": "Keep only the `redo_stack`" },
+        { "id": "d", "text": "Restart the process on Ctrl+Z" }
+      ],
+      "answer": ["b"],
+      "explanation": "Undo pops from `undo_stack`, calls `undo()`, and pushes to `redo_stack`; executing a fresh command invalidates the `redo_stack`."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "When a new command is executed after an undo, the redo stack should be cleared.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Performing a new action creates a new timeline branch, so previously undone future commands can no longer be linearly redone."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In an atomic **MacroCommand** `[c1, c2, c3]`, what should happen if `c3.execute()` throws an error?",
+      "options": [
+        { "id": "a", "text": "Leave `c1` and `c2` applied" },
+        { "id": "b", "text": "Undo `c2` then `c1` in reverse order, and re-raise the original error" },
+        { "id": "c", "text": "Undo `c1` then `c2` in forward order" },
+        { "id": "d", "text": "Swallow the error silently" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rolling back completed steps in reverse order restores the system to its pre-macro state (compensating transaction semantics)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What must a Command store to reliably `undo()` an operation like `DeleteText` or `OverwriteValue`?",
+      "options": [
+        { "id": "a", "text": "Nothing; `undo()` can guess the old value" },
+        { "id": "b", "text": "The exact pre-execution state it overwrote or deleted (e.g., the deleted substring and index, or previous value)" },
+        { "id": "c", "text": "A copy of the entire operating system memory" },
+        { "id": "d", "text": "Only the timestamp" }
+      ],
+      "answer": ["b"],
+      "explanation": "For non-trivial inverse operations, the command captures the minimal delta/prior state needed to reverse its effect."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does **Command** differ from **Strategy**?",
+      "options": [
+        { "id": "a", "text": "Strategy swaps *how* one operation is performed; Command packages *an operation to be performed* (with target and args) so it can be queued, logged, or undone" },
+        { "id": "b", "text": "Strategy has `undo()` while Command never does" },
+        { "id": "c", "text": "Command cannot be passed as an argument" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strategy = interchangeable algorithm; Command = first-class action/request object with lifecycle (queue, log, undo)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does **Command** compare to **Memento** for implementing Undo?",
+      "options": [
+        { "id": "a", "text": "Command stores the operation delta and its inverse; Memento stores an opaque snapshot of the object's state" },
+        { "id": "b", "text": "Memento cannot be used for undo" },
+        { "id": "c", "text": "Command always uses more memory than full snapshots" },
+        { "id": "d", "text": "Memento is a creational pattern" }
+      ],
+      "answer": ["a"],
+      "explanation": "Command is memory-efficient for incremental edits (deltas); Memento is simpler when computing an inverse operation is too complex."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which architectural pattern builds directly on Command objects by separating state-changing commands from read queries?",
+      "options": [
+        { "id": "a", "text": "CQRS (Command Query Responsibility Segregation)" },
+        { "id": "b", "text": "Flyweight" },
+        { "id": "c", "text": "Active Record" },
+        { "id": "d", "text": "Singleton" }
+      ],
+      "answer": ["a"],
+      "explanation": "CQRS (e.g., with MediatR in .NET) models writes as explicit Command objects routed to handlers."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "External side effects like sending an email or charging a credit card can always be undone cleanly with a simple in-memory `undo()` method.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You cannot unsend an email; real-world side effects require compensating actions (e.g. issuing a refund) rather than simple state reversal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is **command coalescing** in a text editor?",
+      "options": [
+        { "id": "a", "text": "Deleting the undo stack every 5 seconds" },
+        { "id": "b", "text": "Merging adjacent small typing commands (e.g. single characters of one word) into one undoable step" },
+        { "id": "c", "text": "Running commands on multiple threads" },
+        { "id": "d", "text": "Compressing commands with gzip" }
+      ],
+      "answer": ["b"],
+      "explanation": "Coalescing prevents Ctrl+Z from undoing one character at a time when a user typed a whole word."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you want to send Commands over a network or persist them to a durable job queue (like Celery or Hangfire), what must the Command contain?",
+      "options": [
+        { "id": "a", "text": "Live in-memory database socket pointers" },
+        { "id": "b", "text": "Serializable data (command name + primitive/JSON parameters) rather than unserializable closures or live object references" },
+        { "id": "c", "text": "Lambda functions only" },
+        { "id": "d", "text": "Thread locks" }
+      ],
+      "answer": ["b"],
+      "explanation": "Serializable command payloads (DTOs) can be persisted to queues, retried across worker restarts, and audited in logs."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a `RemoteControl` invoker with unassigned slots, how can you avoid `if slot is not None:` checks on every button press?",
+      "options": [
+        { "id": "a", "text": "Initialize empty slots with a `NoOpCommand` (Null Object)" },
+        { "id": "b", "text": "Throw a `NullReferenceException`" },
+        { "id": "c", "text": "Remove the remote control class" },
+        { "id": "d", "text": "Use `eval()`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `NoOpCommand` implements `execute()` and `undo()` as no-ops, keeping the invoker clean and branch-free."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "An unbounded undo history stack in a long-running editor can cause unbounded memory growth unless capped.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Production editors bound the undo stack (e.g., max 100 or 1,000 steps) to prevent memory exhaustion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which .NET interface is the built-in representation of the Command pattern for UI actions?",
+      "options": [
+        { "id": "a", "text": "`System.Windows.Input.ICommand` (`Execute`, `CanExecute`)" },
+        { "id": "b", "text": "`System.IDisposable`" },
+        { "id": "c", "text": "`System.IEquatable<T>`" },
+        { "id": "d", "text": "`System.IComparable`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ICommand` decouples UI triggers (buttons, keybindings) from the logic that executes and validates whether the action is currently enabled."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does Command belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrency" }
+      ],
+      "answer": ["c"],
+      "explanation": "Command is a Behavioral pattern that encapsulates a request as an object."
+    }
+  ]
+}

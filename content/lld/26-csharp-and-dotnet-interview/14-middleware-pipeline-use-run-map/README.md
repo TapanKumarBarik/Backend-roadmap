@@ -21,6 +21,8 @@ A request logger prints an entry and an exit around an endpoint. Why can the hea
 
 > [!key] A middleware component controls whether downstream work runs. A terminal handler ends the downstream chain.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · The health check that skipped a log
 
 ![Enter → Endpoint → Unwind](images/interview-trace.svg)
@@ -678,17 +680,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-Use(async (ctx, next) => { before; await next(); after; })   continue the chain
-Run(ctx => ...)   terminal (no next)       Map("/x", branch) / MapWhen(pred, branch)
-Recommended order: ExceptionHandler -> HSTS/HTTPS -> StaticFiles -> Routing -> CORS -> Authentication -> Authorization -> Endpoints
-Short-circuit: don't call next (auth failure, cache hit, static file)
-Custom middleware: class with InvokeAsync(HttpContext, RequestDelegate) or inline
-Response started? can't change headers after body written
-Middleware = whole pipeline (before routing) | Filters = MVC, know the action/model
-```
+> [!cheatsheet] The Middleware Pipeline: app.Use, app.Run and app.Map — Master Cheat Sheet
+> ### 1. Middleware Primitives
+> - **`app.Use`:** Runs logic before and after `await next()`, passing control down the pipeline.
+> - **`app.Run`:** Terminal middleware that does not call `next` and ends the pipeline.
+> - **`app.Map` / `app.MapWhen`:** Branches the pipeline based on path prefix or a predicate.
+>
+> ### 2. Ordering, Short-Circuiting & Implementation
+> - **Recommended Order:** `ExceptionHandler` -> `HSTS/HTTPS` -> `StaticFiles` -> `Routing` -> `CORS` -> `Authentication` -> `Authorization` -> `Endpoints`.
+> - **Short-Circuiting:** Omitting `next()` terminates early (e.g., auth failure, cache hit, static file); headers cannot be modified once `Response.HasStarted` is true.
+> - **Middleware vs. Filters:** Middleware runs globally on `HttpContext` (before/around routing); MVC/endpoint filters run within the endpoint/action context and know model binding.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Place `UseExceptionHandler` at the top and `UseAuthentication` before `UseAuthorization`
+> - [ ] Check `context.Response.HasStarted` before mutating status codes or headers after `await next()`
+> - [ ] Implement custom middleware via `InvokeAsync(HttpContext, RequestDelegate)`
 
 ---
 
@@ -716,6 +722,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Filters in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters)
 - [Martin Fowler: Chain of Responsibility Pattern](https://refactoring.guru/design-patterns/chain-of-responsibility)
 - [Starlette Documentation: Middleware Architecture](https://www.starlette.io/middleware/)
+
+
+## Summary
+
+- **Pipeline primitives:** `app.Use` wraps `await next()` for before/after logic, `app.Run` terminates the pipeline, and `app.Map`/`app.MapWhen` branch by path or predicate.
+- **Canonical ordering:** Register `ExceptionHandler`, `HSTS/HTTPS`, `StaticFiles`, `Routing`, `CORS`, `Authentication`, `Authorization`, and `Endpoints` in sequence.
+- **Short-circuiting and response safety:** Omitting `next()` short-circuits the request, and headers/status codes cannot be altered once `Response.HasStarted` is true.
+- **Middleware vs. filters:** Middleware operates globally on `HttpContext`, whereas MVC/endpoint filters run after routing with access to action metadata and bound models.
 
 ---
 

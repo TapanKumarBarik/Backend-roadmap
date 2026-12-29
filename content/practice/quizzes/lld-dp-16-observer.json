@@ -1,0 +1,211 @@
+{
+  "title": "25.16 · Observer (Events, Delegates & Callbacks)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/16-observer/README.md",
+  "description": "Test your mastery of the Observer pattern, snapshot notification, error isolation, lapsed-listener memory leaks, and Observer vs. Pub/Sub.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does the Observer pattern solve?",
+      "options": [
+        { "id": "a", "text": "Sharing immutable memory across millions of objects" },
+        { "id": "b", "text": "Letting a Subject notify many dependent listeners of state changes without tight coupling to their concrete classes" },
+        { "id": "c", "text": "Translating one interface to another" },
+        { "id": "d", "text": "Enforcing a single global instance" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Subject only knows an observer interface or callback signature, so new subscribers can attach or detach dynamically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should `Subject.notify()` iterate over a **copy/snapshot** (`list(self._subs)`) of its subscribers rather than the live list?",
+      "options": [
+        { "id": "a", "text": "To make iteration slower" },
+        { "id": "b", "text": "Because an observer might subscribe or unsubscribe itself mid-notification, which mutates the list during iteration and skips items or throws" },
+        { "id": "c", "text": "Because Python lists cannot be looped over twice" },
+        { "id": "d", "text": "To automatically persist events to disk" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mutating a collection while iterating over it skips elements or raises `CollectionModifiedException` / `RuntimeError`; iterating over a snapshot prevents this."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens if Observer #1 raises an uncaught exception inside `Subject.notify()` without per-subscriber error isolation?",
+      "options": [
+        { "id": "a", "text": "Observers #2 and #3 are skipped and never notified" },
+        { "id": "b", "text": "Observer #1 is automatically unsubscribed" },
+        { "id": "c", "text": "Observers #2 and #3 still run normally" },
+        { "id": "d", "text": "The event is retried later" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without `try/except` around each observer call, one buggy subscriber aborts the entire notification loop for all remaining observers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What causes the **Lapsed Listener** memory leak in Observer implementations?",
+      "options": [
+        { "id": "a", "text": "Using too many interfaces" },
+        { "id": "b", "text": "A long-lived Subject holds strong references to short-lived observers that never unsubscribed, preventing garbage collection" },
+        { "id": "c", "text": "Iterating over a copy of the list" },
+        { "id": "d", "text": "Using push instead of pull" }
+      ],
+      "answer": ["b"],
+      "explanation": "Always unsubscribe (e.g., via `IDisposable` subscription tokens, `-=`, or `weakref`) when a short-lived observer is disposed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does **Observer** differ from **Publish-Subscribe (Pub/Sub)**?",
+      "options": [
+        { "id": "a", "text": "Observer is typically in-process and synchronous where Subject directly holds subscriber references; Pub/Sub introduces an intermediary broker/event bus decoupling publishers from subscribers" },
+        { "id": "b", "text": "Pub/Sub cannot have multiple subscribers" },
+        { "id": "c", "text": "Observer requires Kafka" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observer has direct subject-to-observer references in-process; Pub/Sub routes messages through a topic/broker so neither side knows the other exists."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In the **Push** model of Observer, the Subject sends the changed data directly in `notify(event)`, whereas in the **Pull** model, the Subject notifies observers and they query the Subject for what they need.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Push passes event payloads directly; Pull passes minimal notification (or `sender`) and lets observers read only the properties they care about."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In C#/.NET, how do `event` + `delegate` (`+=` / `-=`) implement the Observer pattern?",
+      "options": [
+        { "id": "a", "text": "The `event` keyword restricts external callers to only subscribing (`+=`) and unsubscribing (`-=`), while only the owning class can invoke the multicast delegate" },
+        { "id": "b", "text": "It creates a separate OS process per listener" },
+        { "id": "c", "text": "It automatically persists events to SQL Server" },
+        { "id": "d", "text": "It prevents unsubscribing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using `event` (rather than a bare `public Action`) prevents external code from overwriting `=` or invoking someone else's event."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a **re-entrancy** hazard in Observer?",
+      "options": [
+        { "id": "a", "text": "An observer mutates the Subject's state during `notify()`, triggering a recursive `notify()` loop (potentially infinite or out-of-order)" },
+        { "id": "b", "text": "Subscribing two observers" },
+        { "id": "c", "text": "Unsubscribing before emitting" },
+        { "id": "d", "text": "Using a thread-safe lock" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Observer A updates the Subject inside `on_event()`, it can cause cascading notifications or stack overflows if not guarded."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In an observable cell (`ObservableCell`) with derived cells, when should notifications fire?",
+      "options": [
+        { "id": "a", "text": "Only when the new value actually differs from the previous value (`new != old`)" },
+        { "id": "b", "text": "On every read" },
+        { "id": "c", "text": "Even when setting the exact same value" },
+        { "id": "d", "text": "Only on application shutdown" }
+      ],
+      "answer": ["a"],
+      "explanation": "Skipping redundant notifications when `new == old` avoids wasted work and prevents cycles in derived reactive graphs."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Returning a disposable subscription token (or `unsubscribe` function) from `subscribe()` makes cleanup easier when using anonymous lambdas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "You can't easily pass the same anonymous lambda reference to `unsubscribe(fn)` later, so returning a token/handle solves detachment cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In an event hub supporting **one-shot (`once`)** handlers, when should the one-shot handler be removed?",
+      "options": [
+        { "id": "a", "text": "Never" },
+        { "id": "b", "text": "Before invoking the handler (so if it triggers a nested emit, it won't fire twice)" },
+        { "id": "c", "text": "Only after all other handlers finish" },
+        { "id": "d", "text": "Only if it raises an exception" }
+      ],
+      "answer": ["b"],
+      "explanation": "Consuming/removing a `once` registration before invoking it prevents re-entrant emits from firing the one-shot handler multiple times."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In .NET, what is the difference between `event` delegates and `IObservable<T>` / `IObserver<T>`?",
+      "options": [
+        { "id": "a", "text": "`IObservable<T>` represents push-based streams with explicit `OnNext`, `OnError`, and `OnCompleted` channels plus `IDisposable` subscriptions" },
+        { "id": "b", "text": "`IObservable<T>` only works for files" },
+        { "id": "c", "text": "C# `event` is asynchronous by default while `IObservable<T>` is not" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "`IObservable<T>` (Rx.NET) models a full reactive stream lifecycle including completion and error signals, with `IDisposable` unsubscribe handles."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should a Subject avoid guaranteeing strict execution order unless explicitly designed for it (e.g., priority hub)?",
+      "options": [
+        { "id": "a", "text": "Observers should be independent; relying on implicit registration order creates fragile hidden coupling between subscribers" },
+        { "id": "b", "text": "Lists don't preserve order" },
+        { "id": "c", "text": "Order cannot be tested" },
+        { "id": "d", "text": "CPU caches randomize lists" }
+      ],
+      "answer": ["a"],
+      "explanation": "If Observer B breaks unless Observer A runs first, they are coupled; either make them independent or use an explicit priority/pipeline."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In multithreaded systems, holding the subscriber-list lock while executing observer callbacks can cause deadlocks if an observer acquires another lock or calls `unsubscribe()`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Copy the subscriber list under the lock, release the lock, and then invoke the observers on the snapshot."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Observer differ from Mediator?",
+      "options": [
+        { "id": "a", "text": "Observer broadcasts one-to-many notifications from a Subject; Mediator centralizes many-to-many coordination logic among peers" },
+        { "id": "b", "text": "Mediator is a creational pattern" },
+        { "id": "c", "text": "Observer uses inheritance" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observer is a broadcast channel from one source to N listeners; Mediator orchestrates complex interactions among N peers."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does Observer belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Architectural" }
+      ],
+      "answer": ["c"],
+      "explanation": "Observer is a Behavioral pattern because it defines a one-to-many dependency for communicating state changes."
+    }
+  ]
+}

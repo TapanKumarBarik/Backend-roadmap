@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The domain sees a collection; the repository hides the storage.** A unit of work makes several changes one transaction.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `OrderRepository` with an in-memory and a SQL version, and a unit of work around two repositories.
 
 
@@ -1144,6 +1146,67 @@ Use Specification / query objects for complex reads
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. What is the difference between Repository and Unit of Work?</strong></summary>
+
+**Answer:** **Repository** gives the domain a collection-like API (`add`, `get`, `remove`) per aggregate root while hiding storage; **Unit of Work** tracks changes across one or more repositories and commits them as a single atomic transaction.
+
+</details>
+
+<details>
+<summary><strong>2. Why should you avoid returning `IQueryable<T>` from a Repository method?</strong></summary>
+
+**Answer:** `IQueryable<T>` leaks ORM query translation into callers—arbitrary LINQ chains can work in memory against fakes yet fail at runtime against SQL, or vice versa. Return materialized collections or accept a Specification instead.
+
+</details>
+
+<details>
+<summary><strong>3. Why is a generic `IRepository<T>` for every table often an anti-pattern?</strong></summary>
+
+**Answer:** Not every entity is an aggregate root, and not every aggregate supports the same operations (e.g., an append-only ledger should not expose `Delete()`, and `OrderRepository` needs domain queries like `find_unpaid`).
+
+</details>
+
+<details>
+<summary><strong>4. How do EF Core's `DbSet<T>` and `DbContext` map to these patterns?</strong></summary>
+
+**Answer:** `DbSet<T>` already acts as a Repository and `DbContext` (`SaveChangesAsync()`) already acts as a Unit of Work—wrapping them in a thin pass-through layer adds boilerplate without value.
+
+</details>
+
+<details>
+<summary><strong>5. What must happen if validation fails halfway through `uow.commit()`?</strong></summary>
+
+**Answer:** The entire transaction must roll back (or validate before applying) so partial changes are never persisted and the store remains untouched.
+
+</details>
+
+<details>
+<summary><strong>6. What subtle bug can happen in an in-memory Repository fake if `get(id)` returns the live mutable object from `self._rows`?</strong></summary>
+
+**Answer:** Callers can mutate the object in place and observe changes in `self._rows` even if `uow.commit()` is never called, diverging from real transactional DB behavior.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Repository and Unit of Work](/practice/quiz/lld-dp-27-repository-unit-of-work/).
+
+> [!cheatsheet] Repository and Unit of Work — Master Cheat Sheet
+> ### 1. Core Responsibilities
+> - **Repository:** Collection-like API (`add`, `get`, `find`, `remove`) per **Aggregate Root**, returning domain objects.
+> - **Unit of Work:** Coordinates multiple repositories under one atomic `commit()` / `rollback()` boundary.
+>
+> ### 2. Real-World & Anti-Patterns
+> - **EF Core / SQLAlchemy:** `DbContext` and `Session` already implement Unit of Work; wrap only to isolate domain logic or swap storage.
+> - **Avoid:** Generic `IRepository<T>` on every child table, and leaking `IQueryable<T>` or ORM entities out of the repository.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Create repositories per Aggregate Root, not per child table
+> - [ ] Keep SQL, ORM types, and `IQueryable` encapsulated inside the repository
+> - [ ] Ensure failed Unit of Work commits leave the store completely unchanged
+> - [ ] Provide an in-memory fake for fast, isolated domain unit tests
+
 ## Check yourself
 
 > [!check]
@@ -1167,6 +1230,13 @@ Use Specification / query objects for complex reads
 - [Cosmic Python: Repository and Unit of Work in Python (Architecture Patterns with Python)](https://www.cosmicpython.com/book/chapter_02_repository.html)
 - [Vladimir Khorikov: Repository vs Unit of Work](https://enterprisecraftsmanship.com/posts/repository-pattern-make-sense/)
 
+
+## Summary
+
+- **Storage-agnostic domain:** Repository exposes a collection-like interface per aggregate root, keeping SQL and ORM types out of business logic.
+- **Atomic transactions:** Unit of Work groups changes across repositories into a single `commit()` so partial failures roll back cleanly.
+- **Avoid leaky wrappers:** Don't return `IQueryable<T>` from repositories, and don't add a thin generic `IRepository<T>` over `DbContext` unless hiding the ORM adds real value.
+- **Fast domain tests:** Use an in-memory repository fake (taking care not to leak uncommitted mutations) for unit tests, and pair with Specification for complex queries.
 
 ## Next
 

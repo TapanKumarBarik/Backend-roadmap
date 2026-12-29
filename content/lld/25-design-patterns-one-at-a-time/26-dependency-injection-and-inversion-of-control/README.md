@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Receive, do not create.** Wire everything in one place near startup.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `OrderService` receiving a `Mailer` and mark where the real one and the fake are created.
 
 
@@ -1024,6 +1026,68 @@ Smell: `new` of a service inside business code; ctor with 8+ params
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. How do DIP, DI, and IoC relate to one another?</strong></summary>
+
+**Answer:** **DIP** (Dependency Inversion Principle) is the design rule to depend on abstractions; **DI** (Dependency Injection) is the technique of passing collaborators in; **IoC** (Inversion of Control) is the broader shift where the caller or framework—not the class—owns the wiring.
+
+</details>
+
+<details>
+<summary><strong>2. Why is constructor injection preferred over property/setter injection?</strong></summary>
+
+**Answer:** Constructor injection declares required collaborators explicitly in the class signature and guarantees the object is fully initialized when constructed.
+
+</details>
+
+<details>
+<summary><strong>3. What is a "Composition Root"?</strong></summary>
+
+**Answer:** The single place near application startup (`Program.cs` or `main()`) where concrete implementations are wired together, keeping business classes free of `new` on external services.
+
+</details>
+
+<details>
+<summary><strong>4. What is a "Captive Dependency" bug in ASP.NET Core DI?</strong></summary>
+
+**Answer:** When a **Singleton** service holds a **Scoped** (or Transient) dependency—such as an EF Core `DbContext`—keeping it alive across concurrent requests instead of per-request.
+
+</details>
+
+<details>
+<summary><strong>5. Why is the Service Locator pattern (`container.resolve(...)` inside business code) an anti-pattern?</strong></summary>
+
+**Answer:** It hides dependencies from the constructor signature, couples domain classes to the container, and turns missing registrations into runtime failures.
+
+</details>
+
+<details>
+<summary><strong>6. Do you need an IoC container to practice Dependency Injection?</strong></summary>
+
+**Answer:** No. Passing collaborators manually into constructors in `main()` ("Pure DI") is complete Dependency Injection; a container is only a convenience for large object graphs.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Dependency Injection and Inversion of Control](/practice/quiz/lld-dp-26-di-and-ioc/).
+
+> [!cheatsheet] Dependency Injection and Inversion of Control — Master Cheat Sheet
+> ### 1. Core Concepts
+> - **DIP -> DI -> IoC:** Depend on abstractions (`Protocol` / `interface`), inject via constructor, and wire in one **Composition Root**.
+> - **Injection styles:** Constructor (required), Method (per-call), Property (optional).
+>
+> ### 2. Lifetimes & Traps
+> - **Lifetimes:** `Transient` (new each time), `Scoped` (one per request), `Singleton` (one per app).
+> - **Captive dependency:** Never inject Scoped into Singleton (use `IServiceScopeFactory`).
+> - **Service Locator:** Avoid resolving from a container inside business logic.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Inject volatile collaborators (DB, HTTP, clock, mailer) via constructor
+> - [ ] Wire concrete implementations in one Composition Root near startup
+> - [ ] Check lifetimes so a longer-lived service never captures a shorter-lived one
+> - [ ] Split classes whose constructors grow past ~5–7 dependencies
+
 ## Check yourself
 
 > [!check]
@@ -1047,6 +1111,13 @@ Smell: `new` of a service inside business code; ctor with 8+ params
 - [PEP 544: Protocols: Structural subtyping (static duck typing)](https://peps.python.org/pep-0544/)
 - [Microsoft Learn: Service Locator is an Anti-Pattern](https://blog.ploeh.dk/2010/02/03/ServiceLocatorIsAnAntiPattern/)
 
+
+## Summary
+
+- **Receive, don't `new`:** Dependency Injection passes collaborators into a class (preferring constructor injection) so business logic stays decoupled and testable with fakes.
+- **One Composition Root:** Wire concrete implementations in a single startup location (`Program.cs` / `main()`), using Pure DI for small apps or an IoC container for large graphs.
+- **Guard lifetimes:** Match `Transient`, `Scoped`, and `Singleton` lifetimes carefully to prevent Captive Dependency bugs (e.g., never inject a Scoped `DbContext` into a Singleton).
+- **Avoid Service Locator:** Keep dependencies explicit in constructor signatures rather than pulling them from a global container.
 
 ## Next
 

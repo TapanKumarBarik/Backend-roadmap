@@ -21,6 +21,8 @@ A help desk sees a missing-route response for an order number containing letters
 
 > [!key] The router uses constraints to decide which endpoint can match. Binding obtains values from declared or inferred request sources.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A route value that looks wrong
 
 ![Path token → Integer test → Candidate](images/interview-trace.svg)
@@ -606,18 +608,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-Minimal API: app.MapGet/MapPost(...) lambdas, groups, endpoint filters (.NET 7+)
-Controllers: [ApiController], [Route], action results, filters, model validation automatic
-Model binding order: route -> query -> body (JSON) | [FromRoute/Query/Body/Header/Services]
-[ApiController] => automatic 400 ProblemDetails on invalid model
-Filter order: Authorization -> Resource -> (model binding) -> Action -> Exception -> Result
-Filters: attributes/IFilter, scoped to MVC/endpoints | Middleware: global, HttpContext only
-Route constraints {id:int}, {slug:alpha}, optional {id?}
-Return: IResult / ActionResult<T> / TypedResults
-```
+> [!cheatsheet] Routing, Controllers, Minimal APIs and Filters — Master Cheat Sheet
+> ### 1. Minimal APIs vs. Controllers
+> - **Minimal APIs:** Lightweight `app.MapGet` / `app.MapPost` lambdas with route groups and endpoint filters (.NET 7+); return `IResult` / `TypedResults`.
+> - **Controllers:** `[ApiController]` + `[Route]` classes with automatic model validation (auto 400 `ProblemDetails`), action results (`ActionResult<T>`), and rich MVC filters.
+> - **Route Constraints:** Constrain and document parameters with `{id:int}`, `{slug:alpha}`, or optional `{id?}`.
+>
+> ### 2. Model Binding & Filter Pipeline
+> - **Binding Sources:** Default order is route -> query -> JSON body; override explicitly with `[FromRoute]`, `[FromQuery]`, `[FromBody]`, `[FromHeader]`, or `[FromServices]`.
+> - **Filter Execution Order:** Authorization -> Resource -> (Model Binding) -> Action -> Exception -> Result.
+> - **Filters vs. Middleware:** Filters are scoped to MVC/endpoints and see action arguments/models; middleware is global and sees raw `HttpContext`.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Use `TypedResults` in Minimal APIs for compile-time response type clarity and testability
+> - [ ] Rely on `[ApiController]` automatic 400 `ValidationProblemDetails` instead of repeating `ModelState.IsValid`
+> - [ ] Pick middleware for cross-cutting HTTP concerns and filters for action/model-aware concerns
 
 ---
 
@@ -645,6 +650,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Model Binding in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/mvc/models/model-binding)
 - [Microsoft Learn: Filters in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/mvc/controllers/filters)
 - [FastAPI Documentation: Path Parameters, Query Parameters, and Dependencies](https://fastapi.tiangolo.com/tutorial/)
+
+
+## Summary
+
+- **Minimal APIs vs. Controllers:** Minimal APIs offer concise `MapGet`/`MapPost` lambdas with `TypedResults` and endpoint filters, while `[ApiController]` provides convention-based routing and automatic 400 validation.
+- **Model binding:** Values bind from route, query, and JSON body (or explicit `[FromRoute]`/`[FromQuery]`/`[FromBody]`/`[FromServices]` attributes) using route constraints like `{id:int}`.
+- **Filter pipeline:** MVC filters execute in order—Authorization, Resource, Model Binding, Action, Exception, and Result—around endpoint execution.
+- **Choosing the right hook:** Put HTTP-wide concerns in middleware and action/model-aware concerns in filters.
 
 ---
 

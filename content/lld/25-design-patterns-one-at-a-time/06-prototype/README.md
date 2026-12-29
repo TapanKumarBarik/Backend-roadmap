@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Copy, but copy deeply where objects are nested.** A shallow copy shares inner objects.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Document` with a list of `Layer` objects and mark what a shallow copy shares.
 
 
@@ -752,6 +754,69 @@ Use when: expensive setup, templates/presets, undo snapshots
 > - I can spot the shared nested list bug
 > - I can say when cloning beats constructing
 > - I can implement a safe `clone()`
+
+> [!cheatsheet] Prototype — Master Cheat Sheet
+> ### 1. Shallow vs. Deep Copy & Memory Topology
+> - **Shallow Copy (`copy.copy`, `MemberwiseClone`, C# `record with`):** Duplicates top-level fields only; nested collections/objects share the same heap references.
+> - **Deep Copy (`copy.deepcopy`, explicit copy ctor / `IPrototype<T>.CloneDeep()`):** Recursively clones the entire object graph so mutations stay isolated.
+> - **Cycle Safety:** Track visited object IDs in a `memo` dictionary (`id(obj) -> new_obj`) before recursing into child references.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Explain why `.NET` `ICloneable` is discouraged (untyped `object` return + ambiguous shallow vs. deep contract)
+> - [ ] Spot pointer-aliasing bugs (e.g., `shallow.tags.append(...)` mutating the original template)
+> - [ ] Never blindly clone OS handles (sockets, DB connections, mutexes)—re-create or exclude them
+> - [ ] Avoid JSON serialize/deserialize deep-cloning on hot paths (high CPU + LOH allocation overhead)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Prototype Quiz](/practice/quiz/lld-dp-06-prototype/).
+
+<details>
+<summary><strong>1. Why did appending <code>"shared"</code> to <code>shallow.tags</code> also change <code>original.tags</code> in the puzzle?</strong></summary>
+
+<code>copy.copy()</code> only copied the top-level <code>Doc</code> object, so <code>shallow.tags</code> and <code>original.tags</code> still pointed to the exact same <code>list</code> in memory.
+</details>
+
+<details>
+<summary><strong>2. Why does Microsoft discourage implementing <code>ICloneable</code> in .NET?</strong></summary>
+
+It returns untyped <code>object</code> (forcing casts) and its contract does not specify whether <code>Clone()</code> performs a shallow or deep copy, leading to pointer-aliasing bugs.
+</details>
+
+<details>
+<summary><strong>3. How does Python's <code>copy.deepcopy</code> avoid infinite recursion on cyclic object graphs?</strong></summary>
+
+It passes a <code>memo</code> dictionary keyed by <code>id(obj)</code>, storing the newly allocated shell instance in <code>memo</code> before recursing into its child attributes.
+</details>
+
+<details>
+<summary><strong>4. Are C# 9+ <code>record</code> <code>with</code> expressions deep copies or shallow copies?</strong></summary>
+
+Shallow copies: primitive and immutable fields are copied, but mutable reference fields like a <code>List&lt;string&gt;</code> are still shared between the original record and the copy.
+</details>
+
+<details>
+<summary><strong>5. What types of objects should you NEVER naively deep-clone?</strong></summary>
+
+Objects holding unmanaged OS or network handles (open TCP sockets, file descriptors, database connections, mutexes), because two objects would claim ownership of the same OS handle.
+</details>
+
+<details>
+<summary><strong>6. When does a Prototype Registry beat constructing objects from scratch?</strong></summary>
+
+When templates have expensive setup (heavy config parsing, DB/file hydration) or many preset variations—you pay the setup cost once and hand out independent clones.
+</details>
+
+---
+
+## Summary
+
+- **Clone over construct:** Prototype creates new objects by copying pre-configured templates, avoiding expensive setup or subclass explosions for presets.
+- **Shallow vs. deep:** Shallow copies share nested mutable references; deep copies duplicate the entire graph with a `memo` table to survive cycles.
+- **Explicit contracts:** Prefer `IPrototype<T>` with explicit `CloneShallow()`/`CloneDeep()` or copy constructors over `.NET`'s ambiguous `ICloneable`.
+- **Boundary guards:** Exclude or re-hydrate OS/network handles and avoid JSON round-trip cloning on performance-critical paths.
 
 ## Go deeper on the site
 

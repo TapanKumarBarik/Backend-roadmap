@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The subject knows only an interface.** Notify a copy of the list and never let one subscriber stop the rest.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Stock` notifying `Alert` and `Chart` and mark what happens if one raises.
 
 
@@ -747,6 +749,76 @@ Push (data in notify) vs pull (observer asks subject)
 Observer = in-process, direct | Pub/Sub = broker in the middle, async
 Pitfalls: ordering, exceptions in a handler, re-entrancy, threading
 ```
+
+---
+
+> [!cheatsheet] Observer — Master Cheat Sheet
+> ### 1. Core Mechanics
+> - **Subject & Subscribers:** Subject maintains a subscriber collection (`subscribe`, `unsubscribe`, `notify`) and knows only an interface or callback signature.
+> - **Push vs. Pull:** Push passes the event payload directly in `notify(event)`; Pull notifies observers so they query only the Subject fields they need.
+> - **Observer vs. Pub/Sub:** Observer is direct and in-process; Pub/Sub routes events asynchronously through a topic broker so neither side holds a reference to the other.
+>
+> ### 2. Safe Notification Rules
+> - **Snapshot Iteration:** Iterate over `list(self._subs)` (a copy) so handlers can subscribe/unsubscribe mid-notify without mutating the active loop.
+> - **Error Isolation:** Wrap each observer invocation in `try/except` so one failing listener never starves the remaining subscribers.
+> - **Lock Discipline:** Copy the subscriber list under a lock, release the lock, then invoke callbacks to prevent deadlocks.
+>
+> ### 3. Production & Memory Checklist
+> - [ ] Return a disposable subscription token (or use `weakref`) so short-lived listeners don't leak (Lapsed Listener problem)
+> - [ ] Consume one-shot (`once`) handlers *before* invoking them to prevent duplicate re-entrant firing
+> - [ ] In observable/derived cells, notify only when `new_value != old_value`
+> - [ ] Use C# `event` (not raw `public Action`) so external callers can only `+=` / `-=`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Observer Quiz](/practice/quiz/lld-dp-16-observer/).
+
+<details>
+<summary><strong>1. Why must <code>notify()</code> iterate over a copy of the subscriber list?</strong></summary>
+
+Because an observer can call `subscribe()` or `unsubscribe()` while `notify()` is running; iterating over the live list skips elements or raises a mutation error.
+</details>
+
+<details>
+<summary><strong>2. What happens if one observer raises an unhandled exception during notification?</strong></summary>
+
+Without per-observer `try/except` isolation, the loop aborts and all remaining observers never receive the event.
+</details>
+
+<details>
+<summary><strong>3. What is the Lapsed Listener memory leak?</strong></summary>
+
+A long-lived Subject holds strong references to short-lived observers that forgot to unsubscribe, preventing garbage collection. Fix it with explicit unsubscribe/dispose tokens or weak references.
+</details>
+
+<details>
+<summary><strong>4. How does Observer differ from Publish-Subscribe (Pub/Sub)?</strong></summary>
+
+Observer is direct and typically synchronous in-process (Subject holds subscriber references). Pub/Sub places a broker/event bus in the middle so publishers and subscribers never know about each other.
+</details>
+
+<details>
+<summary><strong>5. Why should you release the subscriber-list lock before calling observers?</strong></summary>
+
+Holding the lock during callbacks risks deadlocks if an observer acquires another lock or calls `unsubscribe()` on another thread.
+</details>
+
+<details>
+<summary><strong>6. When should a one-shot (<code>once</code>) handler be removed?</strong></summary>
+
+Before invoking it, so if the handler triggers a nested emit it cannot fire a second time.
+</details>
+
+---
+
+## Summary
+
+- **Broadcast without tight coupling:** Subjects notify subscribers through a shared interface or callback without knowing their concrete types.
+- **Iterate safely & isolate errors:** Always notify over a snapshot copy of subscribers and isolate exceptions per listener.
+- **Prevent lapsed-listener leaks:** Return disposable tokens or use `weakref` so short-lived subscribers are cleanly detached.
+- **Know the boundaries:** Use direct Observer for in-process notifications and a Pub/Sub broker when you need cross-service decoupling or async durability.
 
 ---
 

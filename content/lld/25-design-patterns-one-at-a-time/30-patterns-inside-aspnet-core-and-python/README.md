@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Name the pattern you already use.** "Where have you seen it" is the fifth beat of every answer.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** Open a small ASP.NET Core or Flask app and mark every pattern you can name.
 
 
@@ -624,6 +626,66 @@ Python stdlib
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. Which pattern powers ASP.NET Core's HTTP middleware pipeline (`app.Use(...)`)?</strong></summary>
+
+**Answer:** **Chain of Responsibility** (specifically the bidirectional/onion middleware variant around `RequestDelegate next`).
+
+</details>
+
+<details>
+<summary><strong>2. Which patterns are combined inside .NET's `IHttpClientFactory`?</strong></summary>
+
+**Answer:** **Factory** (creates `HttpClient`), **Object Pool** (pools/rotates `HttpMessageHandler`s to prevent socket exhaustion), and **Chain of Responsibility** (`DelegatingHandler` pipelines).
+
+</details>
+
+<details>
+<summary><strong>3. Which patterns does Python's `sorted(items, key=...)` and `with` statement represent?</strong></summary>
+
+**Answer:** `sorted(key=...)` is **Strategy** (swappable key function), and `with` (Context Manager `__enter__`/`__exit__`) is **Template Method / Execute-Around** (guaranteed setup and teardown).
+
+</details>
+
+<details>
+<summary><strong>4. What pattern is Python's `functools.singledispatch` closest to?</strong></summary>
+
+**Answer:** **Visitor**—it lets you add type-specific operations externally without modifying the target classes.
+
+</details>
+
+<details>
+<summary><strong>5. How do `DbSet<T>` and `DbContext` in EF Core map to enterprise patterns?</strong></summary>
+
+**Answer:** `DbSet<T>` acts as a **Repository** and `DbContext` (`SaveChangesAsync()`) acts as a **Unit of Work** (with Memento-like change-tracking snapshots).
+
+</details>
+
+<details>
+<summary><strong>6. Why is naming a real framework feature the "fifth beat" of an interview answer?</strong></summary>
+
+**Answer:** It proves you understand how patterns solve real engineering problems in production tools you already use, rather than only reciting textbook examples.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns Inside ASP.NET Core and Python](/practice/quiz/lld-dp-30-patterns-aspnet-python/).
+
+> [!cheatsheet] Patterns Inside ASP.NET Core and Python — Master Cheat Sheet
+> ### 1. ASP.NET Core Pattern Map
+> - **Startup & HTTP:** `WebApplication.CreateBuilder` (**Builder**), `app.Use` (**Chain of Responsibility**), `AddScoped`/`AddSingleton` (**DI + Factory**).
+> - **Clients & Data:** `IHttpClientFactory` (**Factory + Object Pool + Chain**), `DbContext` (**Repository + Unit of Work**), `ILogger<T>` (**Facade + DI**).
+>
+> ### 2. Python Stdlib Pattern Map
+> - **Iteration & Functions:** `yield` / `__iter__` (**Iterator**), `@functools.lru_cache` (**Decorator/Proxy**), `sorted(key=)` (**Strategy**).
+> - **Control & Copying:** `with` (**Template Method / RAII**), `@singledispatch` (**Visitor-like**), `copy.deepcopy` (**Prototype**), `logging` handlers (**Observer + Chain**).
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Map every pattern you explain to a real framework feature you have used
+> - [ ] Explain *why* the framework uses it (Open/Closed extension points without editing framework code)
+> - [ ] Connect lifetimes (`AddScoped` vs. `AddSingleton`) and middleware order to real production bugs
+
 ## Check yourself
 
 > [!check]
@@ -647,6 +709,13 @@ Python stdlib
 - [Python Documentation: Logging Architecture & Handlers](https://docs.python.org/3/library/logging.html)
 - [PEP 343: The 'with' Statement](https://peps.python.org/pep-0343/)
 
+
+## Summary
+
+- **Frameworks are patterns in action:** ASP.NET Core relies on Builder (`CreateBuilder`), Chain of Responsibility (middleware), DI + Factory (`AddScoped`), and Repository/UoW (`DbContext`).
+- **Python stdlib idioms:** Generators (`Iterator`), `@decorator` (`Decorator`/`Proxy`), `sorted(key=)` (`Strategy`), `with` (`Template Method`), and `@singledispatch` (`Visitor`) are built-in.
+- **Extension without modification:** Frameworks use these patterns so your code plugs in cleanly via the Open/Closed Principle.
+- **Finish strong in interviews:** Always close a pattern explanation by naming where you have used it in production frameworks.
 
 ## Next
 

@@ -21,6 +21,8 @@ A reporting service exposes only methods marked with Export. Is declaring a publ
 
 > [!key] Extensions are considered when normal instance lookup finds no applicable method. The compiler combines matching partial declarations into one type.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · Which reports become exports?
 
 ![Methods → Find tag → Sort names](images/interview-trace.svg)
@@ -579,17 +581,21 @@ assert found["/hi"]() == "hello"
 
 ---
 
-## One-page cheat sheet
-
-```text
-Extension: static method in static class, first param `this T x`; resolved at compile time
- - cannot access privates, cannot override, instance method wins on conflict
-Attribute: [Foo(...)] metadata on types/members; read via reflection or source generators
-Reflection: typeof / GetType() / GetMethod / Invoke / Activator.CreateInstance
-Cost: slow, hides errors until run time, breaks with trimming/AOT -> cache delegates or use source generators
-partial class: split across files (generated code + yours)
-Use cases: LINQ, model binding, [ApiController], DI scanning, serializers
-```
+> [!cheatsheet] Extension Methods, Attributes and Reflection — Master Cheat Sheet
+> ### 1. Extension Methods & Partial Classes
+> - **Extension Methods:** `static` methods in a non-nested `static` class with `this T x` as the first parameter; resolved at compile time.
+> - **Limitations:** Cannot access private members, cannot override virtual methods, and an instance method always wins on signature conflict.
+> - **`partial class`:** Splits one type across multiple files so source generators and hand-written code stay cleanly separated.
+>
+> ### 2. Attributes & Reflection
+> - **Attributes:** `[Foo(...)]` attach declarative metadata to types and members, inspected via reflection or compile-time source generators.
+> - **Reflection:** `typeof`, `GetType()`, `GetMethod`, `Invoke`, and `Activator.CreateInstance` enable dynamic discovery (used by LINQ, model binding, DI, and serializers).
+> - **Performance & AOT:** Reflection is slower, defers errors to runtime, and breaks with trimming/Native AOT—cache compiled delegates or prefer source generators.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Explain why extension methods dispatch statically on the variable's compile-time type
+> - [ ] Prefer source generators over runtime reflection in AOT-compatible or hot-path code
+> - [ ] Cache `MethodInfo` / compiled expression delegates if runtime reflection is unavoidable
 
 ---
 
@@ -617,6 +623,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Reflection in .NET](https://learn.microsoft.com/en-us/dotnet/framework/reflection-and-codedom/reflection)
 - [Microsoft Learn: Roslyn Source Generators Overview](https://learn.microsoft.com/en-us/dotnet/csharp/roslyn-sdk/source-generators-overview)
 - [Python Documentation: Inspect Module](https://docs.python.org/3/library/inspect.html)
+
+
+## Summary
+
+- **Extension methods:** Static methods with `this T` resolve at compile time, cannot access private state or override virtual methods, and always yield to matching instance methods.
+- **Attributes and `partial` classes:** Attributes attach metadata for runtime or compile-time inspection, while `partial` classes cleanly separate generated code from hand-written logic.
+- **Reflection trade-offs:** Reflection (`GetType()`, `Invoke`, `Activator.CreateInstance`) enables dynamic discovery but adds overhead, defers errors to runtime, and complicates trimming/Native AOT.
+- **Modern alternative:** Cache compiled delegates when runtime reflection is required, or adopt Roslyn source generators for zero-overhead compile-time code generation.
 
 ---
 

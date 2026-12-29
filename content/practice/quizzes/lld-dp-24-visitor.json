@@ -1,0 +1,211 @@
+{
+  "title": "Design Patterns: Visitor",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/25-design-patterns-one-at-a-time/24-visitor/README.md",
+  "description": "Double dispatch, adding new operations over stable node hierarchies, and the Expression Problem trade-off.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does the Visitor pattern solve?",
+      "options": [
+        { "id": "a", "text": "Adding new operations to a stable hierarchy of element classes without modifying those element classes" },
+        { "id": "b", "text": "Adding new element types without editing any existing code" },
+        { "id": "c", "text": "Caching expensive database queries" },
+        { "id": "d", "text": "Converting synchronous code to async" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visitor groups each operation into its own visitor class, keeping the node/element classes clean and untouched."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is 'double dispatch' in the Visitor pattern?",
+      "options": [
+        { "id": "a", "text": "Calling a method twice to ensure thread safety" },
+        { "id": "b", "text": "Selecting the executed method based on the runtime type of BOTH the element (`node.accept(v)`) and the visitor (`v.visit_x(self)`)" },
+        { "id": "c", "text": "Sending an HTTP request to two servers simultaneously" },
+        { "id": "d", "text": "Using two constructors on every node" }
+      ],
+      "answer": ["b"],
+      "explanation": "Single dispatch only picks based on the receiver; `accept` + `visit_X` dispatches on both the concrete node and the concrete visitor."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the main drawback (the Expression Problem trade-off) of Visitor?",
+      "options": [
+        { "id": "a", "text": "Adding a new operation requires editing every node class" },
+        { "id": "b", "text": "Adding a new node/element type requires updating the Visitor interface and every concrete visitor class" },
+        { "id": "c", "text": "It cannot traverse trees" },
+        { "id": "d", "text": "It only works in Python" }
+      ],
+      "answer": ["b"],
+      "explanation": "Visitor makes adding operations easy and adding node types hard—the exact inverse of standard OOP methods on classes."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Visitor is a good choice when your domain model adds new node/entity types every week, and rarely adds new operations.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "When node types change frequently, updating every visitor becomes painful. Visitor shines when node types are stable and operations grow."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which domain is the classic real-world home of the Visitor pattern?",
+      "options": [
+        { "id": "a", "text": "Compiler Abstract Syntax Trees (ASTs) with type-checking, optimization, pretty-printing, and code-gen passes" },
+        { "id": "b", "text": "HTTP connection pooling" },
+        { "id": "c", "text": "Singleton configuration loading" },
+        { "id": "d", "text": "Password hashing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Language ASTs (like Roslyn's `CSharpSyntaxVisitor` or Python's `ast.NodeVisitor`) have fixed grammar nodes and many compiler passes."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Visitor differ from Strategy?",
+      "options": [
+        { "id": "a", "text": "Strategy swaps one algorithm for a single task; Visitor dispatches type-specific operations across a heterogeneous structure of different node types" },
+        { "id": "b", "text": "Strategy uses double dispatch; Visitor does not" },
+        { "id": "c", "text": "Visitor is creational; Strategy is structural" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strategy varies a single interchangeable behavior; Visitor traverses a composite/hierarchy and runs different logic per concrete node type."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In modern Python (3.10+) or C# (8+), what language feature often replaces boilerplate `accept`/`visit` Visitor classes?",
+      "options": [
+        { "id": "a", "text": "Structural pattern matching (`match`/`case` in Python, `switch` expressions in C#) or `functools.singledispatch`" },
+        { "id": "b", "text": "Global variables" },
+        { "id": "c", "text": "String concatenation" },
+        { "id": "d", "text": "Multiple inheritance of data classes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pattern matching and `singledispatch` let you write an external operation over a closed set of node types without `accept()` boilerplate."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In a `Num` node's `accept(self, visitor)` method, calling `visitor.visit_num(self)` passes `self` so the visitor knows the concrete type at compile time (in statically typed languages).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Inside `Num.accept`, `this`/`self` has static type `Num`, so calling `visitor.Visit(this)` binds to the `Visit(Num)` overload."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which .NET class uses the Visitor pattern to rewrite LINQ expression trees into SQL?",
+      "options": [
+        { "id": "a", "text": "`ExpressionVisitor`" },
+        { "id": "b", "text": "`HttpClient`" },
+        { "id": "c", "text": "`StringBuilder`" },
+        { "id": "d", "text": "`TaskScheduler`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`System.Linq.Expressions.ExpressionVisitor` walks and transforms immutable expression trees."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Python's `ast.NodeVisitor`, how does `visit(node)` dispatch to the right handler?",
+      "options": [
+        { "id": "a", "text": "It looks up `getattr(self, 'visit_' + node.__class__.__name__, self.generic_visit)`" },
+        { "id": "b", "text": "It uses C# `dynamic` dispatch" },
+        { "id": "c", "text": "It requires every AST node to have an `accept()` method" },
+        { "id": "d", "text": "It converts the AST to JSON first" }
+      ],
+      "answer": ["a"],
+      "explanation": "`ast.NodeVisitor` uses Python's dynamic reflection to route to `visit_<NodeType>` with a fallback to `generic_visit`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if an element hierarchy has private fields that a Visitor needs to read?",
+      "options": [
+        { "id": "a", "text": "The element must expose public properties/getters for the visitor, which slightly weakens strict encapsulation" },
+        { "id": "b", "text": "The visitor automatically bypasses all access modifiers" },
+        { "id": "c", "text": "The visitor cannot read any data" },
+        { "id": "d", "text": "You must use Singleton" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because operations live outside the element classes, elements must expose enough public state for visitors to compute their results."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When is a plain function with `match`/`switch` NOT enough, making classic `accept` Visitor preferable?",
+      "options": [
+        { "id": "a", "text": "When you want compiler-checked exhaustiveness via an interface (`IVisitor`) across many plugins or external assemblies" },
+        { "id": "b", "text": "When you only have one operation and two node types" },
+        { "id": "c", "text": "When you are writing a 10-line script" },
+        { "id": "d", "text": "When nodes have no behavior at all" }
+      ],
+      "answer": ["a"],
+      "explanation": "An explicit `IVisitor` interface forces every concrete visitor at compile time to handle every node type."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Visitor is commonly paired with Composite because Composite builds the tree and Visitor performs multiple passes over it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Composite + Visitor is one of the most classic pattern pairings (e.g. document trees, ASTs, UI trees)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In an arithmetic AST (`Num`, `Add`, `Mul`), what do you edit to add a new `PrettyPrintVisitor`?",
+      "options": [
+        { "id": "a", "text": "Only create the new `PrettyPrintVisitor` class; `Num`, `Add`, and `Mul` stay untouched" },
+        { "id": "b", "text": "Edit `Num`, `Add`, `Mul`, and `EvalVisitor`" },
+        { "id": "c", "text": "Rewrite the tokenizer" },
+        { "id": "d", "text": "Delete `accept()` from all nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding a new operation is O(1) in terms of existing classes: just add one new visitor."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Where does tree traversal logic live in a Visitor-based system?",
+      "options": [
+        { "id": "a", "text": "Either inside each node's `accept` or inside the visitor's `visit_*` methods (giving the visitor control over order/short-circuiting)" },
+        { "id": "b", "text": "Only in a global `while` loop" },
+        { "id": "c", "text": "In the database" },
+        { "id": "d", "text": "It cannot traverse child nodes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Putting child traversal in `visit_add` lets each visitor choose pre-order, post-order, or short-circuiting evaluation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In C#, what does `CSharpSyntaxVisitor<TResult>` in Roslyn allow you to do?",
+      "options": [
+        { "id": "a", "text": "Walk C# syntax trees and return a typed result for each syntax node without modifying Roslyn's node classes" },
+        { "id": "b", "text": "Connect to PostgreSQL" },
+        { "id": "c", "text": "Manage DI lifetimes" },
+        { "id": "d", "text": "Parse HTTP headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Roslyn's `CSharpSyntaxVisitor` is a production Visitor for analyzing and transforming C# syntax trees."
+    }
+  ]
+}

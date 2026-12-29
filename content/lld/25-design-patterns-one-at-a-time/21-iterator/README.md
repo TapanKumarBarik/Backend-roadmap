@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Hide the structure, hand out items one at a time.** A generator is the short way to write an iterator.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Tree` that yields nodes in order without exposing its children.
 
 
@@ -807,6 +809,69 @@ Different traversals = different iterators over the same collection
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. What is the difference between an iterable and an iterator in Python?</strong></summary>
+
+**Answer:** An **iterable** implements `__iter__()` and returns a fresh iterator each time it is looped over; an **iterator** implements `__next__()` (and `__iter__` returning `self`), tracking the current traversal cursor for a single pass.
+
+</details>
+
+<details>
+<summary><strong>2. Why does implementing `__iter__` with `yield` allow `for x in collection:` to run multiple times?</strong></summary>
+
+**Answer:** Calling a generator function returns a brand-new generator iterator each time `__iter__()` is invoked, so every `for` loop gets an independent cursor.
+
+</details>
+
+<details>
+<summary><strong>3. What happens if you call `next()` on an exhausted iterator or generator?</strong></summary>
+
+**Answer:** It raises `StopIteration` (and stays exhausted forever; it does not reset to the beginning).
+
+</details>
+
+<details>
+<summary><strong>4. Why does C# `foreach` throw `InvalidOperationException` if you add/remove items from a `List<T>` inside the loop?</strong></summary>
+
+**Answer:** Standard .NET collections maintain an internal version number; mutating the collection changes the version and invalidates the active `IEnumerator<T>`.
+
+</details>
+
+<details>
+<summary><strong>5. What is the "multiple enumeration" bug with LINQ `IEnumerable<T>`?</strong></summary>
+
+**Answer:** Because LINQ queries use deferred execution, calling `.Count()` and then `foreach` over the same `IEnumerable<T>` executes the underlying query or generator twice. Materialize once with `.ToList()` when multiple passes are needed.
+
+</details>
+
+<details>
+<summary><strong>6. When is a lazy generator better than returning a `list` from a paginated API client?</strong></summary>
+
+**Answer:** When the caller may stop early (e.g. `break` after finding the first match) or when the dataset is large—pages are fetched on demand with `O(1)` memory instead of buffering everything up front.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Iterator (IEnumerable and Generators)](/practice/quiz/lld-dp-21-iterator/).
+
+> [!cheatsheet] Iterator (IEnumerable and Generators) — Master Cheat Sheet
+> ### 1. Core Protocol
+> - **Python:** `Iterable.__iter__() -> Iterator`; `Iterator.__next__()` raises `StopIteration` at the end.
+> - **Generators (`yield`):** Pause execution and preserve local state in `O(1)` memory.
+> - **C#:** `IEnumerable<T>.GetEnumerator()` -> `IEnumerator<T>` (`MoveNext()`, `Current`, `Dispose()`).
+>
+> ### 2. Pitfalls & Trade-offs
+> - **Single-use cursor:** An exhausted iterator stays empty; keep the iterable separate from the iterator.
+> - **Mutation during iteration:** C# throws `InvalidOperationException`; Python `list` can silently skip shifted items.
+> - **Multiple enumeration:** Deferred LINQ re-runs on every `foreach`/`.Count()`.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Keep `__iter__` returning a fresh iterator (or generator) so the collection is reusable
+> - [ ] Use lazy generators for large streams, trees, and cursor-paginated APIs
+> - [ ] Materialize once (`.ToList()` / `list()`) before running multiple passes over deferred queries
+> - [ ] Never mutate a collection in place while iterating over it
+
 ## Check yourself
 
 > [!check]
@@ -830,6 +895,13 @@ Different traversals = different iterators over the same collection
 - [PEP 255: Simple Generators](https://peps.python.org/pep-0255/)
 - [Refactoring.Guru: Iterator Pattern](https://refactoring.guru/design-patterns/iterator)
 
+
+## Summary
+
+- **Uniform traversal:** Iterator lets callers walk arrays, trees, or paginated APIs item by item without exposing internal storage.
+- **Iterable vs. iterator:** An iterable creates a fresh cursor (`__iter__` / `GetEnumerator`), while the iterator (`__next__` / `MoveNext`) holds single-use traversal state.
+- **Lazy evaluation:** Python `yield` and C# `yield return` produce items on demand in `O(1)` memory and stop immediately if the caller breaks early.
+- **Avoid traversal bugs:** Never mutate a collection while iterating it, and materialize deferred sequences once when you need multiple passes.
 
 ## Next
 

@@ -21,6 +21,8 @@ A job fails while holding a resource. The retry classifier and the cleanup routi
 
 > [!key] A bare rethrow preserves the original stack information. Cleanup should run when control leaves the protected region.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · A filter before cleanup
 
 ![Find handler → Release → Catch](images/interview-trace.svg)
@@ -727,18 +729,21 @@ except ValueError as e:
 
 ---
 
-## One-page cheat sheet
-
-```text
-throw;  keeps stack trace | throw ex; RESETS it (don't) | throw new X(.., ex) wraps (inner)
-finally runs on return/exception; NOT on Environment.FailFast / process kill / stack overflow
-catch (X ex) when (cond): filter - no unwinding yet, great for logging/retry
-Never: catch (Exception) {} swallow | exceptions for normal control flow (slow)
-Custom exception: when callers can act on it; inherit Exception, add ctors, [Serializable] no longer needed
-Expected failure -> TryParse / Result<T> | Exceptional -> throw
-async: exceptions surface at await | Task.WhenAll -> first only (inspect Task.Exception)
-Global handler: middleware / UseExceptionHandler -> ProblemDetails
-```
+> [!cheatsheet] Exceptions Done Right — Master Cheat Sheet
+> ### 1. Rethrowing, Filtering & Cleanup
+> - **Preserve Stack Trace:** Always use `throw;` to rethrow; `throw ex;` resets the stack trace. Wrap with `throw new CustomException(..., ex)` to keep `InnerException`.
+> - **Exception Filters:** `catch (X ex) when (cond)` evaluates before stack unwinding, ideal for conditional logging or retry logic.
+> - **`finally` Blocks:** Run on normal return and exceptions, but not on `Environment.FailFast`, process termination, or `StackOverflowException`.
+>
+> ### 2. Design & Async Propagation
+> - **Expected vs. Exceptional:** Use `TryParse` or `Result<T>` for expected validation/business failures; throw exceptions for unexpected faults. Never swallow `catch (Exception) {}`.
+> - **Custom Exceptions:** Inherit from `Exception` with standard constructors when callers can act on the specific type (`[Serializable]` is obsolete in modern .NET).
+> - **Async & Global Handling:** `async` exceptions surface at `await` (`Task.WhenAll` throws the first, inspect `Task.Exception` for all). Centralise API error mapping with `IExceptionHandler` / `UseExceptionHandler`.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Replace `throw ex;` with `throw;` in all catch-and-rethrow blocks
+> - [ ] Avoid using exceptions for routine control flow on hot paths
+> - [ ] Surface aggregate failures cleanly when awaiting `Task.WhenAll`
 
 ---
 
@@ -766,6 +771,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Jeffrey Richter: CLR via C# (4th Edition) - Chapter 20: Exceptions and State Management](https://www.microsoftpressstore.com/store/clr-via-c-sharp-9780735667457)
 - [Python Documentation: Errors and Exceptions](https://docs.python.org/3/tutorial/errors.html)
 - [PEP 3134: Exception Chaining and Embedded Tracebacks](https://peps.python.org/pep-3134/)
+
+
+## Summary
+
+- **Preserve stack traces:** Always rethrow with `throw;` (never `throw ex;`), or wrap with `InnerException` when adding domain context.
+- **Filters and `finally`:** Use `catch (X ex) when (cond)` to inspect or log without unwinding the stack, and rely on `finally` / `using` for cleanup on normal or exceptional exits.
+- **Expected vs. exceptional:** Handle expected validation or lookup misses with `TryXxx` or `Result<T>`, and reserve exceptions for truly unexpected failures.
+- **Async and global handling:** `async` exceptions surface at `await` (check `Task.Exception` after `Task.WhenAll`), and ASP.NET Core endpoints should centralise error mapping via `IExceptionHandler`.
 
 ---
 

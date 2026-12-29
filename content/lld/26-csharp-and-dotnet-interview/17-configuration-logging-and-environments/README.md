@@ -21,6 +21,8 @@ A service defaults to thirty items per page. A deployment adds a second configur
 
 > [!key] A colon separates configuration sections. The environment provider maps double underscores to colons.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · The setting that changed in production
 
 ![Defaults → Overrides → Effective key](images/interview-trace.svg)
@@ -646,18 +648,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-Order (low -> high): appsettings.json, appsettings.{ENV}.json, user-secrets (Dev), env vars (__ for : ), command line
-Bind: services.Configure<MyOptions>(config.GetSection("My")) -> IOptions<T>
-Environments: ASPNETCORE_ENVIRONMENT = Development | Staging | Production
-Secrets: user-secrets (dev), Key Vault / env vars / secret store (prod). Never commit
-Logging: ILogger<T>, levels Trace..Critical, filter per category in config
-Structured: Log("Order {OrderId} took {Ms}ms", id, ms) - NOT string interpolation
-Providers: Console, Debug, Serilog/OpenTelemetry sinks
-Correlation id + scopes (BeginScope) for tracing a request
-```
+> [!cheatsheet] Configuration, Logging and Environments — Master Cheat Sheet
+> ### 1. Configuration & Secrets
+> - **Precedence (low -> high):** `appsettings.json` -> `appsettings.{ENV}.json` -> user-secrets (Development) -> environment variables (`__` for `:`) -> command-line args.
+> - **Strongly Typed Options:** Bind sections with `services.Configure<MyOptions>(config.GetSection("My"))` and inject `IOptions<T>` / `IOptionsMonitor<T>`.
+> - **Environments & Secrets:** Set `ASPNETCORE_ENVIRONMENT` (`Development`, `Staging`, `Production`). Use `user-secrets` locally and Key Vault / env vars in production—never commit secrets.
+>
+> ### 2. Structured Logging & Tracing
+> - **`ILogger<T>` Levels:** Trace, Debug, Information, Warning, Error, Critical, filtered per category in configuration.
+> - **Structured Templates:** Use message templates (`LogInformation("Order {OrderId} took {Ms}ms", id, ms)`) rather than `$""` string interpolation so properties stay queryable.
+> - **Correlation & Sinks:** Attach correlation IDs with `BeginScope` and route logs to Console, Debug, Serilog, or OpenTelemetry sinks.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Never use string interpolation inside `ILogger` calls
+> - [ ] Use `__` (double underscore) in environment variable names for nested config keys
+> - [ ] Keep production secrets out of `appsettings.json` and git history
 
 ---
 
@@ -686,6 +691,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Compile-time logging source generation](https://learn.microsoft.com/en-us/dotnet/core/extensions/logger-message-generator)
 - [Microsoft Learn: Safe storage of app secrets in development](https://learn.microsoft.com/en-us/aspnet/core/security/app-secrets)
 - [Python Documentation: Logging Facility](https://docs.python.org/3/library/logging.html)
+
+
+## Summary
+
+- **Configuration hierarchy:** Values override from `appsettings.json` -> `appsettings.{ENV}.json` -> user-secrets (Dev) -> environment variables (`__` separator) -> CLI args.
+- **Typed options and secrets:** Bind sections via `Configure<T>` + `IOptions<T>`, and keep secrets in `user-secrets` locally and Key Vault or secret stores in production.
+- **Structured logging:** Pass message templates and parameters to `ILogger<T>` instead of interpolated strings so log sinks (Serilog, OpenTelemetry) can index fields.
+- **Request tracing:** Use `BeginScope` and correlation IDs to tie every log entry across a request together.
 
 ---
 

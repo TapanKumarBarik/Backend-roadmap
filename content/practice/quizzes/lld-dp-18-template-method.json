@@ -1,0 +1,211 @@
+{
+  "title": "25.18 · Template Method",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/18-template-method/README.md",
+  "description": "Test your understanding of Template Method, the Hollywood Principle, abstract steps vs. hooks, sealing the skeleton, and Template Method vs. Strategy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core structure of the Template Method pattern?",
+      "options": [
+        { "id": "a", "text": "A base class defines the fixed skeleton/order of an algorithm and delegates specific steps to subclasses via abstract or hook methods" },
+        { "id": "b", "text": "Subclasses duplicate the entire algorithm in every class" },
+        { "id": "c", "text": "A caller injects a strategy function at runtime" },
+        { "id": "d", "text": "A wrapper delegates to an inner object of the same interface" }
+      ],
+      "answer": ["a"],
+      "explanation": "The base class owns the invariant sequence of steps; subclasses only supply the varying step implementations."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the **Hollywood Principle** (\"Don't call us, we'll call you\") mean in Template Method?",
+      "options": [
+        { "id": "a", "text": "Subclasses call the base class's private methods directly" },
+        { "id": "b", "text": "The high-level base class controls the execution flow and calls down into subclass overrides at defined extension points" },
+        { "id": "c", "text": "Functions must be asynchronous" },
+        { "id": "d", "text": "Only one instance can be created" }
+      ],
+      "answer": ["b"],
+      "explanation": "Inversion of control via inheritance: the framework/base class orchestrates the lifecycle and invokes subclass hooks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Template Method, what is the difference between an **abstract step** and a **hook**?",
+      "options": [
+        { "id": "a", "text": "An abstract step has no default and subclasses MUST implement it; a hook has a default (often no-op) implementation that subclasses MAY optionally override" },
+        { "id": "b", "text": "A hook is mandatory while an abstract step is optional" },
+        { "id": "c", "text": "Hooks cannot be overridden" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Abstract steps enforce required variation; hooks provide optional extension points without forcing every subclass to implement them."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Subclasses should normally override the template method itself to reorder the algorithm's steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The template method defines the invariant skeleton and should be `sealed`/`final` (or marked `@typing.final`) so subclasses cannot break the step order."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does **Template Method** differ from **Strategy**?",
+      "options": [
+        { "id": "a", "text": "Template Method uses inheritance to vary steps of a fixed skeleton (typically fixed at compile/instantiation time); Strategy uses composition to swap the whole algorithm at runtime" },
+        { "id": "b", "text": "Strategy uses inheritance while Template Method uses composition" },
+        { "id": "c", "text": "Template Method is a structural pattern" },
+        { "id": "d", "text": "Strategy cannot have multiple implementations" }
+      ],
+      "answer": ["a"],
+      "explanation": "Template Method = inheritance + fixed skeleton; Strategy = composition + swappable algorithm."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which real-world framework classes are classic Template Method implementations?",
+      "options": [
+        { "id": "a", "text": "`unittest.TestCase` (`setUp`/`tearDown`) in Python and `BackgroundService` (`ExecuteAsync`) / `AuthenticationHandler<T>` in .NET" },
+        { "id": "b", "text": "`dict` and `list`" },
+        { "id": "c", "text": "`math.sqrt` and `json.loads`" },
+        { "id": "d", "text": "`HttpClient`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Test runners and framework lifecycle base classes own the outer execution/cleanup skeleton and call your overridden hooks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is the **Fragile Base Class** problem a risk with Template Method?",
+      "options": [
+        { "id": "a", "text": "Changing the order or assumptions of steps in the base class can silently break many subclasses that depend on it" },
+        { "id": "b", "text": "Base classes cannot have constructors" },
+        { "id": "c", "text": "Subclasses run faster than base classes" },
+        { "id": "d", "text": "It prevents garbage collection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inheritance tightly couples subclasses to the base class's internal call sequence."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a `DataPipeline` template (`connect -> extract -> transform -> load -> cleanup`), how should `cleanup()` be called?",
+      "options": [
+        { "id": "a", "text": "Only if `transform()` succeeds" },
+        { "id": "b", "text": "Inside a `finally` block so resources are always released even if `extract` or `transform` raises an exception" },
+        { "id": "c", "text": "Left for subclasses to remember to call" },
+        { "id": "d", "text": "Before `connect()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting teardown/cleanup in `finally` inside the base template guarantees every subclass gets safe resource cleanup."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In C#, how do you prevent a subclass from overriding the template method while still allowing it to override the step methods?",
+      "options": [
+        { "id": "a", "text": "Make the template method non-`virtual` (or `sealed`), and mark the step methods `protected abstract` or `protected virtual`" },
+        { "id": "b", "text": "Mark the base class `sealed`" },
+        { "id": "c", "text": "Make every method `private`" },
+        { "id": "d", "text": "Use `dynamic`" }
+      ],
+      "answer": ["a"],
+      "explanation": "In C#, methods are non-virtual by default, so keeping the template method non-virtual (or `sealed override`) locks the skeleton while exposing `protected` hooks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Python, `@typing.final` prevents a subclass from overriding a method at runtime without any metaclass or `__init_subclass__` check.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`@typing.final` is only checked by static type checkers (mypy/pyright); runtime enforcement requires `__init_subclass__` or a metaclass."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you try to combine 3 independent step variations (e.g. 2 formats x 2 compressors x 2 destinations) using pure Template Method subclasses?",
+      "options": [
+        { "id": "a", "text": "You get subclass explosion (8+ subclasses) and duplicated step code" },
+        { "id": "b", "text": "You only need 1 class" },
+        { "id": "c", "text": "Python merges them automatically" },
+        { "id": "d", "text": "It reduces code size" }
+      ],
+      "answer": ["a"],
+      "explanation": "When multiple independent axes vary, inject Strategy objects into the template's steps instead of creating a Cartesian product of subclasses."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which refactoring turns a rigid Template Method into a more flexible design when you need runtime swapping?",
+      "options": [
+        { "id": "a", "text": "Replace inheritance-based steps with injected Strategy interfaces/callables" },
+        { "id": "b", "text": "Convert it to a Singleton" },
+        { "id": "c", "text": "Move all code into global functions" },
+        { "id": "d", "text": "Add more inheritance levels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting strategies (or callbacks) into the template lets you vary steps via composition at runtime."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why are step methods in a Template Method base class usually `protected` (in C#/Java) or prefixed with `_` (in Python)?",
+      "options": [
+        { "id": "a", "text": "To signal that external callers should call the template method, not individual internal steps out of order" },
+        { "id": "b", "text": "To make them run faster" },
+        { "id": "c", "text": "Because public methods cannot be abstract" },
+        { "id": "d", "text": "To allow global access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Callers should invoke the public `run()` / `generate()` template; `protected` / `_step()` restricts overrides to subclasses."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If an algorithm has 10 steps and only 1 or 2 vary across implementations, Template Method eliminates duplicating the 8 invariant steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Shared invariant steps live once in the base class, eliminating copy-pasted boilerplate across subclasses."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In an xUnit-style mini test runner (`setUp -> test_fn -> tearDown`), what should happen if `setUp()` succeeds and `test_fn()` raises `AssertionError`?",
+      "options": [
+        { "id": "a", "text": "Skip `tearDown()`" },
+        { "id": "b", "text": "Record the test as failed, and still run `tearDown()` in `finally`" },
+        { "id": "c", "text": "Crash the entire test suite immediately without running `tearDown()`" },
+        { "id": "d", "text": "Mark the test as passed" }
+      ],
+      "answer": ["b"],
+      "explanation": "The test runner template guarantees `tearDown()` runs after `setUp()` succeeds, even when the test body fails."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does Template Method belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrency" }
+      ],
+      "answer": ["c"],
+      "explanation": "Template Method is a Behavioral pattern because it defines the skeleton of an algorithm and delegates steps to subclasses."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Adapter",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
+  "description": "Wrapping incompatible third-party SDKs and legacy code, Anti-Corruption Layers (ACL), unit/error translation, Object vs. Class Adapter, and Adapter vs. Facade/Decorator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the payment puzzle, what did `GatewayAdapter` do to `0.07` dollars before calling `OldGateway.make_payment(cents)`?",
+      "options": [
+        { "id": "a", "text": "Passed 0.07 directly" },
+        { "id": "b", "text": "Converted it to `7` cents using `round(dollars * 100)` inside the adapter" },
+        { "id": "c", "text": "Modified OldGateway's source code" },
+        { "id": "d", "text": "Raised a ValueError" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unit conversion happens once at the boundary inside the adapter without touching the legacy class or caller."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is an Adapter wrapping a third-party SDK called an Anti-Corruption Layer (ACL)?",
+      "options": [
+        { "id": "a", "text": "It encrypts all HTTP traffic" },
+        { "id": "b", "text": "It prevents vendor schemas, units, and SDK exceptions from leaking into and polluting your core domain" },
+        { "id": "c", "text": "It deletes corrupted database rows" },
+        { "id": "d", "text": "It replaces unit tests" }
+      ],
+      "answer": ["b"],
+      "explanation": "The ACL translates external models and errors into internal domain contracts at the boundary."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the 'leaky adapter' defect in `AwsS3StorageAdapter`?",
+      "options": [
+        { "id": "a", "text": "Using async/await" },
+        { "id": "b", "text": "Letting `AmazonS3Exception` bubble up to domain services instead of catching and translating it to a domain exception" },
+        { "id": "c", "text": "Passing a MemoryStream" },
+        { "id": "d", "text": "Implementing IFileStorage" }
+      ],
+      "answer": ["b"],
+      "explanation": "Catching vendor exceptions inside the adapter keeps the core domain decoupled from AWS SDK types."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Adapter differ from Facade?",
+      "options": [
+        { "id": "a", "text": "Adapter makes an incompatible class fit an existing target interface; Facade defines a new, simplified interface over a complex subsystem" },
+        { "id": "b", "text": "Facade only wraps one class; Adapter always wraps 10 classes" },
+        { "id": "c", "text": "Adapter is Creational; Facade is Behavioral" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adapter solves incompatibility with an existing contract; Facade solves complexity by offering a simpler API."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is an Object Adapter (composition) preferred over a Class Adapter (multiple inheritance) in Python or C++?",
+      "options": [
+        { "id": "a", "text": "Class Adapter exposes all adaptee methods on the adapter, couples to the concrete adaptee, and cannot wrap adaptee subclasses" },
+        { "id": "b", "text": "Python does not support multiple inheritance" },
+        { "id": "c", "text": "Object Adapter cannot implement interfaces" },
+        { "id": "d", "text": "Class Adapter is always slower" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composition keeps the adapter's public surface clean and allows wrapping any polymorphic adaptee."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "When should you NOT write an Adapter?",
+      "options": [
+        { "id": "a", "text": "When both classes are internal to your own codebase and you can refactor them to share a clean interface directly" },
+        { "id": "b", "text": "When wrapping a third-party payment SDK" },
+        { "id": "c", "text": "When integrating a legacy unmodifiable library" },
+        { "id": "d", "text": "When adapting a binary stream to text" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adapters are for boundaries you do not control; internal mismatches should be refactored directly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When does an Adapter turn into the wrong tool (crossing into Decorator or Proxy)?",
+      "options": [
+        { "id": "a", "text": "When it starts adding business rules, caching, or retries instead of strictly translating interfaces, units, and errors" },
+        { "id": "b", "text": "When it converts cents to dollars" },
+        { "id": "c", "text": "When it wraps a vendor SDK" },
+        { "id": "d", "text": "When it is tested with a fake vendor" }
+      ],
+      "answer": ["a"],
+      "explanation": "An adapter's job is pure translation; caching/retries belong in a Decorator or Proxy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which .NET class adapts a binary `Stream` to a text-reading interface?",
+      "options": [
+        { "id": "a", "text": "StreamReader" },
+        { "id": "b", "text": "StringBuilder" },
+        { "id": "c", "text": "ArrayPool<byte>" },
+        { "id": "d", "text": "DbProviderFactory" }
+      ],
+      "answer": ["a"],
+      "explanation": "StreamReader (like Python's io.TextIOWrapper) adapts a byte stream to character/line reading."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does Python's `logging.LoggerAdapter` do?",
+      "options": [
+        { "id": "a", "text": "Wraps a Logger to inject contextual metadata (like request_id or tenant_id) into log messages" },
+        { "id": "b", "text": "Converts logs into SQL tables" },
+        { "id": "c", "text": "Replaces sys.modules" },
+        { "id": "d", "text": "Pools file descriptors" }
+      ],
+      "answer": ["a"],
+      "explanation": "LoggerAdapter adapts a standard Logger with extra context without changing how callers log."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does wrapping a third-party SDK behind your own `IPaymentGateway` interface improve unit testing?",
+      "options": [
+        { "id": "a", "text": "Domain services can be tested with lightweight in-memory fakes instead of sealed/static vendor SDK classes" },
+        { "id": "b", "text": "It eliminates the need to test the adapter" },
+        { "id": "c", "text": "It runs unit tests on Stripe's production servers" },
+        { "id": "d", "text": "It makes private constructors public" }
+      ],
+      "answer": ["a"],
+      "explanation": "Programming against an owned interface makes mocking trivial and fast."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or False: Trying to build a single 'two-way' adapter so System A calls System B and System B calls System A through one class is recommended for clean boundaries.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Two-way adapters create tangled dependencies; prefer dedicated unidirectional adapters for each boundary."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Python web stacks, what does `asgiref.wsgi.WsgiToAsgi` demonstrate?",
+      "options": [
+        { "id": "a", "text": "Adapting a synchronous WSGI app (like Flask) to run inside an asynchronous ASGI server (like Uvicorn)" },
+        { "id": "b", "text": "A Singleton cache" },
+        { "id": "c", "text": "A Composite tree" },
+        { "id": "d", "text": "An Object Pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "WsgiToAsgi translates the WSGI callable interface into the ASGI async interface."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which SOLID principle is directly supported by having `OrderService` depend on `IPaymentGateway` while `StripeAdapter` implements it?",
+      "options": [
+        { "id": "a", "text": "Dependency Inversion Principle (DIP)" },
+        { "id": "b", "text": "Single-Threaded Execution" },
+        { "id": "c", "text": "Law of Large Numbers" },
+        { "id": "d", "text": "Class Inheritance Principle" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-level domain logic depends on an abstraction it owns rather than low-level vendor SDK details."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which GoF category does Adapter belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Distributed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Adapter is a Structural pattern that composes objects to reconcile incompatible interfaces."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: An Adapter typically preserves the target interface's contract while changing how calls are translated to the adaptee.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Callers continue using the Target interface unchanged while the Adapter translates to the Adaptee."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the `AwsS3StorageAdapter` drill, besides exception translation, what other bug was spotted?",
+      "options": [
+        { "id": "a", "text": "The bucket name `'my-bucket'` was hardcoded instead of injected via configuration options" },
+        { "id": "b", "text": "S3 cannot store byte arrays" },
+        { "id": "c", "text": "PutObjectAsync requires a Singleton" },
+        { "id": "d", "text": "MemoryStream is deprecated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infrastructure settings like bucket names should be injected via IOptions<T> rather than hardcoded."
+    }
+  ]
+}

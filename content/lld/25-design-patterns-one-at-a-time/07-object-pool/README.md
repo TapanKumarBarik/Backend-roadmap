@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Borrow, reset, always return.** Use `with` or `try/finally` so an error cannot leak the object.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `ConnectionPool` with a queue and mark where reset and return happen.
 
 
@@ -879,6 +881,69 @@ Cheap objects: just allocate - GC is fast
 > - I can reset state before reuse
 > - I can handle an empty pool with a timeout
 > - I can name the leak when a caller forgets to return
+
+> [!cheatsheet] Object Pool — Master Cheat Sheet
+> ### 1. When to Pool & Lifecycle Rules
+> - **Worth Pooling:** Scarce/expensive OS resources (TCP sockets, DB connections, TLS sessions) or huge buffers that hit the `.NET` LOH ($\ge 85\text{ KB}$, `ArrayPool<T>`).
+> - **Do NOT Pool Cheap Objects:** Gen 0 pointer-bump allocation (~5–10 ns) beats synchronized pool lock/CAS overhead (~30–100 ns) and avoids promoting short-lived objects to Gen 2.
+> - **4 Mandatory Invariants:** Reset/scrub state on return (`sp_reset_connection`, `Clear()`), enforce `with`/`using` (`try/finally`), cap max size with timeout/fail-fast, and reject double-release.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Explain **state bleed** (dirty transactions, leaked tenant claims) and how `IPooledObjectPolicy<T>.Return()` scrubs or evicts oversized objects
+> - [ ] Describe **pool starvation** from missing `finally`/`using` blocks and **use-after-return** bugs
+> - [ ] Contrast blocking forever vs. timeout vs. fail-fast when the pool is exhausted
+> - [ ] Note `.NET` `ref struct` lease for zero-allocation RAII (`using var lease = pool.Acquire()`)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Object Pool Quiz](/practice/quiz/lld-dp-07-object-pool/).
+
+<details>
+<summary><strong>1. Why is pooling small, ordinary managed objects in C# or Python usually an anti-pattern?</strong></summary>
+
+Gen 0 allocation is faster than thread-safe pool synchronization (locks/CAS), and keeping objects alive in a pool artificially promotes them to Gen 2, increasing memory retention.
+</details>
+
+<details>
+<summary><strong>2. What happens if a pooled database connection is returned with an uncommitted transaction?</strong></summary>
+
+State bleed: the next unrelated request that rents that connection executes inside the previous request's open transaction, risking cross-tenant data corruption and deadlocks.
+</details>
+
+<details>
+<summary><strong>3. Why must <code>acquire()</code> and <code>release()</code> be wrapped in a <code>with</code> block or <code>try/finally</code>?</strong></summary>
+
+If an exception occurs while the caller holds the object, skipping <code>release()</code> leaks the instance permanently and eventually starves the entire pool.
+</details>
+
+<details>
+<summary><strong>4. What is a "use-after-return" bug and how do you guard against it?</strong></summary>
+
+A caller keeps a reference to a pooled object after calling <code>release()</code> and mutates it while another thread is using it; clear local references and track rented/generation flags in debug builds.
+</details>
+
+<details>
+<summary><strong>5. In <code>Microsoft.Extensions.ObjectPool</code>, why might <code>IPooledObjectPolicy&lt;T&gt;.Return(obj)</code> return <code>false</code>?</strong></summary>
+
+When the object is corrupted or grew too large (e.g., a <code>StringBuilder</code> exceeding <code>MaximumRetainedCapacity</code>), returning <code>false</code> evicts it from the pool so memory can be reclaimed.
+</details>
+
+<details>
+<summary><strong>6. What are the three ways to handle an exhausted pool under heavy load?</strong></summary>
+
+Block up to a bounded timeout, fail fast with an error, or grow up to a hard maximum capacity—never grow unboundedly or block forever.
+</details>
+
+---
+
+## Summary
+
+- **Pool only what hurts:** Reserve Object Pool for expensive OS/network resources (DB connections, sockets) or large buffers (`ArrayPool<T>`), never cheap DTOs.
+- **Scrub on return:** Always reset state before re-queuing (or evict corrupted/oversized instances) to prevent cross-request state bleed.
+- **Leak-proof leases:** Enforce `with` / `using` (`try/finally`) so exceptions never orphan pooled items, and reject double-release.
+- **Bounded capacity:** Cap pool size and handle exhaustion with a timeout or fail-fast error to prevent cascading outages.
 
 ## Go deeper on the site
 

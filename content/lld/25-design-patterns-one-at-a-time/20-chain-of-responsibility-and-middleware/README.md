@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Each handler decides: handle, change or pass on.** Order is part of the design.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a request passing through `Auth`, `RateLimit` and `Logging` handlers.
 
 
@@ -909,6 +911,75 @@ ASP.NET middleware = chain around `next(context)` (before + after next)
 Also: logging levels, approval flows, validation pipelines, DOM event bubbling
 Pitfall: forgetting next() -> request silently dropped; unhandled at end of chain
 ```
+
+---
+
+> [!cheatsheet] Chain of Responsibility & Middleware — Master Cheat Sheet
+> ### 1. Core Mechanics
+> - **Handler Decision:** Each link can process, transform, **short-circuit** (return early without calling `next()`), or forward to `next`.
+> - **Onion Middleware:** Code before `await next(ctx)` runs on the way in; code after runs on the way back out (e.g., timing, logging, exception handling).
+> - **Exclusive vs. Pass-Through:** Approval chains stop at the first handler that claims the request; logging/HTTP middleware chains forward to the next link.
+>
+> ### 2. Ordering & Pattern Boundaries
+> - **Recommended HTTP Order:** `ExceptionHandling -> Logging -> RateLimit -> Auth -> Endpoint`.
+> - **Chain vs. Decorator:** Decorator wraps a core component and typically runs every layer; Chain lets any link short-circuit or route without forwarding.
+>
+> ### 3. Reliability Checklist
+> - [ ] Guard `next()` so a middleware cannot accidentally invoke downstream layers twice
+> - [ ] Never call `next()` after already writing a short-circuit response (`401`/`429`)
+> - [ ] Always terminate an exclusive chain with a fallback/default handler (`404` or `Unapproved`) so requests are never silently dropped
+> - [ ] Place `ExceptionHandling` outermost so it catches failures from every inner middleware and endpoint
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chain of Responsibility & Middleware Quiz](/practice/quiz/lld-dp-20-chain-of-responsibility/).
+
+<details>
+<summary><strong>1. How does an onion-style middleware pipeline work around <code>next(context)</code>?</strong></summary>
+
+Each middleware runs pre-processing logic before calling `next(context)`, waits for inner layers and the endpoint to return, and then runs post-processing logic on the way back out.
+</details>
+
+<details>
+<summary><strong>2. What does short-circuiting mean in a middleware chain?</strong></summary>
+
+Returning a response immediately (such as `401 Unauthorized` or `429 Too Many Requests`) without calling `next()`, preventing downstream middleware and the endpoint from running.
+</details>
+
+<details>
+<summary><strong>3. Why should Exception Handling middleware be registered first (outermost)?</strong></summary>
+
+So its `try/catch` block wraps `next(context)` and catches unhandled exceptions thrown by any inner middleware or endpoint.
+</details>
+
+<details>
+<summary><strong>4. What bug occurs if a middleware calls <code>next()</code> twice?</strong></summary>
+
+Downstream middleware and the terminal endpoint execute twice for a single request, causing duplicate side effects or corrupted responses.
+</details>
+
+<details>
+<summary><strong>5. How do you prevent a request from being silently dropped at the end of a Chain of Responsibility?</strong></summary>
+
+Attach a terminal default/fallback handler (such as a `404 Not Found` handler or `Unapproved` fallback) at the end of the chain.
+</details>
+
+<details>
+<summary><strong>6. How does Chain of Responsibility differ from Decorator?</strong></summary>
+
+Decorators augment a component and normally delegate through every layer, whereas Chain handlers decide dynamically whether to claim/short-circuit a request or pass it along.
+</details>
+
+---
+
+## Summary
+
+- **Handle, modify, short-circuit, or forward:** Chain of Responsibility decouples senders from handlers by passing requests along a configurable pipeline.
+- **Onion middleware wraps `next()`:** ASP.NET Core, Express, and ASGI pipelines run pre-logic inward and post-logic outward around `next(context)`.
+- **Order is behavior:** Register `ExceptionHandling` outermost, followed by `Logging`, `RateLimit`, and `Auth` before endpoints.
+- **Guard the edges:** Prevent double-`next()` calls, return immediately when short-circuiting, and always define a terminal fallback handler.
 
 ---
 

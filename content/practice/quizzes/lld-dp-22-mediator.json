@@ -1,0 +1,211 @@
+{
+  "title": "Design Patterns: Mediator",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/22-mediator/README.md",
+  "description": "Centralizing complex many-to-many object communication into a thin coordinator, including chat rooms, UI dialogs, and MediatR.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What structural problem does the Mediator pattern solve?",
+      "options": [
+        { "id": "a", "text": "Converting an incompatible third-party interface" },
+        { "id": "b", "text": "Replacing a tangled N-by-N web of direct colleague references with N spokes to a central coordinator" },
+        { "id": "c", "text": "Saving and restoring object snapshots for undo" },
+        { "id": "d", "text": "Adding responsibilities to an object dynamically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Mediator eliminates direct peer-to-peer coupling so colleagues only know the mediator interface."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a Mediator-based chat room, what happens when Alice sends a broadcast message?",
+      "options": [
+        { "id": "a", "text": "Alice loops through her own list of friends and calls `receive()` on each" },
+        { "id": "b", "text": "Alice calls `room.send(self, msg)`, and the ChatRoom routes it to other joined users" },
+        { "id": "c", "text": "Alice creates a new ChatRoom instance per message" },
+        { "id": "d", "text": "The operating system delivers the message directly without the mediator" }
+      ],
+      "answer": ["b"],
+      "explanation": "Colleagues delegate communication to the mediator, which enforces routing rules (such as excluding the sender)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the biggest architectural risk of the Mediator pattern?",
+      "options": [
+        { "id": "a", "text": "Colleagues become completely immutable" },
+        { "id": "b", "text": "The mediator accumulates domain rules and turns into an unmaintainable God Object" },
+        { "id": "c", "text": "It cannot be used with asynchronous code" },
+        { "id": "d", "text": "It forces every class to use inheritance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Because all interactions pass through it, a mediator can easily bloat with business logic unless kept thin or split into dedicated handlers."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Mediator differ from Observer?",
+      "options": [
+        { "id": "a", "text": "Observer is only for UI; Mediator is only for databases" },
+        { "id": "b", "text": "Observer broadcasts one-way events from a subject to independent listeners; Mediator coordinates multi-way peer interactions" },
+        { "id": "c", "text": "Observer requires a central router; Mediator uses direct peer links" },
+        { "id": "d", "text": "They are identical patterns with different names" }
+      ],
+      "answer": ["b"],
+      "explanation": "Observer models a 1-to-many pub/sub broadcast; Mediator models many-to-many coordination where the hub decides who talks to whom."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Mediator differ from Facade?",
+      "options": [
+        { "id": "a", "text": "Facade provides a simplified one-way entry point over a subsystem without subsystems knowing it; Mediator coordinates two-way communication among peers that know it" },
+        { "id": "b", "text": "Facade is behavioral; Mediator is creational" },
+        { "id": "c", "text": "Facade cannot wrap more than two classes" },
+        { "id": "d", "text": "Mediator is only used at compile time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Subsystems behind a Facade are unaware of the Facade, whereas colleagues actively communicate through their Mediator."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In .NET's MediatR library, what is the difference between `Send` and `Publish`?",
+      "options": [
+        { "id": "a", "text": "`Send` dispatches a request/command to exactly one handler; `Publish` broadcasts a notification to zero or more handlers" },
+        { "id": "b", "text": "`Send` is synchronous; `Publish` is always HTTP" },
+        { "id": "c", "text": "`Send` skips validation; `Publish` enforces transactions" },
+        { "id": "d", "text": "Both do the exact same thing" }
+      ],
+      "answer": ["a"],
+      "explanation": "MediatR `Send` models 1-to-1 request/command dispatch (Mediator), while `Publish` models 1-to-many domain events (Observer)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Mediator is a good fit even when only two simple objects need to call a single method on each other.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Introducing a mediator for two simple objects adds unnecessary indirection; use it when N-way coupling or coordination rules grow complex."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does MediatR avoid turning the mediator class into a God Object?",
+      "options": [
+        { "id": "a", "text": "By storing all logic in static global functions" },
+        { "id": "b", "text": "By delegating each request type to its own small, focused `IRequestHandler<TRequest, TResponse>` class" },
+        { "id": "c", "text": "By forbidding more than three handlers per application" },
+        { "id": "d", "text": "By compiling requests into SQL" }
+      ],
+      "answer": ["b"],
+      "explanation": "The mediator acts purely as a thin dispatcher/router, while each use case lives in an isolated handler."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a UI checkout form (country dropdown, state field, submit button), why use a Mediator?",
+      "options": [
+        { "id": "a", "text": "So each widget does not hold direct references to every other widget to enable/disable or validate them" },
+        { "id": "b", "text": "To render HTML faster on the GPU" },
+        { "id": "c", "text": "To avoid using CSS" },
+        { "id": "d", "text": "To persist form state in a relational database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Widgets notify the form mediator when they change, and the mediator updates dependent widgets, keeping widgets reusable."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In a Mediator architecture, colleagues still need direct references to one another to verify message delivery.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Colleagues only reference the mediator; keeping direct peer references defeats the decoupling goal."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which classic real-world analogy best illustrates the Mediator pattern?",
+      "options": [
+        { "id": "a", "text": "An air-traffic control tower coordinating planes instead of planes negotiating directly with each other" },
+        { "id": "b", "text": "A power plug adapter converting UK prongs to EU sockets" },
+        { "id": "c", "text": "A vending machine changing behavior when coins are inserted" },
+        { "id": "d", "text": "A stamp printing identical copies of a document" }
+      ],
+      "answer": ["a"],
+      "explanation": "Planes communicate only with the tower (mediator), which owns the landing/takeoff coordination rules."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is a common pitfall when using in-process mediators like MediatR in large codebases?",
+      "options": [
+        { "id": "a", "text": "Hidden control flow: 'Go to Definition' jumps to `mediator.Send()` instead of the actual handler" },
+        { "id": "b", "text": "It cannot be unit tested" },
+        { "id": "c", "text": "It requires a separate message broker like Kafka" },
+        { "id": "d", "text": "It prevents dependency injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "Indirection through `Send()` can obscure call graphs during debugging if overused for simple direct service calls."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a Mediator-based workflow, where should cross-cutting rules like 'only room admins can mute users' live?",
+      "options": [
+        { "id": "a", "text": "Inside every User object's `mute()` method" },
+        { "id": "b", "text": "In the Mediator (or its authorization pipeline/handler)" },
+        { "id": "c", "text": "In the client UI only" },
+        { "id": "d", "text": "In a Singleton logger" }
+      ],
+      "answer": ["b"],
+      "explanation": "Interaction and coordination policies belong in the mediator layer so individual colleagues stay simple."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A mediator can enforce ordering, filtering, or rate limiting on messages exchanged between colleagues.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because all messages flow through the mediator, it is the natural place for routing, filtering, and pipeline behaviors."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If N colleagues all need to communicate with each other, how many links exist without a Mediator vs with a Mediator?",
+      "options": [
+        { "id": "a", "text": "O(N) without, O(N^2) with" },
+        { "id": "b", "text": "O(N^2) without, O(N) with" },
+        { "id": "c", "text": "O(1) in both cases" },
+        { "id": "d", "text": "O(log N) without, O(N) with" }
+      ],
+      "answer": ["b"],
+      "explanation": "A full mesh has N*(N-1)/2 = O(N^2) connections; a star topology around a mediator has N connections."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is it appropriate to pair Mediator with Chain of Responsibility?",
+      "options": [
+        { "id": "a", "text": "When requests sent through the mediator need cross-cutting pipeline behaviors (validation, logging, transactions) before reaching the handler" },
+        { "id": "b", "text": "When you want to replace all classes with global dictionaries" },
+        { "id": "c", "text": "When you want to expose private fields of colleagues" },
+        { "id": "d", "text": "Never; the two patterns are mutually exclusive" }
+      ],
+      "answer": ["a"],
+      "explanation": "MediatR's `IPipelineBehavior` is a Chain of Responsibility wrapping the Mediator's handler dispatch."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "25.13 · Flyweight",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/13-flyweight/README.md",
+  "description": "Test your grasp of intrinsic vs. extrinsic state, flyweight factories, immutability, and how Flyweight differs from Object Pool and Singleton.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does the Flyweight pattern solve?",
+      "options": [
+        { "id": "a", "text": "Too many method parameters" },
+        { "id": "b", "text": "High RAM usage caused by millions of objects that duplicate the same immutable data" },
+        { "id": "c", "text": "Slow SQL joins" },
+        { "id": "d", "text": "Incompatible third-party interfaces" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flyweight reduces memory footprint by sharing the repeated, immutable (intrinsic) state across many objects."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a text editor rendering 1,000,000 characters, which state is **intrinsic** (shared in the Flyweight) vs. **extrinsic** (passed per occurrence)?",
+      "options": [
+        { "id": "a", "text": "Intrinsic: (x, y) coordinates; Extrinsic: font family and size" },
+        { "id": "b", "text": "Intrinsic: font family, size, and glyph metrics; Extrinsic: character code and (x, y) position" },
+        { "id": "c", "text": "Both coordinates and font are intrinsic" },
+        { "id": "d", "text": "Nothing can be shared" }
+      ],
+      "answer": ["b"],
+      "explanation": "Font/style metadata is identical across thousands of characters (intrinsic), while position on the page is unique per character (extrinsic)."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A Flyweight's intrinsic state must be immutable once created.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because thousands of contexts reference the same shared Flyweight instance, mutating it in one place would silently corrupt all other users."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the role of the Flyweight Factory?",
+      "options": [
+        { "id": "a", "text": "To create a brand-new instance on every call" },
+        { "id": "b", "text": "To cache and return the same shared Flyweight instance for a given intrinsic key" },
+        { "id": "c", "text": "To lend mutable objects exclusively to one thread at a time" },
+        { "id": "d", "text": "To serialize objects to XML" }
+      ],
+      "answer": ["b"],
+      "explanation": "The factory maintains a key -> flyweight lookup cache so callers reuse existing shared instances instead of allocating duplicates."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Flyweight differ from Object Pool?",
+      "options": [
+        { "id": "a", "text": "Flyweight shares one immutable instance concurrently across many users; Object Pool lends an exclusive mutable instance to one borrower at a time and takes it back" },
+        { "id": "b", "text": "Object Pool is immutable while Flyweight is mutable" },
+        { "id": "c", "text": "Flyweight is only for database connections" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flyweight = concurrent sharing of immutable data. Object Pool = exclusive check-out/check-in of expensive mutable resources (like DB connections)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Flyweight differ from Singleton?",
+      "options": [
+        { "id": "a", "text": "Singleton allows at most one instance of a class globally; Flyweight allows multiple distinct immutable instances (one per unique key)" },
+        { "id": "b", "text": "Singleton is faster than Flyweight" },
+        { "id": "c", "text": "Flyweight cannot use a cache" },
+        { "id": "d", "text": "Singleton requires extrinsic state" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Flyweight factory typically holds many instances—one per distinct combination of intrinsic attributes (e.g., Oak, Pine, Birch)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which built-in language feature is an example of the Flyweight pattern?",
+      "options": [
+        { "id": "a", "text": "String interning (`sys.intern()` in Python, `string.Intern()` in .NET) and Python's small integer cache" },
+        { "id": "b", "text": "Exception stack traces" },
+        { "id": "c", "text": "Async/await state machines" },
+        { "id": "d", "text": "File streams" }
+      ],
+      "answer": ["a"],
+      "explanation": "String interning stores one canonical immutable string instance per unique text value in a pool."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a forest renderer with 1,000,000 trees of 5 species, where each `TreeType` (mesh + texture) is 10 KB and each `Tree` context (x, y, type_ref) is 24 bytes, roughly how much memory does Flyweight use compared to storing 10 KB per tree?",
+      "options": [
+        { "id": "a", "text": "~24 MB instead of ~10 GB" },
+        { "id": "b", "text": "~10 GB in both cases" },
+        { "id": "c", "text": "~50 KB total" },
+        { "id": "d", "text": "More memory than storing 10 KB per tree" }
+      ],
+      "answer": ["a"],
+      "explanation": "5 shared `TreeType` objects take ~50 KB, plus 1,000,000 * 24 bytes (~24 MB) for extrinsic contexts, saving ~99.7% of the 10 GB naive footprint."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If a Flyweight factory cache grows unboundedly with unique keys that are never evicted, it can cause a memory leak.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unbounded caches retain references forever; use weak references (`WeakValueDictionary`) or reference-counted eviction if keys are dynamic."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What trade-off does Flyweight introduce in exchange for lower memory usage?",
+      "options": [
+        { "id": "a", "text": "Slightly higher CPU/lookup cost to compute or pass extrinsic state and look up keys in the factory" },
+        { "id": "b", "text": "Data can no longer be read" },
+        { "id": "c", "text": "Classes can no longer have methods" },
+        { "id": "d", "text": "It breaks all unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "You trade a bit of CPU and code complexity (separating extrinsic state + factory lookup) for massive RAM savings."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you **NOT** apply the Flyweight pattern?",
+      "options": [
+        { "id": "a", "text": "When you have millions of identical map tiles" },
+        { "id": "b", "text": "When you only have a few hundred objects and memory is not a measured bottleneck" },
+        { "id": "c", "text": "When rendering particle systems in a game" },
+        { "id": "d", "text": "When interning repeated enum-like metadata" }
+      ],
+      "answer": ["b"],
+      "explanation": "Applying Flyweight prematurely adds complexity for negligible memory savings; measure memory first."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a multithreaded application, what must the Flyweight Factory ensure when checking and inserting into its cache?",
+      "options": [
+        { "id": "a", "text": "Thread-safe access (e.g., `ConcurrentDictionary` / lock) so two threads don't race and create duplicate flyweights" },
+        { "id": "b", "text": "Disable garbage collection" },
+        { "id": "c", "text": "Store extrinsic state inside the factory" },
+        { "id": "d", "text": "Use `sleep()` before every lookup" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without synchronization, concurrent `get_or_create` calls can race and allocate duplicate instances or corrupt the underlying map."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Python, how do you make a Flyweight class truly immutable?",
+      "options": [
+        { "id": "a", "text": "Use `@dataclass(frozen=True, slots=True)`" },
+        { "id": "b", "text": "Use a plain `dict`" },
+        { "id": "c", "text": "Prefix attributes with one underscore only" },
+        { "id": "d", "text": "Store fields in a global list" }
+      ],
+      "answer": ["a"],
+      "explanation": "`frozen=True` blocks attribute reassignment and `slots=True` eliminates per-instance `__dict__` overhead, saving even more memory."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Extrinsic state should be stored inside the Flyweight object itself so callers don't have to pass it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Storing extrinsic (per-instance) state inside the Flyweight would prevent sharing it across different contexts."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Gang of Four category does Flyweight belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Architectural" }
+      ],
+      "answer": ["b"],
+      "explanation": "Flyweight is a Structural pattern focused on organizing object memory and composition."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a reference-counted interner drops an entry when its last user releases it, what happens if a new user later requests the same string?",
+      "options": [
+        { "id": "a", "text": "It throws a `KeyError` permanently" },
+        { "id": "b", "text": "The interner creates and caches a fresh canonical entry with refcount 1" },
+        { "id": "c", "text": "It returns `None`" },
+        { "id": "d", "text": "It leaks the old entry" }
+      ],
+      "answer": ["b"],
+      "explanation": "Evicting at refcount 0 frees unused memory while allowing future callers to re-intern the value cleanly."
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "title": "25.12 · Facade",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/12-facade/README.md",
+  "description": "Test your understanding of the Facade pattern, subsystem orchestration, avoiding God Objects, and how Facade differs from Adapter and Mediator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary goal of the Facade pattern?",
+      "options": [
+        { "id": "a", "text": "To hide subsystem classes completely so no one can ever access them" },
+        { "id": "b", "text": "To provide a single, simplified entry point over a complex subsystem of multiple classes" },
+        { "id": "c", "text": "To swap algorithms dynamically at runtime" },
+        { "id": "d", "text": "To enforce that only one instance of a class exists" }
+      ],
+      "answer": ["b"],
+      "explanation": "Facade reduces coupling for callers by offering a clean high-level API that coordinates multiple subsystem calls in the right order."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "A Facade must forbid power users from calling the underlying subsystem classes directly.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Facade simplifies the common path without sealing off the subsystem; advanced callers can still use the lower-level classes when needed."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where should core domain business rules (like tax calculation or fraud scoring) live when using a Facade?",
+      "options": [
+        { "id": "a", "text": "Inside the Facade itself so everything is in one place" },
+        { "id": "b", "text": "Inside the underlying subsystem services, while the Facade only orchestrates the sequence" },
+        { "id": "c", "text": "Inside the client caller" },
+        { "id": "d", "text": "Inside an Adapter" }
+      ],
+      "answer": ["b"],
+      "explanation": "Putting business rules in the Facade turns it into a bloated God Object; the Facade should only coordinate subsystem calls."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In an `OrderFacade.place_order()` flow (reserve stock -> charge payment -> schedule shipping), what should happen if payment fails after stock is reserved?",
+      "options": [
+        { "id": "a", "text": "Leave stock reserved and return success" },
+        { "id": "b", "text": "Release the reserved stock (compensating action) and report the failure cleanly" },
+        { "id": "c", "text": "Schedule shipping anyway" },
+        { "id": "d", "text": "Retry infinitely in a tight loop" }
+      ],
+      "answer": ["b"],
+      "explanation": "A well-designed orchestration facade unwinds partial side effects in reverse order when a downstream step fails."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does Facade differ from Adapter?",
+      "options": [
+        { "id": "a", "text": "Facade translates one interface to another; Adapter simplifies many classes" },
+        { "id": "b", "text": "Facade creates a new simplified interface over a whole subsystem; Adapter converts one existing interface into another expected by a client" },
+        { "id": "c", "text": "Adapter is only for databases" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["b"],
+      "explanation": "Facade simplifies a multi-class subsystem into a convenient API; Adapter makes an incompatible single interface work with an existing contract."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does Facade differ from Mediator?",
+      "options": [
+        { "id": "a", "text": "Facade is a one-way entry point from client to subsystem (subsystem classes don't know the facade); Mediator coordinates bidirectional communication among peer components" },
+        { "id": "b", "text": "Mediator only works with HTTP" },
+        { "id": "c", "text": "Facade requires inheritance while Mediator uses composition" },
+        { "id": "d", "text": "Mediator is a creational pattern" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Facade, the subsystem is unaware of the facade. In Mediator, peer colleagues communicate through the mediator instead of referencing each other directly."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the biggest architectural anti-pattern associated with Facade?",
+      "options": [
+        { "id": "a", "text": "Using dependency injection" },
+        { "id": "b", "text": "The God-Facade that accumulates every method and business rule across the entire application" },
+        { "id": "c", "text": "Returning a DTO from a facade method" },
+        { "id": "d", "text": "Having two small facades for different bounded contexts" }
+      ],
+      "answer": ["b"],
+      "explanation": "When every team adds methods to one shared facade, it becomes an untestable God Object. Split facades by bounded context or use case."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A Facade can be tested cleanly by injecting fake or mocked subsystem interfaces into its constructor.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Injecting subsystem dependencies (rather than hardcoding `new ConcreteService()` inside the facade) gives you a clean seam for unit testing."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which of the following is a real-world example of a Facade?",
+      "options": [
+        { "id": "a", "text": "Python's `requests.get()` or .NET's `File.ReadAllText()` wrapping sockets, TLS, headers, or stream/encoding/buffer management" },
+        { "id": "b", "text": "A `for` loop iterating over a list" },
+        { "id": "c", "text": "An integer primary key" },
+        { "id": "d", "text": "A CSS class selector" }
+      ],
+      "answer": ["a"],
+      "explanation": "High-level library APIs like `requests.get()` and `File.ReadAllText()` wrap dozens of lower-level steps behind one simple call."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is it appropriate to split one Facade into multiple smaller Facades?",
+      "options": [
+        { "id": "a", "text": "Never; there must be only one facade per codebase" },
+        { "id": "b", "text": "When unrelated clients only use disjoint subsets of methods (Interface Segregation / bounded contexts)" },
+        { "id": "c", "text": "Only when using Python" },
+        { "id": "d", "text": "When the facade has fewer than 3 lines of code" }
+      ],
+      "answer": ["b"],
+      "explanation": "Splitting a growing facade into focused use-case facades (e.g., `CheckoutFacade`, `RefundFacade`) keeps each one cohesive and small."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a smart-home system, `HomeFacade.leave_home()` turns off lights, locks doors, and arms the alarm. What design benefit does this give the mobile app client?",
+      "options": [
+        { "id": "a", "text": "The mobile app is decoupled from the internal classes, ordering, and APIs of Lights, Locks, and Alarm" },
+        { "id": "b", "text": "The mobile app runs without electricity" },
+        { "id": "c", "text": "The Locks class can no longer be instantiated" },
+        { "id": "d", "text": "It removes the need for error handling" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client depends only on `HomeFacade`, so internal subsystem refactors don't break every caller."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Application services in clean/layered architecture often act as Facades over domain entities, repositories, and external gateways.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Application services coordinate repositories, domain objects, and side effects for a single use case without holding domain rules themselves."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a service startup sequence must start dependencies `[A, B, C]` in order and stop them in reverse order `[C, B, A]`, what happens if `C.start()` throws?",
+      "options": [
+        { "id": "a", "text": "Leave A and B running silently" },
+        { "id": "b", "text": "Stop B then A in reverse order before propagating the error" },
+        { "id": "c", "text": "Stop A then B" },
+        { "id": "d", "text": "Ignore the exception" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unwinding already-started services in reverse dependency order prevents resource leaks and half-initialized state."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Gang of Four category does Facade belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Concurrency" }
+      ],
+      "answer": ["b"],
+      "explanation": "Facade is a Structural pattern because it structures how clients interact with a subsystem of classes."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What should a Facade do if it wraps only a single class and adds no simplification?",
+      "options": [
+        { "id": "a", "text": "Keep it anyway as a best practice" },
+        { "id": "b", "text": "Remove it — a pass-through wrapper over one class is unnecessary indirection" },
+        { "id": "c", "text": "Convert it into a Flyweight" },
+        { "id": "d", "text": "Make it a Singleton" }
+      ],
+      "answer": ["b"],
+      "explanation": "A facade is only justified when it meaningfully simplifies coordination across multiple components or messy APIs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When designing a Facade's public methods, what should you return to callers?",
+      "options": [
+        { "id": "a", "text": "Internal subsystem entities and database connections" },
+        { "id": "b", "text": "Clean result DTOs or primitives so internal subsystem types don't leak to callers" },
+        { "id": "c", "text": "Raw memory pointers" },
+        { "id": "d", "text": "Always `None`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Returning clean DTOs or simple values keeps callers decoupled from internal subsystem types."
+    }
+  ]
+}

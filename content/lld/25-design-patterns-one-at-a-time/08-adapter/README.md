@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Translate at the edge.** The core talks to your interface and only the adapter knows the vendor.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `PaymentPort` with a `StripeAdapter` that calls the SDK and mark where cents become amounts.
 
 
@@ -772,6 +774,69 @@ Smell: adapter that also adds business logic
 > - I can tell Adapter from Facade and Proxy
 > - I can keep vendor types out of the core
 > - I can test the adapter with a fake vendor
+
+> [!cheatsheet] Adapter — Master Cheat Sheet
+> ### 1. Core Role & Anti-Corruption Layer (ACL)
+> - **Intent:** Converts an incompatible external/legacy interface into the port interface your core domain expects (`Client -> TargetPort <- Adapter -> Adaptee`).
+> - **Translations at the Boundary:** Convert units (dollars $\leftrightarrow$ cents, UTC timestamps), schemas, and **catch vendor exceptions** (`StripeException`, `AmazonS3Exception`) to map them into domain errors.
+> - **Object vs. Class Adapter:** Prefer **Object Adapter** (composition) over Class Adapter (multiple inheritance) so you don't leak adaptee methods or lock into one concrete class.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Distinguish **Adapter** (makes one interface match an existing contract) from **Facade** (simplifies a multi-class subsystem) and **Decorator** (adds behaviour with the same interface)
+> - [ ] Keep adapters pure—no business rules, caching, or retries inside the translator
+> - [ ] Never adapt two internal classes you own; refactor them to share an interface instead
+> - [ ] Cite `.NET` `StreamReader` / Python `io.TextIOWrapper` / `logging.LoggerAdapter`
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Adapter Quiz](/practice/quiz/lld-dp-08-adapter/).
+
+<details>
+<summary><strong>1. Why is an Adapter called an Anti-Corruption Layer (ACL) when wrapping a third-party SDK?</strong></summary>
+
+It isolates vendor-specific schemas, units (like integer cents), and SDK types at the boundary so external concepts and breaking SDK updates never leak into core domain logic.
+</details>
+
+<details>
+<summary><strong>2. What is the most common "leaky adapter" bug in production?</strong></summary>
+
+Failing to catch vendor-specific exceptions (such as <code>AmazonS3Exception</code> or <code>StripeException</code>), allowing them to bubble into domain services and couple the core to vendor types.
+</details>
+
+<details>
+<summary><strong>3. How does Adapter differ from Facade?</strong></summary>
+
+Adapter implements an existing target interface to make an incompatible class fit; Facade defines a new, simplified high-level interface over a complex subsystem of multiple classes.
+</details>
+
+<details>
+<summary><strong>4. Why is an Object Adapter (composition) preferred over a Class Adapter (multiple inheritance)?</strong></summary>
+
+A Class Adapter exposes all public methods of the adaptee, couples tightly to its concrete class, and cannot dynamically wrap subclasses of the adaptee.
+</details>
+
+<details>
+<summary><strong>5. When should you NOT write an Adapter?</strong></summary>
+
+When both classes are internal to your own codebase and under your control—refactor them to share a clean interface directly instead of adding a translation wrapper.
+</details>
+
+<details>
+<summary><strong>6. When does an Adapter cross the line into Decorator or Proxy?</strong></summary>
+
+When it starts adding new behaviour like caching, retries, or access control rather than strictly translating interfaces, units, and errors.
+</details>
+
+---
+
+## Summary
+
+- **Translate at the boundary:** Adapter lets your domain depend on an interface you own while wrapping incompatible legacy or third-party SDKs.
+- **Map data and errors:** Convert units, schemas, and vendor exceptions inside the adapter so foreign types never pollute core business logic.
+- **Composition over inheritance:** Use an Object Adapter rather than a Class Adapter, and never adapt internal classes you can refactor directly.
+- **Know the wrapper family:** Adapter changes the interface; Facade simplifies a subsystem; Decorator adds behaviour; Proxy controls access.
 
 ## Go deeper on the site
 

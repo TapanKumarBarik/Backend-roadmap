@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Object Pool",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
+  "description": "When pooling helps vs. hurts GC, connection pooling, state bleed, double-release, context-manager/using leases, timeouts, and IPooledObjectPolicy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the pool puzzle, why did `pool.release(a)` raise `ValueError('already released')` the second time?",
+      "options": [
+        { "id": "a", "text": "Because `a` was corrupted" },
+        { "id": "b", "text": "Because double-releasing `a` would put two copies of the same connection in `_free` and let two borrowers use it simultaneously" },
+        { "id": "c", "text": "Because the pool only allows one release total" },
+        { "id": "d", "text": "Because `a` was None" }
+      ],
+      "answer": ["b"],
+      "explanation": "Rejecting double-release prevents two callers from ever acquiring the same underlying connection concurrently."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is pooling small, ordinary managed objects (like DTOs) usually an anti-pattern in modern .NET or Python?",
+      "options": [
+        { "id": "a", "text": "Gen 0 pointer-bump allocation (~5-10 ns) is faster than pool lock/CAS overhead (~30-100 ns), and pooling promotes objects to Gen 2" },
+        { "id": "b", "text": "Python does not support lists" },
+        { "id": "c", "text": "Managed objects cannot be stored in queues" },
+        { "id": "d", "text": "The CLR forbids object pools" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modern GCs are optimized for short-lived Gen 0 objects; pooling cheap objects adds synchronization overhead and lifetime inflation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Under which two conditions IS an Object Pool worth the complexity?",
+      "options": [
+        { "id": "a", "text": "Scarce/expensive unmanaged OS resources (DB connections, TCP sockets, TLS sessions) or huge buffers hitting the LOH (>= 85 KB)" },
+        { "id": "b", "text": "Small immutable strings and 2-field Point structs" },
+        { "id": "c", "text": "Whenever a class has more than 3 methods" },
+        { "id": "d", "text": "Only in single-threaded CLI scripts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pool when creation cost (network handshakes, LOH Gen 2 GC) vastly outweighs synchronization cost."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What goes wrong if a pooled database connection is returned to the pool in a dirty state (e.g., an uncommitted transaction)?",
+      "options": [
+        { "id": "a", "text": "State bleed: the next unrelated request runs inside that uncommitted transaction, risking cross-tenant corruption and deadlocks" },
+        { "id": "b", "text": "The database automatically upgrades its schema" },
+        { "id": "c", "text": "The connection becomes faster" },
+        { "id": "d", "text": "Python garbage collects the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dirty pooled objects leak session state, credentials, or open transactions across requests."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happens when a caller acquires an object from a bounded pool and forgets to release it on an exception?",
+      "options": [
+        { "id": "a", "text": "Pool starvation / connection leak: orphaned items reduce capacity until all subsequent callers block or fail" },
+        { "id": "b", "text": "The pool automatically doubles in size forever safely" },
+        { "id": "c", "text": "The exception is swallowed" },
+        { "id": "d", "text": "The OS immediately returns the object to the pool" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always wrap acquire/release in `with` (Python) or `using` / `try...finally` (C#) so exceptions never leak items."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'use-after-return' bug in an Object Pool?",
+      "options": [
+        { "id": "a", "text": "A caller keeps a reference to a pooled object after releasing it and reads/mutates it while another thread is using it" },
+        { "id": "b", "text": "A caller returns an object twice" },
+        { "id": "c", "text": "The pool is empty on startup" },
+        { "id": "d", "text": "A timeout expires before acquire" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using a released object races with the next borrower; clear local references and guard with rented/generation flags in debug builds."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "When 500 requests hit an empty bounded pool, what are the safe handling options?",
+      "options": [
+        { "id": "a", "text": "Block with a bounded timeout, fail fast with an error, or grow up to a hard maximum" },
+        { "id": "b", "text": "Grow the pool unboundedly or block forever without a timeout" },
+        { "id": "c", "text": "Return null silently without checking" },
+        { "id": "d", "text": "Hand out the same active connection to two threads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded growth defeats the pool's resource cap, and blocking forever causes cascading timeouts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In `Microsoft.Extensions.ObjectPool`, why might `IPooledObjectPolicy<T>.Return(StringBuilder obj)` return `false`?",
+      "options": [
+        { "id": "a", "text": "When `obj.Capacity > MaximumRetainedCapacity`, evicting overly ballooned buffers so Gen 2 memory can be reclaimed" },
+        { "id": "b", "text": "Whenever the StringBuilder is empty" },
+        { "id": "c", "text": "When the pool is full of threads" },
+        { "id": "d", "text": "To force an exception on the caller" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning false from Return() tells the pool to discard oversized or corrupted objects instead of retaining them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How can a C# `ConnectionLease` wrapper achieve zero heap allocations for `using var lease = pool.Acquire()`?",
+      "options": [
+        { "id": "a", "text": "Make `ConnectionLease` a `readonly ref struct` implementing `IDisposable` so it lives on the stack" },
+        { "id": "b", "text": "Make it a static class" },
+        { "id": "c", "text": "Use `ICloneable`" },
+        { "id": "d", "text": "Store it in a global dictionary" }
+      ],
+      "answer": ["a"],
+      "explanation": "A `ref struct` is stack-allocated and cannot be boxed onto the managed heap."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When you call `connection.Close()` in ADO.NET or SQLAlchemy with pooling enabled, what actually happens?",
+      "options": [
+        { "id": "a", "text": "The physical TCP socket is immediately torn down" },
+        { "id": "b", "text": "The driver resets session state (e.g., `sp_reset_connection` / `DISCARD ALL`) and returns the socket to the idle pool" },
+        { "id": "c", "text": "The database server restarts" },
+        { "id": "d", "text": "All queries are rolled back even if committed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Connection pools keep the authenticated TCP socket alive and scrub session state before returning it to the pool."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which .NET class pools large byte/element arrays to avoid Large Object Heap (LOH) fragmentation?",
+      "options": [
+        { "id": "a", "text": "ArrayPool<T>" },
+        { "id": "b", "text": "StringBuilder" },
+        { "id": "c", "text": "DbProviderFactory" },
+        { "id": "d", "text": "Lazy<T>" }
+      ],
+      "answer": ["a"],
+      "explanation": "ArrayPool<T>.Shared rents and returns large buffers without triggering frequent Gen 2 LOH collections."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do high-concurrency pools reduce lock contention on a single global queue?",
+      "options": [
+        { "id": "a", "text": "By using thread-local caching (each thread holds 1 local item before hitting the global pool)" },
+        { "id": "b", "text": "By disabling all locks" },
+        { "id": "c", "text": "By sleeping 100ms on every acquire" },
+        { "id": "d", "text": "By creating a new pool per request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Thread-local fast paths avoid global mutex/CAS contention on the common path."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or False: Using Python's `@contextmanager` (`with borrow() as conn:`) guarantees `reset()` and `put(conn)` run even if the body raises an exception.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A `try ... finally` block around `yield` in a context manager ensures cleanup and return always execute."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the debug verification drill, how did `DebugDatabaseConnection` catch use-after-return bugs?",
+      "options": [
+        { "id": "a", "text": "By tracking an `_is_rented` flag and raising `RuntimeError` if `execute()` is called after `mark_returned()`" },
+        { "id": "b", "text": "By deleting the SQL string" },
+        { "id": "c", "text": "By opening a new TCP socket on every query" },
+        { "id": "d", "text": "By ignoring calls when not rented" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `_is_rented` immediately surfaces stale references used after release."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or False: An Object Pool is an example of a Behavioral pattern.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Object Pool is a Creational pattern that manages the lifecycle and reuse of expensive instances."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In .NET, what is the threshold size above which arrays are allocated on the Large Object Heap (LOH)?",
+      "options": [
+        { "id": "a", "text": "85 KB (85,000 bytes)" },
+        { "id": "b", "text": "1 KB" },
+        { "id": "c", "text": "512 bytes" },
+        { "id": "d", "text": "1 GB" }
+      ],
+      "answer": ["a"],
+      "explanation": "Objects >= 85,000 bytes go straight to the LOH, making ArrayPool<T> valuable for large buffers."
+    }
+  ]
+}

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Same interface in, same interface out.** Behaviour is added by wrapping, and the order of wrappers matters.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Notifier` wrapped by `Logging` and `Retry` and trace one call through the layers.
 
 
@@ -933,6 +935,75 @@ Python @decorator wraps FUNCTIONS - similar idea, not the same pattern
 Decorator ADDS behaviour | Proxy CONTROLS access | Adapter CHANGES interface
 Pitfall: identity/equality changes, long chains hard to debug
 ```
+
+---
+
+> [!cheatsheet] Decorator — Master Cheat Sheet
+> ### 1. Core Structure
+> - **Contract:** Wrapper implements the exact same `IComponent` interface as the wrapped object.
+> - **Composition:** Holds `_inner: IComponent` and delegates before/after adding behavior.
+> - **GoF vs. Python `@decorator`:** GoF wraps *objects* via interface polymorphism at runtime; Python `@dec` wraps *callables* (`f = dec(f)`) at definition time.
+>
+> ### 2. Ordering & Composition Rules
+> - **Outer-to-inner:** `Logging(Retry(Cache(Sql)))` logs each request, retries transient misses, and hits cache before SQL.
+> - **Security first:** Always place `Auth` *outside* `Cache` (`Auth(Cache(Repo))`), never `Cache(Auth(Repo))`.
+>
+> ### 3. Implementation Checklist
+> - [ ] Extract a `BaseDecorator` for multi-method interfaces so subclasses only override target methods
+> - [ ] Forward lifecycle methods (`flush()`, `close()`, `closed`) through every stream/resource wrapper
+> - [ ] Apply `@functools.wraps(func)` on Python function decorators to preserve `__name__` and `__doc__`
+> - [ ] Never rely on object identity (`wrapped is original`) when decorators are active
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Decorator Quiz](/practice/quiz/lld-dp-11-decorator/).
+
+<details>
+<summary><strong>1. Why must a GoF Decorator implement the same interface as the object it wraps?</strong></summary>
+
+So callers cannot tell whether they are talking to the raw object or a stack of wrappers, allowing any number of decorators to be composed transparently.
+</details>
+
+<details>
+<summary><strong>2. How does Decorator avoid combinatorial subclass explosion?</strong></summary>
+
+Instead of creating $2^N$ subclasses for every combination of $N$ orthogonal features (logging, caching, retry, encryption), you write $N$ independent wrapper classes and stack them at runtime.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between <code>Exclaim(Short(Text()))</code> and <code>Short(Exclaim(Text()))</code> on <code>"hello"</code>?</strong></summary>
+
+`Exclaim(Short(Text()))` shortens `"hello"` to `"hel"` and then appends `"!"` -> `"hel!"`. `Short(Exclaim(Text()))` appends `"!"` first (`"hello!"`) and then slices `[:3]` -> `"hel"`.
+</details>
+
+<details>
+<summary><strong>4. Why is Python's <code>@decorator</code> syntax not the same as the GoF Decorator pattern?</strong></summary>
+
+Python's `@decorator` is syntactic sugar for higher-order function wrapping (`f = dec(f)`) at definition time and requires no OOP interface contract, whereas GoF Decorator is runtime polymorphic object composition.
+</details>
+
+<details>
+<summary><strong>5. Why is <code>Cache(Auth(Repo))</code> a security bug?</strong></summary>
+
+A cache hit returns data from `Cache` before `Auth` ever executes, serving protected data to unauthorized callers. Always put `Auth` outside `Cache`: `Auth(Cache(Repo))`.
+</details>
+
+<details>
+<summary><strong>6. What happens if a stream decorator forgets to forward <code>flush()</code> or <code>close()</code>?</strong></summary>
+
+Buffered bytes may never be flushed to the underlying sink and file/socket handles can leak.
+</details>
+
+---
+
+## Summary
+
+- **Same interface in, same interface out:** Decorators implement the target interface and wrap an instance of it, letting you stack behaviors at runtime without subclass explosion.
+- **Order is part of the design:** Outer wrappers run first on the way in and last on the way out (`Auth(Cache(Repo))` vs. `Cache(Auth(Repo))`).
+- **GoF Decorator vs. Python `@decorator`:** Both share the wrapping metaphor, but GoF uses OOP interface composition while Python `@` transforms callables at definition time.
+- **Watch the trade-offs:** Wrapper chains change object identity (`is`), require forwarding lifecycle methods (`flush`/`close`), and can obscure stack traces if overused.
 
 ---
 

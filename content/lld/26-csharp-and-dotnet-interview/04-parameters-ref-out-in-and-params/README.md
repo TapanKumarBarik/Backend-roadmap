@@ -21,6 +21,8 @@ A stock reservation decrements an integer inside a helper. Why does the next che
 
 > [!key] For a class the value being passed is a reference. The method supplies the result through the output argument.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · Who owns the remaining stock?
 
 ![Stock 4 → Call Reserve → Read stock](images/interview-trace.svg)
@@ -519,18 +521,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-default: by VALUE (a reference type's reference is copied -> callee can mutate the object, not rebind yours)
-ref   : caller initialises, callee may read+write the variable itself
-out   : callee MUST assign before return (TryParse pattern, multiple returns)
-in    : read-only by reference (avoid copying big structs)
-params: variable-length args (array) ; optional args: name = default ; named args
-ref return / ref local: return a reference into storage (advanced)
-Prefer: tuples / records over out for new APIs; keep TryXxx(out) for hot paths
-Python: everything passed by object reference; rebinding never affects caller
-```
+> [!cheatsheet] Parameters: ref, out, in and params — Master Cheat Sheet
+> ### 1. Parameter Passing Modes
+> - **Default (by value):** Copies the value; for a reference type the reference itself is copied, so the callee can mutate the object but cannot rebind the caller's variable.
+> - **`ref`:** Caller must initialise the variable first; callee can read and reassign the caller's storage.
+> - **`out`:** Callee must assign before returning; ideal for `TryXxx(out T result)` patterns on hot paths.
+>
+> ### 2. Read-Only References & Variable Arguments
+> - **`in`:** Passes a `readonly` reference to avoid copying large structs (does not freeze mutable reference graphs; watch for defensive copies on non-`readonly` structs).
+> - **`params`:** Accepts variable-length arguments as an array (must be the last parameter); C# also supports optional defaults and named arguments.
+> - **API Design:** Prefer tuples or records over `out` parameters for new general-purpose APIs; reserve `TryXxx(out)` for parse/lookup hot paths.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Explain the difference between mutating an object through a copied reference vs. reassigning via `ref`
+> - [ ] Ensure callers inspect the `bool` return value before trusting an `out` variable
+> - [ ] Mark structs `readonly` before passing them with `in` to avoid hidden defensive copies
 
 ---
 
@@ -559,6 +564,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: in parameter modifier (C# reference)](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/in-parameter-modifier)
 - [Microsoft Learn: Write safe and efficient C# code (Defensive copies)](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/performance/)
 - [Microsoft Learn: params collection parameters in C# 13](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-13#params-collections)
+
+
+## Summary
+
+- **Default by-value passing:** Arguments pass by value—for reference types the copied value is the reference, so callees can mutate the object's state without rebinding the caller's variable.
+- **`ref`, `out`, and `in`:** `ref` aliases an initialised variable for read/write, `out` requires the callee to assign before returning (ideal for `TryXxx`), and `in` passes a `readonly` reference to avoid copying large structs.
+- **`params` and modern APIs:** `params` accepts variable-length arguments as an array at the end of a parameter list, while tuples or records are cleaner than `out` for most new APIs.
+- **Defensive-copy awareness:** Always mark structs `readonly` when passing them with `in`, and check the `bool` return value before reading an `out` parameter.
 
 ---
 

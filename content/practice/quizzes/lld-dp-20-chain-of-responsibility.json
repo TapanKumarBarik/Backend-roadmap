@@ -1,0 +1,211 @@
+{
+  "title": "25.20 · Chain of Responsibility & Middleware",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/20-chain-of-responsibility-and-middleware/README.md",
+  "description": "Test your knowledge of Chain of Responsibility, onion-style HTTP middleware pipelines, short-circuiting, ordering, and Chain vs. Decorator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core mechanism of the Chain of Responsibility pattern?",
+      "options": [
+        { "id": "a", "text": "A request passes sequentially through a chain of handlers, where each handler can process it, modify it, short-circuit, or pass it to the next handler" },
+        { "id": "b", "text": "All handlers run in parallel without knowing about each other" },
+        { "id": "c", "text": "One object translates an interface for another" },
+        { "id": "d", "text": "A base class fixes an algorithm's steps via inheritance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each link in the chain decides whether to handle/short-circuit the request or forward it along to `next`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does an **onion-style middleware pipeline** (ASP.NET Core, Express, ASGI) work around `await next(context)`?",
+      "options": [
+        { "id": "a", "text": "Middleware runs pre-logic on the way in, calls `next(context)` to invoke inner layers, and runs post-logic on the way back out" },
+        { "id": "b", "text": "Middleware can only run before the endpoint" },
+        { "id": "c", "text": "Middleware can only run after the endpoint" },
+        { "id": "d", "text": "Each middleware runs in a separate database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wrapping `await next(context)` lets a single middleware (like Logging or Timing) inspect both the incoming request and the outgoing response."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does **short-circuiting** mean in a middleware or handler chain?",
+      "options": [
+        { "id": "a", "text": "Calling `next()` twice" },
+        { "id": "b", "text": "Returning a response (e.g. `401 Unauthorized` or `429 Too Many Requests`) immediately without calling `next()`" },
+        { "id": "c", "text": "Crashing the server" },
+        { "id": "d", "text": "Skipping the first handler" }
+      ],
+      "answer": ["b"],
+      "explanation": "Short-circuiting stops downstream handlers (including the endpoint) from executing when a gate like auth or rate limiting rejects the request."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "The order in which middleware is registered in a pipeline does not affect runtime behavior.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Order is part of the design: e.g., ExceptionHandling -> Logging -> RateLimit -> Auth -> Endpoint behaves very differently if Auth runs after the endpoint or before Logging."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What bug occurs if a middleware calls `next()` **twice** on the same request?",
+      "options": [
+        { "id": "a", "text": "Downstream handlers and the terminal endpoint execute twice for a single request, causing duplicate side effects or corrupted headers" },
+        { "id": "b", "text": "The second call is ignored automatically by Python" },
+        { "id": "c", "text": "It speeds up the response" },
+        { "id": "d", "text": "Nothing happens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Guarding `next()` so it can be invoked at most once per middleware frame prevents accidental double-execution."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the classic pitfall in a pure Chain of Responsibility (like an approval or logger chain) when **no handler** claims the request?",
+      "options": [
+        { "id": "a", "text": "The request falls off the end of the chain unhandled and is silently dropped unless a terminal fallback/default handler is configured" },
+        { "id": "b", "text": "The chain automatically loops back to the first handler" },
+        { "id": "c", "text": "It converts into a Strategy" },
+        { "id": "d", "text": "It always returns `200 OK`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always attach a terminal default handler (e.g. `404 Not Found`, `Unapproved`, or `DefaultHandler`) at the end of the chain."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does **Chain of Responsibility** differ from **Decorator**?",
+      "options": [
+        { "id": "a", "text": "Decorator typically runs every layer around the core component; Chain of Responsibility allows any link to stop/short-circuit or claim the request without forwarding" },
+        { "id": "b", "text": "Chain of Responsibility cannot use interfaces" },
+        { "id": "c", "text": "Decorator is only for HTTP" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "While structurally similar (both form a linear chain), Chain's primary intent is routing/gating where handlers decide whether to handle or forward."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In an approval chain (`TeamLead($1k) -> Director($10k) -> VP($100k)`), what happens when an expense of `$5,000` is submitted?",
+      "options": [
+        { "id": "a", "text": "TeamLead cannot approve $5k and forwards to Director; Director approves it and stops the chain" },
+        { "id": "b", "text": "All three approve it" },
+        { "id": "c", "text": "It goes straight to VP first" },
+        { "id": "d", "text": "It is rejected by TeamLead" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each approver checks its limit, escalating upward until a handler with sufficient authority handles it."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In an ASP.NET Core or Express middleware pipeline, forgetting to call `await next(context)` AND forgetting to write a response causes the request to silently terminate without reaching the endpoint.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If a middleware neither calls `next()` nor intentionally short-circuits with a response, downstream handlers are silently skipped."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In a logging chain where multiple handlers (`ConsoleLogger`, `FileLogger`, `AlertLogger`) can process the same message, what is the rule?",
+      "options": [
+        { "id": "a", "text": "Each handler checks if the message meets its severity threshold, logs if so, and forwards to the next handler (broadcast-style chain)" },
+        { "id": "b", "text": "Only the first logger can ever run" },
+        { "id": "c", "text": "Loggers must delete the message after logging" },
+        { "id": "d", "text": "Severity thresholds are ignored" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chain of Responsibility has two variants: exclusive (stop once handled, like approvals) and pass-through (handle and still forward, like loggers/middleware)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should **Exception Handling Middleware** be placed at the very **outermost** (first) position in an HTTP pipeline?",
+      "options": [
+        { "id": "a", "text": "So it wraps `next()` inside a `try/catch` and catches unhandled exceptions thrown by any inner middleware or endpoint" },
+        { "id": "b", "text": "Because exceptions only happen before auth" },
+        { "id": "c", "text": "To disable logging" },
+        { "id": "d", "text": "To run last" }
+      ],
+      "answer": ["a"],
+      "explanation": "Being outermost lets the exception middleware catch failures from every downstream layer and format a clean 500 JSON response."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which browser/UI mechanism is a real-world example of Chain of Responsibility?",
+      "options": [
+        { "id": "a", "text": "DOM event bubbling (button -> div -> body -> document, where any node can call `stopPropagation()`)" },
+        { "id": "b", "text": "CSS font-size inheritance only" },
+        { "id": "c", "text": "LocalStorage key-value lookup" },
+        { "id": "d", "text": "DNS A-record caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "DOM events bubble up the tree until a handler processes them and optionally stops propagation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In ASP.NET Core, what is the signature of a `RequestDelegate`?",
+      "options": [
+        { "id": "a", "text": "`Task RequestDelegate(HttpContext context)`" },
+        { "id": "b", "text": "`void RequestDelegate(string url)`" },
+        { "id": "c", "text": "`int RequestDelegate()`" },
+        { "id": "d", "text": "`bool RequestDelegate(object x, object y)`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each middleware receives the `HttpContext` and a `RequestDelegate next` representing the rest of the pipeline."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A middleware that writes a response body and then STILL calls `await next(context)` can cause 'Headers already sent' errors if the downstream endpoint also tries to write headers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "When short-circuiting with a response, return immediately instead of calling `next(context)`."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is a potential downside of a very long Chain of Responsibility?",
+      "options": [
+        { "id": "a", "text": "Tracing which handler modified or dropped a request can be harder to debug, and deep recursion can add stack frames" },
+        { "id": "b", "text": "Handlers cannot be unit tested individually" },
+        { "id": "c", "text": "It forces tight coupling between sender and receiver" },
+        { "id": "d", "text": "It cannot short-circuit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Long chains add indirection; keeping handlers small, well-ordered, and individually tested mitigates debugging difficulty."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Gang of Four category does Chain of Responsibility belong to?",
+      "options": [
+        { "id": "a", "text": "Creational" },
+        { "id": "b", "text": "Structural" },
+        { "id": "c", "text": "Behavioral" },
+        { "id": "d", "text": "Architectural" }
+      ],
+      "answer": ["c"],
+      "explanation": "Chain of Responsibility is a Behavioral pattern that decouples a request's sender from its potential handlers."
+    }
+  ]
+}

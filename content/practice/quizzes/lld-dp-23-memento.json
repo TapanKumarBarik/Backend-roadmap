@@ -1,0 +1,211 @@
+{
+  "title": "Design Patterns: Memento",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/23-memento/README.md",
+  "description": "Capturing and restoring opaque, immutable state snapshots without breaking encapsulation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the three classic roles in the Memento pattern?",
+      "options": [
+        { "id": "a", "text": "Subject, Observer, Listener" },
+        { "id": "b", "text": "Originator, Memento, Caretaker" },
+        { "id": "c", "text": "Builder, Director, Product" },
+        { "id": "d", "text": "Context, Strategy, Client" }
+      ],
+      "answer": ["b"],
+      "explanation": "The Originator creates and restores Mementos; the Caretaker stores them without inspecting their internals."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must a Memento snapshot be immutable or a deep copy of mutable fields?",
+      "options": [
+        { "id": "a", "text": "Otherwise, subsequent mutations on the Originator's internal lists or dicts will silently corrupt previously saved snapshots" },
+        { "id": "b", "text": "Because Python forbids mutable objects in stacks" },
+        { "id": "c", "text": "To make JSON serialization impossible" },
+        { "id": "d", "text": "To force the Caretaker to edit the snapshot" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a snapshot holds a shallow reference to a mutable structure, editing the live object mutates the 'saved' history too."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In the Memento pattern, the Caretaker should inspect and modify the Memento's internal fields before restoring it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Memento is opaque to the Caretaker; only the Originator should read or interpret its state, preserving encapsulation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Memento-based undo differ from Command-based undo?",
+      "options": [
+        { "id": "a", "text": "Memento stores state snapshots; Command stores reversible actions (`execute`/`undo`)" },
+        { "id": "b", "text": "Memento cannot support redo; Command can" },
+        { "id": "c", "text": "Command always uses more memory than Memento" },
+        { "id": "d", "text": "Memento only works for databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memento captures full or delta state (great when actions are hard to invert), while Command stores the operation and its inverse."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the main risk of storing a full Memento on every keystroke in a large document editor?",
+      "options": [
+        { "id": "a", "text": "Compile-time errors" },
+        { "id": "b", "text": "Unbounded memory growth from duplicating large state on every change" },
+        { "id": "c", "text": "Encapsulation is violated" },
+        { "id": "d", "text": "The stack becomes FIFO instead of LIFO" }
+      ],
+      "answer": ["b"],
+      "explanation": "Full snapshots of large objects can exhaust memory quickly; bound the history size, use diffs, or use persistent data structures."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which technique mitigates Memento memory cost while keeping history fast?",
+      "options": [
+        { "id": "a", "text": "Capping history length (ring buffer / bounded stack) or storing incremental diffs/structural sharing" },
+        { "id": "b", "text": "Using shallow copies of mutable lists" },
+        { "id": "c", "text": "Deleting the Originator after each save" },
+        { "id": "d", "text": "Storing snapshots in global variables" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded history stacks, periodic full checkpoints + deltas, or immutable persistent structures control memory usage."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Python, which standard library utilities help create safe Memento snapshots?",
+      "options": [
+        { "id": "a", "text": "`copy.deepcopy`, frozen `@dataclass(frozen=True)`, and `tuple`s" },
+        { "id": "b", "text": "`os.fork` and `sys.exit`" },
+        { "id": "c", "text": "`random.shuffle` and `math.floor`" },
+        { "id": "d", "text": "`functools.wraps` only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Frozen dataclasses and `copy.deepcopy` prevent accidental aliasing between live state and saved snapshots."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In C#, which language feature is ideal for representing an immutable Memento?",
+      "options": [
+        { "id": "a", "text": "A `sealed record` with `init`-only properties or immutable collections" },
+        { "id": "b", "text": "A `static` mutable class" },
+        { "id": "c", "text": "A `dynamic` ExpandoObject" },
+        { "id": "d", "text": "An `unsafe` pointer" }
+      ],
+      "answer": ["a"],
+      "explanation": "C# `record` types provide concise immutability and value semantics, making them natural Mementos."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In an undo/redo Caretaker, performing a new edit after undoing should clear the redo stack.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Once you branch onto a new timeline of edits, the old redo snapshots belong to a discarded future and must be cleared."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How can Memento and Command be combined effectively?",
+      "options": [
+        { "id": "a", "text": "A Command saves a Memento of the receiver before executing, and `undo()` restores that Memento" },
+        { "id": "b", "text": "They cannot be combined" },
+        { "id": "c", "text": "The Caretaker executes SQL queries inside the Memento" },
+        { "id": "d", "text": "Command replaces the Originator" }
+      ],
+      "answer": ["a"],
+      "explanation": "For operations that are hard to invert algebraically (e.g. a complex filter or sort), Command can store a Memento for clean `undo()`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if `Originator.restore(memento)` is called with a snapshot from a different class or invalid state?",
+      "options": [
+        { "id": "a", "text": "The Originator should validate the memento type/origin before mutating its own state" },
+        { "id": "b", "text": "It should silently corrupt its fields" },
+        { "id": "c", "text": "The Caretaker should fix the Originator's private fields" },
+        { "id": "d", "text": "Nothing happens" }
+      ],
+      "answer": ["a"],
+      "explanation": "Type checking or wrapping the memento in a private/nested class ensures only valid snapshots from that Originator are restored."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which .NET / ORM mechanism uses internal state snapshots conceptually similar to Memento?",
+      "options": [
+        { "id": "a", "text": "EF Core Change Tracker storing original property values for dirty checking and rollback" },
+        { "id": "b", "text": "ASP.NET Core Routing" },
+        { "id": "c", "text": "HttpClient DNS caching" },
+        { "id": "d", "text": "Middleware short-circuiting" }
+      ],
+      "answer": ["a"],
+      "explanation": "EF Core's change tracker captures original snapshots of entities to detect modified properties and support `IEditableObject` / rollback."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "If an Originator's state is a single immutable string (`str` in Python or `string` in C#), returning it directly is already safe from aliasing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because `str` / `string` is immutable, reassigning `self.text` creates a new string and never mutates previously saved snapshots."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why shouldn't the Caretaker simply read `originator.__dict__` directly instead of calling `originator.save()`?",
+      "options": [
+        { "id": "a", "text": "Reading internal fields breaks encapsulation, couples history to internal representation, and may copy transient/non-state resources like locks or sockets" },
+        { "id": "b", "text": "Python forbids accessing `__dict__`" },
+        { "id": "c", "text": "`__dict__` is always empty" },
+        { "id": "d", "text": "It makes the Caretaker run twice as fast" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Originator knows which fields constitute restorable domain state versus transient handles or caches."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In a game engine's save/load system, what role does the save-file manager play?",
+      "options": [
+        { "id": "a", "text": "Originator" },
+        { "id": "b", "text": "Caretaker" },
+        { "id": "c", "text": "Visitor" },
+        { "id": "d", "text": "Mediator" }
+      ],
+      "answer": ["b"],
+      "explanation": "The save manager stores and retrieves checkpoints (Mementos) on disk without needing to understand game-entity internals."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When is Memento the WRONG tool?",
+      "options": [
+        { "id": "a", "text": "When state is huge and changes are tiny, easily reversible deltas (where Command undo or event logs fit better)" },
+        { "id": "b", "text": "When you need transaction checkpoints" },
+        { "id": "c", "text": "When an operation's inverse is impossible to compute" },
+        { "id": "d", "text": "When you want to preserve encapsulation during undo" }
+      ],
+      "answer": ["a"],
+      "explanation": "If state is massive (e.g. a 2GB canvas) and edits are small reversible operations, Command-based undo or delta logs are far more memory-efficient."
+    }
+  ]
+}

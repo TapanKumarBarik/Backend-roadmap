@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The base class owns the order; subclasses own the steps.** Prefer Strategy when you want to change the whole algorithm.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Report.generate()` calling `load`, `format` and `save`, with two subclasses.
 
 
@@ -812,6 +814,75 @@ Template (inheritance, compile-time) | Strategy (composition, runtime)
 C#: protected virtual / abstract | Py: ABC + hooks | frameworks: Controller lifecycle, unittest setUp/tearDown
 Risks: fragile base class, deep hierarchies; prefer Strategy if it varies at runtime
 ```
+
+---
+
+> [!cheatsheet] Template Method — Master Cheat Sheet
+> ### 1. Core Structure
+> - **Template Method:** Non-overridable method in the base class defining the invariant step sequence.
+> - **Abstract Steps:** Required methods (`@abstractmethod` / `protected abstract`) every subclass must implement.
+> - **Hooks:** Optional methods with default (often empty) implementations that subclasses may override.
+>
+> ### 2. Principles & Pattern Boundaries
+> - **Hollywood Principle:** *"Don't call us, we'll call you"*—the base class controls flow and calls subclass overrides.
+> - **Template Method vs. Strategy:** Template Method uses *inheritance* to vary steps of a fixed skeleton; Strategy uses *composition* to swap the entire algorithm at runtime.
+>
+> ### 3. Implementation Checklist
+> - [ ] Seal/protect the template method (`non-virtual` in C#, `__init_subclass__` check in Python) so subclasses cannot alter step order
+> - [ ] Wrap resource cleanup (`tearDown`, `cleanup`) in `finally` inside the base template
+> - [ ] Keep step methods `protected` (or `_prefixed`) so callers only invoke the public template method
+> - [ ] Switch to injected Strategy objects if multiple independent axes vary (avoid subclass explosion)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Template Method Quiz](/practice/quiz/lld-dp-18-template-method/).
+
+<details>
+<summary><strong>1. What is the difference between an abstract step and a hook in Template Method?</strong></summary>
+
+An **abstract step** has no default and subclasses must implement it; a **hook** provides a default (often empty) implementation that subclasses may optionally override.
+</details>
+
+<details>
+<summary><strong>2. What does the Hollywood Principle mean here?</strong></summary>
+
+"Don't call us, we'll call you"—the high-level base class owns the execution loop and calls down into subclass step implementations at fixed extension points.
+</details>
+
+<details>
+<summary><strong>3. How does Template Method differ from Strategy?</strong></summary>
+
+Template Method uses **inheritance** to let subclasses fill in steps of a fixed skeleton; Strategy uses **composition** to swap the entire algorithm dynamically at runtime.
+</details>
+
+<details>
+<summary><strong>4. Why should cleanup/teardown run in a <code>finally</code> block inside the base template?</strong></summary>
+
+So every subclass automatically gets guaranteed resource cleanup even when an intermediate step raises an exception.
+</details>
+
+<details>
+<summary><strong>5. Does Python's <code>@typing.final</code> stop a subclass from overriding the template method at runtime?</strong></summary>
+
+No—`@typing.final` is only enforced by static type checkers like mypy/pyright. Runtime enforcement requires `__init_subclass__` or a metaclass.
+</details>
+
+<details>
+<summary><strong>6. What is the Fragile Base Class risk with Template Method?</strong></summary>
+
+Because subclasses are coupled to the base class's internal call order, changing the base template can unexpectedly break many subclasses.
+</details>
+
+---
+
+## Summary
+
+- **Fixed skeleton, variable steps:** The base class owns the invariant algorithm order while subclasses implement required abstract steps and optional hooks.
+- **Hollywood Principle in action:** Framework base classes (`unittest.TestCase`, `.NET BackgroundService`) drive the lifecycle and invoke your overrides.
+- **Guard the skeleton & cleanup:** Seal the template method against accidental overrides and run teardown inside `finally`.
+- **Prefer composition when axes multiply:** If you need runtime swapping or multiple independent variations, inject Strategy objects instead of multiplying subclasses.
 
 ---
 

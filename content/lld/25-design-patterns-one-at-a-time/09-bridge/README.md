@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Two hierarchies, joined by a reference.** M plus N classes instead of M times N.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Shape` holding a `Renderer` and count the classes against the inheritance version.
 
 
@@ -847,6 +849,69 @@ Looks like Strategy; difference is intent (structure of 2 hierarchies vs 1 algor
 > - I can hold the implementation by composition
 > - I can tell Bridge from Adapter and Strategy
 > - I can say when the extra layer is not worth it
+
+> [!cheatsheet] Bridge — Master Cheat Sheet
+> ### 1. Defeating the $M \times N$ Explosion
+> - **Problem:** Inheriting across two orthogonal dimensions ($M$ shapes $\times$ $N$ renderers, or $M$ message types $\times$ $N$ channels) creates $M \times N$ subclasses.
+> - **Solution:** Split into an **Abstraction** hierarchy ($M$) holding a composition reference to an **Implementor** interface ($N$), reducing total classes to $M + N$.
+> - **Timing:** Designed **up front** so both hierarchies evolve independently (unlike Adapter, which retrofits incompatible existing code).
+>
+> ### 2. Interview Verification Checklist
+> - [ ] Show the $M \times N \to M + N$ class count reduction with a concrete example (e.g., 4 messages $\times$ 5 channels)
+> - [ ] Contrast **Bridge** (two growing hierarchies: *what* vs. *how*) with **Strategy** (swapping one algorithm inside a single class)
+> - [ ] Keep implementor primitives generic so platform details (SVG tags vs. DirectX buffers) don't leak into the Abstraction
+> - [ ] Skip Bridge when there is only one implementation dimension with no second platform planned
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Bridge Quiz](/practice/quiz/lld-dp-09-bridge/).
+
+<details>
+<summary><strong>1. What is the "$M \times N$ class explosion" that Bridge solves?</strong></summary>
+
+When two independent dimensions (e.g., 4 message types and 5 delivery channels) are combined via inheritance, every pair needs its own subclass (20 concrete classes), whereas Bridge needs only 4 + 5 via composition.
+</details>
+
+<details>
+<summary><strong>2. How do Bridge and Adapter differ in design timing and intent?</strong></summary>
+
+Bridge is designed up front to let an Abstraction hierarchy and an Implementor hierarchy evolve independently; Adapter is applied retroactively to make an existing incompatible class fit a target interface.
+</details>
+
+<details>
+<summary><strong>3. Bridge and Strategy share a similar UML shape (composition). How do you tell them apart?</strong></summary>
+
+Strategy swaps one interchangeable algorithm inside a single class, while Bridge separates two distinct, independently growing class hierarchies (what an entity is vs. how it executes).
+</details>
+
+<details>
+<summary><strong>4. In the Shape/Renderer example, what happens when you add a 3rd renderer like <code>SvgFileRenderer</code>?</strong></summary>
+
+You create one new <code>Renderer</code> class without modifying <code>Circle</code>, <code>Rectangle</code>, or any existing renderer—preserving the Open/Closed Principle.
+</details>
+
+<details>
+<summary><strong>5. What is a "leaking implementor" bug in Bridge?</strong></summary>
+
+When the Abstraction (like <code>Shape</code>) must know whether the Implementor uses DirectX buffers or SVG strings, proving the Implementor interface is not generic enough.
+</details>
+
+<details>
+<summary><strong>6. When is Bridge premature over-engineering?</strong></summary>
+
+When your domain only varies along a single dimension (one platform, one renderer) and splitting into two hierarchies adds indirection without a real second axis of change.
+</details>
+
+---
+
+## Summary
+
+- **Orthogonal separation:** Bridge splits a domain with two independent axes of change into an Abstraction hierarchy and an Implementor hierarchy linked by composition.
+- **Linear growth:** Replaces $M \times N$ inheritance subclasses with $M + N$ composable classes.
+- **Up-front vs. retrofit:** Bridge is planned up front for two evolving hierarchies (unlike Adapter, which retrofits existing code, or Strategy, which swaps one algorithm).
+- **Avoid premature splits:** Only introduce the extra interface layer when both dimensions genuinely vary.
 
 ## Go deeper on the site
 

@@ -1,0 +1,209 @@
+{
+  "title": "Design Patterns: Repository and Unit of Work",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/27-repository-and-unit-of-work/README.md",
+  "description": "Collection-like aggregate persistence, atomic Unit of Work commits, avoiding leaky IQueryable abstractions, and testing with in-memory fakes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of the Repository pattern?",
+      "options": [
+        { "id": "a", "text": "To expose raw SQL tables directly to UI controllers" },
+        { "id": "b", "text": "To give the domain layer a collection-like API (`add`, `get`, `remove`) per aggregate root while hiding storage details" },
+        { "id": "c", "text": "To replace unit tests with production database calls" },
+        { "id": "d", "text": "To cache every database row in a Singleton" }
+      ],
+      "answer": ["b"],
+      "explanation": "Repository mediates between the domain and data mapping layers using a collection-like interface so domain logic stays storage-agnostic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Unit of Work pattern do?",
+      "options": [
+        { "id": "a", "text": "Tracks all changes made during a business operation and commits them together as a single atomic transaction (or rolls all of them back)" },
+        { "id": "b", "text": "Commits every individual setter call immediately to disk" },
+        { "id": "c", "text": "Converts Python objects to HTML" },
+        { "id": "d", "text": "Replaces database indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unit of Work coordinates multiple repositories under one transaction boundary so partial failures leave the store consistent."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "In Domain-Driven Design, you should create a separate Repository for every single child table (e.g. `OrderLineItemRepository`) even if it only exists inside an `Order` aggregate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Repositories belong on Aggregate Roots (like `Order`), not internal child entities, so aggregate invariants cannot be bypassed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is returning `IQueryable<T>` from a Repository method often considered a leaky abstraction?",
+      "options": [
+        { "id": "a", "text": "Callers can append ORM-specific LINQ expressions that fail at runtime against an in-memory fake or SQL provider, leaking persistence concerns into the domain" },
+        { "id": "b", "text": "`IQueryable<T>` cannot be used with `foreach`" },
+        { "id": "c", "text": "`IQueryable<T>` always loads the entire database into RAM" },
+        { "id": "d", "text": "C# forbids `IQueryable<T>` in interfaces" }
+      ],
+      "answer": ["a"],
+      "explanation": "Returning materialized domain collections (`IReadOnlyList<Order>`) or accepting a Specification keeps SQL/EF translation inside the repository."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In .NET's Entity Framework Core, how do `DbSet<T>` and `DbContext` map to these patterns?",
+      "options": [
+        { "id": "a", "text": "`DbSet<T>` already acts as a Repository and `DbContext` (`SaveChangesAsync()`) already acts as a Unit of Work" },
+        { "id": "b", "text": "EF Core has neither pattern" },
+        { "id": "c", "text": "`DbContext` is a Singleton Flyweight" },
+        { "id": "d", "text": "`DbSet<T>` is a Mediator" }
+      ],
+      "answer": ["a"],
+      "explanation": "EF Core already implements Repository + Unit of Work; wrapping it in a generic `IRepository<T>` with no added domain value is redundant."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is an in-memory Repository (`dict` or `Dictionary`) so valuable for unit testing domain services?",
+      "options": [
+        { "id": "a", "text": "Tests run in microseconds without needing a real database, Docker container, or mocking complex ORM internals" },
+        { "id": "b", "text": "It deploys the app to production automatically" },
+        { "id": "c", "text": "It bypasses all validation rules" },
+        { "id": "d", "text": "It proves SQL indexes are optimal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Domain logic can be tested fast against a faithful in-memory repository fake, while integration tests verify SQL mappings separately."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If a Unit of Work fails validation on the second staged item during `commit()`, the first item should remain saved in the repository.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Atomicity means all-or-nothing: validate before applying or roll back the transaction so a failed commit leaves the store untouched."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the 'Generic `IRepository<T>`' anti-pattern?",
+      "options": [
+        { "id": "a", "text": "Forcing every entity through identical `Add`/`Update`/`Delete` methods even when some aggregates are append-only or need domain-specific queries" },
+        { "id": "b", "text": "Using generics in C# or Python" },
+        { "id": "c", "text": "Writing SQL inside a repository implementation" },
+        { "id": "d", "text": "Testing with an in-memory repository" }
+      ],
+      "answer": ["a"],
+      "explanation": "An audit log should not expose `Delete()`, and an `OrderRepository` needs domain queries like `find_unpaid_before(date)`."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Python's SQLAlchemy (highlighted in *Architecture Patterns with Python* / Cosmic Python), what plays the Unit of Work role?",
+      "options": [
+        { "id": "a", "text": "A context manager (`with uow:`) wrapping a `Session` with `commit()` and `rollback()` on exception" },
+        { "id": "b", "text": "The `itertools` module" },
+        { "id": "c", "text": "A `@staticmethod` on the model" },
+        { "id": "d", "text": "A global `list`" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Python `with uow:` context manager guarantees `rollback()` if an exception escapes before `uow.commit()`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prevent an `OrderRepository` from exploding with 30 methods like `find_by_status_and_country_and_min_total`?",
+      "options": [
+        { "id": "a", "text": "Pass a composable Specification object (or dedicated query/read-model object) into `find(spec)`" },
+        { "id": "b", "text": "Put SQL strings in the controller" },
+        { "id": "c", "text": "Return the entire table and filter in the browser" },
+        { "id": "d", "text": "Make every field public" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specification + Repository keeps the repository interface small while supporting arbitrary combinations of filter criteria."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A Repository should return domain entities/aggregates rather than raw database cursor rows or ORM-specific DTOs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Keeping ORM or SQL row types out of the domain preserves persistence ignorance."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In an in-memory Repository fake, what subtle aliasing bug happens if `get(id)` returns the exact mutable object reference stored in `self._rows`?",
+      "options": [
+        { "id": "a", "text": "Calling code mutates the entity even if `uow.commit()` is never called, making the fake behave differently from a real transactional DB" },
+        { "id": "b", "text": "Python raises a MemoryError" },
+        { "id": "c", "text": "The key is deleted from the dictionary" },
+        { "id": "d", "text": "Nothing; databases also share RAM pointers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloning/deep-copying on `get()` or staging changes in the Unit of Work ensures uncommitted mutations don't leak into the fake store."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "When is adding a custom Repository layer over an ORM like EF Core or Django ORM actually justified?",
+      "options": [
+        { "id": "a", "text": "When you need to isolate complex domain aggregates from persistence details, swap storage engines, or keep domain tests free of ORM setup" },
+        { "id": "b", "text": "Even for a 2-table CRUD app where it just forwards every call 1-to-1" },
+        { "id": "c", "text": "To slow down compile times" },
+        { "id": "d", "text": "Never; ORMs cannot be wrapped" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every abstraction must earn its keep; thin pass-through wrappers over `DbContext` add boilerplate without value."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In CQRS (Command Query Responsibility Segregation), why do complex reporting queries often bypass the domain Repository?",
+      "options": [
+        { "id": "a", "text": "Domain repositories load full aggregates to enforce write invariants, whereas read queries can project flat DTOs directly via SQL/Dapper" },
+        { "id": "b", "text": "Repositories cannot run `SELECT` statements" },
+        { "id": "c", "text": "CQRS forbids databases" },
+        { "id": "d", "text": "Read queries always mutate state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating read projections from write aggregates avoids loading heavy object graphs just to render a dashboard table."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "A Unit of Work can coordinate changes across two different repositories (e.g. `OrderRepository` and `InventoryRepository`) within a single transaction.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Sharing one transaction/session across multiple repositories is the core reason Unit of Work exists."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should `repo.get(id)` do when an aggregate with that ID does not exist?",
+      "options": [
+        { "id": "a", "text": "Return `None`/`null` (or a `NotFound` result/exception consistently per contract) without exposing `KeyError` or SQL driver exceptions" },
+        { "id": "b", "text": "Leak `sqlite3.OperationalError` directly to the HTTP client" },
+        { "id": "c", "text": "Insert a blank row silently" },
+        { "id": "d", "text": "Return a random existing entity" }
+      ],
+      "answer": ["a"],
+      "explanation": "Translating storage-specific errors into clean domain contracts keeps infrastructure details encapsulated."
+    }
+  ]
+}

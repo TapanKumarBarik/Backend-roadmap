@@ -21,6 +21,8 @@ A checkout team sees a slow first quote after deployment. Can the method contain
 
 > [!key] The compiler emits intermediate language and metadata for an ordinary managed build. A method can gain native code as the program runs.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · From source to a price
 
 ![C# source → IL body → Native call](images/interview-trace.svg)
@@ -452,17 +454,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-C# source --Roslyn--> IL (+metadata) in .dll --CLR loads--> JIT --> machine code
-CLR = runtime (JIT, GC, type safety, exceptions) | BCL = base class library
-Managed code: runs under the CLR (GC, bounds checks) | Unmanaged: native, you free it
-.NET (Core) 5+ : cross-platform, open source | .NET Framework: Windows-only legacy
-Tiered JIT: quick code first, hot methods re-optimised | AOT/ReadyToRun: precompiled
-Assembly = deployable unit (.dll/.exe) | Namespace = naming only
-Value types copy field values. Reference types copy references.
-```
+> [!cheatsheet] How .NET Runs Your Code: CLR, IL and JIT — Master Cheat Sheet
+> ### 1. Compilation & Execution Pipeline
+> - **Two-Stage Build:** C# source `--Roslyn-->` IL (+ metadata) in `.dll` `--CLR loads-->` JIT `--RyuJIT-->` native machine code.
+> - **CLR & BCL:** The Common Language Runtime provides JIT, GC, type safety, and structured exceptions; the Base Class Library provides core types.
+> - **Managed vs. Unmanaged:** Managed code runs under CLR supervision (GC, bounds checks); unmanaged code is native and requires manual memory management.
+>
+> ### 2. Runtime Optimisations & Packaging
+> - **.NET 5+ vs. .NET Framework:** .NET 5+ is cross-platform and open source; .NET Framework is Windows-only legacy.
+> - **Tiered JIT & AOT:** Tier 0 emits quick unoptimised code; hot methods recompile at Tier 1 (Dynamic PGO). ReadyToRun / Native AOT precompile at publish time.
+> - **Assembly vs. Namespace:** An assembly (`.dll`/`.exe`) is the deployable unit; a namespace is only a naming scope.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Explain Roslyn -> IL/metadata -> RyuJIT rather than claiming C# is purely interpreted or always native
+> - [ ] Distinguish cold-start JIT warm-up from steady-state hot-path performance
+> - [ ] Measure CPU vs. I/O separately when warm requests are also slow
 
 ---
 
@@ -490,6 +496,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Tiered Compilation in .NET](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-core-3-0#tiered-compilation)
 - [Microsoft Learn: Native AOT Deployment](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/)
 - [ECMA International: Standard ECMA-335 (Common Language Infrastructure)](https://www.ecma-international.org/publications-and-standards/standards/ecma-335/)
+
+
+## Summary
+
+- **Two-stage managed execution:** Roslyn compiles C# into IL and metadata inside `.dll`/`.exe` assemblies, and CoreCLR's RyuJIT compiles methods to native instructions at runtime (while Native AOT precompiles at publish time).
+- **Tiered JIT & Dynamic PGO:** Cold methods start quickly at Tier 0 and hot methods recompile at Tier 1 with runtime profiling data, explaining why first requests after deploy are slower than warm ones.
+- **CLR safety guarantees:** Managed code runs under CLR supervision for garbage collection, type safety, array bounds checking, and structured exception handling.
+- **Diagnostic discipline:** Inspecting IL alone cannot prove whether a call was JITted or inlined; when warm requests are slow, profile CPU vs. external I/O separately.
 
 ---
 

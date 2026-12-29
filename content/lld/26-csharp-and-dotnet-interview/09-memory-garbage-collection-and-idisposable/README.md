@@ -21,6 +21,8 @@ A report writer needs to rename a file after closing it. Does the file close bef
 
 > [!key] A reachable object can survive many collections. A using statement arranges disposal on exit, including exceptions.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 ## A puzzle · The file handle that stayed open
 
 ![Acquire → Write → Dispose](images/interview-trace.svg)
@@ -611,18 +613,21 @@ assert events == ["open", "work", "close"]        # closed even if work raised
 
 ---
 
-## One-page cheat sheet
-
-```text
-GC: generational (Gen0 short-lived -> Gen1 -> Gen2), compacting; LOH for >= 85k objects
-GC frees MEMORY; it does not run your cleanup on time
-IDisposable.Dispose(): deterministic cleanup | finalizer ~Class(): safety net only (slow, nondeterministic)
-using var x = ...;  =  try/finally Dispose   | await using for IAsyncDisposable
-Dispose pattern: Dispose(bool) + GC.SuppressFinalize(this) (only when you own unmanaged handles)
-"Leaks": static refs, event handlers not unsubscribed, caches without eviction, captured closures
-Server GC vs Workstation, concurrent GC; avoid GC.Collect()
-Span<T>/ArrayPool<T> reduce allocations
-```
+> [!cheatsheet] Memory, Garbage Collection and IDisposable — Master Cheat Sheet
+> ### 1. Generational GC & Allocations
+> - **Generations:** Generational, compacting GC: Gen0 (short-lived) -> Gen1 -> Gen2; objects >= 85,000 bytes go to the Large Object Heap (LOH).
+> - **GC Modes & Tools:** Server GC vs. Workstation GC (with concurrent/background collection); avoid calling `GC.Collect()` in production.
+> - **Low-Allocation Patterns:** Use `Span<T>`, `Memory<T>`, and `ArrayPool<T>` to reduce GC pressure on hot paths.
+>
+> ### 2. Deterministic Cleanup & Leaks
+> - **`IDisposable` vs. Finalizer:** GC reclaims *memory* non-deterministically; `Dispose()` releases unmanaged handles deterministically. Finalizers (`~Class()`) are a slow safety net only.
+> - **`using` / `await using`:** Lower to `try/finally` calling `Dispose()` or `DisposeAsync()` (`IAsyncDisposable`). Implement `Dispose(bool)` + `GC.SuppressFinalize(this)` only when owning unmanaged handles directly.
+> - **Managed "Leaks":** Caused by live roots: static collections, unsubscribed event handlers, unbounded caches, or long-lived closures.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Wrap every `IDisposable` / `IAsyncDisposable` resource in `using` or `await using`
+> - [ ] Diagnose growing Gen2/LOH memory with `dotnet-gcdump` or `dotnet-counters` instead of `GC.Collect()`
+> - [ ] Check event subscriptions and static caches first when hunting memory growth
 
 ---
 
@@ -650,6 +655,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Implement a DisposeAsync method](https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/implementing-disposeasync)
 - [Microsoft Learn: Pinned Object Heap (POH)](https://learn.microsoft.com/en-us/dotnet/standard/garbage-collection/poh)
 - [Maoni Stephens (Partner Architect, .NET GC): .NET Memory Management Overview](https://github.com/dotnet/performance/blob/main/docs/benchmarking-workflow-dotnet-runtime.md)
+
+
+## Summary
+
+- **Generational GC:** .NET's compacting GC tracks live roots across Gen0, Gen1, Gen2, and the LOH (>= 85 KB), freeing unreachable *memory* non-deterministically.
+- **Deterministic cleanup:** Implement `IDisposable` / `IAsyncDisposable` and wrap resources in `using` / `await using` so OS handles close promptly even when exceptions occur.
+- **Finalizers and `Dispose(bool)`:** Reserve finalizers (`~Class()`) and the full `Dispose(bool)` + `GC.SuppressFinalize(this)` pattern for classes that directly own unmanaged handles.
+- **Finding real leaks:** Memory growth comes from live roots (static collections, unsubscribed events, unbounded caches)—diagnose with `dotnet-gcdump` rather than `GC.Collect()`.
 
 ---
 

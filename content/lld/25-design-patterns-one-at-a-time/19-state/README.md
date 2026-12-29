@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One class per state, each owning its moves.** The context just delegates.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `VendingMachine` with `Idle`, `HasMoney` and `Dispensing` states and mark each legal event.
 
 
@@ -1116,6 +1118,75 @@ Simple machines: table-driven dict[(state, event)] -> next is enough
 Order lifecycle: Draft -> Paid -> Shipped -> Delivered | Cancelled
 Test: illegal transitions throw, every state has a test
 ```
+
+---
+
+> [!cheatsheet] State — Master Cheat Sheet
+> ### 1. Core Structure
+> - **Context:** Holds `_state: IState` plus domain data (`items`, `total`) and delegates operations to `_state`.
+> - **State Classes:** One class per state implementing allowed actions, rejecting illegal events loudly, and triggering transitions.
+> - **Transition Table Alternative:** For simple lifecycles without rich per-state behavior, `dict[(state, event)] -> next_state` keeps the graph centralized and auditable.
+>
+> ### 2. State vs. Strategy
+> - **State:** States know their valid successor states and drive transitions internally; models an object's lifecycle.
+> - **Strategy:** Caller/DI picks the algorithm externally; strategies are unaware of each other.
+>
+> ### 3. Reliability & Testing Checklist
+> - [ ] Keep domain data on the Context (not inside transient state objects) so data survives transitions
+> - [ ] Fire `on_exit()` on the old state before switching, then `on_enter()` on the new state (never on rejected events)
+> - [ ] Audit transition tables for unreachable states and non-terminal dead-end sinks
+> - [ ] Write unit tests for both legal transitions and every illegal `(state, event)` pair
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question State Quiz](/practice/quiz/lld-dp-19-state/).
+
+<details>
+<summary><strong>1. What code smell does the State pattern eliminate?</strong></summary>
+
+Sprawling `if status == ...` or `switch (state)` blocks duplicated across every method of a stateful entity.
+</details>
+
+<details>
+<summary><strong>2. How does State differ from Strategy if both use a Context delegating to an interface?</strong></summary>
+
+In Strategy, the caller selects the algorithm and strategies don't know about one another. In State, states know their valid successor states and transition between them as events occur.
+</details>
+
+<details>
+<summary><strong>3. Where should domain data (like order items or balance) live in the State pattern?</strong></summary>
+
+On the **Context** object, so domain state is preserved across state transitions and stateless state objects can even be shared as singletons.
+</details>
+
+<details>
+<summary><strong>4. When is a transition table better than separate State classes?</strong></summary>
+
+When states only differ in valid `(state, event) -> next_state` transitions and don't have complex per-state behavior across multiple methods.
+</details>
+
+<details>
+<summary><strong>5. In what order should <code>on_exit</code> and <code>on_enter</code> hooks fire during a valid transition from A to B?</strong></summary>
+
+Run `A.on_exit()`, update the current state to `B`, and then run `B.on_enter()`. If the event is illegal, neither hook fires.
+</details>
+
+<details>
+<summary><strong>6. What two bugs does auditing a transition table catch?</strong></summary>
+
+**Unreachable states** (no path from the initial state) and **non-terminal dead-end states** (no outgoing transitions despite not being a terminal state).
+</details>
+
+---
+
+## Summary
+
+- **One class per state:** Replace repeated `if status == ...` checks by delegating from a Context to state objects that own their legal actions and transitions.
+- **Fail loudly on illegal events:** Every state explicitly rejects invalid operations instead of silently corrupting entity state.
+- **Use tables for simple graphs:** A `(state, event) -> next_state` table is simpler when per-state behavior is minimal, and can be statically audited for dead ends.
+- **Test the matrix:** Verify every legal transition, hook order (`exit` then `enter`), and illegal event rejection.
 
 ---
 

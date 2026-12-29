@@ -1,0 +1,211 @@
+{
+  "title": "Design Patterns: Dependency Injection and Inversion of Control",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control/README.md",
+  "description": "DIP vs DI vs IoC, constructor injection, composition roots, service lifetimes, captive dependencies, and the Service Locator anti-pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do DIP, DI, and IoC differ?",
+      "options": [
+        { "id": "a", "text": "DIP is the principle (depend on abstractions), DI is the technique (pass collaborators in), and IoC is the broader inversion where a caller/framework owns the wiring" },
+        { "id": "b", "text": "They are three names for the exact same NuGet package" },
+        { "id": "c", "text": "DI requires an IoC container; DIP forbids interfaces" },
+        { "id": "d", "text": "IoC only applies to databases" }
+      ],
+      "answer": ["a"],
+      "explanation": "You can practice DIP and DI with plain constructors ('Pure DI') without any IoC container."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is constructor injection the preferred default over property/setter injection?",
+      "options": [
+        { "id": "a", "text": "It makes required dependencies explicit in the signature and guarantees the object is never constructed in a half-initialized state" },
+        { "id": "b", "text": "Property injection cannot be used in Python" },
+        { "id": "c", "text": "Constructor injection skips memory allocation" },
+        { "id": "d", "text": "It allows changing required dependencies mid-method" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constructor parameters act as a compile-time/static contract showing everything the class needs to work."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is a 'Composition Root'?",
+      "options": [
+        { "id": "a", "text": "A base class that every domain entity inherits from" },
+        { "id": "b", "text": "The single place near application startup (`Program.cs` or `main()`) where concrete implementations are wired together" },
+        { "id": "c", "text": "A database migration folder" },
+        { "id": "d", "text": "A static global dictionary used inside domain methods" }
+      ],
+      "answer": ["b"],
+      "explanation": "Centralizing wiring in one Composition Root keeps business classes decoupled from concrete infrastructure."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "You must use an IoC container framework (like Microsoft.Extensions.DependencyInjection or FastAPI Depends) to practice Dependency Injection.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Passing collaborators into constructors manually in `main()` ('Pure DI') is full Dependency Injection—a container is just a convenience for large graphs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In ASP.NET Core DI, what are the three service lifetimes?",
+      "options": [
+        { "id": "a", "text": "Local, Global, Static" },
+        { "id": "b", "text": "Transient (new every time), Scoped (one per request/scope), Singleton (one for app lifetime)" },
+        { "id": "c", "text": "Fast, Medium, Slow" },
+        { "id": "d", "text": "Sync, Async, Background" }
+      ],
+      "answer": ["b"],
+      "explanation": "Understanding Transient, Scoped, and Singleton lifetimes is critical to avoiding concurrency and state leaks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a 'Captive Dependency' bug?",
+      "options": [
+        { "id": "a", "text": "A Singleton service holding a Scoped or Transient dependency (such as a `DbContext`), keeping it alive beyond its intended scope" },
+        { "id": "b", "text": "A Transient service depending on a Singleton" },
+        { "id": "c", "text": "A class with two constructors" },
+        { "id": "d", "text": "Using `Protocol` in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Singleton never gets disposed until shutdown, so a Scoped `DbContext` injected into it becomes shared across concurrent requests and crashes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is the Service Locator pattern (`container.resolve(Mailer)` called inside business code) widely considered an anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It hides dependencies from the constructor signature, couples code to the container, and turns missing registrations into runtime errors" },
+        { "id": "b", "text": "It uses too many constructor parameters" },
+        { "id": "c", "text": "It only works with Transient services" },
+        { "id": "d", "text": "It makes unit tests too easy to write" }
+      ],
+      "answer": ["a"],
+      "explanation": "With Service Locator, you cannot tell what a class needs by reading its constructor, and tests must mock the entire container."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a class's constructor has 8 or more injected dependencies, what does that usually signal?",
+      "options": [
+        { "id": "a", "text": "The class is violating Single Responsibility (doing too much) and should be split or wrapped behind a higher-level facade/service" },
+        { "id": "b", "text": "You should switch to Service Locator" },
+        { "id": "c", "text": "You should make all fields static" },
+        { "id": "d", "text": "Nothing; 15 parameters is ideal" }
+      ],
+      "answer": ["a"],
+      "explanation": "Constructor over-injection is a design smell indicating low cohesion—an advantage of constructor DI is that it makes this bloat immediately visible."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Passing a fake clock (`FixedClock`) into `Invoice(clock)` via constructor injection lets unit tests verify date-dependent logic deterministically without sleeping or patching globals.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Injecting time, randomness, and I/O collaborators makes unit tests fast, deterministic, and isolated from the network or system clock."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Python, what typing construct pairs naturally with Dependency Injection without forcing classes to inherit from a common base class?",
+      "options": [
+        { "id": "a", "text": "`typing.Protocol` (structural subtyping / static duck typing)" },
+        { "id": "b", "text": "`global` keyword" },
+        { "id": "c", "text": "`eval()`" },
+        { "id": "d", "text": "`__slots__`" }
+      ],
+      "answer": ["a"],
+      "explanation": "PEP 544 `Protocol` lets you type-check collaborators structurally so fakes in tests don't even need to inherit from production base classes."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When should you use Method Injection instead of Constructor Injection?",
+      "options": [
+        { "id": "a", "text": "When a dependency varies per method call (e.g., passing a `CancellationToken` or per-request `UserContext` to a Singleton)" },
+        { "id": "b", "text": "For every dependency in the application" },
+        { "id": "c", "text": "Only when you want to hide dependencies" },
+        { "id": "d", "text": "Never; method injection is forbidden" }
+      ],
+      "answer": ["a"],
+      "explanation": "Method injection is ideal for per-call collaborators or when a longer-lived object needs a shorter-lived dependency for one operation."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is 'Control Freak' (tight coupling) in the context of DI?",
+      "options": [
+        { "id": "a", "text": "Calling `new SmtpClient()` or `SqlConnection()` directly inside domain/service classes instead of receiving an abstraction" },
+        { "id": "b", "text": "Using constructor parameters" },
+        { "id": "c", "text": "Writing unit tests with fakes" },
+        { "id": "d", "text": "Using `Program.cs` to register services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Instantiating volatile dependencies inline (`new`) locks the class to that concrete implementation and makes isolated testing impossible."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A Singleton service can safely resolve a Scoped dependency by injecting `IServiceScopeFactory` and creating an explicit scope per unit of work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Background workers (which are Singletons) use `IServiceScopeFactory.CreateScope()` to safely obtain and dispose a Scoped `DbContext` per job."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In FastAPI (Python), what mechanism provides request-scoped Dependency Injection?",
+      "options": [
+        { "id": "a", "text": "`Depends(...)` in route/dependency signatures" },
+        { "id": "b", "text": "`os.environ`" },
+        { "id": "c", "text": "`threading.local` only" },
+        { "id": "d", "text": "`pickle`" }
+      ],
+      "answer": ["a"],
+      "explanation": "FastAPI's `Depends()` resolves dependency graphs per request and supports generator dependencies (`yield`) for automatic cleanup."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens if two services have a circular dependency (`A` needs `B` in its constructor, and `B` needs `A` in its constructor)?",
+      "options": [
+        { "id": "a", "text": "Neither can be constructed first; the DI container throws a circular dependency error (or stack overflow in Pure DI)" },
+        { "id": "b", "text": "The compiler automatically merges `A` and `B`" },
+        { "id": "c", "text": "Python resolves it by running both constructors backwards" },
+        { "id": "d", "text": "It improves performance" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circular constructor dependencies indicate tangled responsibilities; break the cycle by extracting a shared collaborator, using events, or splitting classes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which dependencies should you NOT inject via interfaces/DI?",
+      "options": [
+        { "id": "a", "text": "Stable value objects, pure domain entities, and standard library primitives (`str`, `int`, `Money`, `list`)" },
+        { "id": "b", "text": "Email senders and payment gateways" },
+        { "id": "c", "text": "System clocks and random number generators" },
+        { "id": "d", "text": "Database repositories" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inject volatile/external collaborators (I/O, time, network, persistence), not simple data structures or pure value types."
+    }
+  ]
+}

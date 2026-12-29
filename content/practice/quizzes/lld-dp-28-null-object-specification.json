@@ -1,0 +1,211 @@
+{
+  "title": "Design Patterns: Null Object and Specification",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/28-null-object-and-specification/README.md",
+  "description": "Replacing scattered null checks with neutral Null Objects and composing reusable boolean domain rules with the Specification pattern.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the Null Object pattern?",
+      "options": [
+        { "id": "a", "text": "Throwing `NullReferenceException` as early as possible" },
+        { "id": "b", "text": "Providing a harmless do-nothing implementation of an interface so callers skip `if x is not None` checks" },
+        { "id": "c", "text": "Deleting optional parameters from all functions" },
+        { "id": "d", "text": "Returning `None` from every repository method" }
+      ],
+      "answer": ["b"],
+      "explanation": "A Null Object implements the expected interface with neutral, safe behavior (like `NullLogger.info()` doing nothing)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the Specification pattern?",
+      "options": [
+        { "id": "a", "text": "A markdown document describing API endpoints" },
+        { "id": "b", "text": "A rule/predicate object (`is_satisfied_by(candidate)`) that can be combined with `and`, `or`, and `not`" },
+        { "id": "c", "text": "A database migration script" },
+        { "id": "d", "text": "A Singleton configuration loader" }
+      ],
+      "answer": ["b"],
+      "explanation": "Specification turns business rules into composable, testable first-class objects."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "You should use a Null Object everywhere—even for missing required domain entities like a nonexistent bank account or failed payment.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Null Object is only right when 'do nothing' is valid behavior (logging, metrics, empty discount). Using it for missing required entities silently hides real bugs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which .NET built-in class is a textbook Null Object?",
+      "options": [
+        { "id": "a", "text": "`NullLogger.Instance` (and `Stream.Null`)" },
+        { "id": "b", "text": "`HttpClient`" },
+        { "id": "c", "text": "`SqlConnection`" },
+        { "id": "d", "text": "`JsonSerializer`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Microsoft.Extensions.Logging.Abstractions.NullLogger` and `Stream.Null` implement their contracts with safe no-ops."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Python standard library class implements the Null Object pattern for library logging?",
+      "options": [
+        { "id": "a", "text": "`logging.NullHandler`" },
+        { "id": "b", "text": "`sys.exit`" },
+        { "id": "c", "text": "`functools.lru_cache`" },
+        { "id": "d", "text": "`collections.deque`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Python libraries attach `logging.NullHandler()` so log calls don't fail or print 'No handlers could be found' when the host app hasn't configured logging."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you combine two Specifications in Python using operator overloading (`&`, `|`, `~`)?",
+      "options": [
+        { "id": "a", "text": "Implement `__and__`, `__or__`, and `__invert__` to return composite `AndSpec`, `OrSpec`, and `NotSpec` objects" },
+        { "id": "b", "text": "Override `__init__` only" },
+        { "id": "c", "text": "Use `eval()` on strings" },
+        { "id": "d", "text": "Inherit from `dict`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`adult & ~vip` builds a clean composite specification tree using Python's bitwise dunder methods."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What are the three classic places a single Specification object can be reused?",
+      "options": [
+        { "id": "a", "text": "In-memory filtering, domain validation (checking if an object qualifies), and database querying (when translated to SQL/expressions)" },
+        { "id": "b", "text": "CSS styling, DNS routing, and garbage collection" },
+        { "id": "c", "text": "Thread locking, compression, and hashing" },
+        { "id": "d", "text": "Only in unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "One business rule definition can validate an entity, filter an in-memory list, and parameterize a repository query."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Specification differ from Strategy?",
+      "options": [
+        { "id": "a", "text": "Strategy swaps an arbitrary algorithm/action; Specification is specifically a composable boolean predicate (`bool`) that tests whether a candidate satisfies a rule" },
+        { "id": "b", "text": "Strategy cannot be injected" },
+        { "id": "c", "text": "Specification cannot use interfaces" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Specification is a specialized boolean predicate pattern designed for `AND`/`OR`/`NOT` composition."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In C#, libraries like `Ardalis.Specification` can translate Specifications into EF Core `Expression<Func<T, bool>>` trees so filtering happens in SQL rather than in memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Expression-based specifications compile down to SQL `WHERE` clauses instead of loading whole tables into memory."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a key pitfall when using Null Object in a team codebase?",
+      "options": [
+        { "id": "a", "text": "Silent failures: if a Null Object is returned on an unexpected error (like a failed DB lookup), callers continue as if nothing went wrong" },
+        { "id": "b", "text": "It forces callers to write more `if x is None` checks" },
+        { "id": "c", "text": "It makes interfaces impossible to mock" },
+        { "id": "d", "text": "It increases cyclomatic complexity in callers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Never mask genuine errors or missing mandatory data behind a Null Object."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In `def notify(msg, logger=None): logger = logger or NullLogger()`, why is `NullLogger` cleaner than checking `if logger:` before every `logger.info(...)`?",
+      "options": [
+        { "id": "a", "text": "The rest of `notify()` calls `logger.info(...)` unconditionally with zero `if` branches" },
+        { "id": "b", "text": "`NullLogger` automatically writes to a file" },
+        { "id": "c", "text": "Python forbids `if logger:`" },
+        { "id": "d", "text": "It skips string formatting" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defaulting once at the boundary eliminates repetitive null guards throughout the function body."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Modern nullable reference types (C# `T?`, Python `Optional[T]`) make the Null Object pattern completely obsolete.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Nullable types catch missing null checks at compile/type-check time, whereas Null Object eliminates the branching behavior altogether."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which .NET / EF Core pitfall happens if a Specification uses a plain `Func<T, bool>` delegate instead of `Expression<Func<T, bool>>`?",
+      "options": [
+        { "id": "a", "text": "EF Core cannot translate the compiled delegate to SQL, forcing client-side evaluation (or throwing an exception)" },
+        { "id": "b", "text": "It runs faster in PostgreSQL" },
+        { "id": "c", "text": "It automatically creates a database index" },
+        { "id": "d", "text": "C# refuses to compile `Func<T, bool>`" }
+      ],
+      "answer": ["a"],
+      "explanation": "ORMs need expression trees (`Expression<Func<T, bool>>`) to inspect and translate predicates into SQL."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why should each Specification class stay small and single-purpose?",
+      "options": [
+        { "id": "a", "text": "Small atomic specs (`IsAdult`, `IsVip`, `HasActiveSub`) can be freely combined into many complex rules without duplicating logic" },
+        { "id": "b", "text": "Because Python limits classes to 10 lines" },
+        { "id": "c", "text": "Large specs cannot return booleans" },
+        { "id": "d", "text": "Small specs don't need unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fine-grained specifications maximize reuse and readability across rules."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How does Specification help keep a `Repository` clean?",
+      "options": [
+        { "id": "a", "text": "It replaces a proliferation of `find_by_a_and_b()` methods with a single `find(spec)` method" },
+        { "id": "b", "text": "It removes the need for a database" },
+        { "id": "c", "text": "It turns all queries into `SELECT *`" },
+        { "id": "d", "text": "It makes entities immutable" }
+      ],
+      "answer": ["a"],
+      "explanation": "Instead of adding a new repository method for every filter combination, callers compose specifications."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is a Null Object's relationship to the `Special Case` pattern (Martin Fowler)?",
+      "options": [
+        { "id": "a", "text": "Null Object is a specific form of Special Case where the special case represents 'nothing / absent' with neutral behavior" },
+        { "id": "b", "text": "They are unrelated" },
+        { "id": "c", "text": "Special Case always throws exceptions" },
+        { "id": "d", "text": "Null Object is a database index type" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fowler generalized Null Object as 'Special Case' (e.g., `UnknownCustomer` or `NoDiscount`)."
+    }
+  ]
+}

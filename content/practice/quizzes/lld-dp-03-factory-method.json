@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Factory Method and Simple Factory",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
+  "description": "Simple Factory vs. GoF Factory Method vs. Registry-backed Factory, OCP compliance, IHttpClientFactory, Python @classmethod constructors, and leaky abstractions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does the phrase 'New is glue' warn against?",
+      "options": [
+        { "id": "a", "text": "Using constructors in unit tests" },
+        { "id": "b", "text": "Hardcoding `new ConcreteClass()` inside business logic, coupling domain code to concrete implementations" },
+        { "id": "c", "text": "Allocating objects on the heap" },
+        { "id": "d", "text": "Using interfaces in C#" }
+      ],
+      "answer": ["b"],
+      "explanation": "Direct instantiation of concrete services in domain code violates DIP and OCP and prevents swapping implementations or mocking."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the sender puzzle, what happened when `make('fax')` was called?",
+      "options": [
+        { "id": "a", "text": "It returned None silently" },
+        { "id": "b", "text": "It defaulted to Email" },
+        { "id": "c", "text": "It raised KeyError: 'fax', failing loudly on an unknown kind" },
+        { "id": "d", "text": "It printed 'fax:hi'" }
+      ],
+      "answer": ["c"],
+      "explanation": "A good factory fails loudly on unknown keys rather than returning null or a surprising default."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a Simple Factory differ from the GoF Factory Method pattern?",
+      "options": [
+        { "id": "a", "text": "Simple Factory uses one centralized function/switch; Factory Method lets subclasses override a creation method" },
+        { "id": "b", "text": "Simple Factory uses inheritance; Factory Method uses a static switch" },
+        { "id": "c", "text": "Factory Method cannot return interfaces" },
+        { "id": "d", "text": "They are identical names for the same class" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simple Factory is an idiom with conditional creation in one place; Factory Method relies on polymorphic subclasses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the main drawback of a Simple Factory implemented with a `switch` statement?",
+      "options": [
+        { "id": "a", "text": "It cannot return concrete classes" },
+        { "id": "b", "text": "Adding each new product type requires editing and re-testing the factory, violating OCP" },
+        { "id": "c", "text": "It only works in Python" },
+        { "id": "d", "text": "It causes stack overflows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Every new type forces opening the factory's switch/if-elif chain."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a Registry-backed Factory solve both the Simple Factory OCP violation and Factory Method class explosion?",
+      "options": [
+        { "id": "a", "text": "By using reflection on every request" },
+        { "id": "b", "text": "By mapping keys to creator delegates (dict[str, Callable] / Dictionary<string, Func<T>>) registered at startup" },
+        { "id": "c", "text": "By making all products singletons" },
+        { "id": "d", "text": "By putting all classes in one file" }
+      ],
+      "answer": ["b"],
+      "explanation": "Creators register factory lambdas/classes in a dictionary or DI container, keeping the factory closed to modification without subclassing per type."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In the GoF Factory Method pattern, what does the abstract Creator base class typically contain?",
+      "options": [
+        { "id": "a", "text": "Only static helper functions" },
+        { "id": "b", "text": "An abstract factory method (e.g., create_sender()) called by invariant business workflow methods (e.g., notify())" },
+        { "id": "c", "text": "A switch statement over all concrete products" },
+        { "id": "d", "text": "A private constructor for Singleton" }
+      ],
+      "answer": ["b"],
+      "explanation": "The base Creator defines the workflow and delegates the exact product instantiation to subclasses."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why does Microsoft warn against `using var client = new HttpClient()` inside a web controller action?",
+      "options": [
+        { "id": "a", "text": "HttpClient does not support HTTPS" },
+        { "id": "b", "text": "Disposing HttpClient per request leaves TCP sockets in TIME_WAIT, causing socket exhaustion under load" },
+        { "id": "c", "text": "HttpClient cannot send POST requests" },
+        { "id": "d", "text": "It violates Python's PEP 8" }
+      ],
+      "answer": ["b"],
+      "explanation": "OS sockets linger in TIME_WAIT for 120-240 seconds after disposal, exhausting ports under high traffic."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does `IHttpClientFactory` in .NET solve both socket exhaustion and stale DNS?",
+      "options": [
+        { "id": "a", "text": "It pools HttpMessageHandler instances and rotates them periodically (default 2 minutes)" },
+        { "id": "b", "text": "It disables TCP keep-alive" },
+        { "id": "c", "text": "It keeps one static HttpMessageHandler forever without rotation" },
+        { "id": "d", "text": "It converts HTTP calls into UDP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pooling handlers prevents socket exhaustion while periodic rotation picks up DNS TTL updates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which Python standard-library mechanism is an idiomatic factory for constructing objects from alternate data formats?",
+      "options": [
+        { "id": "a", "text": "@classmethod alternative constructors like datetime.strptime() and dict.fromkeys()" },
+        { "id": "b", "text": "Global variables" },
+        { "id": "c", "text": "Multiple inheritance mixins only" },
+        { "id": "d", "text": "The del keyword" }
+      ],
+      "answer": ["a"],
+      "explanation": "Python uses @classmethod alternative constructors extensively to build instances from strings, timestamps, or iterables."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does `pathlib.Path('...')` in Python demonstrate as a factory?",
+      "options": [
+        { "id": "a", "text": "It always returns a string" },
+        { "id": "b", "text": "It instantiates either PosixPath or WindowsPath depending on the current OS" },
+        { "id": "c", "text": "It is a Singleton" },
+        { "id": "d", "text": "It wraps an HTTP client" }
+      ],
+      "answer": ["b"],
+      "explanation": "Path() acts as a factory that selects the concrete OS-appropriate Path subclass at runtime."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What design smell is shown by `((EmailNotification)factory.Create('email')).AttachFile('report.pdf')`?",
+      "options": [
+        { "id": "a", "text": "A leaky abstraction—callers must downcast because the shared interface does not cover their needs" },
+        { "id": "b", "text": "Proper polymorphism" },
+        { "id": "c", "text": "A thread-safe singleton" },
+        { "id": "d", "text": "An immutable builder" }
+      ],
+      "answer": ["a"],
+      "explanation": "Downcasting a factory's return value defeats the abstraction and re-couples the caller to concrete types."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or False: In Python, `__init_subclass__` can be used so new subclasses automatically register themselves in a factory registry without editing a switch statement.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Overriding __init_subclass__ lets subclasses auto-register in a registry dictionary upon class definition."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What problem arises in a Factory Method when `EmailNotification` needs SMTP credentials but `SmsNotification` needs a Twilio token?",
+      "options": [
+        { "id": "a", "text": "Constructor signature mismatches make a uniform CreateNotification() signature awkward" },
+        { "id": "b", "text": "Python does not allow classes to have different __init__ arguments" },
+        { "id": "c", "text": "SMTP cannot be used with interfaces" },
+        { "id": "d", "text": "Factories cannot take parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Disparate dependencies are awkward in uniform factory methods; modern systems let the DI container resolve each concrete class's dependencies."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Calling `new` directly is always an anti-pattern, even when there is only one trivial concrete type that never varies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If there is one concrete type, trivial construction, and no variation or mocking need, plain `new` is simpler and avoids over-engineering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which .NET factory in `System.Data.Common` returns database-specific connections and commands by provider invariant name?",
+      "options": [
+        { "id": "a", "text": "DbProviderFactories.GetFactory(...)" },
+        { "id": "b", "text": "StringBuilder" },
+        { "id": "c", "text": "Task.FromResult()" },
+        { "id": "d", "text": "Array.Empty<T>()" }
+      ],
+      "answer": ["a"],
+      "explanation": "DbProviderFactories.GetFactory returns the provider-specific DbProviderFactory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the 'inheritance tax' of the classic GoF Factory Method pattern?",
+      "options": [
+        { "id": "a", "text": "10 product types require 10 separate Creator subclasses even when there is no shared workflow" },
+        { "id": "b", "text": "Factories cannot be garbage collected" },
+        { "id": "c", "text": "Subclasses cannot implement interfaces" },
+        { "id": "d", "text": "It forces single-threaded execution" }
+      ],
+      "answer": ["a"],
+      "explanation": "Class explosion occurs when you must write a parallel Creator subclass for every concrete product."
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns Inside ASP.NET Core and Python",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/30-patterns-inside-aspnet-core-and-python/README.md",
+  "description": "Mapping GoF and enterprise patterns to real features in ASP.NET Core (Middleware, DI, Builder, Options, HttpClientFactory) and Python (generators, decorators, context managers, singledispatch).",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which design pattern powers ASP.NET Core's HTTP middleware pipeline (`app.Use(...)`, `RequestDelegate next`)?",
+      "options": [
+        { "id": "a", "text": "Flyweight" },
+        { "id": "b", "text": "Chain of Responsibility (onion middleware)" },
+        { "id": "c", "text": "Memento" },
+        { "id": "d", "text": "Prototype" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each middleware receives `HttpContext` and `next`, performing pre-processing, optional short-circuiting, and post-processing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which pattern does `WebApplication.CreateBuilder(args)` in ASP.NET Core represent?",
+      "options": [
+        { "id": "a", "text": "Builder" },
+        { "id": "b", "text": "Visitor" },
+        { "id": "c", "text": "Interpreter" },
+        { "id": "d", "text": "Iterator" }
+      ],
+      "answer": ["a"],
+      "explanation": "The host/application builder configures services, logging, configuration, and endpoints step by step before calling `.Build()`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In ASP.NET Core, what patterns does `IHttpClientFactory` combine?",
+      "options": [
+        { "id": "a", "text": "Factory + Object Pool (pooling underlying `HttpMessageHandler`s) + Chain of Responsibility (`DelegatingHandler`)" },
+        { "id": "b", "text": "Memento + Interpreter" },
+        { "id": "c", "text": "Visitor + Prototype" },
+        { "id": "d", "text": "Singleton only" }
+      ],
+      "answer": ["a"],
+      "explanation": "`IHttpClientFactory` creates `HttpClient` instances, pools/rotates handlers to avoid socket exhaustion and stale DNS, and chains `DelegatingHandler`s."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Python standard library feature is the built-in spelling of the Iterator pattern?",
+      "options": [
+        { "id": "a", "text": "The `__iter__`/`__next__` protocol and generator functions (`yield`)" },
+        { "id": "b", "text": "`copy.deepcopy`" },
+        { "id": "c", "text": "`abc.ABC`" },
+        { "id": "d", "text": "`json.dumps`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Python's `for` loops, comprehensions, and `itertools` all build directly on the iterator protocol and generators."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When you pass `key=lambda u: u.age` to Python's `sorted(users, key=...)`, which pattern are you using?",
+      "options": [
+        { "id": "a", "text": "Strategy" },
+        { "id": "b", "text": "Singleton" },
+        { "id": "c", "text": "Memento" },
+        { "id": "d", "text": "Mediator" }
+      ],
+      "answer": ["a"],
+      "explanation": "Passing a callable `key` function swaps the comparison/sorting key algorithm without changing `sorted()`."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which pattern is `functools.singledispatch` in Python closest to?",
+      "options": [
+        { "id": "a", "text": "Visitor / external type-based dispatch (adding operations per type without editing those classes)" },
+        { "id": "b", "text": "Object Pool" },
+        { "id": "c", "text": "Builder" },
+        { "id": "d", "text": "Memento" }
+      ],
+      "answer": ["a"],
+      "explanation": "`@singledispatch` dispatches to type-specific handlers externally, achieving Visitor-like extensibility in idiomatic Python."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "ASP.NET Core's `ILogger<T>` acts as a Facade over multiple logging providers/sinks (Console, Debug, Serilog, OpenTelemetry) configured via DI.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Callers log through a single uniform `ILogger<T>` interface while providers fan out to configured sinks."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What pattern does Python's `with` statement (Context Manager `__enter__`/`__exit__`) resemble?",
+      "options": [
+        { "id": "a", "text": "Template Method / Execute-Around (fixing setup and guaranteed teardown around a user block)" },
+        { "id": "b", "text": "Abstract Factory" },
+        { "id": "c", "text": "Flyweight" },
+        { "id": "d", "text": "Prototype" }
+      ],
+      "answer": ["a"],
+      "explanation": "Context managers enforce deterministic resource acquisition and cleanup (`try/finally`) around arbitrary body code."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Python's `logging` module, how are `Logger` and its `Handler`s (`StreamHandler`, `FileHandler`) structured?",
+      "options": [
+        { "id": "a", "text": "Observer (multiple handlers receive log records) + Chain of Responsibility (propagation up parent loggers)" },
+        { "id": "b", "text": "Builder + Memento" },
+        { "id": "c", "text": "State + Interpreter" },
+        { "id": "d", "text": "Prototype + Flyweight" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loggers broadcast records to attached handlers and propagate up the logger hierarchy unless `propagate = False`."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In an interview, what is the 'fifth beat' of a strong design pattern answer?",
+      "options": [
+        { "id": "a", "text": "Naming a real framework feature you have used in production (e.g., ASP.NET Core middleware, EF Core `DbContext`, Python generators)" },
+        { "id": "b", "text": "Reciting the Gang of Four page numbers" },
+        { "id": "c", "text": "Writing 500 lines of boilerplate" },
+        { "id": "d", "text": "Avoiding any mention of frameworks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Connecting the pattern to real framework internals proves practical experience, not just textbook memorization."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In ASP.NET Core, what does `builder.Services.AddScoped<IOrderRepo, SqlOrderRepo>()` configure?",
+      "options": [
+        { "id": "a", "text": "Dependency Injection + Factory lifetime (one `SqlOrderRepo` instance per HTTP request scope)" },
+        { "id": "b", "text": "A global Singleton shared across all requests" },
+        { "id": "c", "text": "An HTTP middleware" },
+        { "id": "d", "text": "A Memento snapshot" }
+      ],
+      "answer": ["a"],
+      "explanation": "The built-in IoC container acts as a lifetime-aware factory wiring abstractions to concrete implementations."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Python's `@functools.lru_cache` decorator is an example of the Decorator/Proxy idea: wrapping a function to add memoization without changing its call signature.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Function decorators wrap a callable to add cross-cutting behavior (caching, auth, retries) while preserving its interface."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In EF Core, `DbContext` combines which two enterprise patterns?",
+      "options": [
+        { "id": "a", "text": "Repository (`DbSet<T>`) + Unit of Work (`SaveChangesAsync`)" },
+        { "id": "b", "text": "Interpreter + Flyweight" },
+        { "id": "c", "text": "State + Visitor" },
+        { "id": "d", "text": "Mediator + Prototype" }
+      ],
+      "answer": ["a"],
+      "explanation": "`DbContext` tracks entity changes and commits them atomically as a single Unit of Work."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why do frameworks use these patterns internally instead of giant `switch` statements?",
+      "options": [
+        { "id": "a", "text": "So application developers can plug in custom middleware, auth schemes, and services without editing the framework's source code (Open/Closed Principle)" },
+        { "id": "b", "text": "Because `switch` statements don't compile in C#" },
+        { "id": "c", "text": "To force every app to use XML" },
+        { "id": "d", "text": "To prevent unit testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Patterns like Chain, Strategy, and DI create clean extension points for user code."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Python's `abc` module (`ABC` + `@abstractmethod`), which pattern is commonly built by fixing a `run()` algorithm that calls abstract hook methods?",
+      "options": [
+        { "id": "a", "text": "Template Method" },
+        { "id": "b", "text": "Singleton" },
+        { "id": "c", "text": "Flyweight" },
+        { "id": "d", "text": "Adapter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Abstract base classes define the invariant skeleton and require subclasses to implement the varying step hooks."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Python, `copy.copy()` and `copy.deepcopy()` implement which creational pattern?",
+      "options": [
+        { "id": "a", "text": "Prototype" },
+        { "id": "b", "text": "Builder" },
+        { "id": "c", "text": "Singleton" },
+        { "id": "d", "text": "Abstract Factory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloning an existing instance via `__copy__`/`__deepcopy__` is Python's built-in Prototype mechanism."
+    }
+  ]
+}

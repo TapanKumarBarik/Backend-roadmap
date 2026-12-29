@@ -21,6 +21,8 @@ A developer builds a service provider before registering an updated price. Does 
 
 > [!key] The builder collects registrations for the application service provider. Mapping supplies rules and a handler for later requests.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · Two rates and one provider
 
 ![Register → Build → Resolve](images/interview-trace.svg)
@@ -581,19 +583,21 @@ Use the minimal-API sample in section 2 of the [track hub](../README.md) (`dotne
 
 ---
 
-## One-page cheat sheet
-
-```text
-var builder = WebApplication.CreateBuilder(args);   // config + logging + DI + Kestrel
-builder.Services.AddXxx();                          // REGISTER services (before Build)
-var app = builder.Build();                          // container is now frozen
-app.UseXxx(); app.MapXxx();                         // PIPELINE + endpoints (order matters)
-app.Run();                                          // start Kestrel, block
-Config sources (low->high): appsettings.json, appsettings.{Env}.json, user-secrets, env vars, CLI
-Kestrel = built-in cross-platform web server (often behind a reverse proxy)
-Minimal hosting (.NET 6+) replaced Startup.cs: ConfigureServices -> builder.Services, Configure -> app
-Top-level statements: no explicit Main
-```
+> [!cheatsheet] ASP.NET Core Startup: Program.cs, the Builder and the Host — Master Cheat Sheet
+> ### 1. Minimal Hosting Lifecycle (.NET 6+)
+> - **Bootstrap:** `WebApplication.CreateBuilder(args)` sets up configuration, logging, DI container, and Kestrel.
+> - **Register vs. Freeze:** Register services on `builder.Services` before `builder.Build()`; calling `Build()` freezes the DI container.
+> - **Pipeline & Run:** Configure middleware (`app.Use...`) and endpoints (`app.Map...`) in order, then call `app.Run()` to start Kestrel and block.
+>
+> ### 2. Configuration, Server & Migration
+> - **Config Precedence (low -> high):** `appsettings.json` -> `appsettings.{Env}.json` -> user-secrets (Dev) -> environment variables -> CLI arguments.
+> - **Kestrel:** Built-in cross-platform web server, typically deployed behind a reverse proxy (Nginx, YARP, Envoy, IIS).
+> - **Minimal Hosting vs. `Startup.cs`:** `ConfigureServices` moved to `builder.Services`, `Configure` moved to `app`, and top-level statements remove explicit `Main`.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] Register all DI services before calling `builder.Build()`
+> - [ ] Keep middleware registration in exact request-pipeline order
+> - [ ] Know the configuration override precedence from JSON files up to CLI arguments
 
 ---
 
@@ -621,6 +625,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Kestrel Web Server in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/servers/kestrel)
 - [Microsoft Learn: Dependency injection in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/dependency-injection)
 - [FastAPI Documentation: Lifespan Events](https://fastapi.tiangolo.com/advanced/events/)
+
+
+## Summary
+
+- **Minimal hosting flow:** `WebApplication.CreateBuilder(args)` wires configuration, logging, DI, and Kestrel; `builder.Build()` freezes the container before middleware and endpoints are mapped.
+- **Pipeline order matters:** `app.Use...` and `app.Map...` execute in registration order before `app.Run()` starts Kestrel.
+- **Layered configuration:** Settings merge from `appsettings.json`, environment-specific JSON, user-secrets (Development), environment variables, and command-line arguments.
+- **Modernised structure:** .NET 6+ minimal hosting consolidates `Startup.cs` (`ConfigureServices` -> `builder.Services`, `Configure` -> `app`) with top-level statements.
 
 ---
 

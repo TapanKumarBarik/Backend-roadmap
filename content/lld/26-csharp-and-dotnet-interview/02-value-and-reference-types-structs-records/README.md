@@ -21,6 +21,8 @@ A shopper edits a copy of a saved cart. Why does rice appear on the original ord
 
 > [!key] Two variables can name the same object. Generated equality uses the equality behaviour of each participating member.
 
+<!-- play: lld-solid-coupling-lab -->
+
 ## A puzzle · Two carts and one shared list
 
 ![Cart A → Copy outer → Edit items](images/interview-trace.svg)
@@ -485,17 +487,21 @@ assert t == (1, 2)                  # unchanged (value-like)
 
 ---
 
-## One-page cheat sheet
-
-```text
-struct/enum/int/bool = VALUE (copied)   class/string/array/record = REFERENCE
-struct: small (<16B), immutable, no inheritance; `readonly struct` + `in`
-record class: reference + value equality + `with` ; record struct: value + equality
-Boxing: value -> object (heap alloc, copy); unboxing = cast back (avoid in hot loops)
-Nullable value type: int? = Nullable<int> | reference: string? = annotation (NRT)
-==  on class = reference (unless overloaded)  |  record/struct == compares fields
-default(T): 0/false/null
-```
+> [!cheatsheet] Value and Reference Types, Structs and Records — Master Cheat Sheet
+> ### 1. Value vs. Reference Semantics
+> - **Value Types (`struct`, `enum`, `int`, `bool`):** Assignment copies field values independently; `default(T)` yields `0`/`false`/`null`.
+> - **Reference Types (`class`, `string`, `array`, `record class`):** Assignment copies the reference, so two variables can alias the same heap object.
+> - **Structs:** Keep small (< 16 bytes), immutable (`readonly struct`), and pass with `in` when appropriate; no class inheritance.
+>
+> ### 2. Records, Equality & Boxing
+> - **`record class` vs. `record struct`:** `record class` is a reference type with value-based equality and `with` non-destructive mutation; `record struct` is a value type with value equality.
+> - **Equality (`==`):** `class` compares references unless overloaded; `record` and `struct` compare member values (shallow copy on `with` can still share mutable children).
+> - **Boxing & Nullability:** Boxing wraps a value type onto the heap as `object` (avoid in hot loops). `int?` is `Nullable<int>`; `string?` is a compile-time nullable reference annotation.
+>
+> ### 3. Interview & Verification Checklist
+> - [ ] State that value semantics describe copying behaviour, independent of stack vs. heap placement
+> - [ ] Check nested mutable collections when using `with` expressions on records
+> - [ ] Avoid boxing value types in collections or string formatting on hot paths
 
 ---
 
@@ -524,6 +530,14 @@ Apply these ideas in the **Python** editor. For the C# exercise, use the two ver
 - [Microsoft Learn: Records (C# reference)](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
 - [Microsoft Learn: Boxing and Unboxing (C# Programming Guide)](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/types/boxing-and-unboxing)
 - [Microsoft Learn: Nullable value types (C# reference)](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types)
+
+
+## Summary
+
+- **Copying semantics:** Value types (`struct`, `enum`, primitives) copy field values on assignment, whereas reference types (`class`, `array`, `record class`) copy the reference to a shared heap object.
+- **Records and equality:** `record class` adds value-based equality and `with` non-destructive mutation, while `record struct` combines value copying with generated member equality.
+- **Shallow-copy caveat:** A `with` expression or struct copy duplicates top-level fields only—any nested mutable reference type (such as a `List<T>`) is still shared unless explicitly cloned.
+- **Performance hygiene:** Keep structs small and `readonly` to avoid defensive copies, and eliminate boxing on hot paths.
 
 ---
 

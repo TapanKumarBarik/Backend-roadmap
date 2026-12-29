@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **The object makes the snapshot and the caretaker only keeps it.** Nobody outside reads its contents.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Editor`, `Snapshot` and `History` and mark who can read the snapshot.
 
 
@@ -987,6 +989,68 @@ Pitfall: snapshots holding live references (shallow copy bug)
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. What are the three roles in the Memento pattern and what does each do?</strong></summary>
+
+**Answer:** The **Originator** creates and restores snapshots of its state; the **Memento** is the immutable, opaque snapshot; the **Caretaker** stores and hands back mementos without inspecting them.
+
+</details>
+
+<details>
+<summary><strong>2. Why does storing a shallow reference to a mutable list in a Memento cause a bug?</strong></summary>
+
+**Answer:** Subsequent edits to the Originator's list mutate the same underlying object in memory, silently corrupting all previously saved snapshots.
+
+</details>
+
+<details>
+<summary><strong>3. When is Memento better than Command-based undo?</strong></summary>
+
+**Answer:** When operations are hard or impossible to invert algebraically (e.g., complex text formatting, sorting, or canvas filters), restoring a saved state snapshot is simpler and safer.
+
+</details>
+
+<details>
+<summary><strong>4. How do you prevent Memento history from exhausting memory on large objects?</strong></summary>
+
+**Answer:** Cap the history stack (ring buffer / max depth), store incremental diffs/deltas between periodic checkpoints, or use structural-sharing persistent data structures.
+
+</details>
+
+<details>
+<summary><strong>5. What should happen to the redo stack when the user makes a new edit after undoing?</strong></summary>
+
+**Answer:** Clear the redo stack—the new edit starts a new timeline, so the previously undone future states are no longer valid.
+
+</details>
+
+<details>
+<summary><strong>6. How does EF Core's Change Tracker relate to Memento?</strong></summary>
+
+**Answer:** EF Core captures original-value snapshots of tracked entities when loaded so it can detect dirty properties and roll back or compute minimal `UPDATE` statements.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Memento](/practice/quiz/lld-dp-23-memento/).
+
+> [!cheatsheet] Memento — Master Cheat Sheet
+> ### 1. Roles & Encapsulation
+> - **Originator:** Creates `save() -> Memento` and applies `restore(Memento)`.
+> - **Memento:** Opaque, immutable snapshot (Python frozen `@dataclass` / `deepcopy`; C# `record`).
+> - **Caretaker:** Manages undo/redo stacks without ever reading or mutating memento internals.
+>
+> ### 2. Trade-offs & Pairings
+> - **Memento vs. Command undo:** Restores full/delta **state** vs. reversing an **action** (often combined when an action is non-invertible).
+> - **Memory control:** Bound stack depth or store diffs for large state.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Deep-copy or use immutable types so live mutations never alias saved snapshots
+> - [ ] Keep snapshot fields private/opaque to the Caretaker
+> - [ ] Clear the redo stack whenever a new change is recorded after an undo
+> - [ ] Bound history size to prevent unbounded memory growth
+
 ## Check yourself
 
 > [!check]
@@ -1009,6 +1073,13 @@ Pitfall: snapshots holding live references (shallow copy bug)
 - [Microsoft Learn: EF Core Change Tracking Snapshots](https://learn.microsoft.com/en-us/ef/core/change-tracking/)
 - [Refactoring.Guru: Memento Design Pattern](https://refactoring.guru/design-patterns/memento)
 
+
+## Summary
+
+- **Encapsulated snapshots:** Memento lets an Originator save and restore its internal state without exposing fields to the Caretaker.
+- **Immutability is mandatory:** Always snapshot immutable values or deep copies so later mutations never corrupt history.
+- **Bound the memory cost:** Full snapshots of large state grow fast—cap the undo stack, use diffs, or pair with Command undo for small reversible actions.
+- **Clean undo/redo timelines:** Clear the redo stack whenever a new edit is performed after an undo.
 
 ## Next
 

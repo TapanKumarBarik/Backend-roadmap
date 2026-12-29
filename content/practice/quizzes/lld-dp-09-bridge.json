@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Bridge",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
+  "description": "Splitting Abstraction and Implementor to avoid M x N class explosions, Bridge vs. Adapter vs. Strategy, leaking implementors, and when not to split.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What problem does the Bridge pattern primarily solve?",
+      "options": [
+        { "id": "a", "text": "The M x N combinatorial class explosion when two orthogonal dimensions vary independently" },
+        { "id": "b", "text": "Guaranteeing a single global instance" },
+        { "id": "c", "text": "Cloning cyclic object graphs" },
+        { "id": "d", "text": "Pooling TCP sockets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bridge replaces M * N inheritance subclasses with M + N classes linked by composition."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An enterprise messaging platform has 4 message types and 5 delivery channels. How many classes are needed with naive inheritance vs. Bridge?",
+      "options": [
+        { "id": "a", "text": "4 + 5 = 9 with inheritance vs. 20 with Bridge" },
+        { "id": "b", "text": "20 concrete classes (+ base = 21) with inheritance vs. 5 + 6 = 11 classes with Bridge" },
+        { "id": "c", "text": "Both need 20 classes" },
+        { "id": "d", "text": "Bridge needs 4 * 5 = 20 classes" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bridge grows linearly (M + N) instead of multiplicatively (M * N)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the Shape/Renderer puzzle, what happens when you add a 3rd renderer like `SvgFileRenderer`?",
+      "options": [
+        { "id": "a", "text": "You must edit Circle and Rectangle" },
+        { "id": "b", "text": "You add 1 new Renderer class and neither Circle nor Rectangle changes" },
+        { "id": "c", "text": "You must create SvgCircle and SvgRectangle" },
+        { "id": "d", "text": "Existing renderers stop working" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both hierarchies evolve independently, preserving the Open/Closed Principle."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do Bridge and Adapter differ in design timing?",
+      "options": [
+        { "id": "a", "text": "Bridge is designed up front so two hierarchies can vary independently; Adapter is applied retroactively to fit existing incompatible classes" },
+        { "id": "b", "text": "Adapter is designed up front; Bridge is only for legacy code" },
+        { "id": "c", "text": "Bridge uses inheritance; Adapter uses composition" },
+        { "id": "d", "text": "They have identical intent and timing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bridge is proactive architecture for two parallel hierarchies; Adapter is retroactive boundary translation."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Bridge and Strategy have a very similar UML shape (composition). How do you tell them apart?",
+      "options": [
+        { "id": "a", "text": "Strategy swaps one algorithm inside a single class; Bridge separates two whole independently growing hierarchies (Abstraction vs. Implementor)" },
+        { "id": "b", "text": "Strategy cannot use interfaces" },
+        { "id": "c", "text": "Bridge is Behavioral; Strategy is Structural" },
+        { "id": "d", "text": "Strategy only works in Python" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intent and scale differ: Strategy varies one behaviour; Bridge decouples two parallel hierarchies."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "You have an existing `IInvoiceGenerator` interface and acquire a legacy `LegacyBillPrinter` class. Which pattern should you use?",
+      "options": [
+        { "id": "a", "text": "Adapter" },
+        { "id": "b", "text": "Bridge" },
+        { "id": "c", "text": "Singleton" },
+        { "id": "d", "text": "Prototype" }
+      ],
+      "answer": ["a"],
+      "explanation": "Integrating an existing unmodifiable legacy class with an existing interface is a classic Adapter problem."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You are building notifications in Urgent and Digest flavours across Email, SMS, and Push. How does Bridge avoid 6 subclasses?",
+      "options": [
+        { "id": "a", "text": "Make Notification (Urgent, Digest) the Abstraction holding a Channel (Email, SMS, Push) Implementor" },
+        { "id": "b", "text": "Create UrgentEmail, UrgentSms, UrgentPush, DigestEmail, DigestSms, DigestPush" },
+        { "id": "c", "text": "Use a Singleton Channel" },
+        { "id": "d", "text": "Use Prototype.clone()" }
+      ],
+      "answer": ["a"],
+      "explanation": "2 Notification classes + 3 Channel classes give all 6 combinations via composition."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a 'leaking implementor' bug in the Bridge pattern?",
+      "options": [
+        { "id": "a", "text": "When the Abstraction (e.g., Shape) must know low-level details of the Implementor (like DirectX buffers vs. SVG tags)" },
+        { "id": "b", "text": "When a renderer uses composition" },
+        { "id": "c", "text": "When two shapes share one renderer" },
+        { "id": "d", "text": "When the Abstraction has a constructor" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Implementor interface must expose generic primitives that work across all concrete implementations."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or False: In the Bridge pattern, you can even swap the Implementor on an Abstraction instance at runtime.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Because the link is composition (a reference) rather than static inheritance, the implementor can be swapped dynamically."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is introducing the Bridge pattern premature over-engineering?",
+      "options": [
+        { "id": "a", "text": "When there is only one platform/implementation dimension and no second axis of variation is planned" },
+        { "id": "b", "text": "When you have 3 shapes and 4 renderers" },
+        { "id": "c", "text": "When supporting both Windows and Linux drivers" },
+        { "id": "d", "text": "When supporting Urgent/Digest x Email/SMS/Push" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single-dimension hierarchy doesn't need the extra interface indirection of Bridge."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which .NET subsystem is a real-world example of Bridge separating logging abstractions from output sinks?",
+      "options": [
+        { "id": "a", "text": "ILogger and ILoggerProvider" },
+        { "id": "b", "text": "StringBuilder" },
+        { "id": "c", "text": "ICloneable" },
+        { "id": "d", "text": "Lazy<T>" }
+      ],
+      "answer": ["a"],
+      "explanation": "ILogger separates high-level logging calls from ILoggerProvider sinks (Console, Debug, OpenTelemetry)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What performance trade-off does Bridge introduce in extreme hot loops (e.g., 60M draw calls/sec)?",
+      "options": [
+        { "id": "a", "text": "Indirection across an interface boundary and virtual dispatch table on every operation" },
+        { "id": "b", "text": "Infinite recursion on every call" },
+        { "id": "c", "text": "Disk I/O on every draw" },
+        { "id": "d", "text": "Global lock contention" }
+      ],
+      "answer": ["a"],
+      "explanation": "Virtual dispatch across the bridge boundary has a small per-call cost that matters only in extreme tight loops."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Bridge, which object does the client hold and invoke directly?",
+      "options": [
+        { "id": "a", "text": "The Abstraction (e.g., Circle or UrgentNotification), which delegates primitive work to its Implementor" },
+        { "id": "b", "text": "Only the raw Implementor without the Abstraction" },
+        { "id": "c", "text": "A global static Singleton" },
+        { "id": "d", "text": "A Composite leaf" }
+      ],
+      "answer": ["a"],
+      "explanation": "The client interacts with the Abstraction, which bridges calls across to the Implementor."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or False: Bridge is a Structural pattern because it uses object composition to connect two separate class hierarchies.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bridge is one of the 7 GoF Structural patterns."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the One-Sentence summary, what is the quickest way to state Bridge vs. Adapter?",
+      "options": [
+        { "id": "a", "text": "Bridge is designed up front to let abstraction and implementation vary; Adapter is applied later to make an existing incompatible class fit" },
+        { "id": "b", "text": "Bridge is for databases; Adapter is for UI" },
+        { "id": "c", "text": "Bridge uses static methods; Adapter uses inheritance" },
+        { "id": "d", "text": "Adapter prevents M x N explosions; Bridge translates currencies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Timing (up front vs. retrofit) and intent (two varying hierarchies vs. interface translation) cleanly separate them."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens in Bridge if you add a new Abstraction subclass (e.g., `Triangle`)?",
+      "options": [
+        { "id": "a", "text": "It automatically works with every existing Renderer without modifying any Renderer class" },
+        { "id": "b", "text": "You must edit every Renderer class" },
+        { "id": "c", "text": "You must rewrite Circle" },
+        { "id": "d", "text": "You must convert Renderers to Singletons" }
+      ],
+      "answer": ["a"],
+      "explanation": "Provided the Renderer interface already exposes the needed primitives, new shapes work with all renderers immediately."
+    }
+  ]
+}

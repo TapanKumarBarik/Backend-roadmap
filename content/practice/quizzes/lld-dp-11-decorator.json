@@ -1,0 +1,211 @@
+{
+  "title": "25.11 · Decorator (and Python @decorator)",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/11-decorator/README.md",
+  "description": "Assess your mastery of the GoF Decorator pattern, stacking order, interface contracts, and how it differs from Python @decorator syntax.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the defining structural requirement of the GoF Decorator pattern?",
+      "options": [
+        { "id": "a", "text": "The decorator inherits from a concrete leaf class and overrides all fields" },
+        { "id": "b", "text": "The decorator implements the same interface as the component it wraps and holds a reference to that interface" },
+        { "id": "c", "text": "The decorator translates an incompatible interface into a new one" },
+        { "id": "d", "text": "The decorator creates a single shared global instance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Same interface in, same interface out: implementing the shared interface while wrapping an instance of it enables transparent stacking."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why does the Decorator pattern prevent combinatorial subclass explosion?",
+      "options": [
+        { "id": "a", "text": "It generates subclasses dynamically at compile time" },
+        { "id": "b", "text": "It moves all feature flags into a single monolithic base class" },
+        { "id": "c", "text": "It lets you compose N orthogonal behaviors at runtime instead of creating 2^N subclasses" },
+        { "id": "d", "text": "It eliminates the need for interfaces" }
+      ],
+      "answer": ["c"],
+      "explanation": "With 4 independent features (logging, caching, retry, encryption), inheritance would require 2^4 = 16 combinations, whereas decorators require only 4 wrapper classes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Given `Short(Exclaim(Text()))` where `Text.render()` returns `'hello'`, `Exclaim` appends `'!'`, and `Short` slices `[:3]`, what is returned?",
+      "options": [
+        { "id": "a", "text": "'hel!'" },
+        { "id": "b", "text": "'hel'" },
+        { "id": "c", "text": "'hello!'" },
+        { "id": "d", "text": "'ell!'" }
+      ],
+      "answer": ["b"],
+      "explanation": "Exclaim runs first ('hello!'), then Short slices the first 3 characters ('hel'), demonstrating that wrapper stacking order changes behavior."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A Python `@decorator` on a function is identical to the GoF Decorator pattern because both require an OOP interface contract.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Python's `@decorator` is syntactic sugar for higher-order callable wrapping (`f = dec(f)`) at definition time and does not require an OOP interface contract."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In `Logging(Retry(Cache(SqlRepo)))`, what happens if `Cache` hits?",
+      "options": [
+        { "id": "a", "text": "Logging records the call, Retry delegates once to Cache, and SqlRepo is not called" },
+        { "id": "b", "text": "Retry retries Cache 3 times even on a hit" },
+        { "id": "c", "text": "SqlRepo is called first to validate the cache" },
+        { "id": "d", "text": "Logging is bypassed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Outer decorators wrap inner ones: Logging runs before/after Retry, Retry calls Cache once (succeeds on hit), and SqlRepo is never reached."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which ordering is a security bug when combining authentication and caching decorators?",
+      "options": [
+        { "id": "a", "text": "Auth(Cache(Repo))" },
+        { "id": "b", "text": "Cache(Auth(Repo))" },
+        { "id": "c", "text": "Logging(Auth(Cache(Repo)))" },
+        { "id": "d", "text": "Auth(Logging(Repo))" }
+      ],
+      "answer": ["b"],
+      "explanation": "With `Cache(Auth(Repo))`, a cache hit returns data before `Auth` ever checks permissions, leaking protected data."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Decorator and Proxy differ primarily?",
+      "options": [
+        { "id": "a", "text": "Proxy uses inheritance while Decorator uses composition" },
+        { "id": "b", "text": "Decorator changes the interface while Proxy keeps it" },
+        { "id": "c", "text": "Decorator adds stackable behavior composed by the caller; Proxy controls access (lazy load, auth, remote) to a real subject" },
+        { "id": "d", "text": "Proxy cannot wrap an interface" }
+      ],
+      "answer": ["c"],
+      "explanation": "Both share the same interface as the wrapped object, but Decorator is for stackable feature augmentation while Proxy is for access control and lifecycle management."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which .NET / Python standard library classes are classic GoF Decorator examples?",
+      "options": [
+        { "id": "a", "text": "`BufferedStream` / `GZipStream` wrapping a `Stream`, and Python `io.TextIOWrapper` wrapping a binary stream" },
+        { "id": "b", "text": "`StringBuilder` and `list`" },
+        { "id": "c", "text": "`HttpClient` and `requests.get`" },
+        { "id": "d", "text": "`enum.Enum` and `dataclasses.dataclass`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stream wrappers in both .NET (`BufferedStream`, `GZipStream`, `CryptoStream`) and Python (`io.BufferedReader`, `io.TextIOWrapper`) wrap another stream with the same stream contract."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Wrapping an object in a Decorator preserves object identity (`wrapped is original`) in Python and C#.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A decorator is a distinct wrapper object; reference equality (`is` / `ReferenceEquals`) against the original instance will be false."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If you write a decorator for an interface with 12 methods and only need to intercept 1 method, what is the recommended pattern?",
+      "options": [
+        { "id": "a", "text": "Duplicate all 12 forwarding methods in every concrete decorator" },
+        { "id": "b", "text": "Create an abstract BaseDecorator that delegates all 12 methods to `_inner`, and override only the 1 method in subclasses" },
+        { "id": "c", "text": "Leave the other 11 methods unimplemented" },
+        { "id": "d", "text": "Use Singleton instead" }
+      ],
+      "answer": ["b"],
+      "explanation": "A base decorator centralizes boilerplate pass-through delegation so concrete decorators only override the methods they augment."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens to the original unwrapped component when you wrap it in decorators?",
+      "options": [
+        { "id": "a", "text": "It is mutated in place" },
+        { "id": "b", "text": "It is garbage collected immediately" },
+        { "id": "c", "text": "It remains untouched and can still be used directly" },
+        { "id": "d", "text": "Its class is dynamically rewritten" }
+      ],
+      "answer": ["c"],
+      "explanation": "Decorator uses composition, not mutation; callers holding a reference to the original component still see its original behavior."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In a stream decorator (`UpperCaseStream(BufferedStream(MemoryStream()))`), what common bug occurs if a wrapper forgets to forward `flush()` and `close()`?",
+      "options": [
+        { "id": "a", "text": "Buffered data may never be written or underlying resources may leak" },
+        { "id": "b", "text": "The compiler refuses to build" },
+        { "id": "c", "text": "The stream automatically converts to JSON" },
+        { "id": "d", "text": "All reads become uppercase" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every decorator must faithfully delegate lifecycle methods like `flush()` and `close()` (and `closed` state) down the chain."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In ASP.NET Core DI, libraries like Scrutor let you register decorators using `.Decorate<IService, LoggingDecorator>()` without changing callers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scrutor wraps the existing registration in the DI container so consumers injecting `IService` transparently receive the decorated chain."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a major pitfall of overusing the Decorator pattern?",
+      "options": [
+        { "id": "a", "text": "It prevents polymorphism" },
+        { "id": "b", "text": "Deeply nested wrapper chains make debugging stack traces and configuration order harder" },
+        { "id": "c", "text": "It forces you to use global variables" },
+        { "id": "d", "text": "It cannot be unit tested" }
+      ],
+      "answer": ["b"],
+      "explanation": "Many small wrappers can obscure which layer threw an exception or swallowed a return value, and misordered registration causes subtle bugs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When writing a Python function `@decorator`, why should you apply `@functools.wraps(func)` to the inner wrapper function?",
+      "options": [
+        { "id": "a", "text": "To make the function asynchronous" },
+        { "id": "b", "text": "To preserve the wrapped function's `__name__`, `__doc__`, and signature metadata" },
+        { "id": "c", "text": "To enforce static typing at runtime" },
+        { "id": "d", "text": "To cache return values automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "Without `@functools.wraps(func)`, introspection tools, debuggers, and test runners see `'wrapper'` instead of the original function's name and docstring."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does Decorator compare to Adapter?",
+      "options": [
+        { "id": "a", "text": "Decorator keeps the same interface and adds behavior; Adapter changes an incompatible interface into the expected one" },
+        { "id": "b", "text": "Adapter is stackable while Decorator is never stackable" },
+        { "id": "c", "text": "Decorator is a creational pattern while Adapter is behavioral" },
+        { "id": "d", "text": "They are different names for the exact same pattern" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decorator preserves the interface so wrappers stack seamlessly; Adapter bridges two mismatched interfaces."
+    }
+  ]
+}

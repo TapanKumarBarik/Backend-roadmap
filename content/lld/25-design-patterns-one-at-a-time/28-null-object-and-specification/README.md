@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Do-nothing object instead of null; rule as a combinable object.** Use both where they remove branches.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `NullLogger` next to `Logger` and a `PremiumCustomer AND ActiveCustomer` specification.
 
 
@@ -1159,6 +1161,67 @@ Modern nullability (C# `?`, Optional) helps, but NO is still a design choice for
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. When is Null Object the right choice, and when does it hide bugs?</strong></summary>
+
+**Answer:** Use Null Object when doing nothing is valid behavior (e.g. `NullLogger`, `logging.NullHandler`, `NoDiscount`). Never use it for missing required entities or failed lookups where callers need an explicit error.
+
+</details>
+
+<details>
+<summary><strong>2. What does the Specification pattern encapsulate?</strong></summary>
+
+**Answer:** A reusable boolean business rule (`is_satisfied_by(candidate)`) that can be composed with `and` (`&`), `or` (`|`), and `not` (`~`).
+
+</details>
+
+<details>
+<summary><strong>3. What are the three places a single Specification can be reused?</strong></summary>
+
+**Answer:** In-memory collection filtering, domain object validation, and database queries (when translated to SQL/expression trees, as in `Ardalis.Specification`).
+
+</details>
+
+<details>
+<summary><strong>4. How does Specification keep a Repository interface small?</strong></summary>
+
+**Answer:** Instead of adding dozens of methods like `find_by_status_and_country_and_min_total`, the repository exposes `find(spec)` and callers compose specifications.
+
+</details>
+
+<details>
+<summary><strong>5. How does Specification differ from Strategy?</strong></summary>
+
+**Answer:** Strategy swaps an arbitrary algorithm or action; Specification is specifically a composable boolean predicate (`bool`) for matching/filtering rules.
+
+</details>
+
+<details>
+<summary><strong>6. Do C# nullable types (`T?`) and Python `Optional[T]` make Null Object obsolete?</strong></summary>
+
+**Answer:** No—nullable types enforce that you *write* null checks, whereas Null Object eliminates the null-check *branching* altogether by providing neutral polymorphic behavior.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Null Object and Specification](/practice/quiz/lld-dp-28-null-object-specification/).
+
+> [!cheatsheet] Null Object and Specification — Master Cheat Sheet
+> ### 1. Null Object
+> - **Intent:** Neutral, do-nothing implementation of an interface (`NullLogger`, `Stream.Null`, `logging.NullHandler`).
+> - **Rule:** Only use when "do nothing" is safe and expected; never mask missing required domain data.
+>
+> ### 2. Specification
+> - **Intent:** Composable boolean predicate (`is_satisfied_by(x)`) with `&`, `|`, `~` (`and`, `or`, `not`).
+> - **Reuse:** Same rule validates entities, filters lists, and drives repository queries (`Expression<Func<T, bool>>`).
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Default optional collaborators (logger, metrics, tracer) to a Null Object at the boundary
+> - [ ] Never return a Null Object to hide a failed lookup or domain error
+> - [ ] Keep each Specification atomic and single-purpose so rules compose cleanly
+> - [ ] Use expression trees (not compiled `Func`) when translating C# Specifications to SQL
+
 ## Check yourself
 
 > [!check]
@@ -1184,6 +1247,13 @@ Modern nullability (C# `?`, Optional) helps, but NO is still a design choice for
 - [Python 3 Documentation: logging.NullHandler](https://docs.python.org/3/library/logging.handlers.html#logging.NullHandler)
 - [Ardalis.Specification: Specification Pattern in .NET EF Core](https://github.com/ardalis/Specification)
 
+
+## Summary
+
+- **Polymorphic no-ops (Null Object):** Replace scattered `if x is not None` checks with a neutral implementation when doing nothing is valid behavior (e.g., `NullLogger`).
+- **Don't mask failures:** Never use a Null Object for missing required entities or failed I/O where an explicit error is needed.
+- **Composable rules (Specification):** Wrap boolean business predicates into small objects that combine via `and`, `or`, and `not`.
+- **Single source of truth:** Reuse the same Specification for validation, in-memory filtering, and repository queries.
 
 ## Next
 

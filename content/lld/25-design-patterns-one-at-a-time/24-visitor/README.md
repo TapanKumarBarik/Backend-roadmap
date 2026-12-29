@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Stable nodes, growing operations.** Visitor is right only when the node types rarely change.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw an expression tree with `PrintVisitor` and `EvalVisitor`.
 
 
@@ -1040,6 +1042,67 @@ Don't: when node types change often; when 1-2 operations only
 
 ---
 
+## Quiz
+
+<details>
+<summary><strong>1. What is "double dispatch" in the Visitor pattern?</strong></summary>
+
+**Answer:** The executed method depends on the runtime type of **two** objects: `node.accept(visitor)` dispatches on the concrete node, which then calls `visitor.visit_X(self)` to dispatch on the concrete visitor.
+
+</details>
+
+<details>
+<summary><strong>2. What is the Expression Problem trade-off of Visitor?</strong></summary>
+
+**Answer:** Adding a **new operation** is easy (just add one new Visitor class), whereas adding a **new node type** is hard because every existing Visitor must implement a new `visit_*` method.
+
+</details>
+
+<details>
+<summary><strong>3. Why are compiler ASTs (e.g. Roslyn `CSharpSyntaxVisitor`, Python `ast.NodeVisitor`) the classic use case for Visitor?</strong></summary>
+
+**Answer:** A language's syntax node types are stable, while tooling constantly adds new passes (type-checking, linting, formatting, optimization, code generation).
+
+</details>
+
+<details>
+<summary><strong>4. How does Visitor differ from Strategy?</strong></summary>
+
+**Answer:** Strategy swaps one algorithm for a single task; Visitor dispatches different type-specific operations across a heterogeneous tree or hierarchy of node types.
+
+</details>
+
+<details>
+<summary><strong>5. When is modern pattern matching (`match`/`case` or C# `switch`) or `singledispatch` enough instead of classic `accept()` Visitor?</strong></summary>
+
+**Answer:** When you don't need an interface-enforced exhaustiveness contract across external plugins and just want clean external functions over a closed set of node types.
+
+</details>
+
+<details>
+<summary><strong>6. Which pattern is most commonly paired with Visitor?</strong></summary>
+
+**Answer:** **Composite**—Composite builds the recursive tree structure, and Visitor adds multiple independent operations over that tree.
+
+</details>
+
+For more practice, take the full 16-question quiz set: [Design Patterns: Visitor](/practice/quiz/lld-dp-24-visitor/).
+
+> [!cheatsheet] Visitor — Master Cheat Sheet
+> ### 1. Double Dispatch Mechanics
+> - **Node:** `accept(v)` calls `v.visit_<NodeType>(self)`.
+> - **Visitor:** Implements `visit_A`, `visit_B`, ... for every concrete node type.
+>
+> ### 2. When to Use / Avoid
+> - **Use:** Stable node hierarchy + many growing operations (ASTs, LINQ `ExpressionVisitor`, document exports).
+> - **Avoid:** Frequently changing node types, or only 1–2 simple operations where `match`/`switch` or `functools.singledispatch` is simpler.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Verify that node types are stable before committing to Visitor
+> - [ ] Keep operations grouped by concern in separate Visitor classes
+> - [ ] Expose only the minimal public node state needed by visitors
+> - [ ] Consider `match`/`switch` or `singledispatch` in modern Python/C# to cut boilerplate
+
 ## Check yourself
 
 > [!check]
@@ -1064,6 +1127,13 @@ Don't: when node types change often; when 1-2 operations only
 - [Python 3 Documentation: functools.singledispatch](https://docs.python.org/3/library/functools.html#functools.singledispatch)
 - [Refactoring.Guru: Visitor Design Pattern](https://refactoring.guru/design-patterns/visitor)
 
+
+## Summary
+
+- **Externalize operations:** Visitor moves operations out of a stable node hierarchy into separate visitor classes using double dispatch (`accept` + `visit_X`).
+- **The Expression Problem trade-off:** Adding new operations is easy (one new visitor), while adding new node types requires updating every visitor.
+- **Real-world home:** Ideal for compiler ASTs, expression trees (`ExpressionVisitor`), and Composite structures with many passes.
+- **Modern alternatives:** For closed node sets with few passes, structural `match`/`switch` or `functools.singledispatch` avoids `accept()` boilerplate.
 
 ## Next
 

@@ -1,0 +1,213 @@
+{
+  "title": "Design Patterns: Pattern Comparison Drills",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/25-design-patterns-one-at-a-time/29-pattern-comparison-drills/README.md",
+  "description": "Separating look-alike design patterns by intent: Strategy vs State, Decorator vs Proxy vs Adapter, Factory vs Abstract Factory vs Builder, and Observer vs Mediator.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What separates look-alike design patterns when their UML class diagrams look nearly identical?",
+      "options": [
+        { "id": "a", "text": "The programming language used" },
+        { "id": "b", "text": "Their intent: what varies, who decides, and what goal the structure serves" },
+        { "id": "c", "text": "The number of private fields" },
+        { "id": "d", "text": "Whether methods are named `run()` or `execute()`" }
+      ],
+      "answer": ["b"],
+      "explanation": "Intent—not box-and-arrow shape—is what distinguishes Strategy from State or Decorator from Proxy."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the one-sentence difference between Strategy and State?",
+      "options": [
+        { "id": "a", "text": "In Strategy, the caller/client chooses the algorithm; in State, the object transitions its own behavior internally based on events" },
+        { "id": "b", "text": "Strategy uses inheritance; State uses global functions" },
+        { "id": "c", "text": "State is only for UI; Strategy is only for payments" },
+        { "id": "d", "text": "Strategy has multiple classes; State has only one class" }
+      ],
+      "answer": ["a"],
+      "explanation": "Ask 'who chooses the next behavior?': the client/DI (Strategy) vs the state machine itself (State)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Decorator, Proxy, and Adapter all wrap another object. How do their intents differ?",
+      "options": [
+        { "id": "a", "text": "Decorator ADDS behavior (same interface); Proxy CONTROLS access/lifecycle (same interface); Adapter TRANSLATES an incompatible interface" },
+        { "id": "b", "text": "Adapter keeps the same interface; Decorator changes it" },
+        { "id": "c", "text": "Proxy always stacks 5 layers; Decorator only wraps once" },
+        { "id": "d", "text": "They all do the exact same thing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Decorator and Proxy preserve the target interface (adding responsibilities vs gating/lazy-loading/caching), while Adapter bridges two mismatched interfaces."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do Factory Method, Abstract Factory, and Builder differ?",
+      "options": [
+        { "id": "a", "text": "Factory Method picks WHICH concrete type; Abstract Factory creates a FAMILY of matching types; Builder controls HOW a complex object is assembled step by step" },
+        { "id": "b", "text": "Builder is only for strings; Factory Method is only for singletons" },
+        { "id": "c", "text": "Abstract Factory cannot use interfaces" },
+        { "id": "d", "text": "They are all behavioral patterns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each creational pattern answers a different question: which subtype, which compatible family, or how to construct step-by-step."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do Observer and Mediator differ in how they coordinate objects?",
+      "options": [
+        { "id": "a", "text": "Observer broadcasts 1-to-many from a subject to unknown listeners; Mediator acts as a central hub deciding how N peers communicate" },
+        { "id": "b", "text": "Observer is synchronous; Mediator is always distributed over Kafka" },
+        { "id": "c", "text": "Mediator broadcasts blindly to everyone without rules" },
+        { "id": "d", "text": "Observer requires colleagues to know each other" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observer is decoupled one-way event broadcast; Mediator is centralized multi-way coordination."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do Facade and Adapter differ?",
+      "options": [
+        { "id": "a", "text": "Adapter translates one incompatible interface to an expected interface; Facade simplifies a complex subsystem of many classes behind a clean entry point" },
+        { "id": "b", "text": "Facade cannot wrap more than one class" },
+        { "id": "c", "text": "Adapter simplifies 20 classes into one" },
+        { "id": "d", "text": "Facade is creational" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adapter makes two existing interfaces compatible; Facade defines a new, simpler API over a multi-part subsystem."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Chain of Responsibility and Decorator differ when both wrap/link handlers?",
+      "options": [
+        { "id": "a", "text": "A Decorator always delegates to its wrapped component to add behavior; a Chain handler may handle and short-circuit without calling the next handler" },
+        { "id": "b", "text": "Decorator cannot be stacked" },
+        { "id": "c", "text": "Chain of Responsibility always runs every handler" },
+        { "id": "d", "text": "Decorator is only for UI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-circuiting (stopping the request) is the hallmark of Chain/middleware; Decorator always augments the inner call."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do Command and Strategy differ?",
+      "options": [
+        { "id": "a", "text": "Command encapsulates a specific request/action (often with receiver, parameters, queueing, and undo); Strategy encapsulates an interchangeable algorithm for how to do a task" },
+        { "id": "b", "text": "Strategy supports undo; Command does not" },
+        { "id": "c", "text": "Command cannot be stored in a list" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Command represents *what* action to run (and possibly reverse/queue); Strategy represents *how* an algorithm computes a result."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do Template Method and Strategy solve the same problem differently?",
+      "options": [
+        { "id": "a", "text": "Template Method uses inheritance (base class fixes step order, subclasses override hooks); Strategy uses composition (caller injects a swappable collaborator)" },
+        { "id": "b", "text": "Template Method uses composition; Strategy uses inheritance" },
+        { "id": "c", "text": "Strategy cannot vary steps" },
+        { "id": "d", "text": "Template Method is creational" }
+      ],
+      "answer": ["a"],
+      "explanation": "Template Method locks the skeleton via subclassing; Strategy achieves flexibility via composition and runtime swapping."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Facade and Mediator are identical because both wrap multiple classes.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Subsystem classes behind a Facade don't know the Facade exists (one-way simplification); colleagues explicitly talk through a Mediator (two-way coordination)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which pattern fits: 'Wrap a `PaymentGateway` to check an auth token and rate-limit calls before forwarding, keeping the exact same `charge()` signature'?",
+      "options": [
+        { "id": "a", "text": "Proxy (Protection/Rate-Limiting Proxy)" },
+        { "id": "b", "text": "Builder" },
+        { "id": "c", "text": "Memento" },
+        { "id": "d", "text": "Interpreter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Controlling access to the wrapped object without changing its interface is the Proxy pattern."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which pattern fits: 'A `VendingMachine` behaves differently for `insert_coin()` depending on whether it is Idle, HasCoin, or Dispensing, and transitions itself'?",
+      "options": [
+        { "id": "a", "text": "State" },
+        { "id": "b", "text": "Strategy" },
+        { "id": "c", "text": "Flyweight" },
+        { "id": "d", "text": "Adapter" }
+      ],
+      "answer": ["a"],
+      "explanation": "The machine's internal state determines legal actions and drives its own transitions—classic State pattern."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do Composite and Decorator differ despite both being recursive wrappers?",
+      "options": [
+        { "id": "a", "text": "Composite aggregates 0..N children into a part-whole tree; Decorator wraps 1 inner component to add responsibilities" },
+        { "id": "b", "text": "Composite wraps only 1 child; Decorator wraps many" },
+        { "id": "c", "text": "Decorator cannot share the component interface" },
+        { "id": "d", "text": "Composite is behavioral" }
+      ],
+      "answer": ["a"],
+      "explanation": "Composite is a 1-to-many tree structure; Decorator is a 1-to-1 behavioral wrapper chain."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do Bridge and Adapter differ?",
+      "options": [
+        { "id": "a", "text": "Bridge is designed up front so two dimensions (abstraction and implementation) vary independently; Adapter is applied retroactively to make incompatible existing classes work together" },
+        { "id": "b", "text": "Bridge is creational; Adapter is behavioral" },
+        { "id": "c", "text": "Adapter is designed up front; Bridge is only for legacy code" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bridge prevents a Cartesian explosion of subclasses by design; Adapter is a compatibility shim for existing interfaces."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In an interview comparison question, stating the difference in intent in one sentence followed by a concrete code/domain example is stronger than reciting UML diagrams.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Leading with intent + concrete example immediately proves you know when to choose each pattern in real systems."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How do Flyweight and Object Pool differ?",
+      "options": [
+        { "id": "a", "text": "Flyweight shares immutable intrinsic state concurrently across many callers; Object Pool lends out mutable, exclusive resources (like DB connections) one borrower at a time" },
+        { "id": "b", "text": "Object Pool is immutable; Flyweight is mutable and exclusive" },
+        { "id": "c", "text": "Flyweight is only for databases" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flyweights are shared simultaneously (immutable); pooled objects are checked out exclusively and returned."
+    }
+  ]
+}

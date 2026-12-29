@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Problem, then name, then tiny structure, then trade-off, then where you have seen it.** Naming the pattern last proves you know why it exists.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), pick any pattern from this track and draw it in the five beats.
 
 
@@ -571,6 +573,70 @@ YAGNI: add the pattern when the 2nd variant appears
 > - I can draw the smallest structure that shows the idea
 > - I can name one trade-off and one place you have seen it
 > - I can tell when a pattern is the wrong answer
+
+> [!cheatsheet] How to Answer Any Pattern Question — Master Cheat Sheet
+> ### 1. The 5-Beat Senior Framework
+> - **1. Intent & Pain:** Start from the concrete code smell (e.g., growing `if/elif` branch, hard-wired `new`) before naming the pattern.
+> - **2. Structure:** Sketch the minimal 2–4 box relationship (Client/Context -> Abstraction <- Concrete implementations).
+> - **3. Real-World Case:** Cite a production example (`IHttpClientFactory`, `ILogger`, ASP.NET middleware, `functools.lru_cache`).
+> - **4. Trade-Offs & YAGNI:** Name the cost (indirection, class proliferation) and when a lookup table or plain function wins.
+>
+> ### 2. Interview Verification Checklist
+> - [ ] State the problem or pain point before saying the pattern name
+> - [ ] Draw only the minimal classes/interfaces needed to show who calls whom
+> - [ ] Check whether a dict/lookup table or `Callable`/`Func<>` solves it more simply
+> - [ ] Name one real framework usage and one concrete downside
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question How to Answer Any Pattern Question Quiz](/practice/quiz/lld-dp-01-how-to-answer-pattern/).
+
+<details>
+<summary><strong>1. Why should you start a pattern answer with the pain rather than the pattern name?</strong></summary>
+
+Starting with the pain (such as a growing conditional or tight coupling) proves you understand *why* the pattern exists and what architectural tension it resolves, rather than reciting memorized UML diagrams.
+</details>
+
+<details>
+<summary><strong>2. In the fee puzzle, why did the lookup table survive adding <code>"truck"</code> without editing function code?</strong></summary>
+
+Data replaced branches: adding <code>FEES["truck"] = (50, 9)</code> extended behaviour through data rather than modifying <code>fee_branching</code>, which raised <code>ValueError</code> for the unknown kind.
+</details>
+
+<details>
+<summary><strong>3. What are the three Gang of Four (GoF) pattern categories?</strong></summary>
+
+<strong>Creational</strong> (how objects are instantiated), <strong>Structural</strong> (how classes and objects are composed), and <strong>Behavioral</strong> (how objects communicate and distribute responsibilities).
+</details>
+
+<details>
+<summary><strong>4. When is a lambda or plain function better than a Strategy or Command class?</strong></summary>
+
+When the behaviour has a single operation and holds no mutable state; passing a <code>Callable</code> in Python or <code>Func&lt;T&gt;</code> in C# avoids unnecessary interfaces and class proliferation.
+</details>
+
+<details>
+<summary><strong>5. What is "Patternitis" (or the Golden Hammer antipattern)?</strong></summary>
+
+Applying design patterns preemptively to trivial or static code (violating YAGNI and KISS), which adds accidental complexity, extra files, and indirection without real benefit.
+</details>
+
+<details>
+<summary><strong>6. Someone asks you to "design a notification system." When should you mention design patterns?</strong></summary>
+
+Only after gathering requirements and identifying what varies (for example, channels varying suggests Strategy/Factory, and multiple listeners suggest Observer) so the pattern labels a structure you already justified.
+</details>
+
+---
+
+## Summary
+
+- **Five-beat structure:** Answer every pattern question with pain/intent, minimal structure, real-world usage, trade-offs, and when not to use it.
+- **Data and functions first:** Many "patterns" for static rules or stateless single-method contracts collapse cleanly into lookup tables or first-class functions (`Callable` / `Func<>`).
+- **Avoid Patternitis:** Introduce a pattern when a second variant or coupling pain actually appears, not for speculative future flexibility.
+- **GoF taxonomy:** Creational patterns manage instantiation, Structural patterns compose objects, and Behavioral patterns coordinate collaboration.
 
 ## Go deeper on the site
 
