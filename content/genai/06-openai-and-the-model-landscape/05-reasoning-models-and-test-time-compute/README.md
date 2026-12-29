@@ -247,6 +247,8 @@ rejected parameter: (400, {'error': {'message': "Unsupported parameter: 'tempera
 - **An ordinary model with a limit of 30** returns 30 words, `cut`, with 0 hidden tokens: the two failures are different and need different handling, a cut answer is usable as a preview, an empty one is not.
 - **Rejected parameters.** The stand-in returns a 400 for `temperature` on the reasoner (its own policy, modelled on the guide's warning above). The rule on a real model is on its page.
 
+<!-- play: genai-api-budget -->
+
 ### 4.2 Sampling several answers and voting
 
 The second way to spend compute needs no special model. This program draws N answers from a made-up answer distribution (invented probabilities), takes a plurality vote (ties broken at random) and measures how often the vote is right in 20,000 trials per setting, with a fixed seed. It also prints the token and time arithmetic for N parallel and N sequential samples at 300 tokens each and a made-up 50 tokens per second.
