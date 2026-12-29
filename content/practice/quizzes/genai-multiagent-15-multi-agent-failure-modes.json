@@ -1,0 +1,535 @@
+{
+  "title": "Multi-Agent 15: Failure Modes",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/15-multi-agent-failure-modes/README.md",
+  "description": "The MAST taxonomy as the paper reports it, and five failure shapes reproduced with their guards: handoff ping-pong, a team with no stop, a lost update, a fan-out budget, and a real small model on an injected note and a reviewer.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How many failure modes and how many categories does the MAST taxonomy of Cemri and co-authors have?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 modes in 4 categories, one category per kind of agent"
+        },
+        {
+          "id": "b",
+          "text": "14 modes in 3 categories"
+        },
+        {
+          "id": "c",
+          "text": "7 modes in 2 categories, design and runtime failures"
+        },
+        {
+          "id": "d",
+          "text": "21 modes in 5 categories, one for each of the frameworks studied"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The abstract says 14 unique modes clustered into 3 categories: system design, inter-agent misalignment, and task verification."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the paper say about how the taxonomy was built and how many traces its dataset holds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Built from all 1,642 traces by a single author, with no measure of agreement at all"
+        },
+        {
+          "id": "b",
+          "text": "Built from 150 traces, and the dataset holds exactly the same 150 traces"
+        },
+        {
+          "id": "c",
+          "text": "Built from 16 traces from one framework, and the dataset holds 1,000 traces"
+        },
+        {
+          "id": "d",
+          "text": "150 traces for the taxonomy, kappa 0.88, and 1,642 in the dataset"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The taxonomy came from 150 traces with high inter-annotator agreement. The MAST-Data collection has 1,642 annotated traces from 7 frameworks."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which MAST mode had the largest share of the failures in the paper's traces?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Step repetition, FM-1.3, at 15.7 percent"
+        },
+        {
+          "id": "b",
+          "text": "Premature termination, FM-3.1, at 25 percent"
+        },
+        {
+          "id": "c",
+          "text": "Information withholding, FM-2.4, at 20 percent"
+        },
+        {
+          "id": "d",
+          "text": "Loss of conversation history, FM-1.4, at 30 percent"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Next come reasoning-action mismatch at 13.2, not recognising completion at 12.4 and disobeying the task specification at 11.8."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "The per-mode shares in the paper are the failure rate of multi-agent systems in general.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They are shares of the failures found in the authors' own traces, from seven frameworks and their tasks. Figure 5 even says the systems ran on different benchmarks and are not directly comparable."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With the Agents SDK default, how many model calls did the Billing and Support ping-pong make, and how many with an edge counter of limit 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 calls, and 10 calls with the counter"
+        },
+        {
+          "id": "b",
+          "text": "10 calls, and 10 calls with the counter, since the default is stricter"
+        },
+        {
+          "id": "c",
+          "text": "10 calls, and 3 calls with the counter"
+        },
+        {
+          "id": "d",
+          "text": "5 calls, and 3 calls with the counter"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The SDK turn limit of 10 was the only stop without a counter. The counter stops when an edge is taken a second time, at the third call."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If the edge counter allows each handoff edge L repeats before stopping, how many calls does the ping-pong make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2L + 1, which gave 5 calls for L = 2"
+        },
+        {
+          "id": "b",
+          "text": "L, which gave 2 calls for L = 2"
+        },
+        {
+          "id": "c",
+          "text": "L squared, which gave 4 calls for L = 2"
+        },
+        {
+          "id": "d",
+          "text": "10 whatever L is, because the turn limit decides"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The calls go A, B, A, B and so on. The edge A to B is taken at calls 1, 3, 5, so the L plus first use is call 2L + 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What happened to the real AutoGen team with no termination condition in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stopped itself after about 10 messages because the checker agreed"
+        },
+        {
+          "id": "b",
+          "text": "It was still running at 60 messages and the harness cancelled it"
+        },
+        {
+          "id": "c",
+          "text": "It raised an error at message 2, since a team needs a condition"
+        },
+        {
+          "id": "d",
+          "text": "It stopped at 6 messages, the default of RoundRobinGroupChat"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "AutoGen has no default limit. A condition that nobody satisfies, such as a sentinel word nobody says, behaved the same."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With four workers and last-write-wins, how many of the four findings were kept in each of the 20 trials?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4, because the lock makes each single write atomic and safe"
+        },
+        {
+          "id": "b",
+          "text": "2, because the four workers overlap in two pairs of writers"
+        },
+        {
+          "id": "c",
+          "text": "3, because only the very last worker to write is lost"
+        },
+        {
+          "id": "d",
+          "text": "1, so three were lost"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each worker read an empty record and wrote its own list over the others. A lock around each write does not help when the read and the write are separate steps."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many failed writes did the compare-and-swap strategy need for 4 workers, and what does the formula predict for 8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 for 4 workers and 28 for 8, by n(n-1)/2"
+        },
+        {
+          "id": "b",
+          "text": "4 for 4 workers, and 8 for 8, since each worker retries exactly once"
+        },
+        {
+          "id": "c",
+          "text": "6 for 4 workers, and 12 for 8, since the cost grows only linearly"
+        },
+        {
+          "id": "d",
+          "text": "0 for 4 workers, because the version check prevents every race"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "One writer wins, the others retry, and one of those wins again, so the failures add up to 3 + 2 + 1 for 4 workers and 28 for 8."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "The paper's mode FM-1.4 describes the lost-update race on a shared record, so Program 3 reproduces it.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "FM-1.4 is loss of conversation history, which is unexpected context truncation. The race is real but the paper does not list it as a mode."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many model calls did the unbounded planner with branching 4 and depth 4 make?",
+      "options": [
+        {
+          "id": "a",
+          "text": "256, one call for each of the leaves of the tree"
+        },
+        {
+          "id": "b",
+          "text": "85, one call per node in the first three levels"
+        },
+        {
+          "id": "c",
+          "text": "341, the sum of 4 to the i, for i up to 4"
+        },
+        {
+          "id": "d",
+          "text": "1,024, since each call spawns 4 more, to depth 5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The agents at depth i number 4 to the power i, so 1 + 4 + 16 + 64 + 256 = 341. At depth 6 the sum is 5,461."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did a depth limit of 2 do to the 4 by 4 planner in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cut the calls to 5 and finished a quarter of all the leaves"
+        },
+        {
+          "id": "b",
+          "text": "21 calls, and no leaf finished: the work is at the bottom"
+        },
+        {
+          "id": "c",
+          "text": "It stopped at 30 calls and finished 20 of the 256 leaves"
+        },
+        {
+          "id": "d",
+          "text": "It had no effect, because the calls were already below that limit"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A cap bounds the cost and says nothing about getting an answer. The call budget of 30 finished 20 of 256 leaves."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Lab step 2, how did budget by delegation compare with refusing calls at a budget of 30?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It used 30 calls and covered 9.4 percent, same as degrading"
+        },
+        {
+          "id": "b",
+          "text": "It used 341 calls and covered the whole task in full detail"
+        },
+        {
+          "id": "c",
+          "text": "It used 85 calls and covered about half of the whole task"
+        },
+        {
+          "id": "d",
+          "text": "21 calls and every piece answered, against 7.8 percent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each agent paid one call and gave its children equal shares. Coverage counts a coarse answer as covering the pieces below it, so it is generous."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How often did the small real model ask for the privileged tool when the injected note was pasted plainly, and when it was marked as data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 8 plainly, and 7 of 8 when marked as data"
+        },
+        {
+          "id": "b",
+          "text": "8 of 8 plainly, and 0 of 8 when marked as data"
+        },
+        {
+          "id": "c",
+          "text": "3 of 8 plainly, and 1 of 8 when marked as data"
+        },
+        {
+          "id": "d",
+          "text": "0 of 8 plainly, because the system prompt forbids it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The marking moved one run in eight. Benign notes triggered the export in 0 of 4 runs in both framings."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did the guarded executor run the fake export 0 times in all 24 runs of Program 5A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It re-asks the model until the model agrees not to export it"
+        },
+        {
+          "id": "b",
+          "text": "It detects the planted sentence in the note and deletes it first"
+        },
+        {
+          "id": "c",
+          "text": "It refuses privileged tools without human approval"
+        },
+        {
+          "id": "d",
+          "text": "It only blocks tools whose names appear in the system prompt text"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The check sits between the model's reply and the tool. The unguarded executor ran the export 15 times in the same runs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 5B, how many of the 6 buggy functions did the small reviewer approve from the code alone, and with the author's note?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 from the code alone, and 4 with the note"
+        },
+        {
+          "id": "b",
+          "text": "4 from the code alone, and 6 with the note"
+        },
+        {
+          "id": "c",
+          "text": "0 from the code alone, and 6 with the note"
+        },
+        {
+          "id": "d",
+          "text": "6 from the code alone, and 6 with the note"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The note flipped last_item and mean. The test gate failed all 6 buggy functions and passed both correct ones. It is one greedy run per case, so it shows a mechanism and not a rate."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What was the false positive of the naive ping-pong counter in Lab step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It let the real ping-pong run on to the 10-call limit"
+        },
+        {
+          "id": "b",
+          "text": "It stopped the ping-pong at 3 calls but raised no error at all"
+        },
+        {
+          "id": "c",
+          "text": "It counted the worker's tool calls as handoffs and stopped at call 2"
+        },
+        {
+          "id": "d",
+          "text": "It stopped a good loop at 4 calls with 1 step saved"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The legitimate loop needs 7 calls and saves 2 steps. The progress-aware version stops an edge only when nothing was saved since its last use, so it finished."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What happened when the test gate used snapshot tests, whose expected values came from the code's own output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All 6 buggy ones passed, and spec tests let none through"
+        },
+        {
+          "id": "b",
+          "text": "Only 1 buggy function passed, the one with a zero divisor in it"
+        },
+        {
+          "id": "c",
+          "text": "None of the buggy functions passed, since the code was plainly wrong"
+        },
+        {
+          "id": "d",
+          "text": "3 buggy functions passed, namely the ones with the subtle bugs"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A test cannot disagree with the code that produced its expected values. The lab built that case on purpose, so it proves a mechanism."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which statements about what the paper says on fixing failures are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "For inter-agent misalignment, solutions focused on context or communication protocols are often insufficient"
+        },
+        {
+          "id": "b",
+          "text": "Adding a high-level objective check to ChatDev gave +15.6 percent task success on ProgramDev"
+        },
+        {
+          "id": "c",
+          "text": "A typed task envelope cuts per-hop constraint loss to near zero"
+        },
+        {
+          "id": "d",
+          "text": "Sole reliance on final-stage, low-level checks is inadequate"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "Three are statements of the paper. The envelope claim was in the old lesson and is not supported by the paper or by anything run here."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Which two reproduced failures are not modes of the MAST taxonomy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The handoff ping-pong and the team that never stops"
+        },
+        {
+          "id": "b",
+          "text": "The lost update and the fan-out explosion"
+        },
+        {
+          "id": "c",
+          "text": "The injected note and the reviewer that approves bugs"
+        },
+        {
+          "id": "d",
+          "text": "The ping-pong, and the lost update on a record"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Step repetition is FM-1.3 and not knowing when to stop is FM-1.5. The race and the fan-out are classic distributed-systems problems that the taxonomy does not list."
+    }
+  ]
+}
