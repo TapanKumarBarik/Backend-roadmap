@@ -2,6 +2,13 @@
   "corrections": [
     {
       "date": "2026-12-29",
+      "page": "genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics",
+      "title": "Cosine Similarity and Distance Metrics: Measuring Closeness in Vector Space",
+      "wrong": "The lesson said each stored vector in its random-lengths simulation was scaled by one factor e^(sigma g), but the program drew a fresh random factor for every coordinate, which changes the direction as well as the length. The printed overlaps (8.0 and 7.6 of 10 at sigma 0.25, 6.6 and 5.2 at 0.5, 4.3 and 2.2 at 1.0) therefore did not measure what the text said. The lesson also wrote the cosine of document B as 0.9997 (it is 0.99977, which rounds to 0.9998), and its lab said B=[0.5, 0.1] has cosine 0.99999 and the same direction as before (it is exactly half of the query, so its cosine is exactly 1).",
+      "changed": "The program now scales each vector by one factor, as the text says, and the table was re-run: the dot product keeps 6.1, 4.5 and 2.8 of 10 and L2 keeps 5.7, 4.3 and 4.0 at sigma 0.25, 0.5 and 1.0. At sigma 1.0 L2 now agrees with cosine more than the dot product does, the reverse of the old table. The cosine reads 0.9998 and the lab states that B is exactly half of the query, so A and B tie at exactly 1. The quiz question about the simulation was updated."
+    },
+    {
+      "date": "2026-12-29",
       "page": "genai/12-agent-orchestration-and-multi-agent-systems",
       "title": "Track 12: Agent Orchestration & Multi-Agent Systems",
       "wrong": "Lessons in this track carried a \"Production War Story Post-Mortem\" section: an outage or loss with a severity, a duration, a cost and percentages. These incidents were written for the lesson and did not happen; the lessons were presented as if drawn from production. Several framework claims were also out of date: AutoGen was presented as the recommended stable stack, and two of the libraries the lessons taught (langgraph-swarm, langgraph-supervisor) have since been archived or de-recommended.",
