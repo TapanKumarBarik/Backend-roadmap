@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik', 'genaip', 'genair', 'genaiq'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik', 'genaip', 'genair', 'genaiq', 'genais', 'genait', 'genaiu'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -245,6 +245,18 @@ export const PIECES = {
   'genai-swiglu': () => import('./widgets/genaiSwiglu.js'),
   'genai-norm': () => import('./widgets/genaiNorm.js'),
   'genai-moe-router': () => import('./widgets/genaiMoeRouter.js'),
+  'genai-lc-crash': () => import('./widgets/genaiLcCrash.js'),
+  'genai-lc-reducer': () => import('./widgets/genaiLcReducer.js'),
+  'genai-lc-recursion': () => import('./widgets/genaiLcRecursion.js'),
+  'genai-lc-resume': () => import('./widgets/genaiLcResume.js'),
+  'genai-lc-memory': () => import('./widgets/genaiLcMemory.js'),
+  'genai-lc-tools': () => import('./widgets/genaiLcTools.js'),
+  'genai-lc-fusion': () => import('./widgets/genaiLcFusion.js'),
+  'genai-lc-runaway': () => import('./widgets/genaiLcRunaway.js'),
+  'genai-lc-retry': () => import('./widgets/genaiLcRetry.js'),
+  'genai-lc-trim': () => import('./widgets/genaiLcTrim.js'),
+  'genai-lc-repair': () => import('./widgets/genaiLcRepair.js'),
+  'genai-lc-stream': () => import('./widgets/genaiLcStream.js'),
   'genai-agent-breaker': () => import('./widgets/genaiAgentBreaker.js'),
   'genai-agent-guards': () => import('./widgets/genaiAgentGuards.js'),
   'genai-agent-plan': () => import('./widgets/genaiAgentPlan.js'),
