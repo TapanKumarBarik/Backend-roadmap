@@ -1,7 +1,7 @@
 # Reservations, Savings Plans, and Spot
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 6 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [03-rightsizing-compute-workloads](../03-rightsizing-compute-workloads/README.md), [04-storage-and-data-cost-optimization](../04-storage-and-data-cost-optimization/README.md), [07-kubernetes-and-aks](../../07-kubernetes-and-aks/README.md)
+**Track 21: Cost Management & FinOps · Lesson 6 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [03-rightsizing-compute-workloads](../03-rightsizing-compute/README.md), [04-storage-and-data-cost-optimization](../04-storage-and-data-cost-optimization/README.md), [07-kubernetes-and-aks](../../07-aks/README.md)
 
 > [!sixty]
 > 1. **Rightsize first, commit second.** Locking in a Reserved Instance before rightsizing strands your commitment on capacity you no longer run.

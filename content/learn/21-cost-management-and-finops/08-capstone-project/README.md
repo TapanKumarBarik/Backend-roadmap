@@ -1,7 +1,7 @@
 # Capstone Project
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 9 of 9** · Prerequisites: [00–07](../README.md), [07-kubernetes-and-aks](../../07-kubernetes-and-aks/README.md), [09-infrastructure-as-code-with-terraform](../../09-infrastructure-as-code-with-terraform/README.md), [10-ci-cd-pipelines](../../10-ci-cd-pipelines/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [14-storage-and-databases](../../14-storage-and-databases/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+**Track 21: Cost Management & FinOps · Lesson 9 of 9** · Prerequisites: [00–07](../README.md), [07-kubernetes-and-aks](../../07-aks/README.md), [09-infrastructure-as-code-with-terraform](../../09-terraform-on-azure/README.md), [10-ci-cd-pipelines](../../10-cicd-and-gitops/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [14-storage-and-databases](../../14-databases-and-stateful-workloads/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
 
 > [!sixty]
 > 1. **Operate the full Inform → Optimize → Operate loop on real spend.** Five isolated commands are not FinOps; Part 1's amortized baseline feeds Parts 2–5 as one closed-loop system.

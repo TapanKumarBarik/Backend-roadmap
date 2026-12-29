@@ -666,7 +666,7 @@ kubectl get pv
 
 ## Quiz
 
-Test your understanding with these 6 quick questions, or take the full [16-question Storage (PV, PVC & StorageClass) Quiz](/practice/quiz/learn-k8s-06-storage-pv-pvc/).
+Test your understanding with these 6 quick questions, or take the full [16-question Storage (PV, PVC & StorageClass) Quiz](/practice/quiz/learn-k8s-06-storage-pv-and-pvc/).
 
 <details>
 <summary><strong>1. Why is a PVC stuck in <code>Pending</code> right after creation often completely normal when <code>WaitForFirstConsumer</code> is set?</strong></summary>

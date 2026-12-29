@@ -1,7 +1,7 @@
 # Rightsizing Compute
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 4 of 9** · Prerequisites: [02-budgets-and-alerts](../02-budgets-and-alerts/README.md), [07-aks/05](../../07-aks/05-scaling-hpa-and-cluster-autoscaler/README.md), [06-azure-container-apps/03](../../06-azure-container-apps/03-scaling-with-keda/README.md), [20-sre-practices](../../20-sre-practices/README.md)
+**Track 21: Cost Management & FinOps · Lesson 4 of 9** · Prerequisites: [02-budgets-and-alerts](../02-budgets-and-alerts/README.md), [07-aks/05](../../07-aks/05-scaling-aks-cluster-autoscaler-and-hpa/README.md), [06-azure-container-apps/03](../../06-azure-container-apps/03-scaling-with-keda/README.md), [20-sre-practices](../../20-sre-practices/README.md)
 
 > [!sixty]
 > 1. **Never rightsize on average utilization alone.** A bursty checkout service averaging 9% CPU with a 96% daily peak will get a downsize suggestion from Advisor that triggers an outage.
