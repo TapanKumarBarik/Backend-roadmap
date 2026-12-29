@@ -1,0 +1,535 @@
+{
+  "title": "Multi-Agent 12: AutoGen and SK",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/12-autogen-and-semantic-kernel/README.md",
+  "description": "The status of AutoGen, Semantic Kernel and Microsoft Agent Framework, stop conditions that fire on negations and on the task text, selectors that starve a member or fail and cost three calls a turn, the cost of a selector, quadratic prompt growth, and the guards that fix each.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did the AutoGen documentation home page say about the project when it was read for this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is in maintenance mode: security fixes continue and new features have stopped, with Semantic Kernel as the advised path"
+        },
+        {
+          "id": "b",
+          "text": "It was renamed Microsoft Agent Framework in place, so the autogen packages are the current releases"
+        },
+        {
+          "id": "c",
+          "text": "It is archived with no bug fixes, security fixes or support, and new users should start with Microsoft Agent Framework"
+        },
+        {
+          "id": "d",
+          "text": "It is stable and recommended for production, with Agent Framework as an optional add-on layer"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The page says the project has been archived and is no longer actively maintained, that Microsoft is not providing bug fixes, security fixes, new features or support, and that new users should start with Microsoft Agent Framework."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Semantic Kernel README say about its relation to Microsoft Agent Framework?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Semantic Kernel is now Microsoft Agent Framework, which it calls the enterprise-ready successor"
+        },
+        {
+          "id": "b",
+          "text": "Agent Framework is a plugin package that sits on top of Semantic Kernel and needs its kernel"
+        },
+        {
+          "id": "c",
+          "text": "The two are separate products for different languages and audiences, and neither one replaces the other"
+        },
+        {
+          "id": "d",
+          "text": "Agent Framework is the research branch, and Semantic Kernel stays the production framework"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The README opens with a notice that Semantic Kernel is now Microsoft Agent Framework and calls the new framework the enterprise-ready successor to Semantic Kernel."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, at which message did TextMentionTermination with the word APPROVE stop the review, and on whose line?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At message 7, on the SecurityAuditor's sentinel at the end of its second turn"
+        },
+        {
+          "id": "b",
+          "text": "At message 1, on the task text that the caller sent into the team"
+        },
+        {
+          "id": "c",
+          "text": "At message 4, on the SecurityAuditor's line saying it will not approve without a test"
+        },
+        {
+          "id": "d",
+          "text": "At message 3, on the Linter's line saying Do NOT APPROVE yet"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The condition is a substring test, so the negation contained the word. The run had 3 messages: the task, the Coder's patch and the Linter's Do NOT APPROVE yet."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why did the same condition scoped with sources set to the SecurityAuditor still stop early, at message 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The sources argument is ignored by the group chat and is applied only to single agents"
+        },
+        {
+          "id": "b",
+          "text": "The auditor's own line, I will not APPROVE without a test, contains the word as a substring"
+        },
+        {
+          "id": "c",
+          "text": "The scoped condition also read the Linter's line, because the Linter spoke just before"
+        },
+        {
+          "id": "d",
+          "text": "The message cap of the team ended the run at four messages, whatever the text said"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Scoping the source removed the Linter, but a negation from the allowed source still matches the substring. Only an exact sentinel the message ends with avoids it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What happened when the word APPROVE was in the task text and the condition was the plain text match?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The run stopped at message 1, before any agent spoke, because the task is the first message of the delta"
+        },
+        {
+          "id": "b",
+          "text": "The run ignored the task text, since the user message is never checked by a termination condition, and carried on to the sentinel"
+        },
+        {
+          "id": "c",
+          "text": "The run stopped after the Coder's first turn, since the Coder repeats the task in its reply"
+        },
+        {
+          "id": "d",
+          "text": "The team raised an error, because a stop word may not appear in the task"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The task message reached the condition like any other message, and its text contained the word. A source filter that excludes the user, or keeping the marker out of the task, avoids it."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the keyword of TokenUsageTermination for the total-token cap on autogen-agentchat 0.7.5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "max_total_tokens, plural, exactly as the older lesson and many tutorials write it"
+        },
+        {
+          "id": "b",
+          "text": "token_limit, which replaced the earlier keyword names in the 0.7 releases"
+        },
+        {
+          "id": "c",
+          "text": "max_total_token, singular, since max_total_tokens raised a TypeError"
+        },
+        {
+          "id": "d",
+          "text": "max_tokens, shared with the model client's own setting for the reply length"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The printed signature is (max_total_token, max_prompt_token, max_completion_token), all singular. The old lesson's max_total_tokens is not accepted."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In line E the token limit was 40 and the stop reason reported 60 tokens. What explains the overshoot?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The count included the system prompt twice, once for the team and once for the agent"
+        },
+        {
+          "id": "b",
+          "text": "The condition is checked after each speaker turn, so a turn can carry the total past the limit"
+        },
+        {
+          "id": "c",
+          "text": "The limit counts only completion tokens, and the prompt tokens were added on top of it"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer used by the framework differs from the one the lesson used, so the counts differ"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Termination is evaluated on the new messages after a turn finishes, so the cap stops the run after the turn that crossed it, not in the middle of that turn."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "MaxMessageTermination with a limit of 5 ended a round-robin run with how many agent turns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Four, because the task message is the first of the five counted messages"
+        },
+        {
+          "id": "b",
+          "text": "Five, since only the agents' own replies are counted by the condition"
+        },
+        {
+          "id": "c",
+          "text": "Six, since the check runs once more after the last allowed message"
+        },
+        {
+          "id": "d",
+          "text": "Three, since each agent turn adds one reply and one hidden summary message"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The run printed 5 messages with the Coder last: the task plus four turns (Coder, Linter, SecurityAuditor, Coder)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With a selector that only ever answered Coder or Linter, how many of 12 turns did the SecurityAuditor get with no fairness function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two, one at the start and one at the end, when the team reset its speaker order"
+        },
+        {
+          "id": "b",
+          "text": "Four, because the framework gives every member a turn in every window of three"
+        },
+        {
+          "id": "c",
+          "text": "Six, because allow_repeated_speaker is false and so the auditor fills the gaps"
+        },
+        {
+          "id": "d",
+          "text": "None: the turns went six to the Linter and six to the Coder"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The model-based selection was the only rule, and the scripted selector never named the auditor, so the auditor had zero turns. The framework adds no fairness of its own."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With a fairness window of 3 in selector_func, the model was asked only once in 12 turns. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model was cached after its first answer, so later turns reused the stored name"
+        },
+        {
+          "id": "b",
+          "text": "A very tight window lets the function decide nearly every turn, so it acts as a round robin"
+        },
+        {
+          "id": "c",
+          "text": "The framework skips the model whenever two members have the same number of turns"
+        },
+        {
+          "id": "d",
+          "text": "The window of 3 made the selector faster, so fewer attempts were needed per turn"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When the function returns a name, the model call is skipped. With a window of 3 it returned a name on nearly every turn, which is a round robin with extra bookkeeping."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does it mean when a selector_func returns None?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The team stops, since no speaker was chosen for the next turn"
+        },
+        {
+          "id": "b",
+          "text": "The previous speaker speaks again, since repeats are allowed in that case"
+        },
+        {
+          "id": "c",
+          "text": "The default model-based selection is used for that turn"
+        },
+        {
+          "id": "d",
+          "text": "The first participant in the list speaks, as the framework's fixed default"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The documentation says returning None from the custom selector function falls back to the model. A name skips the model call, and an invalid name raises ValueError."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For the same six turns, what did the selector team cost compared with the round-robin team in the run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 model calls and 1,678 prompt tokens, against 6 calls and 532 tokens"
+        },
+        {
+          "id": "b",
+          "text": "6 model calls and 1,146 prompt tokens, since the selector replaces the speaker's own call"
+        },
+        {
+          "id": "c",
+          "text": "12 model calls and 1,064 prompt tokens, since the selector prompt is the same size as the speaker's"
+        },
+        {
+          "id": "d",
+          "text": "9 model calls and 1,678 prompt tokens, since three of the six turns need no selection"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Six speaker calls (532 tokens) plus six selector calls (1,146 tokens) gave 12 calls and 1,678 tokens, 3.15 times the round-robin total."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "From the first six prompts (slope 32 tokens per message), the lesson predicted 9,048 prompt tokens for 24 round-robin turns. What was measured, and what does it show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4,520: the total grows linearly because each agent keeps only its own replies"
+        },
+        {
+          "id": "b",
+          "text": "9,040: the total grows with the square of the number of turns"
+        },
+        {
+          "id": "c",
+          "text": "9,040: the total grows with the cube of the turns because of the selector"
+        },
+        {
+          "id": "d",
+          "text": "12,000: the total grows faster than the prediction as the thread gets longer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The measured total was 9,040, within 0.09 percent of the prediction. Every agent re-reads the whole thread each turn, so the cost is quadratic in the number of turns."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the swarm run where the stand-in wrote transfer_to_Linter in mixed case, what happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The framework matched the name without regard to case, handed off to the Linter at once and finished the review in the normal way"
+        },
+        {
+          "id": "b",
+          "text": "The swarm raised an exception on the first call and stopped without any message cap"
+        },
+        {
+          "id": "c",
+          "text": "The Coder was replaced by the next agent in order after the first failed tool call"
+        },
+        {
+          "id": "d",
+          "text": "The tool was not found, the Coder kept the turn and called the model four times until the message cap ended the run"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The registered tool is transfer_to_linter in lower case. The result was an error that went back to the Coder, which looped; only the message cap stopped the run."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A SelectorGroupChat selector always answered banana. What did the lab show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9 selector calls for 3 turns, and all three turns went to the Coder"
+        },
+        {
+          "id": "b",
+          "text": "3 selector calls for 3 turns, and the turns rotated through the three members"
+        },
+        {
+          "id": "c",
+          "text": "1 selector call, then the framework switched to round robin for the rest of the run"
+        },
+        {
+          "id": "d",
+          "text": "9 selector calls for 3 turns, and a ValueError at the end naming the valid members"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each turn made 3 attempts and then fell back: to the first participant on turn 1 and to the previous speaker afterwards, with only a logged warning."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Semantic Kernel's SequentialOrchestration, what did the second agent receive as its input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The original task and the first agent's output, joined into one message"
+        },
+        {
+          "id": "b",
+          "text": "The whole thread so far, as in an AutoGen round-robin team"
+        },
+        {
+          "id": "c",
+          "text": "Only the first agent's output, not the original task"
+        },
+        {
+          "id": "d",
+          "text": "Nothing: each agent in the sequence works from its instructions alone"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Linter's prompt held its instructions and the line Patch: binding used. The auditor's held Style ok. This is cheap and lossy at once."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Program 5, why did a termination strategy scoped to a new SecurityAuditor agent never fire?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The scope compares agent names, and the name had a different capital letter in the chat"
+        },
+        {
+          "id": "b",
+          "text": "The scope compares agent ids, and the new object was a different agent from the one in the chat"
+        },
+        {
+          "id": "c",
+          "text": "Scoped strategies are ignored unless a maximum number of iterations is also set"
+        },
+        {
+          "id": "d",
+          "text": "The scope applies only to the last member of the list, which was the Linter and not the auditor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The base class tests a.id == agent.id. Scoping to an object with the same name but another id means the strategy never evaluates, and the chat ran to the cap of seven."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In the installed Semantic Kernel 1.48.0, the agent orchestration classes carry the experimental marker.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The classes are decorated experimental in the installed code, and the Learn page on orchestration says the features are in the experimental stage."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "An AND of two stop conditions loses track of a condition that was true on an earlier turn, so both must be true on the same turn.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In the lab the Linter's sign-off came at message 5 and the auditor's at message 7, and the AND stopped at message 7: the condition remembers a side that was already true."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about the status and mechanics of these frameworks are supported by the lesson's reads and runs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The AutoGen repository's archived flag was true when read from the GitHub API"
+        },
+        {
+          "id": "b",
+          "text": "A recent push to a repository shows that the project is maintained"
+        },
+        {
+          "id": "c",
+          "text": "Agent Framework's group chat takes a selection function and a termination function over the conversation"
+        },
+        {
+          "id": "d",
+          "text": "After three failed attempts a SelectorGroupChat falls back to the previous speaker or the first participant"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Three are supported. The second statement about pushes is false: the AutoGen repository showed a push on 2026-11-12 and is archived, so the archived flag and the project's own statement are the signal."
+    }
+  ]
+}
