@@ -68,6 +68,8 @@ A critique loop has no tool call to count, so it needs a different set of exits:
 
 An agent may make up to 3 tool calls and then must answer. Its graph has two nodes, `agent` and `tools`. **Number 1, the limit.** The agent runs 4 times and the tools node 3 times: 7 node runs, so `recursion_limit` must be at least 8. At 7 the run raises `GraphRecursionError` on its last step, at 8 it finishes (Lab step 1 runs both). **Number 2, the cost.** Each model call receives the whole history. If the first prompt is $S$ tokens and each hop adds $d$ tokens (the model's tool call and the tool's observation), the $n$ model calls of a run send
 
+<!-- play: genai-lc-recursion -->
+
 $$\sum_{i=0}^{n-1} (S + i\,d) \;=\; nS + d\,\frac{n(n-1)}{2}$$
 
 tokens in total. With the measured $S = 7$ and $d = 113.1$, a run of 20 hops (21 model calls) sends 23,898 tokens by the formula; the run of Program 7 counted 23,877. **Number 3, the budget.** A token budget of 20,000 buys at most 18 hops (Lab step 3: 19,456 tokens at 18 hops, 21,610 at 19). The limit of 8 and the budget of 20,000 protect against different things: the first is about the number of steps, the second about what they cost, and a loop whose observations are large hits the budget long before the limit.
