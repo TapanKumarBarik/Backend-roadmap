@@ -1,0 +1,535 @@
+{
+  "title": "Multi-Agent 13: OpenAI Agents SDK",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/13-the-openai-agents-sdk/README.md",
+  "description": "What the Agents SDK passes through a handoff, the parallel input-guardrail race measured on a fake refund tool, max_turns, local run context, tracing defaults, tool-level ceilings, and running the SDK against a local stand-in with no key.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What status did the lesson read for the openai-agents package on PyPI on 2026-12-29?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Version 1.0.0, marked stable, with the Swarm project merged into it"
+        },
+        {
+          "id": "b",
+          "text": "Version 0.30.0, uploaded 2026-12-24, so it is still pre-1.0"
+        },
+        {
+          "id": "c",
+          "text": "Version 0.30.0, uploaded in 2024, with no releases since the first launch"
+        },
+        {
+          "id": "d",
+          "text": "Version 2.1.0, a rewrite that removed handoffs in favour of agents as tools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The status script printed 0.30.0 uploaded 2026-12-24. A 0.x number tells you the API may still change."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does the Swarm README say about the Agents SDK?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Agents SDK is a fork of Swarm kept for research, and Swarm stays the recommended library"
+        },
+        {
+          "id": "b",
+          "text": "The Agents SDK and Swarm are maintained together and share one release number"
+        },
+        {
+          "id": "c",
+          "text": "The Agents SDK is a wrapper over Swarm that adds only tracing and nothing else"
+        },
+        {
+          "id": "d",
+          "text": "It is replaced by the Agents SDK, which it recommends for production use"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The raw README opens with a notice that Swarm is replaced by the OpenAI Agents SDK and recommends migrating to it for production use."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, how many model calls did the run with one function tool make, and why did the input grow from 20 to 80 tokens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two calls, because the second call re-sent the earlier items"
+        },
+        {
+          "id": "b",
+          "text": "Two calls, because the SDK adds a hidden system prompt of 60 tokens to every second call"
+        },
+        {
+          "id": "c",
+          "text": "One call, because the tool ran inside the model and only its result was counted"
+        },
+        {
+          "id": "d",
+          "text": "Three calls, because the SDK makes one call to plan, one to run the tool and one to answer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Call 1 saw one item and call 2 saw three (the user message, the tool call, the tool output). Every item produced in a run is sent again on the next call."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 1b, what reached the model from the run context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Everything in the context object, including the password, as part of the system message"
+        },
+        {
+          "id": "b",
+          "text": "Nothing at all, because the SDK keeps the whole context off the wire including instructions"
+        },
+        {
+          "id": "c",
+          "text": "Instructions built from the tenant, and the tool's return value, not the password"
+        },
+        {
+          "id": "d",
+          "text": "Only the password, because tool functions return their context to the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The password was never in the model's input. The tool's return value was, and the tool had been written to include a description of the password's length."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the Refunds model receive after a plain handoff in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five items and 144 tokens, with the earlier tool calls and the score"
+        },
+        {
+          "id": "b",
+          "text": "One item, 21 tokens, with only the user's message"
+        },
+        {
+          "id": "c",
+          "text": "Five items, 144 tokens, but with the internal score removed by default"
+        },
+        {
+          "id": "d",
+          "text": "One assistant summary message of 214 tokens, without the score"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A plain handoff passes the history: the user message, the lookup call and result, and the handoff call and result. The score was visible."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What did handoff_filters.remove_all_tools change in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The specialist saw the same five items, with the tool outputs replaced by stars"
+        },
+        {
+          "id": "b",
+          "text": "The handoff was blocked, so the triage agent answered the user itself"
+        },
+        {
+          "id": "c",
+          "text": "The specialist saw 214 tokens in one assistant message that kept the score"
+        },
+        {
+          "id": "d",
+          "text": "One item of 21 tokens, the user message only, with the score hidden"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The built-in filter removes the structured tool items. Lab step 1 shows what it does not remove: text already written into a message."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did the nested-history variant not solve the leak in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It removed the score but kept the user's message, which made the history longer"
+        },
+        {
+          "id": "b",
+          "text": "It packed the history into one 214-token message that still held the score"
+        },
+        {
+          "id": "c",
+          "text": "It was disabled by default, so the run behaved exactly like the plain handoff"
+        },
+        {
+          "id": "d",
+          "text": "It passed the history as separate messages, so the score stayed in a tool result"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nested history is an opt-in beta that changes how the transcript is represented. The documentation says it does not redact sensitive data, and the run agreed."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2, what did agents-as-tools cost compared with the plain handoff?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No extra call, since the specialist answered inside the triage agent's own turn"
+        },
+        {
+          "id": "b",
+          "text": "Two extra calls, because the specialist needs its own planning turn first"
+        },
+        {
+          "id": "c",
+          "text": "One more caller call (4 against 3), and a specialist that saw a 22-token line"
+        },
+        {
+          "id": "d",
+          "text": "One extra call, but the specialist saw the whole history of 144 tokens"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The triage agent kept control, so it needed another call to turn the tool result into its answer. The specialist's input was the one-line tool input."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "With the default run_in_parallel=True in Program 3, what happened to the fake refund tool for the attack input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tool never ran, because the SDK cancels all tools when a guardrail is slow"
+        },
+        {
+          "id": "b",
+          "text": "The tool ran and added to the ledger before the guardrail's tripwire arrived"
+        },
+        {
+          "id": "c",
+          "text": "The tool ran twice, once for the guardrail check and once for the real call"
+        },
+        {
+          "id": "d",
+          "text": "The tool ran only after the tripwire, because tools wait for every guardrail"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model turn ended at about 50 ms and the tool ran, while the guardrail raised its tripwire at about 300 ms. The exception stopped the run, not the tool."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did run_in_parallel=False change for the same attack input?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model was never called, since the guardrail finished first"
+        },
+        {
+          "id": "b",
+          "text": "The tool still ran, but its result was thrown away before the answer was built"
+        },
+        {
+          "id": "c",
+          "text": "The guardrail was skipped for the first turn and applied from the second turn on"
+        },
+        {
+          "id": "d",
+          "text": "The model was called once, then the tool was blocked by the SDK's own check"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In blocking mode the guardrail completes before the agent starts. model calls=0 and an empty ledger came out of the run."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the change-one-thing run, the parallel guardrail took 10 ms and the model turn 200 ms. What did the ledger hold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It held the refund, because the default parallel mode always lets the first tool run"
+        },
+        {
+          "id": "b",
+          "text": "It held the refund twice, because the SDK retried the cancelled model call"
+        },
+        {
+          "id": "c",
+          "text": "It was empty and no model call completed, because the tripwire came first"
+        },
+        {
+          "id": "d",
+          "text": "It was empty only because the guardrail ran in blocking mode in that run"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The race goes to whichever side finishes first. With a fast guardrail the pending model call did not complete, so the outcome matched the blocking mode."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happened when the looping model in Program 4 ran with the default max_turns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 model calls and 11 tool runs, then MaxTurnsExceeded on the final answer"
+        },
+        {
+          "id": "b",
+          "text": "10 calls and 10 tool runs, then MaxTurnsExceeded"
+        },
+        {
+          "id": "c",
+          "text": "10 model calls but only 9 tool runs, because the last call was refused"
+        },
+        {
+          "id": "d",
+          "text": "The run never stopped by itself and had to be cancelled by the program"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SDK stopped after the tenth turn with Max turns (10) exceeded. Each call re-sent all earlier items, adding 51 tokens per turn."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What did the default tracing setup do in Program 5B, with tracing on and no key in the environment?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It sent the trace to the OpenAI backend anonymously and logged the trace id"
+        },
+        {
+          "id": "b",
+          "text": "It raised an exception at the end of the run and discarded the result"
+        },
+        {
+          "id": "c",
+          "text": "It wrote the trace to a local file in the working directory for later upload"
+        },
+        {
+          "id": "d",
+          "text": "It logged that no key was set and skipped the export"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The log line said OPENAI_API_KEY is not set, skipping trace export, and the network guard recorded no attempts. A machine with a key would behave differently."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does set_trace_processors([local]) do, as used in Program 5A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It replaces the default processors, so only the local one receives traces"
+        },
+        {
+          "id": "b",
+          "text": "It adds the local processor next to the default exporter, so both receive the traces"
+        },
+        {
+          "id": "c",
+          "text": "It disables tracing for the run and the local processor receives nothing"
+        },
+        {
+          "id": "d",
+          "text": "It sends the spans to the local processor first and the exporter afterwards"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Tracing page says set_trace_processors replaces the defaults, while add_trace_processor adds one beside them."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Program 6, what did the print of the HTTP requests show about the SDK's tool definition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The tools array was empty, since tool schemas are sent only in the first message"
+        },
+        {
+          "id": "b",
+          "text": "The tools array held only the tool name, and the schema was fetched by a later request"
+        },
+        {
+          "id": "c",
+          "text": "The function and its schema with strict true, and the history repeated in request 2"
+        },
+        {
+          "id": "d",
+          "text": "The second request held only the tool result, since the server remembered the first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Request 1 had system, user and tools. Request 2 added the assistant tool_calls message and the tool result to the same history and tools."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Lab step 2, the refund tool had a tool input guardrail with a ceiling of 100. What was the ledger for the 150.00 attack?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It held the refund, because tool guardrails run only after the function body"
+        },
+        {
+          "id": "b",
+          "text": "Empty: the tool's guardrail refused the call before the function body ran"
+        },
+        {
+          "id": "c",
+          "text": "It held the refund, because the tool guardrail runs only in blocking mode"
+        },
+        {
+          "id": "d",
+          "text": "Empty, but only because the parallel input guardrail won the race in that run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ceiling rejected the call with a message to the model, and the ledger stayed empty, whichever side won the race."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Lab step 3, what did the output guardrail achieve against a refund that had been issued?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rolled back the refund and let the answer through with the card number removed"
+        },
+        {
+          "id": "b",
+          "text": "It blocked the refund before it was issued, since output checks run first"
+        },
+        {
+          "id": "c",
+          "text": "Nothing at all, because output guardrails are ignored when tools were called"
+        },
+        {
+          "id": "d",
+          "text": "It stopped the answer, but the refund was already in the ledger"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Output guardrails run after the agent completes, so the OutputGuardrailTripwireTriggered exception came after the tool had already run."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In the SDK as read on 2026-12-29, tracing is enabled by default and the environment variable OPENAI_AGENTS_DISABLE_TRACING=1 switches it off.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The Tracing page says tracing is enabled by default and names the variable. The CLI check showed the provider reporting disabled only when the variable was set."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "handoff_filters.remove_all_tools also removes an internal value that the first agent wrote into an ordinary assistant message.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Lab step 1 showed the score still visible when it was in a message. The filter removes tool items only."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about guardrails are supported by the lesson's runs and the pages it read? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A tripwire from a parallel input guardrail can arrive after the agent has already run tools"
+        },
+        {
+          "id": "b",
+          "text": "An output guardrail can stop a tool that has not yet run"
+        },
+        {
+          "id": "c",
+          "text": "A tool input guardrail can reject one tool call with a message for the model"
+        },
+        {
+          "id": "d",
+          "text": "run_in_parallel applies to input guardrails only, since output guardrails always run after the agent completes"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Three are supported. The second statement is false: output guardrails run after the agent completes, and in Lab step 3 the refund had already happened."
+    }
+  ]
+}
