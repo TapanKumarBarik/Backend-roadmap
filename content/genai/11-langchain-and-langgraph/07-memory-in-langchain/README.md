@@ -329,6 +329,8 @@ SUMMARY: the user asked about items 1 to n of the constructed catalogue and got 
 
 All three are valid. The choice is whether you can afford to lose the old turns exactly (window), approximately (summary) or not at all (everything), set against what each costs in tokens and calls.
 
+<!-- play: genai-lc-memory -->
+
 ### Program 4: what a trimmer forgets, and the orphaned tool message
 
 ```python
