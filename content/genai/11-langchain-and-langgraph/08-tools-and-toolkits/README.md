@@ -288,6 +288,8 @@ def _default_handle_tool_errors(e: Exception) -> str:
 
 A `ToolInvocationError` (the model's call did not fit the schema) becomes a message; any other exception is re-raised. This is a choice and there is a case for it (a bug in your function should be loud). It also differs from what older tutorials suggest, so decide on purpose. A middleware that catches everything hides real bugs from the logs unless it also logs, and a middleware that catches only the exception types you expect (a timeout, a `ToolException`) is the more careful form.
 
+<!-- play: genai-lc-tools -->
+
 ### Program 4: content and artifact, measured
 
 ```python
