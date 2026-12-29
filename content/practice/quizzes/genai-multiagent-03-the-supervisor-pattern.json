@@ -1,0 +1,513 @@
+{
+  "title": "Multi-Agent 03: The Supervisor",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/03-the-supervisor-pattern/README.md",
+  "description": "The supervisor loop, what it reads under three ways of returning a result, the langgraph-supervisor package and the sub-agents-as-tools pattern run on installed versions, a ping-pong loop and its progress guard, a small real model as the routing step, and what re-wording does to exact details.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What recommendation does the langgraph-supervisor README carry, as opened for this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To use the package only for supervisors that have more than ten workers"
+        },
+        {
+          "id": "b",
+          "text": "To build the supervisor from plain tools for most uses"
+        },
+        {
+          "id": "c",
+          "text": "To always set the output mode to full history in production systems"
+        },
+        {
+          "id": "d",
+          "text": "To replace every supervisor with a single agent in all cases"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The README note says the maintainers now recommend the supervisor pattern directly via tools rather than this library for most use cases."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, how many tokens did the supervisor read in total over 8 delegations when each worker's full transcript joined its context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2,124 tokens, about the same as with the last message only"
+        },
+        {
+          "id": "b",
+          "text": "159,460 tokens, the figure for 16 delegations"
+        },
+        {
+          "id": "c",
+          "text": "7,276 tokens, because transcripts are compressed"
+        },
+        {
+          "id": "d",
+          "text": "42,408 tokens, against 2,124 with only the last message"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The full-history supervisor read 42,408 tokens at 8 delegations and 159,460 at 16. The last-message mode read 2,124 and 7,276."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the full-history mode grow with the square of the number of delegations?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each decision re-reads all earlier worker output"
+        },
+        {
+          "id": "b",
+          "text": "Each worker is called twice for every delegation that it receives"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer counts repeated words several times over in long texts"
+        },
+        {
+          "id": "d",
+          "text": "The supervisor writes a longer plan for every worker that is added"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "After delegation d the context holds d transcripts, so the sum over the supervisor's decisions grows as 1 + 2 + ... + d, which is quadratic."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 2(a), how many messages did the final state hold with output mode full history and with last message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 and 16 respectively, since full history is the smaller one"
+        },
+        {
+          "id": "b",
+          "text": "16 in both modes, because the modes differ only in the prompt"
+        },
+        {
+          "id": "c",
+          "text": "6 and 6, because the package keeps only the final answer"
+        },
+        {
+          "id": "d",
+          "text": "16 with full history and 12 with last message"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Full history added each worker's own tool call and tool result (2 workers, 2 messages each), so 16 against 12."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What are the default handoff tool names that create_supervisor generates in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "transfer_to_ followed by the agent's name"
+        },
+        {
+          "id": "b",
+          "text": "Names that start with ask_ followed by the agent's description text"
+        },
+        {
+          "id": "c",
+          "text": "Names that start with delegate_ followed by a random id number"
+        },
+        {
+          "id": "d",
+          "text": "Names that are the agents' names with no prefix at all, such as researcher"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The agents were created with name researcher and name mathematician, so the supervisor saw transfer_to_researcher and transfer_to_mathematician. The agent name is the name the supervisor model sees."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many messages did the supervisor's state hold in Program 2(b), where each sub-agent was wrapped as a tool?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12, the same as the package gives with last message mode and two workers"
+        },
+        {
+          "id": "b",
+          "text": "16, the same as the package gives with full history and two workers"
+        },
+        {
+          "id": "c",
+          "text": "2, the user message and the final answer with nothing between them"
+        },
+        {
+          "id": "d",
+          "text": "6, with no transfer messages and no worker traffic"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "From the supervisor's side a worker is a tool that returned a string, so no transfer messages and no worker traffic are in its state."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the forward_message tool do in Program 2(c)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Passed the worker's message on unchanged, in a second call that only chose the tool"
+        },
+        {
+          "id": "b",
+          "text": "Rewrote the worker's message into a shorter summary written for the user"
+        },
+        {
+          "id": "c",
+          "text": "Sent the user's message to every worker at the same time, in one parallel step"
+        },
+        {
+          "id": "d",
+          "text": "Deleted the worker's message from the state to save tokens in the next call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The final message was 'Math done: 8.', identical to the worker's text. The supervisor model was called twice, and the second call only selected the tool."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 3, what stopped the naive supervisor loop between billing and compliance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The workers eventually agreed with each other after a few turns"
+        },
+        {
+          "id": "b",
+          "text": "A guard that hashed each pair of next worker and last answer"
+        },
+        {
+          "id": "c",
+          "text": "The recursion limit of 25, which raised GraphRecursionError"
+        },
+        {
+          "id": "d",
+          "text": "The supervisor model chose FINISH after a while on its own"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Nothing in the loop made progress, so only the limit stopped it: 25 node runs, 13 of them supervisor decisions. The installed default limit is 10,007."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How many node runs did the guarded supervisor of Program 3 need to end the loop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8, ending in an escalation to a human"
+        },
+        {
+          "id": "b",
+          "text": "25, the same count that the naive loop reached"
+        },
+        {
+          "id": "c",
+          "text": "2, stopping at the very first repeat it saw"
+        },
+        {
+          "id": "d",
+          "text": "13, one for each supervisor decision made"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guard let each worker run once more than needed to see the repeated pair, then escalated, in 8 node runs."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the progress guard compare the input as well as the worker?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because both workers share the same names in the graph"
+        },
+        {
+          "id": "b",
+          "text": "Because hashing is faster when the strings are longer"
+        },
+        {
+          "id": "c",
+          "text": "Because a changed input may mean progress"
+        },
+        {
+          "id": "d",
+          "text": "Because the recursion limit needs an input to count its steps"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A repeated worker with a changed input may be making progress. The guard trips on the same step with the same input."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 4 with the plain instruction, what did Qwen2.5-1.5B-Instruct choose when only the researcher had reported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Researcher again on all four questions that were asked of it"
+        },
+        {
+          "id": "b",
+          "text": "FINISH on all four questions, which ended the run too early"
+        },
+        {
+          "id": "c",
+          "text": "Mathematician on all four questions, which would have been correct"
+        },
+        {
+          "id": "d",
+          "text": "A mixture of the three options with no pattern that anyone could see"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It was right at the start and at the end but chose FINISH after the researcher's report on every question, so the calculation was never requested. It scored 8 of 12."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did adding an explicit completion rule to the instruction do to the 1.5B model in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised the score from 8 of 12 to 12 of 12"
+        },
+        {
+          "id": "b",
+          "text": "It left the score unchanged at 8 of 12"
+        },
+        {
+          "id": "c",
+          "text": "It lowered the score from 8 of 12 to 4 of 12"
+        },
+        {
+          "id": "d",
+          "text": "It made the model answer in full sentences instead"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A rewording that reads as clearer to a person changed the input of a small model, and its response was worse. The lesson says to measure every change of the instruction."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "For the 0.5B model in Program 4, the completion rule fixed the first state, raising its score from 5 of 12 to 8 of 12.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "With the rule it chose researcher on all four questions when nothing had been done (4 of 4 against 0), though it still chose FINISH after the researcher's report."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 5, how many of the 27 exact ids, amounts and dates did the re-worded replies keep?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27 of 27, because the model copied them over word for word"
+        },
+        {
+          "id": "b",
+          "text": "23 of 27, with the loss limited to the date formats"
+        },
+        {
+          "id": "c",
+          "text": "0 of 27, because the model never wrote any digits at all"
+        },
+        {
+          "id": "d",
+          "text": "10 of 27, and no reply kept all of them"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Ten survived. Of the 17 lost, 4 were dates in another format and 13 were dropped, and two replies changed the meaning of the worker's answer."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which kind of change in Program 5 does the lesson call the one to fear most?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A date written as May 2nd, 2026 instead of the 2026-05-02 form"
+        },
+        {
+          "id": "b",
+          "text": "A plausible sentence the worker never said, such as 'resolved'"
+        },
+        {
+          "id": "c",
+          "text": "A currency symbol used in place of the three-letter currency code"
+        },
+        {
+          "id": "d",
+          "text": "A reply that came out shorter than the worker's original answer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A reformatted date keeps the information. An invented claim in the supervisor's confident voice is unchecked, and the user will believe it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the lesson recommend when the user must see a worker's exact words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask the supervisor to be more careful in its written instruction"
+        },
+        {
+          "id": "b",
+          "text": "Pass the worker's message on unchanged, as forward_message does"
+        },
+        {
+          "id": "c",
+          "text": "Ask a second model to proofread the supervisor's reply before it goes out"
+        },
+        {
+          "id": "d",
+          "text": "Use a larger model for the supervisor in every case without exception"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Forwarding generates nothing, so every detail is kept by construction. The supervisor's own text can go before or after, kept separate."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which failure modes from the MAST study does the lesson tie to Program 3 and Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Step repetition for the ping-pong, premature termination for early FINISH"
+        },
+        {
+          "id": "b",
+          "text": "Context loss for the ping-pong, incorrect verification for the early FINISH run"
+        },
+        {
+          "id": "c",
+          "text": "Withholding information from the user, for both of the programs together"
+        },
+        {
+          "id": "d",
+          "text": "Conversation reset for the ping-pong, task derailment for the early FINISH run"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The lesson cites step repetition (15.7 percent of annotated failures), not recognising completion (12.4) and premature termination (6.2), and says its programs show the same shapes of failure and are not measurements of those systems."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which of these does the lesson say a supervisor loop needs? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A typed choice from a closed set"
+        },
+        {
+          "id": "b",
+          "text": "A stop rule"
+        },
+        {
+          "id": "c",
+          "text": "A progress check"
+        },
+        {
+          "id": "d",
+          "text": "A copy of every worker's full transcript in its context"
+        },
+        {
+          "id": "e",
+          "text": "A small context"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ],
+      "explanation": "The golden rule lists a typed decision, a stop rule, a progress check and a small context. Keeping worker transcripts in the supervisor's context is the failure in Program 1."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The lesson says that a closed set of choices guarantees that the supervisor makes the right choice.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Program 4 scored a closed set of tokens, so an invalid answer was impossible, and the small models still chose FINISH too early. A closed choice makes the output valid, not correct."
+    }
+  ]
+}
