@@ -431,6 +431,8 @@ p(valid) max repairs | calls: formula simulated | fail: formula simulated
 
 The formula is `calls = 1 + sum from k=1 to R of (1 - p)^k` and `P(fail) = (1 - p)^(R + 1)`, where `p` is the chance that one reply parses and `R` is the number of repairs allowed. The simulation agrees with it to the third decimal. Read the table in two directions. At a healthy `p` of 0.95, repairs cost almost nothing (1.05 calls on average) and one repair cuts failures from 5% to 0.25%: **one repair is worth having**, and more are pointless. At `p` of 0.35, which is what a prompt change that breaks the format might do, five repairs average 2.64 calls per request (if every call costs the same) and **still fail 7.5% of the time**. The old lesson said that a drop from 0.95 to 0.35 with five repairs "spikes cost by 4x+"; with equal call costs the measured factor is 2.64, and a repair call has to cost about 1.8 times a first call (its prompt is bigger, as Program 5 showed) for the total to reach 4. The failure rate of 7.5% matches. The conclusion that stands: a repair loop hides a broken prompt as extra cost; **count the repairs as a metric** and alarm on a rise.
 
+<!-- play: genai-lc-repair -->
+
 ---
 
 ## 5. Practical CLI Workflows: Test a Parser Against the Replies You Fear
