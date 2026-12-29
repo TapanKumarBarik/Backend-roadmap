@@ -4,7 +4,6 @@ import { CASES, CATALOG, route } from '../traces/genaiApiRoute.js';
 
 export const SHEET = 'genaiv';
 const T = PLAY_GENAI_V.route;
-const num = (x) => x.toLocaleString('en-US');
 const MAX_TOKENS = 1000000;
 const TIERS = [1, 2, 3];
 const same = (a, b) => a.tokensIn === b.tokensIn && a.tokensOut === b.tokensOut && a.needsTools === b.needsTools && a.minTier === b.minTier && a.isPrivate === b.isPrivate;
@@ -46,12 +45,12 @@ export function mount(body) {
     gridBox.replaceChildren(h('table', { class: 'gv__table gv__grid' }, h('thead', {}, h('tr', {}, ...T.head.map((t) => h('th', { scope: 'col' }, t)))),
       h('tbody', {}, ...r.rows.map((x) => {
         const state2 = x.model.name === r.chosen ? 'chosen' : x.eligible ? 'eligible' : 'removed';
-        return h('tr', { class: `gv__row--${state2}${state2 === 'chosen' ? ' is-now' : ''}` },
-          h('th', { scope: 'row' }, h('span', { class: 'gv__model' }, x.model.name), h('small', { class: 'gv__small' }, T.modelInfo(x.model))),
+        return h('tr', { class: `gv__row--${state2}` },
+          h('th', { scope: 'row' }, h('span', { class: 'gv__model' }, x.model.name)),
           h('td', {}, rule(x, 'context')), h('td', {}, state.needsTools ? rule(x, 'tools') : T.na), h('td', {}, rule(x, 'tier')), h('td', {}, state.isPrivate ? rule(x, 'private') : T.na),
           h('td', {}, x.eligible ? T.cost(x.cost) : '-'), h('td', {}, T.results[state2]));
       }))));
-    why.replaceChildren(...r.rows.map((x) => h('li', { class: 'gv__whyitem' }, h('b', {}, x.model.name), ': ', x.eligible ? T.stays(x.cost) : T.goes(x.reasons.map((y) => T.reasons[y.rule](y)).join('; ')))));
+    why.replaceChildren(...r.rows.map((x) => h('li', { class: 'gv__whyitem' }, h('b', {}, x.model.name), h('small', { class: 'gv__small' }, T.modelInfo(x.model)), x.eligible ? T.stays(x.cost) : T.goes(x.reasons.map((y) => T.reasons[y.rule](y)).join('; ')))));
     const chosen = r.rows.find((x) => x.model.name === r.chosen);
     verdict.textContent = !chosen ? T.verdictRefuse : r.eligible === 1 ? T.verdictOnly(r.chosen, chosen.cost) : T.verdictChosen(r.chosen, r.eligible, CATALOG.length, chosen.cost);
     verdict.className = `gv__verdict ${chosen ? 'gv__verdict--ok' : 'gv__verdict--bad'}`;

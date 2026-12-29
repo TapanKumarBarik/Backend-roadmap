@@ -23,13 +23,14 @@ export function mount(body) {
   const bar = h('div', { class: 'gv__bar' });
   const legend = h('p', { class: 'gv__hint' });
   const facts = h('div', { class: 'gv__facts' });
-  const rows = LESSON_ROWS.map((r) => ({ r, trs: null }));
-  const tbody = h('tbody', {}, ...rows.map((x) => {
-    const set = h('button', { type: 'button', class: 'ui-btn ui-btn--sm gv__try', onClick: () => { Object.assign(state, x.r); render(); } }, T.row(x.r));
-    const p = plan(x.r.effort, x.r.task, x.r.limit);
-    x.tr = h('tr', {}, h('th', { scope: 'row' }, set), h('td', {}, T.tags[p.tag]), h('td', {}, num(p.billed)), h('td', {}, num(p.hidden)), h('td', {}, String(p.visible)));
-    return x.tr;
-  }));
+  const seen = new Set();
+  const rows = LESSON_ROWS.filter((r) => { const k = `${r.effort}|${r.task}|${r.limit}`; return seen.has(k) ? false : (seen.add(k), true); }).map((r) => { // the lesson prints two calls twice
+    const set = h('button', { type: 'button', class: 'ui-btn ui-btn--sm gv__try', onClick: () => { Object.assign(state, r); render(); } }, T.row(r));
+    const p = plan(r.effort, r.task, r.limit);
+    const tr = h('tr', {}, h('th', { scope: 'row' }, set), h('td', {}, T.tags[p.tag]), h('td', {}, num(p.billed)), h('td', {}, num(p.hidden)), h('td', {}, String(p.visible)));
+    return { r, tr };
+  });
+  const tbody = h('tbody', {}, ...rows.map((x) => x.tr));
   const table = h('div', { class: 'gv__tablewrap' }, h('table', { class: 'gv__table' }, h('thead', {}, h('tr', {}, ...T.rowsHead.map((t) => h('th', { scope: 'col' }, t)))), tbody));
 
   body.append(h('p', { class: 'gv__toy' }, h('b', {}, 'Toy. '), T.toy),
