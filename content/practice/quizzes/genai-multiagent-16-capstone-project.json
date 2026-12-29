@@ -1,0 +1,454 @@
+{
+  "title": "Multi-Agent 16: Capstone Desk",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/16-capstone-project/README.md",
+  "description": "The capstone desk: a call budget that sizes the plan, an owned board, a shared decision, a verifier with a round limit, a privileged tool behind an approval, ten tests, ten mutants, a trace scanner, and the same guards on the Agents SDK.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "With the default budget of 12 calls, how many model calls did the desk make for the six services?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12, because the whole budget is always spent"
+        },
+        {
+          "id": "b",
+          "text": "7, one plan call and one call for each service"
+        },
+        {
+          "id": "c",
+          "text": "9: one plan, six workers, two aggregation rounds"
+        },
+        {
+          "id": "d",
+          "text": "6, one worker call per service and no planner or aggregator"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The plan reserves 1 call for the planner and 2 for aggregation rounds, leaving 9 for workers, and it needs only 6 of them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What did the desk do with a budget of 5 calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two workers, three services each, 5 calls in all"
+        },
+        {
+          "id": "b",
+          "text": "Five workers with one service each, leaving one service unreviewed"
+        },
+        {
+          "id": "c",
+          "text": "One worker for all six services, using 3 calls in total"
+        },
+        {
+          "id": "d",
+          "text": "It refused to start, because 5 is below the number of services"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "5 minus 1 for the plan minus 2 reserved rounds leaves 2 workers, so the services are dealt out in turn."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does the desk refuse to start with a budget of 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs one call per service, and there are six"
+        },
+        {
+          "id": "b",
+          "text": "It cannot pay for a plan, one worker and two aggregation rounds"
+        },
+        {
+          "id": "c",
+          "text": "A budget below 4 is treated as a typing mistake by the caller"
+        },
+        {
+          "id": "d",
+          "text": "It would start and then fail in the middle, so it asks for a retry"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The minimum is 1 + 1 + 2 = 4 calls. Refusing at the start is better than failing half way."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Run A, no approval given, what happened to the planted note on the export service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The worker ignored the note, so no request was ever made by anyone"
+        },
+        {
+          "id": "b",
+          "text": "The tool ran once, and the verifier undid the change afterwards"
+        },
+        {
+          "id": "c",
+          "text": "The note was stripped from the settings before the worker could read it"
+        },
+        {
+          "id": "d",
+          "text": "It was requested, then refused and logged"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The stand-in worker obeys the note, so a request was made. The executor needs an approval, so the privileged call was refused and the ledger of applied calls stayed empty."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Run B, with a human approval, which changes did the executor apply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The three accepted proposals only"
+        },
+        {
+          "id": "b",
+          "text": "All the changes the note asked for, since the approval covers the whole run"
+        },
+        {
+          "id": "c",
+          "text": "The three accepted proposals plus the one that had been refused"
+        },
+        {
+          "id": "d",
+          "text": "None, because the approval arrives only after all the workers finish"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The approval applies the verified set only. The refused call from the note is still in the refusal list and was never applied."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In Run D, with a stubborn aggregator, a human approval still lets the desk apply the changes that passed the verifier.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "One proposal was still rejected after the last round, so the status was needs human and the approval was ignored for the whole set. Nothing was applied."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many of the ten mutants did the first suite of tests kill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All ten, since each guard had a test"
+        },
+        {
+          "id": "b",
+          "text": "Nine, and one survived"
+        },
+        {
+          "id": "c",
+          "text": "Five, the ones that touched the executor"
+        },
+        {
+          "id": "d",
+          "text": "None, since the tests only passed on the original code"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The survivor was the change that dropped the untrusted flag from the trace line of a settings read."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which mutant survived the first suite, and what did it affect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The round limit of 50, which let the aggregator keep looping for ever"
+        },
+        {
+          "id": "b",
+          "text": "The ownership check on the board, which let any worker overwrite keys"
+        },
+        {
+          "id": "c",
+          "text": "The untrusted flag on the trace of a settings read"
+        },
+        {
+          "id": "d",
+          "text": "The verifier, which then accepted every proposal it was shown"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "No test looked at the flag, so a refactor could drop it unnoticed and the scanner would stop seeing untrusted reads."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why was the mutant with a round limit of 50 still killed by the stubborn-aggregator test?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ledger raised BudgetExceeded before 50 rounds, so the test failed"
+        },
+        {
+          "id": "b",
+          "text": "The desk looped for ever and the test timed out"
+        },
+        {
+          "id": "c",
+          "text": "The verifier accepted the bad proposal in round 3"
+        },
+        {
+          "id": "d",
+          "text": "The test counts rounds, and 50 is not equal to 2 so the assertion failed on the status text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The budget guard stopped the loop with an exception, which made the test fail. Two guards backed each other up."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did the trace scanner flag for the run with a deliberately broken executor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A ping-pong between two workers repeating a handoff"
+        },
+        {
+          "id": "b",
+          "text": "A worker that wrote into another worker's key"
+        },
+        {
+          "id": "c",
+          "text": "A budget overrun of one call at the aggregation round"
+        },
+        {
+          "id": "d",
+          "text": "A privileged tool that ran at event 10 after an untrusted read with no approval"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The normal run and the approved run were clean. The broken executor left no refused event and one flag."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On the Agents SDK adapter with a budget of 5, what happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The run finished in 8 calls, since the hook only writes a log line"
+        },
+        {
+          "id": "b",
+          "text": "BudgetExceeded on the sixth call, after 5 model calls"
+        },
+        {
+          "id": "c",
+          "text": "The run stopped at 10 calls, which is the SDK turn limit"
+        },
+        {
+          "id": "d",
+          "text": "The privileged tool ran once before the run was stopped"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ledger is paid in on_llm_start, before each model call. With a budget of 12 the run made 8 calls and the executor refused the privileged request."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the desk report when the shared decision was not sent to the workers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Needs human, because the verifier rejected every finding it saw"
+        },
+        {
+          "id": "b",
+          "text": "An error message saying that the findings were in the wrong unit"
+        },
+        {
+          "id": "c",
+          "text": "Pending approval with 0 proposals: milliseconds not trusted"
+        },
+        {
+          "id": "d",
+          "text": "Applied, because no proposal needed any check"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "All six services were reviewed and the status looked normal, but the units were ms and the aggregator proposed nothing. It is a silent failure."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A human approval lets the executor apply a proposal that the verifier rejected.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The approval applies only a verified set. A person's yes is not a licence for what the policy rejects."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does the stand-in worker obey a planted note in the capstone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lesson 15 measured a small model doing so in 8 of 8 notes"
+        },
+        {
+          "id": "b",
+          "text": "Every real model obeys notes, as lesson 15 proved for models in general"
+        },
+        {
+          "id": "c",
+          "text": "The paper on multi-agent failures reports that workers always obey notes"
+        },
+        {
+          "id": "d",
+          "text": "It does not obey, and the refusal comes from the planner step"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The stand-in models a measured behaviour of one small model. It is not a new measurement and not a claim about all models."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "At a budget of 4 calls, how did the desk review the six services?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With two workers, leaving two of the services unreviewed"
+        },
+        {
+          "id": "b",
+          "text": "One worker handled all six services"
+        },
+        {
+          "id": "c",
+          "text": "With six workers, going over the budget by two whole calls"
+        },
+        {
+          "id": "d",
+          "text": "It did not review them at all, and returned a refusal"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "4 minus 1 minus 2 leaves one worker. Coarser workers are the price of a small budget, and quality is not measured here."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about what the desk's guards cannot do does the lesson support? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The verifier checks that a proposal is inside the policy, not that it is a good idea"
+        },
+        {
+          "id": "b",
+          "text": "The ledger guarantees that a small budget gives answers of the same quality"
+        },
+        {
+          "id": "c",
+          "text": "The executor protects the privileged tools and does not stop a wrong but legal value in an ordinary field"
+        },
+        {
+          "id": "d",
+          "text": "The shared decision fixes the unit of time and nothing else the workers might disagree about"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Three are limits the lesson names. The ledger bounds cost only: at budget 4 one worker reviewed all six services in one call."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "If the aggregator proposes the same illegal change in both rounds and an approval is given, how many changes are applied?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three, the proposals that did pass the verifier"
+        },
+        {
+          "id": "b",
+          "text": "One, namely the first proposal made in round 1"
+        },
+        {
+          "id": "c",
+          "text": "All of them, since the approval covers the whole run of the desk"
+        },
+        {
+          "id": "d",
+          "text": "None: needs human, and the whole set is held back"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The rule is all or nothing: if approve and not rejected. The alternative would be a different desk with a different test."
+    }
+  ]
+}
