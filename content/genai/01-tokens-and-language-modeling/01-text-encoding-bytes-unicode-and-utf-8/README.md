@@ -258,6 +258,198 @@ chr(0xD800).encode             rejected: surrogates not allowed
 
 This is the other half of the truncation bug: a cut character is not "a bit wrong", it is invalid input, and a strict parser will say so. A tolerant decoder (`errors="replace"`) hides the damage, which is worse for a data pipeline than an exception.
 
+### Where UTF-8 meets the tokenizer: a token can end inside a character
+
+Everything above matters for GenAI because modern tokenizers work on exactly these bytes. A byte-level BPE tokenizer (lesson 04 builds one) first turns the text into UTF-8 bytes, then merges frequent byte sequences into tokens. A merge knows nothing about character boundaries, so a token is a run of bytes that may start or stop in the middle of a character.
+
+```mermaid
+flowchart TD
+    A["Text: code points"] --> B["UTF-8 bytes"]
+    B --> C["Merges over bytes"]
+    C --> D["Token ids"]
+    D -- "id to its bytes" --> E["Join the bytes"]
+    E --> F["UTF-8 decode"]
+```
+
+The tokenizer only guarantees the round trip over the whole sequence: join the bytes of all the ids and the UTF-8 decode gives the text back. It does not guarantee that each token decodes on its own. Here is what three real vocabularies do with the strings from the lab (`tiktoken` 0.14.0, run for this lesson; the vocabulary files are downloaded by `tiktoken` from OpenAI's public blob storage on first use, no key involved):
+
+```python
+import tiktoken
+
+samples = {
+    "hello": "hello",
+    "rocket": chr(0x1F680),
+    "CJK character": chr(0x5B57),
+    "e + combining acute": "e" + chr(0x301),
+    "flag of India": chr(0x1F1EE) + chr(0x1F1F3),
+    "family of three": chr(0x1F468) + chr(0x200D) + chr(0x1F469) + chr(0x200D) + chr(0x1F467),
+}
+print("tiktoken", tiktoken.__version__)
+print(f"{'text':22} {'bytes':>5} {'gpt2':>5} {'cl100k':>6} {'o200k':>5}")
+encs = {n: tiktoken.get_encoding(n) for n in ("gpt2", "cl100k_base", "o200k_base")}
+for name, s in samples.items():
+    row = [len(s.encode("utf-8"))] + [len(e.encode(s)) for e in encs.values()]
+    print(f"{name:22} {row[0]:>5} {row[1]:>5} {row[2]:>6} {row[3]:>5}")
+
+enc = encs["cl100k_base"]
+ids = enc.encode(samples["rocket"])
+print("cl100k_base rocket ids:", ids)
+for i in ids:
+    raw = enc.decode_single_token_bytes(i)
+    try:
+        raw.decode("utf-8")
+        ok = "yes"
+    except UnicodeDecodeError:
+        ok = "no"
+    print(f"  id {i:>5} = {raw!r:14} valid UTF-8 alone: {ok}")
+print("decode(first id only):", ascii(enc.decode(ids[:1])))
+print("decode(all ids):      ", ascii(enc.decode(ids)))
+o = encs["o200k_base"].encode(samples["rocket"])
+print("o200k_base rocket ids:", o, "->", [encs["o200k_base"].decode_single_token_bytes(i) for i in o])
+```
+
+**Output (tiktoken 0.14.0, this machine):**
+
+```text
+tiktoken 0.14.0
+text                   bytes  gpt2 cl100k o200k
+hello                      5     1      1     1
+rocket                     4     3      3     2
+CJK character              3     2      1     1
+e + combining acute        3     3      2     2
+flag of India              8     6      6     4
+family of three           18    10     13     8
+cl100k_base rocket ids: [9468, 248, 222]
+  id  9468 = b'\xf0\x9f'    valid UTF-8 alone: no
+  id   248 = b'\x9a'        valid UTF-8 alone: no
+  id   222 = b'\x80'        valid UTF-8 alone: no
+decode(first id only): '\ufffd'
+decode(all ids):       '\U0001f680'
+o200k_base rocket ids: [112927, 222] -> [b'\xf0\x9f\x9a', b'\x80']
+```
+
+Read it row by row. The four bytes of the rocket become three tokens in `gpt2` and `cl100k_base` (`F0 9F`, `9A`, `80`) and two in `o200k_base` (`F0 9F 9A`, `80`). None of those pieces is valid UTF-8 by itself, because a rocket needs all four bytes; the vocabulary simply had no merge that produced the whole character. Decoding only the first id returns `U+FFFD`, decoding all three returns the rocket. The same table shows why the byte view is useful: the CJK character costs 2 tokens in `gpt2` but 1 in the later two, and the cost of a character in tokens depends on the vocabulary and the script, not on its Unicode category.
+
+The GPT-2 tokenizer in the `transformers` library prints these byte strings differently, which confuses people the first time. It maps each of the 256 byte values to a printable character so the vocabulary can be a text file (`transformers` 5.27.1, `tokenizers` 0.23.3):
+
+```python
+from transformers import AutoTokenizer
+
+tok = AutoTokenizer.from_pretrained("gpt2")
+for text in ["hello world", "é", "🚀"]:
+    ids = tok(text)["input_ids"]
+    print(f"{text!r:14} ids={ids} tokens={tok.convert_ids_to_tokens(ids)}")
+
+def bytes_to_unicode():
+    """The GPT-2 reference table: every byte gets a printable stand-in character."""
+    bs = list(range(ord("!"), ord("~") + 1)) + list(range(0xA1, 0xAD)) + list(range(0xAE, 0x100))
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return dict(zip(bs, map(chr, cs)))
+
+table = bytes_to_unicode()
+print("table size:", len(table), "distinct stand-ins:", len(set(table.values())))
+for b in (0x20, 0x0A, 0x41, 0x80, 0x9A, 0x9F, 0xF0):
+    print(f"byte 0x{b:02X} -> {table[b]!r} (U+{ord(table[b]):04X})")
+rocket = "".join(table[b] for b in "🚀".encode("utf-8"))
+print("rocket bytes as stand-ins:", rocket, "| same as the tokenizer's tokens:",
+      rocket == "".join(tok.convert_ids_to_tokens(tok("🚀")["input_ids"])))
+```
+
+**Output:**
+
+```text
+'hello world'  ids=[31373, 995] tokens=['hello', 'Ġworld']
+'é'            ids=[2634] tokens=['Ã©']
+'🚀'            ids=[8582, 248, 222] tokens=['ðŁ', 'ļ', 'Ģ']
+table size: 256 distinct stand-ins: 256
+byte 0x20 -> 'Ġ' (U+0120)
+byte 0x0A -> 'Ċ' (U+010A)
+byte 0x41 -> 'A' (U+0041)
+byte 0x80 -> 'Ģ' (U+0122)
+byte 0x9A -> 'ļ' (U+013C)
+byte 0x9F -> 'Ł' (U+0141)
+byte 0xF0 -> 'ð' (U+00F0)
+rocket bytes as stand-ins: ðŁļĢ | same as the tokenizer's tokens: True
+```
+
+So the odd `Ġ` in `Ġworld` is the stand-in for the space byte `0x20`, and `Ã©` is not a mis-decoded `é`: it is the two bytes `C3 A9` shown through the table. Printable ASCII keeps its own character, and the bytes that are control characters or unprintable in Latin-1 are moved to code points from `U+0100` upward. The table is a display convention for the vocabulary file; it has nothing to do with the model, which only sees ids.
+
+This has a direct consequence for anything that streams tokens to a user. A client that decodes each arriving token separately will print garbage whenever a character is split across tokens, while a client that keeps decoder state shows the character as soon as its last byte arrives. Both are shown below on the string `ship it 🚀🚀 now`, followed by a count of how often a token is not valid UTF-8 on its own in four small samples (the Hindi and Chinese sentences are written for this lesson):
+
+```python
+import codecs
+import tiktoken
+
+enc = tiktoken.get_encoding("cl100k_base")
+text = "ship it 🚀🚀 now"
+ids = enc.encode(text)
+pieces = [enc.decode_single_token_bytes(i) for i in ids]
+print("tokens:", len(ids))
+print("pieces:", pieces)
+
+naive = "".join(enc.decode([i]) for i in ids)
+inc = codecs.getincrementaldecoder("utf-8")()
+chunks = [inc.decode(p) for p in pieces] + [inc.decode(b"", final=True)]
+print("per-token decode  :", ascii(naive))
+print("incremental decode:", ascii("".join(chunks)))
+print("chunks shown to the user:", [ascii(c) for c in chunks])
+
+samples = {
+    "English": "The quick brown fox jumps over the lazy dog near the river bank.",
+    "Hindi": "भारत एक बड़ा देश है। यहाँ कई भाषाएँ बोली जाती हैं।",
+    "Chinese": "我们今天在学习分词器如何处理字节",
+    "emoji": "🚀🚀🚀🔥🔥🔥🧡🧡🧡",
+}
+for name in ("cl100k_base", "o200k_base"):
+    e = tiktoken.get_encoding(name)
+    print()
+    print(name)
+    print(f"{'sample':8} {'chars':>5} {'bytes':>5} {'tokens':>6} {'not valid alone':>15}")
+    for label, s in samples.items():
+        tids = e.encode(s)
+        bad = 0
+        for i in tids:
+            try:
+                e.decode_single_token_bytes(i).decode("utf-8")
+            except UnicodeDecodeError:
+                bad += 1
+        print(f"{label:8} {len(s):>5} {len(s.encode()):>5} {len(tids):>6} {bad:>15}")
+```
+
+**Output:**
+
+```text
+tokens: 9
+pieces: [b'ship', b' it', b' \xf0\x9f', b'\x9a', b'\x80', b'\xf0\x9f', b'\x9a', b'\x80', b' now']
+per-token decode  : 'ship it \ufffd\ufffd\ufffd\ufffd\ufffd\ufffd now'
+incremental decode: 'ship it \U0001f680\U0001f680 now'
+chunks shown to the user: ["'ship'", "' it'", "' '", "''", "'\\U0001f680'", "''", "''", "'\\U0001f680'", "' now'", "''"]
+
+cl100k_base
+sample   chars bytes tokens not valid alone
+English     64    64     14               0
+Hindi       50   130     56              44
+Chinese     16    48     16               4
+emoji        9    36     27              27
+
+o200k_base
+sample   chars bytes tokens not valid alone
+English     64    64     14               0
+Hindi       50   130     15               0
+Chinese     16    48     11               0
+emoji        9    36     18              15
+```
+
+Three things stand out. First, the per-token decoder printed six replacement characters for two rockets and lost both emoji, while the incremental decoder printed nothing for the two fragments (`''`) and the full rocket on the third byte, which is how a chat UI should behave. Second, English never splits a character, because ASCII is one byte and every merge of ASCII bytes is valid text. Third, the split rate depends on the vocabulary and the script: with `cl100k_base`, 44 of the 56 tokens of the Hindi sentence are fragments (each Devanagari letter is 3 bytes and the vocabulary covers few of them), while `o200k_base` has 15 tokens for the same sentence and none is a fragment. These are four short samples, one run, so read them as an illustration of the mechanism, not as a ranking of tokenizers; lesson 14 measures scripts properly.
+
+The practical rule follows from the diagram: never treat a single token as a string. Convert ids to bytes, join, and decode with a stateful decoder, or decode the whole sequence at the end.
+
 ---
 
 ## Hands-on lab: write the encoder, get lost in a byte stream, count three lengths
@@ -517,6 +709,7 @@ Know which of the three your limit counts before you enforce an API payload limi
 - **How do you cut safely at a byte limit?** Look at the byte at the cut and, while it is a continuation byte (`b & 0xC0 == 0x80`), move the cut back; the fuzz test checked 31,869 cases with none wrong.
 - **How does a decoder recover after landing mid-character?** Continuation bytes start with `10`, so it skips them: dropped into byte 2 of `A🚀é` it resyncs at byte 5.
 - **Is `é` always one code point?** No: the single code point `U+00E9` and `e` plus a combining acute (2 code points, 3 bytes) look identical but compare unequal until NFC normalisation.
+- **Does one token always decode to text on its own?** No: in `cl100k_base` the rocket is three tokens (`F0 9F`, `9A`, `80`), none valid UTF-8 alone, so a streaming client must keep decoder state instead of decoding token by token.
 
 ## Glossary: terms in one line
 
@@ -525,6 +718,7 @@ Know which of the three your limit counts before you enforce an API payload limi
 - **continuation byte**: a UTF-8 byte of the form `10xxxxxx`, which can only appear inside a character, never start one.
 - **grapheme cluster**: what a reader sees as one character, which can be several code points (a flag is 2, a family emoji is 5).
 - **NFC normalisation**: rewriting text so equivalent spellings, such as `e` plus a combining accent and the single `é`, become the same string.
+- **byte-level token**: a vocabulary entry that is a run of bytes, which may start or stop inside a character, so it need not be valid UTF-8 by itself.
 
 ---
 
