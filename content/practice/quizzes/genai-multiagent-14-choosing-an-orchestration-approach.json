@@ -1,0 +1,527 @@
+{
+  "title": "Multi-Agent 14: Choosing a Shape",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/14-choosing-an-orchestration-approach/README.md",
+  "description": "Choosing an orchestration shape by task structure: calls, levels and prompt tokens counted for seven shapes, success-rate arithmetic, a checklist as code and its holes, and the status and default stop guards of the frameworks.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What did the rebuilt lesson do in place of the old seven-axis score table and cost formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It measured the monthly bill of each framework by running them against a paid API for a week"
+        },
+        {
+          "id": "b",
+          "text": "It kept the table but replaced the scores with the averages of a survey of engineering teams"
+        },
+        {
+          "id": "c",
+          "text": "It counted calls, levels and prompt tokens of each shape with a program that needs no model"
+        },
+        {
+          "id": "d",
+          "text": "It dropped the comparison entirely and recommended one framework for every workload"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The old scores, the overhead constants and the dollar story had no source and are removed. Program 1 counts the structure itself."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How does Anthropic's Building effective agents define a workflow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Systems where LLMs and tools are orchestrated through predefined code paths"
+        },
+        {
+          "id": "b",
+          "text": "Systems in which the model chooses its own tools and decides when it is finished"
+        },
+        {
+          "id": "c",
+          "text": "Systems that run several models at once and vote on the final answer"
+        },
+        {
+          "id": "d",
+          "text": "Systems that call a hosted orchestration service through a single API"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page contrasts workflows, whose paths are fixed by code, with agents, where the model directs its own process."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which statement is Cognition's second principle in Don't Build Multi-Agents?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every agent should be given its own context so that decisions stay independent"
+        },
+        {
+          "id": "b",
+          "text": "Parallel agents are faster, so they should be the default for any task"
+        },
+        {
+          "id": "c",
+          "text": "A supervisor should approve each decision before an agent acts on it"
+        },
+        {
+          "id": "d",
+          "text": "Actions carry implicit decisions, and conflicting decisions carry bad results"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The principle is why parts that must agree should share one context or share the decisions. The first principle is to share full agent traces."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At 8 subtasks, how many model calls did the supervisor shape use in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8, one per worker, because the routing is done in plain code"
+        },
+        {
+          "id": "b",
+          "text": "17, a routing call per worker and a last one"
+        },
+        {
+          "id": "c",
+          "text": "10, one plan call, then 8 workers and then one merge call"
+        },
+        {
+          "id": "d",
+          "text": "16, one selector call and one speaker call for every subtask"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The supervisor makes 2k + 1 calls: 8 worker calls and 9 supervisor calls. The group chat with a selector makes 16 and orchestrator-workers 10."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How many levels (calls that must wait for an earlier call) did fan-out and aggregate have at 8 subtasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "9, one for each worker and one for the aggregator"
+        },
+        {
+          "id": "b",
+          "text": "8, because each worker waits for the previous worker"
+        },
+        {
+          "id": "c",
+          "text": "2: the workers together, then the aggregator"
+        },
+        {
+          "id": "d",
+          "text": "3, a plan, the workers and a merge"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The 8 workers run at the same time as one level and the aggregator is the second. Latency does not grow with the number of subtasks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At 8 subtasks, roughly how did the prompt tokens of the group chat with a selector compare with fan-out and aggregate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About four times as many, 1,978 against 479"
+        },
+        {
+          "id": "b",
+          "text": "About the same, because the prompts are short"
+        },
+        {
+          "id": "c",
+          "text": "About half as many, because the selector avoids repeated work"
+        },
+        {
+          "id": "d",
+          "text": "About 15 times as many, 7,000 against 479"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The 4 times at k = 8 grows to about 15 times at k = 32 (27,106 against 1,823)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "By what factor did the group chat's prompt tokens grow when the subtasks doubled from 16 to 32?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.00, which is linear growth"
+        },
+        {
+          "id": "b",
+          "text": "1.97, as fan-out showed in the same step"
+        },
+        {
+          "id": "c",
+          "text": "1.00, because the selector keeps the prompts the same size"
+        },
+        {
+          "id": "d",
+          "text": "3.79, close to the 4 expected from quadratic growth"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Every call re-reads a shared history, so the total grows with the square of the work. Fan-out showed 1.97."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "The prompt token counts of Program 1 are directly comparable with the token counts of the real AutoGen runs in lesson 12.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Only the call counts agree (6 and 12 for six turns). The prompts of the program are different, short fixed strings."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "To finish 90 percent of the time, what per-call success rate did Program 2 say the 17-call supervisor design needs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.9000, the same as the target"
+        },
+        {
+          "id": "b",
+          "text": "0.9938, about 99.4 percent per call"
+        },
+        {
+          "id": "c",
+          "text": "0.9500, as the simple rule of thumb says"
+        },
+        {
+          "id": "d",
+          "text": "0.9869, the figure for 8 calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The required rate is 0.90 raised to the power 1/calls. The 8-call designs need 0.9869. A routing call is a call."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "The per-call success rates and the 2 seconds per call in Program 2 were measured on real models.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Both are settings, and the independence of calls is an assumption. The arithmetic shows how a longer chain raises the bar, not a forecast."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What did Program 3 return for the workload edit one code base in 3 places, which has 3 independent subtasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Orchestrator-workers, because the 3 subtasks are independent of each other"
+        },
+        {
+          "id": "b",
+          "text": "Fan-out and aggregate, because the steps are known in advance"
+        },
+        {
+          "id": "c",
+          "text": "A single agent: the edits must agree and one context holds them"
+        },
+        {
+          "id": "d",
+          "text": "A group chat with a selector, because 3 agents can share the edits"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first rule fires: shared decisions and one context. This is Cognition's argument written as a rule."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What shape did the checklist give for check 12 services against one checklist?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fan-out and aggregate, a workflow: known steps, independent parts"
+        },
+        {
+          "id": "b",
+          "text": "A supervisor, because each of the 12 services needs its own routing call"
+        },
+        {
+          "id": "c",
+          "text": "A swarm, because each service hands the conversation off to the next"
+        },
+        {
+          "id": "d",
+          "text": "A single agent, because all of the services share one checklist"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "No model needs to decide who goes next, so code fans the work out and one call merges the results."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Because every expected answer in the Program 3 test passed, the rules of the checklist are shown to be correct.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The expected answers were written by the author before the run. The test shows the code does what was meant, not that it is right."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "At which number of subtasks did fan-out and aggregate first use fewer prompt tokens than the single agent in Lab step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2, with 143 tokens against only 142"
+        },
+        {
+          "id": "b",
+          "text": "5, with 387 tokens against about 427"
+        },
+        {
+          "id": "c",
+          "text": "8, with 479 tokens against about 856"
+        },
+        {
+          "id": "d",
+          "text": "3, at 199 tokens against 221"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At 2 the single agent was marginally ahead, 142 against 143. Orchestrator-workers crossed at 5 because it writes and re-reads a plan."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Lab step 2, what happened when the orchestrator's style decision was written into every worker prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The workers used 2 styles instead of 4, and the prompts stayed the same size"
+        },
+        {
+          "id": "b",
+          "text": "All 4 workers used one style, for 20 more prompt tokens"
+        },
+        {
+          "id": "c",
+          "text": "The workers still disagreed, because each of them kept its own habit"
+        },
+        {
+          "id": "d",
+          "text": "The 4 workers agreed, and the prompts became shorter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without the decision line there were 2 styles and 40 prompt tokens, with it 1 style and 60. The workers are a stand-in with a rule written by the author."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "With an assumed per-call success of 0.98, how long a chain of calls kept the success at or above 90 percent in Lab step 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 calls, and the sixth would give 0.886"
+        },
+        {
+          "id": "b",
+          "text": "2 calls, and the third would give 0.857"
+        },
+        {
+          "id": "c",
+          "text": "10 calls, and the eleventh would give 0.895"
+        },
+        {
+          "id": "d",
+          "text": "21 calls, and the twenty-second would give 0.896"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Those other lengths belong to p = 0.95, 0.99 and 0.995. A deterministic check mid-chain can be better than another agent."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Which framework default did the lesson read as 10,007 steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The OpenAI Agents SDK turn limit"
+        },
+        {
+          "id": "b",
+          "text": "The Semantic Kernel termination strategy"
+        },
+        {
+          "id": "c",
+          "text": "The LangGraph recursion limit"
+        },
+        {
+          "id": "d",
+          "text": "The AutoGen team turn limit"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The one-node infinite loop raised GraphRecursionError at the default after about a second, and at once with a limit of 25. The Agents SDK stops at 10 turns and the SK strategy at 99."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about default stop guards did the lesson's script read from the installed packages? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "AutoGen RoundRobinGroupChat has no max_turns and no termination condition by default"
+        },
+        {
+          "id": "b",
+          "text": "Semantic Kernel TerminationStrategy stops after 99 iterations by default"
+        },
+        {
+          "id": "c",
+          "text": "The Agent Framework GroupChatBuilder stops after 10 rounds by default"
+        },
+        {
+          "id": "d",
+          "text": "The OpenAI Agents SDK stops a run after 10 turns by default"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "Three are read values. The GroupChatBuilder default max_rounds and termination_condition are both None."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "For a workload with 6 independent subtasks that must agree on a house style and does not fit one context, what did the checklist return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Orchestrator-workers, with a note to share the style between workers"
+        },
+        {
+          "id": "b",
+          "text": "A single agent, for a reason that fails: a hole in the rules"
+        },
+        {
+          "id": "c",
+          "text": "A router, because the style is chosen at run time by the model"
+        },
+        {
+          "id": "d",
+          "text": "An error, because that combination of flags is not allowed at all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Rule 1 needs one context and rule 4 refuses shared decisions, so the final else branch fires. The fix is a new rule plus a test."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "What did the status script show for autogen-agentchat on 2026-12-29?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Version 1.0.0, uploaded in December 2026 and promoted to stable status"
+        },
+        {
+          "id": "b",
+          "text": "Version 0.7.5 uploaded three weeks earlier and merged into Semantic Kernel"
+        },
+        {
+          "id": "c",
+          "text": "No release on PyPI at all, because the package moved to a private index"
+        },
+        {
+          "id": "d",
+          "text": "Version 0.7.5, uploaded 2025-09-30, and the project is archived"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The newest release is over a year old. The AutoGen repository and docs point to Microsoft Agent Framework as the successor."
+    }
+  ]
+}
