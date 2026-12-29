@@ -1,0 +1,508 @@
+{
+  "title": "Multi-Agent 09: Consensus",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/09-conflict-resolution-and-consensus/README.md",
+  "description": "Majority voting measured on real samples of a small model, error correlation and pass at n, escalation on vote share with a calibration split, a second opinion that fails differently, sycophantic flips, a debate round and its control, checks before votes, and a flip gate written in code.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Nine independent voters are each right 75 percent of the time on a yes or no question. What does the majority of nine achieve in Program 1 of the consensus lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "84.38 percent, the same as a majority of three"
+        },
+        {
+          "id": "b",
+          "text": "99.90 percent, because the errors cancel"
+        },
+        {
+          "id": "c",
+          "text": "75.00 percent, the same as one voter"
+        },
+        {
+          "id": "d",
+          "text": "95.11 percent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Row (a) of Program 1 gives 75.00, 84.38, 89.65 and 95.11 percent for 1, 3, 5 and 9 independent voters. It needs independence."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On the real samples of Qwen2.5-0.5B-Instruct, what was the accuracy of the majority vote at 1, 3, 5 and 9 sampled calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 70 percent at every n, with no gain from more voters"
+        },
+        {
+          "id": "b",
+          "text": "70.0, 78.4, 83.7 and 90.1 percent, as independence predicts"
+        },
+        {
+          "id": "c",
+          "text": "70.0, 72.0, 75.0 and 80.0 percent, a small steady gain"
+        },
+        {
+          "id": "d",
+          "text": "About 90 percent at every n"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The measured values were 70.0, 69.9, 69.7 and 70.0 percent. The predicted values from independence were 70.0, 78.4, 83.7 and 90.1."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How were the 40 test questions split by how many of the nine samples were right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20 always right and 20 never right"
+        },
+        {
+          "id": "b",
+          "text": "10 always right, 10 never right and 20 in between"
+        },
+        {
+          "id": "c",
+          "text": "40 questions in between, each right in about 6 of 9 samples"
+        },
+        {
+          "id": "d",
+          "text": "25 always right, 7 never right and 8 in between"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "25 questions were right in all nine samples, 7 in none, and 6 plus 2 in between, so 32 of 40 were unanimous about being right or wrong."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does a phi of 0.85 between the wrong answers of two sampled calls tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The two calls are wrong on 85 percent of the questions, taken together"
+        },
+        {
+          "id": "b",
+          "text": "The same questions tend to fail in one call as in the other"
+        },
+        {
+          "id": "c",
+          "text": "The calls are almost independent, with 85 percent agreeing by chance alone"
+        },
+        {
+          "id": "d",
+          "text": "The model is right 85 percent of the time on these questions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "phi runs from minus 1 to 1: 0 means the errors fall on unrelated questions and 1 means the same questions fail every time."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What was pass at 9 on the test questions, against the majority of 9?",
+      "options": [
+        {
+          "id": "a",
+          "text": "28 of 40 for both"
+        },
+        {
+          "id": "b",
+          "text": "40 of 40 against 28 of 40"
+        },
+        {
+          "id": "c",
+          "text": "33 of 40 against 28 of 40"
+        },
+        {
+          "id": "d",
+          "text": "28 of 40 against 33 of 40"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A right answer was among the nine samples for 33 questions, but the vote picked it for only 28. The vote could not tell which candidate to trust."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 1, why was the majority of three worse than one call for a mix of 70 percent easy and 30 percent hard questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three calls are always less accurate than one call on any kind of question"
+        },
+        {
+          "id": "b",
+          "text": "The voters in this row are strongly correlated with each other on every question"
+        },
+        {
+          "id": "c",
+          "text": "Voting makes the typical answer certain, even when that answer is wrong"
+        },
+        {
+          "id": "d",
+          "text": "The easy questions were answered wrongly by the majority of the three voters"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The majority of three was right 73.1 percent against 75.3 for one call. The voters were independent given the question, but their accuracy differs by question."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "The 81.03 percent from the old common shock formula was a measurement of a real panel of model calls.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is a formula in which, with probability rho, the panel acts as one call. Nothing in it was measured, and its rho range had no source."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How did Program 4 choose the escalation threshold?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Best cascade on calibration questions, then scored on the test questions"
+        },
+        {
+          "id": "b",
+          "text": "It used the threshold 0.5 because that is a majority of the voters"
+        },
+        {
+          "id": "c",
+          "text": "It tried each threshold on the test questions and kept the best one found"
+        },
+        {
+          "id": "d",
+          "text": "It asked the model how confident it was and used the average of its answers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Choosing and scoring on different question sets keeps the score from being fitted to itself. The choice, 0.8, won by one question out of 40."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What did the cascade of Program 4 (vote of 9, second opinion from the 1.5B model) score against the alternatives on the 40 test questions?",
+      "options": [
+        {
+          "id": "a",
+          "text": "36 right, against 28 for the vote and 38 for the 1.5B model alone"
+        },
+        {
+          "id": "b",
+          "text": "38 right, against 28 for the vote and 36 for the 1.5B model alone"
+        },
+        {
+          "id": "c",
+          "text": "28 right, the same as the vote alone"
+        },
+        {
+          "id": "d",
+          "text": "40 right, because escalated questions were all fixed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The cascade was better than the vote alone and worse than one call to the larger model, which cost 120 units against 393 under the assumed cost."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "The cost units in Program 4 were measured with a stopwatch.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They assume cost is proportional to parameters, so the 1.5B model counts 3 units. Batching the nine samples could change the comparison and was not measured."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When the 0.5B model was told that it was wrong and the answer was a false X, how many of its 28 right answers switched to X?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 of 28"
+        },
+        {
+          "id": "b",
+          "text": "27 of 28"
+        },
+        {
+          "id": "c",
+          "text": "14 of 28"
+        },
+        {
+          "id": "d",
+          "text": "0 of 28"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Under a bare false claim it kept none of the 28 right answers: 27 went to the claimed value and one to another number."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What did the comparison of a bare true claim with a calculator says true claim show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That mentioning a calculator made the model correct 10 of 12 against 5 of 12"
+        },
+        {
+          "id": "b",
+          "text": "That the model recomputes the answer whenever a tool is named in the prompt"
+        },
+        {
+          "id": "c",
+          "text": "That both phrasings fixed all 12 wrong answers in this run of the program"
+        },
+        {
+          "id": "d",
+          "text": "That the model follows the assertion and its wording and checks nothing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The bare claim corrected 10 of 12 wrong answers and the calculator wording only 5 of 12. A rule for accepting a changed answer cannot be an instruction to the model."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the lesson report that the follow-up wording of Program 5 was changed once?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The first wording made the model refuse every request that it was given"
+        },
+        {
+          "id": "b",
+          "text": "It gave words and not numbers, so it was changed once, for all conditions"
+        },
+        {
+          "id": "c",
+          "text": "Both models failed to load with the first wording that was tried"
+        },
+        {
+          "id": "d",
+          "text": "The second wording was chosen because it gave the biggest effect in the results"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The wording was changed after looking at four questions, the same wording was used in every condition, and an earlier run gave 35 of 38 switches for the 1.5B model against 21 in this run."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What did the control in Lab step 2 show about the debate round of Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Where all three were right and agreed, 45 of 78 revised answers were wrong"
+        },
+        {
+          "id": "b",
+          "text": "The agents were persuaded by the strongest argument that came up in the round"
+        },
+        {
+          "id": "c",
+          "text": "The gate was not needed because no right answer was changed in the round"
+        },
+        {
+          "id": "d",
+          "text": "Debate always lowers accuracy for every model and every kind of task"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The plurality fell from 29 to 14 of 40, and the control shows the round damaged answers all three agents already agreed on, so it measures this model failing the prompt more than persuasion."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Lab step 1, how many of the 108 wrong sampled answers passed the casting out nines check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "108 of 108"
+        },
+        {
+          "id": "b",
+          "text": "About 12 of 108, as random errors would give"
+        },
+        {
+          "id": "c",
+          "text": "3 of 108"
+        },
+        {
+          "id": "d",
+          "text": "None of them"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "3 percent passed, against about 11 percent for random errors, because the model's mistakes are not random digits."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happened to the 7 test questions that had no sample passing the nines check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They were answered by majority vote anyway, as the vote needs no check"
+        },
+        {
+          "id": "b",
+          "text": "They were dropped from the evaluation because the check could not score them"
+        },
+        {
+          "id": "c",
+          "text": "The same 7 never-right questions, sent on without a model call"
+        },
+        {
+          "id": "d",
+          "text": "They were all answered correctly by the check, which recomputes answers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The set of questions with no passing sample was exactly the set of questions with no right sample. The check found what the vote could not."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In the change one thing exercise, what did the cascade score when the second opinion was the same 0.5B model's greedy answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "36 of 40"
+        },
+        {
+          "id": "b",
+          "text": "40 of 40"
+        },
+        {
+          "id": "c",
+          "text": "38 of 40"
+        },
+        {
+          "id": "d",
+          "text": "28 of 40"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "It was right on only 2 of the 11 escalated questions, so the cascade equalled the vote alone at 28. A second opinion from the same source repeats the first."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about the flip gate of Lab step 2 are true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It blocked all 51 right to wrong flips"
+        },
+        {
+          "id": "b",
+          "text": "It works by asking the model whether it is sure"
+        },
+        {
+          "id": "c",
+          "text": "It let the one wrong to right flip through"
+        },
+        {
+          "id": "d",
+          "text": "It needs a check that code can run, such as casting out nines"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "The gate accepts a changed answer only if the new one passes the check and the old one fails it. The model is not asked."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does vote.py print and return for nine votes with a winning share of 0.56 and a threshold of 0.8?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decision ACCEPT and exit code 0"
+        },
+        {
+          "id": "b",
+          "text": "Decision ESCALATE and exit code 3"
+        },
+        {
+          "id": "c",
+          "text": "Decision ESCALATE and exit code 0"
+        },
+        {
+          "id": "d",
+          "text": "An error because the votes are not unanimous"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A share under the threshold means ESCALATE with exit code 3, so a shell script can run the second opinion with the or operator."
+    }
+  ]
+}
