@@ -86,6 +86,8 @@ The two methods fail in different places, which is the entire reason Lesson 07 c
 
 **What goes wrong, and the fix.** The flaw to notice is that `d4` wins although it is the clumsier sentence: it repeats the key words, and repetition still pays a little. Saturation limits that gain instead of removing it, which is why the ranking is only as good as the text is natural, and why a chunk that was stuffed or duplicated by an ingestion bug (Lesson 02) can float to the top of a keyword ranking. The check that catches it is to print the per-term breakdown for the document that won, as Section 5 does for a real query.
 
+<!-- play: genai-rag-bm25 -->
+
 ---
 
 ## 4. Runnable Python Example: BM25 From Scratch
