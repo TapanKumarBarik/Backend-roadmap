@@ -1,0 +1,513 @@
+{
+  "title": "Multi-Agent 00: One Agent Or Several",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/00-when-one-agent-isnt-enough/README.md",
+  "description": "What a multi-agent system is in countable terms, the four reasons that justify a split, token cost of one agent against a lead and workers, the arithmetic of a chain of agents, a small model choosing among 4, 12 and 40 tools, and what the MAST study found.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In this lesson, what is a multi-agent system in terms you can count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two or more model loops with their own context windows that exchange messages"
+        },
+        {
+          "id": "b",
+          "text": "One model loop that is handed several different system prompts, one after the other"
+        },
+        {
+          "id": "c",
+          "text": "Any program in which a language model is called more than a single time"
+        },
+        {
+          "id": "d",
+          "text": "A set of tools that all share one JSON schema and one system prompt"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A multi-agent system is separate contexts exchanging messages. Roles, names and personas are labels on top of that, and calling a model twice in one loop is still one agent."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1, a lead and workers handled 4 records of 400 tokens with no shared text. How did the tokens sent compare with one agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2 times as many tokens, because the number of calls doubled"
+        },
+        {
+          "id": "b",
+          "text": "About 4 times as many tokens, because there is one worker per record"
+        },
+        {
+          "id": "c",
+          "text": "About 0.96 times as many, with twice the number of model calls"
+        },
+        {
+          "id": "d",
+          "text": "Exactly half as many, because the workers split the work between them"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The team sent 8,212 tokens against 8,574 for the single agent (0.96x) and made 10 calls against 5. At 4 records the two layouts cost nearly the same in tokens."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why did the team's token advantage grow when Program 1 went from 4 records to 16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each later call of the single agent re-sent every earlier tool result as well"
+        },
+        {
+          "id": "b",
+          "text": "The workers were given a cheaper tokenizer than the single agent used, so they counted less"
+        },
+        {
+          "id": "c",
+          "text": "The lead agent stopped reading the findings that the workers returned"
+        },
+        {
+          "id": "d",
+          "text": "The tool definitions became shorter when there were more records to check"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The single agent re-reads every earlier result on every call, so its total grows with the square of the record count (77,502 tokens for 16 records), while each worker starts from a short context (32,596 for the team)."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 1 with a 3,000-token shared text and one step per worker, the layout 'lead + workers, full context' sent 1.37 times the single agent's tokens. What explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The lead wrote much longer plans than the single agent had to write"
+        },
+        {
+          "id": "b",
+          "text": "Each worker was sent the shared text again on each of its own calls"
+        },
+        {
+          "id": "c",
+          "text": "Parallel workers always cost more tokens than serial workers would cost"
+        },
+        {
+          "id": "d",
+          "text": "The tokenizer counts a text twice whenever it appears in a system message"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Four workers each made two calls with the 3,000-token text in their context, so it was paid for eight times, against five calls for the single agent (32,204 against 23,569 tokens)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did the 'run one after another' rows of Program 1 show about the critical path for 4 records?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was 4 calls, the same as it was for the parallel workers"
+        },
+        {
+          "id": "b",
+          "text": "It was 10 calls, twice the 5 of the single agent, so a serial team waits longer"
+        },
+        {
+          "id": "c",
+          "text": "It was 5 calls, the same as the single agent, because the lead decides once"
+        },
+        {
+          "id": "d",
+          "text": "It could not be measured at all, because the model in the program was only a scripted stand-in"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Serial workers need 2 calls each, so the dependent chain was 10 calls against 5 for one agent. Only parallel workers shortened it (to 4)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Using the lesson's made-up numbers, what is the chance that five agents in a chain all work, with stage success 0.92 and handoff success 0.95?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.66, since two thirds of such chains work"
+        },
+        {
+          "id": "b",
+          "text": "About 0.92, the success rate of one stage"
+        },
+        {
+          "id": "c",
+          "text": "About 0.54, which is 0.92 to the 5th times 0.95 to the 4th"
+        },
+        {
+          "id": "d",
+          "text": "About 0.78, the mean of the stage and handoff rates"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.92 to the 5th times 0.95 to the 4th is 0.537, and the simulation of 200,000 runs gave 0.5376. The numbers are made up, the arithmetic is not."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 2's second table, why is a chain of eight stages marked impossible at a handoff success of 0.95 when the single agent succeeds 0.80 of the time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eight stages would exceed the context window of any model that is available today"
+        },
+        {
+          "id": "b",
+          "text": "Seven handoffs at 0.95 multiply to about 0.70, already below the 0.80 to beat"
+        },
+        {
+          "id": "c",
+          "text": "Eight agents cannot be run in parallel in a simulation like this one"
+        },
+        {
+          "id": "d",
+          "text": "The simulation draws too few random numbers to estimate such a small value"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Seven handoffs at 0.95 multiply to about 0.698. Even perfect specialists could not reach 0.80, so no stage quality can make the chain match the single agent."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Program 2 assumed that a verification step catches a failed stage independently of the error it checks, which is why the lesson says a catch rate of 0.9 has to be earned.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The retry model gave 0.9568 for a catch rate of 0.5 and 0.9862 for 0.9, but only if the check really detects the failure. The MAST study found many real verifiers to be shallow."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 3, what happened to the number of right tool choices as Qwen2.5-1.5B-Instruct was shown 4, 12 and 40 tools?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 of 12 at every size, while the prompt grew from 364 to 2,634 tokens"
+        },
+        {
+          "id": "b",
+          "text": "12, 10 and 6 of 12, falling steadily as more tools were shown to it"
+        },
+        {
+          "id": "c",
+          "text": "It fell to 0 of 12 at 40 tools, because the prompt was then too long"
+        },
+        {
+          "id": "d",
+          "text": "It rose with the number of tools, because the model then had more choice"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model was right on all 12 requests at every size. The lesson says the test was easy and that the cost showed up as 7.2 times the prompt tokens and 4.2 times the time per call."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does the lesson conclude from Program 3's perfect score at 40 tools?",
+      "options": [
+        {
+          "id": "a",
+          "text": "That tool overload is not a real problem for any model of any size"
+        },
+        {
+          "id": "b",
+          "text": "That the model had memorised the twelve requests during its training"
+        },
+        {
+          "id": "c",
+          "text": "That a hosted model would certainly score lower on the same requests"
+        },
+        {
+          "id": "d",
+          "text": "Little beyond this easy test, so measure on your own hard requests"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A null result on an easy test with one matching tool per request says little. The effect has to be measured with requests that sit between overlapping tools."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Program 4 measured the tool block with the model's chat template. What did the 40 tool definitions add to the prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 260 tokens, a few per tool definition"
+        },
+        {
+          "id": "b",
+          "text": "About 26,000 tokens, several hundred per tool definition"
+        },
+        {
+          "id": "c",
+          "text": "About 1,600 tokens, a flat 40 tokens for each tool definition, whatever its description says"
+        },
+        {
+          "id": "d",
+          "text": "About 2,600 tokens, roughly 65 to 85 for each definition after the first"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With no tools the prompt was 34 tokens and with 40 it was 2,632, an increase of 2,598 tokens re-sent on every call. The first definition alone added 136 because of fixed wrapper text."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of these is one of the four structural reasons the lesson gives for splitting an agent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The name of the agent has grown too long to fit a prompt"
+        },
+        {
+          "id": "b",
+          "text": "A permission boundary between reading untrusted text and a tool that spends money"
+        },
+        {
+          "id": "c",
+          "text": "A wish to be able to use more than one model provider later, without changing the code"
+        },
+        {
+          "id": "d",
+          "text": "The loop has grown to more than three steps in a single run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The four are tool overload, conflicting roles or policies, context pollution and a permission boundary. The security reason does not depend on token counts at all."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Which of these were listed as things to try BEFORE adding a second agent? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merge and rename overlapping tools"
+        },
+        {
+          "id": "b",
+          "text": "Shorten tool results that dump whole files into the context"
+        },
+        {
+          "id": "c",
+          "text": "Replace the model with a larger one in every case"
+        },
+        {
+          "id": "d",
+          "text": "Use a fixed workflow where the steps are known"
+        },
+        {
+          "id": "e",
+          "text": "Add a final check step in the same loop"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d",
+        "e"
+      ],
+      "explanation": "The lesson lists fewer clearer tools, shorter results, a fixed workflow where the steps are known, and a check step in the same loop. Swapping in a bigger model is not on the list."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The MAST study (Cemri et al.) annotated how many traces from how many multi-agent frameworks, and proposed how many failure modes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1,642 traces, 7 frameworks and 14 failure modes in 3 categories"
+        },
+        {
+          "id": "b",
+          "text": "160 traces, 3 frameworks and 7 failure modes in 2 categories"
+        },
+        {
+          "id": "c",
+          "text": "16,420 traces, 70 frameworks and 40 failure modes in 8 categories"
+        },
+        {
+          "id": "d",
+          "text": "642 traces, 14 frameworks and 3 failure modes in 14 categories"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "MAST-Data holds 1,642 annotated traces from seven frameworks, and the taxonomy has 14 fine-grained failure modes in three categories."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the MAST paper, which intervention gave a +15.6% task-success improvement for one system?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Adding a verification step for the high-level objective of the task"
+        },
+        {
+          "id": "b",
+          "text": "Doubling the number of agents that take part in the system"
+        },
+        {
+          "id": "c",
+          "text": "Improving the role specifications of the agents and nothing else"
+        },
+        {
+          "id": "d",
+          "text": "Lowering the sampling temperature of every model in the system"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Improving role specifications gave +9.4% for one system and adding a high-level objective check gave +15.6% for it. The paper says final-stage low-level checks alone are inadequate."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which figure did Anthropic's research-system write-up give for multi-agent systems against chats, from its internal data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 2 times as many tokens"
+        },
+        {
+          "id": "b",
+          "text": "About 15 times as many tokens"
+        },
+        {
+          "id": "c",
+          "text": "About 150 times as many tokens"
+        },
+        {
+          "id": "d",
+          "text": "About the same number of tokens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "It said agents use about 4 times more tokens than chats and multi-agent systems about 15 times more. The lesson treats it as a different regime from Program 1: many parallel sub-agents each running multi-step searches."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What do Cognition's two principles ask of a multi-agent design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never use more than three agents and never run any of them in parallel"
+        },
+        {
+          "id": "b",
+          "text": "Always give each agent a different model so that errors are not shared"
+        },
+        {
+          "id": "c",
+          "text": "Share full traces, because actions carry implicit decisions that can conflict"
+        },
+        {
+          "id": "d",
+          "text": "Let every agent write only to a private memory that no other agent reads"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The principles quoted are 'Share context, and share full agent traces, not just individual messages' and 'Actions carry implicit decisions, and conflicting decisions carry bad results'."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "The lesson says a lead and workers always cost more tokens than one agent.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "In Program 1 the team cost 0.96x, 0.42x or 0.64x of the single agent in the independent-records cases, and 1.37x only when every worker had to be given the same large shared text."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does 'critical path' mean in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The single most expensive call in the whole run of the system, in tokens or in money"
+        },
+        {
+          "id": "b",
+          "text": "The path through the agents that has the highest failure rate"
+        },
+        {
+          "id": "c",
+          "text": "The route that a message takes from the user to the model"
+        },
+        {
+          "id": "d",
+          "text": "The longest chain of calls that must happen in turn, which sets the wait"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Calls that can run at the same time do not add to it. A serial team of four workers had a critical path of 10 calls, and the same workers in parallel had 4."
+    }
+  ]
+}
