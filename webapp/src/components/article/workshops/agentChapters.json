@@ -1,0 +1,101 @@
+[
+  {
+    "title": "Can an agent plan a weekend in Goa?",
+    "start": 0,
+    "exercise": "Set Palm to two nights. Run once at ₹5,000, then at ₹4,999. Which part of the answer changes?"
+  },
+  {
+    "title": "When a chatbot becomes an agent",
+    "start": 273.68,
+    "exercise": "Press Step. The menu now allows quote. Which new observation made that possible?"
+  },
+  {
+    "title": "Draw the architecture before coding",
+    "start": 552.72,
+    "exercise": "Watch the rate, total and policy fields fill in. Which values come from Maya and which come from tools?"
+  },
+  {
+    "title": "Set up the project and validate a trip",
+    "start": 838.32,
+    "exercise": "Set nights to zero and try to run. Restore two nights and compare the result.",
+    "checkpoint": "01-trip"
+  },
+  {
+    "title": "Build and test the first tools",
+    "start": 1219.2,
+    "exercise": "Change the stay from two nights to three. The pickup should appear only once.",
+    "checkpoint": "02-tools"
+  },
+  {
+    "title": "Function calling without magic",
+    "start": 1553.12,
+    "exercise": "Choose Early finish and press Step. Check that the planner cannot skip evidence."
+  },
+  {
+    "title": "Write the agent loop",
+    "start": 1909.92,
+    "exercise": "Try both planner orders. Compare the traces, totals and number of accepted decisions.",
+    "checkpoint": "03-loop"
+  },
+  {
+    "title": "Read the ReAct paper with a running example",
+    "start": 2288.88,
+    "exercise": "Choose Reverse order. After the policy lookup, predict the next available action before stepping."
+  },
+  {
+    "title": "Connect a real local language model",
+    "start": 2625.68,
+    "exercise": "Compare the two planner orders as stand-ins for different model choices. Which constraints must hold for either route?",
+    "checkpoint": "04-model"
+  },
+  {
+    "title": "Memory without stale answers",
+    "start": 3011.2,
+    "exercise": "Change the hotel after two steps. Look for stale evidence from the previous request.",
+    "checkpoint": "05-memory"
+  },
+  {
+    "title": "Retrieve evidence from hotel policies",
+    "start": 3377.76,
+    "exercise": "Inject Missing policy. Does a valid quote alone qualify for a draft?",
+    "checkpoint": "06-retrieval"
+  },
+  {
+    "title": "Approval and bounded retries",
+    "start": 3751.92,
+    "exercise": "Inject a timeout. Compare the supplier read count with the number of search actions.",
+    "checkpoint": "07-review"
+  },
+  {
+    "title": "Expose the planner through FastAPI",
+    "start": 4119.92,
+    "exercise": "Run a valid trip below budget. Distinguish the business outcome from the HTTP response in your Python client.",
+    "checkpoint": "08-api"
+  },
+  {
+    "title": "Debug a bad request and a missing model",
+    "start": 4505.44,
+    "exercise": "Test Palm with budgets of ₹4,999, ₹5,000 and ₹5,001. Which one catches an accidental greater-than-or-equal check?"
+  },
+  {
+    "title": "Package and run the service in Docker",
+    "start": 4863.76,
+    "exercise": "Compare the default draft below with the response from the container on port 21813.",
+    "checkpoint": "09-release"
+  },
+  {
+    "title": "Measure latency, capacity and cost",
+    "start": 5235.84,
+    "exercise": "Use the traffic slider below the trip simulator. How many inference calls can you skip at 30 trips per second?"
+  },
+  {
+    "title": "One agent or a team?",
+    "start": 5592.32,
+    "exercise": "Reverse the order of independent reads. Identify the one operation that still needs the hotel rate."
+  },
+  {
+    "title": "Final build, interview and assignment",
+    "start": 5945.6,
+    "exercise": "Set Fort to three nights and ₹6,000. Predict the terms and amount, then remove a single rupee."
+  }
+]

@@ -27,3 +27,4 @@ deployment.
 16. [Agent Failure Modes and Debugging](15-agent-failure-modes-and-debugging/README.md)
 17. [Cost and Latency Control in Agents](16-cost-and-latency-control-in-agents/README.md)
 18. [Capstone Project](17-capstone-project/README.md)
+19. [Build an AI Agent From Scratch in Python](18-build-an-ai-agent-from-scratch/README.md)

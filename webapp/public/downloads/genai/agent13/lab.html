@@ -5,36 +5,5 @@
 <title>Trace an AI agent | BackendRoadmap</title>
 <link rel="stylesheet" href="lab.css">
 <header><b>BackendRoadmap</b><span>AI engineering &nbsp; / &nbsp; 13</span></header>
-<main>
-<p class="k">GOA &nbsp; / &nbsp; PLANNING SIMULATOR</p>
-<h1>Can Maya afford this trip?</h1>
-<p id="desc">Step through a Python agent’s decisions. Each stay includes one ₹600 pickup. Prices are fictional and no booking is made.</p>
-<section class="grid"><form id="settings">
-<h2>Trip request</h2>
-<label>Hotel<select id="hotel"><option value="Palm">Palm · ₹2,200 / night</option><option value="Fort">Fort · ₹1,800 / night</option></select></label>
-<div class="pair"><label>Nights<input id="nights" type="number" required min="1" max="14" value="2"></label><label>Budget (₹)<input id="budget" required type="number" min="0" max="100000" value="5000"></label></div>
-<label>Planner<select id="order"><option>First available</option><option>Reverse order</option></select></label>
-<label>Inject a fault<select id="fault"><option>None</option><option>Early finish</option><option>Missing policy</option><option>First read times out</option></select></label>
-<div class="buttons"><button id="step">Step →</button><button id="run" type="button">Run all</button><button id="reset" type="button">Reset</button></div>
-</form>
-<article aria-live="polite">
-<p class="k" id="count"></p><h2 id="outcome"></h2>
-<ol id="path"></ol>
-<p class="k">ALLOWED NEXT</p><div id="menu"></div>
-<dl><dt>Rate per night</dt><dd id="rate"></dd><dt>Hotel + pickup</dt><dd id="total"></dd><dt>Policy evidence</dt><dd id="terms"></dd><dt>Supplier reads</dt><dd id="reads"></dd></dl>
-<p id="reason"></p>
-</article></section>
-<section class="exercise"><h2>Predict, then run</h2>
-<details><summary>01 &nbsp; Change the budget to ₹4,999. What changes?</summary>The total stays ₹5,000 for two nights at Palm. The result changes to over budget. Equality is allowed.</details>
-<details><summary>02 &nbsp; Choose reverse order. Does the quote change?</summary>Policy comes first. Both routes still use the same rate and one pickup. Check the evidence label too.</details>
-<details><summary>03 &nbsp; Inject an early finish. Does search run?</summary>No. The menu check rejects the proposal before any tool call. Try a timeout instead and compare logical actions with supplier reads.</details>
-<details><summary>04 &nbsp; Can a missed document become a cheap draft?</summary>Missing policy stops the run. A document from a different hotel cannot fill this gap.</details>
-</section>
-<section class="exercise"><h2>Scale the experiment</h2>
-<label>Trips per second <output id="traffic"></output><input type="range" id="load" min="1" max="100" value="30"></label>
-<p>Assume successful runs and an even split between both routes. Choose directly when the menu has one option.</p>
-<b id="cost"></b>
-</section>
-<small>Browser simulation · No model or network required. Changing an input starts a fresh run. Reset keeps your selected inputs.</small>
-</main>
+<trip-agent-lab></trip-agent-lab>
 <script src="lab.js"></script></html>

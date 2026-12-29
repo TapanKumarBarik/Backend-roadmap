@@ -1,0 +1,6303 @@
+1
+00:00:00,350 --> 00:00:05,360
+You've found a room in Goa for twenty
+two hundred rupees a night.
+
+2
+00:00:05,360 --> 00:00:08,752
+You've got five thousand for two nights,
+
+3
+00:00:08,752 --> 00:00:11,586
+including the ride from the station.
+
+4
+00:00:11,586 --> 00:00:13,760
+Your train leaves in ten minutes.
+
+5
+00:00:13,760 --> 00:00:18,150
+The assistant says,
+great news, it's within budget.
+
+6
+00:00:18,150 --> 00:00:20,930
+Would you tap confirm? Hold on.
+
+7
+00:00:20,930 --> 00:00:24,692
+We haven't even asked what
+the driver charges yet.
+
+8
+00:00:26,160 --> 00:00:29,490
+The driver wants six hundred for the trip.
+
+9
+00:00:29,490 --> 00:00:31,950
+That puts us exactly on the line.
+
+10
+00:00:31,950 --> 00:00:36,920
+Now a little twist. The hotel lets
+you cancel for free until two days
+
+11
+00:00:36,920 --> 00:00:41,770
+before arrival.
+Your friend might have to work tomorrow.
+
+12
+00:00:41,770 --> 00:00:48,080
+Suddenly the cheapest acceptable room
+and the most useful room might be two
+
+13
+00:00:48,080 --> 00:00:52,016
+different things.
+That tradeoff is where our project begins.
+
+14
+00:00:53,440 --> 00:00:56,550
+Welcome to BackendRoadmap. I'm Michael.
+
+15
+00:00:56,550 --> 00:01:00,310
+We're building a small
+travel assistant for Maya.
+
+16
+00:01:00,310 --> 00:01:03,200
+Watch the finished interaction first.
+
+17
+00:01:03,200 --> 00:01:05,820
+She selects Palm for two nights.
+
+18
+00:01:05,820 --> 00:01:10,270
+The system collects the rate,
+computes the whole trip,
+
+19
+00:01:10,270 --> 00:01:14,270
+checks a piece of hotel policy
+and returns a draft.
+
+20
+00:01:14,270 --> 00:01:17,750
+Look closely at the last word on the screen.
+
+21
+00:01:17,750 --> 00:01:20,475
+A draft leaves Maya in control.
+
+22
+00:01:21,920 --> 00:01:25,190
+Now take just one rupee off the budget.
+
+23
+00:01:25,190 --> 00:01:29,840
+The destination hasn't changed.
+The hotel hasn't changed.
+
+24
+00:01:29,840 --> 00:01:33,590
+The words in our request
+are almost identical.
+
+25
+00:01:33,590 --> 00:01:36,610
+Yet that last step must disappear.
+
+26
+00:01:36,610 --> 00:01:41,620
+The program can show the amount,
+explain the problem and wait.
+
+27
+00:01:41,620 --> 00:01:47,040
+Even a wildly enthusiastic language
+model should be unable to push this
+
+28
+00:01:47,040 --> 00:01:48,505
+quote through.
+
+29
+00:01:50,000 --> 00:01:54,580
+Maya switches to Fort.
+Eighteen hundred a night, same pickup.
+
+30
+00:01:54,580 --> 00:01:58,470
+We have eight hundred left
+at the original budget.
+
+31
+00:01:58,470 --> 00:02:02,290
+There's a catch in this
+hotel's cancellation terms.
+
+32
+00:02:02,290 --> 00:02:07,020
+We'll uncover it by searching
+a tiny collection of documents.
+
+33
+00:02:07,020 --> 00:02:12,147
+Then we'll deliberately break
+that search and see whether the assistant
+
+34
+00:02:12,147 --> 00:02:16,059
+confuses a missing answer
+with an attractive answer.
+
+35
+00:02:17,520 --> 00:02:22,630
+By the end you'll have this running
+as Python files you can open,
+
+36
+00:02:22,630 --> 00:02:26,840
+edit and test.
+We'll give it a local language model,
+
+37
+00:02:26,840 --> 00:02:32,140
+expose a small web endpoint
+and package the service in a container.
+
+38
+00:02:32,140 --> 00:02:36,550
+All the fares and policies
+are invented for this lesson.
+
+39
+00:02:36,550 --> 00:02:40,740
+Even our approval step
+produces only a local receipt.
+
+40
+00:02:40,740 --> 00:02:44,200
+You can follow along without a credit card.
+
+41
+00:02:45,680 --> 00:02:49,940
+If your computer struggles to run a model,
+stay with me.
+
+42
+00:02:49,940 --> 00:02:53,560
+We'll start with a predictable
+decision function.
+
+43
+00:02:53,560 --> 00:02:57,210
+It gives everyone the same trace
+while we learn.
+
+44
+00:02:57,210 --> 00:03:01,990
+Later we'll put a real model
+behind exactly the same interface.
+
+45
+00:03:01,990 --> 00:03:05,950
+You'll see which parts
+of the program need to change,
+
+46
+00:03:05,950 --> 00:03:10,973
+and how surprisingly many of them
+can stay exactly where they are.
+
+47
+00:03:12,400 --> 00:03:15,210
+Open an empty folder in your editor.
+
+48
+00:03:15,210 --> 00:03:18,700
+Keep the companion project
+somewhere separate.
+
+49
+00:03:18,700 --> 00:03:22,870
+Every major coding step has
+a saved version so you can
+
+50
+00:03:22,870 --> 00:03:25,960
+compare files or pick up after a break.
+
+51
+00:03:25,960 --> 00:03:30,770
+When a line lights up,
+read it from left to right with me.
+
+52
+00:03:30,770 --> 00:03:35,100
+When the terminal appears,
+try running the command yourself
+
+53
+00:03:35,100 --> 00:03:37,303
+before you look at my result.
+
+54
+00:03:38,800 --> 00:03:44,470
+Here's your first prediction.
+Suppose Maya decides to stay Sunday night as
+
+55
+00:03:44,470 --> 00:03:47,010
+well. The car still makes one trip.
+
+56
+00:03:47,010 --> 00:03:51,830
+Imagine she changes only
+the number of nights and hits run.
+
+57
+00:03:51,830 --> 00:03:54,250
+Which two numbers do you expect to change?
+
+58
+00:03:54,250 --> 00:03:59,574
+And what's the last thing the assistant
+should be allowed to show her?
+
+59
+00:04:04,640 --> 00:04:07,670
+Three nights come to sixty six hundred.
+
+60
+00:04:07,670 --> 00:04:11,290
+Add the ride once
+and it's seventy two hundred.
+
+61
+00:04:11,290 --> 00:04:14,270
+The new shortfall is twenty two hundred.
+
+62
+00:04:14,270 --> 00:04:18,450
+We should see a budget stop,
+with no draft to approve.
+
+63
+00:04:18,450 --> 00:04:24,400
+Save those values. We've just designed
+a test before writing a single
+
+64
+00:04:24,400 --> 00:04:29,090
+function. Now let's work backwards from
+that test and decide what actually
+
+65
+00:04:29,090 --> 00:04:31,710
+makes our program an agent.
+
+66
+00:04:36,680 --> 00:04:40,030
+Ask a language model to recommend a hotel.
+
+67
+00:04:40,030 --> 00:04:42,690
+You might get a lovely paragraph.
+
+68
+00:04:42,690 --> 00:04:46,710
+Now ask how many rooms
+are left at this instant.
+
+69
+00:04:46,710 --> 00:04:49,040
+For that answer to be trustworthy,
+
+70
+00:04:49,040 --> 00:04:52,840
+something has to talk
+to a source of inventory.
+
+71
+00:04:52,840 --> 00:04:55,590
+The model can suggest looking up Palm.
+
+72
+00:04:55,590 --> 00:05:01,320
+A different piece of software has to perform
+that lookup and report what
+
+73
+00:05:01,320 --> 00:05:02,598
+actually happened.
+
+74
+00:05:04,080 --> 00:05:07,950
+Picture a receptionist with a phone
+and a notebook.
+
+75
+00:05:07,950 --> 00:05:09,880
+Maya asks for a room.
+
+76
+00:05:09,880 --> 00:05:14,430
+The receptionist calls reservations,
+writes down the rate,
+
+77
+00:05:14,430 --> 00:05:19,990
+then calls the driver. Nobody expects
+the person at the front desk to
+
+78
+00:05:19,990 --> 00:05:22,120
+remember every change to every fare.
+
+79
+00:05:22,120 --> 00:05:28,205
+What matters is knowing whom to ask next
+and knowing when there's enough
+
+80
+00:05:28,205 --> 00:05:29,754
+information to stop.
+
+81
+00:05:31,200 --> 00:05:36,290
+Label the notebook state.
+Label the receptionist's decision choose.
+
+82
+00:05:36,290 --> 00:05:38,560
+The phone call becomes execute.
+
+83
+00:05:38,560 --> 00:05:42,020
+What comes back is an observation.
+
+84
+00:05:42,020 --> 00:05:45,900
+Draw a line from that last
+box back to the notebook.
+
+85
+00:05:45,900 --> 00:05:49,920
+The next choice gets to use
+what we just learned.
+
+86
+00:05:49,920 --> 00:05:55,250
+This little feedback loop will
+survive every change we make today,
+
+87
+00:05:55,250 --> 00:05:58,283
+including the switch to a language model.
+
+88
+00:05:59,760 --> 00:06:03,380
+Would you use a model
+to add the pickup charge?
+
+89
+00:06:03,380 --> 00:06:08,500
+I wouldn't. A perfectly good
+workflow can always read the form,
+
+90
+00:06:08,500 --> 00:06:11,500
+look up a rate and compute the price.
+
+91
+00:06:11,500 --> 00:06:14,740
+For a price widget I'd stop right there.
+
+92
+00:06:14,740 --> 00:06:18,080
+A workflow gives us a useful baseline.
+
+93
+00:06:18,080 --> 00:06:23,520
+We'll give a planner some discretion
+over the order of independent tasks
+
+94
+00:06:23,520 --> 00:06:25,578
+and measure what that costs.
+
+95
+00:06:27,040 --> 00:06:32,700
+Watch these two paths. On the left
+we fetch the rate before reading the
+
+96
+00:06:32,700 --> 00:06:37,380
+terms. On the right we read the terms
+before fetching the rate.
+
+97
+00:06:37,380 --> 00:06:42,830
+Both can work. But an attempt to compute
+the quote before finding the rate
+
+98
+00:06:42,830 --> 00:06:46,810
+is different.
+That arrow is missing for a reason.
+
+99
+00:06:46,810 --> 00:06:52,560
+We want the program to express
+which moves make sense at this exact moment.
+
+100
+00:06:54,000 --> 00:06:59,890
+Imagine handing a student a menu
+with just two entries, search and policy.
+
+101
+00:06:59,890 --> 00:07:01,950
+Ask for one entry back.
+
+102
+00:07:01,950 --> 00:07:05,130
+We can let the model do precisely that.
+
+103
+00:07:05,130 --> 00:07:07,610
+It can choose the next action.
+
+104
+00:07:07,610 --> 00:07:11,490
+It can't change the hotel,
+invent a lower rate,
+
+105
+00:07:11,490 --> 00:07:14,490
+or add a payment button to our menu.
+
+106
+00:07:14,490 --> 00:07:18,486
+We'll build the menu again
+after each observation.
+
+107
+00:07:19,920 --> 00:07:22,600
+That's the scope of this first agent.
+
+108
+00:07:22,600 --> 00:07:24,960
+We give it a structured request.
+
+109
+00:07:24,960 --> 00:07:30,840
+We are leaving free form date interpretation
+and live inventory for future
+
+110
+00:07:30,840 --> 00:07:34,840
+work. A narrower task lets
+us see a subtle failure.
+
+111
+00:07:34,840 --> 00:07:40,690
+The system can take several individually
+reasonable steps and still finish
+
+112
+00:07:40,690 --> 00:07:44,880
+with an answer that violates
+the user's original constraint.
+
+113
+00:07:44,880 --> 00:07:48,152
+We need an independent check at the finish.
+
+114
+00:07:49,600 --> 00:07:54,030
+Count what's possible.
+We'll have three information tools.
+
+115
+00:07:54,030 --> 00:07:57,330
+A successful call fills one missing field.
+
+116
+00:07:57,330 --> 00:08:00,030
+Once all three fields are present,
+
+117
+00:08:00,030 --> 00:08:03,390
+we can offer a final action called finish.
+
+118
+00:08:03,390 --> 00:08:06,280
+Four good decisions should be enough.
+
+119
+00:08:06,280 --> 00:08:11,910
+Later we'll give a temporary read
+failure one extra try inside a tool.
+
+120
+00:08:11,910 --> 00:08:17,923
+That distinction matters when we calculate
+how much work one request can cause.
+
+121
+00:08:19,360 --> 00:08:23,080
+Pause for a second.
+The planner asks for a rate.
+
+122
+00:08:23,080 --> 00:08:28,920
+The network goes quiet. We know the name
+of the tool and the time we called
+
+123
+00:08:28,920 --> 00:08:32,670
+it. We even have a convincing
+guess from yesterday.
+
+124
+00:08:32,670 --> 00:08:35,400
+Should quote appear in the next menu?
+
+125
+00:08:35,400 --> 00:08:39,881
+What observation would you demand
+before you let it back in?
+
+126
+00:08:44,960 --> 00:08:48,270
+We need a successful result for this trip.
+
+127
+00:08:48,270 --> 00:08:52,380
+A request alone proves
+nothing about what came back.
+
+128
+00:08:52,380 --> 00:08:55,460
+Keep that sentence close while we code.
+
+129
+00:08:55,460 --> 00:09:00,922
+It's one of those tiny rules
+that makes a complicated system easier to
+
+130
+00:09:00,922 --> 00:09:06,281
+reason about. Next let's turn
+the boxes on the screen into boundaries
+
+131
+00:09:06,281 --> 00:09:10,751
+between files,
+so we know exactly where to put that rule.
+
+132
+00:09:15,720 --> 00:09:18,230
+Let's put a map beside the editor.
+
+133
+00:09:18,230 --> 00:09:21,970
+Start with the simplest
+path across the page.
+
+134
+00:09:21,970 --> 00:09:25,310
+The terminal creates an object called Trip.
+
+135
+00:09:25,310 --> 00:09:30,620
+An ordinary Python function called
+plan accepts that object and returns a
+
+136
+00:09:30,620 --> 00:09:34,400
+result. Keep your finger on that function.
+
+137
+00:09:34,400 --> 00:09:39,180
+When we add the web server,
+everything to its left will change.
+
+138
+00:09:39,180 --> 00:09:42,867
+Most of what happens on
+its right will stay put.
+
+139
+00:09:44,320 --> 00:09:47,510
+Write three fields inside the request.
+
+140
+00:09:47,510 --> 00:09:53,340
+Hotel, nights and budget.
+The destination is always Goa for now.
+
+141
+00:09:53,340 --> 00:09:55,630
+All prices are whole rupees.
+
+142
+00:09:55,630 --> 00:09:59,720
+That's a design decision
+we can actually test.
+
+143
+00:09:59,720 --> 00:10:03,670
+If a tool hands us a value
+in a different currency,
+
+144
+00:10:03,670 --> 00:10:06,140
+a bare number becomes dangerous.
+
+145
+00:10:06,140 --> 00:10:11,110
+A larger system would carry
+a currency code and a small,
+
+146
+00:10:11,110 --> 00:10:13,517
+precise unit with each amount.
+
+147
+00:10:14,960 --> 00:10:18,150
+Inside plan, draw two small containers.
+
+148
+00:10:18,150 --> 00:10:22,560
+One holds facts like the price
+and refund terms.
+
+149
+00:10:22,560 --> 00:10:27,940
+The other holds a trace,
+a list of action names in execution order.
+
+150
+00:10:27,940 --> 00:10:31,020
+A fact helps us decide what to do.
+
+151
+00:10:31,020 --> 00:10:34,750
+A trace helps us explain how we got here.
+
+152
+00:10:34,750 --> 00:10:39,750
+They answer different questions,
+so give them different names even in a
+
+153
+00:10:39,750 --> 00:10:41,170
+tiny example.
+
+154
+00:10:42,640 --> 00:10:46,940
+Above those containers,
+place a function named choose.
+
+155
+00:10:46,940 --> 00:10:52,920
+It receives the trip, a copy of the facts,
+and a copy of the current menu.
+
+156
+00:10:52,920 --> 00:10:55,300
+One action name comes back.
+
+157
+00:10:55,300 --> 00:10:58,930
+Think of this as a socket
+in a circuit board.
+
+158
+00:10:58,930 --> 00:11:01,730
+We can plug in a rule, a model,
+
+159
+00:11:01,730 --> 00:11:07,499
+or even a deliberately bad function
+that always asks to finish too soon.
+
+160
+00:11:08,960 --> 00:11:12,420
+Below the containers sit
+three small functions.
+
+161
+00:11:12,420 --> 00:11:17,530
+Search needs a hotel.
+Quote needs a rate and a number of nights.
+
+162
+00:11:17,530 --> 00:11:22,550
+Policy needs a hotel
+and can use a default query.
+
+163
+00:11:22,550 --> 00:11:25,130
+Notice what's absent from every signature.
+
+164
+00:11:25,130 --> 00:11:28,950
+None needs the user's entire chat history.
+
+165
+00:11:28,950 --> 00:11:33,660
+Narrow arguments are easier to inspect,
+easier to test,
+
+166
+00:11:33,660 --> 00:11:37,669
+and far less likely to carry
+irrelevant information.
+
+167
+00:11:39,120 --> 00:11:41,650
+Let's walk one lap very slowly.
+
+168
+00:11:41,650 --> 00:11:47,260
+Choose returns search. The dispatcher
+takes Palm from the original trip and
+
+169
+00:11:47,260 --> 00:11:50,940
+calls search with it. A number comes back.
+
+170
+00:11:50,940 --> 00:11:54,590
+The dispatcher pairs
+that number with the key rate.
+
+171
+00:11:54,590 --> 00:12:00,180
+Plan records the pair.
+Only now can the next menu offer a quote.
+
+172
+00:12:00,180 --> 00:12:05,505
+One word from a model became one
+carefully defined change to state.
+
+173
+00:12:06,960 --> 00:12:09,940
+Draw a vertical line after the draft.
+
+174
+00:12:09,940 --> 00:12:13,540
+On the far side put
+a separate review object.
+
+175
+00:12:13,540 --> 00:12:16,000
+It can display the exact trip,
+
+176
+00:12:16,000 --> 00:12:19,540
+ask a person to confirm
+and recheck the facts.
+
+177
+00:12:19,540 --> 00:12:23,740
+Keep that object out
+of the planner's list of tools.
+
+178
+00:12:23,740 --> 00:12:28,550
+If you can't draw a path from
+model output to confirmation,
+
+179
+00:12:28,550 --> 00:12:33,155
+it's much harder to connect them
+accidentally while refactoring.
+
+180
+00:12:34,640 --> 00:12:37,090
+Now read the map as imports.
+
+181
+00:12:37,090 --> 00:12:40,530
+The web entry point will import the agent.
+
+182
+00:12:40,530 --> 00:12:42,800
+The agent imports the tools.
+
+183
+00:12:42,800 --> 00:12:47,410
+A tool reads a fixture
+or performs a calculation.
+
+184
+00:12:47,410 --> 00:12:50,460
+It never needs to import the web server.
+
+185
+00:12:50,460 --> 00:12:56,160
+If two modules both need Trip,
+give it a neutral home called config.
+
+186
+00:12:56,160 --> 00:13:02,083
+That way importing a price function
+doesn't also construct a web application.
+
+187
+00:13:03,520 --> 00:13:07,290
+Suppose you shut down
+the model server completely.
+
+188
+00:13:07,290 --> 00:13:10,170
+Which parts could you still exercise?
+
+189
+00:13:10,170 --> 00:13:13,930
+Try tracing the arrows
+back from the calculator.
+
+190
+00:13:13,930 --> 00:13:16,920
+Could you still test the budget boundary?
+
+191
+00:13:16,920 --> 00:13:22,710
+Could you still prove that a planner
+asking to finish on turn one gets
+
+192
+00:13:22,710 --> 00:13:27,344
+rejected? What might you pass as
+the choose function in each case?
+
+193
+00:13:32,400 --> 00:13:35,260
+Use the rules for the price check.
+
+194
+00:13:35,260 --> 00:13:40,050
+Pass a tiny function returning
+finish for the rejection check.
+
+195
+00:13:40,050 --> 00:13:42,620
+Neither test needs a server.
+
+196
+00:13:42,620 --> 00:13:47,100
+That gives us quick feedback
+every time we save a file.
+
+197
+00:13:47,100 --> 00:13:50,900
+Let's keep this diagram, open the explorer,
+
+198
+00:13:50,900 --> 00:13:56,297
+and turn those arrows into a Python
+package one directory at a time.
+
+199
+00:14:01,320 --> 00:14:04,670
+Create a folder called ai dash agent.
+
+200
+00:14:04,670 --> 00:14:10,513
+Change into it. Open that folder
+in your editor so the terminal and file
+
+201
+00:14:10,513 --> 00:14:13,020
+explorer agree about the root.
+
+202
+00:14:13,020 --> 00:14:19,170
+Check your Python version.
+I'm targeting Python three twelve or three
+
+203
+00:14:19,170 --> 00:14:23,520
+thirteen. If your machine
+uses the command python three,
+
+204
+00:14:23,520 --> 00:14:28,273
+use that name until you've
+activated the virtual environment.
+
+205
+00:14:33,040 --> 00:14:36,530
+Type python, dash m, venv, then dot venv.
+
+206
+00:14:36,530 --> 00:14:41,310
+That second name is the directory
+you want Python to create.
+
+207
+00:14:41,310 --> 00:14:47,030
+Give it a moment. In PowerShell,
+run the activation script under Scripts.
+
+208
+00:14:47,030 --> 00:14:53,110
+On a Mac or Linux machine,
+source the activate file under bin instead.
+
+209
+00:14:53,110 --> 00:14:55,020
+Use the line for your platform.
+
+210
+00:14:55,020 --> 00:14:57,726
+You don't need both of them.
+
+211
+00:15:02,480 --> 00:15:06,210
+Here's a trick
+that saves a lot of frustration.
+
+212
+00:15:06,210 --> 00:15:09,970
+Ask Python to print
+the executable it's using.
+
+213
+00:15:09,970 --> 00:15:13,560
+Look for the environment
+folder in that path.
+
+214
+00:15:13,560 --> 00:15:17,660
+If your editor still displays
+a different interpreter,
+
+215
+00:15:17,660 --> 00:15:20,740
+select the one inside this project.
+
+216
+00:15:20,740 --> 00:15:24,170
+You can also invoke
+that executable directly.
+
+217
+00:15:24,170 --> 00:15:30,303
+Activation is a convenience that changes
+which program your shell finds first.
+
+218
+00:15:35,040 --> 00:15:37,790
+At the root create app and tests.
+
+219
+00:15:37,790 --> 00:15:43,670
+Inside app, make three more directories
+called tools, memory and prompts.
+
+220
+00:15:43,670 --> 00:15:47,930
+In each of those directories,
+including app and tests,
+
+221
+00:15:47,930 --> 00:15:51,510
+create an empty file with two underscores,
+init,
+
+222
+00:15:51,510 --> 00:15:55,870
+and two more underscores
+before the Python extension.
+
+223
+00:15:55,870 --> 00:15:59,260
+This makes the package boundaries explicit.
+
+224
+00:15:59,260 --> 00:16:02,893
+Keep the dependency list
+at the project root.
+
+225
+00:16:07,680 --> 00:16:13,630
+Open requirements dot text.
+These four direct dependencies are pinned to
+
+226
+00:16:13,630 --> 00:16:16,360
+the versions used for this build.
+
+227
+00:16:16,360 --> 00:16:20,950
+FastAPI receives requests.
+Pydantic checks the body.
+
+228
+00:16:20,950 --> 00:16:26,630
+Uvicorn runs the server.
+The last library is our HTTP test client.
+
+229
+00:16:26,630 --> 00:16:32,860
+You can postpone their installation
+until we get to the web chapter if you
+
+230
+00:16:32,860 --> 00:16:36,974
+want to finish the core
+project completely offline.
+
+231
+00:16:41,760 --> 00:16:46,760
+Use python dash m pip install
+dash r requirements dot text.
+
+232
+00:16:46,760 --> 00:16:52,218
+Running pip through Python connects
+the installer to the interpreter you
+
+233
+00:16:52,218 --> 00:16:58,150
+just checked. While that runs, open app,
+create config dot py and save it.
+
+234
+00:16:58,150 --> 00:17:01,610
+We'll put the input contract there.
+
+235
+00:17:01,610 --> 00:17:06,618
+You can follow along from the first
+checkpoint if your environment is
+
+236
+00:17:06,618 --> 00:17:07,899
+already set up.
+
+237
+00:17:12,640 --> 00:17:16,230
+Import data class from the standard library.
+
+238
+00:17:16,230 --> 00:17:21,690
+Add the decorator directly above
+class Trip and set frozen to true.
+
+239
+00:17:21,690 --> 00:17:25,060
+Give the hotel a string default of Palm.
+
+240
+00:17:25,060 --> 00:17:30,650
+The integer defaults for nights
+and budget are two and five thousand.
+
+241
+00:17:30,650 --> 00:17:34,260
+The decorator creates
+the initializer for us.
+
+242
+00:17:34,260 --> 00:17:39,230
+Frozen helps us avoid silently
+changing this particular trip halfway
+
+243
+00:17:39,230 --> 00:17:41,453
+through a calculation.
+
+244
+00:17:46,240 --> 00:17:52,130
+Here's a trap. Type hints alone allow
+a caller to pass a negative stay.
+
+245
+00:17:52,130 --> 00:17:56,980
+Add the post initialization method
+with the double underscores.
+
+246
+00:17:56,980 --> 00:18:02,734
+First reject unknown hotels.
+Then make sure nights is an actual integer
+
+247
+00:18:02,734 --> 00:18:05,760
+between one and fourteen inclusive.
+
+248
+00:18:05,760 --> 00:18:09,070
+Apply the same kind of check to the budget.
+
+249
+00:18:09,070 --> 00:18:14,089
+Zero is a valid budget even
+though it can't buy a room here.
+
+250
+00:18:18,880 --> 00:18:21,180
+Create the first test file.
+
+251
+00:18:21,180 --> 00:18:23,410
+Import unit test and Trip.
+
+252
+00:18:23,410 --> 00:18:29,390
+Inside a test case, loop over zero,
+fifteen and the Boolean value true.
+
+253
+00:18:29,390 --> 00:18:34,950
+Ask the test framework to expect
+a value error for each construction.
+
+254
+00:18:34,950 --> 00:18:40,420
+Why include true? In Python
+a Boolean is a subclass of integer.
+
+255
+00:18:40,420 --> 00:18:46,612
+A casual integer check can accidentally
+turn a checkbox into a one night stay.
+
+256
+00:18:51,360 --> 00:18:54,270
+Run this short command from the root.
+
+257
+00:18:54,270 --> 00:19:00,620
+Python imports the class, creates
+a trip with no arguments and prints its
+
+258
+00:19:00,620 --> 00:19:03,660
+representation. Compare all three fields.
+
+259
+00:19:03,660 --> 00:19:07,590
+Now run test discovery
+against the tests folder.
+
+260
+00:19:07,590 --> 00:19:11,200
+One passing method can cover several inputs.
+
+261
+00:19:11,200 --> 00:19:17,010
+Try removing the strict type check
+temporarily and observe which input
+
+262
+00:19:17,010 --> 00:19:19,570
+stops raising the expected error.
+
+263
+00:19:24,320 --> 00:19:28,580
+If you see a message saying
+Python can't find app,
+
+264
+00:19:28,580 --> 00:19:31,118
+look at your current directory.
+
+265
+00:19:31,118 --> 00:19:33,350
+Are you already inside app?
+
+266
+00:19:33,350 --> 00:19:36,390
+Move up until app and tests are siblings.
+
+267
+00:19:36,390 --> 00:19:42,410
+Check file extensions too.
+A text editor can quietly leave an extra
+
+268
+00:19:42,410 --> 00:19:48,340
+extension on a filename.
+Repeating the same install command won't fix
+
+269
+00:19:48,340 --> 00:19:50,141
+either of those problems.
+
+270
+00:19:54,880 --> 00:20:00,083
+Save the first checkpoint.
+You already have a small piece of production
+
+271
+00:20:00,083 --> 00:20:04,530
+thinking in your project.
+A bad input stops at the entrance,
+
+272
+00:20:04,530 --> 00:20:08,140
+where the error still
+makes sense to the caller.
+
+273
+00:20:08,140 --> 00:20:13,640
+The next question is how to turn
+an accepted trip into a reliable number.
+
+274
+00:20:13,640 --> 00:20:17,235
+Let's write the two functions
+that own the money.
+
+275
+00:20:22,200 --> 00:20:25,010
+Under tools create search dot py.
+
+276
+00:20:25,010 --> 00:20:28,610
+At the top, write a dictionary named rates.
+
+277
+00:20:28,610 --> 00:20:34,170
+Use the string Palm as a key
+and twenty two hundred as its value.
+
+278
+00:20:34,170 --> 00:20:37,250
+Give Fort a rate of eighteen hundred.
+
+279
+00:20:37,250 --> 00:20:41,830
+This is our whole hotel
+supplier for the first version.
+
+280
+00:20:41,830 --> 00:20:47,542
+Keeping the data visible makes
+a wrong calculation very easy to spot.
+
+281
+00:20:52,320 --> 00:20:55,880
+Directly below
+that dictionary define search.
+
+282
+00:20:55,880 --> 00:21:01,080
+It takes a single hotel name
+and returns the value at that key.
+
+283
+00:21:01,080 --> 00:21:04,490
+Calling search with Palm gives an integer.
+
+284
+00:21:04,490 --> 00:21:08,990
+If the name is missing,
+indexing raises an exception.
+
+285
+00:21:08,990 --> 00:21:14,630
+Returning zero as a friendly default
+would be a terrible idea here.
+
+286
+00:21:14,630 --> 00:21:18,995
+Think about what a zero price
+would do to the budget check.
+
+287
+00:21:23,760 --> 00:21:27,890
+Save the file and open
+a Python prompt from the root.
+
+288
+00:21:27,890 --> 00:21:31,680
+Import search from app dot tools dot search.
+
+289
+00:21:31,680 --> 00:21:36,920
+The last name refers
+to the function inside the file.
+
+290
+00:21:36,920 --> 00:21:39,890
+Try both hotel keys. See the two numbers?
+
+291
+00:21:39,890 --> 00:21:43,060
+Change just the capitalization of Palm.
+
+292
+00:21:43,060 --> 00:21:45,990
+Our trip contract uses exact labels.
+
+293
+00:21:45,990 --> 00:21:52,809
+In a real interface you might display
+friendly names and submit stable identifiers.
+
+294
+00:21:57,600 --> 00:22:00,780
+Create calculator dot py next to search.
+
+295
+00:22:00,780 --> 00:22:04,500
+Give pickup its own constant at the top.
+
+296
+00:22:04,500 --> 00:22:08,300
+Now define quote with two arguments,
+rate and nights.
+
+297
+00:22:08,300 --> 00:22:13,270
+Multiply those values first.
+Add the pickup once at the end.
+
+298
+00:22:13,270 --> 00:22:19,970
+Read that line aloud. It's a useful
+way to discover whether the expression
+
+299
+00:22:19,970 --> 00:22:24,323
+describes the agreement you
+actually made with the driver.
+
+300
+00:22:29,120 --> 00:22:32,470
+Let's make the common mistake on purpose.
+
+301
+00:22:32,470 --> 00:22:36,680
+Put the rate and pickup
+together inside parentheses.
+
+302
+00:22:36,680 --> 00:22:39,470
+Multiply the entire sum by two.
+
+303
+00:22:39,470 --> 00:22:42,316
+The answer becomes fifty six hundred.
+
+304
+00:22:42,316 --> 00:22:46,710
+A perfectly affordable trip
+has just been rejected.
+
+305
+00:22:46,710 --> 00:22:51,100
+If nobody tells you
+which part of the total is wrong,
+
+306
+00:22:51,100 --> 00:22:57,009
+you might spend an hour adjusting
+the prompt for a bug in basic arithmetic.
+
+307
+00:22:58,480 --> 00:23:01,910
+Why wouldn't testing one
+night have caught it?
+
+308
+00:23:01,910 --> 00:23:04,600
+Both expressions multiply by one.
+
+309
+00:23:04,600 --> 00:23:07,640
+That leaves exactly the same result.
+
+310
+00:23:07,640 --> 00:23:12,851
+An excellent test case is one on
+which two competing interpretations
+
+311
+00:23:12,851 --> 00:23:18,400
+disagree. Here changing just one
+night to two separates the formulas.
+
+312
+00:23:18,400 --> 00:23:23,137
+We can do that with a tiny test
+and keep the lesson forever.
+
+313
+00:23:24,560 --> 00:23:27,750
+Open test tools in the tests directory.
+
+314
+00:23:27,750 --> 00:23:31,940
+Import search and quote.
+Inside the test method,
+
+315
+00:23:31,940 --> 00:23:35,500
+nest a call to search
+inside a call to quote.
+
+316
+00:23:35,500 --> 00:23:40,310
+The outer assertion compares
+that result with five thousand,
+
+317
+00:23:40,310 --> 00:23:43,010
+a value we worked out separately.
+
+318
+00:23:43,010 --> 00:23:48,310
+If the test calculates its expected
+answer by calling quote again,
+
+319
+00:23:48,310 --> 00:23:51,496
+the same bug can appear on both sides.
+
+320
+00:23:56,240 --> 00:24:00,800
+With the bad parentheses still in place,
+run the tool test.
+
+321
+00:24:00,800 --> 00:24:03,800
+Read the failure starting at the bottom.
+
+322
+00:24:03,800 --> 00:24:07,420
+The actual amount is fifty six hundred.
+
+323
+00:24:07,420 --> 00:24:10,190
+The expected amount is five thousand.
+
+324
+00:24:10,190 --> 00:24:15,030
+Subtract the two.
+The difference equals exactly one pickup.
+
+325
+00:24:15,030 --> 00:24:19,250
+That clue points to the placement
+of the multiplication.
+
+326
+00:24:19,250 --> 00:24:23,311
+Restore the original expression
+and rerun the test.
+
+327
+00:24:28,080 --> 00:24:33,560
+Keep the Palm example. Add Fort at
+two nights for forty two hundred.
+
+328
+00:24:33,560 --> 00:24:37,920
+Then add Palm for three
+nights at seventy two hundred.
+
+329
+00:24:37,920 --> 00:24:42,190
+The second check can expose
+a hard coded room price.
+
+330
+00:24:42,190 --> 00:24:46,360
+The third can expose a hard
+coded number of nights.
+
+331
+00:24:46,360 --> 00:24:52,152
+Each assertion has a reason to exist
+beyond making the test file longer.
+
+332
+00:24:56,880 --> 00:25:00,480
+A travel assistant might
+also check the weather.
+
+333
+00:25:00,480 --> 00:25:04,990
+Should the whole assistant stop
+if the weather feed is down?
+
+334
+00:25:04,990 --> 00:25:07,030
+That depends on our promise.
+
+335
+00:25:07,030 --> 00:25:10,920
+Maya needs an accurate quote
+and cancellation terms.
+
+336
+00:25:10,920 --> 00:25:13,290
+Weather is an optional extra.
+
+337
+00:25:13,290 --> 00:25:18,130
+We'll leave it as a project extension
+so you can practice adding a tool
+
+338
+00:25:18,130 --> 00:25:21,838
+that can fail without
+blocking the essentials.
+
+339
+00:25:23,280 --> 00:25:27,490
+Run discovery again.
+There are two test methods now.
+
+340
+00:25:27,490 --> 00:25:31,610
+We have a validated request
+and two callable tools.
+
+341
+00:25:31,610 --> 00:25:36,050
+Still, somebody has to decide
+which one runs first.
+
+342
+00:25:36,050 --> 00:25:38,490
+Look at the quote signature.
+
+343
+00:25:38,490 --> 00:25:42,030
+It needs a number we don't
+have at the beginning.
+
+344
+00:25:42,030 --> 00:25:47,825
+Let's use that single missing argument
+to design our entire action menu.
+
+345
+00:25:56,120 --> 00:25:58,830
+Create app slash agent dot py.
+
+346
+00:25:58,830 --> 00:26:03,420
+Start with menu.
+It accepts a dictionary of observations.
+
+347
+00:26:03,420 --> 00:26:06,270
+Make an empty list called choices.
+
+348
+00:26:06,270 --> 00:26:09,620
+If the key rate is missing, append search.
+
+349
+00:26:09,620 --> 00:26:12,490
+Watch the next keyword carefully.
+
+350
+00:26:12,490 --> 00:26:14,290
+We want an else if here.
+
+351
+00:26:14,290 --> 00:26:20,233
+Only when a rate already exists
+and total is missing should we append quote.
+
+352
+00:26:24,960 --> 00:26:28,220
+The policy lookup doesn't need a price.
+
+353
+00:26:28,220 --> 00:26:30,400
+Give it a separate if statement.
+
+354
+00:26:30,400 --> 00:26:34,140
+Whenever terms is missing, append policy.
+
+355
+00:26:34,140 --> 00:26:38,350
+Finally return choices
+or a list containing finish.
+
+356
+00:26:38,350 --> 00:26:43,280
+In Python an empty list counts
+as false in this expression.
+
+357
+00:26:43,280 --> 00:26:48,950
+That gives us a compact way to offer
+finish only when there's no work left
+
+358
+00:26:48,950 --> 00:26:50,260
+in the menu.
+
+359
+00:26:55,040 --> 00:26:57,200
+Trace four states by hand.
+
+360
+00:26:57,200 --> 00:27:00,330
+Empty facts allow search and policy.
+
+361
+00:27:00,330 --> 00:27:04,170
+Add a rate and the first
+option changes to quote.
+
+362
+00:27:04,170 --> 00:27:06,930
+Add terms and only quote remains.
+
+363
+00:27:06,930 --> 00:27:09,910
+Add total and finish finally appears.
+
+364
+00:27:09,910 --> 00:27:14,230
+Each time,
+look at the keys rather than the amounts.
+
+365
+00:27:14,230 --> 00:27:18,560
+Even a legitimate zero would
+still be an observation.
+
+366
+00:27:18,560 --> 00:27:23,026
+Checking truthiness of the value
+would blur that distinction.
+
+367
+00:27:24,480 --> 00:27:27,210
+We need something for policy to call.
+
+368
+00:27:27,210 --> 00:27:30,630
+Under tools, create policy dot py.
+
+369
+00:27:30,630 --> 00:27:34,170
+For now use a tiny dictionary of strings.
+
+370
+00:27:34,170 --> 00:27:40,130
+Palm has document P one and free
+cancellation forty eight hours ahead.
+
+371
+00:27:40,130 --> 00:27:42,960
+Fort has document F one and no refund.
+
+372
+00:27:42,960 --> 00:27:46,740
+Keep the document label attached.
+
+373
+00:27:46,740 --> 00:27:52,430
+Later we'll replace this exact function
+with a retrieval algorithm without
+
+374
+00:27:52,430 --> 00:27:54,559
+rewriting the controller.
+
+375
+00:27:59,280 --> 00:28:02,310
+Below menu add a function called act.
+
+376
+00:28:02,310 --> 00:28:05,040
+Give it the name, trip and facts.
+
+377
+00:28:05,040 --> 00:28:06,980
+For search, return a pair.
+
+378
+00:28:06,980 --> 00:28:11,220
+The first element is the literal key rate.
+
+379
+00:28:11,220 --> 00:28:15,720
+The second is the result of looking
+up the hotel on the trip.
+
+380
+00:28:15,720 --> 00:28:20,760
+Putting that label here means
+the planner can't decide to store an
+
+381
+00:28:20,760 --> 00:28:23,700
+arbitrary value under a trusted key.
+
+382
+00:28:28,480 --> 00:28:34,320
+For quote, read the rate from our dictionary
+and the nights from our frozen
+
+383
+00:28:34,320 --> 00:28:38,360
+request. For policy,
+use the same original hotel.
+
+384
+00:28:38,360 --> 00:28:42,410
+Reject anything else.
+This is a manual dispatcher.
+
+385
+00:28:42,410 --> 00:28:48,160
+We've written out every mapping so
+that you can audit it in a few lines.
+
+386
+00:28:48,160 --> 00:28:53,409
+There's no need to interpret a model
+generated expression as Python.
+
+387
+00:28:58,160 --> 00:29:01,090
+In a larger function calling system,
+
+388
+00:29:01,090 --> 00:29:06,880
+the model might return both the tool name
+and proposed arguments as
+
+389
+00:29:06,880 --> 00:29:10,670
+structured data.
+Our contract is deliberately smaller.
+
+390
+00:29:10,670 --> 00:29:15,190
+All the arguments are already
+available in trusted state.
+
+391
+00:29:15,190 --> 00:29:17,880
+We ask for just the action name.
+
+392
+00:29:17,880 --> 00:29:23,100
+That leaves fewer places for a hotel name
+or a number to change
+
+393
+00:29:23,100 --> 00:29:25,208
+accidentally between steps.
+
+394
+00:29:26,640 --> 00:29:29,290
+Now create app slash L L M dot py.
+
+395
+00:29:29,290 --> 00:29:34,250
+Define rules with three parameters,
+trip, facts and options.
+
+396
+00:29:34,250 --> 00:29:36,740
+Return the first item in options.
+
+397
+00:29:36,740 --> 00:29:39,770
+That's the whole first decision maker.
+
+398
+00:29:39,770 --> 00:29:45,534
+We're keeping the other two parameters
+even though this version ignores
+
+399
+00:29:45,534 --> 00:29:51,602
+them. The local model will need the same
+interface when it takes over a few
+
+400
+00:29:51,602 --> 00:29:53,081
+chapters from now.
+
+401
+00:29:57,840 --> 00:30:00,450
+Back in agent, import rules, search,
+
+402
+00:30:00,450 --> 00:30:04,510
+quote and policy from
+their respective modules.
+
+403
+00:30:04,510 --> 00:30:09,931
+Look at the explorer. The three
+functions doing the domain work live
+
+404
+00:30:09,931 --> 00:30:14,150
+together under tools.
+The planner sits beside agent.
+
+405
+00:30:14,150 --> 00:30:17,230
+If a price changes we'll edit search.
+
+406
+00:30:17,230 --> 00:30:21,620
+If we change our preferred
+order we'll edit the planner.
+
+407
+00:30:21,620 --> 00:30:25,549
+You can already tell where
+a bug probably lives.
+
+408
+00:30:30,320 --> 00:30:34,620
+In the Python prompt,
+import menu from app dot agent.
+
+409
+00:30:34,620 --> 00:30:40,450
+Call it with an empty dictionary,
+then a dictionary containing only terms.
+
+410
+00:30:40,450 --> 00:30:43,570
+In the first case we see two entries.
+
+411
+00:30:43,570 --> 00:30:46,520
+In the second we see search alone.
+
+412
+00:30:46,520 --> 00:30:52,220
+Getting this little check right is more
+useful than starting a server and
+
+413
+00:30:52,220 --> 00:30:56,247
+staring at a long error
+message several layers away.
+
+414
+00:31:01,040 --> 00:31:04,770
+Suppose a broken planner
+keeps replying finish.
+
+415
+00:31:04,770 --> 00:31:09,710
+The dispatcher rejects unknown tools,
+but finish is special.
+
+416
+00:31:09,710 --> 00:31:14,590
+It's supposed to return from the loop
+before we even call act.
+
+417
+00:31:14,590 --> 00:31:18,260
+Where should we check
+that the reply was legal?
+
+418
+00:31:18,260 --> 00:31:22,880
+Think about a line which every
+proposed action must pass,
+
+419
+00:31:22,880 --> 00:31:24,746
+including the last one.
+
+420
+00:31:26,240 --> 00:31:29,260
+Put that guard immediately after choose,
+
+421
+00:31:29,260 --> 00:31:34,350
+before either logging a successful choice
+or branching on finish.
+
+422
+00:31:34,350 --> 00:31:37,620
+That single ordering
+prevents a premature answer.
+
+423
+00:31:37,620 --> 00:31:42,390
+Now we have our pieces
+and a clear place for the check.
+
+424
+00:31:42,390 --> 00:31:47,965
+It's time to join them into a loop
+and watch a whole trip run through it.
+
+425
+00:31:52,920 --> 00:31:55,920
+At the bottom of agent define plan.
+
+426
+00:31:55,920 --> 00:31:58,570
+The first argument is the trip.
+
+427
+00:31:58,570 --> 00:32:03,860
+The second is a function named
+choose with rules as its default.
+
+428
+00:32:03,860 --> 00:32:07,980
+Notice there's no pair
+of parentheses after rules.
+
+429
+00:32:07,980 --> 00:32:10,870
+We're passing the function itself.
+
+430
+00:32:10,870 --> 00:32:14,930
+Inside,
+create a new dictionary and a new list.
+
+431
+00:32:14,930 --> 00:32:19,679
+Every request starts with its
+own empty facts and trace.
+
+432
+00:32:24,400 --> 00:32:27,620
+Write a for loop over a range of four.
+
+433
+00:32:27,620 --> 00:32:32,100
+Each iteration begins by
+asking menu what's available.
+
+434
+00:32:32,100 --> 00:32:36,780
+Pass the trip and copies
+of the collections into choose.
+
+435
+00:32:36,780 --> 00:32:43,230
+Copying is a small precaution against
+an ordinary helper modifying our menu
+
+436
+00:32:43,230 --> 00:32:45,870
+by accident. It's a shallow copy.
+
+437
+00:32:45,870 --> 00:32:49,660
+If we ever nest mutable
+objects inside facts,
+
+438
+00:32:49,660 --> 00:32:53,370
+this line won't isolate those inner objects.
+
+439
+00:32:58,160 --> 00:33:03,200
+Immediately test membership.
+If the name is absent from options,
+
+440
+00:33:03,200 --> 00:33:06,840
+raise a value error saying invalid choice.
+
+441
+00:33:06,840 --> 00:33:09,850
+Otherwise append the name to the trace.
+
+442
+00:33:09,850 --> 00:33:12,260
+The order here is important.
+
+443
+00:33:12,260 --> 00:33:17,600
+Someone reading the trace should
+see actions the controller accepted.
+
+444
+00:33:17,600 --> 00:33:23,110
+A production audit log could separately
+record rejected proposals and the
+
+445
+00:33:23,110 --> 00:33:24,881
+reason we stopped.
+
+446
+00:33:29,680 --> 00:33:34,420
+Now handle finish.
+Compare the total with the original budget.
+
+447
+00:33:34,420 --> 00:33:39,330
+Use strictly greater than.
+If it's greater, set status to over.
+
+448
+00:33:39,330 --> 00:33:44,600
+Otherwise use draft. Return a dictionary
+with the status, facts and trace.
+
+449
+00:33:44,600 --> 00:33:50,360
+Pause here and picture the two
+requests we tried at the beginning.
+
+450
+00:33:50,360 --> 00:33:54,830
+An equals sign in the wrong place
+would quietly change the answer for
+
+451
+00:33:54,830 --> 00:33:56,847
+exactly one of them.
+
+452
+00:34:01,600 --> 00:34:03,810
+Below that branch call act.
+
+453
+00:34:03,810 --> 00:34:07,340
+Unpack the returned pair into key and value.
+
+454
+00:34:07,340 --> 00:34:11,070
+If the value is missing,
+raise a specific error.
+
+455
+00:34:11,070 --> 00:34:16,920
+Otherwise store the new fact and let
+the next iteration rebuild the menu.
+
+456
+00:34:16,920 --> 00:34:21,930
+At the very bottom, outside the loop,
+raise a step limit error.
+
+457
+00:34:21,930 --> 00:34:26,460
+Falling off the end
+and implicitly returning nothing would
+
+458
+00:34:26,460 --> 00:34:28,730
+hide the reason for failure.
+
+459
+00:34:33,520 --> 00:34:37,020
+Here's a small proof you
+can give in an interview.
+
+460
+00:34:37,020 --> 00:34:39,850
+Initially three facts are missing.
+
+461
+00:34:39,850 --> 00:34:46,560
+Every legal information action supplies
+exactly one of those missing facts
+
+462
+00:34:46,560 --> 00:34:51,020
+or raises an error.
+We never delete a fact inside this loop.
+
+463
+00:34:51,020 --> 00:34:54,970
+After three successes
+the only choice is finish.
+
+464
+00:34:54,970 --> 00:34:58,560
+That fourth decision
+needs its own iteration,
+
+465
+00:34:58,560 --> 00:35:01,841
+even though it calls no information tool.
+
+466
+00:35:03,280 --> 00:35:05,760
+Create demo dot py under app.
+
+467
+00:35:05,760 --> 00:35:07,400
+Import Trip, plan and rules.
+
+468
+00:35:07,400 --> 00:35:13,920
+Define show to accept a trip and a planner,
+then capture the result.
+
+469
+00:35:13,920 --> 00:35:16,200
+Join the trace with little arrows.
+
+470
+00:35:16,200 --> 00:35:21,230
+Print the hotel, the total
+and the status on one line.
+
+471
+00:35:21,230 --> 00:35:26,720
+Print terms separately. We now have
+a way to inspect both the route and the
+
+472
+00:35:26,720 --> 00:35:29,431
+answer without opening a debugger.
+
+473
+00:35:34,160 --> 00:35:36,490
+Add the familiar main guard.
+
+474
+00:35:36,490 --> 00:35:42,410
+When Python runs this module as
+the entry point, call show three times.
+
+475
+00:35:42,410 --> 00:35:48,160
+Use the default trip, change only
+the budget to forty nine ninety nine,
+
+476
+00:35:48,160 --> 00:35:51,150
+then use Fort at the default budget.
+
+477
+00:35:51,150 --> 00:35:54,880
+Importing show from
+a test should stay quiet.
+
+478
+00:35:54,880 --> 00:35:59,118
+Running the module is what
+triggers the demonstration.
+
+479
+00:36:03,840 --> 00:36:07,830
+At the terminal type
+python dash m app dot demo.
+
+480
+00:36:07,830 --> 00:36:13,210
+On the first line search leads to quote,
+then policy, then finish.
+
+481
+00:36:13,210 --> 00:36:15,650
+Read past the repeated trace.
+
+482
+00:36:15,650 --> 00:36:19,830
+The first two totals match,
+yet the statuses differ.
+
+483
+00:36:19,830 --> 00:36:22,880
+The third total is forty two hundred,
+
+484
+00:36:22,880 --> 00:36:25,920
+and there's the catch we promised Maya.
+
+485
+00:36:25,920 --> 00:36:32,025
+Fort offers no refund. A lower total
+doesn't answer every travel question.
+
+486
+00:36:36,800 --> 00:36:41,170
+In the test file call plan
+with our two boundary cases.
+
+487
+00:36:41,170 --> 00:36:46,540
+Then pass a small anonymous function
+that ignores all its inputs and
+
+488
+00:36:46,540 --> 00:36:49,720
+returns finish. We expect an exception.
+
+489
+00:36:49,720 --> 00:36:54,510
+That test checks the guard independently
+of anything the real planner
+
+490
+00:36:54,510 --> 00:37:00,460
+happens to do. Try moving the guard
+below the finish branch in a scratch
+
+491
+00:37:00,460 --> 00:37:04,098
+copy.
+Which dictionary lookup would fail first?
+
+492
+00:37:09,120 --> 00:37:12,420
+Total would be missing. Restore the guard.
+
+493
+00:37:12,420 --> 00:37:16,780
+This time choose the last
+allowed option at every step.
+
+494
+00:37:16,780 --> 00:37:19,440
+The first decision becomes policy.
+
+495
+00:37:19,440 --> 00:37:21,510
+Search comes next, then quote.
+
+496
+00:37:21,510 --> 00:37:26,230
+Compare the facts dictionaries
+with the original run.
+
+497
+00:37:26,230 --> 00:37:30,710
+They agree even though insertion order
+and the traces differ.
+
+498
+00:37:30,710 --> 00:37:36,628
+That's a much stronger check than requiring
+one particular sequence of words.
+
+499
+00:37:41,360 --> 00:37:46,180
+We're at checkpoint three.
+Keep those two traces on screen.
+
+500
+00:37:46,180 --> 00:37:51,410
+The next question is where the idea
+of alternating a decision and a real
+
+501
+00:37:51,410 --> 00:37:57,090
+observation came from,
+and what modern systems can borrow from it.
+
+502
+00:37:57,090 --> 00:38:01,010
+Let's open a research paper
+with a specific purpose.
+
+503
+00:38:01,010 --> 00:38:06,886
+We're going to read one figure
+and translate it back into our Python loop.
+
+504
+00:38:11,880 --> 00:38:15,890
+Open the ReAct paper by
+Shunyu Yao and colleagues.
+
+505
+00:38:15,890 --> 00:38:17,990
+The link is in your guide.
+
+506
+00:38:17,990 --> 00:38:21,280
+Turn to page two and look at figure one.
+
+507
+00:38:21,280 --> 00:38:26,775
+The print is small, so I've redrawn
+the idea using our hotel example.
+
+508
+00:38:26,775 --> 00:38:32,198
+We're going to compare several ways
+a system could approach the same
+
+509
+00:38:32,198 --> 00:38:36,676
+question, then look for the piece
+we actually implemented.
+
+510
+00:38:38,160 --> 00:38:43,841
+Ask which hotel fits the budget
+and allows free cancellation if we cancel
+
+511
+00:38:43,841 --> 00:38:49,450
+three days ahead. This question needs
+a price calculation and a piece of
+
+512
+00:38:49,450 --> 00:38:53,410
+policy. Imagine somebody says Fort,
+because it's cheap.
+
+513
+00:38:53,410 --> 00:38:57,500
+They've answered only half the question.
+
+514
+00:38:57,500 --> 00:39:03,412
+This is the kind of problem where a fluent
+final sentence can hide a missing step.
+
+515
+00:39:04,880 --> 00:39:10,570
+In the first comparison, a direct
+answer can come entirely from what the
+
+516
+00:39:10,570 --> 00:39:14,140
+model already associates with the question.
+
+517
+00:39:14,140 --> 00:39:19,840
+That's fast. For our fictional hotels
+the model has no reliable way to know
+
+518
+00:39:19,840 --> 00:39:24,360
+today's policy.
+A plausible hotel name still sounds good.
+
+519
+00:39:24,360 --> 00:39:28,940
+If your evaluation only checks
+whether it mentioned Goa,
+
+520
+00:39:28,940 --> 00:39:31,913
+you might even give it a passing grade.
+
+521
+00:39:33,360 --> 00:39:36,910
+Now imagine a carefully written calculation.
+
+522
+00:39:36,910 --> 00:39:39,380
+Fort costs forty two hundred.
+
+523
+00:39:39,380 --> 00:39:41,980
+That's less than five thousand.
+
+524
+00:39:41,980 --> 00:39:47,780
+The assistant assumes a typical
+cancellation window and recommends Fort.
+
+525
+00:39:47,780 --> 00:39:53,660
+Every arithmetic step can be impeccable
+while that unsupported premise
+
+526
+00:39:53,660 --> 00:39:59,013
+ruins the answer. More explanation
+by itself cannot supply a missing
+
+527
+00:39:59,013 --> 00:40:03,576
+document. We need an observation
+from outside the model.
+
+528
+00:40:05,040 --> 00:40:08,190
+A system can also keep taking actions.
+
+529
+00:40:08,190 --> 00:40:10,790
+Look up Palm. Look up Fort.
+
+530
+00:40:10,790 --> 00:40:16,243
+Look up Palm again. The log is full
+of successful calls and we're still
+
+531
+00:40:16,243 --> 00:40:20,500
+missing the terms.
+In the paper's second example,
+
+532
+00:40:20,500 --> 00:40:24,170
+an agent interacts
+with a simulated environment.
+
+533
+00:40:24,170 --> 00:40:29,190
+Repeated attempts that make no progress
+are much easier to spot when you
+
+534
+00:40:29,190 --> 00:40:32,523
+watch how the environment responds.
+
+535
+00:40:34,000 --> 00:40:39,890
+The research idea is to interleave reasoning
+and actions so an observation
+
+536
+00:40:39,890 --> 00:40:42,330
+can change what happens next.
+
+537
+00:40:42,330 --> 00:40:47,670
+In our example reading Fort's policy
+removes it from consideration.
+
+538
+00:40:47,670 --> 00:40:50,050
+Palm deserves a closer look.
+
+539
+00:40:50,050 --> 00:40:55,760
+Its price fits exactly and seventy
+two hours is more than forty eight.
+
+540
+00:40:55,760 --> 00:41:00,827
+Two different kinds of evidence
+now support the recommendation.
+
+541
+00:41:02,320 --> 00:41:05,900
+Our implementation borrows
+the feedback pattern.
+
+542
+00:41:05,900 --> 00:41:12,320
+We plan one selected hotel per run,
+so comparing the hotels takes two runs.
+
+543
+00:41:12,320 --> 00:41:18,590
+We encode progress as explicit missing
+fields and keep an observable action
+
+544
+00:41:18,590 --> 00:41:24,180
+log. The original paper explored
+prompting with reasoning text as well.
+
+545
+00:41:24,180 --> 00:41:29,570
+This narrower implementation doesn't
+attempt to reproduce its training,
+
+546
+00:41:29,570 --> 00:41:32,105
+prompts or benchmark results.
+
+547
+00:41:33,600 --> 00:41:36,860
+Here's the whole update in plain language.
+
+548
+00:41:36,860 --> 00:41:41,265
+Given the state at this moment,
+choose a legal action.
+
+549
+00:41:41,265 --> 00:41:43,880
+Execute it to obtain an observation.
+
+550
+00:41:43,880 --> 00:41:48,840
+Combine that observation with the old
+state to form the next state.
+
+551
+00:41:48,840 --> 00:41:52,370
+Read the small letter tee as a step number.
+
+552
+00:41:52,370 --> 00:41:56,640
+After search,
+the next state has one extra key.
+
+553
+00:41:56,640 --> 00:41:59,160
+That's all our transition needs.
+
+554
+00:42:00,640 --> 00:42:04,400
+Want to try a research
+style experiment yourself?
+
+555
+00:42:04,400 --> 00:42:10,295
+Hold the hotel data fixed and run both
+trip requests using the first option
+
+556
+00:42:10,295 --> 00:42:12,710
+rule and the last option rule.
+
+557
+00:42:12,710 --> 00:42:15,340
+Write down the result, the order,
+
+558
+00:42:15,340 --> 00:42:19,030
+the number of calls
+and elapsed time separately.
+
+559
+00:42:19,030 --> 00:42:21,930
+A change in the order is interesting,
+
+560
+00:42:21,930 --> 00:42:26,013
+but it doesn't automatically
+count as a better answer.
+
+561
+00:42:27,440 --> 00:42:32,870
+Here's a variation. Maya now asks
+if she can cancel for free right this
+
+562
+00:42:32,870 --> 00:42:37,020
+minute.
+We know the policy says forty eight hours.
+
+563
+00:42:37,020 --> 00:42:38,510
+Are we ready to answer?
+
+564
+00:42:38,510 --> 00:42:43,663
+What would have to go into the request
+to turn that sentence into a
+
+565
+00:42:43,663 --> 00:42:46,567
+decision about a particular reservation?
+
+566
+00:42:51,600 --> 00:42:57,397
+We need an arrival timestamp,
+a reliable current time and an unambiguous
+
+567
+00:42:57,397 --> 00:43:03,040
+interpretation of the cutoff,
+including its time zone and the rule at
+
+568
+00:43:03,040 --> 00:43:07,980
+equality. Our sample prints
+the policy instead of guessing.
+
+569
+00:43:07,980 --> 00:43:13,250
+Knowing which question the available
+evidence can answer is a remarkably
+
+570
+00:43:13,250 --> 00:43:19,426
+useful design skill. Let's carry
+that caution into the model integration.
+
+571
+00:43:20,880 --> 00:43:25,800
+Leave the dispatcher and budget
+comparison exactly as they are.
+
+572
+00:43:25,800 --> 00:43:30,280
+Next we'll replace just
+the function connected to choose.
+
+573
+00:43:30,280 --> 00:43:35,170
+We'll ask a small model to return
+one structured decision,
+
+574
+00:43:35,170 --> 00:43:40,400
+inspect both layers of the response
+and compare the route it selects with
+
+575
+00:43:40,400 --> 00:43:43,727
+the predictable one we've just studied.
+
+576
+00:43:48,680 --> 00:43:52,460
+For this chapter you'll
+need Ollama running locally.
+
+577
+00:43:52,460 --> 00:43:56,040
+After installing it,
+pull the model shown here.
+
+578
+00:43:56,040 --> 00:44:01,460
+I used the half billion parameter
+version of Qwen two point five.
+
+579
+00:44:01,460 --> 00:44:05,070
+It's small enough for a CPU demonstration.
+
+580
+00:44:05,070 --> 00:44:08,150
+This first download needs a connection.
+
+581
+00:44:08,150 --> 00:44:11,060
+Once the model is available locally,
+
+582
+00:44:11,060 --> 00:44:14,690
+our Python client talks
+to a loopback address.
+
+583
+00:44:14,690 --> 00:44:17,678
+There's no paid service in this path.
+
+584
+00:44:22,400 --> 00:44:26,530
+Open the prompts directory
+and create system dot py.
+
+585
+00:44:26,530 --> 00:44:31,700
+Define a constant with short
+neighboring strings inside parentheses.
+
+586
+00:44:31,700 --> 00:44:37,200
+Python joins them.
+Leave spaces at the ends of the sentences.
+
+587
+00:44:37,200 --> 00:44:42,362
+Explain what each action does
+and add a preference for reading the policy
+
+588
+00:44:42,362 --> 00:44:46,800
+first. That preference will
+give us something concrete to
+
+589
+00:44:46,800 --> 00:44:49,294
+evaluate when we run the model.
+
+590
+00:44:54,080 --> 00:44:57,600
+Open the example settings
+at the project root.
+
+591
+00:44:57,600 --> 00:45:00,150
+The planner defaults to rules.
+
+592
+00:45:00,150 --> 00:45:02,720
+Model names the installed model.
+
+593
+00:45:02,720 --> 00:45:07,590
+Model port defaults to eleven
+thousand four hundred thirty four.
+
+594
+00:45:07,590 --> 00:45:10,380
+This file documents the settings.
+
+595
+00:45:10,380 --> 00:45:14,320
+Our program reads the process
+environment directly,
+
+596
+00:45:14,320 --> 00:45:18,760
+so editing the example file
+alone won't switch anything.
+
+597
+00:45:18,760 --> 00:45:22,908
+I'll show both shell versions
+of the switch shortly.
+
+598
+00:45:27,680 --> 00:45:30,080
+Go back to our planner file.
+
+599
+00:45:30,080 --> 00:45:36,030
+Keep the rules function.
+Import JSON and the operating system module,
+
+600
+00:45:36,030 --> 00:45:40,530
+the data class conversion helper
+and the request utilities.
+
+601
+00:45:40,530 --> 00:45:42,980
+Add our system prompt import.
+
+602
+00:45:42,980 --> 00:45:46,660
+We're using the standard
+library deliberately.
+
+603
+00:45:46,660 --> 00:45:50,650
+It lets us see exactly
+what goes over the wire,
+
+604
+00:45:50,650 --> 00:45:54,866
+right down to where a Python
+object becomes bytes.
+
+605
+00:45:59,600 --> 00:46:03,800
+Define local with the same
+three parameters as rules.
+
+606
+00:46:03,800 --> 00:46:07,260
+Read the port and convert it to an integer.
+
+607
+00:46:07,260 --> 00:46:10,920
+Build the address
+for the local chat endpoint.
+
+608
+00:46:10,920 --> 00:46:14,540
+Convert the trip with the data class helper.
+
+609
+00:46:14,540 --> 00:46:20,460
+Put that dictionary, the current facts
+and the allowed choices into one
+
+610
+00:46:20,460 --> 00:46:22,650
+state object. On the first call,
+
+611
+00:46:22,650 --> 00:46:27,057
+facts will be empty
+and choices will contain two items.
+
+612
+00:46:31,840 --> 00:46:35,950
+Build a JSON schema.
+The outer type is object.
+
+613
+00:46:35,950 --> 00:46:39,350
+Inside properties, put a field named action.
+
+614
+00:46:39,350 --> 00:46:43,830
+Its value must be a string
+from the current options.
+
+615
+00:46:43,830 --> 00:46:48,310
+Mark action required.
+Turn off additional properties.
+
+616
+00:46:48,310 --> 00:46:52,420
+That last line expresses how
+small we want this reply to be.
+
+617
+00:46:52,420 --> 00:46:58,881
+Send this schema with each request
+because the available actions change
+
+618
+00:46:58,881 --> 00:47:00,210
+during the run.
+
+619
+00:47:04,960 --> 00:47:07,120
+Now make the request body.
+
+620
+00:47:07,120 --> 00:47:09,600
+Use the installed model name.
+
+621
+00:47:09,600 --> 00:47:13,360
+The first message contains
+our system instruction.
+
+622
+00:47:13,360 --> 00:47:16,530
+The second carries the serialized state.
+
+623
+00:47:16,530 --> 00:47:19,450
+Keep the roles visible as you type.
+
+624
+00:47:19,450 --> 00:47:23,545
+This separation helps
+describe the job to the model.
+
+625
+00:47:23,545 --> 00:47:27,610
+It doesn't grant permission
+to perform an action.
+
+626
+00:47:27,610 --> 00:47:31,970
+The membership check back
+in Python still does that work.
+
+627
+00:47:36,720 --> 00:47:39,710
+Turn streaming off for this little decision.
+
+628
+00:47:39,710 --> 00:47:43,910
+We want a complete object
+before we try to parse it.
+
+629
+00:47:43,910 --> 00:47:46,200
+Put the schema under format.
+
+630
+00:47:46,200 --> 00:47:51,874
+Set temperature to zero, use two
+inference threads and limit generation to
+
+631
+00:47:51,874 --> 00:47:56,730
+thirty two tokens. A single short
+action should fit comfortably.
+
+632
+00:47:56,730 --> 00:48:00,270
+If the response ends
+halfway through a string,
+
+633
+00:48:00,270 --> 00:48:03,184
+parsing should fail and stop the run.
+
+634
+00:48:07,920 --> 00:48:12,090
+Encode the body
+and attach the JSON content type.
+
+635
+00:48:12,090 --> 00:48:14,840
+Open the request with a timeout.
+
+636
+00:48:14,840 --> 00:48:17,260
+The response is an envelope.
+
+637
+00:48:17,260 --> 00:48:21,940
+First decode that envelope
+and extract message content.
+
+638
+00:48:21,940 --> 00:48:27,010
+That content is itself text
+containing the structured decision.
+
+639
+00:48:27,010 --> 00:48:30,080
+Decode the text again and take action.
+
+640
+00:48:30,080 --> 00:48:36,265
+Mixing up these two layers is an easy
+way to get a string indexing error.
+
+641
+00:48:41,040 --> 00:48:44,100
+At the end of the file define planner.
+
+642
+00:48:44,100 --> 00:48:48,780
+Use a dictionary mapping two
+setting names to two functions.
+
+643
+00:48:48,780 --> 00:48:51,670
+Index it with the environment setting.
+
+644
+00:48:51,670 --> 00:48:54,540
+Look for the missing parentheses again.
+
+645
+00:48:54,540 --> 00:48:56,850
+We want to return a callable.
+
+646
+00:48:56,850 --> 00:49:02,790
+In demo import planner and pass its
+result into the first call to show.
+
+647
+00:49:02,790 --> 00:49:06,808
+Leave the other two on
+the rules path as controls.
+
+648
+00:49:11,600 --> 00:49:16,110
+Set the environment variable
+for your shell and run the demo.
+
+649
+00:49:16,110 --> 00:49:21,270
+On my machine the model chose search,
+quote, policy and finish.
+
+650
+00:49:21,270 --> 00:49:25,110
+Wait a second.
+Didn't we ask for policy first?
+
+651
+00:49:25,110 --> 00:49:28,980
+We did.
+The choice was legal and the result correct,
+
+652
+00:49:28,980 --> 00:49:31,490
+but our preference was ignored.
+
+653
+00:49:31,490 --> 00:49:37,163
+If reading the policy first were mandatory,
+we'd need to change the menu.
+
+654
+00:49:41,920 --> 00:49:46,810
+Our first integration run also
+hit a forty five second timeout.
+
+655
+00:49:46,810 --> 00:49:52,151
+We limited inference threads
+and output length and gave the request a
+
+656
+00:49:52,151 --> 00:49:56,210
+ninety second socket timeout.
+The next run completed.
+
+657
+00:49:56,210 --> 00:50:01,130
+Several settings changed together,
+so we can't credit just one.
+
+658
+00:50:01,130 --> 00:50:02,500
+Switch back to rules now.
+
+659
+00:50:02,500 --> 00:50:09,202
+We're going to give Maya a second turn
+without carrying a stale price into it.
+
+660
+00:50:14,200 --> 00:50:16,030
+Maya has a follow up.
+
+661
+00:50:16,030 --> 00:50:18,680
+She wants to stay another night.
+
+662
+00:50:18,680 --> 00:50:23,480
+You already know the answer
+should be seventy two hundred.
+
+663
+00:50:23,480 --> 00:50:27,350
+But imagine an agent
+that remembers absolutely everything.
+
+664
+00:50:27,350 --> 00:50:32,720
+It remembers a rate,
+some terms and a total of five thousand.
+
+665
+00:50:32,720 --> 00:50:35,310
+Our menu sees all three keys.
+
+666
+00:50:35,310 --> 00:50:40,666
+Which action will it offer
+if we accidentally reuse that dictionary?
+
+667
+00:50:45,760 --> 00:50:48,770
+Finish. That's the uncomfortable answer.
+
+668
+00:50:48,770 --> 00:50:54,380
+We carefully designed a menu,
+and the menu faithfully obeyed the wrong
+
+669
+00:50:54,380 --> 00:50:56,420
+input. A fact has a scope.
+
+670
+00:50:56,420 --> 00:50:59,490
+The old total was true for two nights.
+
+671
+00:50:59,490 --> 00:51:05,108
+Reusing it for three nights turns
+yesterday's correct answer into today's
+
+672
+00:51:05,108 --> 00:51:09,410
+bug. We need to decide
+which information should actually
+
+673
+00:51:09,410 --> 00:51:12,022
+cross the boundary between turns.
+
+674
+00:51:13,520 --> 00:51:19,290
+For this project carry the current trip
+and a short history of accepted
+
+675
+00:51:19,290 --> 00:51:23,710
+requests. Throw away computed
+observations between turns.
+
+676
+00:51:23,710 --> 00:51:27,890
+Fetching everything again
+is cheap with our fixtures.
+
+677
+00:51:27,890 --> 00:51:31,110
+At scale you might cache more selectively,
+
+678
+00:51:31,110 --> 00:51:37,051
+but starting with a clean computation
+gives us something to compare every
+
+679
+00:51:37,051 --> 00:51:42,670
+optimization against. Let's make
+a session object to own those choices.
+
+680
+00:51:44,160 --> 00:51:47,580
+Create conversation dot py inside memory.
+
+681
+00:51:47,580 --> 00:51:52,160
+Import replace from data classes
+and plan from our agent.
+
+682
+00:51:52,160 --> 00:51:55,100
+Define the Session class.
+In the initializer,
+
+683
+00:51:55,100 --> 00:52:01,490
+store the starting trip and allocate
+an empty history on the instance.
+
+684
+00:52:01,490 --> 00:52:04,780
+If you put one shared list on the class,
+
+685
+00:52:04,780 --> 00:52:09,340
+two customers might contribute
+to the very same notebook.
+
+686
+00:52:09,340 --> 00:52:12,948
+That's a real bug with a very small cause.
+
+687
+00:52:17,680 --> 00:52:21,370
+Define turn with a double star
+before changes.
+
+688
+00:52:21,370 --> 00:52:25,090
+That collects named
+arguments into a dictionary.
+
+689
+00:52:25,090 --> 00:52:31,060
+Use replace to make a new version
+of the frozen trip with only those
+
+690
+00:52:31,060 --> 00:52:33,839
+changes. Python runs the validation again.
+
+691
+00:52:33,839 --> 00:52:36,500
+Call plan on that candidate.
+
+692
+00:52:36,500 --> 00:52:40,920
+We still haven't changed
+the current trip on this session.
+
+693
+00:52:40,920 --> 00:52:43,135
+Why do you think we're waiting?
+
+694
+00:52:48,160 --> 00:52:51,110
+Imagine the user enters zero nights.
+
+695
+00:52:51,110 --> 00:52:53,710
+If we changed the session first,
+
+696
+00:52:53,710 --> 00:52:58,290
+the next valid question could
+inherit that invalid value.
+
+697
+00:52:58,290 --> 00:53:02,480
+Here an exception interrupts
+the method before assignment.
+
+698
+00:53:02,480 --> 00:53:08,890
+After success, store the new trip
+and append the candidate and result
+
+699
+00:53:08,890 --> 00:53:14,370
+status to history. Keep only the last
+three entries using a negative slice.
+
+700
+00:53:14,370 --> 00:53:16,537
+Finally return the result.
+
+701
+00:53:21,280 --> 00:53:24,760
+Watch the list after four successful turns.
+
+702
+00:53:24,760 --> 00:53:28,750
+It grows to three,
+briefly gets a fourth element,
+
+703
+00:53:28,750 --> 00:53:32,790
+then the slice keeps entries two,
+three and four.
+
+704
+00:53:32,790 --> 00:53:37,070
+We haven't erased somebody's
+long term account record.
+
+705
+00:53:37,070 --> 00:53:42,040
+This is a small in memory
+convenience for the current session.
+
+706
+00:53:42,040 --> 00:53:45,850
+Restart the process
+and these objects disappear.
+
+707
+00:53:45,850 --> 00:53:48,760
+That's appropriate for this exercise.
+
+708
+00:53:50,240 --> 00:53:52,530
+Open a fresh Python prompt.
+
+709
+00:53:52,530 --> 00:53:57,800
+Import Session and Trip.
+Construct a session from a default trip.
+
+710
+00:53:57,800 --> 00:54:01,970
+Call turn with no changes
+and inspect the total.
+
+711
+00:54:01,970 --> 00:54:07,320
+Now call turn with nights equal to three
+and inspect the new total.
+
+712
+00:54:07,320 --> 00:54:11,330
+Notice that we didn't
+repeat the hotel or budget.
+
+713
+00:54:11,330 --> 00:54:17,051
+The session carried the inputs
+and the planner regenerated the evidence.
+
+714
+00:54:21,840 --> 00:54:25,380
+In the test file create
+two separate sessions.
+
+715
+00:54:25,380 --> 00:54:28,280
+Change the first one to three nights.
+
+716
+00:54:28,280 --> 00:54:31,530
+The second should still quote five thousand.
+
+717
+00:54:31,530 --> 00:54:34,450
+Next send zero nights to the first.
+
+718
+00:54:34,450 --> 00:54:39,770
+Expect a value error, then inspect
+its last accepted number of nights.
+
+719
+00:54:39,770 --> 00:54:42,080
+It should still be three.
+
+720
+00:54:42,080 --> 00:54:48,073
+That's a test of recovery, which is stronger
+than checking for an exception alone.
+
+721
+00:54:52,800 --> 00:54:55,540
+There are two separate questions here.
+
+722
+00:54:55,540 --> 00:55:00,020
+What does the application remember,
+and what does the model see?
+
+723
+00:55:00,020 --> 00:55:03,880
+Our session calls plan
+with the default rules.
+
+724
+00:55:03,880 --> 00:55:09,120
+Even the local planner we used earlier
+receives only the current trip,
+
+725
+00:55:09,120 --> 00:55:15,170
+observations and choices.
+We aren't feeding it a transcript of every
+
+726
+00:55:15,170 --> 00:55:19,150
+conversation. This keeps
+the example small enough to inspect.
+
+727
+00:55:20,640 --> 00:55:26,163
+Want a quick extension? Give the session
+constructor a planner argument
+
+728
+00:55:26,163 --> 00:55:28,150
+with a default of rules.
+
+729
+00:55:28,150 --> 00:55:31,790
+Store it and pass it into plan inside turn.
+
+730
+00:55:31,790 --> 00:55:37,270
+Test that with a fake chooser
+that records how many times it's called.
+
+731
+00:55:37,270 --> 00:55:40,100
+If you ran two successful trips,
+
+732
+00:55:40,100 --> 00:55:44,247
+how many decisions would you
+expect the fake to observe?
+
+733
+00:55:49,280 --> 00:55:55,220
+Eight decisions. The information tools
+run three times per successful trip,
+
+734
+00:55:55,220 --> 00:55:58,270
+and finish accounts for the fourth choice.
+
+735
+00:55:58,270 --> 00:56:01,810
+Keep that distinction
+for the scaling chapter.
+
+736
+00:56:01,810 --> 00:56:05,680
+We now remember exactly
+which hotel Maya selected.
+
+737
+00:56:05,680 --> 00:56:09,940
+Next we need to make sure we
+retrieve that hotel's policy,
+
+738
+00:56:09,940 --> 00:56:15,743
+even when a different hotel's document
+looks like a much better match.
+
+739
+00:56:20,760 --> 00:56:24,190
+Suppose Maya asks about breakfast at Fort.
+
+740
+00:56:24,190 --> 00:56:29,810
+Our tiny collection contains a sentence
+that says breakfast is included.
+
+741
+00:56:29,810 --> 00:56:32,440
+It even uses exactly her word.
+
+742
+00:56:32,440 --> 00:56:35,550
+Should we show it? Look at the owner.
+
+743
+00:56:35,550 --> 00:56:37,990
+The sentence belongs to Palm.
+
+744
+00:56:37,990 --> 00:56:43,140
+This is a retrieval mistake you
+can make with a keyword search,
+
+745
+00:56:43,140 --> 00:56:47,362
+a vector database,
+or a beautifully trained reranker.
+
+746
+00:56:48,800 --> 00:56:54,040
+Open policy dot py.
+Save a copy of the old checkpoint first.
+
+747
+00:56:54,040 --> 00:56:58,110
+Replace the static lookup
+with a list called docs.
+
+748
+00:56:58,110 --> 00:57:03,580
+Each row contains an owner,
+a document reference and a short body.
+
+749
+00:57:03,580 --> 00:57:07,730
+Type the two cancellation
+records from before.
+
+750
+00:57:07,730 --> 00:57:11,480
+Add one more Palm document about breakfast.
+
+751
+00:57:11,480 --> 00:57:17,081
+This extra record is the distraction
+that will tell us if our filter works.
+
+752
+00:57:21,840 --> 00:57:27,779
+Define words. Lowercase the input,
+then use a regular expression to find
+
+753
+00:57:27,779 --> 00:57:32,190
+runs of English letters.
+Turn the result into a set.
+
+754
+00:57:32,190 --> 00:57:37,530
+That means repeating refund three
+times still gives it one vote.
+
+755
+00:57:37,530 --> 00:57:43,590
+This is intentionally tiny.
+It drops numbers and misses many languages.
+
+756
+00:57:43,590 --> 00:57:46,440
+We keep the original body for display,
+
+757
+00:57:46,440 --> 00:57:50,904
+so forty eight still appears
+in the returned evidence.
+
+758
+00:57:55,680 --> 00:57:58,670
+Keep the public function name policy.
+
+759
+00:57:58,670 --> 00:58:03,740
+Add an optional query whose
+default contains cancel and refund.
+
+760
+00:58:03,740 --> 00:58:07,200
+Begin with an empty list
+of scored candidates.
+
+761
+00:58:07,200 --> 00:58:12,640
+Unpack each row. If its owner
+differs from the requested hotel,
+
+762
+00:58:12,640 --> 00:58:18,410
+continue immediately. This is a relevance
+filter for our public examples.
+
+763
+00:58:18,410 --> 00:58:24,871
+Real access permissions would have to come
+from authenticated server side context.
+
+764
+00:58:29,600 --> 00:58:33,330
+Use the ampersand between
+the two sets of words.
+
+765
+00:58:33,330 --> 00:58:38,220
+It computes their intersection.
+Take its length to get the score.
+
+766
+00:58:38,220 --> 00:58:42,180
+Only append a candidate
+when that score is positive.
+
+767
+00:58:42,180 --> 00:58:48,470
+Notice the tuple order. Score comes first,
+followed by reference and body.
+
+768
+00:58:48,470 --> 00:58:54,333
+That order will determine how Python compares
+two candidates when we pick a winner.
+
+769
+00:58:59,120 --> 00:59:03,070
+For Palm,
+the query contains two distinct words.
+
+770
+00:59:03,070 --> 00:59:05,650
+Document P one shares cancel.
+
+771
+00:59:05,650 --> 00:59:10,830
+Its score is one.
+The breakfast document shares neither word,
+
+772
+00:59:10,830 --> 00:59:12,740
+so its score is zero.
+
+773
+00:59:12,740 --> 00:59:17,660
+F one would share refund,
+but it was removed by the hotel filter.
+
+774
+00:59:17,660 --> 00:59:21,320
+We end with a single eligible result.
+
+775
+00:59:21,320 --> 00:59:26,440
+You can reproduce that with pencil
+circles around the matching words.
+
+776
+00:59:27,920 --> 00:59:31,210
+If the scored list is empty, return none.
+
+777
+00:59:31,210 --> 00:59:35,800
+Back in plan, remember the explicit
+missing evidence check.
+
+778
+00:59:35,800 --> 00:59:39,460
+That's where an empty
+retrieval stops a draft.
+
+779
+00:59:39,460 --> 00:59:44,000
+Otherwise take the maximum tuple,
+discard the score,
+
+780
+00:59:44,000 --> 00:59:46,900
+and return the reference and body together.
+
+781
+00:59:46,900 --> 00:59:51,790
+When scores tie, the reference
+can break the tie alphabetically.
+
+782
+00:59:51,790 --> 00:59:54,384
+That isn't a freshness guarantee.
+
+783
+00:59:59,120 --> 01:00:04,870
+Let's search for cancellation.
+You and I can see the connection to cancel.
+
+784
+01:00:04,870 --> 01:00:07,630
+Our exact token matcher can't.
+
+785
+01:00:07,630 --> 01:00:10,190
+Try the command on the screen.
+
+786
+01:00:10,190 --> 01:00:16,100
+The result is none. Change the query
+to cancel and the policy reappears.
+
+787
+01:00:16,100 --> 01:00:18,710
+This is a useful failure.
+
+788
+01:00:18,710 --> 01:00:24,296
+We've located a vocabulary problem
+before any model has had the chance to
+
+789
+01:00:24,296 --> 01:00:25,814
+compose an answer.
+
+790
+01:00:30,560 --> 01:00:36,560
+In the retrieval tests, verify
+that asking Fort about breakfast yields
+
+791
+01:00:36,560 --> 01:00:41,970
+nothing. Check that Palm and Fort return
+the appropriate references for the
+
+792
+01:00:41,970 --> 01:00:47,170
+default question. Finally record
+the limitation with a test for
+
+793
+01:00:47,170 --> 01:00:50,490
+cancellation.
+When you eventually add synonyms,
+
+794
+01:00:50,490 --> 01:00:53,270
+deliberately update that last test.
+
+795
+01:00:53,270 --> 01:00:58,717
+Tests should document the behavior
+your application currently promises.
+
+796
+01:01:03,440 --> 01:01:07,670
+How does this connect
+to retrieval augmented generation?
+
+797
+01:01:07,670 --> 01:01:12,970
+In local mode the next decision
+receives retrieved evidence in facts.
+
+798
+01:01:12,970 --> 01:01:18,680
+The user facing line is still assembled
+directly from the matching source.
+
+799
+01:01:18,680 --> 01:01:23,190
+We aren't asking a generator
+to paraphrase a legal policy.
+
+800
+01:01:23,190 --> 01:01:29,160
+For a more open question, you could
+add a separate answer writer and check
+
+801
+01:01:29,160 --> 01:01:31,946
+the claims against the cited passage.
+
+802
+01:01:33,440 --> 01:01:36,860
+If you have a thousand documents per hotel,
+
+803
+01:01:36,860 --> 01:01:40,800
+try semantic retrieval
+inside the correct scope.
+
+804
+01:01:40,800 --> 01:01:44,620
+Compare it with this
+baseline on real questions.
+
+805
+01:01:44,620 --> 01:01:50,380
+Track missed paraphrases,
+wrong hotel matches and stale versions
+
+806
+01:01:50,380 --> 01:01:56,040
+separately. A higher average similarity
+score won't tell you whether a
+
+807
+01:01:56,040 --> 01:01:58,810
+single policy crossed a customer boundary.
+
+808
+01:01:58,810 --> 01:02:02,559
+Make those failures
+visible in your evaluation.
+
+809
+01:02:04,000 --> 01:02:09,320
+Run the demo again. The visible result
+should match the old lookup for all
+
+810
+01:02:09,320 --> 01:02:14,870
+three examples. What's changed is how
+we obtained the evidence and how we
+
+811
+01:02:14,870 --> 01:02:20,650
+handle an empty result.
+That brings us to a new kind of boundary.
+
+812
+01:02:20,650 --> 01:02:23,110
+Maya might like the draft.
+
+813
+01:02:23,110 --> 01:02:26,333
+Who is allowed to turn
+it into something more?
+
+814
+01:02:34,920 --> 01:02:40,190
+A quote button can usually be clicked
+twice without buying two rooms.
+
+815
+01:02:40,190 --> 01:02:42,580
+A purchase button is different.
+
+816
+01:02:42,580 --> 01:02:46,010
+Our sample never contacts
+a booking provider.
+
+817
+01:02:46,010 --> 01:02:51,360
+We'll use a simulated receipt to learn
+where a human decision belongs.
+
+818
+01:02:51,360 --> 01:02:56,200
+Even then, keep the confirmation
+prompt out of the agent's menu.
+
+819
+01:02:56,200 --> 01:03:02,266
+The program that assembles a proposal
+shouldn't also supply the person's consent.
+
+820
+01:03:03,760 --> 01:03:06,640
+Create review dot py. Import plan.
+
+821
+01:03:06,640 --> 01:03:12,990
+Inside the Review initializer,
+store the trip and compute a pending result.
+
+822
+01:03:12,990 --> 01:03:16,470
+Keep a receipt field initialized to none.
+
+823
+01:03:16,470 --> 01:03:21,000
+Think of this object as one
+review of one particular trip.
+
+824
+01:03:21,000 --> 01:03:25,410
+If Maya changes the hotel,
+start a new review.
+
+825
+01:03:25,410 --> 01:03:30,714
+Reusing an old approval for a new
+amount would defeat the whole point.
+
+826
+01:03:35,440 --> 01:03:38,720
+Define confirm with a decision argument.
+
+827
+01:03:38,720 --> 01:03:42,470
+If we've already issued a receipt,
+return it.
+
+828
+01:03:42,470 --> 01:03:48,100
+Otherwise require a draft
+and the exact confirmation word in capitals.
+
+829
+01:03:48,100 --> 01:03:50,730
+Anything else returns no action.
+
+830
+01:03:50,730 --> 01:03:55,760
+This is a teaching example
+of a local user interaction.
+
+831
+01:03:55,760 --> 01:04:01,190
+A string supplied by a remote caller
+would tell you nothing about who
+
+832
+01:04:01,190 --> 01:04:03,439
+actually approved the request.
+
+833
+01:04:08,160 --> 01:04:13,420
+Now recompute the plan for the same trip
+and compare the whole result with
+
+834
+01:04:13,420 --> 01:04:18,900
+the pending version.
+If anything differs, ask for another review.
+
+835
+01:04:18,900 --> 01:04:24,530
+We're using deterministic rules here,
+so the trace order stays predictable.
+
+836
+01:04:24,530 --> 01:04:30,740
+For a model driven production path
+you would compare the business fields
+
+837
+01:04:30,740 --> 01:04:36,335
+and versions separately. A harmless reorder
+shouldn't invalidate an unchanged offer.
+
+838
+01:04:41,120 --> 01:04:45,390
+Below the main guard create
+a review from the default trip.
+
+839
+01:04:45,390 --> 01:04:51,340
+Print the request and pending result
+before asking for input.
+
+840
+01:04:51,340 --> 01:04:54,890
+Only then pass the typed answer to confirm.
+
+841
+01:04:54,890 --> 01:04:57,130
+Run python dash m app dot review.
+
+842
+01:04:57,130 --> 01:04:59,720
+Try a lowercase answer first.
+
+843
+01:04:59,720 --> 01:05:03,620
+Start a fresh run
+and enter the uppercase word.
+
+844
+01:05:03,620 --> 01:05:07,633
+The resulting receipt
+is clearly labeled simulated.
+
+845
+01:05:12,400 --> 01:05:15,120
+Here's a deliberately strict choice.
+
+846
+01:05:15,120 --> 01:05:20,580
+The rate drops by one hundred per
+night between review and confirmation.
+
+847
+01:05:20,580 --> 01:05:22,670
+That's good news for Maya.
+
+848
+01:05:22,670 --> 01:05:27,710
+Should we accept automatically?
+In this implementation we ask again.
+
+849
+01:05:27,710 --> 01:05:31,100
+We're checking that the offer is identical.
+
+850
+01:05:31,100 --> 01:05:35,610
+A more flexible contract could
+allow a lower price under specified
+
+851
+01:05:35,610 --> 01:05:41,844
+conditions, but the person should understand
+those conditions before approving.
+
+852
+01:05:43,280 --> 01:05:46,400
+In the test, construct the review first.
+
+853
+01:05:46,400 --> 01:05:50,950
+Then temporarily replace search
+where the agent looks it up.
+
+854
+01:05:50,950 --> 01:05:54,350
+Make the replacement
+return twenty one hundred.
+
+855
+01:05:54,350 --> 01:05:59,370
+Inside that block confirm the review
+and expect review again.
+
+856
+01:05:59,370 --> 01:06:04,420
+Outside the block the test library
+restores the original function.
+
+857
+01:06:04,420 --> 01:06:10,170
+That's how we simulate a price change
+without a live supplier or a sleep.
+
+858
+01:06:14,960 --> 01:06:20,200
+Create retry dot py.
+Define read twice with a callable and a key.
+
+859
+01:06:20,200 --> 01:06:26,610
+Try the read. Catch only a timeout
+and call the read one more time.
+
+860
+01:06:26,610 --> 01:06:30,800
+If the second attempt fails,
+let that failure travel up.
+
+861
+01:06:30,800 --> 01:06:35,000
+This tiny helper gives us
+a bound we can calculate.
+
+862
+01:06:35,000 --> 01:06:37,800
+It's for our repeatable rate lookup.
+
+863
+01:06:37,800 --> 01:06:40,111
+Keep it away from purchases.
+
+864
+01:06:44,880 --> 01:06:47,940
+Import read twice at the top of agent.
+
+865
+01:06:47,940 --> 01:06:50,330
+Change just the search branch.
+
+866
+01:06:50,330 --> 01:06:54,850
+Pass the search function itself
+and the hotel key.
+
+867
+01:06:54,850 --> 01:06:59,270
+If you accidentally call search
+inside the argument list,
+
+868
+01:06:59,270 --> 01:07:03,100
+the timeout can happen
+before our helper even starts.
+
+869
+01:07:03,100 --> 01:07:09,249
+The difference between a function and the
+result of a function matters once again.
+
+870
+01:07:14,000 --> 01:07:17,380
+Build a mock with two successive outcomes.
+
+871
+01:07:17,380 --> 01:07:21,480
+First a timeout exception,
+then twenty two hundred.
+
+872
+01:07:21,480 --> 01:07:26,040
+Assert the returned rate
+and assert a call count of two.
+
+873
+01:07:26,040 --> 01:07:30,040
+Our action trace still
+contains search just once.
+
+874
+01:07:30,040 --> 01:07:35,995
+A dashboard counting only trace entries
+would miss half the actual supplier
+
+875
+01:07:35,995 --> 01:07:38,474
+traffic in this particular run.
+
+876
+01:07:43,200 --> 01:07:48,970
+The receipt prevents repeated work
+on one object in a single sequential
+
+877
+01:07:48,970 --> 01:07:53,210
+process.
+Two workers can each see an empty receipt.
+
+878
+01:07:53,210 --> 01:07:55,500
+A restart loses it entirely.
+
+879
+01:07:55,500 --> 01:07:59,720
+A real service needs
+durable operation identity,
+
+880
+01:07:59,720 --> 01:08:05,210
+coordination for concurrent requests
+and a way to check the provider's
+
+881
+01:08:05,210 --> 01:08:07,700
+outcome when a response is lost.
+
+882
+01:08:07,700 --> 01:08:11,691
+We'll revisit that design
+in the scaling chapter.
+
+883
+01:08:13,120 --> 01:08:17,590
+Save checkpoint seven.
+The retry sits inside the read.
+
+884
+01:08:17,590 --> 01:08:20,850
+The human step sits outside the agent.
+
+885
+01:08:20,850 --> 01:08:25,440
+Our next move is to expose a single
+web operation for planning.
+
+886
+01:08:25,440 --> 01:08:30,560
+Look back at the map and notice
+where we're drawing the new line.
+
+887
+01:08:30,560 --> 01:08:34,040
+The web client will get
+a draft and evidence.
+
+888
+01:08:34,040 --> 01:08:37,942
+There will be no web button
+to confirm a booking.
+
+889
+01:08:42,920 --> 01:08:47,464
+Let's put a web address
+in front of our Python function.
+
+890
+01:08:47,464 --> 01:08:50,940
+The body of the request will look familiar.
+
+891
+01:08:50,940 --> 01:08:54,010
+Hotel, nights and budget arrive together.
+
+892
+01:08:54,010 --> 01:08:58,520
+The server checks them,
+creates a trip and calls plan.
+
+893
+01:08:58,520 --> 01:09:01,390
+It returns the result as JSON.
+
+894
+01:09:01,390 --> 01:09:06,975
+By keeping the route thin, we can use
+the same examples from the terminal
+
+895
+01:09:06,975 --> 01:09:09,228
+to verify the web interface.
+
+896
+01:09:10,720 --> 01:09:15,150
+If you skipped the dependencies earlier,
+install them now.
+
+897
+01:09:15,150 --> 01:09:18,270
+Create main dot py inside app.
+
+898
+01:09:18,270 --> 01:09:21,680
+Import FastAPI and the HTTP exception type.
+
+899
+01:09:21,680 --> 01:09:28,220
+Bring in the model base class
+and configuration helper from Pydantic.
+
+900
+01:09:28,220 --> 01:09:31,460
+Import our plan function, Trip and planner.
+
+901
+01:09:31,460 --> 01:09:35,460
+Finally create an application
+object named app.
+
+902
+01:09:35,460 --> 01:09:39,854
+We'll refer to that name
+when we start the server.
+
+903
+01:09:44,640 --> 01:09:50,640
+Below the application define a class
+called Request that inherits from base
+
+904
+01:09:50,640 --> 01:09:54,710
+model.
+Set strict to true and forbid extra fields.
+
+905
+01:09:54,710 --> 01:09:59,510
+Declare hotel as a string,
+nights and budget as integers.
+
+906
+01:09:59,510 --> 01:10:05,750
+Unlike the defaults in Trip,
+these three fields are required on the wire.
+
+907
+01:10:05,750 --> 01:10:10,120
+A client shouldn't accidentally
+ask for Palm just because it
+
+908
+01:10:10,120 --> 01:10:12,306
+forgot to send the selection.
+
+909
+01:10:17,040 --> 01:10:19,750
+What's the point of checking twice?
+
+910
+01:10:19,750 --> 01:10:23,970
+The web model checks the shape
+of an external message.
+
+911
+01:10:23,970 --> 01:10:29,130
+Trip protects our business rules even
+when somebody calls the Python
+
+912
+01:10:29,130 --> 01:10:34,380
+package directly. In a moment we'll
+try a string containing the digit two.
+
+913
+01:10:34,380 --> 01:10:37,360
+We'll also try the integer zero.
+
+914
+01:10:37,360 --> 01:10:40,300
+Both fail, but at different boundaries.
+
+915
+01:10:40,300 --> 01:10:44,498
+That's worth understanding
+when you debug an integration.
+
+916
+01:10:45,920 --> 01:10:51,301
+Use the get decorator with slash health
+and a function returning a
+
+917
+01:10:51,301 --> 01:10:53,990
+dictionary whose up field is true.
+
+918
+01:10:53,990 --> 01:11:00,050
+This deliberately shallow endpoint
+tells us a process can answer a request.
+
+919
+01:11:00,050 --> 01:11:04,010
+It doesn't test the model
+or the hotel supplier.
+
+920
+01:11:04,010 --> 01:11:08,980
+If we contacted both every time
+an infrastructure probe ran,
+
+921
+01:11:08,980 --> 01:11:13,737
+the probes could create a surprising
+amount of background work.
+
+922
+01:11:18,480 --> 01:11:21,720
+Add the post decorator for slash plan.
+
+923
+01:11:21,720 --> 01:11:26,530
+Give the function a body
+parameter annotated with Request.
+
+924
+01:11:26,530 --> 01:11:32,576
+Inside a try block convert the validated
+body to a dictionary and unpack
+
+925
+01:11:32,576 --> 01:11:38,990
+those fields into Trip. Translate
+an invalid trip into status four twenty
+
+926
+01:11:38,990 --> 01:11:44,640
+two. The error messages we wrote
+in config are short and explain what the
+
+927
+01:11:44,640 --> 01:11:46,682
+user needs to change.
+
+928
+01:11:51,440 --> 01:11:53,680
+Start a separate try block.
+
+929
+01:11:53,680 --> 01:11:59,100
+Call planner to select the function,
+then pass that function to plan.
+
+930
+01:11:59,100 --> 01:12:04,220
+If a dependency fails
+or the planner produces an unusable reply,
+
+931
+01:12:04,220 --> 01:12:09,370
+return a generic unavailable
+message with status five oh three.
+
+932
+01:12:09,370 --> 01:12:12,160
+This is a coarse classroom mapping.
+
+933
+01:12:12,160 --> 01:12:18,020
+Production code should distinguish
+a transient dependency failure from an
+
+934
+01:12:18,020 --> 01:12:21,855
+internal programming mistake
+and record the difference.
+
+935
+01:12:26,640 --> 01:12:30,140
+In the first terminal
+return to the project root.
+
+936
+01:12:30,140 --> 01:12:32,610
+Make sure rules is selected.
+
+937
+01:12:32,610 --> 01:12:37,450
+Start Uvicorn with app dot main,
+a colon, then app.
+
+938
+01:12:37,450 --> 01:12:41,120
+The part before the colon locates a module.
+
+939
+01:12:41,120 --> 01:12:46,410
+The part after it selects
+the application object we created inside.
+
+940
+01:12:46,410 --> 01:12:50,890
+Bind it to the loopback
+address on port eight thousand.
+
+941
+01:12:50,890 --> 01:12:53,197
+Leave this terminal running.
+
+942
+01:12:57,920 --> 01:13:01,620
+Open a second terminal in the same project.
+
+943
+01:13:01,620 --> 01:13:08,380
+Activate the same environment.
+In client dot py import our HTTP library and
+
+944
+01:13:08,380 --> 01:13:11,470
+write the address of the planning route.
+
+945
+01:13:11,470 --> 01:13:15,480
+Build a dictionary using
+the usual Palm inputs.
+
+946
+01:13:15,480 --> 01:13:17,570
+Pass it as JSON to post.
+
+947
+01:13:17,570 --> 01:13:24,210
+The long client timeout leaves room
+for several local model calls during
+
+948
+01:13:24,210 --> 01:13:28,746
+experiments. It isn't a recommended
+user experience target.
+
+949
+01:13:33,520 --> 01:13:38,310
+Run the client module.
+We get two hundred, a status of draft,
+
+950
+01:13:38,310 --> 01:13:41,260
+the three observed facts and a trace.
+
+951
+01:13:41,260 --> 01:13:44,730
+Look at the two different
+meanings of status.
+
+952
+01:13:44,730 --> 01:13:48,370
+Two hundred describes
+a successful web exchange.
+
+953
+01:13:48,370 --> 01:13:50,590
+Draft is a business outcome.
+
+954
+01:13:50,590 --> 01:13:55,860
+A trip over budget can still be
+a perfectly successful web exchange.
+
+955
+01:13:55,860 --> 01:13:59,263
+Don't show a technical error for that case.
+
+956
+01:14:04,000 --> 01:14:09,200
+You can also open the local docs route
+while the server is running.
+
+957
+01:14:09,200 --> 01:14:14,370
+Expand the planning operation,
+choose try it out and paste the three
+
+958
+01:14:14,370 --> 01:14:18,330
+fields.
+Change the budget to forty nine ninety nine.
+
+959
+01:14:18,330 --> 01:14:24,013
+Execute again. The status inside
+the response should become over while the
+
+960
+01:14:24,013 --> 01:14:26,270
+web status stays two hundred.
+
+961
+01:14:26,270 --> 01:14:29,752
+Leave that example open
+for the next chapter.
+
+962
+01:14:34,480 --> 01:14:39,510
+This endpoint is stateless.
+Each request includes the full trip.
+
+963
+01:14:39,510 --> 01:14:44,810
+The earlier conversation object
+is a separate Python example and isn't
+
+964
+01:14:44,810 --> 01:14:48,340
+secretly storing history across web calls.
+
+965
+01:14:48,340 --> 01:14:51,380
+That's an important deployment choice.
+
+966
+01:14:51,380 --> 01:14:56,700
+Save checkpoint eight. Next we'll
+repeat these requests without keeping a
+
+967
+01:14:56,700 --> 01:15:03,471
+browser open, including one failure that's
+hard to reproduce by clicking around.
+
+968
+01:15:08,440 --> 01:15:11,870
+Two customers report
+that their forms failed.
+
+969
+01:15:11,870 --> 01:15:14,730
+One sent the number two as a string.
+
+970
+01:15:14,730 --> 01:15:17,260
+The other asked for zero nights.
+
+971
+01:15:17,260 --> 01:15:19,239
+Both saw four twenty two.
+
+972
+01:15:19,239 --> 01:15:24,640
+Start by predicting which of these
+requests reached the trip constructor.
+
+973
+01:15:24,640 --> 01:15:30,980
+We'll use the response details
+and a small test client to separate the two
+
+974
+01:15:30,980 --> 01:15:34,682
+paths. You can stop the development
+server for this part.
+
+975
+01:15:36,160 --> 01:15:38,620
+Inside tests create test API.
+
+976
+01:15:38,620 --> 01:15:42,091
+Import the test client and our application.
+
+977
+01:15:42,091 --> 01:15:47,590
+Use the patch dictionary decorator on
+the test class to set the planner to
+
+978
+01:15:47,590 --> 01:15:50,610
+rules while each test runs.
+
+979
+01:15:50,610 --> 01:15:54,910
+Even if your shell is still
+configured to use a model,
+
+980
+01:15:54,910 --> 01:15:58,650
+we want the same predictable
+integration tests.
+
+981
+01:15:58,650 --> 01:16:04,477
+The client can exercise this application
+directly in the current process.
+
+982
+01:16:09,200 --> 01:16:13,030
+Inside the request test
+construct the client.
+
+983
+01:16:13,030 --> 01:16:17,090
+Build a good dictionary.
+Post it to slash plan.
+
+984
+01:16:17,090 --> 01:16:21,380
+Extract the response JSON
+and check for draft.
+
+985
+01:16:21,380 --> 01:16:26,800
+Establishing a known good input
+first gives the remaining comparisons
+
+986
+01:16:26,800 --> 01:16:32,810
+meaning. Otherwise a broken route
+and a good validator can both look like a
+
+987
+01:16:32,810 --> 01:16:35,663
+series of rejected requests.
+
+988
+01:16:40,400 --> 01:16:43,220
+Loop over three little dictionaries.
+
+989
+01:16:43,220 --> 01:16:47,470
+One supplies zero nights.
+One supplies a string.
+
+990
+01:16:47,470 --> 01:16:50,750
+The last tries to add an approval flag.
+
+991
+01:16:50,750 --> 01:16:54,990
+The vertical bar combines
+dictionaries into a new one,
+
+992
+01:16:54,990 --> 01:16:58,480
+with values on the right taking precedence.
+
+993
+01:16:58,480 --> 01:17:04,080
+This preserves our original successful
+example for the next iteration.
+
+994
+01:17:04,080 --> 01:17:07,434
+Check the response code inside the loop.
+
+995
+01:17:12,160 --> 01:17:15,220
+The string fails the strict web schema.
+
+996
+01:17:15,220 --> 01:17:20,820
+Zero is an integer, so it reaches Trip
+and fails the range check.
+
+997
+01:17:20,820 --> 01:17:25,110
+An extra approval flag
+is rejected by the web model.
+
+998
+01:17:25,110 --> 01:17:29,260
+None of those cases needs
+an expensive model call.
+
+999
+01:17:29,260 --> 01:17:34,880
+Returning early protects both
+the user's time and our compute budget.
+
+1000
+01:17:34,880 --> 01:17:39,837
+Try printing each response body
+to see the different details.
+
+1001
+01:17:41,280 --> 01:17:45,250
+In a second method,
+patch plan in app dot main.
+
+1002
+01:17:45,250 --> 01:17:49,900
+Have it raise a timeout every
+time it's called in that block.
+
+1003
+01:17:49,900 --> 01:17:54,430
+Send a valid request for Fort
+and expect five oh three.
+
+1004
+01:17:54,430 --> 01:17:58,270
+The test is quick because
+no network has to stall.
+
+1005
+01:17:58,270 --> 01:18:03,190
+A test that sleeps for an actual
+ninety seconds would make everyone
+
+1006
+01:18:03,190 --> 01:18:05,101
+reluctant to run it.
+
+1007
+01:18:09,840 --> 01:18:11,980
+Why patch the name in main?
+
+1008
+01:18:11,980 --> 01:18:14,550
+The route imported plan directly.
+
+1009
+01:18:14,550 --> 01:18:19,010
+That import bound a name
+in the route's own module.
+
+1010
+01:18:19,010 --> 01:18:23,130
+Replacing the original definition
+somewhere else after the import might
+
+1011
+01:18:23,130 --> 01:18:27,210
+leave our route pointing
+at the old function.
+
+1012
+01:18:27,210 --> 01:18:32,780
+A good debugging trick is to look at
+the expression on the line that makes
+
+1013
+01:18:32,780 --> 01:18:34,979
+the call and follow that name.
+
+1014
+01:18:36,400 --> 01:18:39,920
+Start test discovery with the verbose flag.
+
+1015
+01:18:39,920 --> 01:18:43,910
+Read the method names as
+an outline of the contract.
+
+1016
+01:18:43,910 --> 01:18:47,380
+On the complete project twelve methods pass.
+
+1017
+01:18:47,380 --> 01:18:51,574
+There's a lot hidden inside
+that small number.
+
+1018
+01:18:51,574 --> 01:18:55,760
+We exercise invalid lengths,
+alternative decision orders,
+
+1019
+01:18:55,760 --> 01:19:00,140
+retrieval boundaries,
+stale approvals and a timeout.
+
+1020
+01:19:00,140 --> 01:19:05,145
+Method count alone tells us
+surprisingly little about coverage.
+
+1021
+01:19:09,920 --> 01:19:13,570
+Now make a tiny change in a disposable copy.
+
+1022
+01:19:13,570 --> 01:19:19,060
+Put an equals sign next to the greater
+than comparison in the finish
+
+1023
+01:19:19,060 --> 01:19:24,200
+branch. Before running anything,
+name one test you expect to fail.
+
+1024
+01:19:24,200 --> 01:19:29,810
+This is a mutation. We deliberately
+introduce a plausible defect and ask
+
+1025
+01:19:29,810 --> 01:19:32,760
+whether our checks can detect it.
+
+1026
+01:19:32,760 --> 01:19:36,503
+Which input sits exactly
+on the dividing line?
+
+1027
+01:19:41,600 --> 01:19:44,840
+Palm at five thousand should be a draft.
+
+1028
+01:19:44,840 --> 01:19:47,860
+With the altered comparison it's over.
+
+1029
+01:19:47,860 --> 01:19:52,610
+The web test using that same
+trip also detects the problem.
+
+1030
+01:19:52,610 --> 01:19:56,470
+A lower budget alone
+wouldn't catch this change.
+
+1031
+01:19:56,470 --> 01:19:59,930
+Restore the strict comparison and run again.
+
+1032
+01:19:59,930 --> 01:20:03,720
+If your suite was green
+even with the mutation,
+
+1033
+01:20:03,720 --> 01:20:08,116
+inspect which copy of the project
+you actually imported.
+
+1034
+01:20:09,600 --> 01:20:14,519
+We still need a different kind
+of check for the model itself.
+
+1035
+01:20:14,519 --> 01:20:19,640
+Send a small collection of real requests
+and record legal outputs,
+
+1036
+01:20:19,640 --> 01:20:24,660
+correct totals, preferred order
+and response times as separate
+
+1037
+01:20:24,660 --> 01:20:29,700
+measurements. A successful mocked
+test can't tell us the model follows
+
+1038
+01:20:29,700 --> 01:20:36,437
+preferences. The real run we saw earlier
+makes a handy first example of that gap.
+
+1039
+01:20:37,920 --> 01:20:41,220
+Everything works on our development machine.
+
+1040
+01:20:41,220 --> 01:20:44,180
+Here's what a teammate will ask next.
+
+1041
+01:20:44,180 --> 01:20:47,350
+Do I need your exact Python installation?
+
+1042
+01:20:47,350 --> 01:20:50,160
+Which directory do I run this from?
+
+1043
+01:20:50,160 --> 01:20:54,110
+Why does my terminal choose
+a different environment?
+
+1044
+01:20:54,110 --> 01:20:59,980
+Let's package one way to run the service
+that answers all three questions
+
+1045
+01:20:59,980 --> 01:21:01,795
+with an executable recipe.
+
+1046
+01:21:06,760 --> 01:21:12,600
+Think of the Dockerfile as a recipe,
+the built image as a prepared package,
+
+1047
+01:21:12,600 --> 01:21:16,940
+and a container as one running
+instance of that package.
+
+1048
+01:21:16,940 --> 01:21:22,630
+We're going to build it from
+the project root and test the same Palm
+
+1049
+01:21:22,630 --> 01:21:27,960
+request. You can still use the previous
+Python command if you don't have
+
+1050
+01:21:27,960 --> 01:21:31,416
+Docker.
+Both paths call the same application.
+
+1051
+01:21:32,880 --> 01:21:36,990
+Create a file spelled
+Dockerfile with no extension.
+
+1052
+01:21:36,990 --> 01:21:42,670
+Start from a slim Python three twelve
+image based on Debian Bookworm.
+
+1053
+01:21:42,670 --> 01:21:46,150
+Set the working directory to slash service.
+
+1054
+01:21:46,150 --> 01:21:50,690
+Copy only the dependency list into
+that directory first.
+
+1055
+01:21:50,690 --> 01:21:56,420
+The dot on the right refers
+to our working directory inside the image.
+
+1056
+01:21:56,420 --> 01:22:00,328
+On the left,
+paths come from the build context.
+
+1057
+01:22:05,120 --> 01:22:08,880
+Run pip install using the requirements file.
+
+1058
+01:22:08,880 --> 01:22:14,700
+The no cache directory option keeps
+pip's download cache out of this layer.
+
+1059
+01:22:14,700 --> 01:22:17,060
+Then copy the app directory.
+
+1060
+01:22:17,060 --> 01:22:22,790
+Why separate those copies?
+When we change a single line in the planner,
+
+1061
+01:22:22,790 --> 01:22:27,230
+Docker can often reuse
+the earlier dependency layer.
+
+1062
+01:22:27,230 --> 01:22:32,851
+Changing the requirements should force
+that installation step to run again.
+
+1063
+01:22:37,600 --> 01:22:41,270
+Set a numeric user
+for the application process.
+
+1064
+01:22:41,270 --> 01:22:46,200
+Our sample only needs to read code
+and listen on a high port.
+
+1065
+01:22:46,200 --> 01:22:48,590
+Finish with the command array.
+
+1066
+01:22:48,590 --> 01:22:54,145
+Inside the container the server listens
+on all its network interfaces on
+
+1067
+01:22:54,145 --> 01:23:00,210
+port eight thousand. On the host we'll
+publish that port only to the local
+
+1068
+01:23:00,210 --> 01:23:04,603
+loopback address.
+Those are two different network boundaries.
+
+1069
+01:23:09,360 --> 01:23:11,790
+Create a Docker ignore file.
+
+1070
+01:23:11,790 --> 01:23:17,140
+Start by ignoring everything.
+Bring back the application directory,
+
+1071
+01:23:17,140 --> 01:23:22,306
+its contents and requirements.
+Exclude bytecode caches and local
+
+1072
+01:23:22,306 --> 01:23:28,880
+environment files. That keeps tests,
+notes and your virtual environment out
+
+1073
+01:23:28,880 --> 01:23:34,570
+of the application copy. Read the final list
+before adding new data files.
+
+1074
+01:23:34,570 --> 01:23:39,671
+A missing policy file can
+otherwise be a surprise at runtime.
+
+1075
+01:23:44,400 --> 01:23:49,980
+From the root run docker build
+with a local tag and a final dot.
+
+1076
+01:23:49,980 --> 01:23:54,880
+That dot tells the builder
+which directory supplies the files.
+
+1077
+01:23:54,880 --> 01:23:58,360
+If the copy step says
+requirements is missing,
+
+1078
+01:23:58,360 --> 01:24:04,460
+check the context and the ignore file
+before changing Python code.
+
+1079
+01:24:04,460 --> 01:24:09,120
+The first build may download
+the base image and packages.
+
+1080
+01:24:09,120 --> 01:24:12,306
+Later builds can reuse local layers.
+
+1081
+01:24:17,040 --> 01:24:21,710
+Let's run on host port twenty one
+thousand eight hundred thirteen.
+
+1082
+01:24:21,710 --> 01:24:27,520
+I chose a different number so a development
+server on eight thousand won't
+
+1083
+01:24:27,520 --> 01:24:32,170
+compete with it.
+Read the mapping from left to right.
+
+1084
+01:24:32,170 --> 01:24:35,390
+Local host address, host port,
+then container port.
+
+1085
+01:24:35,390 --> 01:24:40,668
+We'll use automatic removal
+when the container stops and a name we can
+
+1086
+01:24:40,668 --> 01:24:42,993
+recognize in a second terminal.
+
+1087
+01:24:47,760 --> 01:24:51,310
+Visit the health address
+using the host port.
+
+1088
+01:24:51,310 --> 01:24:57,250
+We get true. Now try the docs page on
+that same port and post the Palm
+
+1089
+01:24:57,250 --> 01:25:01,990
+example. During the recording build
+we checked this against a running
+
+1090
+01:25:01,990 --> 01:25:05,420
+container.
+The response includes five thousand,
+
+1091
+01:25:05,420 --> 01:25:07,780
+draft and the policy reference.
+
+1092
+01:25:07,780 --> 01:25:12,372
+That's stronger evidence
+than a successful image build alone.
+
+1093
+01:25:17,120 --> 01:25:21,130
+Here's the networking surprise.
+Inside a container,
+
+1094
+01:25:21,130 --> 01:25:24,100
+loopback points back to that container.
+
+1095
+01:25:24,100 --> 01:25:29,400
+A model server running on your
+laptop isn't at that address from the
+
+1096
+01:25:29,400 --> 01:25:34,760
+container's point of view.
+Our packaged demonstration uses the rules
+
+1097
+01:25:34,760 --> 01:25:40,510
+planner. For the local model exercise
+use the Python process on the host.
+
+1098
+01:25:40,510 --> 01:25:45,332
+Connecting two services needs
+an explicit network configuration.
+
+1099
+01:25:46,800 --> 01:25:52,170
+In a deployed version we could run
+a model service on a private network and
+
+1100
+01:25:52,170 --> 01:25:56,440
+configure a trusted address
+for the application.
+
+1101
+01:25:56,440 --> 01:25:59,490
+Keep that address under operator control.
+
+1102
+01:25:59,490 --> 01:26:02,970
+Give the dependency
+a separate readiness signal,
+
+1103
+01:26:02,970 --> 01:26:07,910
+limit concurrent requests
+and monitor how long the queue gets.
+
+1104
+01:26:07,910 --> 01:26:13,197
+Our simple local port setting would
+need to become an actual service
+
+1105
+01:26:13,197 --> 01:26:14,669
+configuration first.
+
+1106
+01:26:16,160 --> 01:26:21,210
+When you're finished,
+stop the named container we just created.
+
+1107
+01:26:21,210 --> 01:26:27,130
+The automatic removal option cleans
+up this instance and leaves the local
+
+1108
+01:26:27,130 --> 01:26:32,160
+image available. Running the same
+command again creates a new process.
+
+1109
+01:26:32,160 --> 01:26:36,400
+There's no stored trip
+database inside this image.
+
+1110
+01:26:36,400 --> 01:26:41,380
+Any conversation object you created
+in a different Python process is
+
+1111
+01:26:41,380 --> 01:26:43,282
+entirely separate.
+
+1112
+01:26:48,080 --> 01:26:50,360
+This is the ninth checkpoint.
+
+1113
+01:26:50,360 --> 01:26:54,330
+We can build, run and exercise one instance.
+
+1114
+01:26:54,330 --> 01:26:59,620
+A travel company wants to put this
+behind a busy weekend promotion.
+
+1115
+01:26:59,620 --> 01:27:03,170
+Before we promise
+that it will handle the traffic,
+
+1116
+01:27:03,170 --> 01:27:08,390
+let's work out how much inference
+one apparently simple button click
+
+1117
+01:27:08,390 --> 01:27:13,872
+creates. The number surprised me
+the first time I drew the call tree.
+
+1118
+01:27:18,840 --> 01:27:21,110
+The promotion opens at noon.
+
+1119
+01:27:21,110 --> 01:27:25,200
+Suppose thirty travelers
+submit a plan every second.
+
+1120
+01:27:25,200 --> 01:27:30,320
+These are illustrative numbers,
+separate from our local timings.
+
+1121
+01:27:30,320 --> 01:27:33,283
+In the unoptimized local model version,
+
+1122
+01:27:33,283 --> 01:27:39,008
+how many model requests does
+that create each second once the system is
+
+1123
+01:27:39,008 --> 01:27:43,510
+flowing steadily?
+Don't forget the decision that finishes
+
+1124
+01:27:43,510 --> 01:27:46,118
+the plan without running a tool.
+
+1125
+01:27:47,600 --> 01:27:50,950
+Each successful plan makes four decisions.
+
+1126
+01:27:50,950 --> 01:27:54,000
+With every choice going to the model,
+
+1127
+01:27:54,000 --> 01:27:59,820
+thirty times four gives a demand
+of one hundred twenty model calls per
+
+1128
+01:27:59,820 --> 01:28:05,110
+second. Three tools per trip give
+ninety logical tool invocations.
+
+1129
+01:28:05,110 --> 01:28:09,230
+Only the rate lookup has
+our little retry wrapper.
+
+1130
+01:28:09,230 --> 01:28:13,580
+If every first read times out
+and the second succeeds,
+
+1131
+01:28:13,580 --> 01:28:15,672
+supplier attempts double.
+
+1132
+01:28:17,120 --> 01:28:19,860
+Let's assign some simple durations.
+
+1133
+01:28:19,860 --> 01:28:23,540
+A model decision takes
+a quarter of a second.
+
+1134
+01:28:23,540 --> 01:28:26,530
+Four sequential calls take one second.
+
+1135
+01:28:26,530 --> 01:28:31,210
+Add eighty milliseconds for the rate
+and seventy for policy.
+
+1136
+01:28:31,210 --> 01:28:35,760
+Ignore our tiny calculation
+and network overhead for now.
+
+1137
+01:28:35,760 --> 01:28:41,680
+That's one point one five seconds
+for a traveler before waiting in any
+
+1138
+01:28:41,680 --> 01:28:45,445
+shared queue.
+Your machine will have different values.
+
+1139
+01:28:46,880 --> 01:28:50,720
+How many model calls are
+in service on average?
+
+1140
+01:28:50,720 --> 01:28:56,730
+Multiply a hundred twenty completions
+per second by a quarter second of
+
+1141
+01:28:56,730 --> 01:28:59,200
+service per call. The seconds cancel,
+
+1142
+01:28:59,200 --> 01:29:05,050
+leaving thirty active calls in a stable
+system under our assumptions.
+
+1143
+01:29:05,050 --> 01:29:07,330
+That's average work in service.
+
+1144
+01:29:07,330 --> 01:29:13,320
+It doesn't tell us how many physical
+GPUs we need or guarantee a fast
+
+1145
+01:29:13,320 --> 01:29:14,954
+response during bursts.
+
+1146
+01:29:16,400 --> 01:29:18,540
+Look at those menus again.
+
+1147
+01:29:18,540 --> 01:29:22,170
+Sometimes the model has
+exactly one valid answer.
+
+1148
+01:29:22,170 --> 01:29:27,440
+What do we gain by sending
+that decision to a large server?
+
+1149
+01:29:27,440 --> 01:29:29,770
+Very little in this design.
+
+1150
+01:29:29,770 --> 01:29:35,530
+Try returning the only option directly
+whenever the list has length one.
+
+1151
+01:29:35,530 --> 01:29:40,090
+You can make that change in a chooser
+wrapper and still keep the
+
+1152
+01:29:40,090 --> 01:29:42,063
+controller's validation.
+
+1153
+01:29:43,520 --> 01:29:47,550
+Search first leaves quote
+and policy as alternatives.
+
+1154
+01:29:47,550 --> 01:29:50,810
+That's two real choices in the whole run.
+
+1155
+01:29:50,810 --> 01:29:56,000
+Policy first leaves only search,
+then only quote, then finish.
+
+1156
+01:29:56,000 --> 01:29:58,010
+That's one. With an even split,
+
+1157
+01:29:58,010 --> 01:30:03,030
+average the two counts to get one
+and a half calls per trip.
+
+1158
+01:30:03,030 --> 01:30:08,865
+At thirty trips a second, demand falls
+from a hundred twenty to forty five.
+
+1159
+01:30:10,320 --> 01:30:15,960
+Suppose instead we keep the original
+version and offer a steady hundred
+
+1160
+01:30:15,960 --> 01:30:20,790
+twenty calls a second to a pool
+that completes a hundred.
+
+1161
+01:30:20,790 --> 01:30:25,680
+In a simple open queue the gap
+is twenty calls each second.
+
+1162
+01:30:25,680 --> 01:30:28,010
+A minute adds twelve hundred calls.
+
+1163
+01:30:28,010 --> 01:30:33,250
+Real sequential clients can slow
+the offered rate as they wait.
+
+1164
+01:30:33,250 --> 01:30:38,389
+Test the actual arrival pattern
+before making a capacity promise.
+
+1165
+01:30:39,840 --> 01:30:45,020
+Imagine an internal accounting
+rate of one paisa per model call.
+
+1166
+01:30:45,020 --> 01:30:47,450
+This is a teaching assumption.
+
+1167
+01:30:47,450 --> 01:30:51,850
+Ten thousand trips originally
+use forty thousand calls.
+
+1168
+01:30:51,850 --> 01:30:55,910
+At one and a half each
+they use fifteen thousand.
+
+1169
+01:30:55,910 --> 01:30:59,430
+That's twenty five thousand calls avoided,
+
+1170
+01:30:59,430 --> 01:31:03,540
+or two hundred fifty rupees
+at our illustrative rate.
+
+1171
+01:31:03,540 --> 01:31:08,657
+Real invoices may depend on input
+and output tokens separately.
+
+1172
+01:31:10,080 --> 01:31:14,860
+A socket timeout is only one
+part of the user experience.
+
+1173
+01:31:14,860 --> 01:31:20,620
+Four successive slow replies can
+add up to far more than one timeout
+
+1174
+01:31:20,620 --> 01:31:24,620
+window.
+Start a request with an overall deadline.
+
+1175
+01:31:24,620 --> 01:31:29,060
+Before every attempt,
+calculate how much time remains.
+
+1176
+01:31:29,060 --> 01:31:33,840
+Skip a retry that can't
+reasonably complete in that time.
+
+1177
+01:31:33,840 --> 01:31:39,889
+Return a clear incomplete response
+rather than leaving an ambiguous draft.
+
+1178
+01:31:41,360 --> 01:31:45,560
+On the dashboard I'd graph
+decisions per completed trip,
+
+1179
+01:31:45,560 --> 01:31:51,510
+time waiting for inference,
+actual inference duration and correct draft
+
+1180
+01:31:51,510 --> 01:31:55,120
+outcomes.
+Split the graphs by planner version.
+
+1181
+01:31:55,120 --> 01:32:00,900
+A release that shortens trips by
+dropping evidence can look wonderful on
+
+1182
+01:32:00,900 --> 01:32:05,150
+latency.
+An outcome check catches the missing policy.
+
+1183
+01:32:05,150 --> 01:32:09,584
+Always ask what work disappeared
+when a graph improves.
+
+1184
+01:32:11,040 --> 01:32:13,670
+If a real booking were added,
+
+1185
+01:32:13,670 --> 01:32:19,820
+give the proposal a durable identity
+tied to the customer, itinerary,
+
+1186
+01:32:19,820 --> 01:32:22,820
+amount and terms. Persist its review state.
+
+1187
+01:32:22,820 --> 01:32:27,800
+Where supported,
+reuse a provider operation key for retries.
+
+1188
+01:32:27,800 --> 01:32:34,340
+After an uncertain response,
+reconcile against the provider before taking
+
+1189
+01:32:34,340 --> 01:32:39,940
+another action. Our tiny local
+receipt doesn't solve that distributed
+
+1190
+01:32:39,940 --> 01:32:42,813
+problem. It simply shows where it begins.
+
+1191
+01:32:44,240 --> 01:32:47,210
+The product team now has a new idea.
+
+1192
+01:32:47,210 --> 01:32:53,340
+Let's give price, policy and itinerary
+planning to three different agents
+
+1193
+01:32:53,340 --> 01:32:55,600
+and have them talk to one another.
+
+1194
+01:32:55,600 --> 01:32:59,080
+It sounds like a sophisticated architecture.
+
+1195
+01:32:59,080 --> 01:33:03,600
+But we just saved a lot of money
+by making fewer decisions.
+
+1196
+01:33:03,600 --> 01:33:08,800
+Let's draw the alternatives and work out
+which kind of parallelism actually
+
+1197
+01:33:08,800 --> 01:33:10,303
+helps Maya.
+
+1198
+01:33:15,320 --> 01:33:18,540
+Imagine two clerks standing beside Maya.
+
+1199
+01:33:18,540 --> 01:33:24,530
+One can call the hotel for a rate
+while the other opens the policy binder.
+
+1200
+01:33:24,530 --> 01:33:30,010
+They can begin at the same time
+because both already know the hotel.
+
+1201
+01:33:30,010 --> 01:33:33,230
+The calculator has to wait for the rate.
+
+1202
+01:33:33,230 --> 01:33:36,960
+The final review has
+to wait for both results.
+
+1203
+01:33:36,960 --> 01:33:40,939
+That's a dependency graph
+hiding inside our story.
+
+1204
+01:33:42,400 --> 01:33:45,630
+Bring back the illustrative service times.
+
+1205
+01:33:45,630 --> 01:33:50,230
+Sequentially the two reads take
+a hundred fifty milliseconds.
+
+1206
+01:33:50,230 --> 01:33:55,070
+Run them concurrently
+and the slower one finishes after eighty.
+
+1207
+01:33:55,070 --> 01:34:00,240
+Ignoring coordination overhead,
+the saving is seventy milliseconds.
+
+1208
+01:34:00,240 --> 01:34:03,960
+We didn't need two
+language models to do that.
+
+1209
+01:34:03,960 --> 01:34:09,294
+We needed two independent reads
+and a way to wait for both results.
+
+1210
+01:34:10,720 --> 01:34:16,500
+What if both lookups use the same
+single connection and the supplier
+
+1211
+01:34:16,500 --> 01:34:18,320
+handles one request at a time?
+
+1212
+01:34:18,320 --> 01:34:24,450
+Your application can launch both tasks
+and still wait for a hundred fifty
+
+1213
+01:34:24,450 --> 01:34:29,895
+milliseconds. Concurrency at one layer
+doesn't promise parallel execution
+
+1214
+01:34:29,895 --> 01:34:35,270
+at another. Measure the time
+between actual starts and finishes,
+
+1215
+01:34:35,270 --> 01:34:38,388
+including where work waits for a connection.
+
+1216
+01:34:39,840 --> 01:34:45,452
+Now change the problem.
+Maya wants a two day itinerary that respects
+
+1217
+01:34:45,452 --> 01:34:50,850
+accessibility preferences,
+cancellation deadlines and a long list of
+
+1218
+01:34:50,850 --> 01:34:55,970
+opening hours. Different components
+might need very different evidence.
+
+1219
+01:34:55,970 --> 01:34:58,870
+One can retrieve venue schedules.
+
+1220
+01:34:58,870 --> 01:35:02,610
+Another can search detailed hotel documents.
+
+1221
+01:35:02,610 --> 01:35:05,820
+A writer can assemble a readable plan.
+
+1222
+01:35:05,820 --> 01:35:10,333
+An explicit coordinator still
+owns the final constraints.
+
+1223
+01:35:11,760 --> 01:35:16,120
+Before letting specialists communicate,
+define a handoff.
+
+1224
+01:35:16,120 --> 01:35:19,990
+Include a trip identifier,
+the selected hotel,
+
+1225
+01:35:19,990 --> 01:35:23,430
+a source reference
+and the extracted condition.
+
+1226
+01:35:23,430 --> 01:35:28,830
+A paragraph that says everything
+looks fine is hard to validate.
+
+1227
+01:35:28,830 --> 01:35:34,338
+A record with fields lets the coordinator
+notice that a policy belongs to
+
+1228
+01:35:34,338 --> 01:35:37,310
+Fort while the price came from Palm.
+
+1229
+01:35:37,310 --> 01:35:39,630
+That's an error we can name.
+
+1230
+01:35:41,120 --> 01:35:44,820
+Watch what happens
+when Maya changes her mind.
+
+1231
+01:35:44,820 --> 01:35:48,540
+A policy search for Palm
+is already in flight.
+
+1232
+01:35:48,540 --> 01:35:51,940
+She selects Fort and starts a new request.
+
+1233
+01:35:51,940 --> 01:35:54,100
+The Fort quote comes back.
+
+1234
+01:35:54,100 --> 01:35:57,110
+Then Palm's policy finally arrives.
+
+1235
+01:35:57,110 --> 01:36:01,930
+If you simply append the last
+result to the current conversation,
+
+1236
+01:36:01,930 --> 01:36:08,036
+you've mixed two trips. Compare the revision
+before accepting the late answer.
+
+1237
+01:36:09,520 --> 01:36:12,150
+A second failure is more subtle.
+
+1238
+01:36:12,150 --> 01:36:16,650
+The quote is ready
+and the policy service is unavailable.
+
+1239
+01:36:16,650 --> 01:36:18,500
+Can we show the price?
+
+1240
+01:36:18,500 --> 01:36:22,350
+Possibly, as a clearly incomplete estimate.
+
+1241
+01:36:22,350 --> 01:36:25,180
+Should we present an approvable draft?
+
+1242
+01:36:25,180 --> 01:36:27,750
+Our product promise requires a policy.
+
+1243
+01:36:27,750 --> 01:36:31,259
+The current Python example fails the plan.
+
+1244
+01:36:31,259 --> 01:36:36,950
+A richer interface might keep the good
+observation visible while explaining
+
+1245
+01:36:36,950 --> 01:36:38,338
+what's missing.
+
+1246
+01:36:39,760 --> 01:36:42,080
+Try counting a team design.
+
+1247
+01:36:42,080 --> 01:36:46,110
+One model call assigns
+work to three specialists.
+
+1248
+01:36:46,110 --> 01:36:50,650
+Each specialist takes one call
+and asks one follow up.
+
+1249
+01:36:50,650 --> 01:36:54,090
+A final model call combines the findings.
+
+1250
+01:36:54,090 --> 01:36:57,580
+That's eight calls before a single retry.
+
+1251
+01:36:57,580 --> 01:37:00,700
+If they all share a four call budget,
+
+1252
+01:37:00,700 --> 01:37:03,890
+who decides which question gets dropped?
+
+1253
+01:37:03,890 --> 01:37:07,270
+A coordinator needs a real stop rule.
+
+1254
+01:37:08,720 --> 01:37:13,210
+For our small application I'd
+compare the existing rule path,
+
+1255
+01:37:13,210 --> 01:37:17,450
+the model path
+and the shortcut for single choices.
+
+1256
+01:37:17,450 --> 01:37:20,510
+Use the same trips each time.
+
+1257
+01:37:20,510 --> 01:37:22,630
+Count calls and time them.
+
+1258
+01:37:22,630 --> 01:37:28,220
+Then inspect the facts.
+If the outputs tie and one path is simpler,
+
+1259
+01:37:28,220 --> 01:37:31,130
+that is a useful engineering result.
+
+1260
+01:37:31,130 --> 01:37:36,088
+A design review should make
+room for a very small solution.
+
+1261
+01:37:37,520 --> 01:37:43,580
+When someone asks whether to use several
+agents, start with four questions.
+
+1262
+01:37:43,580 --> 01:37:47,650
+Do the tasks actually
+require different expertise?
+
+1263
+01:37:47,650 --> 01:37:52,550
+Can they fail independently?
+Who owns the authoritative state?
+
+1264
+01:37:52,550 --> 01:37:55,710
+Who can approve a consequential action?
+
+1265
+01:37:55,710 --> 01:38:01,880
+If the only benefit you can describe
+is running two independent price
+
+1266
+01:38:01,880 --> 01:38:05,294
+queries,
+start with ordinary concurrent functions.
+
+1267
+01:38:06,720 --> 01:38:11,640
+For your first independent build,
+add weather as an optional tool.
+
+1268
+01:38:11,640 --> 01:38:17,461
+Define a tiny fixture.
+Give it a short deadline and decide how the
+
+1269
+01:38:17,461 --> 01:38:20,590
+interface should label unavailable weather.
+
+1270
+01:38:20,590 --> 01:38:24,680
+Keep the calculated amount
+independent of a forecast.
+
+1271
+01:38:24,680 --> 01:38:30,250
+Then test a sunny response,
+an unavailable response and an old response
+
+1272
+01:38:30,250 --> 01:38:33,090
+arriving after a trip change.
+
+1273
+01:38:33,090 --> 01:38:36,819
+The worksheet lays out
+the acceptance criteria.
+
+1274
+01:38:38,240 --> 01:38:40,960
+We started with a travel question.
+
+1275
+01:38:40,960 --> 01:38:46,320
+We've now seen how the same
+question leads to state machines,
+
+1276
+01:38:46,320 --> 01:38:50,240
+web contracts, inference costs
+and coordination problems.
+
+1277
+01:38:50,240 --> 01:38:55,250
+Let's go back to the small
+project for one final rehearsal.
+
+1278
+01:38:55,250 --> 01:39:00,520
+This time we'll take a number nobody
+has typed into the demo yet and
+
+1279
+01:39:00,520 --> 01:39:03,606
+predict every change before we run it.
+
+1280
+01:39:08,600 --> 01:39:12,000
+A new traveler picks Fort for three nights.
+
+1281
+01:39:12,000 --> 01:39:17,000
+The total budget is six thousand rupees,
+including that one ride.
+
+1282
+01:39:17,000 --> 01:39:21,320
+Before touching the keyboard,
+predict the exact status,
+
+1283
+01:39:21,320 --> 01:39:26,840
+the document reference and how many
+decisions the rules planner will make.
+
+1284
+01:39:26,840 --> 01:39:32,570
+If you've been following along,
+try saying the full four step trace aloud
+
+1285
+01:39:32,570 --> 01:39:34,661
+while the diagram fills in.
+
+1286
+01:39:36,160 --> 01:39:40,360
+Eighteen hundred times three
+gives fifty four hundred.
+
+1287
+01:39:40,360 --> 01:39:44,050
+One pickup takes us to six thousand exactly.
+
+1288
+01:39:44,050 --> 01:39:47,270
+The greater than comparison is false.
+
+1289
+01:39:47,270 --> 01:39:52,740
+We expect a draft. The terms should
+carry F one and say no refund.
+
+1290
+01:39:52,740 --> 01:39:57,270
+Our rules still pick search,
+quote, policy and finish.
+
+1291
+01:39:57,270 --> 01:40:03,101
+Changing a number inside the request
+hasn't changed the dependency graph.
+
+1292
+01:40:04,560 --> 01:40:08,980
+From the root of the final
+project open a Python prompt.
+
+1293
+01:40:08,980 --> 01:40:15,030
+Import Trip and show. Call show with Fort,
+three nights and six thousand.
+
+1294
+01:40:15,030 --> 01:40:18,520
+Compare the three lines with our prediction.
+
+1295
+01:40:18,520 --> 01:40:21,220
+Now reduce the budget by one.
+
+1296
+01:40:21,220 --> 01:40:23,690
+Notice how little text changes.
+
+1297
+01:40:23,690 --> 01:40:28,410
+That's a good reason for a user
+interface to emphasize the status and
+
+1298
+01:40:28,410 --> 01:40:30,417
+amount separately.
+
+1299
+01:40:35,200 --> 01:40:41,317
+Open check dot py. The outer loop
+pairs each hotel with its independently
+
+1300
+01:40:41,317 --> 01:40:46,270
+calculated two night cost.
+Inside, try one rupee below,
+
+1301
+01:40:46,270 --> 01:40:48,630
+exactly equal and one above.
+
+1302
+01:40:48,630 --> 01:40:51,440
+Construct a trip for each budget.
+
+1303
+01:40:51,440 --> 01:40:57,030
+Finally try two chooser functions,
+one taking the first available option
+
+1304
+01:40:57,030 --> 01:40:59,730
+and the other taking the last.
+
+1305
+01:40:59,730 --> 01:41:03,792
+We now have two times
+three times two scenarios.
+
+1306
+01:41:08,560 --> 01:41:13,950
+For each route compare the observed
+status with the sign of the budget
+
+1307
+01:41:13,950 --> 01:41:18,350
+change. Also verify the total,
+then increment the counter.
+
+1308
+01:41:18,350 --> 01:41:23,770
+Use a normal Python run with assertions
+enabled for this little script.
+
+1309
+01:41:23,770 --> 01:41:26,670
+Run python dash m app dot check.
+
+1310
+01:41:26,670 --> 01:41:29,560
+You should see twelve routes checked.
+
+1311
+01:41:29,560 --> 01:41:34,029
+That's separate from the twelve
+test methods in our full suite.
+
+1312
+01:41:38,800 --> 01:41:41,380
+Open the companion lab. Pick Palm,
+
+1313
+01:41:41,380 --> 01:41:46,840
+choose the reverse order
+and step through one action at a time.
+
+1314
+01:41:46,840 --> 01:41:50,840
+Watch the allowed choices
+shrink as facts arrive.
+
+1315
+01:41:50,840 --> 01:41:55,570
+Lower the budget to forty nine
+ninety nine and run again.
+
+1316
+01:41:55,570 --> 01:41:58,260
+Then try the early finish fault.
+
+1317
+01:41:58,260 --> 01:42:04,359
+Can you explain why the controller
+refuses it before a single hotel lookup?
+
+1318
+01:42:09,440 --> 01:42:12,730
+Imagine you have one minute at a whiteboard.
+
+1319
+01:42:12,730 --> 01:42:17,170
+I would draw a structured trip
+entering a bounded controller.
+
+1320
+01:42:17,170 --> 01:42:20,400
+A planner chooses from a menu.
+
+1321
+01:42:20,400 --> 01:42:25,780
+Python supplies the arguments,
+calls a tool and records the observation.
+
+1322
+01:42:25,780 --> 01:42:30,260
+At the end the controller
+independently checks the amount.
+
+1323
+01:42:30,260 --> 01:42:34,030
+A separate review can
+create a simulated receipt.
+
+1324
+01:42:34,030 --> 01:42:38,911
+Every arrow on that board
+corresponds to a file you now own.
+
+1325
+01:42:40,400 --> 01:42:43,470
+Now comes my favorite interview question.
+
+1326
+01:42:43,470 --> 01:42:48,040
+Why do you need a language model
+for this particular problem?
+
+1327
+01:42:48,040 --> 01:42:53,550
+A perfectly good answer is that
+the pricing workflow alone doesn't need
+
+1328
+01:42:53,550 --> 01:42:59,180
+one. We used a constrained task to isolate
+the difference between proposing
+
+1329
+01:42:59,180 --> 01:43:01,610
+an action and enforcing a rule.
+
+1330
+01:43:01,610 --> 01:43:07,189
+We'd justify more flexibility with a harder
+task and measured improvements.
+
+1331
+01:43:08,640 --> 01:43:14,210
+Ready for something harder?
+Build a comparison function that runs both
+
+1332
+01:43:14,210 --> 01:43:17,860
+hotel plans for the same
+duration and budget.
+
+1333
+01:43:17,860 --> 01:43:22,190
+Add a requirement for free
+cancellation three days ahead.
+
+1334
+01:43:22,190 --> 01:43:26,430
+Use structured policy
+information for that decision.
+
+1335
+01:43:26,430 --> 01:43:29,090
+Keep a reason for each rejection.
+
+1336
+01:43:29,090 --> 01:43:34,910
+A cheap nonrefundable room should never
+silently win when refundability was
+
+1337
+01:43:34,910 --> 01:43:37,115
+a condition of the request.
+
+1338
+01:43:38,560 --> 01:43:40,450
+We're back at the station.
+
+1339
+01:43:40,450 --> 01:43:44,280
+Maya has two nights
+and five thousand rupees.
+
+1340
+01:43:44,280 --> 01:43:47,930
+Palm fits exactly.
+Fort leaves eight hundred.
+
+1341
+01:43:47,930 --> 01:43:52,490
+With a possible change of plans
+three days before arrival,
+
+1342
+01:43:52,490 --> 01:43:55,310
+Palm offers something Fort doesn't.
+
+1343
+01:43:55,310 --> 01:43:59,700
+The assistant can explain the price
+and show the policy.
+
+1344
+01:43:59,700 --> 01:44:05,563
+Maya gets to decide whether that
+flexibility is worth eight hundred rupees.
+
+1345
+01:44:07,040 --> 01:44:12,551
+One detail remains. Every tool
+we've built lives in the same Python
+
+1346
+01:44:12,551 --> 01:44:17,783
+project. What if another assistant,
+perhaps inside a code editor,
+
+1347
+01:44:17,783 --> 01:44:21,770
+wants to discover and call the same tools?
+
+1348
+01:44:21,770 --> 01:44:25,180
+How would it learn their names
+and their inputs?
+
+1349
+01:44:25,180 --> 01:44:30,180
+That question leads directly
+to the Model Context Protocol.
+
+1350
+01:44:30,180 --> 01:44:35,676
+In a future project we can take
+our local tools across that boundary.
+
+1351
+01:44:37,120 --> 01:44:39,970
+For now, close the finished solution.
+
+1352
+01:44:39,970 --> 01:44:42,770
+Rebuild the menu from a blank file.
+
+1353
+01:44:42,770 --> 01:44:48,540
+Make the early finish test fail,
+then put the guard back where it belongs.
+
+1354
+01:44:48,540 --> 01:44:52,460
+If you can explain
+that single change to a friend,
+
+1355
+01:44:52,460 --> 01:44:57,330
+you've understood the most important
+design choice in this project.
+
+1356
+01:44:57,330 --> 01:44:59,550
+Thanks for building with me.
+
+1357
+01:44:59,550 --> 01:45:03,364
+I'll see you in the next
+BackendRoadmap workshop.

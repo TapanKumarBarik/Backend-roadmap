@@ -1,0 +1,18 @@
+00:00:00 Can an agent plan a weekend in Goa?
+00:04:33 When a chatbot becomes an agent
+00:09:12 Draw the architecture before coding
+00:13:58 Set up the project and validate a trip
+00:20:19 Build and test the first tools
+00:25:53 Function calling without magic
+00:31:49 Write the agent loop
+00:38:08 Read the ReAct paper with a running example
+00:43:45 Connect a real local language model
+00:50:11 Memory without stale answers
+00:56:17 Retrieve evidence from hotel policies
+01:02:31 Approval and bounded retries
+01:08:39 Expose the planner through FastAPI
+01:15:05 Debug a bad request and a missing model
+01:21:03 Package and run the service in Docker
+01:27:15 Measure latency, capacity and cost
+01:33:12 One agent or a team?
+01:39:05 Final build, interview and assignment
