@@ -68,6 +68,8 @@ Each box on the left is a mistake that looks harmless in a test that never resum
 
 A graph writes a draft message, asks a person "Send this?", and sends it. In the first version the draft is written **in the same node, above `interrupt()`**. The person sees "draft number 1" and says yes. The graph resumes: the node starts again from its first line, writes "draft number 2", reaches `interrupt()`, which now returns the saved "yes", and goes on to send **draft 2**, a text that nobody approved. Lab step 1 prints exactly that: two model calls, a question showing draft 1 and a final state holding draft 2. In the second version the draft is its own node: it ran once, its output was saved in the checkpoint, and the node that asks starts again from a state that already holds draft 1: one call, and the approved text is the text that is sent. The same split is the answer to "the person must approve the *same* thing that happens". The gate of Program 2 applies it: the model call lives in the `agent` node, the question in the `gate` node, the effect in the `tools` node.
 
+<!-- play: genai-lc-resume -->
+
 ---
 
 ## 4. Runnable Python Example: Pause, Gate, Break the Rules
