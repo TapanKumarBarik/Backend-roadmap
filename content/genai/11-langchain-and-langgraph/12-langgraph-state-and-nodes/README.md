@@ -72,6 +72,8 @@ This is a constructed example, and Program 2 prints its numbers. A graph has one
 
 The fix is one sentence of the contract: **return partial updates**. The second fix is a reducer that bounds the damage, such as keeping only the last few entries, and the lab measures both. The rest of the lesson is the same idea applied to messages, to schemas and to the shape of a node.
 
+<!-- play: genai-lc-reducer -->
+
 ---
 
 ## 4. Runnable Python Example: Six Programs on State and Nodes
