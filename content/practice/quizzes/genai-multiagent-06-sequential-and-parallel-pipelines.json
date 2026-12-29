@@ -1,0 +1,506 @@
+{
+  "title": "Multi-Agent 06: Pipelines",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/06-sequential-and-parallel-pipelines/README.md",
+  "description": "Gates between stages, bounded repair, join rules for parallel fan-out (wait for all, fail fast, quorum, deadline with fallback, hedging), tail latency of a wait-for-all barrier, Amdahl's law with unequal branches, a real 0.5B model behind a gate, and LangGraph fan-out.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Program 1 without a gate, how many of the five posted invoices carried a wrong total?",
+      "options": [
+        {
+          "id": "a",
+          "text": "None, because the JSON was always valid"
+        },
+        {
+          "id": "b",
+          "text": "Two, the ones where the declared total was 999"
+        },
+        {
+          "id": "c",
+          "text": "Three, including the one without an invoice id"
+        },
+        {
+          "id": "d",
+          "text": "Four, since every repaired invoice was wrong"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "INV-2 and INV-5 were posted with a declared total of 999 where the items summed to 100 and 150."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many extractor calls did the gated pipeline of Program 1 make, against the ungated one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 against 6"
+        },
+        {
+          "id": "b",
+          "text": "6 against 11"
+        },
+        {
+          "id": "c",
+          "text": "12 against 6"
+        },
+        {
+          "id": "d",
+          "text": "9 against 6"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The repairs cost calls: INV-2, INV-4 and INV-6 took two attempts and INV-5 took three, giving 11 calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happened to INV-5, which the scripted extractor got wrong on every attempt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was posted with the total of the last attempt that was made"
+        },
+        {
+          "id": "b",
+          "text": "It passed after the second repair, on the third try overall"
+        },
+        {
+          "id": "c",
+          "text": "It was repaired by recomputing the tax on a smaller amount"
+        },
+        {
+          "id": "d",
+          "text": "It went to the dead letter"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The repair loop is bounded at two repairs, and an item that still fails goes aside for a person."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Program 2, why did wait_all take about 954 ms when the five latencies sum to 1,430 ms?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It took about as long as the slowest branch, 900 ms"
+        },
+        {
+          "id": "b",
+          "text": "The 503 branch cancelled the other four after 80 ms, so most were cut short"
+        },
+        {
+          "id": "c",
+          "text": "The deadline of 400 ms cut the slow branch, which the join then waited for"
+        },
+        {
+          "id": "d",
+          "text": "Only three of the five branches ran in parallel, and two ran afterwards"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A wait-for-all join costs the maximum of the branches, plus timer noise on this machine."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How did gather with return_exceptions=True report the HTTP 503 branch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It raised the error before any other result came back to the caller"
+        },
+        {
+          "id": "b",
+          "text": "It dropped the branch from the result list without a trace"
+        },
+        {
+          "id": "c",
+          "text": "It retried the branch automatically with a shorter delay"
+        },
+        {
+          "id": "d",
+          "text": "As a value in the list that the code has to inspect"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The failure came back as a value in the list; a fan-out that does not inspect it posts a result built from four of five checks."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which join rule finished first in Program 2, at about 127 ms?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quorum of three"
+        },
+        {
+          "id": "b",
+          "text": "fail_fast, stopping at the first failure"
+        },
+        {
+          "id": "c",
+          "text": "fallback_tier with a 400 ms deadline"
+        },
+        {
+          "id": "d",
+          "text": "wait_all"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "fail_fast stopped at the failure of the pricing branch (80 ms plus noise) and cancelled the others."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did fallback_tier put in the result for the two branches that missed the deadline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A neutral value marked as a fallback"
+        },
+        {
+          "id": "b",
+          "text": "The last good answer from a previous run of the pipeline"
+        },
+        {
+          "id": "c",
+          "text": "An empty list for each of the missing branches"
+        },
+        {
+          "id": "d",
+          "text": "A retry of the branch with a shorter prompt and a longer deadline"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The slow clause_risk branch and the failed pricing branch both got FALLBACK 0.50, so the consumer still received five slots."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 3, what fraction of 16-way wait-all joins contained a call slower than one call's 95th percentile?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.05, the same as for one call"
+        },
+        {
+          "id": "b",
+          "text": "About 0.56, close to one minus 0.95 to the power 16"
+        },
+        {
+          "id": "c",
+          "text": "About 0.95, since almost every join has a slow call"
+        },
+        {
+          "id": "d",
+          "text": "About 0.20, one in five"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The simulation gave 0.554 against the formula's 0.560."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What was the median of the 16-way wait-all barrier, against one call's 1,100 ms?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 1,100 ms, unchanged"
+        },
+        {
+          "id": "b",
+          "text": "About 1,500 ms"
+        },
+        {
+          "id": "c",
+          "text": "About 2,839 ms"
+        },
+        {
+          "id": "d",
+          "text": "About 6,515 ms"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The median was 2,839 ms, about 2.6 times one call; 6,515 ms was its 99th percentile."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What did hedging at 1,800 ms cost in Program 3 at every branch count?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nearly no extra calls at all"
+        },
+        {
+          "id": "b",
+          "text": "About 2.6 percent more calls"
+        },
+        {
+          "id": "c",
+          "text": "About 50 percent more calls"
+        },
+        {
+          "id": "d",
+          "text": "About 18.5 percent more"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A hedge at the 80th percentile of the single call duplicates about 18.5 percent of the calls."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Lab step 2, hedging at the median (1,100 ms) against 1,800 ms did what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A slightly lower tail for about 50 percent more calls"
+        },
+        {
+          "id": "b",
+          "text": "Raised the 99th percentile above that of no hedge at all"
+        },
+        {
+          "id": "c",
+          "text": "Gave exactly the same tail at the same traffic as before"
+        },
+        {
+          "id": "d",
+          "text": "Removed the need for any deadline on the branches"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "1,100 ms reached 3,745 ms at 50.1 percent extra calls; 1,800 ms gave 4,184 ms at 18.5 percent."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Lab step 3, which prediction matched the measured speedup of three unequal branches best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The even-split Amdahl formula, at 2.36 for the three branches"
+        },
+        {
+          "id": "b",
+          "text": "The ceiling 1 over s, at about 7.4 for this graph"
+        },
+        {
+          "id": "c",
+          "text": "Serial part plus slowest branch, 2.08"
+        },
+        {
+          "id": "d",
+          "text": "The number of branches, 3.0 for this graph"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The graph measured 2.18; the slowest-branch estimate was 2.08 and the even-split formula 2.36."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With a serial fraction of 0.25, what is the ceiling of Amdahl's law however many branches you add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2.0"
+        },
+        {
+          "id": "b",
+          "text": "4.0"
+        },
+        {
+          "id": "c",
+          "text": "8.0"
+        },
+        {
+          "id": "d",
+          "text": "16.0"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The ceiling is 1 over s, which is 4.0; the table shows 3.99 at 1,000 branches."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, how many of the 8 constructed invoices passed the gate on the first attempt with the zero-shot prompt?",
+      "options": [
+        {
+          "id": "a",
+          "text": "8 of 8"
+        },
+        {
+          "id": "b",
+          "text": "5 of 8"
+        },
+        {
+          "id": "c",
+          "text": "3 of 8"
+        },
+        {
+          "id": "d",
+          "text": "1 of 8"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only one invoice passed, and the repairs rescued none, so 22 model calls were made."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What changed when one worked example was added to the prompt in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Repairs fixed the same invoices with fewer calls than before"
+        },
+        {
+          "id": "b",
+          "text": "All 8 passed the gate on the first attempt"
+        },
+        {
+          "id": "c",
+          "text": "The gate rejected more invoices than it had before, in all cases"
+        },
+        {
+          "id": "d",
+          "text": "Only the invoices with one line item passed the gate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The example lifted the first-attempt pass rate from 1 of 8 to 8 of 8, with 8 calls in total."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What did the three-thread test in Program 4 show for a local CPU model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A speedup of about 3 times, as with a remote model"
+        },
+        {
+          "id": "b",
+          "text": "A slowdown of about 3 times from lock contention"
+        },
+        {
+          "id": "c",
+          "text": "A speedup of about 1.17, since calls share the cores"
+        },
+        {
+          "id": "d",
+          "text": "No result, because threads cannot call torch at all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Serial took 6.8 s and three threads 5.8 s on this machine: CPU-bound local calls mostly share the cores."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In Program 5, what did a LangGraph join node do when three branches had edges into it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ran once for each branch as it finished"
+        },
+        {
+          "id": "b",
+          "text": "Ran once, after all three branches had written"
+        },
+        {
+          "id": "c",
+          "text": "Ran as soon as the first branch finished"
+        },
+        {
+          "id": "d",
+          "text": "Was skipped because the branches were parallel"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The graph has a wait-for-all join: the node ran after the three branches of the super-step."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In Program 7, a blocking time.sleep inside an async branch made three branches take about the sum of their latencies, with no error raised.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The awaiting version took 195 ms and the blocking one 503 ms; asyncio debug mode named the tasks that held the loop."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "A gate between two pipeline stages, as the lesson builds it, is a place where a model decides whether the previous stage was right.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A gate is ordinary code: it parses, checks types and tests invariants such as the items summing to the declared total."
+    }
+  ]
+}
