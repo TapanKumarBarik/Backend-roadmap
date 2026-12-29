@@ -248,6 +248,147 @@ The lesson's table compares the families by name. The differences come down to t
 2. **What to do at inference.** WordPiece does not replay merges. It takes the longest vocabulary entry that matches at the start of the word, then repeats on the rest. If any piece cannot be matched, the *whole word* becomes `[UNK]`. That is fast and simple, and it has two consequences: one odd character can erase a whole word, and "longest first" is not "fewest pieces".
 3. **What to do with spaces and unusual characters.** SentencePiece turns spaces into `▁` and works on the raw string, so decoding is a join, but *what survives* depends on the model's normalizer and on its fallback (bytes or an unknown token). Two real models, T5's and a Llama-family one, make opposite choices.
 
+### Open the real files: a BERT vocabulary and two SentencePiece models
+
+A tokenizer is a file, and the quickest way to understand a family is to read the file. Two short programs follow (`huggingface_hub`, `sentencepiece` 0.2.3 with `protobuf`; the model files are public repositories and need no login; one run, this machine).
+
+**BERT's `vocab.txt` and how greedy longest match behaves on it.** `bert-base-uncased` ships a plain text file with one entry per line. Count what is in it, then run the lesson's greedy matcher and the lesson's fewest-pieces search over every distinct word of the Python reference text (the same `pydoc_data.topics` text as lessons 02 and 04, lowercased, words made of the letters a to z).
+
+```python
+import re
+from collections import Counter
+from huggingface_hub import hf_hub_download
+from pydoc_data.topics import topics
+
+path = hf_hub_download("bert-base-uncased", "vocab.txt")
+vocab_list = open(path, encoding="utf-8").read().split("\n")
+if vocab_list[-1] == "":
+    vocab_list.pop()
+vocab = set(vocab_list)
+cont = [t for t in vocab_list if t.startswith("##")]
+unused = [t for t in vocab_list if re.fullmatch(r"\[unused\d+\]", t)]
+single = [t for t in vocab_list if len(t) == 1]
+print(f"vocab.txt: {len(vocab_list):,} lines, {len(vocab):,} distinct")
+print(f"  continuation pieces (##...): {len(cont):,}   [unusedN] slots: {len(unused)}   one-character entries: {len(single):,}")
+print(f"  longest entries: {sorted(vocab_list, key=len)[-3:]}")
+
+
+def greedy(word):
+    pieces, start = [], 0
+    while start < len(word):
+        end, found = len(word), None
+        while start < end:
+            cand = word[start:end] if start == 0 else "##" + word[start:end]
+            if cand in vocab:
+                found = cand
+                break
+            end -= 1
+        if found is None:
+            return None
+        pieces.append(found)
+        start = end
+    return pieces
+
+
+def fewest(word):
+    best = [0] + [10**9] * len(word)
+    for end in range(1, len(word) + 1):
+        for start in range(end):
+            cand = word[start:end] if start == 0 else "##" + word[start:end]
+            if cand in vocab:
+                best[end] = min(best[end], best[start] + 1)
+    return best[-1]
+
+
+text = "\n".join(topics[n] for n in sorted(topics)).lower()
+words = Counter(re.findall(r"[a-z]+", text))
+longer, unk, whole, examples = 0, 0, 0, []
+for w in words:
+    g = greedy(w)
+    if g is None:
+        unk += 1
+        continue
+    whole += len(g) == 1
+    if len(g) > fewest(w):
+        longer += 1
+        if len(examples) < 4:
+            examples.append((w, g))
+print()
+print(f"{len(words):,} distinct lowercase words in the reference text ({sum(words.values()):,} occurrences)")
+print(f"  one piece (a whole entry): {whole:,}   [UNK]: {unk}   greedy longer than the minimum: {longer}")
+for w, g in examples:
+    print(f"    {w} -> {g}")
+```
+
+**Output:**
+
+```text
+vocab.txt: 30,522 lines, 30,522 distinct
+  continuation pieces (##...): 5,828   [unusedN] slots: 994   one-character entries: 997
+  longest entries: ['interdisciplinary', 'telecommunication', 'telecommunications']
+
+3,197 distinct lowercase words in the reference text (69,428 occurrences)
+  one piece (a whole entry): 2,255   [UNK]: 0   greedy longer than the minimum: 7
+    aenter -> ['ae', '##nte', '##r']
+    tbreak -> ['tb', '##rea', '##k']
+    pprint -> ['pp', '##rin', '##t']
+    lexically -> ['lexi', '##cal', '##ly']
+```
+
+Of the 30,522 entries, 5,828 are `##` continuations, 994 are placeholder entries named `[unused0]` to `[unused993]` and 997 are single characters. All 26 lowercase letters exist both bare and as `##` continuations (checked), which is why a word made only of those letters never becomes `[UNK]`: the worst case is a word spelled letter by letter. Of 3,197 distinct words, 2,255 (71%) are a single entry. The other 942 split into pieces, and for 7 of them (0.2%) greedy longest match uses more pieces than necessary: `aenter` becomes `ae` + `##nte` + `##r`, three pieces, although `a` + `##enter` is a two-piece spelling (both are entries in this vocabulary, checked). The four examples above were also checked against the real `BertTokenizer` from `transformers` 5.27.1 and it returns the same pieces. So the effect of Step 2 is real but rare on English text; the cost is that the split of a rare word is decided by whichever long entry happens to match first, not by anything meaningful, as `lexically` into `lexi` + `##cal` + `##ly` shows.
+
+**What is inside a SentencePiece model.** The `.model` file is a protocol buffer. Reading it shows every decision the lesson described, as data.
+
+```python
+import os
+import tempfile
+import urllib.request
+from collections import Counter
+
+import sentencepiece as spm
+from sentencepiece import sentencepiece_model_pb2 as pb
+
+URLS = {
+    "t5": "https://huggingface.co/google-t5/t5-small/resolve/main/spiece.model",
+    "llama": "https://huggingface.co/hf-internal-testing/llama-tokenizer/resolve/main/tokenizer.model",
+}
+KIND = {1: "normal", 2: "unknown", 3: "control", 4: "user-defined", 5: "unused", 6: "byte"}
+for name, url in URLS.items():
+    path = os.path.join(tempfile.gettempdir(), name + ".spm")
+    if not os.path.exists(path):
+        urllib.request.urlretrieve(url, path)
+    proto = pb.ModelProto()
+    proto.ParseFromString(open(path, "rb").read())
+    spec, norm = proto.trainer_spec, proto.normalizer_spec
+    kinds = Counter(KIND[p.type] for p in proto.pieces)
+    normal = [p.piece for p in proto.pieces if p.type == 1]
+    starts = sum(p.startswith("\u2581") for p in normal)
+    print(f"{name}: model_type={pb.TrainerSpec.ModelType.Name(spec.model_type)}, "
+          f"vocab_size={spec.vocab_size}, byte_fallback={spec.byte_fallback}")
+    print(f"   normalizer={norm.name!r}, add_dummy_prefix={norm.add_dummy_prefix}, "
+          f"remove_extra_whitespaces={norm.remove_extra_whitespaces}")
+    print(f"   piece kinds: {dict(kinds)}")
+    print(f"   normal pieces starting with the space mark: {starts:,} of {len(normal):,}")
+    print(f"   first normal pieces: {normal[:6]}")
+```
+
+**Output:**
+
+```text
+t5: model_type=UNIGRAM, vocab_size=32000, byte_fallback=False
+   normalizer='nmt_nfkc', add_dummy_prefix=True, remove_extra_whitespaces=True
+   piece kinds: {'control': 2, 'unknown': 1, 'normal': 31997}
+   normal pieces starting with the space mark: 21,987 of 31,997
+   first normal pieces: ['▁', 'X', '.', ',', 's', '▁the']
+llama: model_type=BPE, vocab_size=32000, byte_fallback=True
+   normalizer='identity', add_dummy_prefix=True, remove_extra_whitespaces=False
+   piece kinds: {'unknown': 1, 'control': 2, 'byte': 256, 'normal': 31741}
+   normal pieces starting with the space mark: 16,409 of 31,741
+   first normal pieces: ['▁▁', '▁t', 'er', 'in', '▁a', 'en']
+```
+
+The two files confirm, from their own settings rather than from behaviour, what Section 3 measured. T5's model is a unigram model (lesson 06) with the `nmt_nfkc` normalizer, `remove_extra_whitespaces=True` and no byte fallback, so there is no way to spell an unseen character and it becomes the unknown piece. The Llama-family model is a BPE model with the `identity` normalizer, whitespace left alone and 256 byte pieces, which is how it spells any character that has no entry. Both have exactly 32,000 pieces, but they spend them differently: 256 slots of the Llama-family vocabulary are byte pieces, so it has 31,741 ordinary pieces against 31,997 in T5's, and 16,409 of the Llama-family ordinary pieces start with the space mark against 21,987 in T5. (Loaded through `transformers` 5.27.1, `google-t5/t5-small` reports 32,100 entries: 100 `<extra_id_N>` sentinel tokens are added on top of this file.) The first ordinary pieces of the Llama-family model, `▁▁`, `▁t`, `er`, `in`, are its first merges in order, the same whitespace-and-frequent-letters pattern you saw in the byte-level BPE of lesson 04.
+
 ---
 
 ## Hands-on lab: score pairs, match greedily, round-trip two real tokenizers
@@ -537,6 +678,8 @@ Languages like Chinese and Japanese have no spaces between words:
 - **Which normalisations does T5's SentencePiece apply?** It collapses repeated spaces, newlines, tabs and indentation to single spaces, drops a leading space and maps an emoji or Japanese text to its unknown token.
 - **Is the Llama-family model lossless?** It round-tripped every lab string except a literal `▁`, which both models decode as a space, using one byte piece per byte (the newline is the piece for byte 0x0A) where it has no entry.
 - **Why test a round trip with IDs, not strings?** Encoding to strings returns the original characters for unknown pieces, so T5's emoji loss only shows when you decode the IDs.
+- **How often does greedy longest match use more pieces than needed on real BERT?** Rarely: 7 of 3,197 distinct words (0.2%) in the Python reference text, such as `aenter` into `ae`, `##nte`, `##r`; 2,255 words (71%) are a single vocabulary entry.
+- **How do T5's and the Llama-family SentencePiece files differ in settings?** T5 is unigram with the `nmt_nfkc` normalizer, extra whitespace removal and no byte fallback; the Llama-family model is BPE with the `identity` normalizer, whitespace kept and 256 byte pieces.
 
 ## Glossary: terms in one line
 
@@ -545,6 +688,7 @@ Languages like Chinese and Japanese have no spaces between words:
 - **meta symbol**: the character `▁` (U+2581) that stands in for a space inside SentencePiece pieces.
 - **dummy prefix**: the extra space SentencePiece adds at the start of the text so the first word is spelled like any other.
 - **byte fallback**: spelling a character with no entry as its UTF-8 bytes, written as one piece per byte.
+- **normalizer**: the text rewrite a SentencePiece model applies before splitting (for example NFKC and collapsing spaces), which decides what survives a round trip.
 
 ---
 

@@ -465,6 +465,60 @@
         "d"
       ],
       "explanation": "Bottom-up merging against top-down pruning by corpus likelihood. Unigram also scores several segmentations of the same word, which allows subword regularization (Lesson 06)."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The lesson counted greedy longest match against the fewest-pieces search on every distinct word of the Python reference text with the real bert-base-uncased vocabulary. What did it find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Greedy matching was suboptimal for roughly half of the distinct words, so it is a poor rule"
+        },
+        {
+          "id": "b",
+          "text": "Greedy matching was never suboptimal, so the effect in Step 2 does not occur on real vocabularies"
+        },
+        {
+          "id": "c",
+          "text": "Suboptimal for 7 of 3,197 words; 71% of the words were a single entry"
+        },
+        {
+          "id": "d",
+          "text": "Many words became [UNK] because the vocabulary lacks the single-letter entries it needs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The effect is real but rare on English text: `aenter` becomes ae, ##nte, ##r (3 pieces) although a + ##enter (2) exists. 2,255 of 3,197 distinct words were a single entry, and no word became [UNK] because all 26 letters exist bare and as ## pieces."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Reading the two SentencePiece model files as protocol buffers, which pair of settings did the lesson find?",
+      "options": [
+        {
+          "id": "a",
+          "text": "T5: BPE, identity normalizer, byte fallback on; Llama-family: unigram, nmt_nfkc, spaces removed"
+        },
+        {
+          "id": "b",
+          "text": "Both: unigram models with the nmt_nfkc normalizer and extra whitespace removed"
+        },
+        {
+          "id": "c",
+          "text": "T5: unigram, nmt_nfkc, whitespace collapsed, no bytes; Llama-family: BPE, identity, byte pieces"
+        },
+        {
+          "id": "d",
+          "text": "Both: BPE models with byte fallback on, differing from each other only in vocabulary size"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The settings explain the round-trip results of Step 3: T5 collapses whitespace and has no way to spell an unseen character, while the Llama-family model leaves text alone and spells unknown characters with byte pieces. Both have 32,000 pieces."
     }
   ]
 }
