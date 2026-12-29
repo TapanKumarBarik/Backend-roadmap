@@ -1,778 +1,658 @@
 # Swarm and Handoff Patterns
 
-> **Prerequisites:** [Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md), [The Supervisor Pattern](../03-the-supervisor-pattern/README.md), and [Track 10, Module 07: The Agent Loop — Termination and Limits](../../10-ai-agents/07-the-agent-loop-termination-and-limits/README.md).  
-> **Estimated Reading Time:** 32 minutes  
-> **Target Audience:** AI Backend Engineers, Conversational Agent Architects, Multi-Agent Runtime Developers
+> **Prerequisites:** [Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md), [The Supervisor Pattern](../03-the-supervisor-pattern/README.md), and [Track 10, Module 07: The Agent Loop: Termination and Limits](../../10-ai-agents/07-the-agent-loop-termination-and-limits/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 90m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Swarm & Handoff Systems:** Make every peer-to-peer handoff an **explicit state transition guarded by `active_agent` stickiness, valid `tool_call`/`tool_result` pairing, an outbound context filter, and an `ABAB` cycle breaker**: never leak internal agent scratchpads across handoffs, and never allow two specialists to ping-pong `transfer_to_*` tools inside the same turn.
+> **The Golden Rule of Swarm and Handoff Systems:**
+> **A handoff is a state change, so treat it like one: record who is active, decide what the next agent may see, and refuse a handoff that goes back to someone who has already passed the conversation on.** A handoff tool that only says "transfer" will, sooner or later, be called by two agents that each think the other owns the problem. Keep a rule that ends such a loop, pass the next agent a note and not the whole history, and test whether the model hands over only when it should.
 
 ---
 
-## Why This Matters
+After this lesson you can build a system of peer agents that pass a conversation to each other, say when that design is cheaper or worse than a supervisor, and stop the loop that this design is known for. You will have counted the model calls of a sticky "active agent" against a supervisor for six made-up conversations (a 12-turn conversation with 5 topic switches: 17 calls against 36), run the real `langgraph-swarm` package and a supervisor-with-tools on the same three-turn conversation with scripted stand-in models (4 model calls against 9, and shipping saw the billing agent's marker text in the first and not in the second), reproduced a ping-pong between two peers on the real package that ran until the recursion limit (25 node runs) and ended it in 2 with a guarded handoff tool, measured what a handoff passes along (661 tokens read by the next agent with the stock tool, 23 or 37 with a filtering tool, and the cost of filtering when the note is empty), and measured whether two small real models hand over only when they should (they did not under a plain instruction: one handed over 6 of 6 requests that were the active agent's own). The programs run on **Python 3.12.14, langgraph 1.3.6, langgraph-swarm 0.1.0, langchain 1.7.1, langchain-core 1.9.8, tiktoken 0.14.0, transformers 5.27.1 and torch 2.16.0 (CPU), on 2026-12-29**. No key, no hosted model and no telemetry are used; every model that is not a real local one is a scripted stand-in and is said to be.
 
-In a centralized hub-and-spoke supervisor, *every* user message pays an orchestration tax (`User -> Supervisor -> BillingAgent -> Supervisor -> BillingAgent`). Even when a customer stays on a billing inquiry for `6` consecutive turns, every follow-up bounces back through the central router—adding `6` extra LLM inference calls (`+600–1,400 ms` per turn) and re-evaluating routing prompts that already have an obvious answer. Worse, when `BillingAgent` realizes halfway through a turn that `TechSupport` is needed, a rigid supervisor forces `BillingAgent` to return control to the hub before the hub guesses the next specialist.
+## 1. The question this lesson answers
 
-**Swarm and Handoff Patterns**—popularized by OpenAI's Swarm / **OpenAI Agents SDK** (`handoffs`) and **`langgraph-swarm`**—eliminate the central router bottleneck. Whichever specialist is currently `active_agent` owns the conversation across turns until it explicitly invokes a `transfer_to_<target_agent>()` tool to pass control directly to a peer. Yet removing the hub trades orchestration overhead for three dangerous failure modes: mutual-recursion handoff ping-pong loops (`Agent A -> Agent B -> Agent A`), broken chat-completion histories (`400 BadRequestError` from unpaired tool calls), and cross-agent instruction or PII leakage.
+Lessons 03 and 04 put a supervisor in the middle: every decision about who works next goes through one agent. Many conversations do not fit that shape. A user talks to a billing agent, asks something about a parcel, and wants to carry on talking to whoever knows about parcels, not to a manager who relays the answer. In this design the specialists are **peers**: each has a tool that transfers the conversation to another, and the system remembers which one is **active**, so the next message goes straight to it. This is the **swarm** or **handoff** pattern.
+
+The question is: **when is it the right design, and how do you stop it from doing the thing it is most likely to do, which is to pass a conversation back and forth forever?** Three subjects, each measured below.
+
+What it costs: a sticky active agent answers in one call when the topic has not changed, and a supervisor needs a call to choose and a call to finish on every turn. But everything is shared: every agent reads the same message list, so what one wrote is in front of all the others.
+
+What goes wrong: two peers that each believe the other owns the request will hand it back and forth with nothing changing. No single node decides that the work is done, because no node is in charge.
+
+What decides how well it works: the model's judgement, at every turn, of whether to answer or hand over. A handoff on a request that the active agent should have answered is what starts the loop. This is a decision a small model can get wrong in a measurable way.
+
+There is a tooling fact you should know before you write code. The `langgraph-swarm` repository's README (opened 2026-12-29) says it was **archived by its owner on 14 December 2026 and is read-only**. The package installs and runs on the versions used here, and this lesson uses it because its handoff tool and its `active_agent` state are the clearest way to see the mechanism. The LangChain documentation on handoffs (opened the same day) describes the same idea without the package: tools update a state variable such as `active_agent`, and either middleware changes the prompt and tools on each step (its stated default for most cases) or handoff tools route between agent nodes with `Command.PARENT`. So the pattern outlives the package. What you should take from the package is the mechanism, not a dependency.
+
+The examples are **constructed for this lesson**: made-up agents, made-up requests, scripted stand-in models where I need a deterministic run, and two small real local models where the point is what a real model decides. Nothing in them comes from a real system or incident.
 
 ---
 
-## 1. Decentralized Handoff Mechanics & Loop Prevention
+## 2. Visual Mental Models
 
-In both the OpenAI Agents SDK and LangGraph Swarm, a multi-agent swarm operates as a **decentralized state machine** keyed by `active_agent`:
-
-**Step 1: Sticky `active_agent` Routing**
+### Two ways to route the same conversation
 
 ```mermaid
 flowchart TD
-    User["User Input Turn"] -->|"Routes to active_agent"| Active{"active_agent State"}
-    Active -->|"Default"| Triage["Triage Agent"]
-    Active -->|"Sticky Pin"| Billing["Billing Agent"]
-    Active -->|"Sticky Pin"| Fraud["Fraud Review Agent"]
+    U1["User message"] --> S["Supervisor decides"]
+    S --> W["Specialist answers"]
+    W --> S2["Supervisor finishes"]
+    U2["User message"] --> AA["Active agent answers"]
+    AA -.->|"hands over when the topic changes"| PP["Peer agent"]
 ```
 
-**Step 2: Peer Handoffs & ABAB Cycle Guard**
+Top row: the supervisor design pays a deciding call and a finishing call on every turn. Bottom row: the swarm design pays one call on a turn in which the topic stays, and one extra call on a turn that changes it, because the active agent has to decide to hand over, and then the peer answers.
+
+### What a handoff changes
 
 ```mermaid
 flowchart TD
-    Triage["Triage Agent"] -->|"transfer_to_billing + Filter"| Billing["Billing Agent"]
-    Billing -->|"transfer_to_fraud + Brief"| Fraud["Fraud Review Agent"]
-    Fraud -->|"Normal Reply (Pinned)"| UserOut["Response to User"]
-    Fraud -->|"ABAB Cycle Tripped"| Escalate["HumanEscalation Node"]
+    A["Active agent: billing"] --> T["Calls transfer_to_shipping"]
+    T --> M["Tool result is added to the shared messages"]
+    M --> N["active_agent is set to shipping"]
+    N --> B["Next model call is shipping's, with the shared messages"]
 ```
 
-### How `transfer_to_<agent>()` Works on the Wire
+Two things change: a field in the state (`active_agent`) and the messages. The `langgraph-swarm` source builds the handoff as a `Command` that goes to the peer's node and writes the state's messages plus a tool message into the parent state. The tool message completes the pair for the call that asked for the handoff; without it the receiving agent sees a call with no result, which the LangChain documentation says leaves the conversation history malformed.
 
-Under the hood, a handoff is **not magic teleportation**—it is a standard LLM tool call intercepted by the runtime loop:
-
-1. **Tool Declaration:** Each specialist receives tool schemas for only its allowed transfer targets (e.g., `transfer_to_billing(handoff_reason, verified_account_id)`).
-2. **State Update + Synthetic Tool Result:** When `TriageAgent` emits `tool_call(id="call_42", name="transfer_to_billing")`, the runtime updates `active_agent = "BillingAgent"` (in LangGraph Swarm via `Command(goto="BillingAgent", update={"active_agent": "BillingAgent", ...})`) **and immediately appends a synthetic `ToolMessage(tool_call_id="call_42", content="Transferred to BillingAgent")`** before invoking `BillingAgent`.
-3. **Why Synthetic `ToolMessage` Matters:** OpenAI, Anthropic, and Gemini chat APIs strictly reject any message array where an `assistant` message with `tool_calls` is not immediately followed by matching `tool` role responses. Dropping the `tool_call` or forgetting the synthetic `ToolMessage` triggers deterministic `400 BadRequestError` crashes on the receiving agent's very first inference call.
-
-### Quantitative Mechanics: Sticky Turn Latency & Token Savings
-
-Suppose a customer session spans $T$ user turns requiring $H$ inter-agent transitions ($H \ll T$ when conversations cluster by topic). Compare a hub-and-spoke supervisor ($c_{\text{hub}}$ cost/latency per routing hop + $c_{\text{spec}}$ per specialist response) against a sticky swarm:
-
-$$C_{\text{supervisor}}(T) = T \cdot (c_{\text{hub}} + c_{\text{spec}}), \qquad C_{\text{swarm}}(T, H) = T \cdot c_{\text{spec}} + H \cdot c_{\text{handoff\_overhead}}$$
-
-$$\text{Saved Calls} = T - H \quad (\text{when } H \le T), \qquad \text{Savings Ratio} = 1 - \frac{C_{\text{swarm}}(T, H)}{C_{\text{supervisor}}(T)}$$
-
-In an `8`-turn support chat with `3` department shifts ($T = 8, H = 3$), a sticky swarm eliminates `5` pure router LLM calls (`~31%` fewer total LLM calls and `~4.0 seconds` less cumulative wall-clock latency), because `active_agent` answers follow-up turns directly without re-entering triage.
-
-### Context Continuity vs. Filtering Sensitive Internal Scratchpads
-
-Passing raw unedited message history during a handoff creates two hazards:
-
-- **Persona & Tool Confusion:** `BillingAgent` saw SQL debug dumps and billing-only instructions; feeding raw internal tool traces to `RefundsAgent` bloats context and tricks `RefundsAgent` into hallucinating tools it does not own.
-- **Internal Scratchpad / Policy Leakage:** If `FraudReviewAgent` wrote `[INTERNAL_SCRATCHPAD: fraud_risk=0.88, block_reason=velocity_spike]` into assistant text or tool logs, transferring that verbatim to a customer-facing `SupportAgent` risks leaking internal anti-fraud thresholds directly to an attacker!
-
-Production handoff pipelines enforce an **`InputFilter`** (`handoff_input_filter` in OpenAI Agents SDK / custom state mapper in LangGraph) offering three tiers:
-
-1. **`FullHistory`:** Safe only for trusted internal sub-agents sharing identical ACL boundaries.
-2. **`ToolScrubAndRedact`:** Strips intermediate `tool_call`/`tool_result` debug pairs and regex-scrubs `[INTERNAL_SCRATCHPAD]` blocks while keeping user messages intact.
-3. **`StructuredHandoffBrief`:** Replaces noisy multi-turn history with a concise user transcript + typed `HandoffBrief(source_agent, reason, verified_entities)`.
-
-### Preventing Mutual-Recursion Handoff Ping-Pong Loops (`A -> B -> A`)
-
-Without graph-level cycle guards, decentralized prompts easily collide (`BillingAgent`: *"If fraud flags exist, transfer to FraudReview"* vs. `FraudReview`: *"If refund requested, transfer to BillingAgent"*). Enforce **three deterministic loop breakers**:
-
-1. **Per-Turn Handoff Cap (`max_handoffs_per_turn <= 3`):** Hard cap on consecutive transfers before yielding a user response.
-2. **Visited-Agent / `ABAB` Cycle Detector:** Track `visited_agents_this_turn`. Attempting to hand off back to an agent already visited within the *same* user turn (`A -> B -> A`) triggers immediate diversion to `HumanEscalation` or a deterministic fallback reply—never another `transfer_to_*` call.
-3. **Transfer Exclusion Filtering:** Dynamically hide `transfer_to_<agent>` from the tool list for any agent already present in `visited_agents_this_turn`, making cycles structurally impossible for the LLM to emit!
-
----
-
-## 2. Systematic Comparison Matrix: Hub Supervisor vs. OpenAI Agents Handoffs vs. LangGraph Swarm
-
-| Dimension | Hub-and-Spoke Supervisor | OpenAI Agents SDK (`handoffs`) | LangGraph Swarm (`active_agent` + `Command`) |
-| :--- | :--- | :--- | :--- |
-| **Routing Authority** | Central LLM router on every turn | Active specialist via `handoff()` tool | Active specialist node via `Command(goto=...)` |
-| **Sticky Multi-Turn Support** | None (re-enters hub every turn) | Session-backed (`active_agent` runner or triage entry) | Native persistent `active_agent` channel in checkpointer |
-| **Context Filtering Hook** | Central prompt slicing | Built-in `input_filter` callback on `Handoff` | Custom wrapper / reducer inside handoff tool node |
-| **Tool-Pairing Safety** | Managed per worker invocation | SDK automatically injects tool-call handoff confirmation | Custom tool must emit `ToolMessage(tool_call_id=...)` |
-| **Ping-Pong Loop Control** | Central router tracks step count | `max_turns` cap + custom `is_enabled` filter | `visited_in_turn` state check + `recursion_limit` |
-| **Best Fit** | Strict compliance checkpoints & global plans | Dynamic customer triage & rapid tool-to-agent routing | Stateful multi-turn customer support & durable checkpoints |
-
----
-
-## 3. Production War Story Post-Mortem: The Infinite Refunds-vs-Fraud Handoff Ping-Pong
-
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-2** (Customer-Facing `504 Gateway Timeout`, `1.4M` Wasted Tokens, Rate-Limit Cascading Error) |
-| **Detection / Resolution Time** | Detected in `19` minutes via API `504` spike & token-per-request alert / Mitigated in `35` minutes via `visited_in_turn` cycle breaker |
-| **Impact** | `180` concurrent VIP support sessions timed out after `38–45` seconds; `1.4M` redundant prompt tokens billed during an upstream payment-gateway incident |
-
-### What Happened
-
-A fintech support platform deployed a 3-agent Swarm (`TriageAgent`, `BillingAgent`, `FraudReviewAgent`) configured with `max_turns=50` and a custom context filter that stripped tool arguments on transfer to "save tokens."
-
-During a payment-processor outage, a customer asked: *"Why was my \$4,200 card renewal declined and refunded twice?"* `TriageAgent` routed to `BillingAgent`. Seeing a `FRAUD_HOLD` API flag alongside a refund dispute, `BillingAgent` called `transfer_to_fraud_review()`. Because the input filter stripped the transfer reason, `FraudReviewAgent` saw only `"refunded twice"` and followed its system prompt (*"Refund disputes belong to Billing"*), calling `transfer_to_billing()`. The two specialists bounced `47` consecutive handoffs in `38` seconds until the HTTP gateway snapped with `504`.
-
-**Step 1: Initial Triage & Context Strip**
+### The ping-pong, and the guard
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    actor User as VIP Customer
-    participant Triage as Triage Agent
-    participant Billing as Billing Agent
-
-    User->>Triage: Why was 4200 USD renewal refunded twice
-    Triage->>Billing: transfer_to_billing (active_agent = Billing)
-    Note over Billing: Sees FRAUD_HOLD flag — invokes handoff
+flowchart TD
+    R["refunds: this is a fraud question"] --> F["fraud: this is a refund question"]
+    F --> R
+    F -.->|"guard: refunds has already handed over"| H["fraud answers or escalates to a human"]
 ```
 
-**Step 2: Infinite Handoff Ping-Pong & 504 Timeout**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Billing as Billing Agent
-    participant Fraud as Fraud Agent
-
-    Note over Billing,Fraud: Input filter stripped transfer reason
-    loop 47 Consecutive Handoffs in 38s
-        Billing->>Fraud: transfer_to_fraud_review()
-        Fraud-->>Billing: Sees refund keyword — transfer_to_billing()
-    end
-    Note over Fraud: Hits 38s Gateway Timeout — 504 Error (SEV-2)
-```
-
-### Root Cause Analysis
-
-- **Stripped Handoff Reason:** Dropping `handoff_reason` during context filtering deprived `FraudReviewAgent` of *why* `BillingAgent` transferred the ticket, triggering deterministic reversal back to `BillingAgent`.
-- **Missing Cycle Guard & Oversized `max_turns`:** Setting `max_turns=50` without tracking `visited_agents_this_turn` allowed `47` intra-turn agent switches without user input.
-- **Overlapping Unconditional Transfer Prompts:** Both specialists held symmetric `"if X, transfer"` rules without precedence hierarchy.
-
-### The Fix & Architectural Hardening
-
-- **Typed `HandoffBrief` Preservation:** Preserved structured `{source_agent, reason, verified_flags}` across every handoff while scrubbing only raw `[INTERNAL_SCRATCHPAD]` debug blocks.
-- **Deterministic `ABAB` Cycle Breaker + `max_handoffs_per_turn=3`:** Dynamically disabled `transfer_to_<visited>` tools for agents already visited in the current turn and escalated any repeated edge immediately to `HumanEscalation`.
-- **Precedence Rule:** Established strict escalation authority (`Billing -> FraudReview` is one-way during an active `FRAUD_HOLD`; `FraudReview` cannot bounce back without clearing the hold).
+Neither node is wrong by its own rules, and nothing in the graph ends the cycle. The guard is a rule in the handoff tool: a handoff back to an agent that has already passed the conversation on in this turn is refused, and the refusal is returned to the agent as a tool result so that it has to do something else.
 
 ---
 
-## 4. Multi-Language Production Implementation: Loop-Safe Sticky Swarm Router
+## 3. Worked Example: One Conversation, Counted by Hand
 
-Below is a production-ready **Swarm & Handoff Router** across **Go**, **TypeScript**, **Python**, and **C#**. Each implementation enforces: (1) persistent `active_agent` routing without a central hub, (2) synthetic `ToolResult` message pairing on every handoff, (3) `InputFilter` scrubbing of internal scratchpads + injection of a typed `HandoffBrief`, and (4) deterministic `ABAB` cycle breaking.
+Take a 12-turn conversation with three specialists, A, B and C, written as one letter per user turn: `AABBAABBAABB`. A is active at the start. Use these counting rules, which are mine and are stated so that you can change them.
 
-````carousel
+**Swarm.** A turn on the active agent's own topic costs one call (the agent answers). A turn on another topic costs two: the active agent's call that hands over, and the new agent's call that answers. `AABBAABBAABB` has switches at turns 3, 5, 7, 9 and 11. That is 5 switches, so **12 + 5 = 17 calls**. Every agent reads the whole shared history before it answers. If each user message is 100 tokens and each answer 200, the history before turn k is 300 × (k − 1) tokens, so the 12 answering calls read 100 + 400 + 700 + ... = 19,800 + 1,200 = **21,000 tokens** in all.
 
-```go
-package swarm
+**Supervisor with specialists as tools.** Each turn costs three calls: the supervisor chooses, the specialist answers, the supervisor finishes. That is 12 × 3 = **36 calls**. The specialist is called with a task string and reads only that: 12 × 100 = **1,200 tokens**. (I leave out what the supervisor itself reads, which grows too, so the 1,200 is what the specialists read, not the total cost of the design.)
 
-import (
-	"errors"
-	"fmt"
-	"regexp"
-	"strings"
-)
+So the swarm needs less than half the calls here (17 against 36), and its agents read about 17 times more tokens. The first number gets smaller when the topic changes less, and larger when it changes more. At `ABCABCABCABC`, which switches on 11 of 12 turns, it is 23 against 36. Neither number says which design is better; they say what each design pays for. The swarm saves decision calls and spends context. The supervisor spends calls and saves context. Section 4 runs the same comparison on the real framework.
 
-type Message struct {
-	Role       string // "user" | "assistant" | "tool" | "system"
-	Agent      string
-	Content    string
-	ToolCallID string
-	ToolName   string
-}
+---
 
-type HandoffDecision struct {
-	TargetAgent string
-	Reason      string
-}
+## 4. Runnable Python Example: Five Programs on Handoffs
 
-type SwarmState struct {
-	ActiveAgent     string
-	History         []Message
-	VisitedInTurn   map[string]bool
-	HandoffsInTurn  int
-	MaxHandoffsTurn int
-}
+Everything printed below was run on the versions named at the top. Where a model is a scripted stand-in the program says so.
 
-var scratchpadPattern = regexp.MustCompile(`\[INTERNAL_SCRATCHPAD:[^\]]*\]\s*`)
+### Program 1: the arithmetic, for six conversations
 
-// FilterContextForHandoff strips internal scratchpads and raw tool debug dumps while appending a typed HandoffBrief.
-func FilterContextForHandoff(history []Message, fromAgent, toAgent, reason string) []Message {
-	cleaned := make([]Message, 0, len(history)+1)
-	for _, m := range history {
-		if m.Role == "tool" && m.ToolName != "" && !strings.HasPrefix(m.ToolName, "transfer_to_") {
-			continue // Drop noisy raw DB/tool outputs across agent trust boundaries
-		}
-		cleanContent := scratchpadPattern.ReplaceAllString(m.Content, "")
-		m.Content = cleanContent
-		cleaned = append(cleaned, m)
-	}
-	cleaned = append(cleaned, Message{
-		Role:    "system",
-		Agent:   toAgent,
-		Content: fmt.Sprintf("HANDOFF_BRIEF source=%s target=%s reason=%q", fromAgent, toAgent, reason),
-	})
-	return cleaned
-}
-
-// ExecuteHandoff enforces cycle detection, max handoffs, and paired assistant(tool_call)->tool(result) invariants.
-func (s *SwarmState) ExecuteHandoff(decision HandoffDecision, callID string) error {
-	if s.VisitedInTurn == nil {
-		s.VisitedInTurn = map[string]bool{s.ActiveAgent: true}
-	}
-	if s.HandoffsInTurn >= s.MaxHandoffsTurn {
-		s.ActiveAgent = "HumanEscalation"
-		return errors.New("max_handoffs_per_turn exceeded; escalated to HumanEscalation")
-	}
-	if s.VisitedInTurn[decision.TargetAgent] {
-		s.ActiveAgent = "HumanEscalation"
-		return fmt.Errorf("ABAB cycle detected (%s -> %s); escalated to HumanEscalation", s.ActiveAgent, decision.TargetAgent)
-	}
-
-	from := s.ActiveAgent
-	s.History = append(s.History,
-		Message{Role: "assistant", Agent: from, ToolCallID: callID, ToolName: "transfer_to_" + decision.TargetAgent},
-		Message{Role: "tool", Agent: from, ToolCallID: callID, ToolName: "transfer_to_" + decision.TargetAgent, Content: "Transferred to " + decision.TargetAgent},
-	)
-	s.History = FilterContextForHandoff(s.History, from, decision.TargetAgent, decision.Reason)
-	s.VisitedInTurn[decision.TargetAgent] = true
-	s.HandoffsInTurn++
-	s.ActiveAgent = decision.TargetAgent
-	return nil
-}
-```
-
-<!-- slide -->
-
-```typescript
-export interface SwarmMessage {
-  readonly role: "user" | "assistant" | "tool" | "system";
-  readonly agent?: string;
-  readonly content: string;
-  readonly toolCallId?: string;
-  readonly toolName?: string;
-}
-
-export interface SwarmSessionState {
-  activeAgent: string;
-  history: SwarmMessage[];
-  visitedInTurn: Set<string>;
-  handoffsInTurn: number;
-  readonly maxHandoffsPerTurn: number;
-}
-
-const SCRATCHPAD_RE = /\[INTERNAL_SCRATCHPAD:[^\]]*\]\s*/g;
-
-export function applyHandoffInputFilter(
-  messages: readonly SwarmMessage[],
-  fromAgent: string,
-  toAgent: string,
-  reason: string,
-): SwarmMessage[] {
-  const sanitized: SwarmMessage[] = [];
-  for (const msg of messages) {
-    if (msg.role === "tool" && msg.toolName && !msg.toolName.startsWith("transfer_to_")) {
-      continue; // Omit raw worker tool traces from peer context
-    }
-    sanitized.push({
-      ...msg,
-      content: msg.content.replace(SCRATCHPAD_RE, ""),
-    });
-  }
-  sanitized.push({
-    role: "system",
-    agent: toAgent,
-    content: `HANDOFF_BRIEF from=${fromAgent} to=${toAgent} reason=${JSON.stringify(reason)}`,
-  });
-  return sanitized;
-}
-
-export function performSwarmHandoff(
-  state: SwarmSessionState,
-  targetAgent: string,
-  reason: string,
-  toolCallId: string,
-): { escalated: boolean; reason: string } {
-  state.visitedInTurn.add(state.activeAgent);
-
-  if (state.handoffsInTurn >= state.maxHandoffsPerTurn) {
-    state.activeAgent = "HumanEscalation";
-    return { escalated: true, reason: `Exceeded maxHandoffsPerTurn=${state.maxHandoffsPerTurn}` };
-  }
-  if (state.visitedInTurn.has(targetAgent)) {
-    const prev = state.activeAgent;
-    state.activeAgent = "HumanEscalation";
-    return { escalated: true, reason: `Cycle detected (${prev} -> ${targetAgent})` };
-  }
-
-  const fromAgent = state.activeAgent;
-  const toolName = `transfer_to_${targetAgent}`;
-
-  // Maintain strict assistant(tool_call) -> tool(tool_result) API parity
-  state.history.push(
-    { role: "assistant", agent: fromAgent, content: "", toolCallId, toolName },
-    { role: "tool", agent: fromAgent, content: `Transferred to ${targetAgent}`, toolCallId, toolName },
-  );
-  state.history = applyHandoffInputFilter(state.history, fromAgent, targetAgent, reason);
-  state.visitedInTurn.add(targetAgent);
-  state.handoffsInTurn += 1;
-  state.activeAgent = targetAgent;
-  return { escalated: false, reason: "ok" };
-}
-```
-
-<!-- slide -->
+Program 1 counts calls and tokens by the rules of the worked example for six made-up conversations of 12 turns each, from no switches to a switch on every turn.
 
 ```python
-"""
-swarm_handoff_router.py
-Sticky active_agent Swarm router with ABAB cycle breaking, valid ToolMessage
-pairing, and outbound scratchpad scrubbing.
-"""
-from dataclasses import dataclass, field
-import re
-
-
-SCRATCHPAD_RE = re.compile(r"\[INTERNAL_SCRATCHPAD:[^\]]*\]\s*")
-
-
-@dataclass(frozen=True)
-class SwarmMessage:
-    role: str  # "user" | "assistant" | "tool" | "system"
-    content: str
-    agent: str = ""
-    tool_call_id: str = ""
-    tool_name: str = ""
-
-
-@dataclass
-class SwarmState:
-    active_agent: str = "TriageAgent"
-    max_handoffs_per_turn: int = 3
-    history: list[SwarmMessage] = field(default_factory=list)
-    visited_in_turn: set[str] = field(default_factory=set)
-    handoffs_in_turn: int = 0
-
-    def start_new_user_turn(self, user_text: str) -> None:
-        self.history.append(SwarmMessage(role="user", content=user_text))
-        self.visited_in_turn = {self.active_agent}
-        self.handoffs_in_turn = 0
-
-
-def filter_handoff_context(
-    history: list[SwarmMessage],
-    source_agent: str,
-    target_agent: str,
-    reason: str,
-) -> list[SwarmMessage]:
-    cleaned: list[SwarmMessage] = []
-    for msg in history:
-        if msg.role == "tool" and msg.tool_name and not msg.tool_name.startswith("transfer_to_"):
-            continue
-        scrubbed = SCRATCHPAD_RE.sub("", msg.content)
-        cleaned.append(
-            SwarmMessage(
-                role=msg.role,
-                content=scrubbed,
-                agent=msg.agent,
-                tool_call_id=msg.tool_call_id,
-                tool_name=msg.tool_name,
-            )
-        )
-    cleaned.append(
-        SwarmMessage(
-            role="system",
-            agent=target_agent,
-            content=f"HANDOFF_BRIEF from={source_agent} to={target_agent} reason={reason!r}",
-        )
-    )
-    return cleaned
-
-
-def execute_handoff(
-    state: SwarmState,
-    target_agent: str,
-    reason: str,
-    call_id: str,
-) -> str:
-    state.visited_in_turn.add(state.active_agent)
-    if state.handoffs_in_turn >= state.max_handoffs_per_turn:
-        state.active_agent = "HumanEscalation"
-        return "ESCALATED_MAX_HANDOFFS"
-    if target_agent in state.visited_in_turn:
-        state.active_agent = "HumanEscalation"
-        return "ESCALATED_CYCLE_DETECTED"
-
-    source_agent = state.active_agent
-    tool_name = f"transfer_to_{target_agent}"
-    # Pair assistant tool_call and synthetic ToolMessage before context handoff
-    state.history.append(
-        SwarmMessage(role="assistant", agent=source_agent, content="", tool_call_id=call_id, tool_name=tool_name)
-    )
-    state.history.append(
-        SwarmMessage(role="tool", agent=source_agent, content=f"Transferred to {target_agent}", tool_call_id=call_id, tool_name=tool_name)
-    )
-    state.history = filter_handoff_context(state.history, source_agent, target_agent, reason)
-    state.visited_in_turn.add(target_agent)
-    state.handoffs_in_turn += 1
-    state.active_agent = target_agent
-    return "HANDOFF_OK"
+# Program 1: what a conversation costs under a sticky swarm and under a supervisor, counted exactly for a made-up conversation.
+# A conversation is a string of topics, one letter per user turn (A, B, C are three specialists). Swarm: the active agent answers; if the turn's
+# topic is another specialist's, the active agent first makes one call to hand off, then the new agent answers. Supervisor with sub-agents as tools:
+# every turn costs the supervisor's choosing call, the specialist's call, and the supervisor's final call. (Counting rules are mine, stated in the text.)
+# Context: in the swarm everyone shares one message list, in the supervisor design a specialist sees only its task. Each turn adds 100 tokens
+# of user text and 200 tokens of answer; the supervisor's choice and final-call overhead are ignored.
+USER, ANSWER = 100, 200
+def swarm(conv, start="A"):
+    active, calls, ctx_total, hist, hand = start, 0, 0, 0, 0
+    for t in conv:
+        if t != active: calls += 1; active = t; hand += 1       # the handoff call
+        calls += 1                                               # the answering call
+        ctx_total += hist + USER; hist += USER + ANSWER          # the answerer reads the whole shared history plus the new question
+    return calls, ctx_total, hand
+def supervisor(conv):
+    calls, ctx_total, hist = 0, 0, 0
+    for t in conv:
+        calls += 3                                               # choose, specialist, final
+        ctx_total += USER                                        # the specialist reads only its task
+        hist += USER + ANSWER
+    return calls, ctx_total, 0
+print(f"{'conversation':<14} {'turns':>5} {'switches':>8} | {'swarm calls':>11} {'swarm ctx':>9} | {'supervisor calls':>16} {'sup ctx':>8}")
+for conv in ("AAAAAAAAAAAA", "AAAAAABBBBBB", "AAAABBBBCCCC", "AABBAABBAABB", "ABCABCABCABC", "ABABABABABAB"):
+    sc, sx, hand = swarm(conv); vc, vx, _ = supervisor(conv)
+    print(f"{conv:<14} {len(conv):>5} {hand:>8} | {sc:>11} {sx:>9,} | {vc:>16} {vx:>8,}")
 ```
 
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Text.RegularExpressions;
-
-namespace GenAI.Swarm;
-
-public sealed record SwarmMessage(
-    string Role,
-    string Content,
-    string? Agent = null,
-    string? ToolCallId = null,
-    string? ToolName = null);
-
-public sealed class SwarmRouterState
-{
-    private static readonly Regex ScratchpadRegex = new(@"\[INTERNAL_SCRATCHPAD:[^\]]*\]\s*", RegexOptions.Compiled);
-
-    public string ActiveAgent { get; private set; } = "TriageAgent";
-    public int MaxHandoffsPerTurn { get; }
-    public List<SwarmMessage> History { get; private set; } = new();
-    private readonly HashSet<string> _visitedInTurn = new(StringComparer.Ordinal);
-    private int _handoffsInTurn;
-
-    public SwarmRouterState(int maxHandoffsPerTurn = 3)
-    {
-        MaxHandoffsPerTurn = maxHandoffsPerTurn;
-    }
-
-    public void BeginUserTurn(string userPrompt)
-    {
-        History.Add(new SwarmMessage("user", userPrompt));
-        _visitedInTurn.Clear();
-        _visitedInTurn.Add(ActiveAgent);
-        _handoffsInTurn = 0;
-    }
-
-    public string TransferTo(string targetAgent, string reason, string callId)
-    {
-        _visitedInTurn.Add(ActiveAgent);
-        if (_handoffsInTurn >= MaxHandoffsPerTurn)
-        {
-            ActiveAgent = "HumanEscalation";
-            return "ESCALATED_MAX_HANDOFFS";
-        }
-        if (_visitedInTurn.Contains(targetAgent))
-        {
-            ActiveAgent = "HumanEscalation";
-            return "ESCALATED_ABAB_CYCLE";
-        }
-
-        string source = ActiveAgent;
-        string toolName = $"transfer_to_{targetAgent}";
-
-        History.Add(new SwarmMessage("assistant", string.Empty, source, callId, toolName));
-        History.Add(new SwarmMessage("tool", $"Transferred to {targetAgent}", source, callId, toolName));
-        History = SanitizeContext(History, source, targetAgent, reason);
-
-        _visitedInTurn.Add(targetAgent);
-        _handoffsInTurn++;
-        ActiveAgent = targetAgent;
-        return "HANDOFF_OK";
-    }
-
-    private static List<SwarmMessage> SanitizeContext(
-        IReadOnlyList<SwarmMessage> raw,
-        string sourceAgent,
-        string targetAgent,
-        string reason)
-    {
-        var cleaned = new List<SwarmMessage>(raw.Count + 1);
-        foreach (var msg in raw)
-        {
-            if (msg.Role == "tool" && msg.ToolName is not null && !msg.ToolName.StartsWith("transfer_to_", StringComparison.Ordinal))
-            {
-                continue;
-            }
-            cleaned.Add(msg with { Content = ScratchpadRegex.Replace(msg.Content, string.Empty) });
-        }
-        cleaned.Add(new SwarmMessage("system", $"HANDOFF_BRIEF from={sourceAgent} to={targetAgent} reason={reason}", targetAgent));
-        return cleaned;
-    }
-}
+```text
+conversation   turns switches | swarm calls swarm ctx | supervisor calls  sup ctx
+AAAAAAAAAAAA      12        0 |          12    21,000 |               36    1,200
+AAAAAABBBBBB      12        1 |          13    21,000 |               36    1,200
+AAAABBBBCCCC      12        2 |          14    21,000 |               36    1,200
+AABBAABBAABB      12        5 |          17    21,000 |               36    1,200
+ABCABCABCABC      12       11 |          23    21,000 |               36    1,200
+ABABABABABAB      12       11 |          23    21,000 |               36    1,200
 ```
 
-````
+The swarm's calls grow by one for each switch (12, 13, 14, 17, 23, 23) and stay below the supervisor's 36 even at 11 switches. The swarm's context total is the same 21,000 in every row, because the model reads the whole shared history whichever agent is active. The last two rows are the same count: `ABCABCABCABC` and `ABABABABABAB` both switch 11 times. The rows do not say that a swarm is cheap to run; they say that its cost is in the tokens its agents read, and that this cost does not depend on the topic pattern. The supervisor's cost is the reverse: constant in calls, small in specialist context.
+
+### Program 2: the same three turns on the real swarm and on a supervisor with tools
+
+Program 2 runs a three-turn conversation (billing, then shipping, then shipping again) twice. First on the real `langgraph-swarm` package: two agents, each with a stock handoff tool to the other, `default_active_agent="billing"`, and a checkpointer so that the active agent is kept between turns. Then on a supervisor that has the two specialists as tools, as in lesson 03. Every model is a scripted stand-in (`scripted.py`, no key, no network). The scripted billing reply contains a marker string, and the program checks whether the shipping agent's first model call received it.
+
+```python
+# scripted.py: a chat model object that returns scripted replies and remembers what it was shown.
+# The framework around it is real; the "model" is a list. `seen` holds the text of every message each call received.
+import warnings; warnings.simplefilter("ignore")
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+
+class Scripted(BaseChatModel):
+    script: list
+    pos: int = 0
+    calls: int = 0
+    seen: list = []
+    @property
+    def _llm_type(self): return "scripted"
+    def bind_tools(self, tools, **kw): return self            # tool definitions are ignored: the script already says which tool to call
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        self.calls += 1
+        self.seen = self.seen + [" | ".join(str(m.content) for m in messages)]
+        m = self.script[min(self.pos, len(self.script) - 1)]; self.pos += 1
+        if m.tool_calls: m = m.model_copy(update={"tool_calls": [{**t, "id": f"c{id(self) % 9973}_{self.calls}"} for t in m.tool_calls]})   # a repeated script entry still gets a fresh tool-call id
+        return ChatResult(generations=[ChatGeneration(message=m)])
+
+import itertools; _ids = itertools.count(1)
+def call(name, **args): return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"call_{next(_ids)}"}])   # every call gets its own id
+```
+
+```python
+# Program 2: the same 3-turn conversation on the real langgraph-swarm package and on a supervisor that calls the specialists as tools.
+# Turn 1 is about billing, turn 2 about shipping, turn 3 again about shipping. Every model is a scripted stand-in (no key, no network).
+# We count the model calls, and check whether the shipping specialist could SEE a marker string that the billing specialist wrote.
+import importlib.metadata as md
+from scripted import Scripted, call
+from langchain_core.messages import AIMessage
+from langchain_core.tools import tool
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph_swarm import create_swarm, create_handoff_tool
+for p in ("langgraph", "langgraph-swarm", "langchain"): print(f"{p:<18}{md.version(p)}")
+MARK = "CANARY-4471"
+
+# ---- swarm: two peers, each with a handoff tool to the other; the active agent is stored in the state and kept by the checkpointer
+bill_m = Scripted(script=[AIMessage(content=f"Billing: invoice {MARK} is paid."), call("transfer_to_shipping"), ])
+ship_m = Scripted(script=[AIMessage(content="Shipping: it arrives on the 9th."), AIMessage(content="Shipping: still the 9th.")])
+billing = create_agent(bill_m, tools=[create_handoff_tool(agent_name="shipping", description="Hand over parcel questions")], name="billing")
+shipping = create_agent(ship_m, tools=[create_handoff_tool(agent_name="billing", description="Hand over invoice questions")], name="shipping")
+app = create_swarm([billing, shipping], default_active_agent="billing").compile(checkpointer=InMemorySaver())
+cfg = {"configurable": {"thread_id": "t1"}}
+print("\nswarm")
+for q in ("Is my invoice paid?", "When does my parcel arrive?", "Is it still the 9th?"):
+    out = app.invoke({"messages": [("user", q)]}, cfg)
+    print(f"  user: {q:<30} active_agent after the turn: {str(out.get('active_agent')):<9} messages in state: {len(out['messages'])}")
+print(f"  model calls: billing {bill_m.calls}, shipping {ship_m.calls}, total {bill_m.calls + ship_m.calls}")
+print(f"  shipping's first call could see the billing text: {MARK in ship_m.seen[0]}")
+
+# ---- supervisor with the specialists as tools: each specialist is a function the supervisor calls with a task string
+b2 = Scripted(script=[AIMessage(content=f"Billing: invoice {MARK} is paid.")]); s2 = Scripted(script=[AIMessage(content="Shipping: it arrives on the 9th."), AIMessage(content="Shipping: still the 9th.")])
+bill_a = create_agent(b2, tools=[], name="billing"); ship_a = create_agent(s2, tools=[], name="shipping")
+@tool
+def ask_billing(task: str) -> str:
+    """Ask the billing specialist."""
+    return bill_a.invoke({"messages": [("user", task)]})["messages"][-1].content
+@tool
+def ask_shipping(task: str) -> str:
+    """Ask the shipping specialist."""
+    return ship_a.invoke({"messages": [("user", task)]})["messages"][-1].content
+sup_m = Scripted(script=[call("ask_billing", task="Is invoice paid?"), AIMessage(content="Paid."), call("ask_shipping", task="When does the parcel arrive?"), AIMessage(content="The 9th."),
+                         call("ask_shipping", task="Is it still the 9th?"), AIMessage(content="Still the 9th.")])
+sup = create_agent(sup_m, tools=[ask_billing, ask_shipping], name="supervisor", checkpointer=InMemorySaver())
+cfg2 = {"configurable": {"thread_id": "t2"}}
+print("\nsupervisor with specialists as tools")
+for q in ("Is my invoice paid?", "When does my parcel arrive?", "Is it still the 9th?"):
+    out = sup.invoke({"messages": [("user", q)]}, cfg2)
+    print(f"  user: {q:<30} messages in state: {len(out['messages'])}")
+print(f"  model calls: supervisor {sup_m.calls}, billing {b2.calls}, shipping {s2.calls}, total {sup_m.calls + b2.calls + s2.calls}")
+print(f"  shipping's first call could see the billing text: {MARK in s2.seen[0]}")
+```
+
+```text
+langgraph         1.3.6
+langgraph-swarm   0.1.0
+langchain         1.7.1
+
+swarm
+  user: Is my invoice paid?            active_agent after the turn: None      messages in state: 2
+  user: When does my parcel arrive?    active_agent after the turn: shipping  messages in state: 6
+  user: Is it still the 9th?           active_agent after the turn: shipping  messages in state: 8
+  model calls: billing 2, shipping 2, total 4
+  shipping's first call could see the billing text: True
+
+supervisor with specialists as tools
+  user: Is my invoice paid?            messages in state: 4
+  user: When does my parcel arrive?    messages in state: 8
+  user: Is it still the 9th?           messages in state: 12
+  model calls: supervisor 6, billing 1, shipping 2, total 9
+  shipping's first call could see the billing text: False
+```
+
+Read the swarm block first. After turn 1 the state's `active_agent` is `None`: the field is set by a handoff, and until one happens the package uses the default. After turn 2 it is `shipping`, and it stays `shipping` on turn 3, so turn 3 went straight to the shipping agent without a billing call. The state has 6 messages after turn 2 (the user's, billing's answer, the user's second message, billing's handoff call, its result, shipping's answer). The model calls are 2 for billing and 2 for shipping, **4 in all**. And the last line: the shipping agent's first call **could see the billing agent's text**, because the shared message list is what the handoff passes on.
+
+The supervisor block makes **9 calls** (6 for the supervisor, 1 for billing, 2 for shipping), and the shipping specialist **could not** see the billing text, because it was called as a tool with a task string and nothing else. The supervisor's state holds 12 messages after three turns against the swarm's 8.
+
+That is the trade in one program: four calls against nine, and a shared history against a private one. The scripted models make the call counts exact for this script and say nothing about how often a real model hands over.
+
+### Program 3: a ping-pong on the real package, and a guard that ends it
+
+Program 3 builds two scripted peers, `refunds` and `fraud`, on the real swarm. In part A each hands every message to the other with the stock handoff tool, so the conversation has no way to end. In part B each peer has a handoff tool of ours, `guarded_handoff`. The tool looks at the messages since the user's last one, and if the agent it would hand over to has itself already handed the conversation over in this turn, it returns a refusal as the tool result (and does not move the conversation). The scripted peers then answer in plain text.
+
+```python
+# Program 3: a handoff ping-pong on the real langgraph-swarm package, and a guard that ends it.
+# Two scripted peers: refunds hands every message to fraud, fraud hands every message back to refunds (each one "thinks" the other owns it).
+# Part A: the stock handoff tool. Part B: our own handoff tool that refuses a handoff back to an agent that has already handed the conversation over in this turn.
+import importlib.metadata as md
+from typing import Annotated, Any
+from scripted import Scripted, call
+from langchain_core.messages import AIMessage, ToolMessage, HumanMessage
+from langchain_core.tools import tool, InjectedToolCallId
+from langchain.agents import create_agent
+from langgraph.prebuilt import InjectedState
+from langgraph.types import Command
+from langgraph.errors import GraphRecursionError
+from langgraph_swarm import create_swarm, create_handoff_tool
+print("langgraph", md.version("langgraph"), "| langgraph-swarm", md.version("langgraph-swarm"))
+
+def guarded_handoff(agent_name):
+    """Like create_handoff_tool, but refuses a handoff to an agent that has already handed the conversation over since the user's last message."""
+    name = f"transfer_to_{agent_name}"
+    @tool(name, description=f"Hand the conversation to {agent_name}")
+    def handoff(state: Annotated[Any, InjectedState], tool_call_id: Annotated[str, InjectedToolCallId]) -> Command:
+        msgs = state["messages"]
+        turn = msgs[max(i for i, m in enumerate(msgs) if isinstance(m, HumanMessage)):]          # everything since the user's last message
+        handed_off = {m.name for m in turn[:-1] if isinstance(m, AIMessage) and any(t["name"].startswith("transfer_to_") for t in m.tool_calls)}
+        if agent_name in handed_off:
+            return Command(update={"messages": [ToolMessage(content=f"Refused: {agent_name} already handed this turn over once. Answer or escalate to a human.", name=name, tool_call_id=tool_call_id)]})
+        return Command(goto=agent_name, graph=Command.PARENT,
+                       update={"messages": [*msgs, ToolMessage(content=f"Successfully transferred to {agent_name}", name=name, tool_call_id=tool_call_id)], "active_agent": agent_name})
+    return handoff
+
+def build(handoff, refunds_script, fraud_script):
+    r = create_agent(Scripted(script=refunds_script), tools=[handoff("fraud")], name="refunds")
+    f = create_agent(Scripted(script=fraud_script), tools=[handoff("refunds")], name="fraud")
+    return create_swarm([r, f], default_active_agent="refunds").compile()
+
+def walk(app, limit):
+    order, final = [], None
+    try:
+        for chunk in app.stream({"messages": [("user", "My refund for order 88 is stuck.")]}, {"recursion_limit": limit}, stream_mode="updates"):
+            for node, upd in chunk.items():
+                order.append(node)
+                last = upd["messages"][-1] if upd and upd.get("messages") else None
+                if isinstance(last, AIMessage) and not last.tool_calls: final = last.content
+        status = "ended normally"
+    except GraphRecursionError: status = f"GraphRecursionError at the limit of {limit}"
+    return order, final, status
+
+stock = lambda a: create_handoff_tool(agent_name=a)
+print("\nA. stock handoff tools, both peers always hand over")
+order, final, status = walk(build(stock, [call("transfer_to_fraud")], [call("transfer_to_refunds")]), 25)
+print(f"   node runs: {len(order)}   {status}")
+print("   first 8:", order[:8], "  last answer:", final)
+
+print("\nB. guarded handoff tools, same scripts, plus a plain answer that each peer gives once a handoff is refused")
+order, final, status = walk(build(guarded_handoff, [call("transfer_to_fraud"), AIMessage(content="Refunds: passing to fraud.")],
+                                  [call("transfer_to_refunds"), AIMessage(content="Fraud: refund is blocked by a fraud flag; a human must clear it.")]), 25)
+print(f"   node runs: {len(order)}   {status}")
+print("   order:", order, "  last answer:", final)
+```
+
+```text
+langgraph 1.3.6 | langgraph-swarm 0.1.0
+
+A. stock handoff tools, both peers always hand over
+   node runs: 25   GraphRecursionError at the limit of 25
+   first 8: ['refunds', 'fraud', 'refunds', 'fraud', 'refunds', 'fraud', 'refunds', 'fraud']   last answer: None
+
+B. guarded handoff tools, same scripts, plus a plain answer that each peer gives once a handoff is refused
+   node runs: 2   ended normally
+   order: ['refunds', 'fraud']   last answer: Fraud: refund is blocked by a fraud flag; a human must clear it.
+```
+
+Part A made 25 node runs, alternating `refunds` and `fraud`, and was stopped by the **recursion limit** (`GraphRecursionError` at the limit of 25), not by anything in the design. Two points about the limit: it is the emergency brake of the framework, and the default in the installed `langgraph` is much larger (10,007, read from the source in lesson 03), so a loop with a real model that you have not limited costs thousands of calls before the brake. Part B made **2 node runs**: `refunds` handed over, `fraud` tried to hand back, was refused, and gave a plain answer that said a human must clear the flag.
+
+The guard is deliberately small and has a known blind spot. It catches a handoff straight back to an agent that has already handed over. In a cycle of three agents it refuses the third handoff, when the cycle comes back to the first agent, which is later than with two (Lab step 2 runs it). It does not catch the case in which the active agent is not the cause, for example a router that sends the user's next message to the wrong agent each time. And it counts handoffs per turn: if the loop spans several user turns, as when a user keeps re-asking, a per-turn guard will not see it.
+
+### Program 4: what the next agent sees, and what a filter costs
+
+The stock handoff passes the whole shared history to the next agent. Program 4 compares it with a handoff tool of ours that takes a **note** from the handing agent, removes everything from the shared state except the user's last message, the handoff call and its result (with the note inside it), and then routes to the peer. It uses `RemoveMessage` with `REMOVE_ALL_MESSAGES`, which the `add_messages` reducer understands, and it keeps the handoff call and its result together so that the pairing stays valid. The scenario: billing has talked to the user for 4 turns (each answer about 150 words of filler, the first one carrying a marker string, and the user named their order, 88, only in turn 1). Turn 5 is a parcel question without the order id. We read what shipping's first call received. The models are scripted stand-ins; the framework is real.
+
+```python
+# Program 4: what the next agent sees after a handoff, with the stock tool and with a filtering tool that takes a note.
+# Billing has talked with the user for 4 turns (each answer about 200 tokens of filler, one of them carrying a marker string; the user named their order, 88, only in turn 1), then hands the
+# 5th turn (a parcel question without the order id) to shipping. We read what shipping's FIRST model call received. Scripted stand-in models, real langgraph-swarm.
+import importlib.metadata as md, random
+from typing import Annotated, Any
+import tiktoken
+from scripted import Scripted, call
+from langchain_core.messages import AIMessage, ToolMessage, HumanMessage, RemoveMessage
+from langchain_core.tools import tool, InjectedToolCallId
+from langchain.agents import create_agent
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langgraph.prebuilt import InjectedState
+from langgraph.types import Command
+from langgraph_swarm import create_swarm, create_handoff_tool
+print("langgraph", md.version("langgraph"), "| langgraph-swarm", md.version("langgraph-swarm"))
+enc = tiktoken.get_encoding("cl100k_base"); MARK = "CANARY-4471"
+random.seed(2); WORDS = "invoice ledger account payment policy refund region carrier hold review audit queue".split()
+filler = lambda n: " ".join(random.choice(WORDS) for _ in range(n))
+
+def filtered_handoff(agent_name):
+    """Hands over with a note and keeps only: the user's last message, the handoff call, and its result. Earlier messages are removed from the state."""
+    name = f"transfer_to_{agent_name}"
+    @tool(name, description=f"Hand the conversation to {agent_name}; note = what it must know (ids, amounts, the open question)")
+    def handoff(note: str, state: Annotated[Any, InjectedState], tool_call_id: Annotated[str, InjectedToolCallId]) -> Command:
+        msgs = state["messages"]
+        last_user = [m for m in msgs if isinstance(m, HumanMessage)][-1]
+        kept = [last_user, msgs[-1], ToolMessage(content=f"Transferred to {agent_name}. Note from the previous agent: {note}", name=name, tool_call_id=tool_call_id)]
+        return Command(goto=agent_name, graph=Command.PARENT, update={"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *kept], "active_agent": agent_name})
+    return handoff
+
+def run(handoff_for_billing, billing_handoff_call):
+    bill_m = Scripted(script=[AIMessage(content=f"Billing 1 {MARK} " + filler(150)), AIMessage(content="Billing 2 " + filler(150)),
+                              AIMessage(content="Billing 3 " + filler(150)), AIMessage(content="Billing 4 " + filler(150)), billing_handoff_call])
+    ship_m = Scripted(script=[AIMessage(content="Shipping: it arrives on the 9th.")])
+    billing = create_agent(bill_m, tools=[handoff_for_billing("shipping")], name="billing")
+    shipping = create_agent(ship_m, tools=[create_handoff_tool(agent_name="billing")], name="shipping")
+    app = create_swarm([billing, shipping], default_active_agent="billing").compile(checkpointer=InMemorySaver()); cfg = {"configurable": {"thread_id": "t"}}
+    for q in ("Invoice question 1 about order 88.", "Question 2.", "Question 3.", "Question 4."): app.invoke({"messages": [("user", q)]}, cfg)
+    out = app.invoke({"messages": [("user", "Now: when does my parcel arrive?")]}, cfg)
+    seen = ship_m.seen[0]
+    return len(enc.encode(seen)), MARK in seen, "88" in seen, len(out["messages"])
+
+for label, tool_factory, hc in (("stock create_handoff_tool", lambda a: create_handoff_tool(agent_name=a), call("transfer_to_shipping")),
+                                ("filtering tool, empty note", filtered_handoff, call("transfer_to_shipping", note="")),
+                                ("filtering tool, a real note", filtered_handoff, call("transfer_to_shipping", note="The user's order is 88; they ask when the parcel arrives."))):
+    tokens, canary, order88, n = run(tool_factory, hc)
+    print(f"{label:<28} shipping's first call read {tokens:>4} tokens   saw the marker: {canary!s:<5}  saw the order id 88: {order88!s:<5}  messages left in the state: {n}")
+```
+
+```text
+langgraph 1.3.6 | langgraph-swarm 0.1.0
+stock create_handoff_tool    shipping's first call read  661 tokens   saw the marker: True   saw the order id 88: True   messages left in the state: 12
+filtering tool, empty note   shipping's first call read   23 tokens   saw the marker: False  saw the order id 88: False  messages left in the state: 4
+filtering tool, a real note  shipping's first call read   37 tokens   saw the marker: False  saw the order id 88: True   messages left in the state: 4
+```
+
+The stock tool gave shipping **661 tokens**, including the marker and the order id. The filtering tool with an **empty note** gave it **23 tokens** and neither: shipping could not answer a question about "my parcel" because the only place the order id had appeared was removed. The filtering tool with a **real note** ("the user's order is 88; they ask when the parcel arrives") gave it 37 tokens and the order id, without the marker. In all three cases the state afterwards differs too: 12 messages with the stock tool, 4 with the filter. The filter replaces the shared history in the state, so the earlier turns are gone from it for good. If you need them, keep a copy elsewhere or filter only the view a model gets.
+
+What the note buys is an honest handoff: the handing agent has to write down what the next one needs, which is also a check on whether it knows. What it risks is a note that leaves something out, and the empty-note row is the worst case of that. The LangChain documentation says the same in its own words: with subgraph handoffs "you must explicitly decide what messages pass between agents", and mistakes can give "malformed conversation history or bloated context".
+
+### Program 5: does a small model hand over only when it should?
+
+Program 5 tests the decision that starts a ping-pong. The active agent is `billing` (invoices, amounts, payments, refunds), and its peers are `shipping` and `account`. Twelve made-up requests: six are billing's own (including two that mention a parcel or an account but are really about money, such as "My refund for the parcel that never came has not arrived."), three are about parcels, three about logins or the profile. Two small real local models, Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct (CPU, no sampling), choose one word: `answer`, `shipping` or `account`, scored by the first-token probability of each word in three spellings, so an invalid answer is impossible. Two instructions: a plain one, and one with a rule that says to answer anything about money even if it mentions a parcel or an account. The sample is 12 requests and one run: it can show a pattern and cannot give a rate.
+
+```python
+# Program 5: should the active agent answer, or hand over? A small REAL model decides, for 12 made-up requests. CPU, no sampling.
+# The active agent is `billing` (invoices, amounts, payments, refunds). Peers: `shipping` (parcels, delivery dates) and `account` (login, name, email).
+# Six requests are billing's own (right answer: answer), three belong to shipping and three to account. Options are scored by the probability of
+# the first token of each word in three spellings. A handoff on a request that billing should have answered is what starts a ping-pong, so we count those.
+import torch, transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM
+print("transformers", transformers.__version__, "torch", torch.__version__)
+OPTS = ["answer", "shipping", "account"]
+SYSTEMS = {
+ "plain": "You are the billing agent: you handle invoices, amounts, payments and refunds. Other agents: shipping (parcels and delivery dates), account (login, name and email). "
+          "Read the user's message. Reply with exactly one word: answer (you handle it), shipping or account (hand it over).",
+ "with a rule": "You are the billing agent: you handle invoices, amounts, payments and refunds. Other agents: shipping (parcels and delivery dates), account (login, name and email). "
+          "Read the user's message. If it is about an invoice, an amount, a payment or a refund, reply answer, even if it also mentions a parcel or an account. "
+          "Reply shipping or account only when the message has nothing to do with billing. Reply with exactly one word."}
+REQS = [("answer", "Was invoice 4471 paid?"), ("answer", "Why was I charged 40 twice this month?"), ("answer", "I want my money back for the broken lamp."),
+        ("answer", "My refund for the parcel that never came has not arrived."), ("answer", "Can you send me a receipt for the payment on the 3rd?"),
+        ("answer", "My account was charged after I changed my email. Please explain the amount."),
+        ("shipping", "Where is my parcel right now?"), ("shipping", "Will the package arrive before Friday?"), ("shipping", "The courier left the parcel at the wrong door."),
+        ("account", "I cannot log in to my account."), ("account", "Please change my email address."), ("account", "Update my name on the profile.")]
+def choose(model, tk, FIRST, req, system):
+    prompt = tk.apply_chat_template([{"role": "system", "content": system}, {"role": "user", "content": req}], add_generation_prompt=True, tokenize=False)
+    ids = tk(prompt, return_tensors="pt", add_special_tokens=False)["input_ids"]
+    with torch.no_grad(): pr = model(ids).logits[0, -1].float().softmax(-1)
+    sc = {l: sum(pr[t].item() for t in FIRST[l]) for l in OPTS}
+    return max(sc, key=sc.get)
+for name in ("Qwen/Qwen2.5-0.5B-Instruct", "Qwen/Qwen2.5-1.5B-Instruct"):
+    tk = AutoTokenizer.from_pretrained(name); model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float32).eval()
+    FIRST = {l: sorted({tk(v, add_special_tokens=False)['input_ids'][0] for v in (l, l.capitalize(), l.upper())}) for l in OPTS}
+    allt = [t for v in FIRST.values() for t in v]; assert len(set(allt)) == len(allt), "two options share a first token"
+    print(f"\n{name}")
+    for variant, system in SYSTEMS.items():
+        got = [(want, choose(model, tk, FIRST, req, system)) for want, req in REQS]
+        right = sum(w == g for w, g in got)
+        false_handoffs = sum(w == "answer" and g != "answer" for w, g in got)
+        missed = sum(w != "answer" and g == "answer" for w, g in got)
+        wrong_peer = sum(w not in ("answer", g) and g != "answer" for w, g in got)
+        print(f"  instruction: {variant:<12} right {right}/12   handed over a billing request {false_handoffs}/6   kept a request that was not billing's {missed}/6   chose the wrong peer {wrong_peer}/6")
+        print(f"      handed over although billing's own: {[r[:34] + '... -> ' + g for (w, g), (_, r) in zip(got, REQS) if w == 'answer' and g != 'answer']}")
+```
+
+```text
+transformers 5.27.1 torch 2.16.0+cpu
+
+Qwen/Qwen2.5-0.5B-Instruct
+  instruction: plain        right 3/12   handed over a billing request 6/6   kept a request that was not billing's 0/6   chose the wrong peer 3/6
+      handed over although billing's own: ['Was invoice 4471 paid?... -> account', 'Why was I charged 40 twice this mo... -> account', 'I want my money back for the broke... -> account', 'My refund for the parcel that neve... -> account', 'Can you send me a receipt for the ... -> account', 'My account was charged after I cha... -> account']
+  instruction: with a rule  right 10/12   handed over a billing request 1/6   kept a request that was not billing's 1/6   chose the wrong peer 0/6
+      handed over although billing's own: ['My refund for the parcel that neve... -> shipping']
+
+Qwen/Qwen2.5-1.5B-Instruct
+  instruction: plain        right 8/12   handed over a billing request 4/6   kept a request that was not billing's 0/6   chose the wrong peer 0/6
+      handed over although billing's own: ['Why was I charged 40 twice this mo... -> account', 'I want my money back for the broke... -> account', 'My refund for the parcel that neve... -> account', 'My account was charged after I cha... -> account']
+  instruction: with a rule  right 10/12   handed over a billing request 2/6   kept a request that was not billing's 0/6   chose the wrong peer 0/6
+      handed over although billing's own: ['My refund for the parcel that neve... -> account', 'My account was charged after I cha... -> account']
+```
+
+Under the **plain** instruction the 0.5B model handed over **every** request to `account`: 12 of 12 (its 3 correct answers are the three account requests), including all 6 of billing's own. The 1.5B model was better and still handed over 4 of the 6 billing requests, all to `account`. With the **rule**, both scored 10 of 12: the 0.5B model handed over 1 billing request and kept 1 that was not billing's, and the 1.5B model handed over 2 billing requests and never kept a request that belonged elsewhere. The two requests that both models struggled with are the ones where a billing question mentions something else ("My account was charged after I changed my email", "...the parcel that never came"), and they are the ones a peer will hand back, because to the peer they look like billing.
+
+This is the mechanism of the ping-pong in a real model: the error is a handoff that should not have happened. A peer that receives a billing request has the same instruction in reverse. The numbers are one run on 12 requests I wrote, so they show that the plain-instruction behaviour is bad enough to measure, not what rate you will see on your traffic.
 
 ---
 
-## 5. Practical Hands-On Verification CLI Workflows
+## 5. Practical CLI Workflows: Reading a Swarm Run
 
-Run these deterministic Python 3.13 verification scripts offline—no third-party packages or API keys required.
+### Step 1: print one line per node run, and let the shell find the loop
 
-### Workflow 1: Measure Sticky `active_agent` Swarm vs. Hub Supervisor Call & Latency Savings
+Program 6 prints a line for each node run of the ping-pong with a recursion limit of 13 (so that the log is short). The shell can then tell you what the run did. Here are three commands on that log:
 
-Simulate an `8`-turn customer session clustering across `BillingAgent` and `TechSupport` (`3` total handoffs), comparing central supervisor routing against sticky swarm pinning:
+```python
+# Program 6 (CLI step): print one line per node run of the ping-pong of Program 3, part A, so that shell tools can read the log.
+import importlib.metadata as md
+from typing import Annotated, Any
+from scripted import Scripted, call
+from langchain_core.messages import AIMessage, ToolMessage, HumanMessage
+from langchain_core.tools import tool, InjectedToolCallId
+from langchain.agents import create_agent
+from langgraph.prebuilt import InjectedState
+from langgraph.types import Command
+from langgraph.errors import GraphRecursionError
+from langgraph_swarm import create_swarm, create_handoff_tool
 
-```bash
-python -c '
-def simulate_session(turns, sup_ms=650, spec_ms=900, sup_tok=550, spec_tok=1200):
-    sup_calls = len(turns) * 2
-    sup_latency = len(turns) * (sup_ms + spec_ms)
-    sup_tokens = len(turns) * (sup_tok + spec_tok)
+def build(handoff, refunds_script, fraud_script):
+    r = create_agent(Scripted(script=refunds_script), tools=[handoff("fraud")], name="refunds")
+    f = create_agent(Scripted(script=fraud_script), tools=[handoff("refunds")], name="fraud")
+    return create_swarm([r, f], default_active_agent="refunds").compile()
 
-    active = "TriageAgent"
-    swarm_calls = 0
-    swarm_latency = 0
-    swarm_tokens = 0
-    handoffs = 0
-    for idx, needed_agent in enumerate(turns, 1):
-        if needed_agent != active:
-            handoffs += 1
-            swarm_calls += 2
-            swarm_latency += int(spec_ms * 1.45)
-            swarm_tokens += spec_tok + 420
-            active = needed_agent
-        else:
-            swarm_calls += 1
-            swarm_latency += spec_ms
-            swarm_tokens += spec_tok
-        print(f"Turn {idx} [{needed_agent:<13}] -> active_agent={active:<13} | cum_swarm_calls={swarm_calls:>2} vs hub_calls={idx*2:>2}")
 
-    print(f"\nSummary (8 turns, {handoffs} handoffs):")
-    print(f"  Hub Supervisor : {sup_calls:>2} calls | {sup_latency:>6,} ms | {sup_tokens:>6,} tokens")
-    print(f"  Sticky Swarm   : {swarm_calls:>2} calls | {swarm_latency:>6,} ms | {swarm_tokens:>6,} tokens")
-    print(f"  Savings        : {sup_calls - swarm_calls:>2} calls | {sup_latency - swarm_latency:>6,} ms | {sup_tokens - swarm_tokens:>6,} tokens")
-
-turns = ["BillingAgent", "BillingAgent", "BillingAgent", "TechSupport", "TechSupport", "TechSupport", "TechSupport", "BillingAgent"]
-simulate_session(turns)
-'
+app = build(lambda a: create_handoff_tool(agent_name=a), [call("transfer_to_fraud")], [call("transfer_to_refunds")])
+n = 0
+try:
+    for chunk in app.stream({"messages": [("user", "My refund for order 88 is stuck.")]}, {"recursion_limit": 13}, stream_mode="updates"):
+        for node in chunk:
+            n += 1; print(f"step {n:>2} {node}")
+except GraphRecursionError: print("stopped: GraphRecursionError")
 ```
-
-**Expected Output:**
 
 ```text
-Turn 1 [BillingAgent ] -> active_agent=BillingAgent  | cum_swarm_calls= 2 vs hub_calls= 2
-Turn 2 [BillingAgent ] -> active_agent=BillingAgent  | cum_swarm_calls= 3 vs hub_calls= 4
-Turn 3 [BillingAgent ] -> active_agent=BillingAgent  | cum_swarm_calls= 4 vs hub_calls= 6
-Turn 4 [TechSupport  ] -> active_agent=TechSupport   | cum_swarm_calls= 6 vs hub_calls= 8
-Turn 5 [TechSupport  ] -> active_agent=TechSupport   | cum_swarm_calls= 7 vs hub_calls=10
-Turn 6 [TechSupport  ] -> active_agent=TechSupport   | cum_swarm_calls= 8 vs hub_calls=12
-Turn 7 [TechSupport  ] -> active_agent=TechSupport   | cum_swarm_calls= 9 vs hub_calls=14
-Turn 8 [BillingAgent ] -> active_agent=BillingAgent  | cum_swarm_calls=11 vs hub_calls=16
-
-Summary (8 turns, 3 handoffs):
-  Hub Supervisor : 16 calls | 12,400 ms | 14,000 tokens
-  Sticky Swarm   : 11 calls |  8,415 ms | 10,860 tokens
-  Savings        :  5 calls |  3,985 ms |  3,140 tokens
+$ python p6_stream.py > run.txt
+$ awk '/^step/{print $3}' run.txt | paste -sd'>'
+refunds>fraud>refunds>fraud>refunds>fraud>refunds>fraud>refunds>fraud>refunds>fraud>refunds
+$ awk '/^step/{k++; a[k]=$3} END{n=0; for(i=3;i<=k;i++) if (a[i]==a[i-2] && a[i]!=a[i-1]) n++; print n " handoffs that go straight back, in " k " node runs"}' run.txt
+11 handoffs that go straight back, in 13 node runs
+$ awk '/^step/{print $3}' run.txt | sort | uniq -c
+      6 fraud
+      7 refunds
 ```
 
-### Workflow 2: Verify `ABAB` Ping-Pong Cycle Breaker & Tool-Call Parity
+The first line is the path of the conversation; a path of two names repeating is the shape of the loop. The second counts the handoffs that go straight back to the agent two steps earlier: 11 in 13 runs, which is every handoff after the first two. The third counts runs per agent; two agents with nearly equal counts and nothing else in the log is a ping-pong. A healthy run has a few handoffs and then a long stretch on one agent.
 
-Contrast an unguarded `BillingAgent <-> FraudReview` ping-pong loop against a guarded `ABAB` cycle breaker while asserting strict `tool_call_id` parity on every transfer:
-
-```bash
-python -c '
-def run_handoff_chain(use_cycle_breaker: bool, max_handoffs: int = 5):
-    routing_rules = {
-        "TriageAgent": "BillingAgent",
-        "BillingAgent": "FraudReview",
-        "FraudReview": "BillingAgent",
-    }
-    history = [{"role": "user", "content": "Why was my card refund flagged?"}]
-    active = "TriageAgent"
-    visited_edges = set()
-    handoffs = 0
-
-    for step in range(1, max_handoffs + 2):
-        nxt = routing_rules.get(active)
-        if not nxt:
-            break
-        edge = (active, nxt)
-        if use_cycle_breaker and (edge in visited_edges or nxt in {e[0] for e in visited_edges}):
-            print(f"[BREAKER] Step {step}: cycle detected ({active} -> {nxt}); escalating to HumanEscalation")
-            active = "HumanEscalation"
-            break
-        if handoffs >= max_handoffs:
-            print(f"[CAP] Step {step}: hit max_handoffs={max_handoffs}; aborting loop")
-            break
-        visited_edges.add(edge)
-        call_id = f"call_{step}"
-        history.append({"role": "assistant", "agent": active, "tool_call_id": call_id, "tool": f"transfer_to_{nxt}"})
-        history.append({"role": "tool", "tool_call_id": call_id, "content": f"Transferred to {nxt}"})
-        handoffs += 1
-        print(f"  Hop {handoffs}: {active} -> {nxt} (paired {call_id})")
-        active = nxt
-
-    call_ids = [m["tool_call_id"] for m in history if m["role"] == "assistant"]
-    res_ids = [m["tool_call_id"] for m in history if m["role"] == "tool"]
-    assert call_ids == res_ids, "Unpaired tool_call_id detected!"
-    print(f"  Final agent={active} | total_handoffs={handoffs} | tool_pairing_valid={call_ids == res_ids}\n")
-
-print("=== Mode A: Unguarded Ping-Pong ===")
-run_handoff_chain(use_cycle_breaker=False, max_handoffs=5)
-print("=== Mode B: Guarded ABAB Cycle Breaker ===")
-run_handoff_chain(use_cycle_breaker=True, max_handoffs=5)
-'
-```
-
-**Expected Output:**
+### Step 2: check the versions and whether the package is the one you think
 
 ```text
-=== Mode A: Unguarded Ping-Pong ===
-  Hop 1: TriageAgent -> BillingAgent (paired call_1)
-  Hop 2: BillingAgent -> FraudReview (paired call_2)
-  Hop 3: FraudReview -> BillingAgent (paired call_3)
-  Hop 4: BillingAgent -> FraudReview (paired call_4)
-  Hop 5: FraudReview -> BillingAgent (paired call_5)
-[CAP] Step 6: hit max_handoffs=5; aborting loop
-  Final agent=BillingAgent | total_handoffs=5 | tool_pairing_valid=True
-
-=== Mode B: Guarded ABAB Cycle Breaker ===
-  Hop 1: TriageAgent -> BillingAgent (paired call_1)
-  Hop 2: BillingAgent -> FraudReview (paired call_2)
-[BREAKER] Step 3: cycle detected (FraudReview -> BillingAgent); escalating to HumanEscalation
-  Final agent=HumanEscalation | total_handoffs=2 | tool_pairing_valid=True
+$ python -c "import importlib.metadata as m; [print(p, m.version(p)) for p in ('langgraph','langgraph-swarm','langchain','langchain-core')]"
+langgraph 1.3.6
+langgraph-swarm 0.1.0
+langchain 1.7.1
+langchain-core 1.9.8
 ```
 
-### Workflow 3: Audit Handoff Context Filtering & Scratchpad Scrubbing
+The package is archived, so a bug in it will not be fixed there. Pin the version, or copy the handoff tool into your code: it is a short function, and Program 3 shows a variant of it with one extra condition.
 
-Verify that `[INTERNAL_SCRATCHPAD]` policy notes and raw `sql_dump` tool payloads are scrubbed before handing off to `RefundsAgent`, leaving a clean user transcript plus typed `HANDOFF_BRIEF`:
+### Step 3: print the active agent at the start of every turn
 
-```bash
-python -c '
-import re
+The simplest logging for a swarm is one line per user turn: the active agent before the turn, the one after, and the number of handoffs in between. With a checkpointer you can read `app.get_state(config).values.get("active_agent")`; Program 2 printed it from the result of each turn. A conversation whose active agent changes on most turns is telling you that the routing instruction needs work.
 
-raw_messages = [
-    {"role": "user", "content": "My invoice INV-8841 shows a duplicate charge of 299 USD."},
-    {"role": "assistant", "agent": "BillingAgent", "content": "[INTERNAL_SCRATCHPAD: fraud_risk=0.82, vip_tier=platinum, secret_rule=do_not_reveal_threshold] Checking ledger."},
-    {"role": "tool", "tool": "sql_dump", "content": "RAW_SQL_DUMP_ROW_1..40: account_pin=9921 internal_margin=0.41 status=duplicate"},
-    {"role": "assistant", "agent": "BillingAgent", "content": "I confirmed invoice INV-8841 has a duplicate charge and am transferring you to Refunds."},
-]
+### Step 4: keep the "answer or hand over" test per agent
 
-def sanitize_for_handoff(messages, source_agent, target_agent, summary):
-    cleaned = []
-    leaked_tokens_removed = 0
-    for m in messages:
-        if m["role"] == "tool":
-            leaked_tokens_removed += len(m["content"].split())
-            continue
-        text = re.sub(r"\[INTERNAL_SCRATCHPAD:[^\]]*\]\s*", "", m["content"])
-        if text != m["content"]:
-            leaked_tokens_removed += len(m["content"].split()) - len(text.split())
-        cleaned.append({"role": m["role"], "content": text})
-    cleaned.append({"role": "system", "content": f"HANDOFF_BRIEF from {source_agent} to {target_agent}: {summary}"})
-    return cleaned, leaked_tokens_removed
+Program 5's shape is a regression test: a fixed list of requests with the right action (answer, or hand over to whom) for each agent, run after every edit of an agent's instruction. Include the requests that mention two topics. Count false handoffs separately from missed handoffs: a false handoff starts a loop, and a missed one is just a worse answer.
 
-filtered, removed = sanitize_for_handoff(
-    raw_messages,
-    "BillingAgent",
-    "RefundsAgent",
-    "Customer reports duplicate 299 USD charge on INV-8841; ledger confirmed duplicate."
-)
-print(f"Filtered messages: {len(filtered)} (dropped/scrubbed {removed} internal tokens)")
-for idx, msg in enumerate(filtered, 1):
-    role = msg["role"]
-    content = msg["content"]
-    print(f"  {idx}. [{role}] {content}")
-has_leak = any("INTERNAL_SCRATCHPAD" in m["content"] or "account_pin" in m["content"] for m in filtered)
-print(f"Scratchpad/PII leak detected: {has_leak}")
-'
-```
+---
 
-**Expected Output:**
+## 6. Going Deeper
 
-```text
-Filtered messages: 4 (dropped/scrubbed 8 internal tokens)
-  1. [user] My invoice INV-8841 shows a duplicate charge of 299 USD.
-  2. [assistant] Checking ledger.
-  3. [assistant] I confirmed invoice INV-8841 has a duplicate charge and am transferring you to Refunds.
-  4. [system] HANDOFF_BRIEF from BillingAgent to RefundsAgent: Customer reports duplicate 299 USD charge on INV-8841; ledger confirmed duplicate.
-Scratchpad/PII leak detected: False
-```
+**What the documentation says now.** The `langgraph-swarm` README (opened 2026-12-29) shows the package's two pieces: `create_swarm([...], default_active_agent=...)` and `create_handoff_tool(agent_name=..., description=...)`, and states that the repository was archived on 14 December 2026. The LangChain handoffs page (opened the same day) defines a handoff as behaviour that "changes dynamically based on state": tools update a state variable such as `active_agent`, which "persists across turns", and a `Command` triggers the transition. It describes two implementations, middleware that changes the system prompt and the tool list for the current step (a single agent), and subagent handoffs through `Command.PARENT`. It says the middleware version is simpler and should be the default for most cases. It recommends handoffs when you need sequential constraints, when the user should talk directly to the specialist across states, and for multi-stage flows, with the example of collecting a warranty id before a refund. And it warns about the two things this lesson measured: that a handoff updates shared history rather than replacing it, so the receiving agent may still see earlier messages unless you filter them; and that the receiving agent needs the tool result that pairs with the call.
 
-### Hands-On Exercises
+**Where a swarm is the right choice.** When the user should talk to the specialist and not through a manager, when conversations stay on one topic for several turns, and when the specialists are few and well separated. The count of Program 1 shows the saving: one call per stay turn. It also shows what the saving is made of, because it is paid for by a shared context.
 
-1. **Dynamic Tool Exclusion:** Modify Workflow 2 so each agent's available `transfer_to_*` tool list filters out any agent in `visited_agents_this_turn`, confirming `FraudReview` cannot even propose `transfer_to_BillingAgent` once `BillingAgent` transferred to it.
-2. **Preserve Handoff Tool Calls While Stripping Debug Tools:** In Workflow 3, add a paired `transfer_to_RefundsAgent` `assistant`/`tool` turn to `raw_messages` and ensure `sanitize_for_handoff` preserves that transfer pair while still stripping `sql_dump`.
-3. **Optional Live OpenAI Agents SDK Probe (Requires API Key & `openai-agents`):** Define a `TriageAgent` and `BillingAgent` connected via `handoff(billing_agent, input_filter=...)`, send two follow-up billing turns, and verify `last_agent` stays `BillingAgent` without re-invoking `TriageAgent`.
+**Where it is not.** When the specialists are many, because every agent needs a handoff tool for each peer it may pass to (with n agents that is up to n × (n − 1) tools, and Program 3's guard sees only the pairs it has been told about). When requests mix topics and need several specialists at once, which is a fan-out and belongs to lesson 02. And when you need one place that decides that the work is finished, which a peer-to-peer system does not have.
 
-### Independent Challenge
+**Context and the argument against filtering.** Cognition's post "Don't Build Multi-Agents" (12 June 2025, opened 2026-12-29) argues for the opposite of Program 4: that agents should share full traces and not only individual messages, and that actions carry implicit decisions which conflict when agents act on partial context. Both positions can be right for different systems. A swarm's agents talk to the same user about one thread, and sharing the thread is the point. A filter makes sense where what one agent wrote is irrelevant or sensitive for the next. Program 4 measures the costs on each side (661 tokens against 23 or 37, and the order id lost when the note was empty), and the decision is yours.
 
-A travel-concierge swarm connects `FlightAgent`, `HotelAgent`, and `LoyaltyPointsAgent` over a shared thread. Whenever a traveler asks *"Apply my 40,000 loyalty points to both my delayed flight rebooking and tonight's hotel extension"*, `FlightAgent` transfers to `LoyaltyPointsAgent`, which applies points to the flight, sees `"hotel extension"`, transfers to `HotelAgent`, which notices `"points balance"` and transfers back to `LoyaltyPointsAgent`. Explain why a pure Swarm fails on *simultaneous multi-domain* turns and redesign the routing rule cleanly.
+**What the research found about this failure.** In the MAST study (Cemri et al., arXiv 2503.13657, 1,642 annotated traces from 7 frameworks) step repetition accounts for 15.7% of the annotated failures and not recognising that the task is complete for 12.4%, and a ping-pong is both: the same step again and again, and no agent recognising that nothing is progressing. These are shares of the failures the authors found in their frameworks and tasks, and a swarm built on a different framework will not match them. Program 3 reproduces the shape of the failure and does not measure its rate.
 
-<details><summary>Architectural Discussion</summary>
+**Guards that work, and what they cost.** A hop budget per turn (a count of handoffs since the user's last message) is the simplest, and it stops loops of any length at a fixed cost; it also stops a legitimate chain that is longer than the budget. A visited set (Program 3's rule) stops a handoff back to an agent that already passed the turn on, and lets a longer legitimate chain through. A check on the state (a handoff must change something the next agent can use, such as a field in the note) stops a handoff that carries nothing. They combine. The recursion limit stays as the last brake, set from the number of calls you can afford.
 
-1. **Recognize when Swarm loses to a Plan-and-Execute / Orchestrator:** Pure peer-to-peer handoffs excel when turns are **sequentially localized** (`active_agent` handles a sub-conversation before handing off). A single prompt requiring coordinated mutations across *multiple* specialists simultaneously (`Flight + Hotel + Loyalty`) belongs in a **Parallel Pipeline** or **Orchestrator-Worker** sub-workflow rather than linear peer relay.
-2. **Prevent Ping-Pong on Mixed Intents:** Keep `visited_in_turn` protection (`Loyalty -> Hotel` cannot bounce back to `Loyalty`), or let `TriageAgent` split multi-intent queries into sub-tasks via an orchestrator node before dropping into sticky `active_agent` mode for follow-up Q&A.
+**What is not in this lesson.** I did not run a swarm with a real hosted model, did not test persistence of the active agent across process restarts (it depends on the checkpointer you choose), and did not run the middleware version of handoffs that the documentation recommends as the default, so what I say about it comes from the page.
 
+---
+
+## 7. Hands-On Lab: Break the Swarm, Then Stop It
+
+**Goal.** Reproduce the loop and the context leak, then make each stop with the smallest change.
+
+### Step 1: price a different conversation
+
+In Program 1, add `"AAAABBBBAAAA"` and `"ABCCBAABCCBA"` to the list of conversations. Predict the swarm's calls for each (12 plus the number of switches) and check. Then change `USER, ANSWER = 100, 200` to `100, 400` and read the swarm's context column.
+
+### Step 2: make the loop longer than the guard
+
+In Program 3, add a third scripted peer, `compliance`, so that `refunds` hands to `fraud`, `fraud` hands to `compliance`, and `compliance` hands to `refunds`. Predict whether the guard of part B stops the cycle and after how many node runs, then run it.
+
+### Step 3: use a hop budget instead
+
+In Program 3, replace the guard's visited-set rule with a count: refuse when the number of handoff tool messages since the user's last message is 2 or more. Run the two-peer loop and the three-peer loop and compare the node runs.
+
+### Step 4: leak the other way
+
+In Program 4, make the note empty and look at what shipping saw. Then write the note by hand for the first turn only and decide what the minimum note is for shipping to answer "when does my parcel arrive?". The answer should be a field the next agent cannot do without, not a summary of the conversation.
+
+### Change one thing and predict
+
+In Program 1, change `ANSWER` from 200 to 400 and predict the swarm's context total for `AABBAABBAABB`. The supervisor's column is 1,200 now.
+
+<details>
+<summary>Answer</summary>
+
+The history before turn k is (100 + 400) × (k − 1) = 500 × (k − 1) tokens, so the total over 12 turns is 500 × (0 + 1 + ... + 11) + 12 × 100 = 500 × 66 + 1,200 = **34,200**. (Running it prints 34,200.) The supervisor's column does not move, because the specialist reads only the task. The swarm's context cost grows with the length of the answers, quadratically with the number of turns, and the number of calls (17) does not change at all.
+</details>
+
+### Stretch
+
+Write a `swarm_report(messages)` function that, from a finished run's message list, returns the sequence of agents, the number of handoffs, and the longest stretch of strict alternation between two agents, and use it on Program 3's two runs. No solution is given.
+
+### What you should have noticed
+
+A swarm saves calls and shares context, and both follow from the same design: nobody is between the user and the specialist, and nobody is in charge. What you have to supply, in exchange, is what a supervisor gave for free: a rule that ends a loop, a decision about what the next agent may see, and a test of the decision to hand over.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: Some conversations run for a long time and the log shows two agents taking turns.</b></summary>
+
+**Situation.** A few conversations make dozens of model calls and end in an error at the recursion limit, or do not end.
+
+**Question.** What do you check and add?
+
+**Answer.** Print the sequence of agents for the failing conversations and count the handoffs that go straight back (Section 5). If two agents alternate, find the request that started it and test whether the first handoff should have happened (Program 5's test). Add a rule to the handoff tool (a visited set or a hop budget), decide what the refusal says so that the agent can still act (answer, or escalate to a human with the trace), and set the recursion limit from the number of calls you can afford, not from the default.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: The next agent mentions something that only the previous agent should have known.</b></summary>
+
+**Situation.** An agent repeats, or acts on, a detail from an earlier agent's part of the conversation that it had no reason to see.
+
+**Question.** How do you confirm the leak, and what do you change?
+
+**Answer.** Put a marker string in the first agent's output in a test and read what the second agent's first model call received (Program 2's last line and Program 4). If the stock handoff passes the whole history, decide what the next agent needs and pass that as a note, with a filter that keeps the handoff call and its result together. Test the filter with an empty note too, to see what the next agent can no longer do.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: After a handoff the next agent asks the user for information the user already gave.</b></summary>
+
+**Situation.** The user named an order or an account earlier in the conversation, and the new agent asks again.
+
+**Question.** What went wrong, and what do you check?
+
+**Answer.** Either the history was filtered and the note left the detail out (Program 4's empty note), or the detail was never written to a place the next agent reads. Check the note for the fields the next agent cannot do without, and make the handing agent's tool require them (a non-empty `order_id` in the tool's arguments), so that a handoff without them fails at the tool and not at the user.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Stripping `ToolMessage` records without stripping the parent `assistant.tool_calls`:** Removing `role="tool"` entries during an input filter while leaving the matching `tool_call_id` inside the `assistant` turn guarantees an immediate `400 BadRequestError` from OpenAI/Anthropic APIs. Always strip **matched pairs** or emit a synthetic transfer `ToolMessage`.
-- **Sharing raw system prompts or internal fraud flags across agent handoffs:** Forwarding internal agent system notes or `[INTERNAL_SCRATCHPAD]` markers causes the receiving specialist to act on foreign tool rules or accidentally disclose internal scoring policies to the end user.
-- **Using Swarm when every user turn touches multiple unrelated domains:** If users jump rapidly across `3+` specialists on nearly every message ($H \approx T$), Swarm loses its sticky-turn advantage and degenerates into noisy multi-hop bouncing; use a central supervisor or parallel pipeline instead.
-- **Relying only on `max_turns = 25` to stop loops:** Allowing `25` silent intra-turn transfers still wastes `20+` seconds and tens of thousands of tokens before crashing. Enforce `max_handoffs_per_turn <= 3` plus `ABAB` cycle breaking.
+- **What is a swarm?** A set of peer agents, each with tools to hand the conversation to another, and a state field (the active agent) that says who answers the next message. There is no supervisor in the loop.
+- **What does it save and what does it cost?** It saves the deciding and finishing calls: 17 calls for a 12-turn conversation with 5 switches against 36 for a supervisor, and 4 against 9 on the real framework with scripted models. It costs context, because every agent reads the shared history: 21,000 tokens against 1,200 for the specialists in the same count.
+- **What does a handoff change?** The active-agent field and the messages. In `langgraph-swarm` the stock tool writes the state's messages plus a tool result, and `active_agent` stays `None` until the first handoff.
+- **How does a swarm loop forever?** Two peers each hand a request to the other. In Program 3 the stock tools made 25 node runs and were stopped only by the recursion limit; a handoff tool that refused a handoff back to an agent that had already passed the turn on ended it in 2.
+- **Can you trust a small model to hand over only when it should?** Not without a test. Under a plain instruction Qwen2.5-0.5B-Instruct handed over all 12 requests, including 6 that were the active agent's own, and Qwen2.5-1.5B-Instruct handed over 4 of those 6. A rule in the instruction brought both to 10 of 12, and the requests that mentioned a second topic stayed hard.
+- **What should the next agent see?** The stock handoff passes everything (661 tokens in Program 4, including text the next agent had no use for). A filter with a note passed 37 tokens and kept the order id, and with an empty note it passed 23 tokens and lost it. Write the note so that it holds what the next agent cannot do without.
+- **Is the package safe to depend on?** Its repository was archived on 14 December 2026. The mechanism (a state field and a handoff tool that returns a `Command`) is small enough to keep in your own code, and the LangChain documentation describes it without the package.
+- **When is a swarm the wrong choice?** When there are many specialists, when a request needs several of them at once, and when something has to decide that the work is finished.
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
+## Glossary: terms in one line
 
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Debugging a 400 BadRequestError immediately after a handoff</strong></summary>
-
-A newly added `handoff_input_filter` filters out all `role="tool"` messages to save tokens before invoking `RefundsAgent`. Every handoff now throws `400: An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'`. Why did this happen?
-
-**Validation:** `TriageAgent` initiated the handoff by emitting an `assistant` message containing `tool_calls: [transfer_to_RefundsAgent]`. The filter deleted the matching `role="tool"` confirmation message while leaving the `assistant` `tool_calls` array intact. Fix by either preserving paired handoff `ToolMessage` confirmations or stripping *both* the `assistant.tool_calls` entry and its `ToolMessage` together when converting history into a `HandoffBrief`.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Breaking a subtle 3-agent handoff triangle (`A -> B -> C -> A`)</strong></summary>
-
-Engineering added a `last_agent != target_agent` check (blocking `A -> B -> A` immediate reversals), yet QA found a `3`-agent triangle (`Triage -> Billing -> Fraud -> Triage -> Billing -> ...`) that still runs until `max_turns` expires. What minimal data structure closes all `N`-agent cycles?
-
-**Validation:** Checking only `target != prev_agent` catches 2-cycles (`ABAB`) but misses 3-cycles (`ABCABC`). Maintaining a per-turn `visited_in_turn: set[str]` across the entire turn—and routing any attempt where `target_agent in visited_in_turn` (or hitting `max_handoffs_per_turn`) directly to `HumanEscalation`—provably terminates all arbitrary-length cycles within $|V|$ hops.
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Auditing cross-turn stickiness in multi-turn chat</strong></summary>
-
-Users report that after `TriageAgent` transfers them to `TechSupport`, their very next follow-up question (*"How do I reset my API key?"*) unexpectedly routes back through `TriageAgent`, adding `+800 ms` per turn. What runtime state was not persisted?
-
-**Validation:** `active_agent` was reset to `"TriageAgent"` at the start of every new HTTP request instead of being persisted in the session checkpointer/database (`SwarmState.active_agent`). Persisting `active_agent` per `thread_id` allows subsequent user messages to enter `TechSupport` directly until a new handoff occurs.
-
-</details>
-
-### Checkpoint Quiz
-
-1. How does a Swarm pattern eliminate central supervisor inference calls on multi-turn specialist conversations?
-2. What happens on OpenAI/Anthropic APIs if `Agent A` emits `transfer_to_B` (`tool_call_id="c1"`) and the runtime switches to `Agent B` without appending a matching `ToolMessage`?
-3. Name two risks of passing raw unedited `MessagesState` across a peer-to-peer handoff.
-4. Why is `target != previous_agent` insufficient as a cycle breaker, and what replaces it?
-5. When is a centralized supervisor or parallel pipeline strictly preferable to a peer-to-peer Swarm?
-
-<details><summary>Answers</summary>
-
-1. By persisting `active_agent` across user turns so incoming follow-up messages route directly to the currently pinned specialist without re-invoking a central triage router.
-2. The provider returns `400 BadRequestError` because every `assistant` message carrying `tool_calls` must be followed by corresponding `tool` result messages before another turn can proceed.
-3. (a) Leaking private `[INTERNAL_SCRATCHPAD]`/policy scores or PII to downstream customer-facing agents, and (b) confusing the receiving specialist with foreign tool call traces and bloated context tokens.
-4. `target != previous_agent` fails to catch `3+`-agent loops (`A -> B -> C -> A`); tracking `visited_in_turn: set[str]` plus `max_handoffs_per_turn` blocks cycles of any length.
-5. When a single user prompt requires coordinated parallel execution across multiple independent specialists simultaneously, or when compliance requires a central audit node on every transition.
-
-</details>
+- **swarm**: a system of peer agents that hand a conversation to one another, with no supervisor.
+- **handoff**: a transfer of the conversation from the active agent to a peer, done by a tool call that changes the state.
+- **active agent**: the agent that answers the next user message, kept in the state and across turns by a checkpointer.
+- **handoff tool**: a tool, usually named `transfer_to_<agent>`, whose result moves the conversation to another agent.
+- **Command**: a LangGraph object that a tool returns to update the state and route to another node, here to a peer agent.
+- **ping-pong**: two agents handing a request back and forth with no change in what either knows.
+- **visited-set guard**: a rule that refuses a handoff to an agent that has already handed the conversation over in this turn.
+- **hop budget**: a limit on the number of handoffs since the user's last message.
+- **handoff note**: what the handing agent writes for the next one, so that the history does not have to be passed on whole.
+- **recursion limit**: the maximum number of steps a graph may run before it raises an error, the last brake on a loop.
 
 ---
 
 ## Further Reading & Sources
 
-- [OpenAI Agents SDK Documentation: Handoffs](https://openai.github.io/openai-agents-python/handoffs/) — official design spec for `handoff()`, `input_filter`, and structured handoff inputs.
-- [GitHub: `langchain-ai/langgraph-swarm-py`](https://github.com/langchain-ai/langgraph-swarm-py) — LangGraph Swarm implementation demonstrating persistent `active_agent` state and `Command` transfers.
-- [GitHub: `openai/swarm`](https://github.com/openai/swarm) — OpenAI's reference lightweight educational swarm/handoff runtime.
-- [Hierarchical Agent Teams](../04-hierarchical-agent-teams/README.md) — contrasting hierarchical team trees against flat peer-to-peer handoff networks.
+Opened for this lesson on 2026-12-29:
+
+- [langgraph-swarm README](https://github.com/langchain-ai/langgraph-swarm-py) - `create_swarm`, `create_handoff_tool`, `active_agent`, and the notice that the repository was archived on 14 December 2026.
+- [LangChain documentation: handoffs](https://docs.langchain.com/oss/python/langchain/multi-agent/handoffs) - state-driven behaviour, middleware and subgraph handoffs, tool-call pairing, persistence across turns, and the caution about shared history.
+- [LangChain documentation: multi-agent](https://docs.langchain.com/oss/python/langchain/multi-agent) - the five patterns and the call comparison.
+- [Don't Build Multi-Agents (Cognition, 12 June 2025)](https://cognition.com/blog/dont-build-multi-agents) - the argument for sharing full traces between agents.
+- [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., arXiv 2503.13657)](https://arxiv.org/abs/2503.13657) - step repetition and not recognising completion among the annotated failure modes.
+- Source of the installed `langgraph_swarm` package (its `handoff.py` and `swarm.py`), read to confirm what the handoff tool writes to the state and the `create_swarm` signature.
+- Models used in Program 5: Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct from the Hugging Face hub, run locally.
+- Every count, token number and decision in the programs: this lesson, run on the versions named above. Nothing in it comes from a real incident or a real company.
 
 ## Next
 
