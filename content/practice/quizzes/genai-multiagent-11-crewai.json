@@ -1,0 +1,527 @@
+{
+  "title": "Multi-Agent 11: CrewAI",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/11-crewai/README.md",
+  "description": "CrewAI 1.15.56 measured with a local stand-in server: the request for one agent and task, backstory and delegation cost, context growth, sequential against hierarchical, a Flow with no model call for its branch, guardrail and max_iter loops, and real small models in a crew.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How big was the request CrewAI sent for one agent with a short backstory and one task, and how much of it was framework wording?",
+      "options": [
+        {
+          "id": "a",
+          "text": "65 tokens, of which 43 were the framework wording"
+        },
+        {
+          "id": "b",
+          "text": "650 tokens, most of it a fixed ReAct format scaffold"
+        },
+        {
+          "id": "c",
+          "text": "22 tokens, because the framework adds no text of its own"
+        },
+        {
+          "id": "d",
+          "text": "304 tokens, with the short backstory counted twice over"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 1 counted 65 tokens in all and 22 tokens in the words supplied, so the framework wording was 43 tokens."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What did the system message of that one-agent request contain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The task text and the expected output, joined into one text"
+        },
+        {
+          "id": "b",
+          "text": "The role, the backstory and the goal, in one fixed form"
+        },
+        {
+          "id": "c",
+          "text": "The list of all coworkers and the tool lists of every agent"
+        },
+        {
+          "id": "d",
+          "text": "The ReAct format rules together with the full list of tools"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The system message was the role, the backstory and the goal. The task description and expected output were in the user message."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A backstory of 245 tokens replaced the short one. What happened to the request, and why does it matter?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grew to 304 tokens, and the backstory is paid on every call"
+        },
+        {
+          "id": "b",
+          "text": "It shrank a little, because a long backstory shortens the task text"
+        },
+        {
+          "id": "c",
+          "text": "It grew to 650 tokens, as the backstory is sent twice per call"
+        },
+        {
+          "id": "d",
+          "text": "It stayed at 65 tokens, since the framework caches the backstory"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The backstory sits in the system message, which is sent again with each call the agent makes, so a long persona is a per-call price."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did allow_delegation set to True add to the request, with the same short backstory?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A longer system message of about 40 tokens, giving 105 tokens"
+        },
+        {
+          "id": "b",
+          "text": "Nothing at all until the agent actually delegates some work"
+        },
+        {
+          "id": "c",
+          "text": "Two coworker tools of about 190 tokens each, giving 444 tokens"
+        },
+        {
+          "id": "d",
+          "text": "A single coworker tool of about 190 tokens, giving 255 tokens in all"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Program 1 went from 65 to 444 tokens, and Lab step 1 printed delegate_work_to_coworker (191) and ask_question_to_coworker (190)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "The delegation cost appears as extra sentences in the system message of the request.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The system message did not mention the tools. The cost was in the tools part of the request, which is easy to miss when you only read the prompt text."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What were the prompt token counts of the four tasks of the sequential crew with the default context?",
+      "options": [
+        {
+          "id": "a",
+          "text": "72, 261, 442 and 623, with a total of 1,398"
+        },
+        {
+          "id": "b",
+          "text": "623, 442, 261 and 72, as later tasks need less"
+        },
+        {
+          "id": "c",
+          "text": "72, 72, 72 and 72, with every task seeing only itself"
+        },
+        {
+          "id": "d",
+          "text": "72, 144, 216 and 288, with a total of 720"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Each later task carried the outputs of the earlier ones, so the request grew with its position in the list."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did context equal to an empty list do to that four-task crew?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cut the answers of the tasks to one sentence each"
+        },
+        {
+          "id": "b",
+          "text": "It made every request 72 tokens, for a total of 288"
+        },
+        {
+          "id": "c",
+          "text": "It left the totals unchanged, since context is only a hint"
+        },
+        {
+          "id": "d",
+          "text": "It raised an error, because every task needs some context"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each task then saw only its own text. The total fell from 1,398 to 288, a factor of about 4.9."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Lab step 2 task 4 was given only task 1 as its context. What was the size of its request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "72 tokens, as if it had no context at all"
+        },
+        {
+          "id": "b",
+          "text": "623 tokens, the same as before the change"
+        },
+        {
+          "id": "c",
+          "text": "261 tokens, the same as task 2 with one answer"
+        },
+        {
+          "id": "d",
+          "text": "442 tokens, the same as task 3 with two answers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One earlier answer in the context gave 261 tokens, and the total fell from 1,398 to 1,036. Tasks 1 to 3 did not change."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did the hierarchical crew compare with the sequential crew on the same two tasks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 calls and 146 tokens against 6 calls and 2,039"
+        },
+        {
+          "id": "b",
+          "text": "3 calls and 900 tokens against 2 calls and 146"
+        },
+        {
+          "id": "c",
+          "text": "4 calls and 600 tokens against 4 calls and 590"
+        },
+        {
+          "id": "d",
+          "text": "6 calls and 2,039 tokens against 2 calls and 146"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The hierarchical run called Team lead, Policy analyst, Team lead, Team lead, Orders analyst, Team lead. The manager calls carried the delegation tools."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the scripted hierarchical run make at least 3 calls for each task?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The guardrail retries each answer twice by default, as a rule"
+        },
+        {
+          "id": "b",
+          "text": "The manager picks, the worker works, the manager closes"
+        },
+        {
+          "id": "c",
+          "text": "The manager checks each answer with a second, separate model"
+        },
+        {
+          "id": "d",
+          "text": "Each task is run once by every agent that is in the crew"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The manager is called to delegate, the coworker is called to do the work, and the manager is called again to finish with the answer."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "The 6 calls of the hierarchical run are an average of what a real manager model does.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The manager was a script that took the shortest path. The numbers are a floor for this process, and a real manager may take more turns."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many model calls did the Flow make for an order within the 30 day window, and for one outside it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0 calls within the window and 1 call outside it"
+        },
+        {
+          "id": "b",
+          "text": "2 calls within the window and 2 calls outside it"
+        },
+        {
+          "id": "c",
+          "text": "1 call within the window and 1 call outside it"
+        },
+        {
+          "id": "d",
+          "text": "1 call within the window and 0 calls outside it"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The branch was a plain comparison in a router method. Only the outside-window step ran a crew to write the customer message."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What decided which branch of the Flow ran?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A router method with a plain Python comparison"
+        },
+        {
+          "id": "b",
+          "text": "A guardrail on the first task of the crew"
+        },
+        {
+          "id": "c",
+          "text": "A manager agent that was asked to pick one"
+        },
+        {
+          "id": "d",
+          "text": "The model, through a labelled tool call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The router returned a label of a Literal type and the listener methods subscribed to that label ran, with no model involved."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What are the installed default retries of a guardrail, and how many calls did a never-valid answer cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5 retries, giving 6 calls for the task as a whole"
+        },
+        {
+          "id": "b",
+          "text": "1 retry, giving 2 calls for the task as a whole, then stop"
+        },
+        {
+          "id": "c",
+          "text": "3 retries, giving 3 calls for the task as a whole, then stop"
+        },
+        {
+          "id": "d",
+          "text": "3 retries, giving 4 calls for the task"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The first try plus three retries made 4 calls, and then the task raised an exception about failing guardrail validation after 3 retries."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the retry request after a failed guardrail carry in its last user message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The outputs of every other task in the crew, in list order"
+        },
+        {
+          "id": "b",
+          "text": "Only the original task text, repeated again word for word"
+        },
+        {
+          "id": "c",
+          "text": "A fresh persona for the agent, picked at random by the framework"
+        },
+        {
+          "id": "d",
+          "text": "The error text and the previous result, with a request to retry"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The message ended with the validation error, a heading for the previous result with the rejected answer, and a line asking to try again."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "An agent never finished and kept calling its tool. How many model calls did the default max_iter allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An unlimited number of calls, until somebody stops the run by hand"
+        },
+        {
+          "id": "b",
+          "text": "4 calls, because the default of the installed code is set to 3, as in the lab"
+        },
+        {
+          "id": "c",
+          "text": "20 calls, which is the default that the agents page shows"
+        },
+        {
+          "id": "d",
+          "text": "26 calls, the installed default of 25 plus a final call without tools"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The installed code gave max_iter 25, while the agents page gave 20. With the default the run made 25 calls that offered tools and 1 more without them."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why did max_iter equal to 3 produce 4 model calls?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three tasks were run and then one more call for the manager agent"
+        },
+        {
+          "id": "b",
+          "text": "Three calls offered the tool and a fourth offered none, forcing an answer"
+        },
+        {
+          "id": "c",
+          "text": "One call was made for each retry and one more for the guardrail"
+        },
+        {
+          "id": "d",
+          "text": "The first call is always repeated one more time by the framework itself"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "After the budget was spent the framework made one more call with no tools offered, which is where the scripted model gave its best-effort text."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about the real-model run of Program 6 are supported by the output?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The crew corrected every wrong answer of the model"
+        },
+        {
+          "id": "b",
+          "text": "Qwen2.5-0.5B-Instruct got 9 of 12 right inside crews"
+        },
+        {
+          "id": "c",
+          "text": "Qwen2.5-1.5B-Instruct got 10 of 12 right inside crews"
+        },
+        {
+          "id": "d",
+          "text": "No output contained leftover Thought or Final Answer text"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "The first three are in the output. Both models got 478 + 718 wrong, so the crew did not repair the model arithmetic."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The installed version needed the litellm package for a model name with the openai prefix and a local base URL.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "litellm was not installed in the environment and the crews ran, so on this version that path went through the native provider integration."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Which setting made the telemetry check of the lesson report that telemetry was disabled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only a crew argument that is named tracing, being set to false, with nothing else"
+        },
+        {
+          "id": "b",
+          "text": "Nothing in particular, because the check always said it was off"
+        },
+        {
+          "id": "c",
+          "text": "Either CREWAI_DISABLE_TELEMETRY or OTEL_SDK_DISABLED set to true"
+        },
+        {
+          "id": "d",
+          "text": "Only the share_crew argument being set to false on the crew"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With no switch the check said False. Each of the two variables on its own turned it to True."
+    }
+  ]
+}
