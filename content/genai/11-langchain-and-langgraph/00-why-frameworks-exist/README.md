@@ -193,6 +193,8 @@ one owner: SDK 0, worker 2               layers=[0, 2]     max requests= 3   wor
 
 The request counts match what Program 1 measured: `3`, `9`, `27`, `3`. The wall times are **not** measurements. They assume that every attempt runs into a 10-second timeout, which is a made-up round figure, and a single backoff curve; they are there to show the order of magnitude: a call that fails slowly can occupy a worker for minutes, not seconds, once layers stack. The general formula is `attempts = (1 + R_sdk) x (1 + R_fw) x (1 + R_app)`.
 
+<!-- play: genai-lc-retry -->
+
 ### Program 3: what the framework gives you on a successful call
 
 This stand-in returns success, in the documented chat-completions shape, once as a normal response and once as a stream of chunks. The same two calls then go through the SDK and through LangChain.
