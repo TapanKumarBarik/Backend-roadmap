@@ -13,21 +13,28 @@
 > [!TIP]
 > **Free PDF Notes:** [Download SD-S-001.pdf](/notes/system-design/SD-S-001.pdf)
 
-## Workshop · Thirty customers per second
+## Workshop · Design an AI Chatbot at Scale
 
-A bookshop assistant starts repeating answers during a sale. Customers refresh their tabs, the queue grows and one order receives a newer return policy. Where should you intervene?
+Maya asks whether she can return her atlas on day 17. Her train enters a tunnel. When she reconnects, the assistant changes its answer. Follow the request through the order service, policy lookup and response stream to find out why.
 
-Think of a numbered counter ticket. Two people presenting the same receipt for the same turn should see its recorded outcome. A different customer must never inherit that result.
+The 77-minute episode has 30 chapters and 12 labs. The [illustrated guide](/notes/genai/chatbot.pdf) includes worked examples, interview questions and a chapter index on pages 17–18. These times refer to episode 12. The introduction and the RAG course have separate timelines.
 
-| Exercise | Related chapter | What to test |
+| Episode 12 | Exercise | Predict before you run it |
 | --- | --- | --- |
-| Capacity | 1:26 | Can you deploy exactly six replicas and promise low latency? |
-| Evidence | 1:03 | What if the purchase policy is unavailable? |
-| Backlog | 1:26 | What if traffic falls only to 25 per second? |
+| 00:09:49 | First token | What happens to the first word if the queue adds 200 ms? |
+| 00:12:25 | Capacity | How many replicas do 90 streams need at 16 slots per replica? |
+| 00:14:52 | Backlog | How many turns are waiting after one minute at 30 arrivals and 25 completions per second? |
+| 00:17:23 | Replay | What if the same turn ID arrives with a different message? |
+| 00:22:31 | Context | Can a fourth 300-token passage fit? |
+| 00:25:10 | Evidence | Which edition applies to Maya’s purchase? |
+| 00:30:18 | Evaluation | How many of 100 questions still have a supported answer? |
+| 00:38:14 | Stream | Which event comes after the phone commits event eight? |
+| 00:40:48 | Retries | How many attempts can two retrying layers produce? |
+| 00:46:00 | Cache | Can two customers safely share a return decision? |
+| 00:58:54 | Cost | How much does removing 100 output tokens save? |
+| 01:09:35 | Release | Should an isolation failure block a faster version? |
 
-**Try it.** Try 30 arrivals and 25 completions per second. Then add retries at two layers and compare raw attempts with deduplicated work.
-
-The times above refer to the short architecture introduction. The [illustrated guide](/notes/genai/chatbot.pdf) includes the calculations, a paper walkthrough and interview questions. Extract the [offline workshop](/downloads/genai/chatbot-workshop.zip), open `index.html` for the exercises and run `python workshop.py` for the reference example. The Python simulator runs locally with no credentials. It uses deterministic policy checks and a sequential in-memory store. The two existing videos cover the architecture and retrieval background. The scaling drills extend those chapters.
+For the Python walkthrough at 51:17, extract the [offline workshop](/downloads/genai/chatbot-workshop.zip). Run `python workshop.py` with Python 3.10 or newer, then open `index.html` to try the exercises. The simulator uses one process and an in-memory store. It needs no credentials.
 
 ## Roadmap
 

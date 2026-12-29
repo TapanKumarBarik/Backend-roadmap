@@ -10,6 +10,8 @@ import '../../styles/video.css';
 
 const TransformerWorkshop = lazy(() => import('./TransformerWorkshop.jsx'));
 
+const ChatbotWorkshop = lazy(() => import('./workshops/chatbot.js'));
+
 const workshops = {
   'qLN9Achk-9A': TransformerWorkshop,
   xFPFVTGfEEY: lazy(() => import('./KvWorkshop.jsx')),
@@ -19,8 +21,8 @@ const workshops = {
   '3IG7HM7k0VA': lazy(() => import('./PagedWorkshop.jsx')),
   uQzAnb1wbBU: lazy(() => import('./RagWorkshop.jsx')),
   uVEzrCp1WYI: lazy(() => import('./workshops/hnsw.js')),
-  EsNLOrR1Vsc: lazy(() => import('./workshops/chatbot.js')),
-  '3y4OiIC7cDg': lazy(() => import('./workshops/chatbot.js'))
+  EsNLOrR1Vsc: ChatbotWorkshop,
+  '3y4OiIC7cDg': ChatbotWorkshop
 };
 
 // The video (or videos) of a module, from the channel's registry (content/videos.json, docs/VIDEOS.md), shown at the top of
@@ -33,8 +35,11 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
   const [picked, setPicked] = useState(0);
   // null: the thumbnail is showing; a number: the player is open and started at that second.
   const [start, setStart] = useState(null);
+  const [missing, setMissing] = useState(false);
+  const [showPublic, setShowPublic] = useState(false);
   const video = videos[picked] || videos[0];
   const Workshop = workshops[video.id];
+  const hasLocal = import.meta.env.DEV && Workshop === ChatbotWorkshop && !missing;
   const playlist = playlists.find((p) => p.id === video.playlist);
   const playing = start !== null;
   const notes = notesAddress(video, NOTES); // the video's PDF notes, when it has a lesson id
@@ -54,8 +59,23 @@ export default function LectureVideos({ videos, playlists, allVideos = [], onOpe
     setStart(0);
   }
 
+  // Use one player and one set of exercises. Keep both public videos available locally.
+  if (hasLocal && !showPublic) {
+    return (
+      <Suspense fallback={<p role="status">Loading workshop…</p>}>
+        <Workshop setMissing={setMissing} switchPlayer={
+          <button type="button" onClick={() => setShowPublic(true)}>View YouTube lessons</button>
+        } />
+      </Suspense>
+    );
+  }
+
   return (
     <section className="lecture" aria-label={videos.length > 1 ? LECTURE.many : LECTURE.one}>
+      {hasLocal && <button className="lecture-pick" type="button" onClick={() => {
+        setStart(null);
+        setShowPublic(false);
+      }}>← Back to episode 12 · Design an AI Chatbot at Scale</button>}
       <figure ref={player} className={'video' + (playing ? ' playing' : '')} data-video={video.id}>
         {playing
           ? (

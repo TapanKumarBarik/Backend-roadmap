@@ -70,20 +70,52 @@ function create(root) {
     select
   };
 }
+// Each chapter has a related exercise. A lab can appear in several chapters.
+// jumps identifies the main worked example when opening a lab directly.
 const course = {
-  ...{
-    "title": "Design an AI Chatbot at Scale",
-    "module": "system-design/20-ai-and-genai-system-design/01-llm-application-architecture",
-    "video": "EsNLOrR1Vsc",
-    "paper": "2005.11401",
-    "chapters": [[0, "A demo chatbot is twenty lines of code. What does production need?"], [13, "Demo vs production"], [40, "Client and orchestration layer"], [63, "Prompt construction + retrieval"], [86, "Model gateway"], [110, "Post-processing and storage"], [132, "Stateless model, stateful app"], [159, "Example: FastAPI + Azure OpenAI assistant"], [195, "Recap + interview questions"], [237, "Free notes + what's next"]],
-    "jumps": [4, 2, 3, 3, 4, 4, 6, 6, 2, 4, 8, 8],
-    "slug": "chatbot",
-    "next": ["genai/09-retrieval-augmented-generation/00-why-rag-exists", "Revisit RAG"],
-    "alternate": {
-      "3y4OiIC7cDg": [287, 287, 710, 2888, 64, 64, 710, 3095, 64, 287, 2670, 2670]
-    }
+  title: 'Design an AI Chatbot at Scale',
+  slug: 'chatbot',
+  paper: '2005.11401',
+  chapters: [
+    [0.0, "One book, two answers"],
+    [144.2, "What should this assistant promise?"],
+    [289.6, "Follow a message across the system"],
+    [431.08, "Why a model takes time"],
+    [589.28, "The first eight hundred milliseconds"],
+    [745.2, "Size the first model pool"],
+    [892.88, "What a queue can and cannot fix"],
+    [1043.4, "Make a retry safe"],
+    [1197.68, "Remember the right conversation"],
+    [1351.36, "Pack a prompt without losing the answer"],
+    [1510.48, "Find the policy that belongs to this order"],
+    [1662.8, "Read the original RAG paper"],
+    [1818.88, "Where did the right answer disappear?"],
+    [1976.2, "Give the model a small, checkable job"],
+    [2135.0, "Inside the model serving layer"],
+    [2294.16, "Stream a reply across a broken connection"],
+    [2448.84, "Timeouts, retries and duplicate work"],
+    [2604.6, "Design a safe action boundary"],
+    [2760.76, "Which answers are safe to reuse?"],
+    [2927.12, "Choose what survives a restart"],
+    [3077.36, "Build a tiny help desk in Python"],
+    [3224.6, "Make the example fail on purpose"],
+    [3378.56, "Turn the capacity plan into a simulation"],
+    [3534.32, "What does one day of chat cost?"],
+    [3693.0, "Build a test set that can catch a lie"],
+    [3852.28, "Read a production trace"],
+    [4008.12, "Sale day incident drill"],
+    [4175.6, "Release one change at a time"],
+    [4335.52, "The system design interview"],
+    [4491.84, "One final ride through the system"]
+  ],
+  chapterLabs: [3, 11, 3, 1, 1, 0, 4, 6, 6, 2, 3, 3, 10, 3, 0, 8, 5, 6, 7, 6, 3, 6, 0, 9, 10, 1, 4, 11, 0, 8],
+  jumps: [5, 4, 9, 10, 6, 16, 7, 18, 15, 23, 12, 27],
+  // The public introduction and RAG course have their own timelines.
+  alternate: {
+    EsNLOrR1Vsc: [86, 40, 63, 63, 86, 86, 132, 132, 40, 86, 195, 195],
+    '3y4OiIC7cDg': [287, 287, 710, 2888, 64, 64, 710, 3095, 64, 287, 2670, 2670]
   },
+  next: ['genai/09-retrieval-augmented-generation/00-why-rag-exists', 'Revisit RAG'],
   create
 };
 export default function Workshop(props) {
