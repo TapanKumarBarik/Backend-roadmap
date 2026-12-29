@@ -1,0 +1,106 @@
+/* Four pieces of the LangChain and LangGraph track (group "genait": lib/play/widgets/genaiLc{Memory,Tools,Fusion,Runaway}.js: what memory strategies send and what a window forgets, seven tool calls through the
+   tool node, rank fusion with a weight, a loop that never stops against the recursion limit). The frame, buttons and the step bar are in play.css and play-pieces.css; the classes here start with gt__ so they
+   do not depend on any other genai sheet. */
+
+#content .lec-play { --gt-a: #1d4ed8; --gt-b: #a8400a; --gt-bad: #b3261e; --gt-ok: #1a7f37; --gt-warn: #946200; }
+html[data-theme="dark"] #content .lec-play { --gt-a: #7aa2ff; --gt-b: #f0a35e; --gt-bad: #ff8a80; --gt-ok: #56d364; --gt-warn: #e8bd55; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gt-a: #7aa2ff; --gt-b: #f0a35e; --gt-bad: #ff8a80; --gt-ok: #56d364; --gt-warn: #e8bd55; }
+}
+
+#content .lec-play [hidden] { display: none !important; }
+#content .lec-play .gt__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gt__toy b { color: var(--fg); }
+#content .lec-play .gt__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gt__hint small, #content .lec-play .gt__table small { display: block; margin-top: 2px; font: 500 11.5px/1.4 var(--sans); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gt__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gt__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gt__label { margin: 12px 0 4px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gt__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gt__segwrap { flex-wrap: wrap; }
+#content .lec-play .gt__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gt__slide { display: grid; gap: 4px; margin: 8px 0; }
+#content .lec-play .gt__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gt__slide b { color: var(--fg); }
+#content .lec-play .gt__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gt__check { display: flex; align-items: flex-start; gap: 6px; margin: 8px 0; font-size: 13.5px; line-height: 1.4; color: var(--fg); }
+#content .lec-play .gt__check input { margin: 3px 0 0; flex: none; }
+#content .lec-play .gt__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 14px; margin: 6px 0 10px; }
+#content .lec-play .gt__field { display: grid; gap: 4px; margin: 6px 0; min-width: 0; }
+#content .lec-play .gt__field > span { font: 700 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gt__select { width: 100%; min-width: 0; max-width: 100%; font-size: 14px; }
+
+/* facts */
+#content .lec-play .gt__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gt__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gt__fact--win { border-left-color: var(--gt-ok); background: color-mix(in srgb, var(--gt-ok) 10%, transparent); }
+#content .lec-play .gt__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gt__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gt__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* the token chart: keeping everything dashed grey, the strategy you chose solid, a recorded run as dots */
+#content .lec-play .gt__chart { max-width: 100%; }
+#content .lec-play .gt__svg { display: block; width: 100%; height: auto; max-height: 220px; overflow: visible; }
+#content .lec-play .gt__axis { stroke: var(--fg-muted); stroke-width: 1; }
+#content .lec-play .gt__tick { font: 600 10px var(--mono); fill: var(--fg-muted); }
+#content .lec-play .gt__tick--a { font-weight: 800; }
+#content .lec-play .gt__curve { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+#content .lec-play .gt__curve--all { stroke: var(--fg-muted); stroke-dasharray: 6 4; stroke-width: 1.5; }
+#content .lec-play .gt__curve--you { stroke: var(--gt-a); }
+#content .lec-play .gt__dot { fill: var(--gt-b); stroke: var(--bg); stroke-width: 1.5; }
+
+/* the 17 messages: kept cells solid, cut cells dashed and struck through (not colour alone) */
+#content .lec-play .gt__cells { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+#content .lec-play .gt__cell { display: grid; place-items: center; width: 28px; height: 28px; font: 700 11.5px var(--mono); color: var(--fg); border: 1px solid var(--border-strong); background: var(--area-tint); }
+#content .lec-play .gt__cell.is-cut { border-style: dashed; background: transparent; color: var(--fg-muted); text-decoration: line-through; }
+#content .lec-play .gt__cell.is-name { outline: 2px solid var(--gt-b); outline-offset: 1px; }
+
+/* tables */
+#content .lec-play .gt__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gt__table { display: table; width: 100%; min-width: 320px; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gt__table th, #content .lec-play .gt__table td { white-space: normal; padding: 5px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+#content .lec-play .gt__table--num td { text-align: right; white-space: nowrap; }
+#content .lec-play .gt__table--num td.gt__left { text-align: left; white-space: normal; }
+#content .lec-play .gt__table thead th { font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gt__table tbody th { font-weight: 700; }
+#content .lec-play .gt__table tr.is-now th, #content .lec-play .gt__table tr.is-now td { background: var(--area-tint); }
+#content .lec-play .gt__table td.is-bad { color: var(--gt-bad); font-weight: 800; }
+#content .lec-play .gt__table--grid td small { font-weight: 500; }
+#content .lec-play .gt__what { display: block; font: 700 12.5px var(--sans); color: var(--fg); }
+#content .lec-play .gt__call { display: block; margin-top: 2px; font: 500 11.5px/1.4 var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; background: transparent; padding: 0; }
+#content .lec-play .gt__pick { min-width: 34px; padding: 3px 6px; font: 800 12px var(--mono); color: var(--fg); background: var(--bg-sunken); border: 1px solid var(--border-strong); border-radius: 0; cursor: pointer; }
+#content .lec-play .gt__pick[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 1px; background: var(--area-tint); }
+#content .lec-play .gt__bar { display: block; height: 8px; margin-bottom: 3px; background: var(--gt-a); }
+#content .lec-play .gt__bar--art { background: var(--gt-b); }
+
+/* a code box and the verdict of one tool call */
+#content .lec-play .gt__code { contain: inline-size; margin: 4px 0 6px; padding: 8px 10px; max-width: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 12px/1.5 var(--mono); color: var(--fg); background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); }
+#content .lec-play .gt__code--error, #content .lec-play .gt__code--bad { border-left-color: var(--gt-bad); }
+#content .lec-play .gt__code--success { border-left-color: var(--gt-ok); }
+#content .lec-play .gt__verdict { margin: 8px 0; padding: 8px 12px; font: 700 13.5px/1.45 var(--sans); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); color: var(--fg); overflow-wrap: anywhere; }
+
+/* three lists side by side (they stack on a phone) */
+#content .lec-play .gt__lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; margin: 10px 0; }
+#content .lec-play .gt__list { min-width: 0; }
+#content .lec-play .gt__list h5 { margin: 0 0 6px; font: 800 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gt__list ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#content .lec-play .gt__list li { display: grid; gap: 2px; margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); font: 600 12px/1.4 var(--mono); overflow-wrap: anywhere; }
+#content .lec-play .gt__list li small { font: 500 11px/1.4 var(--mono); color: var(--fg-muted); }
+#content .lec-play .gt__list li.is-gold { border-left-color: var(--gt-ok); background: color-mix(in srgb, var(--gt-ok) 10%, transparent); }
+#content .lec-play .gt__list li em { font-style: normal; font-weight: 800; color: var(--gt-ok); }
+
+/* the steps of the loop */
+#content .lec-play .gt__steps { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+#content .lec-play .gt__step { margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-left: 4px solid var(--gt-a); background: var(--bg-sunken); font: 500 12px/1.45 var(--mono); overflow-wrap: anywhere; }
+#content .lec-play .gt__step--tools { border-left-color: var(--gt-b); border-style: dashed; border-left-style: solid; }
+#content .lec-play .gt__step--more { border-left-color: var(--border-strong); color: var(--fg-muted); background: transparent; }
+#content .lec-play .gt__step.is-new { outline: 2px solid var(--fg); outline-offset: 0; }
+
+#content .lec-play .gt__hint, #content .lec-play .gt__fact, #content .lec-play .gt__table, #content .lec-play .gt__list li, #content .lec-play .gt__step, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gt__table { font-size: 11.5px; }
+  #content .lec-play .gt__table th, #content .lec-play .gt__table td { padding: 4px 4px; }
+  #content .lec-play .gt__table thead th { font-size: 10px; }
+}

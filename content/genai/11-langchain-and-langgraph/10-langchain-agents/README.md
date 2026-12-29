@@ -272,6 +272,8 @@ run("7. own before_model repeat breaker", [repeat_breaker])
 
 The decision this table supports: set **both** a recursion limit and a model-call limit on every agent, choose `end` or `error` on purpose, and add a repeat breaker for the failure you have actually seen.
 
+<!-- play: genai-lc-runaway -->
+
 ### Program 3: the older entry points, run for real
 
 `AgentExecutor`, `create_tool_calling_agent` and the text ReAct agent are in `langchain-classic`. The program runs the first with the stubborn model, then the text agent with five scripted replies that differ only in format. The text agent's model must print `Action:` and `Action Input:` lines, which a regular expression extracts. `GenericFakeChatModel` replays fixed texts (a langchain-core class; the executor and parser are real).
