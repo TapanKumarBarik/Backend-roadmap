@@ -91,6 +91,8 @@ The last cell of the table is the one that bites in practice. Every metric treat
 
 **A trap in the formula.** "DCG" names three different computations. The 2002 paper that introduced it (Järvelin and Kekäläinen) uses the grade itself as the gain, and divides by $\log_2$ of the rank from rank 2 on, leaving rank 1 undiscounted. The trec_eval tool and scikit-learn use the grade as the gain and divide by $\log_2(i + 1)$. Many libraries and tutorials use $2^{g} - 1$ as the gain, which makes a grade-3 document worth 7 and a grade-1 document worth 1. They are all called nDCG and they give different numbers on graded data, as the program below shows (0.692, 0.735 and 0.691 for A at the same cutoff). The exponential form is not in the 2002 paper, which defines the gain as the grade. Pick one, write it in your report, and never compare numbers across conventions.
 
+<!-- play: genai-rag-metrics -->
+
 ---
 
 ## 4. Runnable Python Example: The Metrics From Scratch, and a Slice Gate
