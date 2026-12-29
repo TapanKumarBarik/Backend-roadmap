@@ -1,0 +1,92 @@
+[
+  {
+    "title": "How can both numbers be true?",
+    "start": 0,
+    "exercise": "Open Memory. How many GB would 671 billion two-byte weights need?"
+  },
+  {
+    "title": "Where experts live in a transformer",
+    "start": 289.8,
+    "exercise": "In Router, switch from Original to New context. Which scores changed?"
+  },
+  {
+    "title": "Counting weights and counting work",
+    "start": 590.4,
+    "exercise": "Compare one and two winners. Which weights would still be stored for both?"
+  },
+  {
+    "title": "Calculating router scores by hand",
+    "start": 891.0,
+    "exercise": "Try Tie, then Cross by 0.01. Which expert loses its place?"
+  },
+  {
+    "title": "Turning scores into a mixture",
+    "start": 1191.6,
+    "exercise": "Set the input to (2, 1). Recover the two selected shares using the shifted denominator."
+  },
+  {
+    "title": "Inside the winning experts",
+    "start": 1492.4,
+    "exercise": "Open Check the arithmetic. Trace the update before adding the residual."
+  },
+  {
+    "title": "From one token to a batch",
+    "start": 1793.0,
+    "exercise": "In Capacity, find the two tickets belonging to T4."
+  },
+  {
+    "title": "Capacity and overflow",
+    "start": 2089.8,
+    "exercise": "Raise the limit to 3. How many slots are now empty?"
+  },
+  {
+    "title": "How the router learns",
+    "start": 2390.8,
+    "exercise": "Set one winner. Compare Selected only and Full softmax. Which weight still changes with x?"
+  },
+  {
+    "title": "Balancing without losing specialization",
+    "start": 2691.6,
+    "exercise": "Compare Original and Balanced batches in Capacity. Does an even load guarantee quality?"
+  },
+  {
+    "title": "From sparse gates to Switch Transformers",
+    "start": 2992.2,
+    "exercise": "With one winner, use Full softmax. Do the losing scores affect the surviving weight?"
+  },
+  {
+    "title": "Mixtral and the myth of job titles",
+    "start": 3293.0,
+    "exercise": "Compare the two contexts. Do the winning names and percentages both change?"
+  },
+  {
+    "title": "DeepSeek and the shared path",
+    "start": 3594.0,
+    "exercise": "Use Memory to compare the full weight count at 16 and 4 bits. What else would a deployment need?"
+  },
+  {
+    "title": "When experts live on different GPUs",
+    "start": 3894.8,
+    "exercise": "Use Capacity to list which tokens would cross devices if A and B were local and C and D remote."
+  },
+  {
+    "title": "Memory and speed are different budgets",
+    "start": 4195.8,
+    "exercise": "In Memory, increase the number of tokens from 1 to 8. Compare distinct experts and visits."
+  },
+  {
+    "title": "Nine lines of Python",
+    "start": 4497.0,
+    "exercise": "Run router.py with inputs 1 2.01 2. Check the selected names and update against the lab."
+  },
+  {
+    "title": "Try the routing simulator",
+    "start": 4798.2,
+    "exercise": "In Capacity, compare Original and Reordered at two slots. Who loses both routes?"
+  },
+  {
+    "title": "The interview and the bigger picture",
+    "start": 5098.8,
+    "exercise": "Predict the effects of changing the input, the number of winners and the slot limit separately."
+  }
+]

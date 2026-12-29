@@ -7,11 +7,11 @@ const clock = seconds => formatClock(Math.floor(seconds));
 const sections = ['Chapters', 'Practice', 'Transcript', 'Resources'];
 function downloads(config) {
   return [
-    [config.bundle, 'Complete workshop', 'All nine checkpoints, the project, offline lab and study materials'],
-    ['Python-project.zip', 'Python project', config.sourceDescription],
+    [config.bundle, 'Complete workshop', config.bundleDescription ?? 'All nine checkpoints, the project, offline lab and study materials'],
+    ['Python-project.zip', config.sourceTitle ?? 'Python project', config.sourceDescription],
     ['Guide.pdf', 'Illustrated guide', '40 pages with worked exercises and an interview question per chapter'],
-    ['Cheat-sheet.pdf', 'Cheat sheet', 'One page of commands and setup instructions'],
-    ['Assignments.md', 'Assignments', 'Two independent projects, chapter drills and grading criteria'],
+    ['Cheat-sheet.pdf', 'Cheat sheet', config.sheetDescription ?? 'One page of commands and setup instructions'],
+    ['Assignments.md', 'Assignments', config.assignmentDescription ?? 'Two independent projects, chapter drills and grading criteria'],
     ['Interview-questions.md', 'Interview questions', '18 prompts with sample answers'],
     ['transcript.md', 'Transcript', 'Full chapter-by-chapter text'],
     ['chapters.txt', 'Chapter list', 'All 18 timestamps'],
@@ -34,7 +34,7 @@ function WorkshopLab({ tag: Tag, assets }) {
   return failed ? <p>The exercise could not load. Try the offline workshop.</p> : <Tag embedded="" />;
 }
 
-function Transcript({ seek, available, chapters, assets }) {
+function Transcript({ hint, seek, available, chapters, assets }) {
   const [query, setQuery] = useState('');
   const [lines, setLines] = useState(null);
   useEffect(() => {
@@ -48,7 +48,7 @@ function Transcript({ seek, available, chapters, assets }) {
   const matches = lines?.filter(([,, text]) => text.toLowerCase().includes(query.trim().toLowerCase()));
   return <>
     <label className="agent-search">Search the transcript
-      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try “timeout” or “policy”" />
+      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={hint ?? 'Try “timeout” or “policy”'} />
     </label>
     <div className="agent-scroll" tabIndex={0} aria-label="Transcript passages">
       {!lines ? <p>Loading transcript…</p> : !lines.length ? <a href={assets + 'transcript.md'} download>Download transcript</a>
@@ -94,7 +94,7 @@ export default function ProjectWorkshop({ config, chapters }) {
   }
 
   return <section className="tw agent-workshop" aria-label={'Episode ' + episode + ' workshop'}>
-    <div className="tw-tools agent-title"><strong>Episode {episode} · Python workshop</strong><span>{duration} · {chapters.length} chapters</span></div>
+    <div className="tw-tools agent-title"><strong>Episode {episode} · {config.format ?? 'Python workshop'}</strong><span>{duration} · {chapters.length} chapters</span></div>
     {import.meta.env.DEV && !missing && <video ref={player} controls playsInline preload="metadata"
       aria-label={title} poster={assets + 'Thumbnail.png'}
       src={'/recordings/' + recording + '.mp4'} onLoadedMetadata={() => setAvailable(true)}
@@ -109,7 +109,7 @@ export default function ProjectWorkshop({ config, chapters }) {
     <div className="tw-tools agent-links">
       <a href={assets + bundle} download>Workshop ZIP</a>
       <a href={assets + 'Guide.pdf'} target="_blank" rel="noreferrer">40-page guide</a>
-      <a href={assets + 'Python-project.zip'} download>Source code</a>
+      <a href={assets + 'Python-project.zip'} download>{config.sourceTitle ?? 'Source code'}</a>
       <a href={assets + 'Cheat-sheet.pdf'} target="_blank" rel="noreferrer">Cheat sheet</a>
     </div>
     <div className="tw-body">
@@ -141,7 +141,7 @@ export default function ProjectWorkshop({ config, chapters }) {
         <footer><a href={assets + 'lab.html'} target="_blank" rel="noreferrer">Open lab separately ↗</a>
           {available && <button type="button" onClick={resume}>Resume video</button>}</footer>
       </div>}
-      {visited.Transcript && <div hidden={section !== 'Transcript'}><Transcript assets={assets} chapters={chapters} available={available} seek={seek} /></div>}
+      {visited.Transcript && <div hidden={section !== 'Transcript'}><Transcript hint={config.hint} assets={assets} chapters={chapters} available={available} seek={seek} /></div>}
       {section === 'Resources' && <div className="agent-resources">
         {downloads(config).map(([file, title, detail]) => <a key={file} href={assets + file} download>{title} ↓<small>{detail}</small></a>)}
         <a href={reference.href} target="_blank" rel="noreferrer">{reference.label} ↗<small>{reference.detail}</small></a>

@@ -26,3 +26,4 @@ scale parameter count without scaling compute proportionally.
 15. [Mixtral and MoE in Practice](14-mixtral-and-moe-in-practice/README.md)
 16. [How to Read a Model Card](15-how-to-read-a-model-card/README.md)
 17. [Capstone Project](16-capstone-project/README.md)
+18. [Mixture of Experts Explained](17-mixture-of-experts-explained/README.md)
