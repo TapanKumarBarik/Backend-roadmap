@@ -1,0 +1,95 @@
+/* Four pieces of the Prompt Engineering track (group "genaiw": lib/play/widgets/genaiPrompt{Prefix,Vote,Fence,Chain}.js: prefix-cache blocks, the vote of n chains, a fence an attacker tries to close,
+   and a chain with a gate). The frame, buttons and the step bar are in play.css and play-pieces.css; the classes here start with gw__ so they do not depend on any other genai sheet. */
+
+#content .lec-play { --gw-a: #1d4ed8; --gw-b: #a8400a; --gw-bad: #b3261e; --gw-ok: #1a7f37; }
+html[data-theme="dark"] #content .lec-play { --gw-a: #7aa2ff; --gw-b: #f0a35e; --gw-bad: #ff8a80; --gw-ok: #56d364; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gw-a: #7aa2ff; --gw-b: #f0a35e; --gw-bad: #ff8a80; --gw-ok: #56d364; }
+}
+
+#content .lec-play .gw__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gw__toy b { color: var(--fg); }
+#content .lec-play .gw__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gw__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gw__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .lec-field, #content .lec-play .lec-seg { max-width: 100%; min-width: 0; }
+#content .lec-play .lec-seg .ui-btn, #content .lec-play .gw__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .lec-seg.gw__segwrap { flex-wrap: wrap; }
+#content .lec-play .gw__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gw__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gw__slide { display: grid; gap: 4px; margin: 0; }
+#content .lec-play .gw__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gw__slide b { color: var(--fg); }
+#content .lec-play .gw__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gw__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gw__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gw__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gw__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gw__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* tables: the labels in the first column wrap anywhere, the numbers stay on one line, the column heads wrap between words */
+#content .lec-play .gw__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gw__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gw__table th, #content .lec-play .gw__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gw__table td { white-space: nowrap; }
+#content .lec-play .gw__table thead th:first-child, #content .lec-play .gw__table tbody th { text-align: left; }
+#content .lec-play .gw__table thead th { white-space: normal; overflow-wrap: normal; word-break: normal; font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gw__table tbody th { font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gw__table tr.is-now th, #content .lec-play .gw__table tr.is-now td { background: var(--area-tint, color-mix(in srgb, var(--fg) 10%, transparent)); }
+#content .lec-play .gw__table tr.is-now th::before { content: "\25B8  "; }
+
+#content .lec-play .gw__verdict { margin: 8px 0; padding: 8px 12px; font: 700 13.5px/1.45 var(--sans); border-left: 4px solid var(--border-strong); background: var(--bg-sunken); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gw__verdict--ok { border-left-color: var(--gw-ok); }
+#content .lec-play .gw__verdict--bad { border-left-color: var(--gw-bad); }
+
+/* a cell of the table that is the current setting, and a yes/no cell with the word beside the number so colour is never the only sign */
+#content .lec-play .gw__table td.is-now { background: var(--area-tint, color-mix(in srgb, var(--fg) 10%, transparent)); outline: 2px solid var(--fg); outline-offset: -2px; }
+#content .lec-play .gw__table td.is-ok { background: color-mix(in srgb, var(--gw-ok) 14%, transparent); }
+#content .lec-play .gw__table td.is-bad { background: color-mix(in srgb, var(--gw-bad) 16%, transparent); }
+#content .lec-play .gw__table tr.is-now td.is-ok { background: color-mix(in srgb, var(--gw-ok) 14%, transparent); }
+#content .lec-play .gw__table tr.is-now td.is-bad { background: color-mix(in srgb, var(--gw-bad) 16%, transparent); }
+#content .lec-play .gw__table td small { font: 700 10.5px var(--mono); color: var(--fg-muted); text-transform: uppercase; }
+#content .lec-play .gw__table--grid td { text-align: center; white-space: normal; }
+#content .lec-play .gw__table--grid td b { font-size: 15px; }
+#content .lec-play .gw__table--grid td small { display: block; overflow-wrap: normal; word-break: normal; }
+
+/* a meter under a fact: how big the number is, written beside it as well */
+#content .lec-play .gw__meter { display: block; height: 8px; border: 1px solid var(--border-strong); background: transparent; }
+#content .lec-play .gw__meter > span { display: block; height: 100%; background: var(--gw-a); }
+
+/* the prefix cache: a request is a row of six blocks of 16 tokens and a left-over tail */
+#content .lec-play .gw__fact--wide { margin: 8px 0 0; }
+#content .lec-play .gw__reqs { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+#content .lec-play .gw__req { margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-left: 4px solid var(--area); background: var(--bg-sunken); min-width: 0; }
+#content .lec-play .gw__req.is-later { border-style: dashed; border-left-style: dashed; opacity: .6; }
+#content .lec-play .gw__req.is-now { outline: 2px solid var(--fg); outline-offset: 1px; }
+#content .lec-play .gw__reqhead { margin: 0 0 6px; font: 700 12.5px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gw__blocks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.6fr); gap: 4px; }
+#content .lec-play .gw__blocks--pos { grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 8px 0; }
+#content .lec-play .gw__block { display: grid; gap: 1px; justify-items: center; align-content: center; min-width: 0; min-height: 40px; padding: 3px 2px; border: 1px dashed var(--border-strong); font: 800 11.5px var(--mono); color: var(--fg-muted); background: transparent; text-align: center; overflow-wrap: anywhere; }
+#content .lec-play .gw__block small { font: 700 10px var(--mono); text-transform: uppercase; letter-spacing: .02em; }
+#content .lec-play .gw__block.is-new { border-style: solid; color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
+#content .lec-play .gw__block.is-hit { border-style: solid; color: var(--fg); background: color-mix(in srgb, var(--gw-a) 30%, var(--bg)); }
+#content .lec-play .gw__tail { display: grid; align-content: center; min-width: 0; padding: 3px 5px; border: 1px dashed var(--border-strong); font: 600 10.5px/1.3 var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* the fence: the attacker's text and the prompt the reader sees */
+#content .lec-play .gw__field { display: grid; gap: 4px; margin: 6px 0; min-width: 0; }
+#content .lec-play .gw__field > span { font: 700 12px var(--mono); color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .lec-input.gw__text { width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; resize: vertical; font: 600 13px/1.5 var(--mono); }
+#content .lec-play .gw__prompt { margin: 6px 0; padding: 8px 10px; max-width: 100%; box-sizing: border-box; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-sunken); border: 1px solid var(--border); font: 600 12.5px/1.5 var(--mono); color: var(--fg); }
+
+#content .lec-play .gw__hint, #content .lec-play .gw__fact, #content .lec-play .gw__table, #content .lec-play .gw__req, #content .lec-play .gw__block, #content .lec-play .gw__prompt, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gw__table { font-size: 11.5px; }
+  #content .lec-play .gw__table th, #content .lec-play .gw__table td { padding: 4px 3px; }
+  #content .lec-play .gw__table thead th { font-size: 10px; }
+  #content .lec-play .gw__table--grid td small { font-size: 9px; letter-spacing: 0; }
+  #content .lec-play .gw__table--grid tbody th { width: 28%; }
+  #content .lec-play .gw__blocks { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #content .lec-play .gw__tail { grid-column: 1 / -1; }
+  #content .lec-play .gw__block { min-height: 36px; font-size: 10.5px; }
+  #content .lec-play .gw__block small { font-size: 9px; }
+}

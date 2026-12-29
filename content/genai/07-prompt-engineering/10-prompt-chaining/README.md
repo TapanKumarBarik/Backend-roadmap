@@ -159,6 +159,8 @@ classify and lookup run in parallel: 4.0 s
 
 The transcript chain's input grows with the square of the number of stages: `BASE * k + OUT * k * (k - 1) / 2`, which gives 11,600 tokens at 8 stages, equal to the table. The pruned chain grows linearly (3,620). The ratio is 1.00 for one stage and 3.20 for eight. The money columns use a made-up price of 1 dollar per million input tokens, and because the unit is a million runs the dollar figure equals the token count: 11,600 against 3,620 dollars per million runs. Latency stacks too: four sequential stages of 1.2, 0.8, 0.5 and 2.0 seconds take 4.5 seconds, and running the two independent middle stages in parallel takes 4.0, because parallel stages cost the longest of them, not the sum.
 
+<!-- play: genai-prompt-chain -->
+
 ### Program 3: checkpoints and replay
 
 Three stages, the third of which fails once with a timeout (a toy for any transient failure). Each stage's result is stored under its name and a hash of its input.
