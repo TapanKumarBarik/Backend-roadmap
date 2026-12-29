@@ -1,0 +1,513 @@
+{
+  "title": "Multi-Agent 01: Topologies",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/01-multi-agent-topologies-overview/README.md",
+  "description": "The seven shapes of multi-agent systems as graphs, who decides the next step in each, how many paths each allows, what a small real router gets right with and without route descriptions, a simulation of routing error across four topologies, and control plane against data plane.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "According to the lesson, which three facts about a wiring are enough to compare multi-agent designs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model used, the sampling temperature and the number of tools offered"
+        },
+        {
+          "id": "b",
+          "text": "The programming language, the framework used and the hosting region chosen"
+        },
+        {
+          "id": "c",
+          "text": "The names of the roles, the length of each prompt and the number of agents"
+        },
+        {
+          "id": "d",
+          "text": "Who decides the next step, how many paths there are, and what flows on an edge"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The lesson says to read the wiring: who decides the next step, how many paths exist, and what flows on each edge (control messages or large artifacts), and not the names of the pattern."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a pipeline of four stages, who decides which agent runs next?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A supervisor model decides after each stage finishes"
+        },
+        {
+          "id": "b",
+          "text": "Nobody at run time, because the order is written in code"
+        },
+        {
+          "id": "c",
+          "text": "Each agent decides by calling a handoff tool at the end of its turn"
+        },
+        {
+          "id": "d",
+          "text": "A scheduler picks an agent from a shared store each time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The pipeline has no routing decisions made by a model: the order is in the code, which gives one path and zero decision calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Program 1 counted walks of exactly 8 edges from the entry point. Which result did it print for a swarm of four agents that may each hand off to the other three?",
+      "options": [
+        {
+          "id": "a",
+          "text": "27 walks of length 8, the same count as it had for length 4"
+        },
+        {
+          "id": "b",
+          "text": "2,187 walks of length 8"
+        },
+        {
+          "id": "c",
+          "text": "320 walks of length 8, the same count as the supervisor has"
+        },
+        {
+          "id": "d",
+          "text": "0 walks of length 8, because a swarm has no cycles in its graph"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A swarm of four agents has three choices at every step after the entry edge, so walks grow as 3 to the power of the length minus one: 27 at length 4, 2,187 at length 8 and 177,147 at length 12."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does a pipeline show 0 walks of exactly 8 edges in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has no cycles, so no walk is longer than its depth"
+        },
+        {
+          "id": "b",
+          "text": "Pipelines are limited to 8 agents by design, so longer walks are cut"
+        },
+        {
+          "id": "c",
+          "text": "The program skips every topology whose order is fixed in the code"
+        },
+        {
+          "id": "d",
+          "text": "The pipeline's edges were removed from the graph after walks of length 4"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pipeline's graph has no cycle, so a walk ends after its last stage. Only graphs with cycles keep producing longer walks, and the swarm's grow fastest."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What did Program 2 find when the instruction named the four teams but did not describe them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both models were right on at least 15 of the 16 clear messages"
+        },
+        {
+          "id": "b",
+          "text": "The 0.5B model beat the 1.5B model on every single message"
+        },
+        {
+          "id": "c",
+          "text": "The models refused to answer with just one word as asked"
+        },
+        {
+          "id": "d",
+          "text": "Both were poor; the 1.5B model chose returns for 13 clear messages"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With names only, the 1.5B model got 6 of 16 clear messages right and chose returns 13 times, and reversing the list did not cure it (7 of 16, still 13 returns)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened in Program 2 when each team name was followed by a one-line description of what that team handles?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 0.5B model reached 12 and the 1.5B model 15 of 16"
+        },
+        {
+          "id": "b",
+          "text": "Neither model changed, because the first token decides the answer anyway"
+        },
+        {
+          "id": "c",
+          "text": "Only the 1.5B model improved, and only from 6 to 7 of 16 messages"
+        },
+        {
+          "id": "d",
+          "text": "Both models reached 16 of 16 on clear messages and 8 of 8 on mixed ones"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The descriptions lifted the 0.5B model from 8 to 12 and the 1.5B model from 6 to 15 of 16, and spread their choices over all four teams. On the mixed messages both stayed at 4 of 8."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why did the lesson say its router error of about 0.06 should be treated with care?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The program used a paid API whose behaviour is not documented anywhere"
+        },
+        {
+          "id": "b",
+          "text": "One model, one prompt and 16 made-up messages: one more miss gives 0.12"
+        },
+        {
+          "id": "c",
+          "text": "The tokenizer was changed between the runs of the two models"
+        },
+        {
+          "id": "d",
+          "text": "Routing errors are always exactly 0.06 for small models of this size"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A single miss in 16 moves the estimate by 0.06, and the messages were made up, so the number is an order of magnitude to use in the simulator and not a property of the model."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Program 3 the swarm looked cheap and flat because the simulation left out ping-pong between agents and information lost at a handoff.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A wrong handoff in the simulated swarm costs one wasted call and always recovers. The real failure modes of a swarm were not modelled, and lesson 05 builds and runs them."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 3 with no routing error, what was the mean number of model calls for the four-part job?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3.70 for pipeline and swarm, 8.22 for supervisor, 11.84 for hierarchy"
+        },
+        {
+          "id": "b",
+          "text": "8.22 for all four topologies, because the job being done is the same"
+        },
+        {
+          "id": "c",
+          "text": "3.70 for the supervisor and 11.84 for the pipeline, the other way round"
+        },
+        {
+          "id": "d",
+          "text": "13 for every topology, since the largest graph has 13 edges"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The pipeline and swarm make only worker calls, the supervisor adds a decision before each worker and one to finish, and the hierarchy adds three levels of decisions. Means are below the maximum because failed runs stop early."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "With a routing error of 0.15 in Program 3, which statement about the supervisor is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its success dropped to 0.12 and most of its runs went over the budget"
+        },
+        {
+          "id": "b",
+          "text": "Its mean number of calls fell below the pipeline's own mean"
+        },
+        {
+          "id": "c",
+          "text": "Success stayed near 0.80 but its 95th percentile rose to 15 calls"
+        },
+        {
+          "id": "d",
+          "text": "Its success rose above the success rate of the pipeline"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The supervisor recovers from wrong choices by deciding again, so success held at 0.795 but the tail grew (p95 of 15 calls, 1.8 percent of runs over the budget of 16)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With a routing error of 0.15, what did Program 3 show for the hierarchical team?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was the most robust one, since a tree limits the choices at each node"
+        },
+        {
+          "id": "b",
+          "text": "It succeeded 44 percent of runs and went over 16 calls on 37.9 percent"
+        },
+        {
+          "id": "c",
+          "text": "It matched the supervisor within a point on success and on calls"
+        },
+        {
+          "id": "d",
+          "text": "It never exceeded 13 calls, the minimum it needs for four workers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A hierarchy needs at least 13 calls for four workers (three levels of decisions plus four workers), so a few routing errors push it over the budget: success 0.443 and 0.379 of runs over budget."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is a decision made by a model counted as a cost in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs a separate API key and a separate prompt for every decision"
+        },
+        {
+          "id": "b",
+          "text": "Decisions are free whenever the supervisor is only a small model"
+        },
+        {
+          "id": "c",
+          "text": "It is a model call, with tokens and time, and it can be wrong"
+        },
+        {
+          "id": "d",
+          "text": "Decisions can only be made once in each run of the system"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each routing decision is one model call and one chance of a wrong choice. Program 3's supervisor made five decisions for four workers."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Program 4, six artifacts of 3,000 tokens passed through the supervisor by value. How many tokens did the supervisor read, compared with holding references?",
+      "options": [
+        {
+          "id": "a",
+          "text": "63,902 by value, 1,686 by reference"
+        },
+        {
+          "id": "b",
+          "text": "17,702 by value, against 1,647 by reference, for six artifacts"
+        },
+        {
+          "id": "c",
+          "text": "1,686 by value, against 63,902 by reference, the other way round"
+        },
+        {
+          "id": "d",
+          "text": "The same number in both designs, because the writer reads them all anyway"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "By value each decision re-read all earlier artifacts, so the total grew with the square of the artifact count. By reference the supervisor saw only an id and a short summary."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4's table, what did the writer read in the by-value and by-reference designs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Far less by reference, because the supervisor had already summarised them"
+        },
+        {
+          "id": "b",
+          "text": "Nothing at all by reference, since the store is hidden from the writer"
+        },
+        {
+          "id": "c",
+          "text": "About the same in both, since the data is read once"
+        },
+        {
+          "id": "d",
+          "text": "Far more by reference, because it had to fetch each artifact twice over"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The writer read 2,529 tokens by value and 2,406 by reference for three artifacts of 800 tokens: the data is read once, by the agent that needs it, in both designs."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the price of the by-reference design that the table of Program 4 does not show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes the writer slower by a factor of three, since it reads a store"
+        },
+        {
+          "id": "b",
+          "text": "It breaks the tokenizer's counts when the ids are longer than the text"
+        },
+        {
+          "id": "c",
+          "text": "It needs one extra agent for every artifact that is stored in it"
+        },
+        {
+          "id": "d",
+          "text": "A supervisor that sees a short prefix cannot judge an artifact"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The supervisor reads an id, a prefix and a size, so any judgement of content needs a checker agent or a typed summary that carries the facts it must judge."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which of these are named in the lesson as shapes or patterns in the seven-shape list? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Pipeline"
+        },
+        {
+          "id": "b",
+          "text": "Router"
+        },
+        {
+          "id": "c",
+          "text": "Blackboard"
+        },
+        {
+          "id": "d",
+          "text": "Relay race"
+        },
+        {
+          "id": "e",
+          "text": "Hierarchical team"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ],
+      "explanation": "The seven are pipeline, router, orchestrator-worker, supervisor, hierarchical team, swarm of handoffs and blackboard. A relay race is not one of them."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "In a blackboard design, who decides which agent runs next?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each agent, by naming the agent that should act after it"
+        },
+        {
+          "id": "b",
+          "text": "A scheduler, in code or a model, while the agents share a store"
+        },
+        {
+          "id": "c",
+          "text": "The user, by typing in the name of the next agent to run"
+        },
+        {
+          "id": "d",
+          "text": "A router that every agent has to call again after each of its steps"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In a blackboard the agents do not call each other. They read and write one shared store and a scheduler chooses who runs, which makes the shared store the main place for bugs."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "The lesson says a two-level hierarchy for four workers is usually the right design.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It says a two-level tree for four workers is almost never right, because it costs at least 13 calls and exceeds a call budget after a few routing errors; for forty workers it can be."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "What does the lesson say a simulation can and cannot tell you?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shows the effects you put in, and nothing about the ones left out"
+        },
+        {
+          "id": "b",
+          "text": "It proves that a topology is safe once its success rate is above 0.8"
+        },
+        {
+          "id": "c",
+          "text": "It replaces testing on real traffic completely and permanently"
+        },
+        {
+          "id": "d",
+          "text": "It can only be trusted when its error rates come from a hosted model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Program 3 left out loops between agents and information lost at handoffs, so it cannot say anything about those failures. The error rates were made up and meant to be replaced by measured ones."
+    }
+  ]
+}
