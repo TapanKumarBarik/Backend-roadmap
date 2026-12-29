@@ -440230,7 +440230,7 @@
    ]
   },
   "learn-perf-05-identifying-bottlenecks": {
-   "title": "Identifying Bottlenecks",
+   "title": "Identifying Bottlenecks (set 2)",
    "topic": "performance",
    "difficulty": "intermediate",
    "module": "learn/23-performance-and-load-testing/05-identifying-bottlenecks/README.md",
@@ -480447,7 +480447,7 @@
    ]
   },
   "lld-dp-01-how-to-answer-pattern": {
-   "title": "Design Patterns: How to Answer Any Pattern Question",
+   "title": "Design Patterns (set 2): How to Answer Any Pattern Question",
    "topic": "lld",
    "difficulty": "beginner",
    "module": "lld/25-design-patterns-one-at-a-time/01-how-to-answer-any-pattern-question/README.md",
@@ -480872,7 +480872,7 @@
    ]
   },
   "lld-dp-02-singleton": {
-   "title": "Design Patterns: Singleton",
+   "title": "Design Patterns (set 2): Singleton",
    "topic": "lld",
    "difficulty": "beginner",
    "module": "lld/25-design-patterns-one-at-a-time/02-singleton/README.md",
@@ -481297,7 +481297,7 @@
    ]
   },
   "lld-dp-03-factory-method": {
-   "title": "Design Patterns: Factory Method and Simple Factory",
+   "title": "Design Patterns (set 2): Factory Method and Simple Factory",
    "topic": "lld",
    "difficulty": "beginner",
    "module": "lld/25-design-patterns-one-at-a-time/03-factory-method-and-simple-factory/README.md",
@@ -481722,7 +481722,7 @@
    ]
   },
   "lld-dp-04-abstract-factory": {
-   "title": "Design Patterns: Abstract Factory",
+   "title": "Design Patterns (set 2): Abstract Factory",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/04-abstract-factory/README.md",
@@ -482147,7 +482147,7 @@
    ]
   },
   "lld-dp-05-builder": {
-   "title": "Design Patterns: Builder",
+   "title": "Design Patterns (set 2): Builder",
    "topic": "lld",
    "difficulty": "beginner",
    "module": "lld/25-design-patterns-one-at-a-time/05-builder/README.md",
@@ -482572,7 +482572,7 @@
    ]
   },
   "lld-dp-06-prototype": {
-   "title": "Design Patterns: Prototype",
+   "title": "Design Patterns (set 2): Prototype",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/06-prototype/README.md",
@@ -482997,7 +482997,7 @@
    ]
   },
   "lld-dp-07-object-pool": {
-   "title": "Design Patterns: Object Pool",
+   "title": "Design Patterns (set 2): Object Pool",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/07-object-pool/README.md",
@@ -483422,7 +483422,7 @@
    ]
   },
   "lld-dp-08-adapter": {
-   "title": "Design Patterns: Adapter",
+   "title": "Design Patterns (set 2): Adapter",
    "topic": "lld",
    "difficulty": "beginner",
    "module": "lld/25-design-patterns-one-at-a-time/08-adapter/README.md",
@@ -483847,7 +483847,7 @@
    ]
   },
   "lld-dp-09-bridge": {
-   "title": "Design Patterns: Bridge",
+   "title": "Design Patterns (set 2): Bridge",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/09-bridge/README.md",
@@ -484272,7 +484272,7 @@
    ]
   },
   "lld-dp-10-composite": {
-   "title": "Design Patterns: Composite",
+   "title": "Design Patterns (set 2): Composite",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/10-composite/README.md",
@@ -489276,7 +489276,7 @@
    ]
   },
   "lld-dp-22-mediator": {
-   "title": "Design Patterns: Mediator",
+   "title": "Design Patterns (set 2): Mediator",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/22-mediator/README.md",
@@ -489693,7 +489693,7 @@
    ]
   },
   "lld-dp-23-memento": {
-   "title": "Design Patterns: Memento",
+   "title": "Design Patterns (set 2): Memento",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/23-memento/README.md",
@@ -490110,7 +490110,7 @@
    ]
   },
   "lld-dp-24-visitor": {
-   "title": "Design Patterns: Visitor",
+   "title": "Design Patterns (set 2): Visitor",
    "topic": "lld",
    "difficulty": "advanced",
    "module": "lld/25-design-patterns-one-at-a-time/24-visitor/README.md",
@@ -490527,7 +490527,7 @@
    ]
   },
   "lld-dp-25-interpreter": {
-   "title": "Design Patterns: Interpreter",
+   "title": "Design Patterns (set 2): Interpreter",
    "topic": "lld",
    "difficulty": "advanced",
    "module": "lld/25-design-patterns-one-at-a-time/25-interpreter/README.md",
@@ -490944,7 +490944,7 @@
    ]
   },
   "lld-dp-26-di-and-ioc": {
-   "title": "Design Patterns: Dependency Injection and Inversion of Control",
+   "title": "Design Patterns (set 2): Dependency Injection and Inversion of Control",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/26-dependency-injection-and-inversion-of-control/README.md",
@@ -491361,7 +491361,7 @@
    ]
   },
   "lld-dp-27-repository-unit-of-work": {
-   "title": "Design Patterns: Repository and Unit of Work",
+   "title": "Design Patterns (set 2): Repository and Unit of Work",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/27-repository-and-unit-of-work/README.md",
@@ -491770,7 +491770,7 @@
    ]
   },
   "lld-dp-28-null-object-specification": {
-   "title": "Design Patterns: Null Object and Specification",
+   "title": "Design Patterns (set 2): Null Object and Specification",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/25-design-patterns-one-at-a-time/28-null-object-and-specification/README.md",
@@ -497391,7 +497391,7 @@
    ]
   },
   "lld-oop-03-abstract-class-vs-interface": {
-   "title": "OOP Interview: Abstract Class vs Interface",
+   "title": "OOP Interview (set 2): Abstract Class vs Interface",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
@@ -532525,7 +532525,7 @@
    ]
   },
   "lld-solid-06-refactoring-drills": {
-   "title": "SOLID in Depth: Refactoring Drills",
+   "title": "SOLID in Depth (set 2): Refactoring Drills",
    "topic": "lld",
    "difficulty": "advanced",
    "module": "lld/34-solid-in-depth/06-solid-refactoring-drills/README.md",
@@ -542324,7 +542324,7 @@
    ]
   },
   "lld-uml-02-dependency-composition": {
-   "title": "UML: Dependency, Association, Aggregation and Composition",
+   "title": "UML (set 2): Dependency, Association, Aggregation and Composition",
    "topic": "lld",
    "difficulty": "beginner",
    "module": "lld/33-uml-class-diagram-relationships/02-dependency-association-aggregation-composition/README.md",
@@ -542741,7 +542741,7 @@
    ]
   },
   "lld-uml-03-inheritance-multiplicity": {
-   "title": "UML: Inheritance, Realization and Multiplicity",
+   "title": "UML (set 2): Inheritance, Realization and Multiplicity",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/33-uml-class-diagram-relationships/03-inheritance-realization-and-multiplicity/README.md",
@@ -543158,7 +543158,7 @@
    ]
   },
   "lld-uml-04-requirements-sequence": {
-   "title": "UML: From Requirements to Class and Sequence Diagrams",
+   "title": "UML (set 2): From Requirements to Class and Sequence Diagrams",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/33-uml-class-diagram-relationships/04-requirements-to-uml-and-sequence-diagrams/README.md",
@@ -543583,7 +543583,7 @@
    ]
   },
   "lld-uml-05-mini-library-practice": {
-   "title": "UML: Mini Library Practice and Interview",
+   "title": "UML (set 2): Mini Library Practice and Interview",
    "topic": "lld",
    "difficulty": "intermediate",
    "module": "lld/33-uml-class-diagram-relationships/05-practice-mini-library-and-interview/README.md",
