@@ -1,5 +1,7 @@
 # Building a ReAct Agent From Scratch
 
+**Episode 13 workshop** · [Step through a travel agent](/downloads/genai/agent13/lab.html) that compares a hotel quote with a budget. Reverse the tool order, inject a timeout and try to finish before the policy arrives. The simulation runs in your browser.
+
 > **Prerequisites:** [Lesson 02: The ReAct Loop](../02-the-react-loop/README.md) and [Track 06, Module 06: Function Calling Basics](../../06-openai-and-the-model-landscape/06-function-calling-basics/README.md).
 > **Difficulty**: Intermediate | **Estimated Time**: 75m | **Hands-On**: Mandatory
 
