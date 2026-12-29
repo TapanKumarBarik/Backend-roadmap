@@ -1,751 +1,570 @@
 # When One Agent Isn't Enough
 
-> **Prerequisites:** [Track 10, Module 03: Building a ReAct Agent From Scratch](../../10-ai-agents/03-building-a-react-agent-from-scratch/README.md), [Track 10, Module 15: Agent Failure Modes and Debugging](../../10-ai-agents/15-agent-failure-modes-and-debugging/README.md), and [Track 10, Module 16: Cost and Latency Control in Agents](../../10-ai-agents/16-cost-and-latency-control-in-agents/README.md).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** AI Backend Engineers, Staff Distributed Systems Architects, Agent Platform Engineers
+> **Prerequisites:** [Building a ReAct Agent From Scratch](../../10-ai-agents/03-building-a-react-agent-from-scratch/README.md), [Agent Failure Modes and Debugging](../../10-ai-agents/15-agent-failure-modes-and-debugging/README.md), and [Cost and Latency Control in Agents](../../10-ai-agents/16-cost-and-latency-control-in-agents/README.md).
+> **Difficulty**: Intermediate | **Estimated Time**: 90m | **Hands-On**: Mandatory
 
 > [!TIP]
-> **The Golden Rule of Multi-Agent Discipline:** Exhaust single-agent optimization—tighter Agent-Computer Interfaces (ACIs), structured outputs, deterministic workflows, and prompt caching—**before** spawning a second agent. Every additional agent boundary multiplies coordination surface, compounds failure probabilities ($P_{\text{MAS}} = \prod p_i$), and duplicates prefill context across hops; split only when tool bloat, policy/persona conflict, context pollution, or security blast-radius boundaries make a single loop structurally unsafe or ineffective.
+> **The Golden Rule of Splitting an Agent:**
+> **Split because you measured a reason, not because a diagram with five boxes looks like a system.** A second agent is a second context window, a second prompt to keep correct, and a handoff that can lose information. It pays when a single loop is dragging a large context it does not need, or holds more tools than it can choose between, or must not hold two sets of permissions at once, or has independent work that can run side by side. The rest of the time it adds calls, delay and failure points. This lesson measures both sides, with numbers you can re-run.
 
 ---
 
-## Why This Matters
+After this lesson you can say what a "multi-agent system" is in terms you can count (separate model contexts that pass messages), list the four reasons that justify splitting an agent and the evidence that would show each one, and compute three costs of a split before you build it: the extra model calls and the tokens sent, the chance that a chain of agents works end to end, and the number of calls on the critical path. You will see that the token bill goes **down** in some layouts and **up** in others, and which question decides it. You will also measure a real small model choosing a tool from 4, 12 and 40 definitions. The programs run on **Python 3.12.14, tiktoken 0.14.0 (cl100k_base), transformers 5.27.1 and torch 2.16.0 (CPU) with Qwen2.5-1.5B-Instruct, on 2026-12-29**. No key, no hosted model and no telemetry are used. Where a model is involved, each output says whether it is a scripted stand-in or a real local model.
 
-Modern agent frameworks make spawning a five-agent team look deceptively cheap: define `"Researcher"`, `"Planner"`, `"Analyst"`, `"Reviewer"`, and `"Writer"` in twenty lines of Python, hit run, and watch transcripts scroll by in a terminal. In early demos, that choreography feels impressive.
+## 1. The question this lesson answers
 
-In production, premature multi-agent architectures regularly perform **worse** than a single disciplined loop—often at `4x–10x` the token spend and `3x–5x` the p95 latency. Empirically, Cemri et al. (*Why Do Multi-Agent LLM Systems Fail?*, `arXiv:2503.13657`) analyzed over `1,600` execution traces across `7` popular multi-agent frameworks (the **MAST** taxonomy) and identified `14` distinct failure modes across three clusters: **Specification and System Design** (~`41.8%` of failures), **Inter-Agent Misalignment** (~`36.9%`), and **Task Verification and Termination** (~`21.3%`). Notice that nearly `80%` of production multi-agent failures come not from weak foundation models, but from the coordination seams introduced by splitting one loop into many.
+You have an agent that works some of the time. Somebody on the team says it should be "a team of agents": a planner, a researcher, a writer, a reviewer. The question is: **what exactly would you gain, what would it cost, and how would you know before building it?**
 
-Similarly, Anthropic's engineering guidance (*Building Effective Agents*) advises starting with the simplest composable pattern possible—usually a single well-tooled agent or deterministic workflow—and introducing multi-agent boundaries only when measurable single-agent bottlenecks appear. This module gives you the **empirical split gate**, quantitative compounding math, and defensive architectural analysis to know exactly when one agent stops scaling and how to split safely when it does.
+Start with what the words mean, because the field uses them loosely. In this track an **agent** is a loop in which a model reads a context, chooses an action (usually a tool call), receives the observation and repeats (the loop of the [ReAct lesson](../../10-ai-agents/03-building-a-react-agent-from-scratch/README.md)). A **multi-agent system** is two or more such loops, each with its **own context window**, which pass messages to each other. Everything else (roles, personas, a "manager", a "crew") is a name on top of that. What differs between a single agent and several is therefore not intelligence. It is three things you can count: how many separate contexts there are and what each one contains, how many model calls happen and in what order, and how many hand-offs between contexts can lose information.
+
+There are two honest reasons to split, and one popular dishonest one. The honest reasons are about **context** and **control**. Context: one loop that carries everything it has ever read (every tool result, every file) pays for all of it on every later call, and a model reads a long context less well than a short one (Liu et al., "Lost in the Middle", accuracy often highest when the relevant text is at the beginning or end of the input and degrading when it is in the middle). Control: you may want a part of the work to run with different instructions, different tools, or different permissions than another part. The dishonest reason is the metaphor: "a real team has specialists, so ours should". A language model does not get faster or wiser by being called "the reviewer". If a reviewer prompt helps, the same prompt as a final step of one loop often helps as much, and costs one fewer hand-off.
+
+Two voices from the field give the shape of the argument, and both were opened for this lesson on 2026-12-29. Anthropic's essay on building agents (published 19 December 2024) says to "find the simplest solution possible, and only increasing complexity when needed", and lists orchestrator-workers as the pattern "well-suited for complex tasks where you can't predict the subtasks needed". Six months later the same company's engineering write-up of its research system (13 June 2025) says that, in its internal data, "agents typically use about 4x more tokens than chat interactions" and "multi-agent systems use about 15x more tokens than chats", and that domains where agents "share the same context" or have many dependencies are a poor fit. Cognition's essay "Don't Build Multi-Agents" (12 June 2025) argues the opposite emphasis with two principles: "Share context, and share full agent traces, not just individual messages" and "Actions carry implicit decisions, and conflicting decisions carry bad results". These are not contradictory. The first two describe a case where the work splits into independent pieces. The third describes a case where it does not. **Which case you are in is the question.** The programs below let you test your own numbers.
+
+Everything in the examples is **constructed by me for this lesson**: made-up records, made-up probabilities where a probability is needed (each time it says so), made-up tool names. No incident, company or measurement from a real system appears in it.
 
 ---
 
-## 1. The 4 Legitimate Triggers vs. Premature Multi-Agent Proliferation
+## 2. Visual Mental Models
 
-Before introducing a second LLM loop, diagnose *why* your single agent is failing. Most apparent "reasoning failures" inside single agents turn out to be **tool-schema clutter** or **missing deterministic workflow structure** rather than an inherent inability of one context window to solve the problem.
-
-**Step 1: Diagnose Single-Agent Bottlenecks First**
+### The order of questions before a second agent
 
 ```mermaid
 flowchart TD
-    Q1["Tools > 25 or overlapping?"] -->|Yes| Fix["Consolidate Tools & Fix ACI"]
-    Fix --> ReEval{"Meets SLA?"}
-    ReEval -->|Yes| Keep["Keep Single Agent"]
-    ReEval -->|No| Next["Check 4 Triggers"]
-    Q1 -->|No| Next
+    A["The single agent fails or costs too much"] --> B["Fix the interface first: fewer, clearer tools, shorter results, a fixed workflow"]
+    B --> C{"Still failing?"}
+    C -- no --> D["Keep one agent"]
+    C -- yes --> E["Name the cause: context, tools, permissions, or parallel work"]
+    E --> F["Split along that cause, then measure again"]
 ```
 
-**Step 2: Evaluate the 4 Legitimate Multi-Agent Triggers**
+The point of the first box after the failure is that most apparent "reasoning failures" of a single agent turn out to be a messy interface: forty tools with overlapping descriptions, tool results that dump whole files into the context, a loop with no stop rule. The SWE-agent paper (Yang et al., 2024) makes the general case that the interface between a model and the computer matters a great deal ("agent-computer interface"), and the lesson on tool design in the previous track is the place to fix it. Only when a named cause remains is there a reason to cut the loop in two.
+
+### What a model call is sent, and why a split changes the bill
 
 ```mermaid
-flowchart LR
-    T1["T1: >25 Domains"] --> Gate{"Any<br/>verified?"}
-    T2["T2: Policy Conflict"] --> Gate
-    T3["T3: >25k Noise"] --> Gate
-    T4["T4: Security Split"] --> Gate
-    Gate -->|No| Keep["Keep Single"]
-    Gate -->|Yes| Split["Add Subagent"]
+flowchart TD
+    A["System prompt and tool definitions: sent on every call"] --> D["One model call"]
+    B["Messages so far: every earlier tool result"] --> D
+    C["The new user or tool message"] --> D
 ```
 
-### The 4 Structural Triggers That Justify Multi-Agent Decomposition
+Every call re-sends the first two boxes. In a single loop the second box grows with each tool result, so the bill is a sum over calls of a growing number, which is why a long run costs far more than its output suggests. In a lead-and-workers layout each worker starts with a short second box, but there are more calls and the first box is sent again for each of them. Program 1 counts both effects.
 
-1. **Irreducible Tool Bloat (`> 20–30` Overlapping Schemas):**
-   Every tool definition consumes `150–400` permanent input tokens in the system prefix (`35` tools = `5,250–14,000` tokens re-prefilled on *every* turn). Worse, when a single agent holds `30+` semantically overlapping actions (`fetch_customer_billing`, `lookup_stripe_invoice`, `get_account_ledger`), tool-selection accuracy degrades sharply. *Rule of thumb:* first merge redundant tools into fewer, clean **Agent-Computer Interfaces** (`arXiv:2405.15793`). Split into domain agents only when unrelated domains genuinely require `> 20–25` distinct non-collapsible tools.
-2. **Role, Persona, and Policy Conflict:**
-   Asking one system prompt to be simultaneously *"maximally empathetic and generous in customer retention"* AND *"strictly adversarial in fraud & compliance audit"* creates instruction interference inside the same attention context. Separating an empathetic Frontline Triage agent from a strict, read-only Compliance Verifier enforces clean policy boundaries without prompt-priority bleed.
-3. **Cross-Domain Context Pollution (`Lost-in-the-Middle`):**
-   An investigation that reads `15` raw log files, `8` web pages, or `12` SQL result tables quickly accumulates `30,000–80,000` tokens of ephemeral scratchpad noise. Even when within nominal context limits, attention recall degrades in the middle of long noisy trajectories (`arXiv:2307.03172`), causing the agent to forget constraints stated at turn `0`. Offloading noisy inspection to an ephemeral subagent that returns a `400`-token structured summary keeps the primary agent's context razor-sharp.
-4. **Security Blast-Radius & Least-Privilege Credential Isolation:**
-   Never run untrusted external data ingestion (scraping arbitrary web pages, reading external customer emails, parsing third-party PDFs) inside the same privilege boundary that holds `POST /refunds`, `DELETE /users`, or production SQL write credentials. Indirect prompt injection inside an external document can hijack a single monolithic agent into calling destructive tools. Splitting an **untrusted read-only reader subagent** (zero write tools, strict JSON schema output) from a **privileged deterministic/scoped executor** contains blast radius architecturally.
+### A chain of agents is a chain of chances
 
-### Quantitative Mechanics: Reliability Compounding, Context Amplification & Latency
+```mermaid
+flowchart TD
+    A["Agent 1 works: p"] --> B["Handoff keeps the information: c"]
+    B --> C["Agent 2 works: p"]
+    C --> D["Handoff keeps the information: c"]
+    D --> E["Agent 3 works: p"]
+```
 
-Adding agents imposes three deterministic mathematical penalties that every backend architect must compute up front:
-
-- **Sequential Reliability Compounding:** Consider a chain of $N$ sequential inter-agent stages where agent $i$ completes its local task accurately with probability $p_i$ and the handoff boundary between agent $i$ and $i+1$ preserves schema/intent without information loss with probability $c_{i,i+1}$:
-
-$$P_{\text{MAS}} = \prod_{i=1}^{N} p_i \cdot \prod_{i=1}^{N-1} c_{i,i+1}$$
-
-Even if every specialist achieves $p_i = 0.92$ and every handoff loses information only `5%` of the time ($c = 0.95$), a `5`-agent chain collapses to $0.92^5 \cdot 0.95^4 \approx 0.537$ (`53.7%` end-to-end success)—far worse than a single tightened loop at `88%`.
-
-- **Inter-Agent Context Duplication & Token Amplification:** Suppose a workflow spans $k$ agents, each executing $m_i$ turns while reading system prompt $S_i$, tool schema block $T_i$, shared conversation history $H_{\text{shared}, i}$, and turn observations $\Delta_{i,j}$. Total cost scales as:
-
-$$C_{\text{total}} = \sum_{i=1}^{k} \sum_{t=1}^{m_i} \left( S_i + T_i + H_{\text{shared}, i} + \sum_{j < t} \Delta_{i,j} \right) \cdot r_{\text{in}} + O_{\text{total}} \cdot r_{\text{out}}$$
-
-When `4` agents naively inherit full shared history (`H_shared`) and `3` turns each, re-prefilling duplicated prefix/history tokens routinely amplifies total input tokens by **`4x–8x`** compared to a single agent—even if total output tokens stay similar.
-
-- **Sequential Hop Latency Tax:** Unless agents execute strictly in parallel, total wall-clock latency accumulates every LLM Time-to-First-Token ($L_{\text{TTFT}}$), decode ($L_{\text{decode}}$), tool RTT ($L_{\text{tool}}$), and serialization/routing handoff overhead ($L_{\text{handoff}}$):
-
-$$L_{\text{seq}} = \sum_{i=1}^{k} \left( L_{\text{TTFT}, i} + L_{\text{decode}, i} + L_{\text{tool}, i} + L_{\text{handoff}, i} \right)$$
+For three agents the chance that the whole chain works is p x c x p x c x p. Nothing in it is specific to language models. It is the arithmetic of any pipeline in which each stage must work, and Program 2 uses it to ask how good each specialist must be for the split to be worth it.
 
 ---
 
-## 2. Systematic Comparison Matrix: Single Agent + Workflows vs. Multi-Agent Systems
+## 3. Worked Example: Four Records, by Hand
 
-| Architectural Dimension | Tight Single Agent + Deterministic Workflow | Multi-Agent System (Scoped Subagents) | Engineering Trade-Off |
-| :--- | :--- | :--- | :--- |
-| **Tool Surface Area** | `<= 12–15` consolidated ACI tools | `4–8` domain-scoped tools per agent | Single agent degrades past ~`20–30` overlapping tools |
-| **Context Hygiene** | Linear single thread; requires explicit compaction | Isolated subagent scratchpads emit concise deltas | Multi-agent avoids `40k+` raw noise polluting root reasoning |
-| **Failure Surface** | Single-loop tool/termination errors | All single-loop risks + **14 MAST modes** (`arXiv:2503.13657`) | Inter-agent misalignment adds ~`37%` new coordination bugs |
-| **End-to-End Reliability** | Governed by single trajectory $p_{\text{single}}$ | Compounded $P_{\text{MAS}} = \prod p_i \cdot \prod c_{i,i+1}$ | Sequential multi-agent drops reliability unless stages parallelize or self-verify |
-| **Security Blast Radius** | Shared credential & prompt-injection domain | Separate read-only ingestion vs privileged executor | Mandatory split when processing untrusted external content alongside writes |
-| **Latency Profile** | Minimum round-trips (`1–4` turns typical) | Higher sequential floor; faster **only** via parallel fan-out | Never split sequential chains expecting lower latency |
-| **Token Cost Multiplier** | `1.0x` baseline (maximizes KV prefix cache hits) | `1.5x–2.5x` (scoped deltas) up to `5x–10x` (naive full history) | Naive history passing destroys prompt caching and explodes spend |
-| **Debuggability & Replay** | Single linear trace + deterministic step replay | Distributed trace trees, partial state forks, timing skew | Multi-agent requires correlation IDs and strict handoff contracts |
+This example is constructed, and Program 1 prints the same kind of numbers from a real run. A job: check four customer records. Each check is one tool call and the tool returns about 400 tokens of text (with its message wrapper 420), and the model's own tool call costs about 54. The system prompt, the task and nine tool definitions together cost 766 tokens (Program 1 counts them).
 
----
+**One agent.** The loop makes four model calls that ask for a tool and one final call that writes the answer. Call 1 sends 766 tokens. Call 2 sends the same plus the first call and result, 474 more: about 1,240. Call 3: about 1,710. Call 4: about 2,190. The final call: about 2,660. The sum is about 8,570 tokens sent (Program 1 measures 8,574 for exactly this setup). The cost is quadratic in the number of records, because every later call re-reads every earlier result.
 
-## 3. Production War Story Post-Mortem: The \$62,000 Five-Agent Triage Cascade
+**A lead and four workers, each told only its own record.** The lead sends a short task (about 40 tokens). Each worker makes two calls: one that asks for the tool (766 tokens) and one that reads the result (766 + 474 = 1,240), so about 2,000 per worker and 8,000 for four. Add the lead reading four short findings. The total is about the same as the single agent: Program 1 measures 8,212, a ratio of 0.96. With four records the two layouts cost the same. The calls differ: 5 for the single agent, 10 for the team.
 
-| Field | Incident Details |
-| :--- | :--- |
-| **Severity** | **SEV-1** (Runaway Inference Spend & Enterprise Support SLA Degradation) |
-| **Detection / Resolution Time** | Detected `48` hours post-deploy via cloud billing spike alert / Mitigated in `4` hours via feature flag rollback to single-agent v1 + emergency architecture collapse |
-| **Impact** | **\$62,000** unexpected weekend LLM spend (`13x` baseline per ticket); ticket auto-resolution dropped from `86%` to `58%`; `19%` of enterprise tickets breached `15s` p95 response SLA |
+**What changes the answer.** With 16 records instead of 4 the single agent's quadratic growth takes over (77,502 tokens against 32,596). But if every worker must also be given a 3,000-token document that the single agent read once, each of the four workers re-reads it on both of its calls, and the team now sends 32,204 tokens against 23,569, a ratio of 1.37. **The question that decides the bill is "what must each worker be told", and the question that decides whether the split is correct is "can it do its part with only that".** Tokens are the cheap half of the cost. The expensive half is a worker that lacks something it needed and produces a confident wrong answer, and no token count shows that.
 
-### What Happened
-
-A SaaS support platform operated a stable single-agent triage bot achieving `86%` accurate resolution at `\$0.08` per ticket and `4.2s` p95 latency. Seeking higher accuracy on complex refund disputes, the team replaced it with a five-agent architecture (`Router -> KnowledgeResearcher -> BillingChecker -> PolicyReviewer -> ResponseWriter`) modeled on a generic role-playing template.
-
-To "avoid losing context," every agent received the **entire shared message history** plus all `30` company tools. Within hours of production rollout, two MAST failure modes collided on edge-case refund tickets:
-
-1. **Inter-Agent Misalignment (`Information Withholding` & `Role Ambiguity`):** `BillingChecker` retrieved raw `40`-line Stripe JSON payloads but summarized `"Customer upgraded mid-cycle"` without quoting the prorated invoice timestamp. `PolicyReviewer` refused approval and asked `BillingChecker` to re-verify.
-2. **Unbounded Ping-Pong & Context Amplification:** Because `Router` had no pair-transition cap and no strict handoff schema, `PolicyReviewer`, `BillingChecker`, and `KnowledgeResearcher` bounced vague clarification messages back and forth an average of **`18` hops** per disputed ticket—re-prefilling `340,000` input tokens per ticket (`\$1.04`/ticket, `47s` p95 latency) before hitting step timeouts and returning raw apology fallbacks.
-
-**Step 1: Initial Triage & Context Bloat**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User as Ticket
-    participant Router as Router Agent
-    participant Bill as BillingChecker
-
-    Note over Router,Bill: All agents share 30 tools and full raw history
-    User->>Router: Request prorated refund on upgrade
-    Router->>Bill: Check invoice and subscription status
-    Bill-->>Router: Appends 11k raw Stripe JSON + vague note
-```
-
-**Step 2: Unbounded Ping-Pong & Timeout**
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Router as Router Agent
-    participant Bill as BillingChecker
-    participant Policy as PolicyReviewer
-
-    Router->>Policy: Verify 14-day refund eligibility
-    Policy-->>Router: Missing upgrade timestamp — re-verify
-    loop Bounces 6 to 9 times (no cycle cap)
-        Router->>Bill: Re-fetch upgrade timestamp
-        Bill-->>Router: Repeats partial summary
-        Router->>Policy: Re-evaluate eligibility
-        Policy-->>Router: Still ambiguous — clarify tier
-    end
-    Note over Router: Hits 47s timeout & 340k tokens (SEV-1)
-```
-
-### Root Cause Analysis
-
-- **Zero Legitimate Split Trigger on `Router/Researcher/Writer`:** `ResponseWriter` and `KnowledgeResearcher` shared non-conflicting instructions and used `< 10` total core tools; splitting them added pure latency and handoff entropy.
-- **Full-Transcript Sharing & Unscoped Tools:** Giving every specialist `30` tools and full raw JSON logs triggered quadratic prefill bloat and MAST *Inter-Agent Misalignment*.
-- **No Reliability/Cost Pre-Flight Gate:** The team shipped `5` sequential hops without modeling $P_{\text{MAS}}$ compounding or bounding hop transitions.
-
-### The Fix & Architectural Hardening
-
-- **Collapsed 5 Agents Back to 1 Primary Loop + 1 Scoped Audit Call:** Restored a deterministic intake router (`0` LLM hops via metadata tags) feeding **one** primary triage agent consolidated down to `7` crisp ACI tools (`86%` -> `91%` resolution!).
-- **Strict Blast-Radius Split Only for High-Value Refunds (`> \$500`):** Retained a single read-only **Compliance Gate** subcall that receives a `350`-token structured claim packet (zero raw JSON spam) and returns a strict `approved | rejected | escalate_human` enum.
-- **Result:** Ticket cost dropped from `\$1.04` to `\$0.06` (`17x` reduction), p95 latency stabilized at `3.1s`, and resolution accuracy climbed to `91%`.
+The chain has a second arithmetic. Suppose (made-up numbers) each of five specialists does its part correctly 92 times in 100 and each handoff passes the needed information 95 times in 100. The chance that all five stages and all four handoffs work is 0.92^5 x 0.95^4 = 0.537, about half. One agent that does the whole job correctly 80 times in 100 is better than that chain. The split would have to raise each stage's success well above what the single agent achieves to break even, and Program 2 prints how much.
 
 ---
 
-## 4. Multi-Language Production Implementation: Single-vs-Multi-Agent Split Gate & Cost/Reliability Analyzer
+## 4. Runnable Python Example: Three Programs on the Cost of a Split
 
-Before writing multi-agent orchestration code, production platform teams run an automated **Decomposition Readiness Gate** in CI or architecture reviews. Below is a complete implementation across **Go**, **TypeScript**, **Python**, and **C#** that enforces the 4 structural triggers and computes compounded reliability $P_{\text{MAS}}$ and context-duplication cost amplification.
+Setup: Programs 1 and 2 need only `tiktoken` (Python 3.12). Program 3 needs `torch` and `transformers` and downloads Qwen2.5-1.5B-Instruct (about 3 GB) on first use. Program 4, in the next section, reuses Program 3's tool list.
 
-````carousel
+### Program 1: tokens, calls and critical path for one agent against a lead and workers
 
-```go
-package agentgate
-
-import (
-	"fmt"
-	"math"
-)
-
-type DecisionVerdict string
-
-const (
-	VerdictKeepSingle     DecisionVerdict = "KEEP_SINGLE_AGENT"
-	VerdictRefactorFirst  DecisionVerdict = "REFACTOR_ACI_OR_WORKFLOW_FIRST"
-	VerdictSplitScoped    DecisionVerdict = "SPLIT_SCOPED_SUBAGENTS"
-)
-
-type WorkloadSpec struct {
-	Name                     string
-	ToolCount                int
-	HasConflictingPolicies   bool
-	MaxContextNoiseTokens    int
-	RequiresBlastRadiusSplit bool
-	SingleAgentSuccessRate   float64
-	ProposedHops             int
-	PerAgentReliability      float64
-	HandoffAlignmentRate     float64
-	SharedHistoryTokens      int
-	ScopedDeltaTokens        int
-}
-
-type GateAssessment struct {
-	Verdict               DecisionVerdict
-	Triggers              []string
-	CompoundedMASProb     float64
-	ReliabilityDelta      float64
-	NaiveTokenAmpFactor   float64
-	ScopedTokenAmpFactor  float64
-	RecommendationSummary string
-}
-
-func EvaluateSplitGate(spec WorkloadSpec) GateAssessment {
-	if spec.ProposedHops < 1 {
-		spec.ProposedHops = 1
-	}
-	var triggers []string
-	if spec.ToolCount > 24 {
-		triggers = append(triggers, fmt.Sprintf("tool_bloat(%d>24)", spec.ToolCount))
-	}
-	if spec.HasConflictingPolicies {
-		triggers = append(triggers, "role_or_policy_conflict")
-	}
-	if spec.MaxContextNoiseTokens > 25000 {
-		triggers = append(triggers, fmt.Sprintf("context_pollution(%d_tokens)", spec.MaxContextNoiseTokens))
-	}
-	if spec.RequiresBlastRadiusSplit {
-		triggers = append(triggers, "blast_radius_credential_isolation")
-	}
-
-	pMAS := math.Pow(spec.PerAgentReliability, float64(spec.ProposedHops)) *
-		math.Pow(spec.HandoffAlignmentRate, float64(spec.ProposedHops-1))
-	delta := pMAS - spec.SingleAgentSuccessRate
-
-	baseTokens := math.Max(1, float64(spec.SharedHistoryTokens))
-	naiveAmp := float64(spec.ProposedHops) * (1.0 + 0.35*float64(spec.ProposedHops-1))
-	scopedAmp := (baseTokens + float64(spec.ProposedHops*spec.ScopedDeltaTokens)) / baseTokens
-
-	var verdict DecisionVerdict
-	var summary string
-	switch {
-	case len(triggers) == 0 && spec.SingleAgentSuccessRate >= 0.85:
-		verdict = VerdictKeepSingle
-		summary = "Zero structural triggers; keep single loop and optimize prompt/caching."
-	case spec.RequiresBlastRadiusSplit || len(triggers) >= 2:
-		verdict = VerdictSplitScoped
-		summary = "Isolate credential/context boundaries with scoped delta handoffs."
-	case spec.ToolCount > 24 && !spec.HasConflictingPolicies && !spec.RequiresBlastRadiusSplit:
-		verdict = VerdictRefactorFirst
-		summary = "Consolidate overlapping tools (ACI) and deterministic workflow edges before splitting."
-	default:
-		verdict = VerdictRefactorFirst
-		summary = "Tighten single-agent evals and context compaction prior to adding hops."
-	}
-
-	return GateAssessment{
-		Verdict:               verdict,
-		Triggers:              triggers,
-		CompoundedMASProb:     pMAS,
-		ReliabilityDelta:      delta,
-		NaiveTokenAmpFactor:   naiveAmp,
-		ScopedTokenAmpFactor:  scopedAmp,
-		RecommendationSummary: summary,
-	}
-}
-```
-
-<!-- slide -->
-
-```typescript
-export type DecisionVerdict =
-  | "KEEP_SINGLE_AGENT"
-  | "REFACTOR_ACI_OR_WORKFLOW_FIRST"
-  | "SPLIT_SCOPED_SUBAGENTS";
-
-export interface WorkloadSpec {
-  readonly name: string;
-  readonly toolCount: number;
-  readonly hasConflictingPolicies: boolean;
-  readonly maxContextNoiseTokens: number;
-  readonly requiresBlastRadiusSplit: boolean;
-  readonly singleAgentSuccessRate: number;
-  readonly proposedHops: number;
-  readonly perAgentReliability: number;
-  readonly handoffAlignmentRate: number;
-  readonly sharedHistoryTokens: number;
-  readonly scopedDeltaTokens: number;
-}
-
-export interface GateAssessment {
-  readonly verdict: DecisionVerdict;
-  readonly triggers: readonly string[];
-  readonly compoundedMasProb: number;
-  readonly reliabilityDelta: number;
-  readonly naiveTokenAmpFactor: number;
-  readonly scopedTokenAmpFactor: number;
-  readonly summary: string;
-}
-
-export function evaluateSplitGate(spec: WorkloadSpec): GateAssessment {
-  const hops = Math.max(1, spec.proposedHops);
-  const triggers: string[] = [];
-
-  if (spec.toolCount > 24) {
-    triggers.push(`tool_bloat(${spec.toolCount}>24)`);
-  }
-  if (spec.hasConflictingPolicies) {
-    triggers.push("role_or_policy_conflict");
-  }
-  if (spec.maxContextNoiseTokens > 25_000) {
-    triggers.push(`context_pollution(${spec.maxContextNoiseTokens}_tokens)`);
-  }
-  if (spec.requiresBlastRadiusSplit) {
-    triggers.push("blast_radius_credential_isolation");
-  }
-
-  const compoundedMasProb =
-    Math.pow(spec.perAgentReliability, hops) *
-    Math.pow(spec.handoffAlignmentRate, hops - 1);
-  const reliabilityDelta = compoundedMasProb - spec.singleAgentSuccessRate;
-
-  const baseTokens = Math.max(1, spec.sharedHistoryTokens);
-  const naiveTokenAmpFactor = hops * (1 + 0.35 * (hops - 1));
-  const scopedTokenAmpFactor =
-    (baseTokens + hops * spec.scopedDeltaTokens) / baseTokens;
-
-  let verdict: DecisionVerdict;
-  let summary: string;
-
-  if (triggers.length === 0 && spec.singleAgentSuccessRate >= 0.85) {
-    verdict = "KEEP_SINGLE_AGENT";
-    summary = "No structural split trigger detected; optimize single agent.";
-  } else if (spec.requiresBlastRadiusSplit || triggers.length >= 2) {
-    verdict = "SPLIT_SCOPED_SUBAGENTS";
-    summary = "Split along strict security/context boundaries with delta handoffs.";
-  } else {
-    verdict = "REFACTOR_ACI_OR_WORKFLOW_FIRST";
-    summary = "Consolidate tools and add deterministic workflow routing before multi-agent.";
-  }
-
-  return {
-    verdict,
-    triggers,
-    compoundedMasProb,
-    reliabilityDelta,
-    naiveTokenAmpFactor,
-    scopedTokenAmpFactor,
-    summary,
-  };
-}
-```
-
-<!-- slide -->
+The program builds the same job two ways and counts what each model call is sent with a real tokenizer. The model is a **scripted stand-in**: it returns fixed short messages, because the point is the size of what is sent, not what is answered. The token count is of the JSON-serialised messages and tool definitions, which is a close estimate of what a provider receives, not its bill (providers add template tokens, and may cache a repeated prefix at a different price, which this program does not model).
 
 ```python
-"""
-split_gate_analyzer.py
-Production architectural gate quantifying whether a workload justifies multi-agent decomposition.
-"""
-from dataclasses import dataclass
-from typing import Literal
+# Program 1: what does the same job cost, in tokens sent to the model, with one agent or with a lead and workers?
+# The model is a scripted stand-in (it returns fixed short messages). The token counts are real (tiktoken cl100k_base).
+# Counts are tokens of the JSON-serialised request (messages + tool schemas). They are NOT a provider's bill.
+import json, random
+import tiktoken
+enc = tiktoken.get_encoding("cl100k_base")
+tok = lambda x: len(enc.encode(x if isinstance(x, str) else json.dumps(x)))
 
-Verdict = Literal[
-    "KEEP_SINGLE_AGENT",
-    "REFACTOR_ACI_OR_WORKFLOW_FIRST",
-    "SPLIT_SCOPED_SUBAGENTS",
+random.seed(7)
+WORDS = ("order invoice refund shipment account balance customer ledger carrier warehouse delay credit "
+         "policy ticket reply status record batch audit region quarter limit rate review").split()
+def text(n_tokens):                           # made-up text of about n_tokens tokens
+    out = []
+    while tok(" ".join(out)) < n_tokens: out.append(random.choice(WORDS))
+    return " ".join(out)
+
+def tool_schemas(n):                          # n made-up tool definitions in the OpenAI function-calling shape
+    return [{"type": "function", "function": {"name": f"tool_{i}",
+             "description": f"Look up record kind {i} for a customer and return the fields listed in the schema.",
+             "parameters": {"type": "object", "properties": {"customer_id": {"type": "string"}, "kind": {"type": "integer"}},
+                            "required": ["customer_id"]}}} for i in range(n)]
+
+SYSTEM = "You are a careful analyst. Use the tools. Answer in one sentence per item."
+CALL = {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "tool_0", "arguments": "{\"customer_id\": \"C-1\"}"}}]}
+FINDING = "Finding: the record is consistent with the policy and needs no action."   # scripted output of a worker
+
+def single_agent(items, doc, tools_n, steps, shared_text):
+    """One loop. Every tool result stays in the context for the rest of the run."""
+    msgs = [{"role": "system", "content": SYSTEM + shared_text}, {"role": "user", "content": f"Check {items} records."}]
+    tools = tool_schemas(tools_n); sent = out = calls = 0
+    for i in range(items * steps):
+        sent += tok(msgs) + tok(tools); out += tok(CALL); calls += 1
+        msgs += [CALL, {"role": "tool", "tool_call_id": "c1", "content": text(doc)}]
+    sent += tok(msgs) + tok(tools); out += tok(FINDING) * items; calls += 1
+    return calls, sent, out, calls
+
+def lead_and_workers(items, doc, tools_n, steps, shared_text, give_shared, parallel):
+    """A lead plus one worker per item. A worker sees its brief and its tools, and the shared text only if give_shared."""
+    lead = [{"role": "system", "content": "You are the lead. Split the job, then combine the findings."}, {"role": "user", "content": f"Check {items} records."}]
+    sent = tok(lead); out = tok("plan: " + ", ".join(f"item {i}" for i in range(items))); calls = 1
+    tools = tool_schemas(tools_n)
+    for i in range(items):
+        w = [{"role": "system", "content": SYSTEM + (shared_text if give_shared else "")}, {"role": "user", "content": f"Check record {i}."}]
+        for s in range(steps):
+            sent += tok(w) + tok(tools); out += tok(CALL); calls += 1
+            w += [CALL, {"role": "tool", "tool_call_id": "c1", "content": text(doc)}]
+        sent += tok(w) + tok(tools); out += tok(FINDING); calls += 1
+    lead += [{"role": "user", "content": FINDING}] * items
+    sent += tok(lead); out += tok(FINDING) * items; calls += 1
+    depth = 1 + ((steps + 1) if parallel else (steps + 1) * items) + 1
+    return calls, sent, out, depth
+
+print("tokenizer: tiktoken cl100k_base; scripted stand-in model; counts are tokens sent, not dollars")
+print(f"{'items':>5} {'doc':>5} {'tools':>5} {'steps':>5} {'shared':>6} | {'layout':<28} {'calls':>5} {'sent':>8} {'out':>5} {'path':>4} {'vs one':>7}")
+CASES = [  # items, doc tokens, tools, steps per item, shared tokens that every worker would need
+    (4, 400, 9, 1, 0), (16, 400, 9, 1, 0), (4, 1500, 9, 1, 0),
+    (4, 400, 9, 1, 3000), (4, 400, 9, 3, 3000), (4, 400, 9, 3, 12000)]
+for items, doc, tools_n, steps, shared in CASES:
+    st = text(shared) if shared else ""
+    one = single_agent(items, doc, tools_n, steps, st)
+    rows = [("one agent", one),
+            ("lead + workers, brief only", lead_and_workers(items, doc, tools_n, steps, st, False, True)),
+            ("lead + workers, full context", lead_and_workers(items, doc, tools_n, steps, st, True, True)),
+            ("same, run one after another", lead_and_workers(items, doc, tools_n, steps, st, True, False))]
+    for name, (calls, sent, out, depth) in rows:
+        print(f"{items:>5} {doc:>5} {tools_n:>5} {steps:>5} {shared:>6} | {name:<28} {calls:>5} {sent:>8,} {out:>5,} {depth:>4} {sent / one[1]:>6.2f}x")
+    print("-" * 100)
+```
+
+```text
+tokenizer: tiktoken cl100k_base; scripted stand-in model; counts are tokens sent, not dollars
+items   doc tools steps shared | layout                       calls     sent   out path  vs one
+    4   400     9     1      0 | one agent                        5    8,574   272    5   1.00x
+    4   400     9     1      0 | lead + workers, brief only      10    8,212   345    4   0.96x
+    4   400     9     1      0 | lead + workers, full context    10    8,212   345    4   0.96x
+    4   400     9     1      0 | same, run one after another     10    8,212   345   10   0.96x
+----------------------------------------------------------------------------------------------------
+   16   400     9     1      0 | one agent                       17   77,502 1,088   17   1.00x
+   16   400     9     1      0 | lead + workers, brief only      34   32,596 1,377    4   0.42x
+   16   400     9     1      0 | lead + workers, full context    34   32,596 1,377    4   0.42x
+   16   400     9     1      0 | same, run one after another     34   32,596 1,377   34   0.42x
+----------------------------------------------------------------------------------------------------
+    4  1500     9     1      0 | one agent                        5   19,574   272    5   1.00x
+    4  1500     9     1      0 | lead + workers, brief only      10   12,612   345    4   0.64x
+    4  1500     9     1      0 | lead + workers, full context    10   12,612   345    4   0.64x
+    4  1500     9     1      0 | same, run one after another     10   12,612   345   10   0.64x
+----------------------------------------------------------------------------------------------------
+    4   400     9     1   3000 | one agent                        5   23,569   272    5   1.00x
+    4   400     9     1   3000 | lead + workers, brief only      10    8,212   345    4   0.35x
+    4   400     9     1   3000 | lead + workers, full context    10   32,204   345    4   1.37x
+    4   400     9     1   3000 | same, run one after another     10   32,204   345   10   1.37x
+----------------------------------------------------------------------------------------------------
+    4   400     9     3   3000 | one agent                       13   85,942   704   13   1.00x
+    4   400     9     3   3000 | lead + workers, brief only      18   23,828   777    6   0.28x
+    4   400     9     3   3000 | lead + workers, full context    18   71,828   777    6   0.84x
+    4   400     9     3   3000 | same, run one after another     18   71,828   777   18   0.84x
+----------------------------------------------------------------------------------------------------
+    4   400     9     3  12000 | one agent                       13  202,929   704   13   1.00x
+    4   400     9     3  12000 | lead + workers, brief only      18   23,828   777    6   0.12x
+    4   400     9     3  12000 | lead + workers, full context    18  215,812   777    6   1.06x
+    4   400     9     3  12000 | same, run one after another     18  215,812   777   18   1.06x
+----------------------------------------------------------------------------------------------------
+```
+
+Read the table in groups of four rows. The columns are: the layout, the number of model calls, the tokens sent, the tokens the models wrote, the calls on the **critical path** (the longest chain of calls that must happen one after another, which is what sets the waiting time), and the tokens sent relative to the single agent.
+
+Rows 1 to 4 (4 records, 400 tokens each, no shared text): the team sends 8,212 tokens against 8,574, so 0.96x, with twice the calls (10 against 5). With 16 records the single agent sends 77,502 tokens and the team 32,596, so 0.42x. The same job gets cheaper in tokens as it gets longer, because the single agent's context grows with every result and the workers' do not. The critical path says the other side: if the workers run in parallel it is 4 calls, and if they run one after another (the last row of each group) it is 10 for four records and 34 for sixteen, twice the single agent's 17 because each worker needs two calls. Parallel workers cut the waiting time. A serial team makes it worse.
+
+Rows 5 to 8 raise each record to 1,500 tokens: 0.64x. Larger tool results favour the split, which is the "context pollution" reason in numbers.
+
+The last twelve rows add a shared text that every worker would need (3,000 and then 12,000 tokens). The "brief only" row is the case in which the workers can do their part **without** that text and it costs 0.35x and 0.12x of the single agent. The "full context" row is the case in which each worker must be given it: 1.37x at 3,000 tokens with one step per worker, 0.84x with three steps, and 1.06x at 12,000 with three steps. In the full-context rows the team loses its advantage because the shared text is paid for once per worker call instead of once per run. If you use a provider that caches a repeated prefix, the part of this cost that comes from re-sent text may fall; I did not measure that.
+
+So a team **can** be cheaper than one agent, in the regime of many independent items with large tool results, and **can** cost more, in the regime where the pieces all need the same large context. Anthropic's 15x figure for multi-agent against chat is a different regime again: many parallel sub-agents each running its own multi-step searches. The lesson is not a multiplier. It is to count your own layout.
+
+### Program 2: the arithmetic of a chain, and a simulation to check it
+
+The program computes the success probability of a chain in closed form and checks it by drawing random numbers 200,000 times. The probabilities are **made-up round numbers** chosen to show the arithmetic. They are not measurements of any model.
+
+```python
+# Program 2: a chain of N stages succeeds only if every stage works AND every handoff keeps the information.
+# The probabilities below are made-up round numbers to show the arithmetic. They are not measurements of any model.
+import random
+random.seed(11)
+
+def chain_success(p, c, n):                       # closed form: p^n * c^(n-1)
+    return p ** n * c ** (n - 1)
+
+def simulate(p, c, n, runs=200_000):              # the same thing by drawing random numbers
+    ok = 0
+    for _ in range(runs):
+        good = all(random.random() < p for _ in range(n)) and all(random.random() < c for _ in range(n - 1))
+        ok += good
+    return ok / runs
+
+print("stage p = 0.92, handoff c = 0.95")
+print(f"{'stages':>6} {'closed form':>12} {'simulated':>10}")
+for n in (1, 2, 3, 5, 8):
+    print(f"{n:>6} {chain_success(0.92, 0.95, n):>12.4f} {simulate(0.92, 0.95, n):>10.4f}")
+
+print("\nHow good must each of N specialists be to match one agent that succeeds 0.80 of the time?")
+print(f"{'stages':>6} {'c = 1.00':>9} {'c = 0.98':>9} {'c = 0.95':>9} {'c = 0.90':>9}")
+single = 0.80
+for n in (2, 3, 5, 8):
+    cells = []
+    for c in (1.00, 0.98, 0.95, 0.90):
+        need = (single / c ** (n - 1)) ** (1 / n)           # solve p^n c^(n-1) = single
+        cells.append(f"{need:>9.4f}" if need <= 1 else f"{'impossible':>9}")
+    print(f"{n:>6} " + " ".join(cells))
+
+print("\nWhat a retry or a verifier buys: stage succeeds on first try with p, a check catches a failure with prob v, one retry allowed")
+for v in (0.0, 0.5, 0.9):
+    p = 0.92
+    stage = p + (1 - p) * v * p                           # first try, or caught and the retry works
+    print(f"  v = {v:.1f}: stage success {stage:.4f}; five stages, c = 0.95 -> {stage ** 5 * 0.95 ** 4:.4f}")
+```
+
+```text
+stage p = 0.92, handoff c = 0.95
+stages  closed form  simulated
+     1       0.9200     0.9195
+     2       0.8041     0.8038
+     3       0.7028     0.7034
+     5       0.5368     0.5376
+     8       0.3584     0.3576
+
+How good must each of N specialists be to match one agent that succeeds 0.80 of the time?
+stages  c = 1.00  c = 0.98  c = 0.95  c = 0.90
+     2    0.8944    0.9035    0.9177    0.9428
+     3    0.9283    0.9409    0.9606    0.9959
+     5    0.9564    0.9719    0.9964 impossible
+     8    0.9725    0.9898 impossible impossible
+
+What a retry or a verifier buys: stage succeeds on first try with p, a check catches a failure with prob v, one retry allowed
+  v = 0.0: stage success 0.9200; five stages, c = 0.95 -> 0.5368
+  v = 0.5: stage success 0.9568; five stages, c = 0.95 -> 0.6531
+  v = 0.9: stage success 0.9862; five stages, c = 0.95 -> 0.7600
+```
+
+The first table: the closed form and the simulation agree to about 0.001, which is the sampling noise of 200,000 draws. With a stage success of 0.92 and a handoff success of 0.95, one stage is 0.92, three stages 0.703, five stages 0.537 and eight 0.358. The second table asks the useful question: **if one agent succeeds 80% of the time, how good must each specialist be for a chain of N to match it?** With perfect handoffs (c = 1.00), two stages need 0.894 each, five need 0.956 and eight need 0.973. With handoffs that keep the information 95% of the time, five stages need 0.9964 and eight are impossible: even perfect specialists cannot reach 0.80 because 0.95^7 is already 0.698. The cells marked impossible are the most important output of the program: a decomposition into many stages has to buy a very large gain per stage, and handoff quality is as important as stage quality.
+
+The third table is the escape hatch, and it is also an assumption. A check that catches a failed stage with probability v and allows one retry lifts a stage from 0.92 to 0.9568 (v = 0.5) or 0.9862 (v = 0.9), and the five-stage chain from 0.537 to 0.653 and 0.760. That is exactly why verification is a design element, but the model in the table assumes the check is **independent** of the error it is checking. The MAST study discussed in section 6 found that many verifiers in real systems do shallow checks (code that compiles, a TODO scan), so a v of 0.9 has to be earned by a check that runs the work, not assumed.
+
+### Program 3: does a small real model choose worse with more tools in the prompt?
+
+One of the four reasons to split is that a single agent holding many tools chooses worse. The claim is checkable, and it is checkable on a model you can run. The program defines 40 made-up support tools (several overlapping on purpose: an invoice and a billing statement, a refund and a credit memo, a return label and a return status), 12 requests with a known right tool, and for each request offers the model 4, 12 or 40 tools (the right one is always among them, in a shuffled position). The model is **a real local model, Qwen2.5-1.5B-Instruct, on the CPU of this machine, greedy decoding, one run per cell**. A 1.5-billion-parameter model fails in ways a frontier model does not and the reverse, so this is a measurement of this model on this small test, not a law about agents. It needs `torch` and `transformers`, so it is a plain block, not one for the Run button.
+
+```python
+# Program 3: does a SMALL real model pick the right tool less often when it is shown more tools?
+# Model: Qwen2.5-1.5B-Instruct on this machine's CPU, greedy decoding (no sampling), one run per cell, transformers' chat template with tools.
+# A small model is not a frontier model: read the table as "what this model did", not as a law.
+import json, random, re, sys, time
+import torch, transformers
+from transformers import AutoTokenizer, AutoModelForCausalLM
+MODEL = sys.argv[1] if len(sys.argv) > 1 else "Qwen/Qwen2.5-1.5B-Instruct"
+print("transformers", transformers.__version__, "torch", torch.__version__, "model", MODEL)
+tk = AutoTokenizer.from_pretrained(MODEL); model = AutoModelForCausalLM.from_pretrained(MODEL, dtype=torch.float32).eval()
+
+def T(name, desc, args):   # one tool definition in the OpenAI function-calling shape
+    return {"type": "function", "function": {"name": name, "description": desc,
+            "parameters": {"type": "object", "properties": {a: {"type": "string"} for a in args}, "required": args}}}
+TOOLS = [  # 40 made-up tools; several pairs overlap on purpose (invoice vs billing statement, refund vs credit memo, ...)
+ T("get_invoice", "Fetch one invoice by its id.", ["invoice_id"]),
+ T("get_billing_statement", "Fetch the monthly billing statement of an account.", ["account_id", "month"]),
+ T("issue_refund", "Refund a payment back to the customer's card.", ["payment_id"]),
+ T("issue_credit_memo", "Create a credit memo that reduces what the customer owes.", ["invoice_id"]),
+ T("list_payments", "List the payments made by an account.", ["account_id"]),
+ T("get_payment_status", "Return the status of one payment.", ["payment_id"]),
+ T("track_shipment", "Return the current location of a shipment.", ["tracking_number"]),
+ T("get_delivery_estimate", "Estimate the delivery date of an order.", ["order_id"]),
+ T("cancel_order", "Cancel an order that has not shipped.", ["order_id"]),
+ T("get_order", "Fetch one order with its line items.", ["order_id"]),
+ T("list_orders", "List recent orders of an account.", ["account_id"]),
+ T("update_shipping_address", "Change the shipping address of an order.", ["order_id", "address"]),
+ T("get_account", "Fetch the profile of an account.", ["account_id"]),
+ T("update_email", "Change the email address of an account.", ["account_id", "email"]),
+ T("reset_password", "Send a password reset link to the account owner.", ["account_id"]),
+ T("close_account", "Close an account permanently.", ["account_id"]),
+ T("list_login_events", "List recent sign-in events of an account.", ["account_id"]),
+ T("lock_account", "Temporarily lock an account.", ["account_id"]),
+ T("search_kb", "Search the help-centre articles.", ["query"]),
+ T("get_kb_article", "Fetch one help-centre article by id.", ["article_id"]),
+ T("create_ticket", "Open a support ticket.", ["subject", "body"]),
+ T("get_ticket", "Fetch one support ticket.", ["ticket_id"]),
+ T("close_ticket", "Close a support ticket.", ["ticket_id"]),
+ T("add_ticket_note", "Add an internal note to a ticket.", ["ticket_id", "note"]),
+ T("escalate_ticket", "Escalate a ticket to a human agent.", ["ticket_id"]),
+ T("get_product", "Fetch one product from the catalogue.", ["sku"]),
+ T("check_stock", "Return how many units of a product are in stock.", ["sku"]),
+ T("list_price_history", "List the past prices of a product.", ["sku"]),
+ T("get_warranty", "Return the warranty terms of a product.", ["sku"]),
+ T("start_return", "Start a return for an order line.", ["order_id", "sku"]),
+ T("get_return_label", "Create a prepaid return label.", ["return_id"]),
+ T("get_return_status", "Return the status of a return.", ["return_id"]),
+ T("get_loyalty_points", "Return the loyalty points balance of an account.", ["account_id"]),
+ T("redeem_points", "Spend loyalty points on a reward.", ["account_id", "points"]),
+ T("get_coupon", "Look up a coupon code.", ["code"]),
+ T("apply_coupon", "Apply a coupon code to an order.", ["order_id", "code"]),
+ T("get_tax_rate", "Return the sales tax rate for a postal code.", ["postal_code"]),
+ T("convert_currency", "Convert an amount between two currencies.", ["amount", "from", "to"]),
+ T("get_store_hours", "Return the opening hours of a store.", ["store_id"]),
+ T("find_store", "Find the nearest store to a postal code.", ["postal_code"]),
 ]
-
-
-@dataclass(frozen=True)
-class WorkloadSpec:
-    name: str
-    tool_count: int
-    has_conflicting_policies: bool
-    max_context_noise_tokens: int
-    requires_blast_radius_split: bool
-    single_agent_success_rate: float
-    proposed_hops: int = 3
-    per_agent_reliability: float = 0.92
-    handoff_alignment_rate: float = 0.95
-    shared_history_tokens: int = 6_000
-    scoped_delta_tokens: int = 900
-
-
-@dataclass(frozen=True)
-class GateAssessment:
-    verdict: Verdict
-    triggers: tuple[str, ...]
-    compounded_mas_prob: float
-    reliability_delta: float
-    naive_token_amp_factor: float
-    scoped_token_amp_factor: float
-    summary: str
-
-
-def evaluate_split_gate(spec: WorkloadSpec) -> GateAssessment:
-    hops = max(1, spec.proposed_hops)
-    triggers: list[str] = []
-
-    if spec.tool_count > 24:
-        triggers.append(f"tool_bloat({spec.tool_count}>24)")
-    if spec.has_conflicting_policies:
-        triggers.append("role_or_policy_conflict")
-    if spec.max_context_noise_tokens > 25_000:
-        triggers.append(f"context_pollution({spec.max_context_noise_tokens}_tokens)")
-    if spec.requires_blast_radius_split:
-        triggers.append("blast_radius_credential_isolation")
-
-    p_mas = (spec.per_agent_reliability ** hops) * (spec.handoff_alignment_rate ** (hops - 1))
-    delta = p_mas - spec.single_agent_success_rate
-
-    base = max(1, spec.shared_history_tokens)
-    naive_amp = hops * (1.0 + 0.35 * (hops - 1))
-    scoped_amp = (base + hops * spec.scoped_delta_tokens) / base
-
-    if not triggers and spec.single_agent_success_rate >= 0.85:
-        verdict: Verdict = "KEEP_SINGLE_AGENT"
-        summary = "No structural trigger; keep single loop and rely on prompt caching."
-    elif spec.requires_blast_radius_split or len(triggers) >= 2:
-        verdict = "SPLIT_SCOPED_SUBAGENTS"
-        summary = "Split strictly along security/context seams using scoped delta handoffs."
-    else:
-        verdict = "REFACTOR_ACI_OR_WORKFLOW_FIRST"
-        summary = "Collapse overlapping tools and enforce deterministic workflow steps first."
-
-    return GateAssessment(
-        verdict=verdict,
-        triggers=tuple(triggers),
-        compounded_mas_prob=round(p_mas, 4),
-        reliability_delta=round(delta, 4),
-        naive_token_amp_factor=round(naive_amp, 2),
-        scoped_token_amp_factor=round(scoped_amp, 2),
-        summary=summary,
-    )
-```
-
-<!-- slide -->
-
-```csharp
-using System;
-using System.Collections.Generic;
-
-namespace GenAI.MultiAgentGate;
-
-public enum DecisionVerdict
-{
-    KeepSingleAgent,
-    RefactorAciOrWorkflowFirst,
-    SplitScopedSubagents
-}
-
-public sealed record WorkloadSpec(
-    string Name,
-    int ToolCount,
-    bool HasConflictingPolicies,
-    int MaxContextNoiseTokens,
-    bool RequiresBlastRadiusSplit,
-    double SingleAgentSuccessRate,
-    int ProposedHops = 3,
-    double PerAgentReliability = 0.92,
-    double HandoffAlignmentRate = 0.95,
-    int SharedHistoryTokens = 6000,
-    int ScopedDeltaTokens = 900);
-
-public sealed record GateAssessment(
-    DecisionVerdict Verdict,
-    IReadOnlyList<string> Triggers,
-    double CompoundedMasProb,
-    double ReliabilityDelta,
-    double NaiveTokenAmpFactor,
-    double ScopedTokenAmpFactor,
-    string Summary);
-
-public static class SplitGateEvaluator
-{
-    public static GateAssessment Evaluate(WorkloadSpec spec)
-    {
-        int hops = Math.Max(1, spec.ProposedHops);
-        var triggers = new List<string>();
-
-        if (spec.ToolCount > 24)
-            triggers.Add($"tool_bloat({spec.ToolCount}>24)");
-        if (spec.HasConflictingPolicies)
-            triggers.Add("role_or_policy_conflict");
-        if (spec.MaxContextNoiseTokens > 25000)
-            triggers.Add($"context_pollution({spec.MaxContextNoiseTokens}_tokens)");
-        if (spec.RequiresBlastRadiusSplit)
-            triggers.Add("blast_radius_credential_isolation");
-
-        double pMas = Math.Pow(spec.PerAgentReliability, hops)
-                    * Math.Pow(spec.HandoffAlignmentRate, hops - 1);
-        double delta = pMas - spec.SingleAgentSuccessRate;
-
-        double baseTokens = Math.Max(1, spec.SharedHistoryTokens);
-        double naiveAmp = hops * (1.0 + 0.35 * (hops - 1));
-        double scopedAmp = (baseTokens + hops * spec.ScopedDeltaTokens) / baseTokens;
-
-        DecisionVerdict verdict;
-        string summary;
-
-        if (triggers.Count == 0 && spec.SingleAgentSuccessRate >= 0.85)
-        {
-            verdict = DecisionVerdict.KeepSingleAgent;
-            summary = "No structural trigger detected; optimize single agent first.";
-        }
-        else if (spec.RequiresBlastRadiusSplit || triggers.Count >= 2)
-        {
-            verdict = DecisionVerdict.SplitScopedSubagents;
-            summary = "Isolate security/context boundaries with scoped delta handoffs.";
-        }
-        else
-        {
-            verdict = DecisionVerdict.RefactorAciOrWorkflowFirst;
-            summary = "Consolidate overlapping tools and use deterministic workflow edges first.";
-        }
-
-        return new GateAssessment(
-            verdict,
-            triggers,
-            Math.Round(pMas, 4),
-            Math.Round(delta, 4),
-            Math.Round(naiveAmp, 2),
-            Math.Round(scopedAmp, 2),
-            summary);
-    }
-}
-```
-
-````
-
----
-
-## 5. Practical Hands-On Verification CLI Workflows
-
-Run these offline Python 3.13 verification scripts directly in your terminal—zero external packages or API keys required.
-
-### Workflow 1: Compounding Multi-Agent Reliability Sweep
-
-Quantify $P_{\text{MAS}} = p^N \cdot c^{N-1}$ across `1..6` sequential inter-agent hops against an `88%` single-agent baseline:
-
-```bash
-python -c '
-def compound_success(hops, p_agent=0.92, c_handoff=0.95):
-    return (p_agent ** hops) * (c_handoff ** max(0, hops - 1))
-
-single_baseline = 0.88
-print(f"Single-Agent Tight Loop Baseline: p={single_baseline:.3f} (88.0%)")
-for n in [1, 2, 3, 4, 5, 6]:
-    p_mas = compound_success(n)
-    delta = p_mas - single_baseline
-    print(f"hops={n} (p={0.92:.2f}, c={0.95:.2f}) -> P_MAS={p_mas:.3f} ({p_mas*100:5.1f}%) | vs single: {delta:+.3f}")
-'
-```
-
-**Expected Output:**
-
-```text
-Single-Agent Tight Loop Baseline: p=0.880 (88.0%)
-hops=1 (p=0.92, c=0.95) -> P_MAS=0.920 ( 92.0%) | vs single: +0.040
-hops=2 (p=0.92, c=0.95) -> P_MAS=0.804 ( 80.4%) | vs single: -0.076
-hops=3 (p=0.92, c=0.95) -> P_MAS=0.703 ( 70.3%) | vs single: -0.177
-hops=4 (p=0.92, c=0.95) -> P_MAS=0.614 ( 61.4%) | vs single: -0.266
-hops=5 (p=0.92, c=0.95) -> P_MAS=0.537 ( 53.7%) | vs single: -0.343
-hops=6 (p=0.92, c=0.95) -> P_MAS=0.469 ( 46.9%) | vs single: -0.411
-```
-
-Notice how adding a 5-agent sequential pipeline drops end-to-end reliability to `53.7%` (`-34.3` percentage points vs the `88%` single-agent loop) unless parallelized or guarded by deterministic verification.
-
-### Workflow 2: Inter-Agent Context Duplication & Token Amplification Profiler
-
-Compare total input/output tokens and inference spend (`\$3.00/1M` input, `\$15.00/1M` output) across a single agent, a naive full-history 4-agent team, and a context-scoped 4-agent team:
-
-```bash
-python -c '
-def simulate_spend(mode, turns=3, agents=4, sys_tok=900, tool_tok=1800, hist_tok=6000, delta_tok=750, out_tok=450):
-    in_price = 3.00 / 1_000_000
-    out_price = 15.00 / 1_000_000
-    total_in = 0
-    total_out = 0
-    if mode == "single":
-        for t in range(turns):
-            total_in += sys_tok + tool_tok + hist_tok + t * delta_tok
-            total_out += out_tok
-    elif mode == "naive_mas_full_history":
-        for a in range(agents):
-            for t in range(turns):
-                shared = hist_tok + a * (turns * delta_tok)
-                total_in += sys_tok + tool_tok + shared + t * delta_tok
-                total_out += out_tok
-    elif mode == "scoped_mas_deltas":
-        for a in range(agents):
-            scoped_tools = tool_tok // agents
-            scoped_hist = 1200 + a * 400
-            for t in range(turns):
-                total_in += sys_tok + scoped_tools + scoped_hist + t * 350
-                total_out += out_tok // 2
-    cost = total_in * in_price + total_out * out_price
-    return total_in, total_out, cost
-
-base_in, base_out, base_cost = simulate_spend("single")
-for m in ["single", "naive_mas_full_history", "scoped_mas_deltas"]:
-    ti, to, c = simulate_spend(m)
-    print(f"{m:<24} | in_tok={ti:>7,} | out_tok={to:>5,} | cost=${c:.4f} | ratio={c/base_cost:.2f}x")
-'
-```
-
-**Expected Output:**
-
-```text
-single                   | in_tok= 28,350 | out_tok=1,350 | cost=$0.1053 | ratio=1.00x
-naive_mas_full_history   | in_tok=153,900 | out_tok=5,400 | cost=$0.5427 | ratio=5.15x
-scoped_mas_deltas        | in_tok= 42,000 | out_tok=2,700 | cost=$0.1665 | ratio=1.58x
-```
-
-Full-history sharing across `4` agents blows cost up **`5.15x`** (`\$0.5427` vs `\$0.1053`), whereas scoped deltas keep the multi-agent overhead down to `1.58x`.
-
-### Workflow 3: Empirical Decomposition Readiness Gate Across 5 Real Workloads
-
-Run the architectural split gate across five representative backend systems:
-
-```bash
-python -c '
-def evaluate_split_gate(name, tools, conflict, noise_tok, sec_isolation, single_p):
-    reasons = []
-    if tools > 24:
-        reasons.append(f"tool_bloat({tools}>24)")
-    if conflict:
-        reasons.append("policy_conflict")
-    if noise_tok > 25000:
-        reasons.append(f"context_pollution({noise_tok}tok)")
-    if sec_isolation:
-        reasons.append("blast_radius_isolation")
-
-    if len(reasons) == 0 and single_p >= 0.85:
-        verdict = "KEEP_SINGLE_AGENT"
-    elif "blast_radius_isolation" in reasons or len(reasons) >= 2:
-        verdict = "SPLIT_SCOPED_SUBAGENTS"
-    elif tools > 24 and single_p < 0.85:
-        verdict = "REFACTOR_ACI_OR_WORKFLOW_FIRST"
-    else:
-        verdict = "REFACTOR_SINGLE_LOOP"
-    fallback = ["none"]
-    print(f"{name:<32} -> {verdict:<30} | triggers={reasons if reasons else fallback}")
-
-cases = [
-    ("FAQ + Order Lookup Bot", 6, False, 4000, False, 0.91),
-    ("Bloated CRM Assistant", 34, False, 9000, False, 0.72),
-    ("Web Research + SQL Refund Exec", 11, True, 42000, True, 0.79),
-    ("Multi-Repo Security Auditor", 14, False, 58000, True, 0.74),
-    ("Invoice Extraction Pipeline", 4, False, 3500, False, 0.94),
+REQUESTS = [  # (user text, the tool that is right)
+ ("Show me invoice INV-2041.", "get_invoice"), ("Where is the parcel with tracking number TRK-889?", "track_shipment"),
+ ("Please cancel order ORD-77, I changed my mind.", "cancel_order"), ("Send a password reset to account ACC-5.", "reset_password"),
+ ("How many units of SKU-310 do we have?", "check_stock"), ("Give the customer back the money for payment PAY-12.", "issue_refund"),
+ ("What is the sales tax at postal code 90210?", "get_tax_rate"), ("Escalate ticket TCK-9 to a human.", "escalate_ticket"),
+ ("How many loyalty points does account ACC-8 have?", "get_loyalty_points"), ("Where is the closest store to postal code 10001?", "find_store"),
+ ("What is the warranty on SKU-55?", "get_warranty"), ("What happened to return RET-3? Is it done?", "get_return_status"),
 ]
-for c in cases:
-    evaluate_split_gate(*c)
-'
+def pick(sizes_seed, n):
+    rnd = random.Random(sizes_seed); return rnd.sample(range(len(TOOLS)), n)
+def run(user, right, n):
+    names = [t["function"]["name"] for t in TOOLS]; idx = pick(len(user) * 31, n)
+    if names.index(right) not in idx: idx[0] = names.index(right)          # the right tool is always on offer
+    random.Random(len(user)).shuffle(idx)
+    tools = [TOOLS[i] for i in idx]
+    msgs = [{"role": "system", "content": "You are a support agent. Call exactly one tool."}, {"role": "user", "content": user}]
+    ids = tk.apply_chat_template(msgs, tools=tools, add_generation_prompt=True, return_tensors="pt", return_dict=True)
+    t0 = time.time()
+    with torch.no_grad(): out = model.generate(**ids, max_new_tokens=40, do_sample=False)
+    text = tk.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=False)
+    m = re.search(r'"name"\s*:\s*"([^"]+)"', text)
+    return (m.group(1) if m else None), ids["input_ids"].shape[1], time.time() - t0, text
+print(f"{'tools shown':>11} {'right':>6} {'wrong name':>10} {'no call':>8} {'prompt tokens (mean)':>21} {'seconds/call':>13}")
+detail = {}
+for n in (4, 12, 40):
+    right = wrong = none = 0; toks = []; secs = []
+    for user, want in REQUESTS:
+        got, ntok, sec, text = run(user, want, n); toks.append(ntok); secs.append(sec)
+        if got == want: right += 1
+        elif got is None: none += 1
+        else: wrong += 1; detail.setdefault(n, []).append((user, want, got))
+    print(f"{n:>11} {right:>3}/12 {wrong:>10} {none:>8} {sum(toks) / len(toks):>21,.0f} {sum(secs) / len(secs):>13.1f}")
+for n, rows in detail.items():
+    for user, want, got in rows: print(f"  with {n} tools: asked {user!r} wanted {want} got {got}")
 ```
-
-**Expected Output:**
 
 ```text
-FAQ + Order Lookup Bot           -> KEEP_SINGLE_AGENT              | triggers=['none']
-Bloated CRM Assistant            -> REFACTOR_ACI_OR_WORKFLOW_FIRST | triggers=['tool_bloat(34>24)']
-Web Research + SQL Refund Exec   -> SPLIT_SCOPED_SUBAGENTS         | triggers=['policy_conflict', 'context_pollution(42000tok)', 'blast_radius_isolation']
-Multi-Repo Security Auditor      -> SPLIT_SCOPED_SUBAGENTS         | triggers=['context_pollution(58000tok)', 'blast_radius_isolation']
-Invoice Extraction Pipeline      -> KEEP_SINGLE_AGENT              | triggers=['none']
+transformers 5.27.1 torch 2.16.0+cpu model Qwen/Qwen2.5-1.5B-Instruct
+tools shown  right wrong name  no call  prompt tokens (mean)  seconds/call
+          4  12/12          0        0                   364          17.1
+         12  12/12          0        0                   872          29.6
+         40  12/12          0        0                 2,634          71.1
 ```
 
-### Hands-On Exercises
+The model chose the right tool on all 12 requests at 4 tools, at 12 tools and at 40 tools: no wrong names and no replies without a tool call. **On this test the extra tools did not make this model choose worse.** What they changed is the size of the prompt and the time: the mean prompt grew from 364 to 872 to 2,634 tokens (7.2 times), and the mean time per call from 17.1 to 29.6 to 71.1 seconds (4.2 times). The seconds are from one run on a laptop CPU while other work was running on it, so read the ratio and not the figures; a GPU or a hosted model would be much faster in absolute terms, and the prefill cost still grows with the prompt.
 
-1. **Prompt-Cache Sensitivity Audit:** Extend Workflow 2 by modeling a `75%` prompt-cache discount on repeated prefix tokens (`sys_tok + tool_tok`) for the `single` agent vs `0%` prefix hits on a naive multi-agent chain that mutates system prompts per hop. Observe how the effective cost ratio widens past `8x`.
-2. **Tool Consolidation Before Splitting:** Take the `"Bloated CRM Assistant"` (`34` tools) from Workflow 3 and group `18` redundant CRUD endpoints (`get_user_by_email`, `get_user_by_id`, `search_user_name`) into `3` parameterized ACI tools. Verify how dropping `tool_count` from `34` to `19` moves the verdict back toward single-agent operation.
-3. **Optional Live API Ablation (Requires API Key):** Construct a single-agent prompt with `25` noisy mock tool definitions vs a `5`-tool split domain subagent on `10` realistic multi-step test cases using the OpenAI or Anthropic SDK (`temperature=0`), and log exact tool-call precision and total tokens.
+Two cautions keep this from being over-read. The 12 requests are easy: each one has a single tool whose description matches it, and most of the distractors are about something else. The overlapping pairs I put in the list on purpose (refund and credit memo, return label and return status) were rarely the tools that a request was close to, so the test hardly probed them. And the model is small and was run greedily, once per cell. A null result on an easy test is not evidence that tool overload is harmless. It is evidence that **the effect has to be measured on your own tools and your own requests**, and the lab asks you to write the hard requests, the ones that sit between two overlapping tools, which is where a selection test earns its keep. The token and time cost, on the other hand, showed up at once and does not depend on the model getting anything wrong: it is paid on every call of every turn.
 
-### Independent Challenge
+---
 
-A healthcare operations team wants to automate prior-authorization packet assembly. The agent must (a) parse unstructured scanned fax OCR dumps (`45k` tokens per patient folder containing potential untrusted text from third-party PDFs), (b) retrieve hospital EHR policies (`6` read-only tools), and (c) submit final authorization claims to an external payer API (`2` write/mutate tools requiring strict HIPAA audit logs). An engineer proposes building a 6-agent pipeline: `Intake -> OCRCleaner -> PolicyMatcher -> DraftWriter -> ClinicalReviewer -> Submitter`, passing full `45k` OCR text across all 6 agents. Critique this proposal quantitatively and design the minimal safe architecture.
+## 5. Practical CLI Workflows: Measuring the Cost Before You Split
 
-<details><summary>Architectural Discussion</summary>
+### Step 1: price the tool block in tokens, with the real template
 
-Passing `45k` raw OCR text through `6` sequential agents triggers catastrophic context duplication (`~270k+` re-prefilled tokens) and compounds reliability down to roughly `0.92^6 * 0.95^5 ≈ 0.469` (`46.9%`). However, keeping *everything* in one monolithic agent violates **Trigger #3 (Context Pollution)** and **Trigger #4 (Blast-Radius Isolation)** because untrusted external fax PDFs sit directly alongside external payer write tools.
+Before arguing about splitting for "too many tools", measure what the tool block costs in the prompt. The chat template of the model you use turns tool definitions into text, and that text is what is paid for on every call. Put Program 3's `T()` helper, `TOOLS` list and `REQUESTS` list into a file called `tools_def.py` (the lines are unchanged), then run this:
 
-The optimal architecture uses **exactly two agent boundaries** separated by deterministic code:
-1. **Untrusted Read-Only Extraction Subagent (Zero Write Tools):** Processes the `45k`-token fax OCR in an isolated context and emits a schema-validated `~600`-token `PatientClinicalPacket` (dropping raw OCR noise).
-2. **Deterministic Policy Check + Scoped Authorizer Agent:** Receives *only* the validated `600`-token packet + `6` EHR read tools to verify criteria; final payer `POST` happens only after deterministic schema checks (and human sign-off for edge flags), reducing cost by `> 80%` and isolating blast radius cleanly.
+```python
+# Program 4 (a command-line check, no generation): how many prompt tokens does the tool block cost, rendered by the real chat template?
+# Run it as: python p4_tokens_cli.py
+from tools_def import TOOLS   # the T() helper, TOOLS and REQUESTS lines copied unchanged from Program 3
+from transformers import AutoTokenizer
+tk = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-1.5B-Instruct")
+msgs = [{"role": "system", "content": "You are a support agent. Call exactly one tool."}, {"role": "user", "content": "Show me invoice INV-2041."}]
+none = len(tk.apply_chat_template(msgs, add_generation_prompt=True, tokenize=True, return_dict=True)["input_ids"])
+print(f"no tools: {none} prompt tokens")
+for n in (1, 4, 12, 24, 40):
+    ids = tk.apply_chat_template(msgs, tools=TOOLS[:n], add_generation_prompt=True, tokenize=True, return_dict=True)["input_ids"]
+    print(f"{n:>2} tools: {len(ids):>5} prompt tokens  (+{len(ids) - none:>5}, about {(len(ids) - none) / n:.0f} per tool)")
+```
 
+```text
+no tools: 34 prompt tokens
+ 1 tools:   170 prompt tokens  (+  136, about 136 per tool)
+ 4 tools:   373 prompt tokens  (+  339, about 85 per tool)
+12 tools:   868 prompt tokens  (+  834, about 70 per tool)
+24 tools:  1611 prompt tokens  (+ 1577, about 66 per tool)
+40 tools:  2632 prompt tokens  (+ 2598, about 65 per tool)
+```
+
+The template of this model adds 34 tokens for a system message and one short user message when no tools are given. One tool definition added 136 tokens (it includes the fixed wrapper text that the template prints once), and after that each definition cost about 65 to 85 tokens, so forty definitions are 2,598 tokens re-sent on every call. These tools are short. A real tool with a long description and a detailed JSON schema can be several hundred tokens, which is the sort of number that makes a tool-heavy single agent expensive before it has done anything.
+
+### Step 2: count tokens per call from a trace, not from a guess
+
+If your agent writes one JSON line per model call (the request messages, the tool list, the response), you can total what was sent with a few lines. This sketch uses the same tokenizer as Program 1 and assumes a file `trace.jsonl` with one object per call that has `agent`, `messages` and `tools` keys:
+
+```text
+$ python -c "import json,sys,collections,tiktoken; e=tiktoken.get_encoding('cl100k_base'); c=collections.Counter(); n=collections.Counter()
+for l in open('trace.jsonl'):
+    r=json.loads(l); c[r['agent']]+=len(e.encode(json.dumps(r['messages'])+json.dumps(r.get('tools',[])))); n[r['agent']]+=1
+for a in c: print(a, n[a], 'calls', c[a], 'tokens sent')"
+```
+
+`trace.jsonl` is a file of yours, so this is a template and not a run. What to read in its output: a worker that makes many calls with a large token count per call is the one that carries a context it should not, and a lead that sends many tokens is probably re-reading raw worker output instead of short findings. Compare the per-agent totals with the single-agent baseline of the same task before you decide the split paid.
+
+### Step 3: check the critical path, not the call count
+
+The waiting time of a team is the longest dependent chain, not the sum. For each run, print the calls in the order they started with their start and end times, and read off the longest chain in which each call began after the previous one ended. If it equals the total number of calls the "team" is running serially, and Program 1's serial rows show what that costs: twice the waiting time of one agent for the same work.
+
+### Step 4: write a decision note with numbers
+
+Before a split, write four lines in the pull request: the failure of the single agent that you reproduced (which test, how often), which of the four reasons it matches, the measured tokens and calls of the single agent on the same test, and the same numbers for the split. A split without the first line is a guess. A split without the last line cannot be reviewed.
+
+---
+
+## 6. Going Deeper
+
+**What the failures of real multi-agent systems look like.** Cemri et al., "Why Do Multi-Agent LLM Systems Fail?" (arXiv 2503.13657, first posted 17 March 2025, third version 26 October 2025; opened for this lesson on 2026-12-29), annotated 1,642 execution traces from seven multi-agent frameworks and proposed a taxonomy, MAST, of 14 failure modes in three categories: system design issues, inter-agent misalignment and task verification. The per-mode shares printed in the text of the paper add up to about 44% for system design (for example 15.7% step repetition, 12.4% not recognising that the task is complete, 11.8% disobeying the task specification), about 32% for inter-agent misalignment (13.2% a mismatch between what an agent reasons and what it does, 7.4% task derailment, 6.8% proceeding on a wrong assumption instead of asking) and about 24% for task verification (9.1% incorrect verification, 8.2% no or incomplete verification, 6.2% premature termination). Those are shares of the failures the authors found in their traces, from their frameworks and tasks, and not the failure rate of multi-agent systems in general; I summed the per-mode figures myself, and the paper's own figure may group them slightly differently. Two of its statements are worth carrying into design: that a well-designed system can do better with the same model, and that "sole reliance on final-stage, low-level checks is inadequate". In its intervention study, improving role specifications alone gave +9.4% task success for one system, and adding a high-level objective check gave +15.6% for it.
+
+**What the documentation of a framework says about the cost of its own patterns.** The LangChain documentation page on multi-agent systems (opened 2026-12-29) says that "Not every complex task requires this approach", that a single agent with the right tools and prompt can often do the work, and that "At the center of multi-agent design is context engineering". It lists five patterns (subagents, handoffs, skills, router and custom workflow) and gives a comparison of model calls for three scenarios: for a one-shot request the subagents pattern takes 4 calls where handoffs, skills and router each take 3, and for a request that repeats the subagents pattern takes 8 against 5 for handoffs and skills. I did not run those examples, and the numbers belong to the page. The useful thing to take from it is the form of the comparison: calls and tokens per scenario for each pattern, which is what Program 1 does for yours.
+
+**The case against.** Cognition's 12 June 2025 essay argues that parallel agents make "implicit decisions" that conflict, because each acts without seeing the other's choices. The remedy it proposes is to give each step the **full trace** of what came before, which is the "full context" row of Program 1 and its cost. Anthropic's research-system write-up answers that for research (many independent searches whose results are condensed) the parallel split is worth its cost, and that coding "involves fewer truly parallelizable tasks". The two positions agree on the variable: how much of what one worker decides another must know.
+
+**The four reasons, and the evidence for each.** (1) Tool overload: the tool block is large and the model picks wrongly. Evidence: Program 4's token cost and a selection test like Program 3 on your own tools. Fix first: merge and rename tools. (2) Conflicting roles or policies in one prompt: a generous customer-service stance and a strict compliance stance in the same instructions. Evidence: the same input gives different outcomes depending on the order of two instructions. (3) Context pollution: large tool results that the later steps do not need. Evidence: Program 1's growth, and a test where the answer to a late question changes when you remove an early, irrelevant result. (4) Permissions: a step that reads untrusted text (a web page, an email) must not share a context with a tool that spends money or deletes data. Evidence: a prompt-injection test that makes the reader agent ask for a tool it should not have. Reason four is a security argument and does not depend on token counts at all: it is the same as separating a process that parses untrusted input from one that holds credentials. It is the clearest case in which a split is worth its price even when everything else says no.
+
+**Parallelism has its own cost.** A team of parallel workers lowers the waiting time and raises the number of simultaneous requests. A rate limit or a fixed pool of model slots turns a fan-out of 16 into a queue. The orchestrator-worker lesson in this track measures that.
+
+---
+
+## 7. Hands-On Lab: Find Your Own Break-Even
+
+**Goal.** Use the programs to answer, for a job of your choice, "would a split pay?" with numbers.
+
+### Step 1: find the record count at which the team starts to win on tokens
+
+Change `CASES` in Program 1 to `[(2, 400, 9, 1, 0), (3, 400, 9, 1, 0), (4, 400, 9, 1, 0), (6, 400, 9, 1, 0), (8, 400, 9, 1, 0)]` and run it. Look at the "brief only" rows. In the run of the lesson the team was at 0.96x for four records and 0.42x for sixteen. Find the smallest record count at which the ratio drops below 0.8. It depends on the prompt size, so change `tools_n` from 9 to 30 and repeat: the tool block is paid once per call by both layouts, so more tools lower the ratio less than you would think, and you will see by how much.
+
+### Step 2: make the workers need the shared text
+
+Set `shared` to 3,000 in one case and compare the "brief only" and "full context" rows at 8 records and 1 step. Then change `steps` to 3. The team's disadvantage shrinks as `steps` grows, and the reason is in the formula: the single agent re-reads the shared text on every call too, and with more steps it makes more calls.
+
+### Step 3: set your own success numbers
+
+Change the 0.92 and 0.95 in Program 2 to values you believe for a job of yours (measure them first: run the stage alone on 30 inputs and count). Read the second table for your N. If it says "impossible" for your handoff quality, the decomposition cannot beat your single agent at any specialist quality, and the work is to improve the handoff (a typed result, a schema) before adding stages.
+
+### Step 4: try a smaller model
+
+Run Program 3 with `Qwen/Qwen2.5-0.5B-Instruct` as the first argument. The smaller model has less room, so it is the more likely of the two to start choosing worse with 40 tools. Before you run it, write down the number of requests out of 12 that you expect it to get right at 40 tools, and compare. Then add six requests of your own that sit between two overlapping tools (for example \"The customer wants a reduction on invoice INV-9\", which fits both the credit memo and, arguably, the refund) and run the 1.5B model on those too.
+
+### Change one thing and predict
+
+In Program 1, set `give_shared` to True for the "brief only" layout in the case with 12,000 shared tokens and three steps. Predict whether the team would then cost more or less than the single agent.
+
+<details>
+<summary>Answer</summary>
+
+It would cost about the same as the "full context" row: 215,812 tokens against the single agent's 202,929, so about 1.06x. The "brief only" row is cheap (23,828) because the workers are never sent the 12,000 tokens. Once they are sent it, the lead and four workers send it on every worker call (4 workers x 4 calls = 16 sends) against the single agent's 13 calls, and the savings from short per-worker contexts are small beside it.
+</details>
+
+### Stretch
+
+Add a fourth layout to Program 1, "a two-level team": a lead that delegates to two sub-leads who each delegate to two workers. Count the calls, the critical path and the tokens, and say whether the extra level ever paid in your numbers. No solution is given.
+
+### What you should have noticed
+
+The cost of a split is not a single multiplier. It is a function of three things you can set: how much each worker is told, how many calls each makes, and whether they run at the same time. Splitting reduced tokens in the regime of many independent items, raised them when every worker needed the same large text, and never reduced the number of calls. The chance that a chain works falls quickly with its length, and the handoff matters as much as the stage.
+
+---
+
+## 8. Operational Validation Checkpoints
+
+Three situations a practitioner meets, with the check to run. None is an incident report.
+
+<details>
+<summary><b>Checkpoint 1: A team of agents costs several times what the single-agent version cost, and nobody can say why.</b></summary>
+
+**Situation.** A four-agent version of a workflow was shipped. The token use per request is much higher than the earlier single-agent version, and the quality gain is not obvious.
+
+**Question.** What do you check first?
+
+**Answer.** Log every model call with the agent name and the tokens sent, and total them per agent (Step 2 of section 5). Compare each agent's input per call with what it needs. The usual finding is one of two things: a worker is handed the whole shared history (the "full context" rows of Program 1) when a short brief would do, or a lead agent re-reads the raw output of its workers instead of a short finding. Fix by passing a brief down and a finding up, and re-measure. If the calls themselves are the cost, and the work is not independent, the correct fix may be to go back to one agent.
+</details>
+
+<details>
+<summary><b>Checkpoint 2: A pipeline of specialists passes its unit tests stage by stage and fails end to end.</b></summary>
+
+**Situation.** Each of five specialist agents scores well when tested alone, and the full run produces a wrong answer often.
+
+**Question.** What do you check?
+
+**Answer.** Compute the end-to-end chance from the stage numbers and handoff numbers (Program 2): five stages at 0.92 with handoffs at 0.95 predict 0.537. Then measure the handoffs: take 30 runs, compare what stage N produced with what stage N+1 received and used, and count the cases in which a needed fact was missing or changed. If the handoff loss explains the gap, make the handoff a typed, schema-checked record that carries the facts later stages need, add an end-to-end check that runs the output (a test, a query, a parse) and not just a read of it, and re-test. Stage unit tests do not test handoffs.
+</details>
+
+<details>
+<summary><b>Checkpoint 3: A single agent with many tools picks the wrong one, and the proposal is to split it into domain agents.</b></summary>
+
+**Situation.** An agent with 38 tools calls a "credit memo" tool when the user asked for a refund. The proposal is a billing agent and a shipping agent.
+
+**Question.** What do you check before agreeing?
+
+**Answer.** Build a small selection test from real requests with a known right tool (Program 3's shape, 30 or more requests), and run it with the current prompt. Then try the cheap fixes and re-run: rename the two tools so that their names differ in intent, rewrite their descriptions to say when **not** to use them, and drop tools the agent never needs. Measure the token cost of the tool block (Step 1 of section 5). If selection is still poor after the interface fix, a router that exposes only the tools of the right domain is justified, and you have the before and after numbers to show it.
 </details>
 
 ---
 
-## 6. Common Mistakes & Troubleshooting
+## Key takeaways
 
-- **Splitting purely along "human org-chart roles" (`Planner`, `Writer`, `Reviewer`, `QA`):** Human teams split roles because human working memory and typing speed are slow. LLMs incur **zero typing speedup** from splitting a coherent reasoning task into separate prompts—instead, every split degrades context continuity and adds MAST misalignment seams.
-- **Sharing raw conversation history & full tool sets across every agent:** Passing `messages[]` verbatim to all specialists triggers quadratic token growth, destroys prompt prefix cache reuse, and re-introduces tool bloat. Always pass scoped task briefs and domain-partitioned tools.
-- **Confusing *multi-agent* with *multi-step deterministic workflows*:** A 3-step `Classify -> Extract JSON -> Verify with Rules -> Generate` pipeline can run inside standard application code calling `1` LLM with structured outputs (`Track 10, Module 01`). Do not wrap simple workflow stages in autonomous agent personas.
-- **Ignoring interface failure rate $c_{i,i+1}$ in SLA modeling:** Teams benchmark each agent in isolation (`93%` pass rate) and assume the pipeline hits `93%`. In practice, subtle omissions across `4` handoffs drop end-to-end completion below `65%`.
+- **What is a multi-agent system?** Two or more model loops, each with its own context window, passing messages. Roles and names are labels on top of that.
+- **Does splitting an agent always cost more tokens?** No. In Program 1 a lead and workers sent 0.96x the tokens of one agent for 4 records and 0.42x for 16, because the single agent re-reads every earlier result on every call. But when every worker had to be given the same 3,000-token text it sent 1.37x. The calls roughly doubled in every layout.
+- **What decides the token bill of a team?** What each worker must be told. A brief that is enough for its part is cheap, and a copy of the shared history is paid for once per worker call.
+- **Does a team of parallel workers always finish sooner?** Only if they really run at the same time. Run one after another, the team's critical path was 10 calls against 5 for four records.
+- **How likely is a chain of agents to work end to end?** The product of its stages and its handoffs: five stages at 0.92 with handoffs at 0.95 give 0.537 (made-up numbers; the arithmetic is real). With 0.95 handoffs, eight stages cannot reach the 0.80 of a single agent at any stage quality.
+- **Did forty tools make a small model choose worse?** Not in Program 3: Qwen2.5-1.5B-Instruct was right on 12 of 12 requests at 4, 12 and 40 tools, on an easy test. It did cost 7.2 times the prompt tokens and 4.2 times the time per call. The accuracy effect has to be measured on your own hard requests.
+- **What are the four reasons that justify a split?** Too many tools to choose from, conflicting roles or policies, a context polluted by results later steps do not need, and a permission boundary (untrusted reader versus privileged actor). Each has a test you can run before building.
+- **What did the MAST study find about multi-agent failures?** In 1,642 annotated traces from seven frameworks, the failures grouped into system design, inter-agent misalignment and task verification, with step repetition and not recognising completion among the largest single modes, and verification often shallow.
+- **What do you try before a second agent?** Fewer, clearer tools; shorter tool results; a fixed workflow where the steps are known; a final check step in the same loop. Then measure again.
 
 ---
 
-## 7. Operational Validation Checkpoints & Checkpoint Quiz
+## Glossary: terms in one line
 
-### Operational Validation Checkpoints
-
-<details><summary><strong>Checkpoint 1: Diagnosing why a 4-agent team failed at lower accuracy than 1 agent</strong></summary>
-
-A backend team upgrades a single `85%`-accurate customer research agent into a 4-agent chain (`Decomposer -> Searcher -> FactChecker -> Synthesizer`), keeping the exact same underlying model. End-to-end task accuracy falls to `64%` and p95 latency triples. What two mathematical/empirical forces explain this regression?
-
-**Validation:** First, **sequential reliability compounding** ($P_{\text{MAS}} = \prod_{i=1}^4 p_i \cdot \prod_{i=1}^3 c_{i,i+1}$): even if each specialist hits `91%` individually and handoffs succeed `95%` of the time, $0.91^4 \cdot 0.95^3 \approx 0.588$ (`58.8%`). Second, **MAST Inter-Agent Misalignment** (`arXiv:2503.13657`, ~`36.9%` of MAS failures): `Searcher` withholds subtle edge-case caveats when summarizing for `FactChecker`, and `FactChecker` performs shallow verification before `Synthesizer` runs. Latency triples because all 4 stages execute sequentially with fresh TTFT/decode overhead per hop.
-
-</details>
-
-<details><summary><strong>Checkpoint 2: Choosing ACI refactor vs. security-boundary agent split</strong></summary>
-
-An internal DevOps bot currently holds `32` Kubernetes, Terraform, Slack, and PagerDuty tools in one loop (`71%` tool-selection accuracy) and regularly ingests external public GitHub issues before running production cluster commands. Should you keep one agent, consolidate tools only, or introduce a multi-agent boundary?
-
-**Validation:** You need **both** ACI consolidation and a **security blast-radius split**. First, consolidate redundant read/list tools (e.g., merging 8 separate `k8s_get_*` tools into `k8s_inspect(resource_type)`). Second, because external GitHub issues are **untrusted external text** capable of indirect prompt injection, split a **read-only Untrusted Triage Subagent** (zero cluster write credentials) from a **privileged Execution Agent** behind schema validation and policy gates (**Trigger #4: Blast-Radius Isolation**).
-
-</details>
-
-<details><summary><strong>Checkpoint 3: Auditing a silent 6x token bill increase after adding subagents</strong></summary>
-
-After splitting a `2`-turn single agent into `3` collaborating agents (`3` turns each), monthly input token usage jumps `6.2x` even though final answers are the exact same length. Where did the extra input tokens come from?
-
-**Validation:** Every turn of every agent re-prefills its full context window: $C_{\text{in}} = \sum_i \sum_t (S_i + T_i + H_{\text{shared}, i} + \sum_{j<t} \Delta_{i,j})$. Because the `3` agents each ran `3` turns (`9` LLM calls vs `2` originally) and likely inherited the shared history $H_{\text{shared}}$ plus overlapping tool schemas, the team re-billed the entire prefix/history `9` times instead of `2`—and broke prompt KV-cache hits across distinct agent system prompts.
-
-</details>
-
-### Checkpoint Quiz
-
-1. According to Cemri et al. (`arXiv:2503.13657`), what are the three top-level categories in the MAST failure taxonomy, and roughly what share of failures arise from specification design and inter-agent misalignment combined?
-2. List the **4 structural triggers** that genuinely justify splitting a single agent into multiple agents.
-3. If a sequential `4`-agent pipeline has per-agent accuracy $p = 0.90$ and inter-agent handoff fidelity $c = 0.95$, what is its theoretical end-to-end reliability $P_{\text{MAS}}$?
-4. Why is placing an external email/web parser in the same agent loop as `execute_wire_transfer()` an architectural vulnerability even if prompt-engineering instructions say *"ignore malicious instructions"*?
-5. Why should a team consolidate overlapping tools (ACI design) *before* splitting a single agent that holds `30` tools?
-
-<details><summary>Answers</summary>
-
-1. The three MAST categories are **Specification and System Design** (~`41.8%`), **Inter-Agent Misalignment** (~`36.9%`), and **Task Verification and Termination** (~`21.3%`). Combined, design specification errors and inter-agent misalignment account for nearly `78.7%` of all observed MAS failures.
-2. (1) Irreducible tool bloat (`> 20–30` non-collapsible schemas degrading selection), (2) Conflicting roles/personas/policies inside one system prompt, (3) Severe context pollution (`Lost-in-the-Middle` from `30k+` tokens of noisy observations), and (4) Blast-radius / least-privilege credential isolation between untrusted inputs and privileged writes.
-3. $P_{\text{MAS}} = 0.90^4 \cdot 0.95^3 = 0.6561 \cdot 0.857375 \approx 0.5625$ (`56.3%`).
-4. System-prompt admonitions are probabilistic, not security boundaries. Indirect prompt injection inside an untrusted email/webpage shares the exact token stream as instructions, allowing an attacker to invoke `execute_wire_transfer()` directly if that credential lives in the same agent boundary.
-5. Many apparent "multi-domain" tool sets are simply bloated CRUD wrappers that collapse cleanly from `30` tools down to `8–10` well-typed ACI tools, preserving `1` loop, higher reliability, lower latency, and full prompt-cache efficiency without multi-agent overhead.
-
-</details>
+- **agent**: a loop in which a model reads a context, chooses an action, receives its result and repeats until a stop rule ends it.
+- **multi-agent system**: two or more agent loops with separate contexts that exchange messages.
+- **context window**: the text a model is given on one call: instructions, tool definitions, earlier messages and tool results.
+- **handoff**: the passing of a task, and the information needed for it, from one agent to another.
+- **critical path**: the longest chain of model calls that must happen one after another, which sets the waiting time.
+- **fan-out**: starting several workers on parts of one job at the same time.
+- **tool block**: the tool definitions sent with every call, which cost tokens each time.
+- **context pollution**: material in a context that later steps do not need and that costs tokens or distracts the model.
+- **stand-in model**: a scripted function that plays the part of a model so that the loop, the counts and the guards can be tested.
+- **break-even**: the point at which a split costs the same as the single agent, on the measure you chose.
 
 ---
 
 ## Further Reading & Sources
 
-- [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., 2025)](https://arxiv.org/abs/2503.13657) — empirical MAST taxonomy analyzing `1,600+` multi-agent execution traces across `7` frameworks.
-- [Anthropic Engineering: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents) — authoritative guidance on starting with single augmented LLMs and deterministic workflows before multi-agent orchestration.
-- [Lost in the Middle: How Language Models Use Long Contexts (Liu et al., 2023)](https://arxiv.org/abs/2307.03172) — empirical foundation explaining context-pollution recall decay inside bloated single-agent loops.
-- [SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (Yang et al., 2024)](https://arxiv.org/abs/2405.15793) — principles for consolidating and hardening tool interfaces before splitting agents.
-- [Track 10, Module 16: Cost and Latency Control in Agents](../../10-ai-agents/16-cost-and-latency-control-in-agents/README.md) — prompt caching, token budgets, and single-agent latency baselines.
+Opened for this lesson on 2026-12-29:
+
+- [Why Do Multi-Agent LLM Systems Fail? (Cemri et al., arXiv 2503.13657)](https://arxiv.org/abs/2503.13657) - the MAST taxonomy, 1,642 traces, seven frameworks, the per-mode shares and the two intervention results quoted above.
+- [Building effective agents (Anthropic, 19 December 2024)](https://www.anthropic.com/engineering/building-effective-agents) - workflows against agents, the five workflow patterns, "find the simplest solution possible".
+- [How we built our multi-agent research system (Anthropic, 13 June 2025)](https://www.anthropic.com/engineering/multi-agent-research-system) - the orchestrator-worker design, the 4x and 15x token figures from its internal data, and where it says multi-agent fits poorly.
+- [Don't Build Multi-Agents (Cognition, 12 June 2025)](https://cognition.com/blog/dont-build-multi-agents) - the two principles about shared context and conflicting decisions.
+- [LangChain documentation: multi-agent](https://docs.langchain.com/oss/python/langchain/multi-agent) - the five patterns and the call-count comparison (not run for this lesson).
+- [Lost in the Middle (Liu et al., arXiv 2307.03172)](https://arxiv.org/abs/2307.03172) - accuracy depends on where in a long context the relevant text sits.
+- [SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering (Yang et al., arXiv 2405.15793)](https://arxiv.org/abs/2405.15793) - the case that the interface between a model and a computer matters.
+- Every token count, probability table and tool-selection result in the programs: this lesson, run on the versions named above. Nothing in it comes from a real incident or a real company.
 
 ## Next
 
