@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **High cohesion and low coupling are the goal; SOLID is the checklist.** For each letter, give a violation, the fix and the cost.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw an `OrderService` that creates `SmtpMailer` itself, then redraw it receiving a `Mailer` and mark what became testable.
 
 
@@ -976,6 +978,71 @@ DRY / KISS / YAGNI: don't repeat knowledge, stay simple, don't build "just in ca
 > - I can show why a class that builds its own dependency cannot be tested
 > - I can tell dependency inversion from dependency injection
 > - I can say when not to apply a principle
+
+> [!cheatsheet] Coupling, Cohesion & SOLID as Answers — Master Cheat Sheet
+> ### 1. Coupling, Cohesion & the 5 Letters
+> - **Low Coupling & High Cohesion:** Minimize how much classes know about each other; group things that change together.
+> - **S (SRP):** One reason to change (split God classes with "and" in their responsibilities).
+> - **O (OCP):** Extend by adding a new class, not editing an existing `if/switch`.
+> - **L (LSP):** Subtypes must honour base promises (no `NotImplementedError` overrides).
+> - **I (ISP):** Small, client-specific role interfaces instead of fat interfaces.
+> - **D (DIP):** High-level logic depends on abstractions injected from outside, never `new SmtpMailer()` inside.
+>
+> ### 2. Interview Framing Checklist
+> - [ ] Answer every SOLID letter in three beats: smell/violation, fix, and over-engineering trade-off
+> - [ ] Distinguish **DIP** (architectural principle), **DI** (passing dependencies in), and **IoC container** (wiring tool)
+> - [ ] Know when *not* to apply a pattern (YAGNI/KISS: don't build 5 abstractions for 1 implementation)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Coupling, Cohesion & SOLID Quiz](/practice/quiz/lld-oop-09-coupling-cohesion-solid/).
+
+<details>
+<summary><strong>1. What is the difference between coupling and cohesion, and which direction do you want each to go?</strong></summary>
+
+<strong>Coupling</strong> is how much one class depends on another (aim <em>low</em>). <strong>Cohesion</strong> is how closely a class's responsibilities belong together (aim <em>high</em>).
+</details>
+
+<details>
+<summary><strong>2. What three beats make a strong SOLID interview answer?</strong></summary>
+
+Name a concrete smell/violation, show the refactoring fix, and state the trade-off (when applying it prematurely adds needless indirection).
+</details>
+
+<details>
+<summary><strong>3. A <code>Square</code> subclass inherits from <code>Rectangle</code>, and calling <code>set_width(5)</code> silently changes <code>height</code> too, breaking area assertions. Which principle is violated?</strong></summary>
+
+<strong>Liskov Substitution Principle (LSP)</strong>: the subtype breaks the behavioural contract callers expect from the base type.
+</details>
+
+<details>
+<summary><strong>4. Why does instantiating <code>SmtpMailer()</code> directly inside <code>OrderService</code> violate DIP?</strong></summary>
+
+It couples high-level business logic to a concrete low-level I/O class, making it impossible to unit test <code>OrderService</code> without sending real emails.
+</details>
+
+<details>
+<summary><strong>5. How do DIP, DI, and an IoC container differ?</strong></summary>
+
+<strong>DIP</strong> is the principle (depend on abstractions). <strong>DI</strong> is the technique (passing dependencies via constructor/method). An <strong>IoC container</strong> is an optional framework tool that automates wiring.
+</details>
+
+<details>
+<summary><strong>6. When should you intentionally hold back from applying Open/Closed or Interface Segregation?</strong></summary>
+
+When there is only one implementation and no real axis of variation yet (YAGNI / KISS): speculative abstractions add indirection without value.
+</details>
+
+---
+
+## Summary
+
+- Aim for **high cohesion** (things that change together live together) and **low coupling** (depend on small abstractions, not concrete internals).
+- Answer every **SOLID** principle with a **smell → fix → trade-off** rather than a textbook slogan.
+- **DIP** (principle) != **DI** (passing collaborators in) != **IoC container** (wiring tool); injecting abstractions makes business logic testable without I/O.
+- Balance SOLID with **DRY, KISS, and YAGNI** so you don't over-engineer single-implementation code.
 
 ## Go deeper on the site
 

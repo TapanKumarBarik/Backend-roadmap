@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **If two objects are equal, their hashes must be equal, and a hash key must not change.** Make value objects immutable.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Point` as a frozen value object and `Account` as an entity with an id, and mark how each is compared.
 
 
@@ -669,6 +671,69 @@ Boxing: value type -> object (alloc!)
 > - I can explain why Python makes a class unhashable when you only define `__eq__`
 > - I can show how a mutable hash key gets lost in a set
 > - I can build a value object with a frozen dataclass or a C# record
+
+> [!cheatsheet] Value vs Reference Equality & Immutability — Master Cheat Sheet
+> ### 1. Identity vs. Value
+> - **Reference Equality:** "Same object in memory?" (Python `is`, C# `ReferenceEquals` / default `class ==`).
+> - **Value Equality:** "Same contents?" (Python `==` / `__eq__`, C# `record` / `struct` / overridden `Equals`).
+> - **Hash Contract:** `a == b` MUST imply `hash(a) == hash(b)`. Override `__eq__` + `__hash__` (or `Equals` + `GetHashCode`) together.
+>
+> ### 2. Immutability & Pitfalls Checklist
+> - [ ] Know that defining `__eq__` alone in Python sets `__hash__ = None`, making instances unhashable
+> - [ ] Make dictionary/set keys immutable (`@dataclass(frozen=True)`, C# `record`, `readonly struct`) so entries never get lost
+> - [ ] Avoid mutable default arguments in Python (`def f(items=None):`)—defaults are evaluated once at function definition
+> - [ ] Watch for C# boxing when casting a value type (`struct`) to `object` or an interface
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Value vs Reference Equality & Immutability Quiz](/practice/quiz/lld-oop-08-equality-immutability/).
+
+<details>
+<summary><strong>1. What is the difference between <code>is</code> and <code>==</code> in Python?</strong></summary>
+
+<code>is</code> checks reference identity (same object address in memory), while <code>==</code> calls <code>__eq__</code> to check value equality.
+</details>
+
+<details>
+<summary><strong>2. What happens in Python if you define <code>__eq__</code> on a class without defining <code>__hash__</code>?</strong></summary>
+
+Python automatically sets <code>__hash__ = None</code>, making instances unhashable so they raise <code>TypeError</code> when used as dict keys or in sets.
+</details>
+
+<details>
+<summary><strong>3. Why must value objects used as dictionary or set keys be immutable?</strong></summary>
+
+If a key's fields change after insertion, its hash bucket changes—making the entry unreachable ("lost") during future lookups.
+</details>
+
+<details>
+<summary><strong>4. What is the core hash contract in both Python and C#?</strong></summary>
+
+If two objects are equal (<code>a == b</code> / <code>a.Equals(b)</code>), they must return the exact same hash code (<code>hash(a) == hash(b)</code> / <code>GetHashCode()</code>).
+</details>
+
+<details>
+<summary><strong>5. How do C# <code>record</code> types differ from standard <code>class</code> types?</strong></summary>
+
+A C# <code>record</code> is a reference type that provides built-in value-based equality, a matching <code>GetHashCode</code>, and non-destructive mutation via <code>with</code> expressions.
+</details>
+
+<details>
+<summary><strong>6. What is "boxing" in C# and why does it matter?</strong></summary>
+
+Boxing wraps a stack-allocated value type (like an <code>int</code> or <code>struct</code>) inside a heap-allocated <code>object</code> when cast to <code>object</code> or an interface, causing extra heap allocations and GC pressure.
+</details>
+
+---
+
+## Summary
+
+- **Reference equality** (`is`, `ReferenceEquals`) checks memory identity; **value equality** (`==`, `Equals`) checks contents.
+- Always pair `__eq__` with `__hash__` (or `Equals` with `GetHashCode`): equal objects must produce equal hashes.
+- **Mutable hash keys get lost** in sets and dicts; model value objects with `@dataclass(frozen=True)` in Python or `record` / `readonly struct` in C#.
+- Avoid Python mutable default arguments (`None` sentinel instead) and watch for C# value-type boxing allocations.
 
 ## Go deeper on the site
 

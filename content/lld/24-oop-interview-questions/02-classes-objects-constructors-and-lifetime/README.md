@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Make an object valid in its constructor, give each object its own state, and release real resources yourself.** The garbage collector only frees memory.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw one `Cart` class and two `Cart` objects, and mark which field each object owns.
 
 
@@ -854,6 +856,69 @@ Order (C#): field inits -> base ctor -> ctor body
 > - I can spot the shared-list trap (a mutable class attribute) and fix it
 > - I can explain why a constructor must not call an overridable method or do I/O
 > - I can release files and sockets with `with` or `using`, and say why the garbage collector is not enough
+
+> [!cheatsheet] Classes, Objects, Constructors & Lifetime — Master Cheat Sheet
+> ### 1. Construction & State Isolation
+> - **Class vs. Object:** A class is type metadata/blueprint; an object is a heap-allocated instance with its own field values.
+> - **Two-Phase Construction:** Physical allocation (`__new__` / CLR heap alloc) followed by logical initialization (`__init__` / constructor body).
+> - **Instance vs. Class State:** Per-object mutable state belongs on `self` in `__init__`; a list in the class body is shared by every instance.
+>
+> ### 2. Constructor Safety & Cleanup Checklist
+> - [ ] Guarantee all class invariants before the constructor returns (no temporal coupling `init()`)
+> - [ ] Never call virtual/overridable methods or leak `this`/`self` from a constructor
+> - [ ] Move heavy I/O or async work out of constructors into async/static factory methods
+> - [ ] Release OS handles (files, sockets, DB connections) deterministically with `with` / `using` (`IDisposable`), never `__del__` or finalizers
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Classes, Objects, Constructors & Lifetime Quiz](/practice/quiz/lld-oop-02-classes-constructors-lifetime/).
+
+<details>
+<summary><strong>1. Why does defining <code>items = []</code> in a Python class body cause bugs across instances?</strong></summary>
+
+A mutable attribute defined in the class body is owned by the class itself and shared by every instance. Per-object lists must be created on <code>self</code> inside <code>__init__</code>.
+</details>
+
+<details>
+<summary><strong>2. What happens when a base class constructor calls an overridable method that a subclass overrides?</strong></summary>
+
+The subclass override runs before the subclass constructor has initialized its own fields, so it observes a half-built object with uninitialized or default values.
+</details>
+
+<details>
+<summary><strong>3. What are the two phases of object construction?</strong></summary>
+
+Allocation (reserving heap memory and attaching type metadata, e.g., <code>__new__</code> in Python) followed by initialization (setting valid initial field values in <code>__init__</code> or the constructor body).
+</details>
+
+<details>
+<summary><strong>4. Why should constructors avoid heavy I/O such as database queries or network calls?</strong></summary>
+
+Constructors cannot be <code>async</code>, make unit testing hard without mocking infrastructure, and turn object creation into a slow, failure-prone operation; use a factory method instead.
+</details>
+
+<details>
+<summary><strong>5. Why is relying on Python <code>__del__</code> or C# finalizers (<code>~Class()</code>) dangerous for closing files or sockets?</strong></summary>
+
+Garbage collection is non-deterministic and asynchronous. Handles can stay open until memory pressure triggers GC, exhausting file descriptors or causing deadlocks.
+</details>
+
+<details>
+<summary><strong>6. How do you enforce deterministic resource cleanup in Python and C#?</strong></summary>
+
+Use context managers (<code>with</code> / <code>__enter__</code> and <code>__exit__</code>) in Python and <code>IDisposable</code> with <code>using</code> blocks in C#.
+</details>
+
+---
+
+## Summary
+
+- A **class** is runtime type metadata; an **object** is a heap-allocated instance whose per-instance mutable state must live on `self` in `__init__`, never in the class body.
+- Construction separates **allocation** from **initialization** and must establish all invariants before returning.
+- Never call overridable methods, leak `this`/`self`, or perform I/O inside a constructor; use **static/async factory methods** instead.
+- Use `with` (Python) or `using` / `IDisposable` (C#) for deterministic cleanup of files, locks, and sockets—never rely on the garbage collector.
 
 ## Go deeper on the site
 

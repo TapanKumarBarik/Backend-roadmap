@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] **A car is one state, the controller is a strategy over snapshots, and every new behaviour is a new state rather than a new flag.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `ElevatorController → ElevatorCar → CarState` and the `DispatchStrategy`. PDF: [Parking Lot & Elevator case study](/notes/lld-study-pack/lld-case-12-parking-lot-and-elevator.pdf). More hands-on: [Elevator Controller (SCAN)](/practice/code/lld-elevator-scan/).
 
 ## A puzzle: serve 7, 3, 9 and 1
@@ -824,16 +826,22 @@ For more practice, take the full quiz set [Elevator: State and Strategy](/practi
 
 ## One-page cheat sheet
 
-```text
-Car        ONE state: Idle | Moving | DoorOpen. tick() returns the next state.
-SCAN       ahead -> keep heading; nothing ahead but behind -> reverse; nothing -> Idle.
-Dispatch   Strategy over immutable SNAPSHOTS: idle=distance | on the way=distance | else distance + 2*pending + 4.
-Locks      one per car; controller never holds two; snapshot may be stale (hint only).
-New mode   new State class (Overloaded, FireMode, OutOfService), not a new flag.
-Naive SCAN ignores hall-call direction when passing: keep (floor, direction) pairs.
-
-Say aloud: "State for the machine, Strategy for the choice."
-```
+> [!cheatsheet] Elevator System (State + Strategy) — Master Cheat Sheet
+> ### 1. State Machine & SCAN
+> - **Car States:** `Idle`, `Moving`, and `DoorOpen`—each `tick()` returns the next state object.
+> - **SCAN Sweep:** Serve stops ahead in the current direction; if none ahead, reverse for stops behind; otherwise transition to `Idle`.
+> - **Direction-Aware Hall Calls:** Track `(floor, direction)` pairs so a passing car does not pick up riders heading the opposite way.
+>
+> ### 2. Dispatch Strategy & Locking
+> - **Snapshot Dispatch:** Controller scores immutable car snapshots (`idle = distance`, `on the way = distance`, `else = distance + 2*pending + 4`).
+> - **Lock Discipline:** One lock per car; the controller never holds two car locks at once, treating snapshots as advisory hints.
+> - **Extensible Modes:** Add `Overloaded`, `FireMode`, or `OutOfService` as new `State` classes rather than boolean flags.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Separate car lifecycle (`State`) from hall-call assignment (`Strategy`)
+> - [ ] Ensure controller reads immutable snapshots without multi-car lock ordering
+> - [ ] Preserve `(floor, direction)` on hall calls to avoid naive SCAN bugs
+> - [ ] Say aloud: *"State for the machine, Strategy for the choice."*
 
 ## Check yourself
 
@@ -857,6 +865,13 @@ Say aloud: "State for the machine, Strategy for the choice."
 - [Refactoring Guru: State](https://refactoring.guru/design-patterns/state)
 - [Wikipedia: Elevator algorithm (SCAN)](https://en.wikipedia.org/wiki/Elevator_algorithm)
 - [Wikipedia: Finite-state machine](https://en.wikipedia.org/wiki/Finite-state_machine)
+
+## Summary
+
+- **State pattern per car:** Model `Idle`, `Moving`, and `DoorOpen` as explicit state objects so `tick()` transitions cleanly and new modes (`FireMode`, `Overloaded`) require no boolean flags.
+- **Direction-aware SCAN:** Store `(floor, direction)` pairs for hall calls so cars finish all stops in their current sweep before reversing.
+- **Strategy over snapshots:** Keep dispatch swappable by scoring immutable per-car snapshots, ensuring the controller never acquires two car locks simultaneously.
+- **Clear separation:** State governs *how* an individual car moves; Strategy governs *which* car answers a hall call.
 
 ## Next
 

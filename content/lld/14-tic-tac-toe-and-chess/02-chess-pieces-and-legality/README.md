@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] **Geometry decides attacks; the king's safety filters moves. Keep the two questions apart and nothing recurses.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Piece <|-- SlidingPiece` and `Game --> Board`. PDF: [Tic-Tac-Toe & Chess case study](/notes/lld-study-pack/lld-case-14-tic-tac-toe-and-chess.pdf). More hands-on: [Chess moves](/practice/code/lld-chess-moves/).
 
 ## A puzzle: does the pawn attack an empty square?
@@ -1021,17 +1023,21 @@ For more practice, take the full quiz set [Chess legality](/practice/quiz/lld-ch
 
 ## One-page cheat sheet
 
-```text
-Pieces     Piece (abstract) -> SlidingPiece (DIRS), StepPiece (OFFSETS), Pawn
-Board      owns Pos -> Piece; apply(src,dst) / undo(record)
-Attack     attacks() != pseudo_moves() for pawns (diagonal attack, straight push)
-Check      is_attacked(king_square, by) uses attacks only, never legal_moves
-Legal      pseudo-legal -> apply -> my king attacked? -> undo (try/finally)
-Mate       no legal moves: check -> checkmate, else stalemate
-Game state castling, en passant target, history; promotion replaces the object
-
-Say aloud: "Is this a move question or an attack question?"
-```
+> [!cheatsheet] Chess Pieces, Legality & Interview Prep — Master Cheat Sheet
+> ### 1. Piece Hierarchy & Board State
+> - **Polymorphic Geometry:** `Piece` (abstract) → `SlidingPiece` (`DIRS`), `StepPiece` (`OFFSETS`), and `Pawn`.
+> - **Board Storage & Undo:** `Board` owns `Pos → Piece` and provides `apply(src, dst)` / `undo(record)` for safe move simulation.
+> - **Game State:** Track castling rights, en passant target, and move history; handle promotion by replacing the piece object.
+>
+> ### 2. Attacks vs. Legal Moves
+> - **Separate Attacks from Moves:** `attacks()` differs from `pseudo_moves()` for pawns (diagonal capture vs. straight push).
+> - **No Infinite Recursion:** `is_attacked(king_square, by)` queries `attacks()` only—never `legal_moves()`.
+> - **Legality & Mate:** Filter `pseudo_legal` by `apply → my king attacked? → undo` (`try/finally`). When no legal moves exist, check → checkmate, else stalemate.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Keep `attacks()` purely geometric so check detection never calls `legal_moves()`
+> - [ ] Always `undo(record)` in `try/finally` when simulating candidate moves
+> - [ ] Say aloud: *"Is this a move question or an attack question?"*
 
 ## Check yourself
 
@@ -1054,6 +1060,13 @@ Say aloud: "Is this a move question or an attack question?"
 - [Chess Programming Wiki: Check](https://www.chessprogramming.org/Check)
 - [Chess Programming Wiki: Move Generation](https://www.chessprogramming.org/Move_Generation)
 - [Refactoring Guru: Polymorphism](https://refactoring.guru/replace-conditional-with-polymorphism)
+
+## Summary
+
+- **Geometric pieces:** Factor movement into `SlidingPiece`, `StepPiece`, and `Pawn` so each piece only knows board geometry and never game rules.
+- **Attacks vs. moves:** Keep `attacks()` distinct from `pseudo_moves()` (especially for pawns) so `is_attacked()` never recurses into `legal_moves()`.
+- **Simulate-and-undo legality:** Filter pseudo-legal moves by applying them on `Board`, checking king safety, and restoring the `undo` record in `try/finally`.
+- **Outcome & special rules:** Distinguish checkmate from stalemate when legal moves are empty, and track castling, en passant, and promotion in `Game` state.
 
 ## Next
 

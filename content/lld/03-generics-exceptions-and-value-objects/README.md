@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] Bugs and broken infrastructure → **exceptions**. Expected outcomes (bad input, not found, declined) → **a typed result**. Never let a raw `str` or `decimal` carry domain meaning across a method boundary.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Model `Customer → Email` and `Money` in [LLD Studio](/tools/lld-studio/), then run the registration example below and feed it a bad email.
 
 ## A puzzle: frozen, but not safe
@@ -1101,21 +1103,22 @@ For more practice, take the full quiz set [Generics, exceptions and value object
 - **Variance:** whether `Box<Dog>` can stand in for `Box<Animal>` (covariant, contravariant, invariant).
 - **Repository:** an object that stores and fetches entities, hiding where they live.
 
-## One-page cheat sheet
-
-```text
-Generics      One definition, many types, no casts. Constrain with bound= / where T :.
-              Python: erased, static-checked.  C#: reified, runtime-enforced. Variance: out/in.
-Exceptions    Bugs + invariants + infrastructure -> throw. Domain hierarchy, carry data, keep the cause.
-              Rethrow with `throw;`  |  raise ... from e.  Catch broadly only at the boundary.
-Result/TryX   Expected failures (input, not found, declined) -> typed result with a reason.
-Value object  Immutable, validated in ctor, equal by fields.  Money, Email, Address, DateRange.
-Entity        Has an ID, equal by ID, changes over time.
-Repository    Generic base bound to "has an id"; specific repos for specific queries.
-Smells        Primitive obsession, raise Exception, None-as-failure, throw ex, mutable VOs.
-
-Interview opener: "Is this failure a bug, or a normal outcome? That decides exception vs result."
-```
+> [!cheatsheet] Generics, Exceptions & Value Objects — Master Cheat Sheet
+> ### 1. Value Objects, Entities & Generics
+> - **Value Object:** Immutable, validated in constructor, equal by all fields (`Money`, `Email`, `Address`, `DateRange`).
+> - **Entity:** Has a stable identity, equal by ID, and mutates over time.
+> - **Generics:** One definition, many types, no casts. Constrain with `bound=` (Python) or `where T :` (C#); Python erases generics at runtime while C# reifies them (with `out`/`in` variance).
+>
+> ### 2. Exceptions vs Typed Results
+> - **Exceptions:** Bugs, broken invariants, and infrastructure failures → throw a domain exception carrying context and preserving the cause (`raise ... from e` / `throw;`). Catch broadly only at the boundary.
+> - **Result / TryX:** Expected domain outcomes (bad input, not found, declined) → return a typed result with a reason, never `None`-as-failure.
+> - **Repository:** Generic base bound to "has an ID"; specific repositories add domain queries.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Replace raw `str` and `decimal` primitives at method boundaries with validated value objects
+> - [ ] Decide "bug or normal outcome?" before choosing exception vs typed `Result`
+> - [ ] Preserve original stack traces when rethrowing (`throw;` / `raise ... from e`)
+> - [ ] Keep value objects strictly immutable so aliasing never corrupts callers
 
 ## Check yourself
 
@@ -1142,6 +1145,12 @@ Interview opener: "Is this failure a bug, or a normal outcome? That decides exce
 - [Martin Fowler: ValueObject](https://martinfowler.com/bliki/ValueObject.html)
 - [Python `dataclasses`](https://docs.python.org/3/library/dataclasses.html) and [C# records](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
 
+## Summary
+
+- **Stop primitive obsession:** Wrap domain concepts like `Email`, `Money`, and `DateRange` in immutable value objects that validate themselves in the constructor and compare by value.
+- **Separate entities from value objects:** Entities have identity and change over time; value objects have no identity and are defined solely by their fields.
+- **Match error mechanism to failure type:** Throw domain exceptions for bugs, invariant violations, and infrastructure errors; return typed `Result` objects for expected outcomes like validation errors or declined payments.
+- **Use bounded generics:** Write reusable components like `Repository<T>` with type constraints (`bound=` / `where T :`) so callers get compile-time safety without casts.
 ## Next
 
 **[04 · SOLID Principles](../04-solid-principles/README.md)**: one reason to change, extend by adding, honest subtypes, small interfaces, and dependency inversion.

@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Creation behind an interface; assembly with a builder; sharing with a lifetime.** If creation does not vary and assembly is simple, plain `new` is the right design.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Checkout → SenderRegistry → NotificationSender` and then the three senders under it, and run the Python demos below.
 
 > [!tip] **PDF Study Pack (Python Edition):** [Creational Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-creational-complete-guide.pdf). Want each pattern one at a time with full UML? See [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
@@ -1008,19 +1010,23 @@ For more practice, take the full quiz set [Creational patterns](/practice/quiz/l
 - **Lifetime:** how long an instance lives and who shares it: singleton, transient, scoped.
 - **Composition root:** the one place that knows the concrete classes and wires them.
 
-## One-page cheat sheet
-
-```text
-Factory          name -> recipe in a registry; the service asks, never branches
-Abstract Factory a family that must match; costly to add a product
-Builder          setters store, build() checks; product frozen; copy the lists
-Prototype        clone; say shallow or deep; default deep
-Singleton        a lifetime in a container, not a static Instance
-Race             check-then-create needs a lock, Lazy<T> or sync.Once
-
-Duplicate register -> error, never a silent overwrite.
-Interview line: "Creation behind an interface; assembly with a builder; sharing with a lifetime."
-```
+> [!cheatsheet] Creational Patterns — Master Cheat Sheet
+> ### 1. Pattern Selection
+> - **Factory (Registry):** `name -> recipe` map; the service asks by key and never branches on `if/elif`. Reject duplicate registrations with an error.
+> - **Abstract Factory:** A family of products that must match together (note: costly to add a new product type).
+> - **Builder:** Setters store fields, `build()` validates in one gate, returns an immutable product, and copies mutable lists.
+> - **Prototype:** Clone expensive pre-built state; state shallow vs deep explicitly and default to deep copy.
+> - **Singleton:** Treat as a DI container lifetime, not a global `static Instance`.
+>
+> ### 2. Concurrency & Simplicity
+> - **Race Protection:** Guard lazy check-then-create with a lock, `Lazy<T>`, or `sync.Once`.
+> - **Default Rule:** If creation does not vary and assembly is simple, call `new` / the constructor directly.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Replace `if channel == ...` chains with a factory registry so adding a type takes one registration
+> - [ ] Validate all cross-field invariants in `Builder.build()` and return a frozen product
+> - [ ] Default `Prototype.clone()` to deep copy so cloned objects never share mutable internals
+> - [ ] Manage shared singletons via DI lifetimes instead of global static state
 
 ## Check yourself
 
@@ -1046,6 +1052,12 @@ Interview line: "Creation behind an interface; assembly with a builder; sharing 
 - [Microsoft Learn: dependency injection service lifetimes](https://learn.microsoft.com/en-us/dotnet/core/extensions/dependency-injection#service-lifetimes)
 - [Go: sync.Once](https://pkg.go.dev/sync#Once)
 
+## Summary
+
+- **Creation behind an interface (Factory):** Use a registry (`name -> recipe`) so services create variants without `if/elif` chains, and fail loudly on duplicate registrations.
+- **Assembly with one gate (Builder):** Collect optional parameters via setters, validate all invariants once in `build()`, copy mutable lists, and return an immutable product.
+- **Clone and share safely (Prototype & Singleton):** Default Prototype to deep copy to prevent aliased state, and express Singleton as a thread-safe DI lifetime (`Lazy<T>`, `sync.Once`) rather than a global static.
+- **Know when to skip patterns:** If creation does not vary and assembly is simple, plain `new` / constructor calls are the cleanest design.
 ## Next
 
 **[07 · Structural Patterns](../07-structural-patterns/README.md)**: Adapter, Decorator, Facade, Proxy, Composite.

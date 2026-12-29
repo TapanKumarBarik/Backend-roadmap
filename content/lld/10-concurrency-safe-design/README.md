@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Make check-then-act and read-modify-write atomic, protect each invariant with exactly one lock, keep critical sections tiny, and never call unknown code (I/O, callbacks, other locks) while holding a lock** unless the order is defined.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Bank → Account` and mark which class owns the lock. PDFs: [Concurrency-Safe Design (Python PDF)](/notes/lld-study-pack/lld-10-concurrency-safe-design.pdf) and the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf). More hands-on: [Thread-Safe Ledger with Locks](/practice/code/python-thread-safe-counter-and-lock/).
 
 ## A puzzle: two increments, one result
@@ -779,18 +781,22 @@ For more practice, take the full quiz set [Concurrency-safe design](/practice/qu
 - **Compare-and-swap (CAS):** a lock-free atomic update that retries if the value changed.
 - **Confinement:** letting only one thread own the data, and passing messages to it.
 
-## One-page cheat sheet
-
-```text
-Lost update      count += 1 is read/add/write. Lock it, or use an atomic.
-Check-then-act   if free: take()  -> one lock around BOTH steps, inside the owner.
-Deadlock         hold A, wait B  vs  hold B, wait A. Fix: one global order, release in finally.
-Striping         N locks, key -> stripe. Multi-key: distinct stripes, ascending, once each.
-Never            I/O or callbacks under a lock; lock(this); "the GIL saves me".
-Across servers   DB constraint / transaction / idempotency key, not an in-process lock.
-
-Say aloud: "What is the invariant, and which class owns its lock?"
-```
+> [!cheatsheet] Concurrency-Safe Design — Master Cheat Sheet
+> ### 1. Races, Locks & Striping
+> - **Lost Update:** `count += 1` is read/add/write—protect with a lock or an atomic.
+> - **Check-Then-Act:** `if free: take()` must hold one lock around *both* steps inside the owning class.
+> - **Deadlock Prevention:** Never let Thread A hold X waiting for Y while Thread B holds Y waiting for X; enforce one global ascending lock order and release in `finally`.
+> - **Lock Striping:** Partition `N` locks by key; for multi-key operations, acquire distinct stripes in ascending order once each.
+>
+> ### 2. Critical Section & Distributed Rules
+> - **Never Under a Lock:** No I/O, no external callbacks, no `lock(this)`, and never assume Python's GIL makes compound operations safe.
+> - **Across Servers:** In-process locks only protect one process; use DB constraints, transactions, or idempotency keys across nodes.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Name the shared invariant and which class owns its lock
+> - [ ] Wrap both check and act in a single critical section inside the owning object
+> - [ ] Enforce a global ascending lock order whenever acquiring multiple locks or stripes
+> - [ ] Move all network/DB/callback work outside the lock
 
 ## Check yourself
 
@@ -817,6 +823,12 @@ Say aloud: "What is the invariant, and which class owns its lock?"
 - [Wikipedia: Deadlock (the Coffman conditions)](https://en.wikipedia.org/wiki/Deadlock)
 - [Java Concurrency in Practice (Goetz): the classic reference](https://jcip.net/)
 
+## Summary
+
+- **Make compound steps atomic:** Both read-modify-write (`count += 1`) and check-then-act (`if free: take()`) require a single lock owned by the class that guards the invariant.
+- **Prevent deadlocks with global ordering:** Acquire multiple locks or lock stripes in a strict ascending order (deduplicating identical stripes) and always release in `finally` / `with`.
+- **Keep critical sections tiny:** Never perform I/O, call unknown callbacks, `lock(this)`, or rely on Python's GIL for thread safety.
+- **Know process boundaries:** In-process locks protect a single JVM/Python/Go process; multi-server invariants require database constraints, transactions, or idempotency keys.
 ## Next
 
 **[11 · Requirements to Class Diagrams](../11-requirements-to-class-diagrams/README.md)**: turn a vague prompt into entities, relationships and methods.

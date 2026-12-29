@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Prefer the interface.** Reach for an abstract class only when subclasses really share state, a constructor rule or a template algorithm.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Notifier` protocol next to a `Channel` abstract base and mark what is shared in one and promised in the other.
 
 
@@ -596,6 +598,69 @@ Interface evolution: adding a member breaks implementers (use default method)
 > - I can show that a Python `ABC` with a missing method cannot be created
 > - I can explain `Protocol` as a check by shape, not by inheritance
 > - I can mention C# default interface methods without turning the answer into trivia
+
+> [!cheatsheet] Abstract Class vs Interface — Master Cheat Sheet
+> ### 1. Core Distinction
+> - **Interface / `Protocol`:** A *can-do* capability contract across unrelated types; no instance state, no constructor, multiple per class.
+> - **Abstract Class / `ABC`:** An *is-a* foundation for a family sharing state, constructor invariants, or a Template Method skeleton; single base in C#.
+> - **Python Subtyping:** `ABC` checks inheritance nominally; `typing.Protocol` checks shape structurally (static duck typing).
+>
+> ### 2. Design Decision Checklist
+> - [ ] Default to an interface / `Protocol` for capabilities (`Notifier`, `Comparable`, `IRepository`)
+> - [ ] Use an abstract class only when subclasses share fields, constructor rules, or a template algorithm
+> - [ ] Know that abstract classes cannot be instantiated directly, but *can* have constructors called by subclasses
+> - [ ] Mention C# 8+ Default Interface Methods (DIMs) as an interface-evolution tool, not a replacement for state-sharing abstract classes
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Abstract Class vs Interface Quiz](/practice/quiz/lld-oop-03-abstract-class-vs-interface/).
+
+<details>
+<summary><strong>1. When should you choose an interface over an abstract class?</strong></summary>
+
+Default to an interface when defining a capability ("can-do") across unrelated classes that do not share state or a constructor invariant.
+</details>
+
+<details>
+<summary><strong>2. When is an abstract class the better choice?</strong></summary>
+
+When subclasses share a true <em>is-a</em> identity along with common instance fields, constructor validation, or a Template Method algorithm skeleton.
+</details>
+
+<details>
+<summary><strong>3. Can an abstract class have a constructor if you cannot instantiate it directly with <code>new</code>?</strong></summary>
+
+Yes. Its constructor initializes shared fields and enforces invariants when called by concrete subclasses via <code>super().__init__()</code> or <code>: base(...)</code>.
+</details>
+
+<details>
+<summary><strong>4. What happens in Python if a subclass of <code>abc.ABC</code> forgets to implement an <code>@abstractmethod</code>?</strong></summary>
+
+Python raises a <code>TypeError</code> at instantiation time when you try to construct the incomplete subclass.
+</details>
+
+<details>
+<summary><strong>5. How does Python <code>typing.Protocol</code> differ from <code>abc.ABC</code>?</strong></summary>
+
+<code>Protocol</code> uses structural subtyping (checked by shape/methods without inheriting from it), whereas <code>ABC</code> uses nominal subtyping (explicit inheritance).
+</details>
+
+<details>
+<summary><strong>6. Why did C# 8 introduce Default Interface Methods (DIMs), and what is their trap?</strong></summary>
+
+DIMs let library authors add a new method to an existing interface with a default body so existing implementers do not break; however, interfaces still lack instance fields and can introduce diamond-like ambiguity.
+</details>
+
+---
+
+## Summary
+
+- **Prefer interfaces** (`interface` / `typing.Protocol`) for *can-do* capabilities and decoupled contracts across unrelated types.
+- **Reach for an abstract class** (`abstract class` / `abc.ABC`) only when subclasses truly share state, constructor invariants, or a Template Method skeleton.
+- Python's `ABC` enforces nominal inheritance at instantiation, while `Protocol` enables structural subtyping without coupling.
+- C# 8+ Default Interface Methods help evolve published interfaces without breaking implementers, but do not turn interfaces into stateful base classes.
 
 ## Go deeper on the site
 

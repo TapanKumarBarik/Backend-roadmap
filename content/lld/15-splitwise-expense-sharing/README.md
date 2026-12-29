@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **One fact, one place, exact integers.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Draw `Expense → SplitStrategy → Ledger` in [LLD Studio](/tools/lld-studio/). PDF: [Splitwise case study](/notes/lld-study-pack/lld-case-15-splitwise-expense-sharing.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: split $100 three ways, a thousand times
@@ -919,21 +921,24 @@ For more practice, take the full quiz set [Splitwise expense sharing](/practice/
 
 ## One-page cheat sheet
 
-```text
-MONEY      integer cents. Never float. Format at the edge.
-SPLIT      Strategy: shares(total, participants, values) -> {user: cents}, sum == total
-  equal    divmod; the first `extra` people +1 cent
-  exact    validate the sum
-  percent  basis points; floor + largest remainder
-LEDGER     one signed number per sorted pair. > 0: first owes second.
-           balance(a, b) = v if a is first else -v.  apply(expense) = one lock.
-IDEMPOTENT request_id; check + apply under the same lock / unique DB key
-NET        net[u] = owed to u - u owes.  Always sums to 0.
-SIMPLIFY   max-debtor pays max-creditor (heaps). <= n-1 transfers. Not truly minimal (NP-hard).
-EDIT       append a reversal; never hand-edit balances.
-
-Say aloud: "One fact, one place, exact integers."
-```
+> [!cheatsheet] Splitwise: Expense Sharing — Master Cheat Sheet
+> ### 1. Exact Money & Split Strategies
+> - **Integer Cents Only:** Never use floats for money; format decimals only at the UI/API edge.
+> - **Split Strategy Contract:** `shares(total, participants, values) -> {user: cents}` must always sum to `total`:
+>   - `equal`: `divmod`, giving `+1` cent to the first `extra` participants.
+>   - `exact`: validate that provided shares sum to `total`.
+>   - `percent`: use basis points with floor + largest remainder.
+>
+> ### 2. Canonical Ledger, Idempotency & Simplification
+> - **Single-Fact Ledger:** Store one signed number per sorted pair (`> 0` means first owes second); `balance(a, b) = v if a is first else -v`; guard `apply(expense)` with one lock.
+> - **Idempotency & Edits:** Check + apply `request_id` under the same lock (or unique DB key); edit expenses by appending a reversal rather than hand-editing balances.
+> - **Debt Simplification:** `net[u] = owed to u - u owes` (sums to `0`); greedy max-debtor pays max-creditor via heaps produces `<= n - 1` transfers (practical heuristic; true minimum is NP-hard).
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Guarantee split shares sum to `total` with zero penny drift
+> - [ ] Store one canonical signed balance per sorted user pair
+> - [ ] Deduplicate retries via `request_id` inside the ledger's lock/transaction
+> - [ ] Say aloud: *"One fact, one place, exact integers."*
 
 ## Check yourself
 
@@ -956,6 +961,13 @@ Say aloud: "One fact, one place, exact integers."
 - [Martin Fowler: Money](https://martinfowler.com/eaaCatalog/money.html)
 - [Stripe: Idempotent requests](https://docs.stripe.com/api/idempotent_requests)
 - [Python docs: floating point arithmetic](https://docs.python.org/3/tutorial/floatingpoint.html)
+
+## Summary
+
+- **Exact integer money:** Represent all amounts in integer cents and distribute remainders deterministically (`divmod` / largest remainder) so split shares always sum to `total`.
+- **Canonical pair ledger:** Store one signed balance per sorted user pair `(u_a, u_b)` so pairwise balances never drift out of sync.
+- **Idempotent & auditable updates:** Deduplicate `request_id` inside the same lock/transaction as `apply(expense)`, and handle edits via reversal entries rather than mutating history.
+- **Heap-based settlement:** Compute per-user net balances (summing to `0`) and match the largest debtor with the largest creditor in `<= n - 1` transfers.
 
 ## Next
 

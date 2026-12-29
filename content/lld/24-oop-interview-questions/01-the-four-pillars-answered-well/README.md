@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **One example per pillar, then a trade-off.** Encapsulation guards invariants, abstraction hides the *how*, inheritance shares an is-a base, polymorphism lets callers stop branching on type.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `PaymentMethod` with three subclasses and point each pillar at one of its parts, then run the pipeline below.
 
 
@@ -644,6 +646,70 @@ Answer shape: definition -> 1 example -> trade-off -> follow-up
 > - I can answer "is OOP possible without inheritance?" with a real example
 > - I can replace an `if type == ...` ladder with polymorphism
 > - I can say why a class with public getters and setters for everything is not encapsulated
+
+> [!cheatsheet] The Four Pillars — Master Cheat Sheet
+> ### 1. What Each Pillar Protects
+> - **Encapsulation:** Guards invariants so no outside code can put an object in an illegal state (returning a copy like `tuple(self._items)` + validating mutators).
+> - **Abstraction:** Hides the *how* behind a minimal *what* contract (`ABC` / `interface`).
+> - **Inheritance:** Shares a stable *is-a* base; keep hierarchies shallow and prefer composition when *is-a* is shaky.
+> - **Polymorphism:** One call (`p.pay(amt)`) with many behaviours, eliminating `if type == ...` ladders.
+>
+> ### 2. Interview Answer Checklist
+> - [ ] Answer each pillar in four beats: definition, concrete example, trade-off, likely follow-up
+> - [ ] Distinguish encapsulation (state/invariant protection) from abstraction (external contract)
+> - [ ] Explain why public getters/setters for every field are not encapsulation
+> - [ ] Show how polymorphism removes type-branching and satisfies Open/Closed
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question The Four Pillars Quiz](/practice/quiz/lld-oop-01-four-pillars/).
+
+<details>
+<summary><strong>1. Why is a class with public getters and setters for every field not truly encapsulated?</strong></summary>
+
+Encapsulation is about protecting invariants, not merely making fields private. Unvalidated setters allow callers to put the object into an illegal state just like public fields.
+</details>
+
+<details>
+<summary><strong>2. What is the key difference between abstraction and encapsulation?</strong></summary>
+
+Abstraction is design-level: it exposes <em>what</em> an object does through a small contract and hides <em>how</em>. Encapsulation is implementation-level: it bundles state and behaviour to guard internal invariants.
+</details>
+
+<details>
+<summary><strong>3. A caller reads <code>order.items</code> (a Python <code>list</code>) and calls <code>.append(-30)</code>, corrupting the order total. How do you fix this?</strong></summary>
+
+Return a read-only copy or snapshot (e.g., <code>tuple(self._items)</code>) from the getter and require all mutations to go through a validating method like <code>add(price)</code>.
+</details>
+
+<details>
+<summary><strong>4. How does polymorphism eliminate an <code>if type == ...</code> ladder in a checkout pipeline?</strong></summary>
+
+Each payment type implements a shared contract (e.g., <code>PaymentMethod.pay(amount)</code>), so checkout loops over the collection and calls <code>method.pay(amount)</code> without inspecting concrete types.
+</details>
+
+<details>
+<summary><strong>5. Is object-oriented programming possible without class inheritance?</strong></summary>
+
+Yes. Languages like Go and Rust—and Python with <code>typing.Protocol</code>—achieve polymorphism and reuse through interfaces, composition, and structural subtyping without class inheritance.
+</details>
+
+<details>
+<summary><strong>6. What four beats make a senior-level answer to "What are the four pillars of OOP?"</strong></summary>
+
+Give a crisp purpose-driven definition, one concrete code example per pillar, a real architectural trade-off (such as inheritance coupling), and anticipate the follow-up (e.g., abstraction vs. encapsulation).
+</details>
+
+---
+
+## Summary
+
+- **Encapsulation** protects object invariants via private representation, defensive copies, and validating methods—not blind getters and setters.
+- **Abstraction** reduces coupling by exposing a minimal contract (*what*) while hiding implementation details (*how*).
+- **Inheritance** enables *is-a* reuse and subtyping, but couples child to parent and should stay shallow in favour of composition.
+- **Polymorphism** dispatches one uniform call to many concrete behaviours at runtime, removing brittle `if/elif` type ladders.
 
 ## Go deeper on the site
 

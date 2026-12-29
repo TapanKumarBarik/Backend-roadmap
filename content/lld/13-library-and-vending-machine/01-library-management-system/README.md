@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] **Keep one invariant (`AVAILABLE` implies an empty queue), give it one method (`_promote`), and inject everything that varies (fines, notifications, time).**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Library → Title → Copy` and mark the queue. PDF: [Library & Vending Machine case study](/notes/lld-study-pack/lld-case-13-library-and-vending-machine.pdf). More hands-on: [Library Lending, Step 1](/practice/code/lld-library-1/).
 
 ## A puzzle: the copy that waited for nobody
@@ -897,17 +899,22 @@ For more practice, take the full quiz set [Library management](/practice/quiz/ll
 
 ## One-page cheat sheet
 
-```text
-Model       Title (shared, immutable)  vs  Copy (status, held_for, hold_expires)
-Queue       FIFO per title; reserve only if no copy is AVAILABLE; reject double entries
-Invariant   AVAILABLE  =>  queue empty;  every free-up -> _promote(copy, events)
-Enum or State?  same methods per status -> enum + guards;  methods differ per status -> State
-Locking     one lock; collect events; notify AFTER release
-Policies    FinePolicy (strategy), LoanLimitPolicy, clock injected, money in integer cents
-Holds       expire lazily on every command + a sweeper
-
-Say aloud: "Which method frees a copy, and does it look at the queue?"
-```
+> [!cheatsheet] Library Management System — Master Cheat Sheet
+> ### 1. Domain Model & Core Invariant
+> - **Title vs. Copy:** `Title` is shared and immutable; `Copy` tracks `status`, `held_for`, and `hold_expires`.
+> - **FIFO Waitlist Invariant:** `AVAILABLE` always implies an empty reservation queue; reserve only when no copy is available and reject duplicate entries.
+> - **Single Promotion Path:** Route every copy free-up (return, cancel, or hold expiry) through `_promote(copy, events)`.
+>
+> ### 2. Enum vs. State, Locking & Policies
+> - **Enum vs. State:** Same methods across statuses → `Enum` + guards; differing method behavior per status → `State` objects.
+> - **Lock & I/O:** Hold one lock for state transitions, collect domain events, and dispatch notifications *after* releasing the lock.
+> - **Injected Policies:** Inject `FinePolicy` (integer cents), `LoanLimitPolicy`, and `clock`; expire holds lazily on every command plus a background sweeper.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Route all copy releases through `_promote` so queued patrons are never skipped
+> - [ ] Expire stale holds lazily before checking availability
+> - [ ] Inject `clock` and `FinePolicy` for deterministic testing
+> - [ ] Say aloud: *"Which method frees a copy, and does it look at the queue?"*
 
 ## Check yourself
 
@@ -931,6 +938,13 @@ Say aloud: "Which method frees a copy, and does it look at the queue?"
 - [Refactoring Guru: Observer](https://refactoring.guru/design-patterns/observer)
 - [Refactoring Guru: Strategy](https://refactoring.guru/design-patterns/strategy)
 - [Martin Fowler: Money pattern](https://martinfowler.com/eaaCatalog/money.html)
+
+## Summary
+
+- **Title vs. Copy split:** Separate immutable catalog metadata (`Title`) from physical circulation state (`Copy`) with FIFO reservation queues per title.
+- **One promotion invariant:** Guarantee `AVAILABLE` implies an empty queue by routing every return, hold cancellation, and expiry through `_promote()`.
+- **Lazy + active expiry:** Expire overdue holds lazily at the start of commands and periodically via a sweeper, keeping state consistent without relying on timers alone.
+- **Injected collaborators:** Keep `FinePolicy` (integer cents), `LoanLimitPolicy`, `clock`, and notification dispatchers decoupled, firing notifications after releasing the lock.
 
 ## Next
 

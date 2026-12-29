@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Search is lock-free and approximate; the claim is atomic and exact.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Draw `Dispatcher → MatchingStrategy / PricingService / LocationBus → Driver` in [LLD Studio](/tools/lld-studio/). PDF: [Ride Sharing](/notes/lld-study-pack/lld-case-17-ride-sharing.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: the listener that unsubscribes itself
@@ -1528,23 +1530,21 @@ For more practice, take the full quiz set [Ride-sharing design](/practice/quiz/l
 
 ## One-page cheat sheet
 
-```text
-FLOW       quote -> request_ride(quote_id) -> index.nearby -> rank -> try_reserve -> offer -> MATCHED -> track
-STRATEGY   MatchingStrategy.rank() -> LIST (waterfall)      NearestFirst | ScoredMatch | (batch)
-           PricingStrategy.fare_cents()                     Metered | FlatRate
-           SurgeProvider.multiplier()                       supply/demand (windowed in prod)
-QUOTE      immutable FareQuote(amount, multiplier, expires_at); single use; final fare == quote
-OBSERVER   LocationBus(topic = driver id | "*")  ->  GridIndex, RideTracker
-           copy list before notify; isolate failures; unsubscribe on ride end
-INDEX      grid / geohash / H3 cells = HINT (stale OK);  Driver.status owns availability
-CLAIM      Driver.try_reserve(): AVAILABLE -> RESERVED  (CAS)  -> offer -> accept | release()
-LOCKS      per driver (CAS) + short index critical sections;  NO fleet-wide lock;  no math under a lock
-STATE      Driver: AVAILABLE/RESERVED/ON_TRIP/OFFLINE    Ride: REQUESTED/MATCHED/IN_PROGRESS/COMPLETED/CANCELLED/NO_DRIVER
-MONEY      integer cents; round once when applying surge
-SCALE      shard by cell; move status CAS to Redis/DB for multi-node; location stream -> queue between services
-
-Say aloud: "Search is lock-free and approximate; the claim is atomic and exact."
-```
+> [!cheatsheet] Ride-Sharing: Matching, Pricing & Live Locations — Master Cheat Sheet
+> ### 1. Dispatch Flow, Strategies & Quotes
+> - **End-to-End Flow:** `quote → request_ride(quote_id) → index.nearby → rank → try_reserve → offer → MATCHED → track`.
+> - **Swappable Strategies:** `MatchingStrategy.rank()` returns a waterfall list (`NearestFirst | ScoredMatch`); `PricingStrategy.fare_cents()` (`Metered | FlatRate`) + `SurgeProvider.multiplier()` compute fares in integer cents (round once).
+> - **Immutable Expiring Quotes:** `FareQuote(amount, multiplier, expires_at)` is single-use so final fare matches what the rider accepted.
+>
+> ### 2. Live Locations, Spatial Index & Atomic Claim
+> - **Observer Bus:** `LocationBus(topic = driver_id | "*")` notifies `GridIndex` and `RideTracker` (copy listener list before notify, isolate failures, unsubscribe on ride end).
+> - **Hint vs. Authority:** Grid/Geohash/H3 spatial index is a stale-tolerant *hint*; `Driver.try_reserve()` (`AVAILABLE → RESERVED` CAS) is the exact authority.
+> - **Lock & State Discipline:** Per-driver CAS + short index critical sections—no fleet-wide lock and no pricing math under a lock.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Keep spatial search lock-free and treat it strictly as a candidate hint
+> - [ ] Claim drivers atomically via `Driver.try_reserve()` CAS with `release()` on declined offers
+> - [ ] Say aloud: *"Search is lock-free and approximate; the claim is atomic and exact."*
 
 ## Check yourself
 
@@ -1567,6 +1567,13 @@ Say aloud: "Search is lock-free and approximate; the claim is atomic and exact."
 - Uber Engineering: [H3: Uber's Hexagonal Hierarchical Spatial Index](https://www.uber.com/blog/h3/)
 - [Geohash](https://en.wikipedia.org/wiki/Geohash): cell-based partitioning
 - Refactoring Guru: [Strategy](https://refactoring.guru/design-patterns/strategy) and [Observer](https://refactoring.guru/design-patterns/observer)
+
+## Summary
+
+- **Approximate search, exact claim:** Use a lock-free spatial index (`GridIndex`/H3) only as a candidate hint, and rely on `Driver.try_reserve()` CAS to prevent double-booking a driver.
+- **Observer location bus:** Decouple live GPS updates from consumers (`GridIndex`, `RideTracker`) via a topic-based `LocationBus` that isolates subscriber failures.
+- **Strategy & single-use quotes:** Isolate matching (`NearestFirst`, `ScoredMatch`) and pricing (`Metered`, `FlatRate`, `SurgeProvider`) behind strategies, binding riders to immutable expiring `FareQuote`s in integer cents.
+- **Explicit state machines:** Enforce valid `Driver` and `Ride` state transitions without fleet-wide locks or math inside critical sections.
 
 ## Next
 

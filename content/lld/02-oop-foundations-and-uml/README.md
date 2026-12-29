@@ -24,6 +24,8 @@ After this lecture you will be able to:
 
 > [!key] Inherit for **is-a with the same contract**; compose for everything else. If you have to special-case a subclass, the hierarchy is lying.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Draw the notification model below in [LLD Studio](/tools/lld-studio/), then add `SlackChannel` and confirm `Dispatcher` does not change.
 
 > [!tip] **PDF Study Pack (Python Edition):** [Object-Oriented Programming, Complete Study Guide (Python)](/notes/lld-study-pack/oop-complete-guide.pdf).
@@ -941,21 +943,22 @@ For more practice, take the full quiz set [OOP foundations and UML](/practice/qu
 - **Multiplicity:** how many objects sit at each end of a relationship (`1`, `0..1`, `1..*`, `*`).
 - **MRO:** Python's method resolution order for multiple inheritance.
 
-## One-page cheat sheet
-
-```text
-Pillars       Encapsulation (invariants) · Abstraction (contracts) · Inheritance (is-a) · Polymorphism (runtime choice)
-Inherit when  True is-a, same contract, <= 2 levels, subtype never weakens base.
-Compose when  Everything else. Hold a collaborator behind an interface.
-Interface     Small role (Channel). Abstract class only for shared implementation.
-UML           ..> dependency | --> association | o-- aggregation | *-- composition
-              <|.. realization | <|-- generalization.  Always add multiplicity where it matters.
-Lifecycle     "Delete the whole: does the part survive?"  yes = aggregation/association, no = composition.
-Python/C#     MRO + duck typing vs single-class inheritance + virtual/override. Avoid `new` hiding.
-Red flags     isinstance ladders, NotSupported overrides, deep trees, God base class.
-
-Interview opener: "What varies here, and can I put it behind an interface instead of a subclass?"
-```
+> [!cheatsheet] OOP Foundations & UML Class Diagrams — Master Cheat Sheet
+> ### 1. Pillars & Inheritance vs Composition
+> - **Four Pillars:** Encapsulation (invariants) · Abstraction (contracts) · Inheritance (*is-a*) · Polymorphism (runtime dispatch).
+> - **Inherit When:** True *is-a*, identical behavioral contract, `<= 2` levels deep, and subtype never weakens the base.
+> - **Compose When:** Everything else—hold collaborators behind a small role interface (`Channel`). Use abstract classes only for shared implementation.
+>
+> ### 2. UML Relationships & Language Notes
+> - **Arrows:** `..>` dependency | `-->` association | `o--` aggregation | `*--` composition | `<|..` realization | `<|--` generalization.
+> - **Lifecycle Test:** "Delete the whole: does the part survive?" Yes = aggregation/association; No = composition (`*--`). Always mark multiplicity where it matters.
+> - **Python / C#:** MRO + duck typing vs single-class inheritance + `virtual`/`override` (avoid `new` method hiding).
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Replace `isinstance` / `if kind ==` ladders with a contract and one class per variant
+> - [ ] Reject hierarchies like `Penguin extends Bird` if a subtype must throw `NotSupported`
+> - [ ] Confirm composition vs aggregation using the lifecycle deletion test
+> - [ ] Translate UML multiplicities (e.g., `Order "1" *-- "1..*" OrderLine`) directly into constructor/collection invariants
 
 ## Check yourself
 
@@ -982,6 +985,12 @@ Interview opener: "What varies here, and can I put it behind an interface instea
 - [Python `abc`](https://docs.python.org/3/library/abc.html), [`typing.Protocol`](https://docs.python.org/3/library/typing.html#typing.Protocol), [The Python 2.3 Method Resolution Order](https://docs.python.org/3/howto/mro.html)
 - [C# interfaces](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/interfaces) and [polymorphism](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/object-oriented/polymorphism)
 
+## Summary
+
+- **Inherit for contract, compose for variation:** Use inheritance only for true *is-a* relationships with `<= 2` levels and identical contracts; compose everything else behind small role interfaces.
+- **Eliminate type ladders:** Replace `if kind ==` or `isinstance` chains with a shared contract and one class per variant so adding a new kind requires no changes to callers.
+- **Know the six UML relationships:** Distinguish dependency (`..>`), association (`-->`), aggregation (`o--`), composition (`*--`), realization (`<|..`), and generalization (`<|--`).
+- **Use the lifecycle test:** If deleting the whole destroys the part, model it as composition (`*--`); if the part survives independently, use aggregation or association.
 ## Next
 
 **[03 · Generics, Exceptions & Value Objects](../03-generics-exceptions-and-value-objects/README.md)**: type-safe containers, error contracts, and immutable domain values.

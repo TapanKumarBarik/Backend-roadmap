@@ -1,0 +1,401 @@
+{
+  "title": "OOP Interview: Static Members & Static Classes",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+  "description": "Class-level vs. instance-level state, @staticmethod vs. @classmethod, C# static classes and constructors, and static dependency smells.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a `static` member belong to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each individual object instance"
+        },
+        {
+          "id": "b",
+          "text": "The class/type itself (one copy shared across the type, with no `this`/`self`)"
+        },
+        {
+          "id": "c",
+          "text": "Only the constructor"
+        },
+        {
+          "id": "d",
+          "text": "The garbage collector"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Static members cannot access instance fields because they have no `this`/`self`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Python, what is the difference between `@staticmethod` and `@classmethod`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "`@staticmethod` receives neither `self` nor `cls`; `@classmethod` receives `cls` as its first argument"
+        },
+        {
+          "id": "c",
+          "text": "`@classmethod` cannot be inherited"
+        },
+        {
+          "id": "d",
+          "text": "`@staticmethod` can access `self`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Receiving `cls` makes `@classmethod` ideal for factory methods that respect subclasses."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Given `class Account: created = 0`, what happens if you run `a = Account(); a.created = 99`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Account.created` becomes `99` for all instances"
+        },
+        {
+          "id": "b",
+          "text": "Python creates a new instance attribute `created = 99` on `a`, leaving `Account.created` at `0`"
+        },
+        {
+          "id": "c",
+          "text": "Python raises `AttributeError`"
+        },
+        {
+          "id": "d",
+          "text": "All instances are deleted"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assigning via `self` or an instance shadows the class attribute instead of mutating it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is mutable static state (like a static `Dictionary` cache or `int` counter) a smell in backend services?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Static fields are slower than heap fields"
+        },
+        {
+          "id": "b",
+          "text": "It acts as hidden global state: causing race conditions under concurrency and leaking state across unit tests"
+        },
+        {
+          "id": "c",
+          "text": "It cannot store integers"
+        },
+        {
+          "id": "d",
+          "text": "It prevents compilation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shared mutable statics create order-dependent flaky tests and thread-safety bugs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does a C# `static class` differ from a Singleton?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `static class` can implement interfaces; a Singleton cannot"
+        },
+        {
+          "id": "b",
+          "text": "A `static class` cannot be instantiated, cannot implement interfaces, and cannot be injected; a Singleton is a real instance that can"
+        },
+        {
+          "id": "c",
+          "text": "A Singleton cannot have methods"
+        },
+        {
+          "id": "d",
+          "text": "They are the exact same thing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Singletons can sit behind an interface and be swapped in tests; static classes hard-couple callers."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In C#, a static constructor runs once per type before the first access, and the CLR guarantees it executes thread-safely.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The CLR acquires a type-initialization lock so static constructors run at most once."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is calling `DateTime.UtcNow` or `Db.Query(...)` statically inside domain logic a testing smell?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because `DateTime` is inaccurate"
+        },
+        {
+          "id": "b",
+          "text": "Callers are hard-wired to the real clock or database and cannot inject a fake clock or mock repository"
+        },
+        {
+          "id": "c",
+          "text": "Because static methods cannot return values"
+        },
+        {
+          "id": "d",
+          "text": "Because `UtcNow` is deprecated"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Injecting a `TimeProvider` / `clock` callable makes time-based logic deterministic in unit tests."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In Python, a `@classmethod` factory like `User.from_dict(d)` called on `AdminUser.from_dict(d)` will construct an `AdminUser`, whereas a `@staticmethod` hardcoded to `User(...)` would return `User`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`@classmethod` receives `cls = AdminUser`, preserving subclass polymorphism in factories."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "When is a `static` method or `static class` completely appropriate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For storing the currently logged-in user"
+        },
+        {
+          "id": "b",
+          "text": "For stateless pure functions, constants, C# extension methods, and named factory methods"
+        },
+        {
+          "id": "c",
+          "text": "For holding a shared mutable shopping cart"
+        },
+        {
+          "id": "d",
+          "text": "For opening database connections directly inside entities"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pure functions have no mutable state and no external side effects to mock."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A C# `static class` is implicitly `sealed` and `abstract`, meaning it cannot be inherited from or instantiated.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The C# compiler enforces both rules on `static class`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Python, if a module already has top-level functions (`def parse_csv(...):`), why might you prefer a module function over a `@staticmethod`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Module functions are Pythonic when the helper does not need to be attached to a class namespace or overridden"
+        },
+        {
+          "id": "b",
+          "text": "Module functions cannot take arguments"
+        },
+        {
+          "id": "c",
+          "text": "`@staticmethod` is slower by 100x"
+        },
+        {
+          "id": "d",
+          "text": "Module functions are private"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Pythonic code uses module-level functions for standalone utilities and `@classmethod` for class-bound factories."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if a C# static constructor throws an unhandled exception?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The CLR retries it on the next call"
+        },
+        {
+          "id": "b",
+          "text": "The type is permanently broken (`TypeInitializationException`) for the lifetime of the AppDomain"
+        },
+        {
+          "id": "c",
+          "text": "It falls back to the instance constructor"
+        },
+        {
+          "id": "d",
+          "text": "Nothing happens"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Never put fallible I/O inside a static constructor."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Python, mutating a mutable class attribute in place (e.g., `Account.registry.append(self)`) affects all instances, unlike rebinding `self.created = 99`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "In-place mutation modifies the shared object on the class; assignment on `self` creates an instance attribute."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How do you fix a class that calls `Config.Get(\"TIMEOUT\")` statically inside its constructor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make the constructor static too"
+        },
+        {
+          "id": "b",
+          "text": "Pass `timeout` (or an `IConfig` abstraction) into the constructor via dependency injection"
+        },
+        {
+          "id": "c",
+          "text": "Delete the timeout"
+        },
+        {
+          "id": "d",
+          "text": "Use a global variable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Explicit dependencies make tests trivial and remove hidden global coupling."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Static methods in C# can be marked `virtual` so subclasses can override them.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Static methods have no instance vtable and cannot be `virtual` or `override`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the one-line rule for `static` in OOP interviews?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never use `static` anywhere"
+        },
+        {
+          "id": "b",
+          "text": "Static is fine for pure helpers and constants, and wrong for mutable state or I/O you need to replace in tests"
+        },
+        {
+          "id": "c",
+          "text": "Use `static` for all services"
+        },
+        {
+          "id": "d",
+          "text": "Always prefer static classes over interfaces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If you cannot reset or mock it cleanly between tests, inject it."
+    }
+  ]
+}

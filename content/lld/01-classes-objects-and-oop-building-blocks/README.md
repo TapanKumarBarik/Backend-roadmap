@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] A class is a **guardian of invariants**, not a bag of fields. Keep the state private, make every object valid from the moment its constructor returns, and let every change pass through **one validated method**.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Sketch `BankAccount` and `Transaction` in [LLD Studio](/tools/lld-studio/), then run the ledger below and try to break the invariant from outside.
 
 > [!tip] **PDF Study Pack (Python Edition):** [Object-Oriented Programming, Complete Study Guide (Python)](/notes/lld-study-pack/oop-complete-guide.pdf).
@@ -1020,21 +1022,23 @@ For more practice, take the full quiz set [Classes, objects and OOP building blo
 - **Tell, don't ask:** tell the object what to do instead of reading its state and deciding outside.
 - **Temporal coupling:** an object that is valid only after a second call.
 
-## One-page cheat sheet
-
-```text
-Class        Blueprint. Object = one instance with its own state.
-Invariant    A fact that is always true between method calls. Protect it in ctor + every mutator.
-One door     State changes only through intent-revealing methods (deposit, cancel), never setters.
-Construct    Valid on return. No init() afterwards. Named factories for variants.
-Expose       Read-only state + behaviour. Return tuple/copy/read-only view for collections.
-Static       Constants, pure helpers, factories. Not mutable state.
-Equality     Entity: by ID.  Value object: by all fields.
-Python/C#    _x convention vs private compiler rule; __x is mangling, not security.
-Not safe     This class is single-threaded. Locks go INSIDE the class (see 10).
-
-Interview opener: "What must always be true about this object, and who is allowed to change it?"
-```
+> [!cheatsheet] Classes, Objects & OOP Building Blocks — Master Cheat Sheet
+> ### 1. Core Building Blocks
+> - **Class & Object:** Class is the blueprint; an object is one instance with its own `self` and state.
+> - **Invariant:** A fact that is always true between method calls—protect it in the constructor and every mutator.
+> - **One Door:** State changes only through intent-revealing methods (`deposit`, `withdraw`, `cancel`), never public setters.
+> - **Construct Valid:** Valid on return from `__init__` / constructor; no `init()` afterwards; use named factories for variants.
+>
+> ### 2. Exposure, Money & Language Rules
+> - **Expose Safely:** Return read-only properties and `tuple` / copy / read-only views for collections.
+> - **Money & Equality:** Use `Decimal` or integer cents (never `float`); entities compare by ID, value objects by all fields.
+> - **Static & Privacy:** `static` is for constants, pure helpers, and factories—not shared mutable state. Python `_x` is convention (`__x` is mangling); C# `private` is compiler-enforced.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Name every invariant and where it is enforced before writing methods
+> - [ ] Check preconditions first and mutate state second so failed calls change nothing
+> - [ ] Never return a mutable internal list or dictionary directly
+> - [ ] Note single-threaded scope explicitly (locks go *inside* the class when shared across threads)
 
 ## Check yourself
 
@@ -1061,6 +1065,13 @@ Interview opener: "What must always be true about this object, and who is allowe
 - [Martin Fowler: TellDontAsk](https://martinfowler.com/bliki/TellDontAsk.html)
 - [Python `dataclasses`](https://docs.python.org/3/library/dataclasses.html) and [C# records](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record)
 
+## Summary
+
+- **Classes guard invariants:** A class is not a bag of fields; its constructor and mutators must keep every domain rule true between calls.
+- **One validated door:** Keep state private (`_balance` + read-only `@property`) and funnel changes through intent-revealing methods that check first and mutate second.
+- **Valid from line one:** Validate everything in the constructor (no post-init `init()` temporal coupling) and use `Decimal` or whole cents instead of `float` for money.
+- **Never leak internals:** Return snapshots (`tuple`, copy) or read-only views for collections, and tell objects what to do instead of pulling state out to decide elsewhere.
+- **Avoid common LLD smells:** Watch out for anemic domain models, public setters, mutable `static` state, and accidental exposure of internal representation.
 ## Next
 
 **[02 · OOP Foundations & UML](../02-oop-foundations-and-uml/README.md)**: inheritance vs composition, polymorphism, and drawing class diagrams.

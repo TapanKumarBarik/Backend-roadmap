@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Short and exact beats long and vague.** One sentence, one example, then stop and wait for the follow-up.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Cover the answers, say each one out loud, and mark the ones you hesitated on; do those again tomorrow.
 
 
@@ -895,6 +897,69 @@ SOLID        S O L I D  = smell -> fix
 > - I can tell `isinstance` from `issubclass`
 > - I can explain that assignment copies a reference, not the object
 > - I can spot a mutable default argument and a float-comparison trap
+
+> [!cheatsheet] Rapid-Fire OOP Revision — Master Cheat Sheet
+> ### 1. High-Frequency Gotchas
+> - **Attribute Lookup:** Instance attributes shadow class attributes; `b = a` copies a reference, not the object.
+> - **Type Checks:** `isinstance(child, Base)` is `True`; `issubclass(Base, Child)` is `False`.
+> - **Mutable Defaults & Floats:** Use `None` sentinel for default args; compare floats with tolerance (`math.isclose`) or use `Decimal`/cents.
+>
+> ### 2. 30-Second Answer Checklist
+> - [ ] Give a 1–2 sentence exact answer, one tiny example, then pause for the interviewer's follow-up
+> - [ ] Spot C# method hiding (`new`) vs. virtual dispatch (`override`) in 15 seconds
+> - [ ] Trace Python C3 MRO and `__eq__`/`__hash__` rules without hesitation
+> - [ ] Separate DIP, DI, and IoC cleanly in one sentence each
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rapid-Fire OOP Revision Quiz](/practice/quiz/lld-oop-10-rapid-fire-revision/).
+
+<details>
+<summary><strong>1. What is the result of <code>isinstance(Child(), Base)</code> vs. <code>issubclass(Base, Child)</code>?</strong></summary>
+
+<code>isinstance(Child(), Base)</code> is <code>True</code> (an instance of a subclass is an instance of its base), while <code>issubclass(Base, Child)</code> is <code>False</code> (Base is not a subclass of Child).
+</details>
+
+<details>
+<summary><strong>2. Why is <code>def add_tag(tag, tags=[])</code> a classic Python bug?</strong></summary>
+
+Default argument expressions are evaluated once at function definition time, so every call that omits <code>tags</code> shares and mutates the exact same list.
+</details>
+
+<details>
+<summary><strong>3. After <code>a = [1, 2]; b = a; b.append(3)</code>, what is <code>a</code>?</strong></summary>
+
+<code>[1, 2, 3]</code>. Assignment in Python copies the reference, not the object, so <code>a</code> and <code>b</code> point to the same list.
+</details>
+
+<details>
+<summary><strong>4. Why should you never compare floating-point numbers with <code>0.1 + 0.2 == 0.3</code>?</strong></summary>
+
+Binary floating-point representation cannot express <code>0.1</code> or <code>0.2</code> exactly; use <code>math.isclose()</code> for measurements or <code>Decimal</code>/integer cents for money.
+</details>
+
+<details>
+<summary><strong>5. In C#, if <code>Base b = new Derived();</code> and <code>Derived</code> uses <code>public new void Speak()</code>, which method runs on <code>b.Speak()</code>?</strong></summary>
+
+<code>Base.Speak()</code> runs because <code>new</code> hides the base method instead of overriding it, so dispatch uses the variable's compile-time type (<code>Base</code>).
+</details>
+
+<details>
+<summary><strong>6. What is the ideal cadence for a rapid-fire OOP interview round?</strong></summary>
+
+One crisp sentence, one concrete 1-line example, then stop and wait for the follow-up rather than rambling.
+</details>
+
+---
+
+## Summary
+
+- In rapid-fire rounds, **short and exact beats long and vague**: one sentence, one example, then pause.
+- Master Python's runtime traps: reference assignment (`b = a`), mutable default arguments, instance-vs-class attribute shadowing, and `__eq__`/`__hash__`.
+- Master C#'s dispatch and memory traps: `virtual`/`override` vs. `new` hiding, `struct` vs. `class` vs. `record`, and `IDisposable`.
+- Use `Decimal` or integer cents for money and `math.isclose()` for float comparisons.
 
 ## Go deeper on the site
 

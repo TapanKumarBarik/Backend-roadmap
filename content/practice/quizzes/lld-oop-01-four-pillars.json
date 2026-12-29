@@ -1,0 +1,417 @@
+{
+  "title": "OOP Interview: The Four Pillars, Answered Well",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
+  "description": "Encapsulation, abstraction, inheritance, and polymorphism: invariants, contracts, type-branching elimination, and senior interview framing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary purpose of encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make all methods static"
+        },
+        {
+          "id": "b",
+          "text": "To protect object invariants so no outside code can put it in an illegal state"
+        },
+        {
+          "id": "c",
+          "text": "To eliminate all interfaces"
+        },
+        {
+          "id": "d",
+          "text": "To force every class to inherit from a base class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Private fields are only the means; the goal of encapsulation is invariant protection."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a class with public getters and setters for every field NOT encapsulated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because getters are slower than public fields"
+        },
+        {
+          "id": "b",
+          "text": "Because unvalidated setters are public fields in disguise and fail to guard invariants"
+        },
+        {
+          "id": "c",
+          "text": "Because Python does not support getters"
+        },
+        {
+          "id": "d",
+          "text": "Because setters require inheritance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Encapsulation requires exposing validated domain behaviour rather than raw state mutation."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the SafeOrder puzzle, why did `order.items.append(-30)` corrupt the total even when the caller only \"read\" `items`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because Python tuples are mutable"
+        },
+        {
+          "id": "b",
+          "text": "Because the getter returned the internal list reference directly instead of a defensive copy"
+        },
+        {
+          "id": "c",
+          "text": "Because `sum()` mutates lists"
+        },
+        {
+          "id": "d",
+          "text": "Because `items` was a static method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning `tuple(self._items)` prevents callers from mutating internal state via a back door."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do abstraction and encapsulation differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Abstraction focuses on the external contract (*what*), while encapsulation focuses on protecting internal state (*how* invariants are guarded)"
+        },
+        {
+          "id": "b",
+          "text": "Abstraction is only for C#, encapsulation is only for Python"
+        },
+        {
+          "id": "c",
+          "text": "They are identical synonyms"
+        },
+        {
+          "id": "d",
+          "text": "Encapsulation hides method names, abstraction hides variables"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Think of the ATM keypad/screen (abstraction) vs. the locked vault inside (encapsulation)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is a \"leaky abstraction\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An abstraction that uses too much RAM"
+        },
+        {
+          "id": "b",
+          "text": "An abstraction that forces callers to know about low-level implementation details like HTTP retry loops or DB handles"
+        },
+        {
+          "id": "c",
+          "text": "A class with private fields"
+        },
+        {
+          "id": "d",
+          "text": "An interface with one method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A clean abstraction hides underlying mechanics so callers only depend on the minimal contract."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What problem does polymorphism solve in a payment checkout pipeline?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It speeds up CPU branch prediction"
+        },
+        {
+          "id": "b",
+          "text": "It eliminates `if/elif` type-checking ladders by dispatching one `pay()` call to many implementations"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need for unit tests"
+        },
+        {
+          "id": "d",
+          "text": "It automatically persists objects to SQL"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Polymorphism lets callers treat diverse concrete types uniformly behind a shared abstraction."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Object-oriented programming is impossible without class inheritance.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Languages like Go and Rust—and Python with `typing.Protocol`—achieve OOP polymorphism via interfaces and composition without class inheritance."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which four beats form a senior-level answer to \"What are the four pillars of OOP?\"",
+      "options": [
+        {
+          "id": "a",
+          "text": "Syntax, compiler, runtime, GC"
+        },
+        {
+          "id": "b",
+          "text": "Definition, one concrete example, an architectural trade-off, and the likely follow-up"
+        },
+        {
+          "id": "c",
+          "text": "History, creator name, memory size, benchmarks"
+        },
+        {
+          "id": "d",
+          "text": "Getter, setter, constructor, destructor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interviewers grade engineering judgment and trade-offs, not memorized dictionary definitions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the main risk of overusing inheritance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It makes methods execute slower at compile time"
+        },
+        {
+          "id": "b",
+          "text": "It tightly couples child classes to parent implementation details, creating fragile hierarchies"
+        },
+        {
+          "id": "c",
+          "text": "It prevents creating more than one instance"
+        },
+        {
+          "id": "d",
+          "text": "It disables encapsulation in Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Modern OOP favours shallow hierarchies and composition over deep inheritance trees."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the ATM analogy, what represents encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 10-digit keypad and screen"
+        },
+        {
+          "id": "b",
+          "text": "The sealed casing and secure vault protecting the physical banknotes"
+        },
+        {
+          "id": "c",
+          "text": "The bank logo on the wall"
+        },
+        {
+          "id": "d",
+          "text": "The receipt paper"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The keypad/screen is abstraction (what); the sealed vault is encapsulation (protecting state)."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Polymorphism allows adding a new `CryptoPayment` class without modifying the checkout loop.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Because checkout only depends on the `PaymentMethod` abstraction, new implementations plug in seamlessly (Open/Closed)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which mechanism enforces abstraction in Python and C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global variables and loops"
+        },
+        {
+          "id": "b",
+          "text": "Abstract base classes (`ABC`), `Protocol`s, and `interface` contracts"
+        },
+        {
+          "id": "c",
+          "text": "Public mutable fields"
+        },
+        {
+          "id": "d",
+          "text": "Inline `eval()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Abstractions define method signatures without exposing implementation details."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should `SafeOrder.add(price)` validate `price <= 0` before appending?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To keep the front door honest and ensure the object never enters an invalid state"
+        },
+        {
+          "id": "b",
+          "text": "To make `sum()` run in O(1) time"
+        },
+        {
+          "id": "c",
+          "text": "Because tuples cannot hold negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "To avoid using `__init__`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both a read-only view (closing the back door) and validating mutators (guarding the front door) are needed."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a class hides its fields with `_balance` but provides `set_balance(x)` with no checks, its invariants are still unprotected.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Any caller can pass `-1000` to `set_balance`, breaking the domain rule."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What relationship does inheritance model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Has-a"
+        },
+        {
+          "id": "b",
+          "text": "Is-a"
+        },
+        {
+          "id": "c",
+          "text": "Uses-a"
+        },
+        {
+          "id": "d",
+          "text": "Owns-a"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inheritance models an *is-a* relationship; composition models *has-a*."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When replacing an `if kind == \"card\": ... elif kind == \"upi\": ...` ladder with polymorphism, what do you introduce?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A global dictionary of flags"
+        },
+        {
+          "id": "b",
+          "text": "A shared base contract (e.g., `Payment.pay(amt)`) implemented by `Card` and `Upi`"
+        },
+        {
+          "id": "c",
+          "text": "A deeper `if/else` chain"
+        },
+        {
+          "id": "d",
+          "text": "Public mutable fields on `Order`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each branch becomes a concrete class implementing the shared polymorphic method."
+    }
+  ]
+}

@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Static is fine for pure helpers and constants and wrong for state you want to replace.** If you cannot reset it between tests, inject it.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Counter` with a static total and mark which two tests can now affect each other.
 
 
@@ -688,6 +690,69 @@ Use for: pure functions, extension methods, constants
 > - I can explain why shared mutable static state breaks tests and threads
 > - I can explain why `a.created = 99` creates an instance attribute and not a class one
 > - I can move a static dependency behind an injected object
+
+> [!cheatsheet] Static Members & Static Classes — Master Cheat Sheet
+> ### 1. Class-Level vs. Instance-Level
+> - **Static Member:** One copy per type; has no `this`/`self` and cannot access instance fields.
+> - **Python Methods:** `@staticmethod` receives neither `self` nor `cls`; `@classmethod` receives `cls` (essential for subclass-friendly factories).
+> - **C# Static Class & Ctor:** `static class` is `sealed` + `abstract`, holds only static members; a static constructor runs once before first access, thread-safely via the CLR.
+>
+> ### 2. Testing & Smell Checklist
+> - [ ] Never store mutable global state or live I/O (DB, clock, HTTP) in static fields/methods
+> - [ ] Watch out for Python shadowing: `obj.count = 99` creates an instance attribute instead of mutating `Class.count`
+> - [ ] Prefer `@classmethod` over `@staticmethod` for factory methods so subclasses inherit cleanly
+> - [ ] Distinguish Static Class (cannot implement interfaces or be injected) from Singleton (an instance that can)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Static Members & Static Classes Quiz](/practice/quiz/lld-oop-07-static-members-classes/).
+
+<details>
+<summary><strong>1. How does <code>@classmethod</code> differ from <code>@staticmethod</code> in Python?</strong></summary>
+
+<code>@classmethod</code> receives the class (<code>cls</code>) as its first argument, making it polymorphic across subclasses for factory methods; <code>@staticmethod</code> receives neither <code>self</code> nor <code>cls</code>.
+</details>
+
+<details>
+<summary><strong>2. What happens in Python if <code>Counter.created = 0</code> is a class attribute and you execute <code>a.created = 99</code>?</strong></summary>
+
+Python creates a new instance attribute <code>created</code> on <code>a</code> that shadows <code>Counter.created</code>; other instances still see <code>0</code>.
+</details>
+
+<details>
+<summary><strong>3. Why is mutable static state considered an anti-pattern in backend services?</strong></summary>
+
+It acts as hidden global state: it causes race conditions under concurrency and leaks state between unit tests unless manually reset.
+</details>
+
+<details>
+<summary><strong>4. Why is calling <code>DateTime.UtcNow</code> or a static DB helper inside domain logic a testing smell?</strong></summary>
+
+Static calls cannot be mocked or swapped via interfaces/dependency injection, coupling your unit tests to the system clock or live database.
+</details>
+
+<details>
+<summary><strong>5. What is the key architectural difference between a C# <code>static class</code> and a Singleton?</strong></summary>
+
+A <code>static class</code> cannot be instantiated, cannot implement interfaces, and cannot be passed as a dependency. A Singleton is a real object instance that can implement interfaces and be injected.
+</details>
+
+<details>
+<summary><strong>6. When are static members and static classes completely appropriate?</strong></summary>
+
+For stateless pure helper functions, constants, extension methods, and named factory methods that have no hidden mutable side effects.
+</details>
+
+---
+
+## Summary
+
+- **Static members** belong to the type (one copy, no `this`/`self`), ideal for constants, pure helpers, and factory methods.
+- In Python, use `@classmethod` for factories so subclasses get their own `cls`, and remember `obj.attr = val` shadows class attributes rather than mutating them.
+- **Mutable static state** and static I/O calls (clock, DB, HTTP) are hidden globals that break concurrency and unit testing—inject dependencies instead.
+- A C# `static class` cannot implement interfaces or be injected, whereas a Singleton instance can.
 
 ## Go deeper on the site
 

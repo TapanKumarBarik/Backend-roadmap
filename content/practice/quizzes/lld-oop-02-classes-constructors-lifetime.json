@@ -1,0 +1,409 @@
+{
+  "title": "OOP Interview: Classes, Objects, Constructors & Lifetime",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
+  "description": "Class vs. object memory model, two-phase construction, shared-list trap, constructor pitfalls, and deterministic resource disposal.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Python, what happens if you define `items = []` directly in the class body instead of inside `__init__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Each instance gets its own copy automatically"
+        },
+        {
+          "id": "b",
+          "text": "One list is owned by the class and shared by every instance"
+        },
+        {
+          "id": "c",
+          "text": "Python raises a `SyntaxError`"
+        },
+        {
+          "id": "d",
+          "text": "The list becomes immutable"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Mutable class attributes are shared across all instances; per-object state must be assigned on `self` in `__init__`."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the two phases of object construction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compiling and linking"
+        },
+        {
+          "id": "b",
+          "text": "Allocation (`__new__` / heap alloc) followed by initialization (`__init__` / constructor body)"
+        },
+        {
+          "id": "c",
+          "text": "Hashing and equality"
+        },
+        {
+          "id": "d",
+          "text": "Serialization and deserialization"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The runtime first allocates heap memory and type metadata, then the constructor initializes valid state."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is calling a virtual/overridable method inside a base constructor dangerous?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It causes a syntax error in Python"
+        },
+        {
+          "id": "b",
+          "text": "The subclass override runs before the subclass constructor has initialized its own fields"
+        },
+        {
+          "id": "c",
+          "text": "It disables garbage collection"
+        },
+        {
+          "id": "d",
+          "text": "It converts the object into a static class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The override sees a half-built object whose derived fields may still be unset or null."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Leaking `this` or `self` (e.g., registering the object with an event bus) before the constructor finishes can expose an uninitialized object to other threads.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Other threads or listeners may invoke methods on the object before its invariants are established."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How should you handle heavy I/O (like fetching config from a DB or network) needed to build an object?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Put `await` inside `__init__`"
+        },
+        {
+          "id": "b",
+          "text": "Use a static or async factory method that performs I/O first, then calls a simple constructor"
+        },
+        {
+          "id": "c",
+          "text": "Run it inside `__del__`"
+        },
+        {
+          "id": "d",
+          "text": "Ignore errors in the constructor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Constructors cannot be async and should remain fast, deterministic, and side-effect free."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is relying on Python `__del__` or C# finalizers (`~Class()`) a bad way to close files or DB sockets?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Finalizers run on every method call"
+        },
+        {
+          "id": "b",
+          "text": "Garbage collection is non-deterministic and asynchronous, so OS handles can leak or exhaust pools"
+        },
+        {
+          "id": "c",
+          "text": "Finalizers delete the class definition"
+        },
+        {
+          "id": "d",
+          "text": "GC only runs on `int`s"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The GC frees memory when pressure dictates, not when a file or socket needs to be released."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which constructs provide deterministic resource cleanup in Python and C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`try/except` and `goto`"
+        },
+        {
+          "id": "b",
+          "text": "Context managers (`with`) in Python and `IDisposable` with `using` in C#"
+        },
+        {
+          "id": "c",
+          "text": "`__del__` and `GC.Collect()`"
+        },
+        {
+          "id": "d",
+          "text": "Static constructors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`with` and `using` guarantee cleanup at block exit even if an exception is raised."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A constructor should guarantee that the object is in a valid state before returning, avoiding temporal coupling like requiring a separate `init()` call.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Requiring callers to remember `obj.init()` after construction lets half-built objects escape."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the purpose of a private constructor in C# (or controlled `__new__` in Python)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To prevent the class from ever being used"
+        },
+        {
+          "id": "b",
+          "text": "To restrict direct instantiation and enforce Singletons, Value Objects, or Static Factory Methods"
+        },
+        {
+          "id": "c",
+          "text": "To make all fields public"
+        },
+        {
+          "id": "d",
+          "text": "To speed up garbage collection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Private constructors funnel all creation through validated factory methods or singleton accessors."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In what order do constructors execute in an inheritance chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Derived class first, then base class"
+        },
+        {
+          "id": "b",
+          "text": "Base class invariants initialize first (topological order via `super().__init__()` / `: base()`), then derived fields"
+        },
+        {
+          "id": "c",
+          "text": "Random order"
+        },
+        {
+          "id": "d",
+          "text": "Only the derived constructor runs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Base invariants must hold before the subclass builds on top of them."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "A class in memory holds immutable type metadata (method tables, descriptors), while an object is a heap-allocated block holding instance fields.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Separating type metadata from per-instance heap blocks lets thousands of objects share one method table."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `a.items is b.items` return when `items = []` is defined in the class body?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`False`"
+        },
+        {
+          "id": "b",
+          "text": "`True`"
+        },
+        {
+          "id": "c",
+          "text": "`None`"
+        },
+        {
+          "id": "d",
+          "text": "It raises `TypeError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both instances point to the exact same list object stored on the class."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Python, which dunder method controls physical object allocation before `__init__` runs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`__call__`"
+        },
+        {
+          "id": "b",
+          "text": "`__new__`"
+        },
+        {
+          "id": "c",
+          "text": "`__enter__`"
+        },
+        {
+          "id": "d",
+          "text": "`__repr__`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`__new__` allocates and returns the new instance; `__init__` initializes it."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "If a constructor throws an exception before finishing, the partially constructed object is never returned to the caller.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Failing fast in the constructor prevents invalid objects from ever entering the system."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When implementing a bounded object pool, why should acquisition and release use a context manager (`with pool.acquire() as conn:`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "So the connection is guaranteed to return to the pool even if an error occurs"
+        },
+        {
+          "id": "b",
+          "text": "To make the pool static"
+        },
+        {
+          "id": "c",
+          "text": "To bypass `__init__`"
+        },
+        {
+          "id": "d",
+          "text": "To force GC after every query"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Deterministic release prevents pool exhaustion on exception paths."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the senior-level summary of object lifetime?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Objects live forever unless deleted manually"
+        },
+        {
+          "id": "b",
+          "text": "Make an object valid in its constructor, give each instance its own state, and release real resources deterministically"
+        },
+        {
+          "id": "c",
+          "text": "Use `__del__` for everything"
+        },
+        {
+          "id": "d",
+          "text": "Put all lists in the class body"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Constructors guard invariants; `with`/`using` guard external resources."
+    }
+  ]
+}

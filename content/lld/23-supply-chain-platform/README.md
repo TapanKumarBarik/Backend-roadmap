@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Four subsystems, each owning one invariant; locks and deltas at the (warehouse, SKU) level.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Sketch the four subsystems in [LLD Studio](/tools/lld-studio/), then run the full code below: 50 threads fight over 10 units and exactly 10 win, and a two-item order that cannot be fully reserved rolls back cleanly. PDF: use the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: the 5,000 monitors that vanished
@@ -871,18 +873,22 @@ For more practice, take the full quiz set [Capstone: supply chain](/practice/qui
 
 ## One-page cheat sheet
 
-```text
-Subsystems   Inventory | Procurement | Fulfilment | Logistics   (no SupplyChainManager)
-Inventory    lock per (warehouse, sku); reserved <= on_hand; deltas + append-only ledger
-Procurement  PO.receive() idempotent; status guard
-Fulfilment   selector (Strategy) -> try_reserve_all (rollback) -> create shipment
-Logistics    Enum + ALLOWED table; same-status = no-op; illegal = reject
-Idempotency  order id set, PO status, webhook same-state
-Deadlock     canonical lock order for multi-warehouse transfers
-Multi-node   DB atomic delta / row lock / optimistic version; outbox for events
-
-Opener: "Four subsystems, each owning one invariant; locks and deltas at the (warehouse, SKU) level."
-```
+> [!cheatsheet] Supply Chain & Multi-Warehouse Fulfilment — Master Cheat Sheet
+> ### 1. Subsystem Boundaries & Inventory Invariant
+> - **Four Subsystems:** `Inventory | Procurement | Fulfilment | Logistics` (never a monolithic `SupplyChainManager`).
+> - **Inventory Invariant:** Lock per `(warehouse, sku)`, enforce `reserved <= on_hand`, and mutate stock via deltas backed by an append-only ledger.
+> - **Procurement:** Guard `PO.receive()` with status checks so duplicate deliveries are idempotent.
+>
+> ### 2. Fulfilment, Logistics & Multi-Node Safety
+> - **All-or-Nothing Fulfilment:** Rank warehouses via `Selector` (`Strategy`), call `try_reserve_all` with rollback on partial failure, then create shipment.
+> - **Logistics FSM:** `Enum + ALLOWED` transition table—same-status webhooks are no-ops, illegal transitions are rejected.
+> - **Deadlock & Scale:** Use canonical lock ordering for multi-warehouse transfers, idempotency sets for orders/POs/webhooks, and DB atomic deltas / row locks + transactional outbox across nodes.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Keep each subsystem's invariant isolated behind its own boundary
+> - [ ] Mutate stock with deltas + append-only ledger rather than stale absolute writes
+> - [ ] Roll back all reserved lines if any line fails in `try_reserve_all`
+> - [ ] Say aloud: *"Four subsystems, each owning one invariant; locks and deltas at the (warehouse, SKU) level."*
 
 ## Check yourself
 
@@ -905,6 +911,13 @@ Opener: "Four subsystems, each owning one invariant; locks and deltas at the (wa
 - [Martin Fowler: Event Sourcing (the ledger idea)](https://martinfowler.com/eaaDev/EventSourcing.html)
 - [Microservices.io: Transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html)
 - [Python `threading` documentation](https://docs.python.org/3/library/threading.html)
+
+## Summary
+
+- **Subsystem decomposition:** Split the platform into `Inventory`, `Procurement`, `Fulfilment`, and `Logistics` so each subsystem owns a single invariant instead of a God `SupplyChainManager`.
+- **Delta-based inventory:** Lock at `(warehouse, sku)` granularity, enforce `reserved <= on_hand` using relative deltas, and record an append-only ledger for auditability.
+- **All-or-nothing allocation & FSMs:** Rank warehouses via a `Strategy`, reserve multi-line orders atomically with rollback on failure, and model shipments with an explicit `ALLOWED` state table.
+- **Idempotency & scale:** Deduplicate order IDs, PO receipts, and same-state carrier webhooks, order multi-warehouse locks canonically, and use DB atomic deltas + transactional outbox across nodes.
 
 ## Conclusion
 

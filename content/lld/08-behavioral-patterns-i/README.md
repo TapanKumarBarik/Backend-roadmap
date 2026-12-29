@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] Ask **"who chooses the next behaviour?"** The caller: Strategy. The state machine itself: State. Something that must be broadcast: Observer. Something that must be undone or queued: Command. Something with a fixed order and varying steps: Template Method.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw Strategy and State side by side (same shape, different arrow), then run the Python demos below.
 
 > [!tip] **PDF Study Pack (Python Edition):** [Behavioral Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf). One pattern per lesson: [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
@@ -952,17 +954,22 @@ For more practice, take the full quiz set [Behavioral patterns I](/practice/quiz
 - **Template Method:** a base class that fixes the order of steps and lets subclasses fill them.
 - **Receiver:** the object a command acts on (the `SeatMap`).
 
-## One-page cheat sheet
-
-```text
-Strategy     Swap algorithm; the caller injects it. Decline = return value.
-Observer     1 -> N notify. Return an unsubscribe handle, notify a snapshot, isolate failures.
-Command      Action as object: execute / undo. Record AFTER success. Redo = 2nd stack, cleared on new run.
-State        A machine; each state owns its legal events; illegal events raise.
-Template     Final run() fixes the order; subclasses fill the steps. Prefer composition if deep.
-
-Say aloud: "Who chooses the next behaviour: the client or the state machine?"
-```
+> [!cheatsheet] Behavioral Patterns I — Master Cheat Sheet
+> ### 1. Pattern Selection by Control Flow
+> - **Strategy:** Swap an algorithm; the caller injects it (declines/failures return a typed result).
+> - **Observer:** `1 -> N` broadcast; return an unsubscribe handle, notify a snapshot of listeners, and isolate failures.
+> - **Command:** Action as an object (`execute` / `undo`); record history *after* success and clear the redo stack on a new command.
+> - **State:** A state machine where each state owns its legal events and illegal events raise.
+> - **Template Method:** `final run()` fixes the skeleton order while subclasses fill steps (prefer composition if inheritance grows deep).
+>
+> ### 2. Key Distinction
+> - **Who chooses next?** Caller injects → **Strategy**. State machine transitions itself → **State**.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Inject Strategy instead of branching on mode/algorithm flags
+> - [ ] Iterate a snapshot in Observer so unsubscribing during notification never skips a listener
+> - [ ] Record Commands only after `execute()` succeeds, and clear redo on new actions
+> - [ ] Reject illegal transitions explicitly inside each State class
 
 ## Check yourself
 
@@ -989,6 +996,12 @@ Say aloud: "Who chooses the next behaviour: the client or the state machine?"
 - [Martin Fowler: Event Sourcing and Command](https://martinfowler.com/eaaDev/EventSourcing.html)
 - [Python docs: typing.final](https://docs.python.org/3/library/typing.html#typing.final)
 
+## Summary
+
+- **Strategy vs State:** Ask who chooses the next behavior—if the caller injects the algorithm, use **Strategy**; if the object transitions itself based on current mode and rejects illegal events, use **State**.
+- **Safe Observer broadcasts:** Return an unsubscribe handle, iterate over a snapshot of subscribers so mid-broadcast removals don't skip neighbors, and isolate per-listener exceptions.
+- **Undoable Command history:** Encapsulate actions as objects with `execute` and `undo`, push to history only after `execute` succeeds, and clear the redo stack on any new command.
+- **Fixed skeletons (Template Method):** Lock the step order in a `final run()` method and let subclasses fill hooks, switching to Strategy composition if the hierarchy deepens.
 ## Next
 
 **[09 · Behavioral Patterns II](../09-behavioral-patterns-ii/README.md)**: Iterator, Chain of Responsibility, Mediator, Memento, Visitor.

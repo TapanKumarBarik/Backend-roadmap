@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] Ask **"what changes: the interface, the behaviour, the surface area, or the access?"** Interface: Adapter. Behaviour: Decorator. Surface area: Facade. Access: Proxy. Trees: Composite.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw the four wrapper shapes (Adapter, Decorator, Facade, Proxy) side by side, then run the Python demos below.
 
 > [!tip] **PDF Study Pack (Python Edition):** [Structural Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-structural-complete-guide.pdf). One pattern per lesson with full UML: [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md).
@@ -847,21 +849,25 @@ For more practice, take the full quiz set [Structural patterns](/practice/quiz/l
 - **Bridge:** splitting abstraction from implementation so each varies on its own.
 - **Flyweight:** sharing immutable state across many objects.
 
-## One-page cheat sheet
-
-```text
-Adapter    foreign API -> your interface          (compatibility)
-Decorator  same interface + stacked behaviour     (features)
-Facade     many collaborators -> one method       (simplification)
-Proxy      same interface + gate/lazy/cache       (control)
-Composite  leaf + group share one interface       (trees)
-Bridge     abstraction and implementation vary alone
-Flyweight  share immutable intrinsic state
-
-Order matters: Cached(Logged(x)) is not Logged(Cached(x)).
-Decorators call inward only. A Facade is not a transaction.
-Interview test: "What changes: the interface, the behaviour, the surface area, or the access?"
-```
+> [!cheatsheet] Structural Patterns — Master Cheat Sheet
+> ### 1. Pattern Selection by What Changes
+> - **Adapter:** Foreign API → your interface (*compatibility*).
+> - **Decorator:** Same interface + stacked behavior (*features*).
+> - **Facade:** Many collaborators → one simplified method (*surface area*).
+> - **Proxy:** Same interface + gate, lazy init, or cache (*access control*).
+> - **Composite:** Leaf + group share one interface (*trees*).
+> - **Bridge & Flyweight:** Vary abstraction/implementation independently (Bridge); share immutable intrinsic state (Flyweight).
+>
+> ### 2. Ordering & Boundary Rules
+> - **Decorator Order Matters:** `Cached(Logged(x))` behaves differently from `Logged(Cached(x))`.
+> - **Inward Calls Only:** Decorators delegate inward and never reach around the stack.
+> - **Facade != Transaction:** Simplifying a multi-service call does not make it atomic.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Ask "what changes: interface, behavior, surface area, or access?" before picking a pattern
+> - [ ] Document and test decorator stacking order when combining caching, logging, and retries
+> - [ ] Keep Composite leaves and groups interchangeable under one interface
+> - [ ] Avoid wrapping simple classes in unnecessary Facades or Proxies
 
 ## Check yourself
 
@@ -888,6 +894,12 @@ Interview test: "What changes: the interface, the behaviour, the surface area, o
 - [Martin Fowler: Gateway](https://martinfowler.com/eaaCatalog/gateway.html)
 - [Microsoft Learn: ASP.NET Core middleware](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/middleware/)
 
+## Summary
+
+- **Match the pattern to what changes:** Use **Adapter** to translate an interface, **Decorator** to stack behavior, **Facade** to simplify a subsystem, **Proxy** to control access, and **Composite** for uniform trees.
+- **Decorator order is behavioral:** Wrapping `Cached(Logged(x))` vs `Logged(Cached(x))` changes what gets logged on cache hits, and decorators should only delegate inward.
+- **Know the limits of Facade:** A Facade reduces surface area for callers, but it does not automatically provide transactional atomicity across collaborators.
+- **Reserve Bridge and Flyweight for real scaling needs:** Use Bridge when abstraction and implementation vary independently, and Flyweight to share immutable intrinsic state.
 ## Next
 
 **[08 · Behavioral Patterns I](../08-behavioral-patterns-i/README.md)**: Strategy, Observer, Command, State, Template Method.

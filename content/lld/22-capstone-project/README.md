@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **The invariant is (room, interval), so lock the room, not the day.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Draw `Hotel → Room → DateRange` and `Hotel → RateStrategy / BookingObserver` in [LLD Studio](/tools/lld-studio/), then run the multi-thread demo in the full code below: it fires 20 threads at one suite and shows exactly one winner. PDF: use the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: the room that was "booked"
@@ -853,18 +855,22 @@ For more practice, take the full quiz set [Capstone: hotel reservation](/practic
 
 ## One-page cheat sheet
 
-```text
-Invariant      no two CONFIRMED bookings of one room overlap
-Interval       [check_in, check_out)   overlap: a.in < b.out and b.in < a.out
-Value objects  DateRange (frozen), money in cents
-Lock           one per Room; try_reserve = check + insert, atomic
-Hotel          search (advisory) -> book (re-check) -> price (Strategy) -> notify (Observer, after unlock)
-Cancel         idempotent; release returns None if already cancelled
-Multi-node     DB exclusion constraint / FOR UPDATE / optimistic version
-Extend         RateStrategy, BookingObserver, AvailabilityPolicy (overbooking), HoldService (TTL)
-
-Opener: "The invariant is (room, interval), so I lock the room, not the day."
-```
+> [!cheatsheet] Capstone: Hotel Reservation & Dynamic Rates — Master Cheat Sheet
+> ### 1. Domain Model & Interval Invariant
+> - **Core Invariant:** No two `CONFIRMED` bookings for the same room may overlap.
+> - **Half-Open Intervals:** Model stays as `[check_in, check_out)` in a frozen `DateRange` value object; overlap is `a.in < b.out and b.in < a.out`.
+> - **Exact Money:** Compute all nightly rates and totals in integer cents.
+>
+> ### 2. Locking, Strategies & Scaling
+> - **Room-Level Lock:** Hold one lock per `Room`; `try_reserve()` performs overlap check + insert atomically.
+> - **Advisory Search & Flow:** `search` (advisory) → `book` (re-check under room lock) → `price` (`RateStrategy`) → `notify` (`BookingObserver`, after unlock).
+> - **Idempotent Cancel & Scale:** `release()` returns `None` if already cancelled. Across nodes, use DB exclusion constraints, `SELECT ... FOR UPDATE`, or optimistic versioning; extend via `AvailabilityPolicy` (overbooking) and `HoldService` (TTL).
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Lock by `Room` rather than global lot or individual calendar day
+> - [ ] Use half-open `[check_in, check_out)` intervals so same-day turnover works
+> - [ ] Dispatch `BookingObserver` notifications only *after* releasing the room lock
+> - [ ] Say aloud: *"The invariant is (room, interval), so I lock the room, not the day."*
 
 ## Check yourself
 
@@ -887,6 +893,13 @@ Opener: "The invariant is (room, interval), so I lock the room, not the day."
 - [PostgreSQL: range types and exclusion constraints](https://www.postgresql.org/docs/current/rangetypes.html#RANGETYPES-CONSTRAINT)
 - [Martin Fowler: Value Object](https://martinfowler.com/bliki/ValueObject.html)
 - [Python `threading` documentation](https://docs.python.org/3/library/threading.html)
+
+## Summary
+
+- **Lock the invariant boundary:** Because no two `CONFIRMED` bookings for the same room can overlap, lock per `Room` and make overlap check + insert one atomic `try_reserve()` step.
+- **Half-open `DateRange` & cents:** Use immutable `[check_in, check_out)` intervals (`a.in < b.out and b.in < a.out`) for clean checkout/check-in turnover and integer cents for dynamic `RateStrategy` pricing.
+- **Advisory search, idempotent cancel:** Treat availability search as a hint, re-check inside `book()`, notify `BookingObserver`s after unlock, and make `cancel()` idempotent.
+- **Production path:** Backstop single-process room locks with PostgreSQL range exclusion constraints, `FOR UPDATE`, or optimistic versions across nodes.
 
 ## Next
 

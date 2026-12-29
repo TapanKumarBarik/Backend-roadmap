@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Encapsulation is protecting invariants, not hiding fields.** Use the smallest surface that lets callers do their job, and put validation behind a property.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `BankAccount` with `_balance` hidden and a `deposit()` that checks, then add a read-only `balance` property.
 
 
@@ -755,6 +757,69 @@ Tell, don't ask: expose behaviour, not data
 > - I can use a property to validate on write
 > - I can explain why public getters and setters for everything are not encapsulation
 > - I can hide the representation so you can change it later
+
+> [!cheatsheet] Access Modifiers, Properties & Encapsulation — Master Cheat Sheet
+> ### 1. Language Enforcement
+> - **C# Modifiers:** `public`, `internal` (assembly), `protected` (subclasses), `private` (type), plus `protected internal` (either) and `private protected` (both). Defaults: top-level class = `internal`, member = `private`.
+> - **Python Conventions:** `_x` = internal convention; `__x` = name-mangled to `_Class__x` to avoid subclass collisions (not true security).
+> - **Properties:** Look like fields to callers but run getter/setter methods—enabling validation, computed values, and C# `{ get; init; }` immutability.
+>
+> ### 2. Encapsulation Checklist
+> - [ ] Guard invariants inside methods/properties rather than exposing raw mutable fields
+> - [ ] Return defensive copies (`tuple`, `AsReadOnly`) instead of internal mutable collections
+> - [ ] Follow **Tell, Don't Ask**: expose domain actions (`account.withdraw(n)`) instead of data bags
+> - [ ] Use `{ get; init; }` (C#) or read-only `@property` (Python) for post-construction immutability
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Access Modifiers, Properties & Encapsulation Quiz](/practice/quiz/lld-oop-06-access-modifiers-encapsulation/).
+
+<details>
+<summary><strong>1. What are the default access modifiers in C# for a top-level class and for a class member?</strong></summary>
+
+A top-level class defaults to <code>internal</code>; a class member (field, method, property) defaults to <code>private</code>.
+</details>
+
+<details>
+<summary><strong>2. What is the difference between <code>_x</code> and <code>__x</code> in Python?</strong></summary>
+
+<code>_x</code> is a convention meaning "internal, do not touch." <code>__x</code> triggers name mangling to <code>_ClassName__x</code> to avoid accidental name clashes in subclasses, but is still accessible.
+</details>
+
+<details>
+<summary><strong>3. Why are properties (<code>@property</code> in Python, <code>{ get; set; }</code> in C#) preferred over public fields?</strong></summary>
+
+Properties look like fields at the call site while backing reads and writes with methods, so you can add validation, logging, or computed logic later without breaking callers.
+</details>
+
+<details>
+<summary><strong>4. What does C#'s <code>{ get; init; }</code> accessor allow?</strong></summary>
+
+It lets the property be set during object construction or an object initializer, and makes it read-only afterward.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between <code>protected internal</code> and <code>private protected</code> in C#?</strong></summary>
+
+<code>protected internal</code> allows access from either derived classes OR the same assembly. <code>private protected</code> requires BOTH: derived classes within the same assembly.
+</details>
+
+<details>
+<summary><strong>6. How does "Tell, Don't Ask" relate to encapsulation?</strong></summary>
+
+Instead of reading an object's fields and making decisions outside, you tell the object what operation to perform so it enforces its own invariants.
+</details>
+
+---
+
+## Summary
+
+- **C#** enforces access at compile time (`private`, `protected`, `internal`, `public`, and combinations), whereas **Python** relies on `_x` conventions and `__x` name mangling.
+- **Properties** (`@property`, C# `get`/`set`/`init`) let you validate writes and hide internal representation without breaking call-site syntax.
+- Exposing public getters and setters for every field creates an **anemic model** that fails to protect invariants.
+- Apply **Tell, Don't Ask** and return defensive copies of internal collections so callers cannot bypass domain rules.
 
 ## Go deeper on the site
 

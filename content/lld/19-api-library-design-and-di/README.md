@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Required in the constructor, optional in an options object, wired at the root.**
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Sketch `BillingService → PaymentGateway / Metrics` in [LLD Studio](/tools/lld-studio/). PDF: [API, Library Design & DI](/notes/lld-study-pack/lld-19-api-library-design-and-di.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: the default that remembered
@@ -752,18 +754,21 @@ For more practice, take the full quiz set [Public API and DI design](/practice/q
 
 ## One-page cheat sheet
 
-```text
-Required deps     -> constructor, typed as small interfaces (Protocol / interface)
-Optional settings -> frozen options object with defaults; builder only if validation/ordering
-Wiring            -> ONE composition root (main / container). Domain never news collaborators.
-Immutability      -> frozen=True / record; copy with replace()/with
-Avoid             -> setter-injection for mandatory deps, Service Locator, mutable defaults
-SemVer            -> PATCH fix, MINOR additive, MAJOR breaking (+ deprecate first)
-C# trap           -> optional params are call-site constants; keep old overloads
-Containers        -> singleton must not depend on scoped (captive dependency)
-
-Opener: "Required in the constructor, optional in an options object, wired at the root."
-```
+> [!cheatsheet] Public API & Library Design — Master Cheat Sheet
+> ### 1. Constructors, Options & Composition Root
+> - **Required Collaborators:** Pass mandatory dependencies in the constructor, typed as small interfaces (`Protocol` / `interface`).
+> - **Immutable Options:** Group optional settings in a frozen options object (`frozen=True` / `record`, updated via `replace()` / `with`); add a fluent builder only when validation or ordering matters.
+> - **Single Composition Root:** Wire everything in one place (`main` / DI container); domain objects never `new` their own collaborators.
+>
+> ### 2. Pitfalls & Versioning
+> - **Anti-Patterns to Avoid:** Setter injection for mandatory dependencies, Service Locator, mutable default arguments, and captive dependencies (a singleton depending on a scoped service).
+> - **SemVer & Binary Compatibility:** `PATCH` for fixes, `MINOR` for additive changes, `MAJOR` for breaking changes (deprecate first); in C#, keep old overloads because optional parameters bake into call sites.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Pass required dependencies via constructor interfaces, not Service Locator
+> - [ ] Freeze options objects with safe defaults and zero mutable defaults
+> - [ ] Keep all wiring in the composition root and check lifetime scopes
+> - [ ] Say aloud: *"Required in the constructor, optional in an options object, wired at the root."*
 
 ## Check yourself
 
@@ -786,6 +791,13 @@ Opener: "Required in the constructor, optional in an options object, wired at th
 - [Semantic Versioning 2.0.0](https://semver.org/)
 - [Martin Fowler: Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html)
 - [Mark Seemann: Service Locator is an Anti-Pattern](https://blog.ploeh.dk/2010/02/03/ServiceLocatorisanAnti-Pattern/)
+
+## Summary
+
+- **Constructor + options split:** Require mandatory collaborators as small constructor interfaces (`Protocol`/`interface`) and group optional knobs in an immutable options object with defaults.
+- **One composition root:** Wire implementations at the application boundary (`main` or DI container) so domain code stays decoupled and testable with fakes.
+- **Avoid wiring traps:** Never hide dependencies behind Service Locators, mutable defaults, or captive dependencies (singletons holding scoped services).
+- **Honest versioning:** Follow SemVer strictly (`PATCH` / `MINOR` / `MAJOR`), deprecating before removing and preserving overloads where optional parameters bake into callers.
 
 ## Next
 

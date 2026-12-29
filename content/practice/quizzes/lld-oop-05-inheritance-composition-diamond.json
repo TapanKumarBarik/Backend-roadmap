@@ -1,0 +1,417 @@
+{
+  "title": "OOP Interview: Inheritance, Composition & the Diamond Problem",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md",
+  "description": "Is-a vs. has-a, fragile base class problem, C3 Linearization (MRO) in Python, single inheritance in C#, and mixins.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the guiding rule for choosing between inheritance and composition?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always inherit three levels deep"
+        },
+        {
+          "id": "b",
+          "text": "Inherit for true, stable *is-a* identity; compose (*has-a*) for behaviour"
+        },
+        {
+          "id": "c",
+          "text": "Never use interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Copy-paste code instead of composing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition keeps collaborators swappable at runtime and avoids tight parent-child coupling."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the \"fragile base class\" problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When a base class has no constructor"
+        },
+        {
+          "id": "b",
+          "text": "When a seemingly safe internal change in a base class breaks subclasses that relied on its old call patterns"
+        },
+        {
+          "id": "c",
+          "text": "When a class has too many interfaces"
+        },
+        {
+          "id": "d",
+          "text": "When an object is garbage-collected too early"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Inheritance exposes subclasses to parent implementation details, creating hidden coupling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the Diamond Problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using too many `switch` statements"
+        },
+        {
+          "id": "b",
+          "text": "Class `D` inherits from `B` and `C`, both of which inherit from `A`, creating ambiguity over `A`'s methods/state"
+        },
+        {
+          "id": "c",
+          "text": "A circular import in Python"
+        },
+        {
+          "id": "d",
+          "text": "A memory leak in C#"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without a resolution rule, `A` could be initialized twice or `D` wouldn't know whether `B` or `C` wins."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does Python solve the Diamond Problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It forbids multiple inheritance"
+        },
+        {
+          "id": "b",
+          "text": "Using deterministic C3 Linearization (Method Resolution Order, `D.__mro__`)"
+        },
+        {
+          "id": "c",
+          "text": "It picks a random parent"
+        },
+        {
+          "id": "d",
+          "text": "It duplicates `A` twice"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C3 MRO produces a single consistent linearization where each ancestor appears once."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Python multiple inheritance, what does `super()` call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always the first parent listed in `class D(B, C):`"
+        },
+        {
+          "id": "b",
+          "text": "The next class in `type(self).__mro__`, not necessarily the lexical parent"
+        },
+        {
+          "id": "c",
+          "text": "The `object` class directly"
+        },
+        {
+          "id": "d",
+          "text": "A static method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Cooperative `super()` chains walk the MRO so every class in the diamond runs once."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How does C# avoid the class Diamond Problem?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By using C3 MRO for classes"
+        },
+        {
+          "id": "b",
+          "text": "By allowing single class inheritance only, while permitting multiple interfaces"
+        },
+        {
+          "id": "c",
+          "text": "By banning all inheritance"
+        },
+        {
+          "id": "d",
+          "text": "By making all classes static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interfaces carry no instance fields, avoiding conflicting base state."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Composition makes unit testing easier because you can inject a fake collaborator instead of subclassing a heavy parent.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Swapping a `TaxCalculator` or `Mailer` collaborator takes one constructor argument."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "When is a Mixin appropriate in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To hold large mutable database connections"
+        },
+        {
+          "id": "b",
+          "text": "As a small, stateless, single-purpose capability class (e.g., `JsonSerializableMixin`)"
+        },
+        {
+          "id": "c",
+          "text": "To replace all constructors"
+        },
+        {
+          "id": "d",
+          "text": "As the root of a 6-level hierarchy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Stateless mixins add focused behaviour without complicating state initialization."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If `Square` inherits from `Rectangle` and breaks `rect.set_width(5); rect.set_height(4); assert area == 20`, what failed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Encapsulation"
+        },
+        {
+          "id": "b",
+          "text": "Liskov Substitution Principle (it is not a true behavioural *is-a*)"
+        },
+        {
+          "id": "c",
+          "text": "Static dispatch"
+        },
+        {
+          "id": "d",
+          "text": "Garbage collection"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If a child cannot stand in for the parent, inheritance is the wrong model."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "With composition, you can swap an object's behaviour (e.g., `ShippingStrategy`) at runtime without changing its class.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Delegating to a held strategy field lets you swap implementations dynamically."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What causes \"combinatorial subclass explosion\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using too many functions"
+        },
+        {
+          "id": "b",
+          "text": "Modeling multiple independent axes of variation with inheritance (e.g., `AsyncEncryptedCompressedLogger`)"
+        },
+        {
+          "id": "c",
+          "text": "Using `typing.Protocol`"
+        },
+        {
+          "id": "d",
+          "text": "Writing unit tests"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition combines N + M small collaborators instead of N × M subclasses."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you inspect the Method Resolution Order of class `D` in Python?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`dir(D)`"
+        },
+        {
+          "id": "b",
+          "text": "`D.__mro__` or `D.mro()`"
+        },
+        {
+          "id": "c",
+          "text": "`D.__dict__`"
+        },
+        {
+          "id": "d",
+          "text": "`isinstance(D)`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`D.__mro__` prints the exact tuple of classes Python searches."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In a Python diamond `D(B, C)` where `B` and `C` both inherit from `A`, cooperative `super().__init__()` ensures `A.__init__` runs exactly once.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Each class delegates along the C3 MRO, reaching `A` once at the end before `object`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens in Python if two base classes create an inconsistent MRO (cannot be linearized)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python picks the left one silently"
+        },
+        {
+          "id": "b",
+          "text": "Python raises a `TypeError: Cannot create a consistent method resolution order (MRO)` at class definition time"
+        },
+        {
+          "id": "c",
+          "text": "Python skips the base class"
+        },
+        {
+          "id": "d",
+          "text": "It only fails when `super()` is called"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C3 Linearization rejects ambiguous hierarchies immediately when the class is defined."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which GoF principle summarizes this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inherit everything first"
+        },
+        {
+          "id": "b",
+          "text": "Favour object composition over class inheritance"
+        },
+        {
+          "id": "c",
+          "text": "Never use interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Make all methods static"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition keeps designs modular, testable, and resilient to change."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the maximum recommended inheritance depth for most application hierarchies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10–12 levels"
+        },
+        {
+          "id": "b",
+          "text": "1–2 levels (shallow, stable *is-a* trees)"
+        },
+        {
+          "id": "c",
+          "text": "At least 5 levels"
+        },
+        {
+          "id": "d",
+          "text": "Unlimited"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shallow trees keep behaviour easy to trace and prevent fragile base class bugs."
+    }
+  ]
+}

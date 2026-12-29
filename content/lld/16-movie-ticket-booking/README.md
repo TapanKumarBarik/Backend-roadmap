@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Check and write are ONE atomic step, for ALL the seats, or none.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Draw `Show → ShowSeat (status, version, hold_id, expires_at) → Booking` in [LLD Studio](/tools/lld-studio/). PDF: [Movie Ticket Booking](/notes/lld-study-pack/lld-case-16-movie-ticket-booking.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: two clicks, one seat
@@ -1296,22 +1298,21 @@ For more practice, take the full quiz set [Movie ticket booking](/practice/quiz/
 
 ## One-page cheat sheet
 
-```text
-MODEL      Seat (immutable)  ->  ShowSeat(status, version, hold_id, expires_at, price)
-STATES     AVAILABLE -> HELD(ttl) -> BOOKED      HELD -> AVAILABLE on release/expiry
-
-HOLD       sort ids -> CAS each (version) -> any loss => release own claims, 409
-           taken seat = final answer (no retry);  benign version bump = retry <= 3
-CONFIRM    extend (grace) -> charge(key = hold_id) -> CAS HELD->BOOKED
-           lost seat in between => refund
-EXPIRY     is_free(now): AVAILABLE or (HELD and expires_at <= now)   <- lazy, correct without a job
-SWEEPER    optional tidy-up, never required for correctness
-IDEMPOTENT per-hold lock + booking stored by hold_id
-SQL        UPDATE ... WHERE version=:v / free predicate;  rowcount != n => ROLLBACK
-SAFETY NET UNIQUE(show_id, seat_id) on booked seats
-SCALE      many nodes: CAS in DB/Redis;  flash sale: queue/waiting room in front
-Say aloud: "Check and write are ONE atomic step, for ALL the seats, or none."
-```
+> [!cheatsheet] Movie Ticket Booking — Master Cheat Sheet
+> ### 1. Seat Model, States & Lazy Expiry
+> - **Model & States:** Immutable `Seat` → `ShowSeat(status, version, hold_id, expires_at, price)` with `AVAILABLE → HELD(ttl) → BOOKED` and `HELD → AVAILABLE` on release/expiry.
+> - **Lazy Expiry Correctness:** `is_free(now)` is `AVAILABLE or (HELD and expires_at <= now)`—correct without relying on a background job (sweeper is optional tidy-up).
+>
+> ### 2. Atomic Hold, Confirm & Scale
+> - **All-or-Nothing Hold:** Sort seat IDs (deadlock-free), CAS each by `version`; on any loss, release own claims and return `409` (taken seat = final answer; benign version bump = retry `<= 3`).
+> - **Idempotent Confirm:** Extend hold (grace), charge with `key = hold_id`, CAS `HELD → BOOKED` (refund if seat lost in between), and guard with a per-hold lock + booking keyed by `hold_id`.
+> - **DB & Flash-Sale Scale:** Use `UPDATE ... WHERE version=:v` (rollback if `rowcount != n`) plus `UNIQUE(show_id, seat_id)` on booked seats; use DB/Redis CAS across nodes and a waiting-room queue for flash sales.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Sort seat IDs before multi-seat CAS/locking to prevent deadlocks
+> - [ ] Make availability correct via lazy expiry (`expires_at <= now`)
+> - [ ] Key payment and booking confirmation on `hold_id` for idempotency
+> - [ ] Say aloud: *"Check and write are ONE atomic step, for ALL the seats, or none."*
 
 ## Check yourself
 
@@ -1334,6 +1335,13 @@ Say aloud: "Check and write are ONE atomic step, for ALL the seats, or none."
 - Martin Fowler: [Optimistic Offline Lock](https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html) and [Pessimistic Offline Lock](https://martinfowler.com/eaaCatalog/pessimisticOfflineLock.html)
 - Redis: [`SET` with `NX` and `EX`](https://redis.io/docs/latest/commands/set/) and [distributed locks](https://redis.io/docs/latest/develop/use/patterns/distributed-locks/)
 - Microsoft Learn: [`ConcurrentDictionary.TryUpdate`](https://learn.microsoft.com/dotnet/api/system.collections.concurrent.concurrentdictionary-2.tryupdate)
+
+## Summary
+
+- **Atomic multi-seat holds:** Sort seat IDs and use optimistic CAS (`version`) so either all requested seats are held or any partial claims are rolled back cleanly.
+- **Lazy hold expiry:** Evaluate `AVAILABLE or (HELD and expires_at <= now)` on every read/write so expired holds are immediately reclaimable without depending on a background sweeper.
+- **Idempotent confirmation:** Guard `confirm()` with a per-hold lock, charge payments with `key = hold_id`, and backstop bookings with a `UNIQUE(show_id, seat_id)` constraint.
+- **Multi-node scaling:** Move CAS into database conditional `UPDATE`s or Redis scripts, and place a virtual waiting room in front of flash-sale inventory.
 
 ## Next
 

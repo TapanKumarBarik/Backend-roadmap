@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] **Requirements, nouns, what varies, abstraction, one extension demo.** Composition over deep inheritance, and say what you are leaving out.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Mixer` that has many `Channel` parts and add a new channel type without touching `Mixer`.
 
 
@@ -836,6 +838,71 @@ Smells: type enums + switch | isinstance chains | god class | override that thro
 > - I can let a manager object hold many parts that all answer the same call
 > - I can show one extension (a new part) without editing existing code
 > - I can write the hot method out and name one trade-off
+
+> [!cheatsheet] Whiteboard Class Hierarchy — Master Cheat Sheet
+> ### 1. The 6-Step Whiteboard Playbook
+> 1. **Clarify (2 min):** Who uses it, what varies, scale, and explicit non-goals.
+> 2. **Nouns & Verbs:** Nouns → classes, verbs → methods, "or" → abstraction/interface.
+> 3. **Isolate What Varies:** Put an interface/ABC on the axis of change (e.g., `PayStrategy`, `NotificationChannel`).
+> 4. **Compose, Don't Nest:** Keep inheritance ≤ 2 levels; manager holds collaborators (`has-a`).
+> 5. **Prove Extension:** Add one new concrete class without editing existing callers.
+> 6. **Trade-offs & Tests:** Name one trade-off and how you would unit test with fakes.
+>
+> ### 2. Whiteboard Red-Flag Checklist
+> - [ ] State assumptions and out-of-scope items before drawing boxes
+> - [ ] Avoid type enums + `switch`, `isinstance` chains, and `NotSupportedException` overrides
+> - [ ] Write out the hot method completely (e.g., `dispatch()`, `calculate_pay()`)
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Whiteboard Class Hierarchy Quiz](/practice/quiz/lld-oop-11-whiteboard-class-hierarchy/).
+
+<details>
+<summary><strong>1. What should you do in the first 2 minutes of a whiteboard class-hierarchy question?</strong></summary>
+
+Clarify requirements, identify who the callers are, pinpoint what varies, and explicitly state your assumptions and what you are leaving out of scope.
+</details>
+
+<details>
+<summary><strong>2. When scanning a problem statement, how do you map English words to OOP constructs?</strong></summary>
+
+Nouns become candidate classes/entities, verbs become methods/responsibilities, and "or" choices (e.g., "email or SMS or push") signal an abstraction/interface.
+</details>
+
+<details>
+<summary><strong>3. Why is an inheritance tree like <code>FullTimeRemoteSalariedEmployee</code> a whiteboard red flag?</strong></summary>
+
+Combinatorial subclassing explodes as dimensions multiply. Instead, compose behaviours (e.g., <code>Employee</code> holds a <code>PayStrategy</code> and <code>BonusPolicy</code>).
+</details>
+
+<details>
+<summary><strong>4. How do you prove Open/Closed on the whiteboard after drawing your hierarchy?</strong></summary>
+
+Walk through adding one new concrete type (e.g., a new <code>SlackChannel</code> or <code>Pentagon</code>) and show that the manager/dispatcher loop needs zero edits.
+</details>
+
+<details>
+<summary><strong>5. What is a common Liskov Substitution trap in shape or notification hierarchies?</strong></summary>
+
+Inheriting a method that does not apply (e.g., <code>Square.set_width</code> or <code>ReadOnlyChannel.send</code> throwing <code>NotImplementedError</code>); split into smaller capability interfaces instead.
+</details>
+
+<details>
+<summary><strong>6. How should you close a whiteboard OOP design?</strong></summary>
+
+Write out the core hot method cleanly, name one concrete architectural trade-off of your design, and explain how you would unit test it using an in-memory fake.
+</details>
+
+---
+
+## Summary
+
+- Follow the **6-step whiteboard playbook**: clarify scope, extract nouns/verbs, isolate what varies behind an abstraction, compose behaviours, prove extension, and state trade-offs.
+- Keep inheritance shallow (**≤ 2 levels**) and use **composition** when multiple axes vary (e.g., employee role vs. pay calculation).
+- Avoid **whiteboard smells**: type enums with `switch`, `isinstance` chains, God managers, and overrides that throw `NotSupported`.
+- Always finish by writing out the **hot method** and showing how a fake collaborator makes it unit-testable.
 
 ## Go deeper on the site
 

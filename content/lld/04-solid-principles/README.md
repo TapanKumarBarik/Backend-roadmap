@@ -26,6 +26,8 @@ After this lecture you will be able to:
 
 > [!key] Name the change that will hurt, put an interface in front of it, add one class per variant, and wire the concrete ones at the edge, never inside the business code.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Sketch the class diagram in [LLD Studio](/tools/lld-studio/), then implement the order example below and run it.
 
 > [!tip] **PDF Study Pack (Python Edition):** [SOLID Principles, Complete Study Guide (Python)](/notes/lld-study-pack/solid-complete-guide.pdf).
@@ -977,21 +979,23 @@ For more practice, take the full quiz set [SOLID principles](/practice/quiz/lld-
 - **Strategy:** an object that carries one interchangeable rule (a tax rule, a gateway).
 - **Service locator:** code that asks a global container for its dependencies; DIP in name only.
 
-## One-page cheat sheet
-
-```text
-S  One actor / one reason to change. Split God classes by stakeholder.
-O  Extend with new classes; stop growing switch/if ladders.
-L  Subtypes keep the base contract. No surprise throws / NotImplemented.
-I  Small role interfaces. Clients depend only on what they call.
-D  High-level code takes interfaces; wire concretes at the composition root.
-
-Test LSP: one contract test, run against every implementation.
-Money: Decimal + explicit rounding. Null deps: fail in the constructor.
-
-Interview opener: name the change → name the interface → show the new class → say where DI binds it.
-Close with: "and I wouldn't do this for a 3-class problem."
-```
+> [!cheatsheet] SOLID Principles — Master Cheat Sheet
+> ### 1. The Five Principles
+> - **S — Single Responsibility:** One actor / one reason to change; split God classes by stakeholder.
+> - **O — Open/Closed:** Extend behavior by adding new classes behind an interface, not growing `switch`/`if` ladders.
+> - **L — Liskov Substitution:** Subtypes honor the base contract—no surprise throws or `NotImplemented` overrides.
+> - **I — Interface Segregation:** Small, focused role interfaces so clients depend only on methods they actually call.
+> - **D — Dependency Inversion:** High-level business logic depends on abstractions; wire concrete implementations at the composition root.
+>
+> ### 2. Testing & Domain Guardrails
+> - **LSP Verification:** Write one shared contract test suite and run it against every implementation.
+> - **Safety:** Use `Decimal` with explicit rounding for money, and fail fast on null dependencies in constructors.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Name the axis of change, name the interface, show the new class, and state where DI binds it
+> - [ ] Verify every subtype passes the base class contract test without special cases
+> - [ ] Keep concrete instantiation at the application edge, never inside domain services
+> - [ ] Skip heavy abstractions when a problem has only a few stable classes
 
 ## Check yourself
 
@@ -1015,6 +1019,12 @@ Close with: "and I wouldn't do this for a 3-class problem."
 - [Robert C. Martin: Principles of OOD](https://web.archive.org/web/20150906155800/http://www.objectmentor.com/resources/articles/Principles_and_Patterns.pdf)
 - [Clean Architecture (Martin)](https://www.oreilly.com/library/view/clean-architecture-a/9780134494272/)
 
+## Summary
+
+- **Split by actor, not by size (SRP & ISP):** Group responsibilities that change for the same stakeholder and keep interfaces narrow to the methods each caller needs.
+- **Extend without editing (OCP & LSP):** Put an interface in front of varying behavior so new variants are added as new classes, and enforce behavioral compatibility with a shared contract test.
+- **Wire at the edge (DIP):** Keep high-level domain rules coupled only to abstractions, binding concrete implementations at the composition root.
+- **Apply pragmatically:** Name the change that hurts before introducing an interface, and avoid over-engineering simple 3-class problems.
 ## Next
 
 **[05 · Core Design Principles](../05-core-design-principles/README.md)**: DRY, KISS, YAGNI, Law of Demeter, composition over inheritance.

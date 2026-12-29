@@ -1,0 +1,417 @@
+{
+  "title": "OOP Interview: Value vs Reference Equality & Immutability",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/08-value-vs-reference-equality-and-immutability/README.md",
+  "description": "Reference vs. value equality, __eq__/__hash__ and Equals/GetHashCode contracts, mutable hash-key bugs, frozen dataclasses, and C# records.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Python, what is the difference between `a is b` and `a == b`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`is` checks value equality; `==` checks memory address"
+        },
+        {
+          "id": "b",
+          "text": "`is` checks reference identity (same object); `==` checks value equality (`__eq__`)"
+        },
+        {
+          "id": "c",
+          "text": "They are identical for all types"
+        },
+        {
+          "id": "d",
+          "text": "`is` only works on integers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use `is` for `None` or identity checks, and `==` for value comparison."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the fundamental hash contract in both Python and C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Different objects must always have different hashes"
+        },
+        {
+          "id": "b",
+          "text": "If two objects are equal (`a == b`), they MUST return the same hash (`hash(a) == hash(b)`)"
+        },
+        {
+          "id": "c",
+          "text": "Hash codes must be random on every call"
+        },
+        {
+          "id": "d",
+          "text": "Only strings can be hashed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hash tables check the hash bucket first, then equality; unequal hashes break lookups."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does Python do automatically if you define `__eq__` on a class without defining `__hash__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It hashes all attributes automatically"
+        },
+        {
+          "id": "b",
+          "text": "It sets `__hash__ = None`, making instances unhashable"
+        },
+        {
+          "id": "c",
+          "text": "It uses `id(self)` as the hash"
+        },
+        {
+          "id": "d",
+          "text": "It raises a `SyntaxError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python blocks hashing to prevent silently violating the `a == b => hash(a) == hash(b)` contract."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if you put a mutable object into a `set` or `dict` as a key and then mutate a field used in its hash?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The `set` automatically re-indexes the object"
+        },
+        {
+          "id": "b",
+          "text": "The entry becomes \"lost\" in the wrong hash bucket and lookups fail"
+        },
+        {
+          "id": "c",
+          "text": "Python makes the object immutable automatically"
+        },
+        {
+          "id": "d",
+          "text": "It raises `MemoryError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dictionary and set keys must be immutable so their hash never changes after insertion."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which Python decorator gives you value equality, hashing, and immutability out of the box?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`@staticmethod`"
+        },
+        {
+          "id": "b",
+          "text": "`@dataclass(frozen=True)`"
+        },
+        {
+          "id": "c",
+          "text": "`@property`"
+        },
+        {
+          "id": "d",
+          "text": "`@abstractmethod`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A frozen dataclass generates `__eq__`, `__hash__`, and blocks attribute reassignment."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In C#, how does a `record` differ from a `class`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A `record` is always stack-allocated"
+        },
+        {
+          "id": "b",
+          "text": "A `record` is a reference type with built-in value equality, `GetHashCode`, and `with` non-destructive mutation"
+        },
+        {
+          "id": "c",
+          "text": "A `record` cannot have methods"
+        },
+        {
+          "id": "d",
+          "text": "A `record` has no constructor"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# `record`s are ideal for immutable Value Objects and DTOs."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In C#, `==` on a standard `class` defaults to reference equality unless overloaded, whereas `record` and `struct` compare by value.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Standard classes inherit `Object.Equals` reference identity by default."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is \"boxing\" in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrapping a class in a namespace"
+        },
+        {
+          "id": "b",
+          "text": "Allocating a heap `object` wrapper when a value type (`int`, `struct`) is cast to `object` or an interface"
+        },
+        {
+          "id": "c",
+          "text": "Deleting an unused variable"
+        },
+        {
+          "id": "d",
+          "text": "Using `record` instead of `class`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Boxing adds heap allocation and GC pressure in hot loops."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is `def append_item(x, bucket=[]):` a classic Python immutability/lifetime bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lists cannot be default arguments"
+        },
+        {
+          "id": "b",
+          "text": "The default `[]` list is created once at function definition and shared across every call that omits `bucket`"
+        },
+        {
+          "id": "c",
+          "text": "It makes `x` immutable"
+        },
+        {
+          "id": "d",
+          "text": "It raises `TypeError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Always use `bucket=None` and create `bucket = []` inside the function body."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Two unequal objects (`a != b`) are allowed to have the same hash code (a hash collision), though good hash functions minimize collisions.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Equality implies equal hashes, not the reverse; hash collisions are resolved by `==`/`Equals`."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In C#, when you override `Equals(object? obj)`, what else must you override (and why)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`ToString()`"
+        },
+        {
+          "id": "b",
+          "text": "`GetHashCode()`, so `Dictionary<K,V>` and `HashSet<T>` stay consistent with `Equals`"
+        },
+        {
+          "id": "c",
+          "text": "`Finalize()`"
+        },
+        {
+          "id": "d",
+          "text": "`Dispose()`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The compiler emits a warning if `Equals` is overridden without `GetHashCode`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you create a modified copy of an immutable C# `record` `p1 = new Money(10, \"USD\")`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`p1.Amount = 20;`"
+        },
+        {
+          "id": "b",
+          "text": "`var p2 = p1 with { Amount = 20 };`"
+        },
+        {
+          "id": "c",
+          "text": "`p1.Clone(20)`"
+        },
+        {
+          "id": "d",
+          "text": "You cannot copy a record"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Non-destructive `with` expressions produce a new instance with updated properties."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Python, `a == b` for two `int`s checks value, while `a is b` can be misleading due to small-integer interning.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Never use `is` to compare numbers or strings; `is` is for `None` or true object identity."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a \"Value Object\" in DDD/OOP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An object with a database primary key ID"
+        },
+        {
+          "id": "b",
+          "text": "An immutable object defined solely by its attribute values (e.g., `Money(100, \"USD\")`, `EmailAddress`) with no separate identity"
+        },
+        {
+          "id": "c",
+          "text": "A static helper class"
+        },
+        {
+          "id": "d",
+          "text": "A mutable entity"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Two `Money(100, \"USD\")` instances are completely interchangeable."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In C#, what does `readonly struct` guarantee?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The struct is stored on the heap"
+        },
+        {
+          "id": "b",
+          "text": "All fields are immutable, preventing defensive copies when passed via `in` parameters"
+        },
+        {
+          "id": "c",
+          "text": "It cannot have a constructor"
+        },
+        {
+          "id": "d",
+          "text": "It disables `Equals`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`readonly struct` gives both immutability and zero-copy performance."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should you return from `__eq__` in Python when `other` is an unrelated type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`False`"
+        },
+        {
+          "id": "b",
+          "text": "`NotImplemented` (so Python can try `other.__eq__(self)` before falling back to `False`)"
+        },
+        {
+          "id": "c",
+          "text": "Raise `ValueError`"
+        },
+        {
+          "id": "d",
+          "text": "`None`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Returning `NotImplemented` follows Python's binary-operator reflection protocol."
+    }
+  ]
+}

@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] **Make find-and-take one step inside the class that owns the spots, shard the lock by level, and let strategies only propose.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `ParkingLot → Level → Spot` and mark where each lock lives. PDF: [Parking Lot & Elevator case study](/notes/lld-study-pack/lld-case-12-parking-lot-and-elevator.pdf). More hands-on: [Parking Lot, Step 1: Spots and Fees](/practice/code/lld-parking-lot-1/).
 
 ## A puzzle: two gates, one spot
@@ -931,17 +933,21 @@ For more practice, take the full quiz set [Thread-safe parking lot](/practice/qu
 
 ## One-page cheat sheet
 
-```text
-Race        is_free() then occupy()  ->  try_reserve(): find + take in ONE step, inside the Level
-Lock        per Level (not per lot, not per spot); Spot has NO occupied flag
-Strategy    returns an ORDER of levels (hint); try_reserve decides; pricing = 2nd strategy, injected clock
-Tickets     remove ticket first on exit; release() returns False if not occupied
-Plates      claim before search, ROLL BACK on LotFull
-Slow work   events through a queue, never I/O under a lock
-Money       integer cents
-
-Say aloud: "Find-and-take is one step, and the owner of the data holds the lock."
-```
+> [!cheatsheet] Thread-Safe Parking Lot — Master Cheat Sheet
+> ### 1. Concurrency & Ownership
+> - **Atomic Find-and-Take:** Replace `is_free()` + `occupy()` with `Level.try_reserve()` inside the `Level` that owns the spots.
+> - **Lock Granularity:** One lock per `Level` (not lot-wide, not per spot); `Spot` carries no `occupied` flag.
+> - **Non-Blocking Side Effects:** Push signage/display updates through an event queue—never perform I/O under a lock.
+>
+> ### 2. Strategies, Tickets & Rollback
+> - **Strategies Propose, Level Decides:** Level-selection strategy returns an ordered hint; pricing is a second strategy with an injected clock and integer cents.
+> - **Idempotent Exit & Plate Claims:** Remove the ticket first on exit (`release()` returns `False` if already free); claim the plate before searching and roll back on `LotFull`.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Verify find-and-take is a single locked step on `Level`
+> - [ ] Confirm `Spot` has no mutable `occupied` state exposed outside `Level`
+> - [ ] Ensure failed reservations roll back plate claims cleanly
+> - [ ] Say aloud: *"Find-and-take is one step, and the owner of the data holds the lock."*
 
 ## Check yourself
 
@@ -965,6 +971,13 @@ Say aloud: "Find-and-take is one step, and the owner of the data holds the lock.
 - [Python docs: threading](https://docs.python.org/3/library/threading.html)
 - [Microsoft Learn: lock statement](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/lock)
 - [Refactoring Guru: Strategy](https://refactoring.guru/design-patterns/strategy)
+
+## Summary
+
+- **Atomic reservation:** Eliminate the two-gates check-then-act race by combining spot lookup and occupation into `Level.try_reserve()`.
+- **Sharded locking:** Hold one lock per `Level` and keep occupancy state inside `Level` (never on `Spot`) so gates only contend on the same floor.
+- **Hints vs. authority:** Let allocation strategies propose an ordered list of levels while `Level` remains the sole authority that commits a spot.
+- **Safe lifecycles:** Claim license plates before searching (rolling back on `LotFull`), pop tickets first for idempotent exits, use integer cents for fees, and push signage I/O off-lock via an event queue.
 
 ## Next
 

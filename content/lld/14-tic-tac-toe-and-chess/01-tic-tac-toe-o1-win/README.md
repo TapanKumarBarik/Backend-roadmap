@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] **Board stores, rule decides, game owns turn and status. Validate first, mutate last, and detect wins with counters.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Game → Board` and `Game → WinStrategy`. PDF: [Tic-Tac-Toe & Chess case study](/notes/lld-study-pack/lld-case-14-tic-tac-toe-and-chess.pdf). More hands-on: [Tic-Tac-Toe](/practice/code/lld-tic-tac-toe/).
 
 ## A puzzle: a 1000 by 1000 board
@@ -770,17 +772,21 @@ For more practice, take the full quiz set [Tic-Tac-Toe design](/practice/quiz/ll
 
 ## One-page cheat sheet
 
-```text
-Roles      Board stores | WinStrategy decides | Game owns turn, status, history, lock
-Win        X=+1, O=-1; sums per row/col/diag; win when |sum| == n  (O(1) time, O(n) memory)
-Draw       moves == n*n, checked AFTER the win check
-Checks     shape, game over, stale move number, turn, bounds, occupied -> THEN mutate
-Retries    expected_move_no; stale -> reject and return the state
-Locks      one per Game
-Variants   Connect-K: count equal marks outward from the last move along 4 lines
-
-Say aloud: "Who owns the turn, and what happens if this request arrives twice?"
-```
+> [!cheatsheet] Tic-Tac-Toe with O(1) Win Detection — Master Cheat Sheet
+> ### 1. Responsibilities & O(1) Win Math
+> - **Clean Separation:** `Board` stores marks, `WinStrategy` decides win/draw, `Game` owns turn order, status, history, and the lock.
+> - **Signed Counters:** `X = +1`, `O = -1`; maintain sums per row, column, and both diagonals; a win occurs when `|sum| == n` (`O(1)` time, `O(n)` space).
+> - **Draw Check Order:** Check `moves == n * n` *after* the win check so a winning final move is not misclassified as a draw.
+>
+> ### 2. Validation, Retries & Variants
+> - **Validate First, Mutate Last:** Check board shape, game-over status, stale move number, turn, bounds, and occupancy before mutating any state.
+> - **Idempotent Retries:** Require `expected_move_no`; reject stale retries safely and return current state.
+> - **Variants:** Swap `WinStrategy` for Connect-K by counting equal marks outward from the last move along 4 lines.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Check win *before* draw when `moves == n * n`
+> - [ ] Guard `play()` with `expected_move_no` under a single `Game` lock
+> - [ ] Say aloud: *"Who owns the turn, and what happens if this request arrives twice?"*
 
 ## Check yourself
 
@@ -804,6 +810,13 @@ Say aloud: "Who owns the turn, and what happens if this request arrives twice?"
 - [Refactoring Guru: Strategy](https://refactoring.guru/design-patterns/strategy)
 - [Wikipedia: Tic-tac-toe](https://en.wikipedia.org/wiki/Tic-tac-toe)
 - [Wikipedia: Idempotence](https://en.wikipedia.org/wiki/Idempotence)
+
+## Summary
+
+- **Single-responsibility split:** Keep `Board` as pure storage, `WinStrategy` as the rule evaluator, and `Game` as the owner of turns, status, and the lock.
+- **O(1) win detection:** Track signed row, column, and diagonal counters (`+1` / `-1`) in `O(n)` memory to detect wins in constant time, checking draws only after the win check.
+- **Validate first, mutate last:** Verify game status, `expected_move_no`, player turn, bounds, and cell emptiness before writing to the board.
+- **Swappable rules:** Isolate win evaluation behind `WinStrategy` so generalized rules like Connect-K plug in without changing `Board` or `Game`.
 
 ## Next
 

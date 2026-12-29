@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] Ask **"what hurts: gates, peers, undo, a collection, or a new operation?"** The pain picks the pattern. Pattern-first answers sound memorized; pain-first answers sound like engineering.
 
+<!-- play: lld-pattern-selector-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a Chain (a line with a direction) and a Mediator (a hub with spokes) and say which one has a *centre*. Then run the Python demos below. One pattern per lesson: [25 · Design Patterns One at a Time](../25-design-patterns-one-at-a-time/README.md). PDF: [Behavioral Design Patterns — Complete Guide (Python PDF)](/notes/lld-study-pack/patterns-behavioral-complete-guide.pdf).
 
 ## A puzzle: when does the fetch happen?
@@ -802,21 +804,24 @@ For more practice, take the full quiz set [Behavioral patterns II](/practice/qui
 - **Double dispatch:** choosing the method by both the element's type and the visitor's.
 - **God object:** one class that knows and decides everything.
 
-## One-page cheat sheet
-
-```text
-Chain      check() -> Response|None. Any link can STOP. Return on EVERY path.
-Iterator   Hide layout. Python/C#: yield. Lazy, stop cleanly, keyset not OFFSET.
-Mediator   The hub routes; peers do not know peers. Keep rules out of the hub.
-Memento    The originator snapshots; the caretaker stores opaque. Bound the history.
-Visitor    accept(v) -> v.visit(this). Stable types, growing operations.
-
-Chain != Decorator   (stop vs always run)
-Memento vs Command   (snapshot vs inverse operation)
-Mediator vs Observer (the hub decides vs a broadcast)
-
-Say aloud: "What hurts: gates, peers, undo, a collection or a new operation?"
-```
+> [!cheatsheet] Behavioral Patterns II — Master Cheat Sheet
+> ### 1. Pattern Selection by Pain Point
+> - **Chain of Responsibility:** `check() -> Response | None`; any link can stop early, and every path must return.
+> - **Iterator:** Hide collection layout (`yield` in Python/C#); lazy evaluation, clean stop, keyset pagination over `OFFSET`.
+> - **Mediator:** One hub routes between peers so peers don't know each other; keep business rules out of the hub.
+> - **Memento:** Originator creates opaque snapshots; Caretaker stores a bounded history.
+> - **Visitor:** `accept(v) -> v.visit(this)` for stable element types with growing operations.
+>
+> ### 2. Pattern Boundaries
+> - **Chain != Decorator:** Chain can short-circuit and stop; Decorator always delegates inward.
+> - **Memento != Command:** Memento restores state snapshots; Command runs inverse operations.
+> - **Mediator != Observer:** Mediator hub decides routing; Observer broadcasts to all listeners.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Pick the pattern from the concrete pain point (gates, traversal, peers, undo, or new operations)
+> - [ ] Ensure every Chain link returns or delegates explicitly on all branches
+> - [ ] Bound Memento history size so snapshots cannot exhaust memory
+> - [ ] Keep the Mediator thin—routing only, no domain rules
 
 ## Check yourself
 
@@ -843,6 +848,11 @@ Say aloud: "What hurts: gates, peers, undo, a collection or a new operation?"
 - [Python docs: generators](https://docs.python.org/3/howto/functional.html#generators)
 - [Use The Index, Luke: pagination the right way (keyset)](https://use-the-index-luke.com/no-offset)
 
+## Summary
+
+- **Lead with the pain point, not the pattern:** Use **Chain of Responsibility** for short-circuiting gates, **Iterator** for lazy layout-independent traversal, **Mediator** to decouple peer-to-peer routing, **Memento** for opaque snapshots, and **Visitor** to add operations over stable types.
+- **Keep adjacent patterns distinct:** Chain can stop early (unlike Decorator), Memento restores snapshots (unlike Command's inverse operations), and Mediator routes selectively (unlike Observer broadcasts).
+- **Guard boundaries:** Ensure every Chain link returns on all paths, bound Memento snapshot history, and keep domain rules out of Mediator hubs.
 ## Next
 
 **[10 · Concurrency-Safe Design](../10-concurrency-safe-design/README.md)**: races, deadlocks, atomics, and thread-safe structures.

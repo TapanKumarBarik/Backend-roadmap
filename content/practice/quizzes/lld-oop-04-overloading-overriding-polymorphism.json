@@ -1,0 +1,409 @@
+{
+  "title": "OOP Interview: Overloading, Overriding & Polymorphism",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/04-overloading-overriding-and-polymorphism/README.md",
+  "description": "Compile-time overloading vs. runtime overriding, vtable dispatch, C# virtual/override vs. new hiding, and Python singledispatch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the crisp one-line difference between overloading and overriding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Overloading chooses by argument types at compile time; overriding chooses by the actual object at runtime"
+        },
+        {
+          "id": "b",
+          "text": "Overloading is runtime; overriding is compile time"
+        },
+        {
+          "id": "c",
+          "text": "Both are resolved at compile time"
+        },
+        {
+          "id": "d",
+          "text": "Both are only in Python"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Static dispatch looks at parameter types; dynamic dispatch looks at the runtime object."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What happens in Python if you write two `def pay(...)` methods with different parameter lists inside the same class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python dispatches to both based on type hints"
+        },
+        {
+          "id": "b",
+          "text": "The second `def` overwrites the first in the class dictionary"
+        },
+        {
+          "id": "c",
+          "text": "Python raises a `SyntaxError`"
+        },
+        {
+          "id": "d",
+          "text": "Both are merged into a tuple"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python does not support compile-time method overloading by signature."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Python tool provides type-based dispatch similar to function overloading?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`@staticmethod`"
+        },
+        {
+          "id": "b",
+          "text": "`functools.singledispatch` (and `singledispatchmethod`)"
+        },
+        {
+          "id": "c",
+          "text": "`__slots__`"
+        },
+        {
+          "id": "d",
+          "text": "`abc.ABC`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`singledispatch` dispatches based on the runtime type of the first argument."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In C#, what keyword pair enables runtime polymorphic overriding?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`static` and `new`"
+        },
+        {
+          "id": "b",
+          "text": "`virtual` (or `abstract`) in the base class and `override` in the derived class"
+        },
+        {
+          "id": "c",
+          "text": "`private` and `internal`"
+        },
+        {
+          "id": "d",
+          "text": "`const` and `readonly`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`virtual`/`override` routes calls through the object's vtable at runtime."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In C#, what happens if a derived class uses `new` instead of `override` on a method?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It triggers a compiler error"
+        },
+        {
+          "id": "b",
+          "text": "It hides the base method, so calling through a base-typed reference invokes the base method rather than the derived one"
+        },
+        {
+          "id": "c",
+          "text": "It makes the method faster and polymorphic"
+        },
+        {
+          "id": "d",
+          "text": "It deletes the base method"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Method hiding (`new`) resolves by the variable's compile-time type, breaking Liskov substitution."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A `static` method in C# or Python can be overridden polymorphically using a vtable.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Static methods belong to the type, not an instance, so they are resolved statically and can only be hidden, not overridden."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does `sealed override` do in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prevents the method from being called outside the assembly"
+        },
+        {
+          "id": "b",
+          "text": "Overrides the base method for this class and forbids any further subclass from overriding it"
+        },
+        {
+          "id": "c",
+          "text": "Makes the method static"
+        },
+        {
+          "id": "d",
+          "text": "Converts the class to an interface"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`sealed override` stops the virtual dispatch chain at the current class."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is a vtable (virtual method table)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A SQL table for storing classes"
+        },
+        {
+          "id": "b",
+          "text": "A per-type lookup table of function pointers used at runtime to dispatch `virtual`/`override` calls on the actual object"
+        },
+        {
+          "id": "c",
+          "text": "A Python dictionary of local variables"
+        },
+        {
+          "id": "d",
+          "text": "A compile-time macro"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each object carries a type pointer to its vtable so `baseRef.Method()` finds the derived implementation in O(1)."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "In Python, all instance methods are effectively virtual by default because attribute lookup happens on the runtime object's MRO.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Python looks up methods dynamically on `type(self).__mro__`, so subclass methods always override base methods."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What are two other idiomatic Python alternatives to overloading besides `singledispatch`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Global variables and `eval`"
+        },
+        {
+          "id": "b",
+          "text": "Default parameter values / `*args` and named `@classmethod` factories (like `from_cents`)"
+        },
+        {
+          "id": "c",
+          "text": "`new` hiding and `sealed`"
+        },
+        {
+          "id": "d",
+          "text": "Multiple `__init__` definitions in the same class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Named constructors (`from_json`, `from_cents`) are often clearer than overloaded constructors even in C#."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In C#, if `Dog` overrides `Animal.Speak()` with `override`, then `Animal a = new Dog(); a.Speak();` calls `Dog.Speak()`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Runtime virtual dispatch inspects the actual `Dog` object rather than the `Animal` variable type."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In C#, if `Dog` hides `Animal.Speak()` with `new`, what does `Animal a = new Dog(); a.Speak();` call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Dog.Speak()`"
+        },
+        {
+          "id": "b",
+          "text": "`Animal.Speak()`"
+        },
+        {
+          "id": "c",
+          "text": "It throws `InvalidCastException`"
+        },
+        {
+          "id": "d",
+          "text": "Both methods run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Because `new` breaks the virtual chain, the compile-time type `Animal` wins."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Can two overloaded methods in C# differ ONLY by their return type?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, always"
+        },
+        {
+          "id": "b",
+          "text": "No, the parameter list (count or types) must differ for the compiler to disambiguate calls"
+        },
+        {
+          "id": "c",
+          "text": "Only if both are `void`"
+        },
+        {
+          "id": "d",
+          "text": "Only inside interfaces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers can ignore return values, so return type alone cannot disambiguate an overload."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is \"ad-hoc polymorphism\" vs. \"subtype polymorphism\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ad-hoc = overloading/operator overloading; Subtype = overriding behind a shared base/interface"
+        },
+        {
+          "id": "b",
+          "text": "They are both identical"
+        },
+        {
+          "id": "c",
+          "text": "Subtype = static methods; Ad-hoc = constructors"
+        },
+        {
+          "id": "d",
+          "text": "Ad-hoc is only in SQL"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Interviewers appreciate knowing that overloading is compile-time ad-hoc polymorphism while overriding is runtime subtype polymorphism."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In Python, calling `super().process()` inside an overridden method invokes the next implementation in the MRO.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "`super()` delegates to the next class in `type(self).__mro__`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Why does C# require `virtual` on a base method before a subclass can `override` it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make all methods private"
+        },
+        {
+          "id": "b",
+          "text": "To opt into vtable dispatch intentionally and prevent accidental fragile overrides"
+        },
+        {
+          "id": "c",
+          "text": "Because C# has no inheritance"
+        },
+        {
+          "id": "d",
+          "text": "To disable constructors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# makes methods non-virtual by default so base authors explicitly design extension points."
+    }
+  ]
+}

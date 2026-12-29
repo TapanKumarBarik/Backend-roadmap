@@ -1,0 +1,417 @@
+{
+  "title": "OOP Interview: Access Modifiers, Properties & Encapsulation",
+  "topic": "lld",
+  "difficulty": "beginner",
+  "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+  "description": "C# access modifiers, Python _x and __x conventions, properties, init-only setters, Tell Don't Ask, and representation hiding.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In C#, what is the default access modifier for a top-level class and for a class member?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both are `public`"
+        },
+        {
+          "id": "b",
+          "text": "Top-level class defaults to `internal`; class member defaults to `private`"
+        },
+        {
+          "id": "c",
+          "text": "Both are `protected`"
+        },
+        {
+          "id": "d",
+          "text": "Class defaults to `private`; member defaults to `public`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C# defaults to least-privilege within the assembly/type."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Python, what does a single leading underscore (`_balance`) mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The runtime blocks all external access"
+        },
+        {
+          "id": "b",
+          "text": "A convention meaning \"internal implementation detail, do not touch\""
+        },
+        {
+          "id": "c",
+          "text": "It makes the field read-only"
+        },
+        {
+          "id": "d",
+          "text": "It mangles the name to `_Class__balance`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Python relies on consenting-adults conventions and linters rather than compiler enforcement."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Python, what does a double leading underscore (`__balance`) actually do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Encrypts the value in RAM"
+        },
+        {
+          "id": "b",
+          "text": "Name-mangles it to `_ClassName__balance` to prevent accidental clashes in subclasses"
+        },
+        {
+          "id": "c",
+          "text": "Makes it truly inaccessible even via `getattr`"
+        },
+        {
+          "id": "d",
+          "text": "Converts it into a `@staticmethod`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Name mangling avoids subclass collisions; `obj._ClassName__balance` can still reach it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why should you use `@property` (Python) or `{ get; set; }` (C#) instead of a public field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Public fields cannot hold numbers"
+        },
+        {
+          "id": "b",
+          "text": "Properties keep field syntax at call sites while letting you add validation, computed values, or representation changes later"
+        },
+        {
+          "id": "c",
+          "text": "Properties skip memory allocation"
+        },
+        {
+          "id": "d",
+          "text": "Properties are required for static classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In C#, changing a public field to a property is also a binary-breaking ABI change."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does `{ get; init; }` do in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Allows mutating the property at any time"
+        },
+        {
+          "id": "b",
+          "text": "Allows setting the property only during object construction or an object initializer, then makes it read-only"
+        },
+        {
+          "id": "c",
+          "text": "Makes the property private"
+        },
+        {
+          "id": "d",
+          "text": "Deletes the backing field"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`init` accessors enable clean immutable DTOs and records without huge constructors."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In C#, what is the difference between `protected internal` and `private protected`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "`protected internal` = derived OR same assembly; `private protected` = derived AND same assembly"
+        },
+        {
+          "id": "c",
+          "text": "`private protected` is more permissive"
+        },
+        {
+          "id": "d",
+          "text": "`protected internal` is only for interfaces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`protected internal` is a union (OR); `private protected` is an intersection (AND)."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Exposing an internal `List<T>` via a public getter (`public List<Item> Items { get; }`) protects invariants as long as there is no setter.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Callers can still call `obj.Items.Add(...)` or `.Clear()`, bypassing all class validation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you safely expose an internal collection without leaking mutability?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make the field `public`"
+        },
+        {
+          "id": "b",
+          "text": "Return a read-only view or snapshot (`tuple(self._items)` in Python, `IReadOnlyList<T>` / `.AsReadOnly()` in C#)"
+        },
+        {
+          "id": "c",
+          "text": "Convert it to a string"
+        },
+        {
+          "id": "d",
+          "text": "Store it in a static field"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers can inspect elements without mutating the owner's internal state."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does \"Tell, Don't Ask\" mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Never write getter methods"
+        },
+        {
+          "id": "b",
+          "text": "Tell the object to perform a domain action (`order.ship()`) instead of reading its fields and making the decision outside"
+        },
+        {
+          "id": "c",
+          "text": "Always use `print()` in methods"
+        },
+        {
+          "id": "d",
+          "text": "Make every method `static`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Keeping decisions next to the data they protect prevents anemic models and invariant leaks."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "In Python, a `@property` without a `@x.setter` raises `AttributeError` if outside code tries to assign `obj.x = 5`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Omitting the setter makes the property read-only from the outside."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is \"representation hiding\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hiding source files from Git"
+        },
+        {
+          "id": "b",
+          "text": "Keeping internal data structures private so you can switch e.g. from `list` to `dict` or `float` to `Decimal` without breaking callers"
+        },
+        {
+          "id": "c",
+          "text": "Using `__slots__` on every class"
+        },
+        {
+          "id": "d",
+          "text": "Naming variables `a`, `b`, `c`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Callers depend on the behaviour contract, not the internal storage layout."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which C# access modifier allows access from anywhere inside the same compiled project/assembly, but not from external assemblies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`private`"
+        },
+        {
+          "id": "b",
+          "text": "`internal`"
+        },
+        {
+          "id": "c",
+          "text": "`protected`"
+        },
+        {
+          "id": "d",
+          "text": "`public`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`internal` is ideal for hiding implementation helpers inside a library boundary."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In C#, reflection can still inspect `private` fields at runtime, so `private` is an encapsulation boundary rather than a cryptographic lock.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Access modifiers guard against accidental coupling in code, not malicious reflection."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is an \"Anemic Domain Model\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A model with too many unit tests"
+        },
+        {
+          "id": "b",
+          "text": "Classes that are just bags of getters and setters while all business rules live in external `*Service` classes"
+        },
+        {
+          "id": "c",
+          "text": "A class with private fields and rich methods"
+        },
+        {
+          "id": "d",
+          "text": "A frozen dataclass"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Anemic models scatter invariants across services instead of encapsulating them in the entity."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When should a property NOT be used (preferring a method instead)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "When returning a validated field"
+        },
+        {
+          "id": "b",
+          "text": "When the operation is slow, does I/O, allocates heavily, or mutates unrelated state (callers expect properties to be fast and cheap)"
+        },
+        {
+          "id": "c",
+          "text": "When returning a `bool`"
+        },
+        {
+          "id": "d",
+          "text": "When inside a `record`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Expensive or side-effecting operations should be explicit methods like `FetchAsync()` or `Calculate()`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the core takeaway of access modifiers and encapsulation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make everything `public` for convenience"
+        },
+        {
+          "id": "b",
+          "text": "Use the smallest surface callers need, guard invariants inside behaviour/properties, and hide internal representation"
+        },
+        {
+          "id": "c",
+          "text": "Use `__` on every Python method"
+        },
+        {
+          "id": "d",
+          "text": "Never use properties"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Minimal surface + invariant guards = maintainable, safe classes."
+    }
+  ]
+}

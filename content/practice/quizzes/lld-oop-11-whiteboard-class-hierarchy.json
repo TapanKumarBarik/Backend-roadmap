@@ -1,0 +1,409 @@
+{
+  "title": "OOP Interview: Whiteboard Drills — Design a Class Hierarchy",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/11-whiteboard-drills-design-a-class-hierarchy/README.md",
+  "description": "6-step whiteboard playbook: clarifying scope, nouns/verbs, isolating axes of change, composition over deep trees, proving extension, and trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the very first step in a whiteboard class-hierarchy interview?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Immediately draw 10 boxes on the board"
+        },
+        {
+          "id": "b",
+          "text": "Clarify requirements, callers, what varies, scale, and explicitly state what you are leaving out"
+        },
+        {
+          "id": "c",
+          "text": "Write a SQL schema"
+        },
+        {
+          "id": "d",
+          "text": "Pick an ORM"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Clarifying scope and assumptions in the first 2 minutes prevents designing the wrong system."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When reading a prompt like \"Design a notification system that sends Email, SMS, or Push with retries\", what does \"or\" signal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A boolean flag"
+        },
+        {
+          "id": "b",
+          "text": "An abstraction/interface (e.g., `NotificationChannel`) on that axis of variation"
+        },
+        {
+          "id": "c",
+          "text": "A static global dictionary"
+        },
+        {
+          "id": "d",
+          "text": "A 5-level inheritance tree"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Nouns -> classes, verbs -> methods, \"or\" -> polymorphic abstraction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is `FullTimeRemoteSalariedEmployee` inheriting from `RemoteSalariedEmployee` a whiteboard red flag?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The name is too short"
+        },
+        {
+          "id": "b",
+          "text": "Combining multiple independent axes via inheritance causes combinatorial subclass explosion; use composition (`PayStrategy`, `WorkMode`) instead"
+        },
+        {
+          "id": "c",
+          "text": "Python cannot have 3-level inheritance"
+        },
+        {
+          "id": "d",
+          "text": "Employees cannot be classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Compose independent policies rather than multiplying subclasses."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In a `Mixer` or `Dispatcher` design, how should the manager relate to its `Track`s or `Channel`s?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The `Mixer` inherits from `Track`"
+        },
+        {
+          "id": "b",
+          "text": "The `Mixer` *has* a collection of `Track`s (composition) and delegates uniformly via a shared method"
+        },
+        {
+          "id": "c",
+          "text": "The `Mixer` inspects `isinstance` for every track type"
+        },
+        {
+          "id": "d",
+          "text": "Each `Track` is a static class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A manager holds collaborators behind a shared contract and iterates without type branching."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you prove Open/Closed on the whiteboard after sketching your hierarchy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Say \"trust me, it is clean\""
+        },
+        {
+          "id": "b",
+          "text": "Walk through adding one new concrete class (e.g., `SlackChannel` or `ContractPay`) and show the dispatcher/payroll loop needs zero edits"
+        },
+        {
+          "id": "c",
+          "text": "Add a `switch` statement"
+        },
+        {
+          "id": "d",
+          "text": "Delete the abstract base"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Demonstrating an extension live proves your abstraction sits on the right seam."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "A class hierarchy on a whiteboard should generally stay at 1–2 levels of inheritance, delegating varying behaviour via composition.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Shallow hierarchies avoid fragile base classes and keep designs easy to extend."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which of these is a whiteboard smell during a hierarchy review?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Constructor dependency injection"
+        },
+        {
+          "id": "b",
+          "text": "Type enums paired with `switch`/`if-elif` chains, `isinstance` checks, or overrides throwing `NotSupportedException`"
+        },
+        {
+          "id": "c",
+          "text": "Small role interfaces"
+        },
+        {
+          "id": "d",
+          "text": "Immutable value objects"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Type enums + `switch` and throwing overrides signal missing polymorphism or broken LSP."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the Employee Payroll drill, how do you support salaried, hourly, and commission employees cleanly?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three unrelated functions with `if employee.type == ...`"
+        },
+        {
+          "id": "b",
+          "text": "An `Employee` class composing a `PayStrategy` interface (`SalariedPay`, `HourlyPay`, `CommissionPay`)"
+        },
+        {
+          "id": "c",
+          "text": "A `GodPayroll` static class"
+        },
+        {
+          "id": "d",
+          "text": "Three `isinstance` branches"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Composition lets an employee even change pay structure without changing class."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Leaving out persistence, auth, or UI explicitly at the start—while noting where a repository interface would plug in—is a sign of senior whiteboard discipline.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Interviewers want depth on the core object model, not boilerplate CRUD."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What should you write out in full before ending a whiteboard OOP drill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every getter and setter"
+        },
+        {
+          "id": "b",
+          "text": "The core \"hot method\" (e.g., `dispatch()`, `calculate_payroll()`) showing polymorphism in action"
+        },
+        {
+          "id": "c",
+          "text": "Only import statements"
+        },
+        {
+          "id": "d",
+          "text": "A 200-line config file"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Writing the hot method proves the contracts actually fit together cleanly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In a Fallback Notification Router (`Primary` fails -> try `Secondary`), which pattern lets you compose fallback behaviour without modifying `EmailChannel`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "God Object"
+        },
+        {
+          "id": "b",
+          "text": "Decorator / Chain-of-Responsibility wrapping `NotificationChannel`"
+        },
+        {
+          "id": "c",
+          "text": "Static global state"
+        },
+        {
+          "id": "d",
+          "text": "Method hiding with `new`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A `FallbackChannel(primary, secondary)` implementing `NotificationChannel` composes seamlessly."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "If a `Shape` hierarchy has `area()` and `perimeter()` on the base, and you later need a `Line` with no area, forcing `Line.area()` to throw `NotImplementedError` violates LSP.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Split into smaller capabilities (e.g., `Drawable` vs. `ClosedShape2D`) instead of throwing in overrides."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How do you demonstrate testability of your whiteboard design in one sentence?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Say \"we will test in production\""
+        },
+        {
+          "id": "b",
+          "text": "Show how passing a fake/in-memory `NotificationChannel` or `Clock` into the constructor tests the hot method with zero network or DB calls"
+        },
+        {
+          "id": "c",
+          "text": "Use `sleep(5)` in tests"
+        },
+        {
+          "id": "d",
+          "text": "Make all fields public"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Injected abstractions make unit tests fast, isolated, and deterministic."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is a concrete trade-off to name at the end of a Strategy/Composition whiteboard design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It has zero trade-offs"
+        },
+        {
+          "id": "b",
+          "text": "More small classes/interfaces and indirection to trace, which is worth it when behaviours vary or need mocking, but overkill for a single fixed rule"
+        },
+        {
+          "id": "c",
+          "text": "It makes the code slower by 10 seconds"
+        },
+        {
+          "id": "d",
+          "text": "It prevents using Python"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Naming the indirection cost shows balanced architectural judgment."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the Open/Closed Shape drill, adding `Triangle` should require editing `total_area(shapes)`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "`total_area` sums `s.area()` over `Shape` contracts and requires zero changes for `Triangle`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the 5-item summary of the whiteboard drill?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DB, API, UI, Cache, Queue"
+        },
+        {
+          "id": "b",
+          "text": "Requirements, nouns, what varies, abstraction, and one extension demo"
+        },
+        {
+          "id": "c",
+          "text": "Variables, loops, prints, comments, exit"
+        },
+        {
+          "id": "d",
+          "text": "Inherit, override, hide, cast, delete"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "This 5-beat cadence keeps every whiteboard OOP round structured and high-signal."
+    }
+  ]
+}

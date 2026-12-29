@@ -467593,6 +467593,4545 @@
     }
    ]
   },
+  "lld-oop-01-four-pillars": {
+   "title": "OOP Interview: The Four Pillars, Answered Well",
+   "topic": "lld",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/01-the-four-pillars-answered-well/README.md",
+   "description": "Encapsulation, abstraction, inheritance, and polymorphism: invariants, contracts, type-branching elimination, and senior interview framing.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the primary purpose of encapsulation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To make all methods static"
+      },
+      {
+       "id": "b",
+       "text": "To protect object invariants so no outside code can put it in an illegal state"
+      },
+      {
+       "id": "c",
+       "text": "To eliminate all interfaces"
+      },
+      {
+       "id": "d",
+       "text": "To force every class to inherit from a base class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Private fields are only the means; the goal of encapsulation is invariant protection."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why is a class with public getters and setters for every field NOT encapsulated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because getters are slower than public fields"
+      },
+      {
+       "id": "b",
+       "text": "Because unvalidated setters are public fields in disguise and fail to guard invariants"
+      },
+      {
+       "id": "c",
+       "text": "Because Python does not support getters"
+      },
+      {
+       "id": "d",
+       "text": "Because setters require inheritance"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Encapsulation requires exposing validated domain behaviour rather than raw state mutation."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In the SafeOrder puzzle, why did `order.items.append(-30)` corrupt the total even when the caller only \"read\" `items`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because Python tuples are mutable"
+      },
+      {
+       "id": "b",
+       "text": "Because the getter returned the internal list reference directly instead of a defensive copy"
+      },
+      {
+       "id": "c",
+       "text": "Because `sum()` mutates lists"
+      },
+      {
+       "id": "d",
+       "text": "Because `items` was a static method"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Returning `tuple(self._items)` prevents callers from mutating internal state via a back door."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How do abstraction and encapsulation differ?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Abstraction focuses on the external contract (*what*), while encapsulation focuses on protecting internal state (*how* invariants are guarded)"
+      },
+      {
+       "id": "b",
+       "text": "Abstraction is only for C#, encapsulation is only for Python"
+      },
+      {
+       "id": "c",
+       "text": "They are identical synonyms"
+      },
+      {
+       "id": "d",
+       "text": "Encapsulation hides method names, abstraction hides variables"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Think of the ATM keypad/screen (abstraction) vs. the locked vault inside (encapsulation)."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is a \"leaky abstraction\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An abstraction that uses too much RAM"
+      },
+      {
+       "id": "b",
+       "text": "An abstraction that forces callers to know about low-level implementation details like HTTP retry loops or DB handles"
+      },
+      {
+       "id": "c",
+       "text": "A class with private fields"
+      },
+      {
+       "id": "d",
+       "text": "An interface with one method"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A clean abstraction hides underlying mechanics so callers only depend on the minimal contract."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "What problem does polymorphism solve in a payment checkout pipeline?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It speeds up CPU branch prediction"
+      },
+      {
+       "id": "b",
+       "text": "It eliminates `if/elif` type-checking ladders by dispatching one `pay()` call to many implementations"
+      },
+      {
+       "id": "c",
+       "text": "It removes the need for unit tests"
+      },
+      {
+       "id": "d",
+       "text": "It automatically persists objects to SQL"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Polymorphism lets callers treat diverse concrete types uniformly behind a shared abstraction."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "Object-oriented programming is impossible without class inheritance.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Languages like Go and Rust—and Python with `typing.Protocol`—achieve OOP polymorphism via interfaces and composition without class inheritance."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which four beats form a senior-level answer to \"What are the four pillars of OOP?\"",
+     "options": [
+      {
+       "id": "a",
+       "text": "Syntax, compiler, runtime, GC"
+      },
+      {
+       "id": "b",
+       "text": "Definition, one concrete example, an architectural trade-off, and the likely follow-up"
+      },
+      {
+       "id": "c",
+       "text": "History, creator name, memory size, benchmarks"
+      },
+      {
+       "id": "d",
+       "text": "Getter, setter, constructor, destructor"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Interviewers grade engineering judgment and trade-offs, not memorized dictionary definitions."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the main risk of overusing inheritance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It makes methods execute slower at compile time"
+      },
+      {
+       "id": "b",
+       "text": "It tightly couples child classes to parent implementation details, creating fragile hierarchies"
+      },
+      {
+       "id": "c",
+       "text": "It prevents creating more than one instance"
+      },
+      {
+       "id": "d",
+       "text": "It disables encapsulation in Python"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Modern OOP favours shallow hierarchies and composition over deep inheritance trees."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the ATM analogy, what represents encapsulation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The 10-digit keypad and screen"
+      },
+      {
+       "id": "b",
+       "text": "The sealed casing and secure vault protecting the physical banknotes"
+      },
+      {
+       "id": "c",
+       "text": "The bank logo on the wall"
+      },
+      {
+       "id": "d",
+       "text": "The receipt paper"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The keypad/screen is abstraction (what); the sealed vault is encapsulation (protecting state)."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "Polymorphism allows adding a new `CryptoPayment` class without modifying the checkout loop.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Because checkout only depends on the `PaymentMethod` abstraction, new implementations plug in seamlessly (Open/Closed)."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which mechanism enforces abstraction in Python and C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Global variables and loops"
+      },
+      {
+       "id": "b",
+       "text": "Abstract base classes (`ABC`), `Protocol`s, and `interface` contracts"
+      },
+      {
+       "id": "c",
+       "text": "Public mutable fields"
+      },
+      {
+       "id": "d",
+       "text": "Inline `eval()`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Abstractions define method signatures without exposing implementation details."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why should `SafeOrder.add(price)` validate `price <= 0` before appending?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To keep the front door honest and ensure the object never enters an invalid state"
+      },
+      {
+       "id": "b",
+       "text": "To make `sum()` run in O(1) time"
+      },
+      {
+       "id": "c",
+       "text": "Because tuples cannot hold negative numbers"
+      },
+      {
+       "id": "d",
+       "text": "To avoid using `__init__`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both a read-only view (closing the back door) and validating mutators (guarding the front door) are needed."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "If a class hides its fields with `_balance` but provides `set_balance(x)` with no checks, its invariants are still unprotected.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Any caller can pass `-1000` to `set_balance`, breaking the domain rule."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What relationship does inheritance model?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Has-a"
+      },
+      {
+       "id": "b",
+       "text": "Is-a"
+      },
+      {
+       "id": "c",
+       "text": "Uses-a"
+      },
+      {
+       "id": "d",
+       "text": "Owns-a"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Inheritance models an *is-a* relationship; composition models *has-a*."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When replacing an `if kind == \"card\": ... elif kind == \"upi\": ...` ladder with polymorphism, what do you introduce?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A global dictionary of flags"
+      },
+      {
+       "id": "b",
+       "text": "A shared base contract (e.g., `Payment.pay(amt)`) implemented by `Card` and `Upi`"
+      },
+      {
+       "id": "c",
+       "text": "A deeper `if/else` chain"
+      },
+      {
+       "id": "d",
+       "text": "Public mutable fields on `Order`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each branch becomes a concrete class implementing the shared polymorphic method."
+    }
+   ]
+  },
+  "lld-oop-02-classes-constructors-lifetime": {
+   "title": "OOP Interview: Classes, Objects, Constructors & Lifetime",
+   "topic": "lld",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/02-classes-objects-constructors-and-lifetime/README.md",
+   "description": "Class vs. object memory model, two-phase construction, shared-list trap, constructor pitfalls, and deterministic resource disposal.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In Python, what happens if you define `items = []` directly in the class body instead of inside `__init__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each instance gets its own copy automatically"
+      },
+      {
+       "id": "b",
+       "text": "One list is owned by the class and shared by every instance"
+      },
+      {
+       "id": "c",
+       "text": "Python raises a `SyntaxError`"
+      },
+      {
+       "id": "d",
+       "text": "The list becomes immutable"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Mutable class attributes are shared across all instances; per-object state must be assigned on `self` in `__init__`."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What are the two phases of object construction?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Compiling and linking"
+      },
+      {
+       "id": "b",
+       "text": "Allocation (`__new__` / heap alloc) followed by initialization (`__init__` / constructor body)"
+      },
+      {
+       "id": "c",
+       "text": "Hashing and equality"
+      },
+      {
+       "id": "d",
+       "text": "Serialization and deserialization"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The runtime first allocates heap memory and type metadata, then the constructor initializes valid state."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is calling a virtual/overridable method inside a base constructor dangerous?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It causes a syntax error in Python"
+      },
+      {
+       "id": "b",
+       "text": "The subclass override runs before the subclass constructor has initialized its own fields"
+      },
+      {
+       "id": "c",
+       "text": "It disables garbage collection"
+      },
+      {
+       "id": "d",
+       "text": "It converts the object into a static class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The override sees a half-built object whose derived fields may still be unset or null."
+    },
+    {
+     "id": "q4",
+     "type": "truefalse",
+     "text": "Leaking `this` or `self` (e.g., registering the object with an event bus) before the constructor finishes can expose an uninitialized object to other threads.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Other threads or listeners may invoke methods on the object before its invariants are established."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How should you handle heavy I/O (like fetching config from a DB or network) needed to build an object?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Put `await` inside `__init__`"
+      },
+      {
+       "id": "b",
+       "text": "Use a static or async factory method that performs I/O first, then calls a simple constructor"
+      },
+      {
+       "id": "c",
+       "text": "Run it inside `__del__`"
+      },
+      {
+       "id": "d",
+       "text": "Ignore errors in the constructor"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Constructors cannot be async and should remain fast, deterministic, and side-effect free."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is relying on Python `__del__` or C# finalizers (`~Class()`) a bad way to close files or DB sockets?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Finalizers run on every method call"
+      },
+      {
+       "id": "b",
+       "text": "Garbage collection is non-deterministic and asynchronous, so OS handles can leak or exhaust pools"
+      },
+      {
+       "id": "c",
+       "text": "Finalizers delete the class definition"
+      },
+      {
+       "id": "d",
+       "text": "GC only runs on `int`s"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The GC frees memory when pressure dictates, not when a file or socket needs to be released."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which constructs provide deterministic resource cleanup in Python and C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`try/except` and `goto`"
+      },
+      {
+       "id": "b",
+       "text": "Context managers (`with`) in Python and `IDisposable` with `using` in C#"
+      },
+      {
+       "id": "c",
+       "text": "`__del__` and `GC.Collect()`"
+      },
+      {
+       "id": "d",
+       "text": "Static constructors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`with` and `using` guarantee cleanup at block exit even if an exception is raised."
+    },
+    {
+     "id": "q8",
+     "type": "truefalse",
+     "text": "A constructor should guarantee that the object is in a valid state before returning, avoiding temporal coupling like requiring a separate `init()` call.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Requiring callers to remember `obj.init()` after construction lets half-built objects escape."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the purpose of a private constructor in C# (or controlled `__new__` in Python)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To prevent the class from ever being used"
+      },
+      {
+       "id": "b",
+       "text": "To restrict direct instantiation and enforce Singletons, Value Objects, or Static Factory Methods"
+      },
+      {
+       "id": "c",
+       "text": "To make all fields public"
+      },
+      {
+       "id": "d",
+       "text": "To speed up garbage collection"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Private constructors funnel all creation through validated factory methods or singleton accessors."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In what order do constructors execute in an inheritance chain?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Derived class first, then base class"
+      },
+      {
+       "id": "b",
+       "text": "Base class invariants initialize first (topological order via `super().__init__()` / `: base()`), then derived fields"
+      },
+      {
+       "id": "c",
+       "text": "Random order"
+      },
+      {
+       "id": "d",
+       "text": "Only the derived constructor runs"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Base invariants must hold before the subclass builds on top of them."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "A class in memory holds immutable type metadata (method tables, descriptors), while an object is a heap-allocated block holding instance fields.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Separating type metadata from per-instance heap blocks lets thousands of objects share one method table."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `a.items is b.items` return when `items = []` is defined in the class body?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`False`"
+      },
+      {
+       "id": "b",
+       "text": "`True`"
+      },
+      {
+       "id": "c",
+       "text": "`None`"
+      },
+      {
+       "id": "d",
+       "text": "It raises `TypeError`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Both instances point to the exact same list object stored on the class."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "In Python, which dunder method controls physical object allocation before `__init__` runs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`__call__`"
+      },
+      {
+       "id": "b",
+       "text": "`__new__`"
+      },
+      {
+       "id": "c",
+       "text": "`__enter__`"
+      },
+      {
+       "id": "d",
+       "text": "`__repr__`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`__new__` allocates and returns the new instance; `__init__` initializes it."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "If a constructor throws an exception before finishing, the partially constructed object is never returned to the caller.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Failing fast in the constructor prevents invalid objects from ever entering the system."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When implementing a bounded object pool, why should acquisition and release use a context manager (`with pool.acquire() as conn:`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "So the connection is guaranteed to return to the pool even if an error occurs"
+      },
+      {
+       "id": "b",
+       "text": "To make the pool static"
+      },
+      {
+       "id": "c",
+       "text": "To bypass `__init__`"
+      },
+      {
+       "id": "d",
+       "text": "To force GC after every query"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deterministic release prevents pool exhaustion on exception paths."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the senior-level summary of object lifetime?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Objects live forever unless deleted manually"
+      },
+      {
+       "id": "b",
+       "text": "Make an object valid in its constructor, give each instance its own state, and release real resources deterministically"
+      },
+      {
+       "id": "c",
+       "text": "Use `__del__` for everything"
+      },
+      {
+       "id": "d",
+       "text": "Put all lists in the class body"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Constructors guard invariants; `with`/`using` guard external resources."
+    }
+   ]
+  },
+  "lld-oop-03-abstract-class-vs-interface": {
+   "title": "OOP Interview: Abstract Class vs Interface",
+   "topic": "lld",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+   "description": "Capability contracts vs. shared identity, Python ABC vs. typing.Protocol, C# 8 Default Interface Methods, and design trade-offs.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the one-sentence rule for choosing between an interface and an abstract class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always use an abstract class"
+      },
+      {
+       "id": "b",
+       "text": "Prefer the interface for capabilities; reach for an abstract class only when subclasses share state, a constructor rule, or a template algorithm"
+      },
+      {
+       "id": "c",
+       "text": "Use interfaces only for UI code"
+      },
+      {
+       "id": "d",
+       "text": "Use abstract classes when you need multiple inheritance in C#"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Interfaces decouple capabilities across unrelated types; abstract classes share implementation."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What kind of relationship does an interface (`Protocol`) model vs. an abstract class (`ABC`)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Interface = *is-a*; Abstract class = *can-do*"
+      },
+      {
+       "id": "b",
+       "text": "Interface = *can-do* capability; Abstract class = *is-a* core identity"
+      },
+      {
+       "id": "c",
+       "text": "Both model *has-a*"
+      },
+      {
+       "id": "d",
+       "text": "Neither models relationships"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Unrelated classes like `EmailSender` and `AuditLogger` can both implement `Notifier` (*can-do*)."
+    },
+    {
+     "id": "q3",
+     "type": "truefalse",
+     "text": "An abstract class cannot be instantiated directly with `new`, so it is illegal for it to have a constructor.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Abstract classes CAN have constructors; concrete subclasses call them via `super().__init__()` or `: base(...)` to initialize shared state."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In Python, what happens when you instantiate a subclass of `abc.ABC` that forgot to implement an `@abstractmethod`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It runs with a no-op stub"
+      },
+      {
+       "id": "b",
+       "text": "Python raises a `TypeError` at instantiation time"
+      },
+      {
+       "id": "c",
+       "text": "It only fails when that method is called"
+      },
+      {
+       "id": "d",
+       "text": "Python ignores `@abstractmethod`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`ABCMeta` blocks instantiation until all abstract methods are implemented."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How does `typing.Protocol` (PEP 544) check conformance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nominal subtyping (must explicitly inherit from the Protocol)"
+      },
+      {
+       "id": "b",
+       "text": "Structural subtyping (checked by shape/method signatures without inheriting)"
+      },
+      {
+       "id": "c",
+       "text": "Only at runtime via `isinstance`"
+      },
+      {
+       "id": "d",
+       "text": "By scanning comments"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Any class with the matching methods satisfies a `Protocol` with zero inheritance coupling."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why did C# 8 introduce Default Interface Methods (DIMs)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To let interfaces store instance fields"
+      },
+      {
+       "id": "b",
+       "text": "To let library authors add new methods to published interfaces with a default body without breaking existing implementers"
+      },
+      {
+       "id": "c",
+       "text": "To remove classes from C#"
+      },
+      {
+       "id": "d",
+       "text": "To disable polymorphism"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "DIMs solve interface evolution, though interfaces still cannot hold instance state."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "In C#, a class can inherit from multiple abstract classes at the same time.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "C# supports single class inheritance only, while allowing a class to implement multiple interfaces."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "Which design pattern is a classic reason to use an abstract class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Singleton"
+      },
+      {
+       "id": "b",
+       "text": "Template Method (shared algorithm skeleton with abstract hook steps)"
+      },
+      {
+       "id": "c",
+       "text": "Null Object"
+      },
+      {
+       "id": "d",
+       "text": "Builder"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "An abstract base defines the invariant workflow and delegates variable steps to subclasses."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is a key trap with C# 8 Default Interface Methods?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They cannot be compiled"
+      },
+      {
+       "id": "b",
+       "text": "They can introduce diamond-like ambiguity if two interfaces provide conflicting default implementations"
+      },
+      {
+       "id": "c",
+       "text": "They make classes immutable"
+      },
+      {
+       "id": "d",
+       "text": "They delete constructors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The compiler requires explicit disambiguation or override when two interfaces clash."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Why should an interviewer NOT be impressed if you only say \"abstract classes can have code, interfaces cannot\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because interfaces have always had fields"
+      },
+      {
+       "id": "b",
+       "text": "Because C# 8+ and Java 8+ allow default methods in interfaces; the real distinction is state, constructors, and coupling"
+      },
+      {
+       "id": "c",
+       "text": "Because abstract classes cannot have code"
+      },
+      {
+       "id": "d",
+       "text": "Because Python has no interfaces"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Focusing on state, constructor invariants, and coupling shows architectural depth over syntax trivia."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "Pure duck typing in Python requires inheriting from `abc.ABC`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Duck typing relies on an object having the expected methods at runtime without any shared base class."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "You have `Car`, `Drone`, and `Person`, and all three need to be `Trackable` (provide `location()`). What should `Trackable` be?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An abstract class `Vehicle`"
+      },
+      {
+       "id": "b",
+       "text": "An interface / `Protocol` (`Trackable`)"
+      },
+      {
+       "id": "c",
+       "text": "A static class"
+      },
+      {
+       "id": "d",
+       "text": "A global dictionary"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`Car`, `Drone`, and `Person` share no core identity or state; `Trackable` is a pure *can-do* capability."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "You have `SqlConnection`, `PostgresConnection`, and `SqliteConnection` sharing retry policy state, connection string validation in the constructor, and an `execute_with_retry()` skeleton. What should the base be?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An interface with no code"
+      },
+      {
+       "id": "b",
+       "text": "An abstract base class (`DatabaseConnection`)"
+      },
+      {
+       "id": "c",
+       "text": "A static helper"
+      },
+      {
+       "id": "d",
+       "text": "A tuple"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Shared fields, constructor invariant validation, and a template algorithm are the exact reasons to use an abstract class."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "An interface / `Protocol` can hold per-instance mutable fields in C#.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Interfaces define contracts (and optional default methods), not per-instance fields."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In Python, if `SlackNotifier` implements `send(msg)` without inheriting from `Notifier(Protocol)`, what is true?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Static type checkers (mypy/pyright) accept `SlackNotifier` wherever `Notifier` is expected"
+      },
+      {
+       "id": "b",
+       "text": "Python raises `TypeError`"
+      },
+      {
+       "id": "c",
+       "text": "`SlackNotifier` becomes abstract"
+      },
+      {
+       "id": "d",
+       "text": "It cannot be instantiated"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Structural subtyping checks the method shape rather than the inheritance chain."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What happens to existing implementers when you add a required (non-default) method to a published interface?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Nothing"
+      },
+      {
+       "id": "b",
+       "text": "All existing implementers fail to compile / break until updated"
+      },
+      {
+       "id": "c",
+       "text": "The runtime stubs it automatically"
+      },
+      {
+       "id": "d",
+       "text": "It becomes private"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Adding a non-default method to an interface is a breaking change for all implementers."
+    }
+   ]
+  },
+  "lld-oop-04-overloading-overriding-polymorphism": {
+   "title": "OOP Interview: Overloading, Overriding & Polymorphism",
+   "topic": "lld",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/04-overloading-overriding-and-polymorphism/README.md",
+   "description": "Compile-time overloading vs. runtime overriding, vtable dispatch, C# virtual/override vs. new hiding, and Python singledispatch.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the crisp one-line difference between overloading and overriding?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Overloading chooses by argument types at compile time; overriding chooses by the actual object at runtime"
+      },
+      {
+       "id": "b",
+       "text": "Overloading is runtime; overriding is compile time"
+      },
+      {
+       "id": "c",
+       "text": "Both are resolved at compile time"
+      },
+      {
+       "id": "d",
+       "text": "Both are only in Python"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Static dispatch looks at parameter types; dynamic dispatch looks at the runtime object."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What happens in Python if you write two `def pay(...)` methods with different parameter lists inside the same class?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python dispatches to both based on type hints"
+      },
+      {
+       "id": "b",
+       "text": "The second `def` overwrites the first in the class dictionary"
+      },
+      {
+       "id": "c",
+       "text": "Python raises a `SyntaxError`"
+      },
+      {
+       "id": "d",
+       "text": "Both are merged into a tuple"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Python does not support compile-time method overloading by signature."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which Python tool provides type-based dispatch similar to function overloading?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`@staticmethod`"
+      },
+      {
+       "id": "b",
+       "text": "`functools.singledispatch` (and `singledispatchmethod`)"
+      },
+      {
+       "id": "c",
+       "text": "`__slots__`"
+      },
+      {
+       "id": "d",
+       "text": "`abc.ABC`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`singledispatch` dispatches based on the runtime type of the first argument."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In C#, what keyword pair enables runtime polymorphic overriding?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`static` and `new`"
+      },
+      {
+       "id": "b",
+       "text": "`virtual` (or `abstract`) in the base class and `override` in the derived class"
+      },
+      {
+       "id": "c",
+       "text": "`private` and `internal`"
+      },
+      {
+       "id": "d",
+       "text": "`const` and `readonly`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`virtual`/`override` routes calls through the object's vtable at runtime."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In C#, what happens if a derived class uses `new` instead of `override` on a method?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It triggers a compiler error"
+      },
+      {
+       "id": "b",
+       "text": "It hides the base method, so calling through a base-typed reference invokes the base method rather than the derived one"
+      },
+      {
+       "id": "c",
+       "text": "It makes the method faster and polymorphic"
+      },
+      {
+       "id": "d",
+       "text": "It deletes the base method"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Method hiding (`new`) resolves by the variable's compile-time type, breaking Liskov substitution."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "A `static` method in C# or Python can be overridden polymorphically using a vtable.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Static methods belong to the type, not an instance, so they are resolved statically and can only be hidden, not overridden."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `sealed override` do in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Prevents the method from being called outside the assembly"
+      },
+      {
+       "id": "b",
+       "text": "Overrides the base method for this class and forbids any further subclass from overriding it"
+      },
+      {
+       "id": "c",
+       "text": "Makes the method static"
+      },
+      {
+       "id": "d",
+       "text": "Converts the class to an interface"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`sealed override` stops the virtual dispatch chain at the current class."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is a vtable (virtual method table)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A SQL table for storing classes"
+      },
+      {
+       "id": "b",
+       "text": "A per-type lookup table of function pointers used at runtime to dispatch `virtual`/`override` calls on the actual object"
+      },
+      {
+       "id": "c",
+       "text": "A Python dictionary of local variables"
+      },
+      {
+       "id": "d",
+       "text": "A compile-time macro"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Each object carries a type pointer to its vtable so `baseRef.Method()` finds the derived implementation in O(1)."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "In Python, all instance methods are effectively virtual by default because attribute lookup happens on the runtime object's MRO.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Python looks up methods dynamically on `type(self).__mro__`, so subclass methods always override base methods."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What are two other idiomatic Python alternatives to overloading besides `singledispatch`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Global variables and `eval`"
+      },
+      {
+       "id": "b",
+       "text": "Default parameter values / `*args` and named `@classmethod` factories (like `from_cents`)"
+      },
+      {
+       "id": "c",
+       "text": "`new` hiding and `sealed`"
+      },
+      {
+       "id": "d",
+       "text": "Multiple `__init__` definitions in the same class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Named constructors (`from_json`, `from_cents`) are often clearer than overloaded constructors even in C#."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "In C#, if `Dog` overrides `Animal.Speak()` with `override`, then `Animal a = new Dog(); a.Speak();` calls `Dog.Speak()`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Runtime virtual dispatch inspects the actual `Dog` object rather than the `Animal` variable type."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "In C#, if `Dog` hides `Animal.Speak()` with `new`, what does `Animal a = new Dog(); a.Speak();` call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Dog.Speak()`"
+      },
+      {
+       "id": "b",
+       "text": "`Animal.Speak()`"
+      },
+      {
+       "id": "c",
+       "text": "It throws `InvalidCastException`"
+      },
+      {
+       "id": "d",
+       "text": "Both methods run"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Because `new` breaks the virtual chain, the compile-time type `Animal` wins."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Can two overloaded methods in C# differ ONLY by their return type?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Yes, always"
+      },
+      {
+       "id": "b",
+       "text": "No, the parameter list (count or types) must differ for the compiler to disambiguate calls"
+      },
+      {
+       "id": "c",
+       "text": "Only if both are `void`"
+      },
+      {
+       "id": "d",
+       "text": "Only inside interfaces"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Callers can ignore return values, so return type alone cannot disambiguate an overload."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is \"ad-hoc polymorphism\" vs. \"subtype polymorphism\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Ad-hoc = overloading/operator overloading; Subtype = overriding behind a shared base/interface"
+      },
+      {
+       "id": "b",
+       "text": "They are both identical"
+      },
+      {
+       "id": "c",
+       "text": "Subtype = static methods; Ad-hoc = constructors"
+      },
+      {
+       "id": "d",
+       "text": "Ad-hoc is only in SQL"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Interviewers appreciate knowing that overloading is compile-time ad-hoc polymorphism while overriding is runtime subtype polymorphism."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "In Python, calling `super().process()` inside an overridden method invokes the next implementation in the MRO.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "`super()` delegates to the next class in `type(self).__mro__`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "Why does C# require `virtual` on a base method before a subclass can `override` it?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To make all methods private"
+      },
+      {
+       "id": "b",
+       "text": "To opt into vtable dispatch intentionally and prevent accidental fragile overrides"
+      },
+      {
+       "id": "c",
+       "text": "Because C# has no inheritance"
+      },
+      {
+       "id": "d",
+       "text": "To disable constructors"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "C# makes methods non-virtual by default so base authors explicitly design extension points."
+    }
+   ]
+  },
+  "lld-oop-05-inheritance-composition-diamond": {
+   "title": "OOP Interview: Inheritance, Composition & the Diamond Problem",
+   "topic": "lld",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/05-inheritance-composition-and-the-diamond-problem/README.md",
+   "description": "Is-a vs. has-a, fragile base class problem, C3 Linearization (MRO) in Python, single inheritance in C#, and mixins.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the guiding rule for choosing between inheritance and composition?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always inherit three levels deep"
+      },
+      {
+       "id": "b",
+       "text": "Inherit for true, stable *is-a* identity; compose (*has-a*) for behaviour"
+      },
+      {
+       "id": "c",
+       "text": "Never use interfaces"
+      },
+      {
+       "id": "d",
+       "text": "Copy-paste code instead of composing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Composition keeps collaborators swappable at runtime and avoids tight parent-child coupling."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the \"fragile base class\" problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When a base class has no constructor"
+      },
+      {
+       "id": "b",
+       "text": "When a seemingly safe internal change in a base class breaks subclasses that relied on its old call patterns"
+      },
+      {
+       "id": "c",
+       "text": "When a class has too many interfaces"
+      },
+      {
+       "id": "d",
+       "text": "When an object is garbage-collected too early"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Inheritance exposes subclasses to parent implementation details, creating hidden coupling."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the Diamond Problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Using too many `switch` statements"
+      },
+      {
+       "id": "b",
+       "text": "Class `D` inherits from `B` and `C`, both of which inherit from `A`, creating ambiguity over `A`'s methods/state"
+      },
+      {
+       "id": "c",
+       "text": "A circular import in Python"
+      },
+      {
+       "id": "d",
+       "text": "A memory leak in C#"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Without a resolution rule, `A` could be initialized twice or `D` wouldn't know whether `B` or `C` wins."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How does Python solve the Diamond Problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It forbids multiple inheritance"
+      },
+      {
+       "id": "b",
+       "text": "Using deterministic C3 Linearization (Method Resolution Order, `D.__mro__`)"
+      },
+      {
+       "id": "c",
+       "text": "It picks a random parent"
+      },
+      {
+       "id": "d",
+       "text": "It duplicates `A` twice"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "C3 MRO produces a single consistent linearization where each ancestor appears once."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "In Python multiple inheritance, what does `super()` call?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Always the first parent listed in `class D(B, C):`"
+      },
+      {
+       "id": "b",
+       "text": "The next class in `type(self).__mro__`, not necessarily the lexical parent"
+      },
+      {
+       "id": "c",
+       "text": "The `object` class directly"
+      },
+      {
+       "id": "d",
+       "text": "A static method"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Cooperative `super()` chains walk the MRO so every class in the diamond runs once."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How does C# avoid the class Diamond Problem?",
+     "options": [
+      {
+       "id": "a",
+       "text": "By using C3 MRO for classes"
+      },
+      {
+       "id": "b",
+       "text": "By allowing single class inheritance only, while permitting multiple interfaces"
+      },
+      {
+       "id": "c",
+       "text": "By banning all inheritance"
+      },
+      {
+       "id": "d",
+       "text": "By making all classes static"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Interfaces carry no instance fields, avoiding conflicting base state."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "Composition makes unit testing easier because you can inject a fake collaborator instead of subclassing a heavy parent.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Swapping a `TaxCalculator` or `Mailer` collaborator takes one constructor argument."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "When is a Mixin appropriate in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To hold large mutable database connections"
+      },
+      {
+       "id": "b",
+       "text": "As a small, stateless, single-purpose capability class (e.g., `JsonSerializableMixin`)"
+      },
+      {
+       "id": "c",
+       "text": "To replace all constructors"
+      },
+      {
+       "id": "d",
+       "text": "As the root of a 6-level hierarchy"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Stateless mixins add focused behaviour without complicating state initialization."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "If `Square` inherits from `Rectangle` and breaks `rect.set_width(5); rect.set_height(4); assert area == 20`, what failed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Encapsulation"
+      },
+      {
+       "id": "b",
+       "text": "Liskov Substitution Principle (it is not a true behavioural *is-a*)"
+      },
+      {
+       "id": "c",
+       "text": "Static dispatch"
+      },
+      {
+       "id": "d",
+       "text": "Garbage collection"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "If a child cannot stand in for the parent, inheritance is the wrong model."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "With composition, you can swap an object's behaviour (e.g., `ShippingStrategy`) at runtime without changing its class.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Delegating to a held strategy field lets you swap implementations dynamically."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What causes \"combinatorial subclass explosion\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Using too many functions"
+      },
+      {
+       "id": "b",
+       "text": "Modeling multiple independent axes of variation with inheritance (e.g., `AsyncEncryptedCompressedLogger`)"
+      },
+      {
+       "id": "c",
+       "text": "Using `typing.Protocol`"
+      },
+      {
+       "id": "d",
+       "text": "Writing unit tests"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Composition combines N + M small collaborators instead of N × M subclasses."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you inspect the Method Resolution Order of class `D` in Python?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`dir(D)`"
+      },
+      {
+       "id": "b",
+       "text": "`D.__mro__` or `D.mro()`"
+      },
+      {
+       "id": "c",
+       "text": "`D.__dict__`"
+      },
+      {
+       "id": "d",
+       "text": "`isinstance(D)`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`D.__mro__` prints the exact tuple of classes Python searches."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In a Python diamond `D(B, C)` where `B` and `C` both inherit from `A`, cooperative `super().__init__()` ensures `A.__init__` runs exactly once.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Each class delegates along the C3 MRO, reaching `A` once at the end before `object`."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What happens in Python if two base classes create an inconsistent MRO (cannot be linearized)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python picks the left one silently"
+      },
+      {
+       "id": "b",
+       "text": "Python raises a `TypeError: Cannot create a consistent method resolution order (MRO)` at class definition time"
+      },
+      {
+       "id": "c",
+       "text": "Python skips the base class"
+      },
+      {
+       "id": "d",
+       "text": "It only fails when `super()` is called"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "C3 Linearization rejects ambiguous hierarchies immediately when the class is defined."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which GoF principle summarizes this lesson?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inherit everything first"
+      },
+      {
+       "id": "b",
+       "text": "Favour object composition over class inheritance"
+      },
+      {
+       "id": "c",
+       "text": "Never use interfaces"
+      },
+      {
+       "id": "d",
+       "text": "Make all methods static"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Composition keeps designs modular, testable, and resilient to change."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the maximum recommended inheritance depth for most application hierarchies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "10–12 levels"
+      },
+      {
+       "id": "b",
+       "text": "1–2 levels (shallow, stable *is-a* trees)"
+      },
+      {
+       "id": "c",
+       "text": "At least 5 levels"
+      },
+      {
+       "id": "d",
+       "text": "Unlimited"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Shallow trees keep behaviour easy to trace and prevent fragile base class bugs."
+    }
+   ]
+  },
+  "lld-oop-06-access-modifiers-encapsulation": {
+   "title": "OOP Interview: Access Modifiers, Properties & Encapsulation",
+   "topic": "lld",
+   "difficulty": "beginner",
+   "module": "lld/24-oop-interview-questions/06-access-modifiers-properties-and-encapsulation/README.md",
+   "description": "C# access modifiers, Python _x and __x conventions, properties, init-only setters, Tell Don't Ask, and representation hiding.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In C#, what is the default access modifier for a top-level class and for a class member?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both are `public`"
+      },
+      {
+       "id": "b",
+       "text": "Top-level class defaults to `internal`; class member defaults to `private`"
+      },
+      {
+       "id": "c",
+       "text": "Both are `protected`"
+      },
+      {
+       "id": "d",
+       "text": "Class defaults to `private`; member defaults to `public`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "C# defaults to least-privilege within the assembly/type."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In Python, what does a single leading underscore (`_balance`) mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The runtime blocks all external access"
+      },
+      {
+       "id": "b",
+       "text": "A convention meaning \"internal implementation detail, do not touch\""
+      },
+      {
+       "id": "c",
+       "text": "It makes the field read-only"
+      },
+      {
+       "id": "d",
+       "text": "It mangles the name to `_Class__balance`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Python relies on consenting-adults conventions and linters rather than compiler enforcement."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In Python, what does a double leading underscore (`__balance`) actually do?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Encrypts the value in RAM"
+      },
+      {
+       "id": "b",
+       "text": "Name-mangles it to `_ClassName__balance` to prevent accidental clashes in subclasses"
+      },
+      {
+       "id": "c",
+       "text": "Makes it truly inaccessible even via `getattr`"
+      },
+      {
+       "id": "d",
+       "text": "Converts it into a `@staticmethod`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Name mangling avoids subclass collisions; `obj._ClassName__balance` can still reach it."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why should you use `@property` (Python) or `{ get; set; }` (C#) instead of a public field?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Public fields cannot hold numbers"
+      },
+      {
+       "id": "b",
+       "text": "Properties keep field syntax at call sites while letting you add validation, computed values, or representation changes later"
+      },
+      {
+       "id": "c",
+       "text": "Properties skip memory allocation"
+      },
+      {
+       "id": "d",
+       "text": "Properties are required for static classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "In C#, changing a public field to a property is also a binary-breaking ABI change."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What does `{ get; init; }` do in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Allows mutating the property at any time"
+      },
+      {
+       "id": "b",
+       "text": "Allows setting the property only during object construction or an object initializer, then makes it read-only"
+      },
+      {
+       "id": "c",
+       "text": "Makes the property private"
+      },
+      {
+       "id": "d",
+       "text": "Deletes the backing field"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`init` accessors enable clean immutable DTOs and records without huge constructors."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In C#, what is the difference between `protected internal` and `private protected`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "`protected internal` = derived OR same assembly; `private protected` = derived AND same assembly"
+      },
+      {
+       "id": "c",
+       "text": "`private protected` is more permissive"
+      },
+      {
+       "id": "d",
+       "text": "`protected internal` is only for interfaces"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`protected internal` is a union (OR); `private protected` is an intersection (AND)."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "Exposing an internal `List<T>` via a public getter (`public List<Item> Items { get; }`) protects invariants as long as there is no setter.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Callers can still call `obj.Items.Add(...)` or `.Clear()`, bypassing all class validation."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do you safely expose an internal collection without leaking mutability?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Make the field `public`"
+      },
+      {
+       "id": "b",
+       "text": "Return a read-only view or snapshot (`tuple(self._items)` in Python, `IReadOnlyList<T>` / `.AsReadOnly()` in C#)"
+      },
+      {
+       "id": "c",
+       "text": "Convert it to a string"
+      },
+      {
+       "id": "d",
+       "text": "Store it in a static field"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Callers can inspect elements without mutating the owner's internal state."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What does \"Tell, Don't Ask\" mean?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never write getter methods"
+      },
+      {
+       "id": "b",
+       "text": "Tell the object to perform a domain action (`order.ship()`) instead of reading its fields and making the decision outside"
+      },
+      {
+       "id": "c",
+       "text": "Always use `print()` in methods"
+      },
+      {
+       "id": "d",
+       "text": "Make every method `static`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Keeping decisions next to the data they protect prevents anemic models and invariant leaks."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "In Python, a `@property` without a `@x.setter` raises `AttributeError` if outside code tries to assign `obj.x = 5`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Omitting the setter makes the property read-only from the outside."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What is \"representation hiding\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Hiding source files from Git"
+      },
+      {
+       "id": "b",
+       "text": "Keeping internal data structures private so you can switch e.g. from `list` to `dict` or `float` to `Decimal` without breaking callers"
+      },
+      {
+       "id": "c",
+       "text": "Using `__slots__` on every class"
+      },
+      {
+       "id": "d",
+       "text": "Naming variables `a`, `b`, `c`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Callers depend on the behaviour contract, not the internal storage layout."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which C# access modifier allows access from anywhere inside the same compiled project/assembly, but not from external assemblies?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`private`"
+      },
+      {
+       "id": "b",
+       "text": "`internal`"
+      },
+      {
+       "id": "c",
+       "text": "`protected`"
+      },
+      {
+       "id": "d",
+       "text": "`public`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`internal` is ideal for hiding implementation helpers inside a library boundary."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In C#, reflection can still inspect `private` fields at runtime, so `private` is an encapsulation boundary rather than a cryptographic lock.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Access modifiers guard against accidental coupling in code, not malicious reflection."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is an \"Anemic Domain Model\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A model with too many unit tests"
+      },
+      {
+       "id": "b",
+       "text": "Classes that are just bags of getters and setters while all business rules live in external `*Service` classes"
+      },
+      {
+       "id": "c",
+       "text": "A class with private fields and rich methods"
+      },
+      {
+       "id": "d",
+       "text": "A frozen dataclass"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Anemic models scatter invariants across services instead of encapsulating them in the entity."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When should a property NOT be used (preferring a method instead)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When returning a validated field"
+      },
+      {
+       "id": "b",
+       "text": "When the operation is slow, does I/O, allocates heavily, or mutates unrelated state (callers expect properties to be fast and cheap)"
+      },
+      {
+       "id": "c",
+       "text": "When returning a `bool`"
+      },
+      {
+       "id": "d",
+       "text": "When inside a `record`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Expensive or side-effecting operations should be explicit methods like `FetchAsync()` or `Calculate()`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the core takeaway of access modifiers and encapsulation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Make everything `public` for convenience"
+      },
+      {
+       "id": "b",
+       "text": "Use the smallest surface callers need, guard invariants inside behaviour/properties, and hide internal representation"
+      },
+      {
+       "id": "c",
+       "text": "Use `__` on every Python method"
+      },
+      {
+       "id": "d",
+       "text": "Never use properties"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Minimal surface + invariant guards = maintainable, safe classes."
+    }
+   ]
+  },
+  "lld-oop-07-static-members-classes": {
+   "title": "OOP Interview: Static Members & Static Classes",
+   "topic": "lld",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/07-static-members-and-static-classes/README.md",
+   "description": "Class-level vs. instance-level state, @staticmethod vs. @classmethod, C# static classes and constructors, and static dependency smells.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does a `static` member belong to?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each individual object instance"
+      },
+      {
+       "id": "b",
+       "text": "The class/type itself (one copy shared across the type, with no `this`/`self`)"
+      },
+      {
+       "id": "c",
+       "text": "Only the constructor"
+      },
+      {
+       "id": "d",
+       "text": "The garbage collector"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Static members cannot access instance fields because they have no `this`/`self`."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "In Python, what is the difference between `@staticmethod` and `@classmethod`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are identical"
+      },
+      {
+       "id": "b",
+       "text": "`@staticmethod` receives neither `self` nor `cls`; `@classmethod` receives `cls` as its first argument"
+      },
+      {
+       "id": "c",
+       "text": "`@classmethod` cannot be inherited"
+      },
+      {
+       "id": "d",
+       "text": "`@staticmethod` can access `self`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Receiving `cls` makes `@classmethod` ideal for factory methods that respect subclasses."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Given `class Account: created = 0`, what happens if you run `a = Account(); a.created = 99`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Account.created` becomes `99` for all instances"
+      },
+      {
+       "id": "b",
+       "text": "Python creates a new instance attribute `created = 99` on `a`, leaving `Account.created` at `0`"
+      },
+      {
+       "id": "c",
+       "text": "Python raises `AttributeError`"
+      },
+      {
+       "id": "d",
+       "text": "All instances are deleted"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Assigning via `self` or an instance shadows the class attribute instead of mutating it."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is mutable static state (like a static `Dictionary` cache or `int` counter) a smell in backend services?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Static fields are slower than heap fields"
+      },
+      {
+       "id": "b",
+       "text": "It acts as hidden global state: causing race conditions under concurrency and leaking state across unit tests"
+      },
+      {
+       "id": "c",
+       "text": "It cannot store integers"
+      },
+      {
+       "id": "d",
+       "text": "It prevents compilation"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Shared mutable statics create order-dependent flaky tests and thread-safety bugs."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How does a C# `static class` differ from a Singleton?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A `static class` can implement interfaces; a Singleton cannot"
+      },
+      {
+       "id": "b",
+       "text": "A `static class` cannot be instantiated, cannot implement interfaces, and cannot be injected; a Singleton is a real instance that can"
+      },
+      {
+       "id": "c",
+       "text": "A Singleton cannot have methods"
+      },
+      {
+       "id": "d",
+       "text": "They are the exact same thing"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Singletons can sit behind an interface and be swapped in tests; static classes hard-couple callers."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "In C#, a static constructor runs once per type before the first access, and the CLR guarantees it executes thread-safely.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "The CLR acquires a type-initialization lock so static constructors run at most once."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why is calling `DateTime.UtcNow` or `Db.Query(...)` statically inside domain logic a testing smell?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Because `DateTime` is inaccurate"
+      },
+      {
+       "id": "b",
+       "text": "Callers are hard-wired to the real clock or database and cannot inject a fake clock or mock repository"
+      },
+      {
+       "id": "c",
+       "text": "Because static methods cannot return values"
+      },
+      {
+       "id": "d",
+       "text": "Because `UtcNow` is deprecated"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Injecting a `TimeProvider` / `clock` callable makes time-based logic deterministic in unit tests."
+    },
+    {
+     "id": "q8",
+     "type": "truefalse",
+     "text": "In Python, a `@classmethod` factory like `User.from_dict(d)` called on `AdminUser.from_dict(d)` will construct an `AdminUser`, whereas a `@staticmethod` hardcoded to `User(...)` would return `User`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "`@classmethod` receives `cls = AdminUser`, preserving subclass polymorphism in factories."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "When is a `static` method or `static class` completely appropriate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For storing the currently logged-in user"
+      },
+      {
+       "id": "b",
+       "text": "For stateless pure functions, constants, C# extension methods, and named factory methods"
+      },
+      {
+       "id": "c",
+       "text": "For holding a shared mutable shopping cart"
+      },
+      {
+       "id": "d",
+       "text": "For opening database connections directly inside entities"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Pure functions have no mutable state and no external side effects to mock."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "A C# `static class` is implicitly `sealed` and `abstract`, meaning it cannot be inherited from or instantiated.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "The C# compiler enforces both rules on `static class`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In Python, if a module already has top-level functions (`def parse_csv(...):`), why might you prefer a module function over a `@staticmethod`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Module functions are Pythonic when the helper does not need to be attached to a class namespace or overridden"
+      },
+      {
+       "id": "b",
+       "text": "Module functions cannot take arguments"
+      },
+      {
+       "id": "c",
+       "text": "`@staticmethod` is slower by 100x"
+      },
+      {
+       "id": "d",
+       "text": "Module functions are private"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Pythonic code uses module-level functions for standalone utilities and `@classmethod` for class-bound factories."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What happens if a C# static constructor throws an unhandled exception?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The CLR retries it on the next call"
+      },
+      {
+       "id": "b",
+       "text": "The type is permanently broken (`TypeInitializationException`) for the lifetime of the AppDomain"
+      },
+      {
+       "id": "c",
+       "text": "It falls back to the instance constructor"
+      },
+      {
+       "id": "d",
+       "text": "Nothing happens"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Never put fallible I/O inside a static constructor."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In Python, mutating a mutable class attribute in place (e.g., `Account.registry.append(self)`) affects all instances, unlike rebinding `self.created = 99`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "In-place mutation modifies the shared object on the class; assignment on `self` creates an instance attribute."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "How do you fix a class that calls `Config.Get(\"TIMEOUT\")` statically inside its constructor?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Make the constructor static too"
+      },
+      {
+       "id": "b",
+       "text": "Pass `timeout` (or an `IConfig` abstraction) into the constructor via dependency injection"
+      },
+      {
+       "id": "c",
+       "text": "Delete the timeout"
+      },
+      {
+       "id": "d",
+       "text": "Use a global variable"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Explicit dependencies make tests trivial and remove hidden global coupling."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "Static methods in C# can be marked `virtual` so subclasses can override them.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Static methods have no instance vtable and cannot be `virtual` or `override`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the one-line rule for `static` in OOP interviews?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Never use `static` anywhere"
+      },
+      {
+       "id": "b",
+       "text": "Static is fine for pure helpers and constants, and wrong for mutable state or I/O you need to replace in tests"
+      },
+      {
+       "id": "c",
+       "text": "Use `static` for all services"
+      },
+      {
+       "id": "d",
+       "text": "Always prefer static classes over interfaces"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "If you cannot reset or mock it cleanly between tests, inject it."
+    }
+   ]
+  },
+  "lld-oop-08-equality-immutability": {
+   "title": "OOP Interview: Value vs Reference Equality & Immutability",
+   "topic": "lld",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/08-value-vs-reference-equality-and-immutability/README.md",
+   "description": "Reference vs. value equality, __eq__/__hash__ and Equals/GetHashCode contracts, mutable hash-key bugs, frozen dataclasses, and C# records.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In Python, what is the difference between `a is b` and `a == b`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`is` checks value equality; `==` checks memory address"
+      },
+      {
+       "id": "b",
+       "text": "`is` checks reference identity (same object); `==` checks value equality (`__eq__`)"
+      },
+      {
+       "id": "c",
+       "text": "They are identical for all types"
+      },
+      {
+       "id": "d",
+       "text": "`is` only works on integers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use `is` for `None` or identity checks, and `==` for value comparison."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What is the fundamental hash contract in both Python and C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Different objects must always have different hashes"
+      },
+      {
+       "id": "b",
+       "text": "If two objects are equal (`a == b`), they MUST return the same hash (`hash(a) == hash(b)`)"
+      },
+      {
+       "id": "c",
+       "text": "Hash codes must be random on every call"
+      },
+      {
+       "id": "d",
+       "text": "Only strings can be hashed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Hash tables check the hash bucket first, then equality; unequal hashes break lookups."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What does Python do automatically if you define `__eq__` on a class without defining `__hash__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It hashes all attributes automatically"
+      },
+      {
+       "id": "b",
+       "text": "It sets `__hash__ = None`, making instances unhashable"
+      },
+      {
+       "id": "c",
+       "text": "It uses `id(self)` as the hash"
+      },
+      {
+       "id": "d",
+       "text": "It raises a `SyntaxError`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Python blocks hashing to prevent silently violating the `a == b => hash(a) == hash(b)` contract."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What happens if you put a mutable object into a `set` or `dict` as a key and then mutate a field used in its hash?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The `set` automatically re-indexes the object"
+      },
+      {
+       "id": "b",
+       "text": "The entry becomes \"lost\" in the wrong hash bucket and lookups fail"
+      },
+      {
+       "id": "c",
+       "text": "Python makes the object immutable automatically"
+      },
+      {
+       "id": "d",
+       "text": "It raises `MemoryError`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Dictionary and set keys must be immutable so their hash never changes after insertion."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which Python decorator gives you value equality, hashing, and immutability out of the box?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`@staticmethod`"
+      },
+      {
+       "id": "b",
+       "text": "`@dataclass(frozen=True)`"
+      },
+      {
+       "id": "c",
+       "text": "`@property`"
+      },
+      {
+       "id": "d",
+       "text": "`@abstractmethod`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A frozen dataclass generates `__eq__`, `__hash__`, and blocks attribute reassignment."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In C#, how does a `record` differ from a `class`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A `record` is always stack-allocated"
+      },
+      {
+       "id": "b",
+       "text": "A `record` is a reference type with built-in value equality, `GetHashCode`, and `with` non-destructive mutation"
+      },
+      {
+       "id": "c",
+       "text": "A `record` cannot have methods"
+      },
+      {
+       "id": "d",
+       "text": "A `record` has no constructor"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "C# `record`s are ideal for immutable Value Objects and DTOs."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "In C#, `==` on a standard `class` defaults to reference equality unless overloaded, whereas `record` and `struct` compare by value.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Standard classes inherit `Object.Equals` reference identity by default."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What is \"boxing\" in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Wrapping a class in a namespace"
+      },
+      {
+       "id": "b",
+       "text": "Allocating a heap `object` wrapper when a value type (`int`, `struct`) is cast to `object` or an interface"
+      },
+      {
+       "id": "c",
+       "text": "Deleting an unused variable"
+      },
+      {
+       "id": "d",
+       "text": "Using `record` instead of `class`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Boxing adds heap allocation and GC pressure in hot loops."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why is `def append_item(x, bucket=[]):` a classic Python immutability/lifetime bug?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lists cannot be default arguments"
+      },
+      {
+       "id": "b",
+       "text": "The default `[]` list is created once at function definition and shared across every call that omits `bucket`"
+      },
+      {
+       "id": "c",
+       "text": "It makes `x` immutable"
+      },
+      {
+       "id": "d",
+       "text": "It raises `TypeError`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Always use `bucket=None` and create `bucket = []` inside the function body."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "Two unequal objects (`a != b`) are allowed to have the same hash code (a hash collision), though good hash functions minimize collisions.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Equality implies equal hashes, not the reverse; hash collisions are resolved by `==`/`Equals`."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In C#, when you override `Equals(object? obj)`, what else must you override (and why)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`ToString()`"
+      },
+      {
+       "id": "b",
+       "text": "`GetHashCode()`, so `Dictionary<K,V>` and `HashSet<T>` stay consistent with `Equals`"
+      },
+      {
+       "id": "c",
+       "text": "`Finalize()`"
+      },
+      {
+       "id": "d",
+       "text": "`Dispose()`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "The compiler emits a warning if `Equals` is overridden without `GetHashCode`."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do you create a modified copy of an immutable C# `record` `p1 = new Money(10, \"USD\")`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`p1.Amount = 20;`"
+      },
+      {
+       "id": "b",
+       "text": "`var p2 = p1 with { Amount = 20 };`"
+      },
+      {
+       "id": "c",
+       "text": "`p1.Clone(20)`"
+      },
+      {
+       "id": "d",
+       "text": "You cannot copy a record"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Non-destructive `with` expressions produce a new instance with updated properties."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In Python, `a == b` for two `int`s checks value, while `a is b` can be misleading due to small-integer interning.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Never use `is` to compare numbers or strings; `is` is for `None` or true object identity."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a \"Value Object\" in DDD/OOP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An object with a database primary key ID"
+      },
+      {
+       "id": "b",
+       "text": "An immutable object defined solely by its attribute values (e.g., `Money(100, \"USD\")`, `EmailAddress`) with no separate identity"
+      },
+      {
+       "id": "c",
+       "text": "A static helper class"
+      },
+      {
+       "id": "d",
+       "text": "A mutable entity"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Two `Money(100, \"USD\")` instances are completely interchangeable."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "In C#, what does `readonly struct` guarantee?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The struct is stored on the heap"
+      },
+      {
+       "id": "b",
+       "text": "All fields are immutable, preventing defensive copies when passed via `in` parameters"
+      },
+      {
+       "id": "c",
+       "text": "It cannot have a constructor"
+      },
+      {
+       "id": "d",
+       "text": "It disables `Equals`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`readonly struct` gives both immutability and zero-copy performance."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What should you return from `__eq__` in Python when `other` is an unrelated type?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`False`"
+      },
+      {
+       "id": "b",
+       "text": "`NotImplemented` (so Python can try `other.__eq__(self)` before falling back to `False`)"
+      },
+      {
+       "id": "c",
+       "text": "Raise `ValueError`"
+      },
+      {
+       "id": "d",
+       "text": "`None`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Returning `NotImplemented` follows Python's binary-operator reflection protocol."
+    }
+   ]
+  },
+  "lld-oop-09-coupling-cohesion-solid": {
+   "title": "OOP Interview: Coupling, Cohesion & SOLID as Answers",
+   "topic": "lld",
+   "difficulty": "intermediate",
+   "module": "lld/24-oop-interview-questions/09-coupling-cohesion-and-solid-as-answers/README.md",
+   "description": "Low coupling and high cohesion, answering every SOLID letter with smell -> fix -> trade-off, DIP vs. DI vs. IoC, and YAGNI.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which combination of coupling and cohesion is the goal of good OOP design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "High coupling, low cohesion"
+      },
+      {
+       "id": "b",
+       "text": "Low coupling, high cohesion"
+      },
+      {
+       "id": "c",
+       "text": "Zero coupling, zero cohesion"
+      },
+      {
+       "id": "d",
+       "text": "High coupling, high cohesion"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Classes should be self-contained around one cohesive responsibility and minimally coupled to others."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What three beats make a strong interview answer for any SOLID principle?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Author name, year, book title"
+      },
+      {
+       "id": "b",
+       "text": "A concrete smell/violation, the refactoring fix, and the trade-off (when not to over-apply it)"
+      },
+      {
+       "id": "c",
+       "text": "Five definitions from Wikipedia"
+      },
+      {
+       "id": "d",
+       "text": "Only code with no explanation"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Framing SOLID as smell -> fix -> trade-off proves practical engineering judgment."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "A `UserService` validates input, hashes passwords, writes SQL, and sends welcome emails. Which principle does this violate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Liskov Substitution Principle"
+      },
+      {
+       "id": "b",
+       "text": "Single Responsibility Principle (SRP)"
+      },
+      {
+       "id": "c",
+       "text": "Interface Segregation Principle"
+      },
+      {
+       "id": "d",
+       "text": "Dependency Inversion Principle"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Four unrelated reasons to change live in one God class; extract focused collaborators."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "A checkout method has an ever-growing `if kind == \"card\": ... elif kind == \"upi\": ... elif kind == \"crypto\": ...` block. Which SOLID principle is violated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Open/Closed Principle (OCP)"
+      },
+      {
+       "id": "b",
+       "text": "Interface Segregation Principle (ISP)"
+      },
+      {
+       "id": "c",
+       "text": "Liskov Substitution Principle (LSP)"
+      },
+      {
+       "id": "d",
+       "text": "Law of Demeter"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Adding a new payment type forces editing existing tested code instead of extending via a new class."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "A subclass overrides `fly()` or `set_width()` and throws `NotSupportedException` / `NotImplementedError`. Which principle is violated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Single Responsibility Principle"
+      },
+      {
+       "id": "b",
+       "text": "Liskov Substitution Principle (LSP)"
+      },
+      {
+       "id": "c",
+       "text": "Open/Closed Principle"
+      },
+      {
+       "id": "d",
+       "text": "Dependency Inversion Principle"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Subtypes must honour the behavioural promises of the base type without surprising callers."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "A fat `IWorker` interface forces a `RobotWorker` class to implement an empty `eat()` method. Which principle is violated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Single Responsibility Principle"
+      },
+      {
+       "id": "b",
+       "text": "Interface Segregation Principle (ISP)"
+      },
+      {
+       "id": "c",
+       "text": "Liskov Substitution Principle"
+      },
+      {
+       "id": "d",
+       "text": "Open/Closed Principle"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Split fat interfaces into small, client-specific role interfaces (`Workable`, `Feedable`)."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "An `OrderService` directly instantiates `SmtpMailer()` inside `place_order()`. Which principle is violated, and what is the immediate symptom?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ISP; too many files"
+      },
+      {
+       "id": "b",
+       "text": "DIP; `OrderService` is tightly coupled to SMTP I/O and cannot be unit tested without sending real emails"
+      },
+      {
+       "id": "c",
+       "text": "LSP; `SmtpMailer` cannot inherit"
+      },
+      {
+       "id": "d",
+       "text": "YAGNI; it is too abstract"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Depend on a `Mailer` abstraction and inject it from the outside."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do DIP, DI, and an IoC container differ?",
+     "options": [
+      {
+       "id": "a",
+       "text": "They are three names for the same tool"
+      },
+      {
+       "id": "b",
+       "text": "DIP is the principle (depend on abstractions); DI is the technique (passing collaborators in); IoC container is an optional wiring framework"
+      },
+      {
+       "id": "c",
+       "text": "DI is only for Python; DIP is only for C#"
+      },
+      {
+       "id": "d",
+       "text": "IoC container is required to do DI"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "You can practice DIP and constructor DI cleanly with zero IoC framework."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "Applying Open/Closed and Dependency Inversion everywhere from day one—even when there is only one concrete implementation—can violate YAGNI and KISS.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Premature interfaces add indirection cost without a real axis of variation."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What does \"cohesion\" measure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "How many lines of code a file has"
+      },
+      {
+       "id": "b",
+       "text": "How strongly the methods and data inside a single class belong together (changing together for the same reason)"
+      },
+      {
+       "id": "c",
+       "text": "How many subclasses a class has"
+      },
+      {
+       "id": "d",
+       "text": "How fast a method runs"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "High cohesion means related rules live together rather than being scattered."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "What does \"connascence\" or tight coupling look like in practice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Calling a small interface method"
+      },
+      {
+       "id": "b",
+       "text": "One class reaching into another's private representation or requiring coordinated edits across 10 files for one change"
+      },
+      {
+       "id": "c",
+       "text": "Using frozen dataclasses"
+      },
+      {
+       "id": "d",
+       "text": "Writing unit tests with fakes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Shotgun surgery is a classic symptom of high coupling and low cohesion."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "In the classic Rectangle/Square LSP problem, making `Rectangle` and `Square` immutable (or sharing a read-only `Shape` contract) avoids the mutation contradiction.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Without mutating `set_width`/`set_height`, `Square` no longer breaks `Rectangle`'s width/height independence invariant."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What is \"Pure DI\" (Poor Man's DI)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Using global static singletons"
+      },
+      {
+       "id": "b",
+       "text": "Manually wiring `new OrderService(new SmtpMailer(), new SqlRepo())` in the composition root without an IoC container"
+      },
+      {
+       "id": "c",
+       "text": "Putting `new` inside every method"
+      },
+      {
+       "id": "d",
+       "text": "Using reflection everywhere"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Pure DI keeps object graphs explicit and fast to trace."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "SRP means every class should have at most one public method.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "SRP means one *reason to change* (one cohesive responsibility/actor), not one method."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Which principle says \"don't repeat authoritative business knowledge in two places\"?",
+     "options": [
+      {
+       "id": "a",
+       "text": "KISS"
+      },
+      {
+       "id": "b",
+       "text": "DRY (Don't Repeat Yourself)"
+      },
+      {
+       "id": "c",
+       "text": "YAGNI"
+      },
+      {
+       "id": "d",
+       "text": "LSP"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "DRY is about single source of truth for knowledge/rules, not blindly merging two accidentally similar lines."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When should you extract an interface to satisfy OCP/DIP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "For every single class in the codebase including DTOs"
+      },
+      {
+       "id": "b",
+       "text": "At boundaries with I/O, external services, or a real axis of variation (especially when there are 2+ implementations or testability needs)"
+      },
+      {
+       "id": "c",
+       "text": "Never"
+      },
+      {
+       "id": "d",
+       "text": "Only in abstract classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Targeted abstractions at real seams give high leverage without bloat."
+    }
+   ]
+  },
+  "lld-oop-10-rapid-fire-revision": {
+   "title": "OOP Interview: Rapid-Fire Revision Sheet",
+   "topic": "lld",
+   "difficulty": "advanced",
+   "module": "lld/24-oop-interview-questions/10-rapid-fire-oop-revision-sheet/README.md",
+   "description": "Fast, exact 30-second answers across all 7 OOP domains: attribute lookup, isinstance/issubclass, reference copy, mutable defaults, floats, MRO, and dispatch.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In Python, if `class A: x = 1`, `a = A()`, and `a.x = 2`, what is `A.x` and `a.x`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`A.x` is `2`, `a.x` is `2`"
+      },
+      {
+       "id": "b",
+       "text": "`A.x` is `1`, `a.x` is `2` (instance attribute shadows class attribute)"
+      },
+      {
+       "id": "c",
+       "text": "Both raise `AttributeError`"
+      },
+      {
+       "id": "d",
+       "text": "`A.x` is `1`, `a.x` is `1`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Instance attributes live in `a.__dict__` and shadow class attributes on lookup."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Given `class Base: pass` and `class Child(Base): pass`, what are `isinstance(Child(), Base)` and `issubclass(Base, Child)`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both `True`"
+      },
+      {
+       "id": "b",
+       "text": "`True` and `False`"
+      },
+      {
+       "id": "c",
+       "text": "`False` and `True`"
+      },
+      {
+       "id": "d",
+       "text": "Both `False`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A `Child` instance is an instance of `Base`, but `Base` is not a subclass of `Child`."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "In Python, after `a = [1, 2]; b = a; b.append(3)`, what is `a`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`[1, 2]`"
+      },
+      {
+       "id": "b",
+       "text": "`[1, 2, 3]`"
+      },
+      {
+       "id": "c",
+       "text": "`[3]`"
+      },
+      {
+       "id": "d",
+       "text": "Raises `TypeError`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Assignment copies the reference, not the list; `a` and `b` name the exact same list object."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is `def f(x, acc=[]): acc.append(x); return acc` a bug?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Lists cannot be returned"
+      },
+      {
+       "id": "b",
+       "text": "The default list is created once at `def` time and shared across all calls that omit `acc`"
+      },
+      {
+       "id": "c",
+       "text": "It only works once"
+      },
+      {
+       "id": "d",
+       "text": "It mutates `x`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Use `acc=None` and initialize `acc = []` inside the function."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Why does `0.1 + 0.2 == 0.3` evaluate to `False` in IEEE 754 floating-point?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Python has a bug in `+`"
+      },
+      {
+       "id": "b",
+       "text": "`0.1` and `0.2` have no exact finite binary representation; use `math.isclose()` or `Decimal`/cents"
+      },
+      {
+       "id": "c",
+       "text": "`==` compares memory addresses on floats"
+      },
+      {
+       "id": "d",
+       "text": "Floats are rounded to integers"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Never use exact `==` on floats for money or measurements."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In C#, what does `Base b = new Derived(); b.Show();` print if `Derived` defines `public new void Show()`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Derived.Show`"
+      },
+      {
+       "id": "b",
+       "text": "`Base.Show` (because `new` hides instead of overriding, so static type `Base` wins)"
+      },
+      {
+       "id": "c",
+       "text": "Compiler error"
+      },
+      {
+       "id": "d",
+       "text": "Both methods run"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`new` breaks polymorphic substitution; `override` is required for runtime dispatch."
+    },
+    {
+     "id": "q7",
+     "type": "truefalse",
+     "text": "In Python, defining `__eq__` without `__hash__` leaves `__hash__` inherited from `object`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Python sets `__hash__ = None` when `__eq__` is defined alone, making instances unhashable."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In a Python diamond `class D(B, C)` where `B(A)` and `C(A)`, what is `D.__mro__`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`(D, B, A, C, object)`"
+      },
+      {
+       "id": "b",
+       "text": "`(D, B, C, A, object)`"
+      },
+      {
+       "id": "c",
+       "text": "`(D, A, B, C, object)`"
+      },
+      {
+       "id": "d",
+       "text": "`(A, B, C, D, object)`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "C3 Linearization visits `D`, then `B`, then `C`, and `A` once after both subclasses."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "What is the ideal structure for a rapid-fire OOP interview answer?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A 5-minute lecture covering every edge case"
+      },
+      {
+       "id": "b",
+       "text": "One crisp sentence, one tiny example, then stop and wait for the follow-up"
+      },
+      {
+       "id": "c",
+       "text": "Only reciting textbook definitions"
+      },
+      {
+       "id": "d",
+       "text": "Writing 100 lines of boilerplate first"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Short and exact beats long and vague in rapid-fire screening."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "A Python `tuple` containing a `list`, like `t = ([1], 2)`, is completely immune to mutation of its elements.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "The tuple's references cannot be rebound, but the inner list can still be mutated (`t[0].append(3)`)."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In C#, where are `struct` values vs. `class` objects typically allocated?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both are always on the stack"
+      },
+      {
+       "id": "b",
+       "text": "`struct` is a value type (inline/stack unless boxed or inside a class); `class` is a heap-allocated reference type"
+      },
+      {
+       "id": "c",
+       "text": "`class` is on the stack; `struct` is on the heap"
+      },
+      {
+       "id": "d",
+       "text": "Both are stored in SQL"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Value types avoid heap allocation until boxed or stored as fields of a reference type."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What is the difference between `super().__init__()` in Python and `: base()` in C#?",
+     "options": [
+      {
+       "id": "a",
+       "text": "In Python `super()` calls the next class in the MRO; in C# `: base()` calls the single direct base class constructor"
+      },
+      {
+       "id": "b",
+       "text": "They are identical because Python only has single inheritance"
+      },
+      {
+       "id": "c",
+       "text": "C# `base()` skips the parent constructor"
+      },
+      {
+       "id": "d",
+       "text": "Python `super()` skips `object`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "MRO-aware `super()` is what makes cooperative multiple inheritance work in Python."
+    },
+    {
+     "id": "q13",
+     "type": "truefalse",
+     "text": "In Python, `b = a[:]` or `b = list(a)` creates a shallow copy of list `a`, so mutating `b.append(3)` does not mutate `a`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Shallow copy creates a new outer list, though nested mutable elements are still shared."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which C# keyword prevents a class from being inherited at all?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`static` or `sealed`"
+      },
+      {
+       "id": "b",
+       "text": "`virtual`"
+      },
+      {
+       "id": "c",
+       "text": "`protected`"
+      },
+      {
+       "id": "d",
+       "text": "`abstract`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both `sealed` (cannot inherit) and `static` (implicitly sealed + abstract) block inheritance."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is `getattr(obj, \"attr\", None)` or `hasattr` used less often than polymorphism in OOP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Checking attributes/types externally pushes behaviour out of the object instead of calling a shared method"
+      },
+      {
+       "id": "b",
+       "text": "`getattr` is illegal in Python 3"
+      },
+      {
+       "id": "c",
+       "text": "`hasattr` mutates the object"
+      },
+      {
+       "id": "d",
+       "text": "It deletes the attribute"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Prefer calling a polymorphic contract over branching on `isinstance` or `hasattr`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What happens when a C# `using var conn = new DbConnection();` block exits via an exception?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Dispose()` is skipped"
+      },
+      {
+       "id": "b",
+       "text": "`Dispose()` is still guaranteed to run in the compiler-generated `finally` block"
+      },
+      {
+       "id": "c",
+       "text": "The GC deletes the database"
+      },
+      {
+       "id": "d",
+       "text": "The exception is swallowed"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "`using` compiles to `try { ... } finally { ((IDisposable)conn)?.Dispose(); }`."
+    }
+   ]
+  },
+  "lld-oop-11-whiteboard-class-hierarchy": {
+   "title": "OOP Interview: Whiteboard Drills — Design a Class Hierarchy",
+   "topic": "lld",
+   "difficulty": "advanced",
+   "module": "lld/24-oop-interview-questions/11-whiteboard-drills-design-a-class-hierarchy/README.md",
+   "description": "6-step whiteboard playbook: clarifying scope, nouns/verbs, isolating axes of change, composition over deep trees, proving extension, and trade-offs.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the very first step in a whiteboard class-hierarchy interview?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Immediately draw 10 boxes on the board"
+      },
+      {
+       "id": "b",
+       "text": "Clarify requirements, callers, what varies, scale, and explicitly state what you are leaving out"
+      },
+      {
+       "id": "c",
+       "text": "Write a SQL schema"
+      },
+      {
+       "id": "d",
+       "text": "Pick an ORM"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Clarifying scope and assumptions in the first 2 minutes prevents designing the wrong system."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "When reading a prompt like \"Design a notification system that sends Email, SMS, or Push with retries\", what does \"or\" signal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A boolean flag"
+      },
+      {
+       "id": "b",
+       "text": "An abstraction/interface (e.g., `NotificationChannel`) on that axis of variation"
+      },
+      {
+       "id": "c",
+       "text": "A static global dictionary"
+      },
+      {
+       "id": "d",
+       "text": "A 5-level inheritance tree"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Nouns -> classes, verbs -> methods, \"or\" -> polymorphic abstraction."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why is `FullTimeRemoteSalariedEmployee` inheriting from `RemoteSalariedEmployee` a whiteboard red flag?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The name is too short"
+      },
+      {
+       "id": "b",
+       "text": "Combining multiple independent axes via inheritance causes combinatorial subclass explosion; use composition (`PayStrategy`, `WorkMode`) instead"
+      },
+      {
+       "id": "c",
+       "text": "Python cannot have 3-level inheritance"
+      },
+      {
+       "id": "d",
+       "text": "Employees cannot be classes"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Compose independent policies rather than multiplying subclasses."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "In a `Mixer` or `Dispatcher` design, how should the manager relate to its `Track`s or `Channel`s?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The `Mixer` inherits from `Track`"
+      },
+      {
+       "id": "b",
+       "text": "The `Mixer` *has* a collection of `Track`s (composition) and delegates uniformly via a shared method"
+      },
+      {
+       "id": "c",
+       "text": "The `Mixer` inspects `isinstance` for every track type"
+      },
+      {
+       "id": "d",
+       "text": "Each `Track` is a static class"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A manager holds collaborators behind a shared contract and iterates without type branching."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How do you prove Open/Closed on the whiteboard after sketching your hierarchy?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Say \"trust me, it is clean\""
+      },
+      {
+       "id": "b",
+       "text": "Walk through adding one new concrete class (e.g., `SlackChannel` or `ContractPay`) and show the dispatcher/payroll loop needs zero edits"
+      },
+      {
+       "id": "c",
+       "text": "Add a `switch` statement"
+      },
+      {
+       "id": "d",
+       "text": "Delete the abstract base"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Demonstrating an extension live proves your abstraction sits on the right seam."
+    },
+    {
+     "id": "q6",
+     "type": "truefalse",
+     "text": "A class hierarchy on a whiteboard should generally stay at 1–2 levels of inheritance, delegating varying behaviour via composition.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Shallow hierarchies avoid fragile base classes and keep designs easy to extend."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which of these is a whiteboard smell during a hierarchy review?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Constructor dependency injection"
+      },
+      {
+       "id": "b",
+       "text": "Type enums paired with `switch`/`if-elif` chains, `isinstance` checks, or overrides throwing `NotSupportedException`"
+      },
+      {
+       "id": "c",
+       "text": "Small role interfaces"
+      },
+      {
+       "id": "d",
+       "text": "Immutable value objects"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Type enums + `switch` and throwing overrides signal missing polymorphism or broken LSP."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "In the Employee Payroll drill, how do you support salaried, hourly, and commission employees cleanly?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Three unrelated functions with `if employee.type == ...`"
+      },
+      {
+       "id": "b",
+       "text": "An `Employee` class composing a `PayStrategy` interface (`SalariedPay`, `HourlyPay`, `CommissionPay`)"
+      },
+      {
+       "id": "c",
+       "text": "A `GodPayroll` static class"
+      },
+      {
+       "id": "d",
+       "text": "Three `isinstance` branches"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Composition lets an employee even change pay structure without changing class."
+    },
+    {
+     "id": "q9",
+     "type": "truefalse",
+     "text": "Leaving out persistence, auth, or UI explicitly at the start—while noting where a repository interface would plug in—is a sign of senior whiteboard discipline.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Interviewers want depth on the core object model, not boilerplate CRUD."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "What should you write out in full before ending a whiteboard OOP drill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Every getter and setter"
+      },
+      {
+       "id": "b",
+       "text": "The core \"hot method\" (e.g., `dispatch()`, `calculate_payroll()`) showing polymorphism in action"
+      },
+      {
+       "id": "c",
+       "text": "Only import statements"
+      },
+      {
+       "id": "d",
+       "text": "A 200-line config file"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Writing the hot method proves the contracts actually fit together cleanly."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In a Fallback Notification Router (`Primary` fails -> try `Secondary`), which pattern lets you compose fallback behaviour without modifying `EmailChannel`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "God Object"
+      },
+      {
+       "id": "b",
+       "text": "Decorator / Chain-of-Responsibility wrapping `NotificationChannel`"
+      },
+      {
+       "id": "c",
+       "text": "Static global state"
+      },
+      {
+       "id": "d",
+       "text": "Method hiding with `new`"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "A `FallbackChannel(primary, secondary)` implementing `NotificationChannel` composes seamlessly."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "If a `Shape` hierarchy has `area()` and `perimeter()` on the base, and you later need a `Line` with no area, forcing `Line.area()` to throw `NotImplementedError` violates LSP.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Split into smaller capabilities (e.g., `Drawable` vs. `ClosedShape2D`) instead of throwing in overrides."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "How do you demonstrate testability of your whiteboard design in one sentence?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Say \"we will test in production\""
+      },
+      {
+       "id": "b",
+       "text": "Show how passing a fake/in-memory `NotificationChannel` or `Clock` into the constructor tests the hot method with zero network or DB calls"
+      },
+      {
+       "id": "c",
+       "text": "Use `sleep(5)` in tests"
+      },
+      {
+       "id": "d",
+       "text": "Make all fields public"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Injected abstractions make unit tests fast, isolated, and deterministic."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "What is a concrete trade-off to name at the end of a Strategy/Composition whiteboard design?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It has zero trade-offs"
+      },
+      {
+       "id": "b",
+       "text": "More small classes/interfaces and indirection to trace, which is worth it when behaviours vary or need mocking, but overkill for a single fixed rule"
+      },
+      {
+       "id": "c",
+       "text": "It makes the code slower by 10 seconds"
+      },
+      {
+       "id": "d",
+       "text": "It prevents using Python"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "Naming the indirection cost shows balanced architectural judgment."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "In the Open/Closed Shape drill, adding `Triangle` should require editing `total_area(shapes)`.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "`total_area` sums `s.area()` over `Shape` contracts and requires zero changes for `Triangle`."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What is the 5-item summary of the whiteboard drill?",
+     "options": [
+      {
+       "id": "a",
+       "text": "DB, API, UI, Cache, Queue"
+      },
+      {
+       "id": "b",
+       "text": "Requirements, nouns, what varies, abstraction, and one extension demo"
+      },
+      {
+       "id": "c",
+       "text": "Variables, loops, prints, comments, exit"
+      },
+      {
+       "id": "d",
+       "text": "Inherit, override, hide, cast, delete"
+      }
+     ],
+     "answer": [
+      "b"
+     ],
+     "explanation": "This 5-beat cadence keeps every whiteboard OOP round structured and high-signal."
+    }
+   ]
+  },
   "lld-oop-abstract-class-vs-interface": {
    "title": "OOP interview: abstract class vs interface",
    "topic": "object-oriented-design",

@@ -317,5 +317,8 @@ export const BLURBS = {
   'learn-supply-chain-slsa-lab': "Toggle SBOM, Cosign signature, SLSA provenance, and CVE checks to test Kubernetes admission controller verdicts.",
   'learn-finops-unit-lab': "Compare On-Demand, Savings Plans, Reserved Instances, and Spot pricing across utilization levels to separate rate discounts from idle waste.",
   'learn-dr-chaos-lab': "Switch between Backup and Restore, Pilot Light, Warm Standby, and Active-Active Multi-Region to compare RPO, RTO, and cost.",
-  'learn-load-tail-lab': "Slide parallel backend fan-out N and leaf p99 latency to watch tail-latency probability amplify across microservice calls."
+  'learn-load-tail-lab': "Slide parallel backend fan-out N and leaf p99 latency to watch tail-latency probability amplify across microservice calls.",
+  'lld-solid-coupling-lab': "Compare concrete SDK instantiation against Dependency Inversion with interface injection as payment providers grow.",
+  'lld-pattern-selector-lab': "Pick a design symptom to see the matching GoF pattern, core mechanism, and when not to over-engineer with it.",
+  'lld-concurrency-lock-lab': "Switch between unprotected check-then-act, optimistic CAS versioning, and pessimistic TTL holds under concurrent booking requests."
 };

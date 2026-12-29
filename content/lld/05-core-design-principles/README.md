@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] Ask **"is this the same rule, or does it just look the same?"** before you extract, and **"do I need this yet?"** before you build. Talk to one friend, and keep the guards next to the data.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Order → Customer → Wallet` against a single `Customer.pay()` edge, then run the Python demos below.
 
 ## A puzzle: two copies that agreed, until they did not
@@ -758,19 +760,23 @@ For more practice, take the full quiz set [Core design principles](/practice/qui
 - **Train wreck:** a long call chain such as `a.b().c().d()`.
 - **Speculative generality:** flexibility built for a future that did not arrive.
 
-## One-page cheat sheet
-
-```text
-DRY   Same business rule → one place. Same-looking fields ≠ same domain.
-KISS  Simplest design that passes the requirement. Explain it in one sentence.
-YAGNI Build today. Interface only when the next variant is real.
-LoD   No a.getB().getC(). Tell the friend; hide the chain.
-Rule of Three  Wait for 3 real copies before abstracting.
-Motto  Duplication < wrong abstraction.
-
-Guard next to the data: validate, lock, and null-check inside Wallet/Customer.
-Interview line: "Is this the SAME rule, or does it just LOOK the same?"
-```
+> [!cheatsheet] Core Design Principles (DRY, KISS, YAGNI, LoD) — Master Cheat Sheet
+> ### 1. The Four Principles
+> - **DRY (Don't Repeat Yourself):** One place for the *same business rule*. Same-looking fields do not mean the same domain concept.
+> - **KISS (Keep It Simple):** Choose the simplest design that passes the requirement and can be explained in one sentence.
+> - **YAGNI (You Aren't Gonna Need It):** Build for today; introduce an interface only when a second real variant exists.
+> - **LoD (Law of Demeter):** No `a.getB().getC()` chains—talk to one immediate friend and hide internal navigation.
+>
+> ### 2. Rules of Thumb & Ownership
+> - **Rule of Three:** Wait for three real copies before extracting an abstraction.
+> - **Core Motto:** Duplication is cheaper than the wrong abstraction.
+> - **Guard Next to Data:** Validation, locking, and null checks live inside the owning class (`Wallet`, `Customer`), not in callers.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] Ask "is this the *same* rule, or does it just *look* the same?" before merging code
+> - [ ] Cut speculative frameworks that aren't backed by an immediate requirement
+> - [ ] Replace train-wreck chains (`a.b.c.d()`) with a single method on the direct collaborator
+> - [ ] Place invariants, locks, and guards inside the class that owns the state
 
 ## Check yourself
 
@@ -795,6 +801,12 @@ Interview line: "Is this the SAME rule, or does it just LOOK the same?"
 - [Martin Fowler: TellDontAsk](https://martinfowler.com/bliki/TellDontAsk.html)
 - [Law of Demeter (Wikipedia)](https://en.wikipedia.org/wiki/Law_of_Demeter)
 
+## Summary
+
+- **DRY is about knowledge, not syntax:** Unify duplicated business rules, but wait for three real copies (Rule of Three) before abstracting so you don't create the wrong abstraction.
+- **KISS and YAGNI curb over-engineering:** Build the simplest design that meets current requirements and add interfaces only when a real second variant arrives.
+- **Follow the Law of Demeter:** Tell your immediate collaborator what to do instead of reaching through chains like `a.getB().getC()`.
+- **Keep guards next to the data:** Validation, null checks, and locks belong inside the object that owns the state (`Wallet`, `Customer`), not scattered across callers.
 ## Next
 
 **[06 · Creational Patterns](../06-creational-patterns/README.md)**: Singleton, Factory, Builder, Prototype, and when they earn their complexity.

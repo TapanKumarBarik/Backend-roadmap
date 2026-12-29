@@ -882,7 +882,10 @@ export const PLAYS = {
   'learn-supply-chain-slsa-lab': { kind: 'Playground', title: 'Supply-chain security: SBOM, Cosign signature, SLSA provenance, and CVE gate' },
   'learn-finops-unit-lab': { kind: 'Playground', title: 'Cloud FinOps: commitment discounts vs compute utilization waste' },
   'learn-dr-chaos-lab': { kind: 'Playground', title: 'Disaster recovery spectrum: RPO, RTO, cost, and chaos failover readiness' },
-  'learn-load-tail-lab': { kind: 'Playground', title: 'Performance fan-out tail latency: probability of slow leaf calls across N services' }
+  'learn-load-tail-lab': { kind: 'Playground', title: 'Performance fan-out tail latency: probability of slow leaf calls across N services' },
+  'lld-solid-coupling-lab': { kind: 'Playground', title: 'SOLID & Dependency Inversion: concrete coupling vs injected interface' },
+  'lld-pattern-selector-lab': { kind: 'Playground', title: 'Design patterns: match design symptoms to GoF patterns and misuse traps' },
+  'lld-concurrency-lock-lab': { kind: 'Playground', title: 'LLD concurrency: check-then-act race vs optimistic CAS vs pessimistic hold' }
 };
 
 /** Whether `name` is one of the pieces (not an inherited property of the object). */

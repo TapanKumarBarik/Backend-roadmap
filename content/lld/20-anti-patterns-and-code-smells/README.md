@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Smell, then principle, then the smallest refactoring, under a test.**
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** Paste the "before" `UserManager` into [LLD Studio](/tools/lld-studio/) as a class diagram and count the arrows out of it. PDF: [Anti-Patterns & Code Smells](/notes/lld-study-pack/lld-20-anti-patterns-and-code-smells.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
 
 ## A puzzle: the status anyone can set
@@ -782,18 +784,21 @@ For more practice, take the full quiz set [Anti-patterns and code smells](/pract
 
 ## One-page cheat sheet
 
-```text
-God Object            -> Extract Class by reason-to-change; inject; orchestrate only
-Anemic Domain Model   -> Move behaviour into entity; unrepresentable invalid states
-Train Wreck           -> Hide Delegate / Tell, Don't Ask  (a.b().c().d() -> a.do_it())
-Primitive Obsession   -> Value Object (Email, Money, UserId), validate at construction
-Shotgun Surgery       -> Gather scattered logic (Strategy / one module)
-Feature Envy          -> Move method to the data owner
-Flag Argument         -> Split method or polymorphism
-Speculative Generality-> Delete. Abstract at the 2nd use.
-
-Order of attack: tests -> name the smell -> name the principle -> smallest refactoring -> re-run tests
-```
+> [!cheatsheet] Anti-Patterns & Code Smells — Master Cheat Sheet
+> ### 1. Structural & Domain Smells
+> - **God Object → Extract Class:** Split by reason-to-change, inject small collaborators behind `Protocol`s, and keep the outer service as an orchestrator.
+> - **Anemic Domain Model → Rich Entity:** Move validation and state transitions into the entity so invalid states become unrepresentable.
+> - **Primitive Obsession → Value Object:** Wrap `Email`, `Money`, and `UserId` in immutable value objects that validate at construction.
+>
+> ### 2. Coupling & Over-Abstraction Smells
+> - **Train Wreck → Tell, Don't Ask:** Replace `a.b().c().d()` chains with `a.do_it()` (Hide Delegate).
+> - **Shotgun Surgery & Feature Envy:** Gather scattered branching into a `Strategy` or single module; move methods to the class that owns the data.
+> - **Flag Arguments & Speculative Generality:** Replace boolean flags with split methods or polymorphism; delete unused abstractions and abstract at the second real use.
+>
+> ### 3. Refactoring Verification Checklist
+> - [ ] Write or run characterization tests *before* touching code
+> - [ ] Name the smell and the violated principle aloud
+> - [ ] Apply the smallest safe refactoring, then re-run tests
 
 ## Check yourself
 
@@ -816,6 +821,13 @@ Order of attack: tests -> name the smell -> name the principle -> smallest refac
 - [Refactoring.Guru: Code smells catalogue](https://refactoring.guru/refactoring/smells)
 - [Martin Fowler: Anemic Domain Model](https://martinfowler.com/bliki/AnemicDomainModel.html)
 - [Law of Demeter (Wikipedia)](https://en.wikipedia.org/wiki/Law_of_Demeter)
+
+## Summary
+
+- **Test-backed diagnosis:** Always lock behavior with a test, name the specific smell and principle, and apply the smallest refactoring.
+- **Protect invariants inside types:** Replace primitive obsession with self-validating value objects and anemic models with rich entities that own their state transitions.
+- **Break coupling:** Split God Objects by reason-to-change behind small interfaces, hide train-wreck chains behind *Tell, Don't Ask*, and move envious methods to their data owner.
+- **Resist premature abstraction:** Eliminate flag arguments via polymorphism or split methods, and delete speculative generality until a second concrete use appears.
 
 ## Next
 

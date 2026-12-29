@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Clarify, model, write the hot method, name the lock, say what you skipped. Out loud.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Draw your next practice problem in [LLD Studio](/tools/lld-studio/) in 7 minutes (entities, relationships, the one method that needs a lock), then run the timed dry run at the end of this page. PDF: [LLD Interview Playbook](/notes/lld-study-pack/lld-21-lld-interview-playbook.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-concurrency-and-interview-guide.pdf).
 
 ## A puzzle: the meeting that "clashed" with the next one
@@ -715,20 +717,21 @@ For more practice, take the full quiz set [The LLD interview playbook](/practice
 
 ## One-page cheat sheet
 
-```text
-CLOCK     0-5 clarify | 5-10 entities | 10-20 diagram+methods | 20-35 code | 35-42 trade-offs | 42-45 buffer
-CLARIFY   use cases? scale (1 process / distributed)? threads? actors? OUT of scope? -> write 3 assumptions
-ENTITIES  noun -> entity (identity) / value object (immutable) / drop.  Money = cents.  Time = injected clock.
-DIAGRAM   boxes + 1-line responsibilities, signatures only, MARK the critical section, name pattern + its pain
-CODE      types -> signatures -> hot method -> 3-line demo.  Skip getters and docstrings (say them).
-TRADEOFFS 3 named simplifications + 1 scale story + 1 extension (which class it touches)
-RESCUE    behind? stub + narrate.  twist? "this is the seam".  pushback? concede the true part.  bug? say it first.
-
-NEVER     silent coding | class per noun | pattern bingo | "it's done" | defending instead of discussing
-ALWAYS    narrate | state assumptions | name the lock | name what you skipped
-
-Say aloud: "Here's my assumption... here's the invariant... here's where the lock lives... here's what I skipped."
-```
+> [!cheatsheet] LLD Interview Playbook: 45-Minute Protocol — Master Cheat Sheet
+> ### 1. Timebox & Modeling
+> - **Clock Budget:** `0–5` clarify | `5–10` entities | `10–20` diagram + methods | `20–35` code | `35–42` trade-offs | `42–45` buffer.
+> - **Clarify First:** Ask use cases, scale (single process vs. distributed), concurrency, actors, and out-of-scope items—then write 3 explicit assumptions.
+> - **Entities & Diagram:** Classify nouns into Entity (identity), Value Object (immutable), or drop; use integer cents for money and an injected clock for time. Draw boxes with 1-line responsibilities, signatures only, and mark the critical section.
+>
+> ### 2. Coding, Trade-Offs & Rescue Moves
+> - **Hot-Path Coding:** Write types → signatures → hot method → 3-line demo; skip trivial getters and docstrings (narrate them instead).
+> - **Trade-Offs:** State 3 named simplifications, 1 scale story, and 1 extension point (naming the exact class it touches).
+> - **Rescue Moves:** Behind? Stub and narrate. Twist? Point to the Strategy/State seam. Pushback? Concede the true part. Bug? Call it out first.
+>
+> ### 3. Interview Discipline Checklist
+> - [ ] Never code silently, create a class per noun, or play pattern bingo
+> - [ ] Always narrate assumptions, invariants, lock boundaries, and skipped boilerplate
+> - [ ] Say aloud: *"Here's my assumption... here's the invariant... here's where the lock lives... here's what I skipped."*
 
 ## Check yourself
 
@@ -772,6 +775,13 @@ Say aloud: "Here's my assumption... here's the invariant... here's where the loc
 - [Designing Data-Intensive Applications (book site)](https://dataintensive.net/): the trade-offs vocabulary
 - [Python `bisect` module](https://docs.python.org/3/library/bisect.html)
 - [Refactoring.Guru: Design Patterns](https://refactoring.guru/design-patterns)
+
+## Summary
+
+- **Structured 45-minute pacing:** Budget time across clarification (`0–5`), entities (`5–10`), diagramming (`10–20`), hot-method coding (`20–35`), and trade-offs (`35–42`).
+- **Lead with invariants & locks:** Classify entities vs. value objects early, inject time/money cleanly, and explicitly mark the critical section on your diagram before writing code.
+- **Write the hot path first:** Implement core types, signatures, the hardest concurrent method, and a 3-line driver—narrating skipped boilerplate out loud.
+- **Recover gracefully:** Use stubs when behind, point to Strategy/State seams when requirements shift, and close with concrete simplifications, scaling steps, and extensions.
 
 ## Next
 

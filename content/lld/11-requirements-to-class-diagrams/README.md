@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **Clarify first, name the invariant, keep the diagram small, and put each rule where the data lives.** If you can say "no two bookings overlap in one room" out loud, the rest of the design follows.
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** Redraw the class diagram below in [LLD Studio](/tools/lld-studio/), then add a `BookingPolicy` interface and see which arrows change. PDF: the [Machine Coding Case Studies guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: do these two meetings clash?
@@ -968,21 +970,24 @@ For more practice, take the full quiz set [Requirements to class diagrams](/prac
 - **Exclusion constraint:** a database rule that rejects overlapping ranges.
 - **Out of scope:** what you chose, aloud, not to build.
 
-## One-page cheat sheet
-
-```text
-7 steps      Clarify -> Actors/use cases -> Nouns & verbs -> Responsibilities
-             -> Relationships -> Class diagram (<= 8 boxes) -> Sequence trace + code
-Clarify      Scope, rules, scale, concurrency, time zones, OUT OF SCOPE. State assumptions.
-Invariant    Name it first. Half-open ranges: a.start < b.end and b.start < a.end.
-Classes      Entity (identity) | Value object (TimeRange) | Enum | Service (thin) | Attribute | Discard.
-Behaviour    Lives with the data. The class that owns the schedule owns the rule and the lock.
-Arrows       o-- aggregation | *-- composition | ..> dependency | <|.. realization.
-Concurrency  Lock inside Room. Search is advisory. Many servers -> DB exclusion constraint.
-Extensions   Policy (Strategy), notifications (Observer), recurrence (rule -> occurrences), clock injection.
-
-Opener: "Before I draw anything: what's in scope, and what must never be true?"
-```
+> [!cheatsheet] Requirements to Class Diagrams — Master Cheat Sheet
+> ### 1. The 7-Step Whiteboard Playbook
+> - **Steps 1–4:** Clarify scope → Actors & use cases → Nouns & verbs → CRC responsibilities.
+> - **Steps 5–7:** Relationships → Class diagram (`<= 8` core boxes) → Sequence trace & code.
+> - **Clarify First:** Scope, business rules, scale, concurrency, time zones, and explicit OUT OF SCOPE items.
+>
+> ### 2. Modeling, Concurrency & Extensions
+> - **Name the Invariant:** State it first (e.g., half-open interval overlap: `a.start < b.end and b.start < a.end`).
+> - **Classify Nouns:** Entity (identity) | Value object (`TimeRange`) | Enum | Thin service | Attribute | Discard.
+> - **Behavior with Data:** The class that owns the schedule (`Room`) owns both the overlap rule and its lock.
+> - **Concurrency & Scale:** Lock inside `Room`, treat search as advisory, and use DB exclusion constraints across servers.
+> - **Extensions:** Policy via Strategy, notifications via Observer, recurrence via rule → occurrences, and clock injection for tests.
+>
+> ### 3. Design & Interview Checklist
+> - [ ] State scope, assumptions, and the core invariant before drawing a single box
+> - [ ] Keep the diagram focused (`<= 8` boxes) with accurate `*--`, `o--`, `..>`, and `<|..` arrows
+> - [ ] Put rules and locks inside the data-owning entity rather than anemic services
+> - [ ] Trace at least one end-to-end flow and show clean extension points
 
 ## Check yourself
 
@@ -1009,6 +1014,12 @@ Opener: "Before I draw anything: what's in scope, and what must never be true?"
 - [Class-responsibility-collaboration cards](https://en.wikipedia.org/wiki/Class-responsibility-collaboration_card)
 - [PostgreSQL: exclusion constraints](https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION)
 
+## Summary
+
+- **Clarify and name the invariant first:** Lock down scope, out-of-scope items, and the core rule (such as half-open interval overlap) before drawing boxes.
+- **Follow the 7-step playbook:** Move systematically from actors and use cases to nouns/verbs, CRC responsibilities, relationships, a compact (`<= 8` boxes) class diagram, and a traced code flow.
+- **Put behavior and locks where the data lives:** Entities like `Room` own their schedule invariant and lock, while value objects (`TimeRange`) stay immutable and services stay thin.
+- **Design for scale and extensions:** Treat search as advisory, use DB exclusion constraints across servers, inject clocks for testability, and isolate policies/notifications with Strategy and Observer.
 ## Next
 
 **[12 · Parking Lot & Elevator](../12-parking-lot-and-elevator/README.md)**: apply this playbook end to end on two classic systems.

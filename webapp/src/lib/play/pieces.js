@@ -322,5 +322,8 @@ export const PIECES = {
   'learn-supply-chain-slsa-lab': () => import('./widgets/learnSupplyChainSlsaLab.js'),
   'learn-finops-unit-lab': () => import('./widgets/learnFinopsUnitLab.js'),
   'learn-dr-chaos-lab': () => import('./widgets/learnDrChaosLab.js'),
-  'learn-load-tail-lab': () => import('./widgets/learnLoadTailLatencyLab.js')
+  'learn-load-tail-lab': () => import('./widgets/learnLoadTailLatencyLab.js'),
+  'lld-solid-coupling-lab': () => import('./widgets/lldSolidCouplingLab.js'),
+  'lld-pattern-selector-lab': () => import('./widgets/lldPatternSelectorLab.js'),
+  'lld-concurrency-lock-lab': () => import('./widgets/lldConcurrencyLockLab.js')
 };

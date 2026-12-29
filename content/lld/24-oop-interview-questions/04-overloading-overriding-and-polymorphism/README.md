@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Overloading picks by argument types; overriding picks by the object.** In C#, `new` hides a method and breaks substitution, so use `override`.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `Shape.area()` overridden in `Circle` and `Rect`, then write the overloaded `Area(...)` calls next to it.
 
 
@@ -728,6 +730,69 @@ Polymorphism = reference type X, behaviour of object type Y
 > - I can get overload-like behaviour in Python with defaults, `*args` or `singledispatch`
 > - I can explain `virtual`/`override` against `new` in C# and why `new` breaks substitution
 > - I can give the one-line answer: overloading chooses by arguments, overriding chooses by the object
+
+> [!cheatsheet] Overloading, Overriding & Polymorphism — Master Cheat Sheet
+> ### 1. Dispatch & Semantics
+> - **Overloading:** Same name, different parameter list; resolved at **compile time** (static dispatch) in C#/Java. Python has no overloading—a later `def` overwrites the earlier one.
+> - **Overriding:** Subclass redefines a `virtual`/`abstract` base method with the same signature; resolved at **runtime** (vtable / dynamic dispatch) on the actual object type.
+> - **C# `new` vs `override`:** `override` preserves polymorphism; `new` hides the method so the variable's compile-time type decides which method runs.
+>
+> ### 2. Python & C# Checklist
+> - [ ] Summarize in one line: *overloading chooses by argument types; overriding chooses by the object*
+> - [ ] Use default args, `*args`, or `functools.singledispatch` for overload-like behaviour in Python
+> - [ ] Never use C# `new` method hiding when polymorphic substitution is expected
+> - [ ] Know that `static` methods are resolved on the type, never overridden polymorphically
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Overloading, Overriding & Polymorphism Quiz](/practice/quiz/lld-oop-04-overloading-overriding-polymorphism/).
+
+<details>
+<summary><strong>1. What is the one-line distinction between method overloading and method overriding?</strong></summary>
+
+Overloading chooses the method at compile time based on the argument types/count; overriding chooses the method at runtime based on the actual object type.
+</details>
+
+<details>
+<summary><strong>2. What happens in Python if you define two methods with the same name and different parameter counts in the same class?</strong></summary>
+
+Python does not support method overloading: the second <code>def</code> simply overwrites the first in the class dictionary.
+</details>
+
+<details>
+<summary><strong>3. How do you achieve overload-like behaviour idiomatically in Python?</strong></summary>
+
+Use default parameter values, <code>*args</code>/<code>**kwargs</code>, classmethod factories (e.g., <code>from_string</code>), or <code>functools.singledispatch</code>.
+</details>
+
+<details>
+<summary><strong>4. In C#, what is the difference between <code>override</code> and <code>new</code> on a derived method?</strong></summary>
+
+<code>override</code> participates in runtime virtual dispatch (polymorphism). <code>new</code> hides the base method, so calling through a base-typed variable invokes the base method instead of the derived one, breaking Liskov substitution.
+</details>
+
+<details>
+<summary><strong>5. Can a <code>static</code> method be overridden polymorphically?</strong></summary>
+
+No. Static methods belong to the type rather than an instance and are resolved statically without a vtable; defining the same signature in a subclass only hides the base static method.
+</details>
+
+<details>
+<summary><strong>6. What does <code>sealed override</code> do in C#?</strong></summary>
+
+It overrides a base virtual method for the current class while preventing any further derived classes from overriding that method again.
+</details>
+
+---
+
+## Summary
+
+- **Overloading** resolves at compile time by parameter signature (supported in C#/Java, absent in Python where later `def`s overwrite earlier ones).
+- **Overriding** resolves at runtime via the object's actual type (vtable dispatch in C# with `virtual`/`override`, attribute lookup in Python).
+- In C#, `new` method hiding breaks polymorphic substitution because the reference's static type wins over the runtime object.
+- Idiomatic Python replaces overloading with default arguments, `*args`, named factory `@classmethod`s, or `functools.singledispatch`.
 
 ## Go deeper on the site
 

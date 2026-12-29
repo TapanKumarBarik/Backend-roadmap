@@ -29,6 +29,8 @@ After this lecture you will be able to:
 
 > [!key] **Inherit for identity, compose for behaviour.** If the child cannot stand in for the parent, it is not an is-a.
 
+<!-- play: lld-solid-coupling-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw a `Duck` that inherits `fly()`, then redraw it holding a `FlyBehaviour` and mark what you can swap.
 
 
@@ -767,6 +769,69 @@ Rule: "Favour composition over inheritance" (GoF)
 > - I can draw the diamond and read the Python MRO
 > - I can explain why C# allows one base class but many interfaces
 > - I can finish the answer with "inherit for identity, compose for behaviour"
+
+> [!cheatsheet] Inheritance, Composition & the Diamond Problem — Master Cheat Sheet
+> ### 1. Reuse & Coupling
+> - **Inheritance (*is-a*):** Couples child to parent internals (fragile base class); only valid when Liskov Substitution holds.
+> - **Composition (*has-a*):** Hold a collaborator and delegate; supports runtime swapping, easy unit testing with fakes, and avoids combinatorial subclass explosion.
+> - **Diamond Problem:** `D(B, C)` where both `B` and `C` inherit from `A`. C# forbids multiple class inheritance (interfaces only); Python resolves it deterministically with **C3 Linearization (MRO)**.
+>
+> ### 2. Hierarchy & MRO Checklist
+> - [ ] Default to composition ("favour composition over inheritance"); keep inheritance ≤ 2 levels
+> - [ ] Understand that `super()` in Python calls the **next class in `__mro__`**, not necessarily the direct parent
+> - [ ] Use mixins only as small, stateless, single-purpose capability classes
+> - [ ] Verify Liskov Substitution before extending: if a child cannot stand in for the parent, it is not *is-a*
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Inheritance, Composition & the Diamond Problem Quiz](/practice/quiz/lld-oop-05-inheritance-composition-diamond/).
+
+<details>
+<summary><strong>1. Why do modern designs favour composition over inheritance?</strong></summary>
+
+Composition ("has-a") avoids the fragile base class problem, prevents combinatorial subclass explosion, allows swapping behaviour at runtime, and makes unit testing trivial with fakes.
+</details>
+
+<details>
+<summary><strong>2. What is the "fragile base class" problem?</strong></summary>
+
+When a seemingly safe change to a base class (such as adding a helper call or altering internal call order) silently breaks subclasses that depended on the old internal behaviour.
+</details>
+
+<details>
+<summary><strong>3. What is the Diamond Problem in OOP?</strong></summary>
+
+An ambiguity that arises when class <code>D</code> inherits from both <code>B</code> and <code>C</code>, and both <code>B</code> and <code>C</code> inherit from a common ancestor <code>A</code>—raising the question of which path and how many times <code>A</code> is invoked.
+</details>
+
+<details>
+<summary><strong>4. How does Python resolve the Diamond Problem?</strong></summary>
+
+Through the deterministic <strong>C3 Linearization</strong> algorithm, accessible via <code>ClassName.__mro__</code>, which ensures each ancestor appears once in a consistent precedence order.
+</details>
+
+<details>
+<summary><strong>5. What does <code>super()</code> actually mean in Python multiple inheritance?</strong></summary>
+
+<code>super()</code> delegates to the <em>next</em> class in the current object's MRO (<code>type(self).__mro__</code>), not strictly the lexical parent class.
+</details>
+
+<details>
+<summary><strong>6. How does C# avoid the class Diamond Problem?</strong></summary>
+
+C# allows single class inheritance only, while permitting a class to implement multiple interfaces (which carry no instance fields).
+</details>
+
+---
+
+## Summary
+
+- **Inherit for identity, compose for behaviour:** default to composition (*has-a*) so collaborators can be swapped at runtime and tested in isolation.
+- Deep inheritance trees create **fragile base classes** and combinatorial explosion; keep hierarchies shallow and enforce Liskov Substitution.
+- Python solves multiple-inheritance diamonds via **C3 Linearization (MRO)**, where `super()` advances to the next class in `__mro__`.
+- C# prevents class diamonds by restricting classes to **single inheritance** while allowing multiple interfaces.
 
 ## Go deeper on the site
 

@@ -1,0 +1,417 @@
+{
+  "title": "OOP Interview: Coupling, Cohesion & SOLID as Answers",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/09-coupling-cohesion-and-solid-as-answers/README.md",
+  "description": "Low coupling and high cohesion, answering every SOLID letter with smell -> fix -> trade-off, DIP vs. DI vs. IoC, and YAGNI.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which combination of coupling and cohesion is the goal of good OOP design?",
+      "options": [
+        {
+          "id": "a",
+          "text": "High coupling, low cohesion"
+        },
+        {
+          "id": "b",
+          "text": "Low coupling, high cohesion"
+        },
+        {
+          "id": "c",
+          "text": "Zero coupling, zero cohesion"
+        },
+        {
+          "id": "d",
+          "text": "High coupling, high cohesion"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Classes should be self-contained around one cohesive responsibility and minimally coupled to others."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What three beats make a strong interview answer for any SOLID principle?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Author name, year, book title"
+        },
+        {
+          "id": "b",
+          "text": "A concrete smell/violation, the refactoring fix, and the trade-off (when not to over-apply it)"
+        },
+        {
+          "id": "c",
+          "text": "Five definitions from Wikipedia"
+        },
+        {
+          "id": "d",
+          "text": "Only code with no explanation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Framing SOLID as smell -> fix -> trade-off proves practical engineering judgment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A `UserService` validates input, hashes passwords, writes SQL, and sends welcome emails. Which principle does this violate?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Liskov Substitution Principle"
+        },
+        {
+          "id": "b",
+          "text": "Single Responsibility Principle (SRP)"
+        },
+        {
+          "id": "c",
+          "text": "Interface Segregation Principle"
+        },
+        {
+          "id": "d",
+          "text": "Dependency Inversion Principle"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Four unrelated reasons to change live in one God class; extract focused collaborators."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A checkout method has an ever-growing `if kind == \"card\": ... elif kind == \"upi\": ... elif kind == \"crypto\": ...` block. Which SOLID principle is violated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open/Closed Principle (OCP)"
+        },
+        {
+          "id": "b",
+          "text": "Interface Segregation Principle (ISP)"
+        },
+        {
+          "id": "c",
+          "text": "Liskov Substitution Principle (LSP)"
+        },
+        {
+          "id": "d",
+          "text": "Law of Demeter"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Adding a new payment type forces editing existing tested code instead of extending via a new class."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A subclass overrides `fly()` or `set_width()` and throws `NotSupportedException` / `NotImplementedError`. Which principle is violated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Single Responsibility Principle"
+        },
+        {
+          "id": "b",
+          "text": "Liskov Substitution Principle (LSP)"
+        },
+        {
+          "id": "c",
+          "text": "Open/Closed Principle"
+        },
+        {
+          "id": "d",
+          "text": "Dependency Inversion Principle"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Subtypes must honour the behavioural promises of the base type without surprising callers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A fat `IWorker` interface forces a `RobotWorker` class to implement an empty `eat()` method. Which principle is violated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Single Responsibility Principle"
+        },
+        {
+          "id": "b",
+          "text": "Interface Segregation Principle (ISP)"
+        },
+        {
+          "id": "c",
+          "text": "Liskov Substitution Principle"
+        },
+        {
+          "id": "d",
+          "text": "Open/Closed Principle"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Split fat interfaces into small, client-specific role interfaces (`Workable`, `Feedable`)."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "An `OrderService` directly instantiates `SmtpMailer()` inside `place_order()`. Which principle is violated, and what is the immediate symptom?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ISP; too many files"
+        },
+        {
+          "id": "b",
+          "text": "DIP; `OrderService` is tightly coupled to SMTP I/O and cannot be unit tested without sending real emails"
+        },
+        {
+          "id": "c",
+          "text": "LSP; `SmtpMailer` cannot inherit"
+        },
+        {
+          "id": "d",
+          "text": "YAGNI; it is too abstract"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Depend on a `Mailer` abstraction and inject it from the outside."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do DIP, DI, and an IoC container differ?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They are three names for the same tool"
+        },
+        {
+          "id": "b",
+          "text": "DIP is the principle (depend on abstractions); DI is the technique (passing collaborators in); IoC container is an optional wiring framework"
+        },
+        {
+          "id": "c",
+          "text": "DI is only for Python; DIP is only for C#"
+        },
+        {
+          "id": "d",
+          "text": "IoC container is required to do DI"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "You can practice DIP and constructor DI cleanly with zero IoC framework."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Applying Open/Closed and Dependency Inversion everywhere from day one—even when there is only one concrete implementation—can violate YAGNI and KISS.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Premature interfaces add indirection cost without a real axis of variation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does \"cohesion\" measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "How many lines of code a file has"
+        },
+        {
+          "id": "b",
+          "text": "How strongly the methods and data inside a single class belong together (changing together for the same reason)"
+        },
+        {
+          "id": "c",
+          "text": "How many subclasses a class has"
+        },
+        {
+          "id": "d",
+          "text": "How fast a method runs"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "High cohesion means related rules live together rather than being scattered."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does \"connascence\" or tight coupling look like in practice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Calling a small interface method"
+        },
+        {
+          "id": "b",
+          "text": "One class reaching into another's private representation or requiring coordinated edits across 10 files for one change"
+        },
+        {
+          "id": "c",
+          "text": "Using frozen dataclasses"
+        },
+        {
+          "id": "d",
+          "text": "Writing unit tests with fakes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shotgun surgery is a classic symptom of high coupling and low cohesion."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In the classic Rectangle/Square LSP problem, making `Rectangle` and `Square` immutable (or sharing a read-only `Shape` contract) avoids the mutation contradiction.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Without mutating `set_width`/`set_height`, `Square` no longer breaks `Rectangle`'s width/height independence invariant."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is \"Pure DI\" (Poor Man's DI)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using global static singletons"
+        },
+        {
+          "id": "b",
+          "text": "Manually wiring `new OrderService(new SmtpMailer(), new SqlRepo())` in the composition root without an IoC container"
+        },
+        {
+          "id": "c",
+          "text": "Putting `new` inside every method"
+        },
+        {
+          "id": "d",
+          "text": "Using reflection everywhere"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Pure DI keeps object graphs explicit and fast to trace."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "SRP means every class should have at most one public method.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "SRP means one *reason to change* (one cohesive responsibility/actor), not one method."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which principle says \"don't repeat authoritative business knowledge in two places\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KISS"
+        },
+        {
+          "id": "b",
+          "text": "DRY (Don't Repeat Yourself)"
+        },
+        {
+          "id": "c",
+          "text": "YAGNI"
+        },
+        {
+          "id": "d",
+          "text": "LSP"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "DRY is about single source of truth for knowledge/rules, not blindly merging two accidentally similar lines."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When should you extract an interface to satisfy OCP/DIP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "For every single class in the codebase including DTOs"
+        },
+        {
+          "id": "b",
+          "text": "At boundaries with I/O, external services, or a real axis of variation (especially when there are 2+ implementations or testability needs)"
+        },
+        {
+          "id": "c",
+          "text": "Never"
+        },
+        {
+          "id": "d",
+          "text": "Only in abstract classes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Targeted abstractions at real seams give high leverage without bloat."
+    }
+  ]
+}

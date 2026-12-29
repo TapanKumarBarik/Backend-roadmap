@@ -1,0 +1,409 @@
+{
+  "title": "OOP Interview: Abstract Class vs Interface",
+  "topic": "lld",
+  "difficulty": "intermediate",
+  "module": "lld/24-oop-interview-questions/03-abstract-class-vs-interface/README.md",
+  "description": "Capability contracts vs. shared identity, Python ABC vs. typing.Protocol, C# 8 Default Interface Methods, and design trade-offs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the one-sentence rule for choosing between an interface and an abstract class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always use an abstract class"
+        },
+        {
+          "id": "b",
+          "text": "Prefer the interface for capabilities; reach for an abstract class only when subclasses share state, a constructor rule, or a template algorithm"
+        },
+        {
+          "id": "c",
+          "text": "Use interfaces only for UI code"
+        },
+        {
+          "id": "d",
+          "text": "Use abstract classes when you need multiple inheritance in C#"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Interfaces decouple capabilities across unrelated types; abstract classes share implementation."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What kind of relationship does an interface (`Protocol`) model vs. an abstract class (`ABC`)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Interface = *is-a*; Abstract class = *can-do*"
+        },
+        {
+          "id": "b",
+          "text": "Interface = *can-do* capability; Abstract class = *is-a* core identity"
+        },
+        {
+          "id": "c",
+          "text": "Both model *has-a*"
+        },
+        {
+          "id": "d",
+          "text": "Neither models relationships"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unrelated classes like `EmailSender` and `AuditLogger` can both implement `Notifier` (*can-do*)."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "An abstract class cannot be instantiated directly with `new`, so it is illegal for it to have a constructor.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Abstract classes CAN have constructors; concrete subclasses call them via `super().__init__()` or `: base(...)` to initialize shared state."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Python, what happens when you instantiate a subclass of `abc.ABC` that forgot to implement an `@abstractmethod`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It runs with a no-op stub"
+        },
+        {
+          "id": "b",
+          "text": "Python raises a `TypeError` at instantiation time"
+        },
+        {
+          "id": "c",
+          "text": "It only fails when that method is called"
+        },
+        {
+          "id": "d",
+          "text": "Python ignores `@abstractmethod`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`ABCMeta` blocks instantiation until all abstract methods are implemented."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How does `typing.Protocol` (PEP 544) check conformance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nominal subtyping (must explicitly inherit from the Protocol)"
+        },
+        {
+          "id": "b",
+          "text": "Structural subtyping (checked by shape/method signatures without inheriting)"
+        },
+        {
+          "id": "c",
+          "text": "Only at runtime via `isinstance`"
+        },
+        {
+          "id": "d",
+          "text": "By scanning comments"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Any class with the matching methods satisfies a `Protocol` with zero inheritance coupling."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why did C# 8 introduce Default Interface Methods (DIMs)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To let interfaces store instance fields"
+        },
+        {
+          "id": "b",
+          "text": "To let library authors add new methods to published interfaces with a default body without breaking existing implementers"
+        },
+        {
+          "id": "c",
+          "text": "To remove classes from C#"
+        },
+        {
+          "id": "d",
+          "text": "To disable polymorphism"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "DIMs solve interface evolution, though interfaces still cannot hold instance state."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In C#, a class can inherit from multiple abstract classes at the same time.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "C# supports single class inheritance only, while allowing a class to implement multiple interfaces."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which design pattern is a classic reason to use an abstract class?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Singleton"
+        },
+        {
+          "id": "b",
+          "text": "Template Method (shared algorithm skeleton with abstract hook steps)"
+        },
+        {
+          "id": "c",
+          "text": "Null Object"
+        },
+        {
+          "id": "d",
+          "text": "Builder"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An abstract base defines the invariant workflow and delegates variable steps to subclasses."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is a key trap with C# 8 Default Interface Methods?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They cannot be compiled"
+        },
+        {
+          "id": "b",
+          "text": "They can introduce diamond-like ambiguity if two interfaces provide conflicting default implementations"
+        },
+        {
+          "id": "c",
+          "text": "They make classes immutable"
+        },
+        {
+          "id": "d",
+          "text": "They delete constructors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The compiler requires explicit disambiguation or override when two interfaces clash."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should an interviewer NOT be impressed if you only say \"abstract classes can have code, interfaces cannot\"?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because interfaces have always had fields"
+        },
+        {
+          "id": "b",
+          "text": "Because C# 8+ and Java 8+ allow default methods in interfaces; the real distinction is state, constructors, and coupling"
+        },
+        {
+          "id": "c",
+          "text": "Because abstract classes cannot have code"
+        },
+        {
+          "id": "d",
+          "text": "Because Python has no interfaces"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Focusing on state, constructor invariants, and coupling shows architectural depth over syntax trivia."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Pure duck typing in Python requires inheriting from `abc.ABC`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Duck typing relies on an object having the expected methods at runtime without any shared base class."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You have `Car`, `Drone`, and `Person`, and all three need to be `Trackable` (provide `location()`). What should `Trackable` be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An abstract class `Vehicle`"
+        },
+        {
+          "id": "b",
+          "text": "An interface / `Protocol` (`Trackable`)"
+        },
+        {
+          "id": "c",
+          "text": "A static class"
+        },
+        {
+          "id": "d",
+          "text": "A global dictionary"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`Car`, `Drone`, and `Person` share no core identity or state; `Trackable` is a pure *can-do* capability."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You have `SqlConnection`, `PostgresConnection`, and `SqliteConnection` sharing retry policy state, connection string validation in the constructor, and an `execute_with_retry()` skeleton. What should the base be?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An interface with no code"
+        },
+        {
+          "id": "b",
+          "text": "An abstract base class (`DatabaseConnection`)"
+        },
+        {
+          "id": "c",
+          "text": "A static helper"
+        },
+        {
+          "id": "d",
+          "text": "A tuple"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Shared fields, constructor invariant validation, and a template algorithm are the exact reasons to use an abstract class."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "An interface / `Protocol` can hold per-instance mutable fields in C#.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Interfaces define contracts (and optional default methods), not per-instance fields."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Python, if `SlackNotifier` implements `send(msg)` without inheriting from `Notifier(Protocol)`, what is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Static type checkers (mypy/pyright) accept `SlackNotifier` wherever `Notifier` is expected"
+        },
+        {
+          "id": "b",
+          "text": "Python raises `TypeError`"
+        },
+        {
+          "id": "c",
+          "text": "`SlackNotifier` becomes abstract"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be instantiated"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Structural subtyping checks the method shape rather than the inheritance chain."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to existing implementers when you add a required (non-default) method to a published interface?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing"
+        },
+        {
+          "id": "b",
+          "text": "All existing implementers fail to compile / break until updated"
+        },
+        {
+          "id": "c",
+          "text": "The runtime stubs it automatically"
+        },
+        {
+          "id": "d",
+          "text": "It becomes private"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Adding a non-default method to an interface is a breaking change for all implementers."
+    }
+  ]
+}

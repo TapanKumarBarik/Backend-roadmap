@@ -1,0 +1,417 @@
+{
+  "title": "OOP Interview: Rapid-Fire Revision Sheet",
+  "topic": "lld",
+  "difficulty": "advanced",
+  "module": "lld/24-oop-interview-questions/10-rapid-fire-oop-revision-sheet/README.md",
+  "description": "Fast, exact 30-second answers across all 7 OOP domains: attribute lookup, isinstance/issubclass, reference copy, mutable defaults, floats, MRO, and dispatch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In Python, if `class A: x = 1`, `a = A()`, and `a.x = 2`, what is `A.x` and `a.x`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`A.x` is `2`, `a.x` is `2`"
+        },
+        {
+          "id": "b",
+          "text": "`A.x` is `1`, `a.x` is `2` (instance attribute shadows class attribute)"
+        },
+        {
+          "id": "c",
+          "text": "Both raise `AttributeError`"
+        },
+        {
+          "id": "d",
+          "text": "`A.x` is `1`, `a.x` is `1`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Instance attributes live in `a.__dict__` and shadow class attributes on lookup."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Given `class Base: pass` and `class Child(Base): pass`, what are `isinstance(Child(), Base)` and `issubclass(Base, Child)`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both `True`"
+        },
+        {
+          "id": "b",
+          "text": "`True` and `False`"
+        },
+        {
+          "id": "c",
+          "text": "`False` and `True`"
+        },
+        {
+          "id": "d",
+          "text": "Both `False`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A `Child` instance is an instance of `Base`, but `Base` is not a subclass of `Child`."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Python, after `a = [1, 2]; b = a; b.append(3)`, what is `a`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`[1, 2]`"
+        },
+        {
+          "id": "b",
+          "text": "`[1, 2, 3]`"
+        },
+        {
+          "id": "c",
+          "text": "`[3]`"
+        },
+        {
+          "id": "d",
+          "text": "Raises `TypeError`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Assignment copies the reference, not the list; `a` and `b` name the exact same list object."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `def f(x, acc=[]): acc.append(x); return acc` a bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lists cannot be returned"
+        },
+        {
+          "id": "b",
+          "text": "The default list is created once at `def` time and shared across all calls that omit `acc`"
+        },
+        {
+          "id": "c",
+          "text": "It only works once"
+        },
+        {
+          "id": "d",
+          "text": "It mutates `x`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use `acc=None` and initialize `acc = []` inside the function."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does `0.1 + 0.2 == 0.3` evaluate to `False` in IEEE 754 floating-point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Python has a bug in `+`"
+        },
+        {
+          "id": "b",
+          "text": "`0.1` and `0.2` have no exact finite binary representation; use `math.isclose()` or `Decimal`/cents"
+        },
+        {
+          "id": "c",
+          "text": "`==` compares memory addresses on floats"
+        },
+        {
+          "id": "d",
+          "text": "Floats are rounded to integers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Never use exact `==` on floats for money or measurements."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In C#, what does `Base b = new Derived(); b.Show();` print if `Derived` defines `public new void Show()`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Derived.Show`"
+        },
+        {
+          "id": "b",
+          "text": "`Base.Show` (because `new` hides instead of overriding, so static type `Base` wins)"
+        },
+        {
+          "id": "c",
+          "text": "Compiler error"
+        },
+        {
+          "id": "d",
+          "text": "Both methods run"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`new` breaks polymorphic substitution; `override` is required for runtime dispatch."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "In Python, defining `__eq__` without `__hash__` leaves `__hash__` inherited from `object`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Python sets `__hash__ = None` when `__eq__` is defined alone, making instances unhashable."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a Python diamond `class D(B, C)` where `B(A)` and `C(A)`, what is `D.__mro__`?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`(D, B, A, C, object)`"
+        },
+        {
+          "id": "b",
+          "text": "`(D, B, C, A, object)`"
+        },
+        {
+          "id": "c",
+          "text": "`(D, A, B, C, object)`"
+        },
+        {
+          "id": "d",
+          "text": "`(A, B, C, D, object)`"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "C3 Linearization visits `D`, then `B`, then `C`, and `A` once after both subclasses."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the ideal structure for a rapid-fire OOP interview answer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A 5-minute lecture covering every edge case"
+        },
+        {
+          "id": "b",
+          "text": "One crisp sentence, one tiny example, then stop and wait for the follow-up"
+        },
+        {
+          "id": "c",
+          "text": "Only reciting textbook definitions"
+        },
+        {
+          "id": "d",
+          "text": "Writing 100 lines of boilerplate first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Short and exact beats long and vague in rapid-fire screening."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A Python `tuple` containing a `list`, like `t = ([1], 2)`, is completely immune to mutation of its elements.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The tuple's references cannot be rebound, but the inner list can still be mutated (`t[0].append(3)`)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In C#, where are `struct` values vs. `class` objects typically allocated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both are always on the stack"
+        },
+        {
+          "id": "b",
+          "text": "`struct` is a value type (inline/stack unless boxed or inside a class); `class` is a heap-allocated reference type"
+        },
+        {
+          "id": "c",
+          "text": "`class` is on the stack; `struct` is on the heap"
+        },
+        {
+          "id": "d",
+          "text": "Both are stored in SQL"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Value types avoid heap allocation until boxed or stored as fields of a reference type."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is the difference between `super().__init__()` in Python and `: base()` in C#?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In Python `super()` calls the next class in the MRO; in C# `: base()` calls the single direct base class constructor"
+        },
+        {
+          "id": "b",
+          "text": "They are identical because Python only has single inheritance"
+        },
+        {
+          "id": "c",
+          "text": "C# `base()` skips the parent constructor"
+        },
+        {
+          "id": "d",
+          "text": "Python `super()` skips `object`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "MRO-aware `super()` is what makes cooperative multiple inheritance work in Python."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "In Python, `b = a[:]` or `b = list(a)` creates a shallow copy of list `a`, so mutating `b.append(3)` does not mutate `a`.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Shallow copy creates a new outer list, though nested mutable elements are still shared."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which C# keyword prevents a class from being inherited at all?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`static` or `sealed`"
+        },
+        {
+          "id": "b",
+          "text": "`virtual`"
+        },
+        {
+          "id": "c",
+          "text": "`protected`"
+        },
+        {
+          "id": "d",
+          "text": "`abstract`"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both `sealed` (cannot inherit) and `static` (implicitly sealed + abstract) block inheritance."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is `getattr(obj, \"attr\", None)` or `hasattr` used less often than polymorphism in OOP?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Checking attributes/types externally pushes behaviour out of the object instead of calling a shared method"
+        },
+        {
+          "id": "b",
+          "text": "`getattr` is illegal in Python 3"
+        },
+        {
+          "id": "c",
+          "text": "`hasattr` mutates the object"
+        },
+        {
+          "id": "d",
+          "text": "It deletes the attribute"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Prefer calling a polymorphic contract over branching on `isinstance` or `hasattr`."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens when a C# `using var conn = new DbConnection();` block exits via an exception?",
+      "options": [
+        {
+          "id": "a",
+          "text": "`Dispose()` is skipped"
+        },
+        {
+          "id": "b",
+          "text": "`Dispose()` is still guaranteed to run in the compiler-generated `finally` block"
+        },
+        {
+          "id": "c",
+          "text": "The GC deletes the database"
+        },
+        {
+          "id": "d",
+          "text": "The exception is swallowed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "`using` compiles to `try { ... } finally { ((IDisposable)conn)?.Dispose(); }`."
+    }
+  ]
+}

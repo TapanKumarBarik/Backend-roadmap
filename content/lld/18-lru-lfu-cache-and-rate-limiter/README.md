@@ -25,6 +25,8 @@ After this lecture you will be able to:
 
 > [!key] **If two structures must stay in sync, put them behind one lock and one method.**
 
+<!-- play: cache-eviction-lab -->
+
 > [!tip] **Try it:** see the four algorithms side by side in the [Rate Limiting simulator](/tools/rate-limiting/) and sketch `Cache → EvictionPolicy` in [LLD Studio](/tools/lld-studio/). PDF: [LRU/LFU Cache & Rate Limiter](/notes/lld-study-pack/lld-case-18-lru-lfu-cache-and-rate-limiter.pdf) or the [Complete Guide](/notes/lld-study-pack/lld-machine-coding-complete-guide.pdf).
 
 ## A puzzle: which key is evicted?
@@ -1280,18 +1282,22 @@ For more practice, take the full quiz set [Cache and rate limiter](/practice/qui
 
 ## One-page cheat sheet
 
-```text
-LRU        map key->node + doubly linked list (sentinels). get/put O(1). get is a WRITE -> one lock.
-LFU        key->freq, freq->ordered bucket, min_freq tracked incrementally. ties: oldest in bucket.
-           delete empty buckets; new key => min_freq = 1.
-POLICY     EvictionPolicy Strategy: on_access / on_insert / on_remove / victim.
-WEIGHT     evict while used > capacity; refuse weight > capacity BEFORE evicting.
-LIMITER    token bucket: tokens, last_refill; lazy refill; inject a monotonic clock.
-           fixed window: 2x boundary burst. sliding counter: prev*(w-elapsed)/w + cur.
-DISTRIBUTED one Redis Lua script (read-refill-decide-write) + PEXPIRE.
-STATE      expire idle keys; a full bucket == a new key.
-Say aloud: "Two structures in sync, one lock, one method; the limiter's clock is injected."
-```
+> [!cheatsheet] LRU / LFU Cache & Rate Limiter — Master Cheat Sheet
+> ### 1. O(1) Cache Structures & Policies
+> - **LRU:** Hash map (`key → node`) + doubly linked list with sentinels (`O(1)` `get`/`put`). `get` mutates order, so use one lock (a read-write lock does not help).
+> - **LFU:** `key → freq`, `freq → ordered bucket`, and incremental `min_freq` (new key sets `min_freq = 1`; delete empty buckets; break ties by oldest in bucket).
+> - **Pluggable Policy & Weight:** `EvictionPolicy` Strategy (`on_access`, `on_insert`, `on_remove`, `victim`); for weighted entries, refuse `weight > capacity` *before* evicting.
+>
+> ### 2. Rate Limiters & Distributed Atomicity
+> - **Token Bucket:** Track `tokens` and `last_refill`; refill lazily using an **injected monotonic clock**.
+> - **Boundary Burst Fix:** Fixed windows allow a 2x burst at boundaries; sliding window counter (`prev * (w - elapsed) / w + cur`) smooths it cheaply.
+> - **Distributed State:** Use one Redis Lua script (`read → refill → decide → write`) + `PEXPIRE` to expire idle keys (a full bucket equals a new key).
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Guard map + ordering structure behind a single lock
+> - [ ] Update LFU `min_freq` incrementally without scanning buckets
+> - [ ] Inject a monotonic clock into rate limiters and expire idle keys
+> - [ ] Say aloud: *"Two structures in sync, one lock, one method; the limiter's clock is injected."*
 
 ## Check yourself
 
@@ -1315,6 +1321,13 @@ Say aloud: "Two structures in sync, one lock, one method; the limiter's clock is
 - [Redis: Lua scripting](https://redis.io/docs/latest/develop/interact/programmability/eval-intro/)
 - [Caffeine: TinyLFU design](https://github.com/ben-manes/caffeine/wiki/Design)
 - [Stripe: Scaling your API with rate limiters](https://stripe.com/blog/rate-limiters)
+
+## Summary
+
+- **O(1) synchronized cache:** Pair a hash map with a doubly linked list (LRU) or frequency-indexed ordered buckets with incremental `min_freq` (LFU) behind one lock, since `get()` is a write.
+- **Pluggable eviction & weights:** Extract `EvictionPolicy` as a Strategy and reject items exceeding total capacity before evicting existing entries.
+- **Deterministic rate limiting:** Implement token bucket with lazy refill on an injected monotonic clock, or use a sliding window counter to eliminate fixed-window 2x boundary bursts.
+- **Distributed safety:** Execute multi-server rate-limit checks in a single atomic Redis Lua script and set `PEXPIRE` on idle keys to bound memory.
 
 ## Next
 

@@ -27,6 +27,8 @@ After this lecture you will be able to:
 
 > [!key] **Flip the state first, call the slow hardware outside the lock, and make every failure path an explicit transition.**
 
+<!-- play: lld-concurrency-lock-lab -->
+
 > [!tip] **Try it:** In [LLD Studio](/tools/lld-studio/), draw `VendingMachine → VendingState` with `Idle`, `HasMoney`, `Dispensing`. PDF: [Library & Vending Machine case study](/notes/lld-study-pack/lld-case-13-library-and-vending-machine.pdf). More hands-on: [Vending Machine](/practice/code/lld-vending-machine/).
 
 ## A puzzle: cancel while the motor runs
@@ -909,18 +911,21 @@ For more practice, take the full quiz set [Vending machine and the State pattern
 
 ## One-page cheat sheet
 
-```text
-States      Idle -> HasMoney -> Dispensing -> HasMoney | Idle   (stateless singletons)
-Context     balance, slots, selected, lock
-Rule        flip to Dispensing BEFORE hardware; slow I/O OUTSIDE the lock
-Cancel      refunds only in Idle/HasMoney; rejected in Dispensing
-Jam         keep balance, mark slot jammed;  power loss -> intent log + sensor
-Money       integer cents
-Not a state SoldOut is data on a slot
-
-Decision test:  "Do the same methods behave differently per status?"
-                no  -> enum + guards        yes -> State objects
-```
+> [!cheatsheet] Vending Machine (State Pattern) — Master Cheat Sheet
+> ### 1. State Machine & Context
+> - **Stateless Singletons:** `Idle → HasMoney → Dispensing → HasMoney | Idle` with `balance`, `slots`, `selected`, and `lock` held on the machine context.
+> - **Data vs. State:** `SoldOut` is slot data (quantity `0`), not a machine-wide state.
+> - **Enum vs. State Test:** Ask *"Do the same methods behave differently per status?"*—no → `Enum` + guards; yes → `State` objects.
+>
+> ### 2. Hardware I/O & Failure Paths
+> - **Flip Before Hardware:** Transition to `Dispensing` inside the lock, then release the lock before calling slow motor/dispenser hardware.
+> - **Explicit Failure Transitions:** Reject `cancel` while `Dispensing`; on jam, preserve `balance` and mark the slot jammed; recover from power loss via an intent log + sensor check.
+> - **Exact Money:** Track all balances and prices in integer cents.
+>
+> ### 3. Interview Verification Checklist
+> - [ ] Flip state to `Dispensing` *before* releasing the lock for hardware I/O
+> - [ ] Reject concurrent `cancel()` or `insert_coin()` calls during `Dispensing`
+> - [ ] Handle motor jams and power-loss recovery explicitly without losing user balance
 
 ## Check yourself
 
@@ -944,6 +949,13 @@ Decision test:  "Do the same methods behave differently per status?"
 - [Refactoring Guru: State](https://refactoring.guru/design-patterns/state)
 - [Wikipedia: Finite-state machine](https://en.wikipedia.org/wiki/Finite-state_machine)
 - [Martin Fowler: Money pattern](https://martinfowler.com/eaaCatalog/money.html)
+
+## Summary
+
+- **State pattern for changing behavior:** Model `Idle`, `HasMoney`, and `Dispensing` as stateless state singletons because operations like `cancel()` and `select()` behave differently in each state.
+- **Lock-free hardware calls:** Flip the machine state to `Dispensing` under the lock, release the lock, run the slow dispenser motor, then re-acquire the lock to finalize.
+- **Explicit failure paths:** Reject cancellations during `Dispensing`, preserve user balance on slot jams, and use an intent log plus drop-sensor check for power-loss recovery.
+- **Clean boundaries:** Keep `SoldOut` as per-slot inventory data rather than a machine state, and represent all currency in integer cents.
 
 ## Next
 
