@@ -1,11 +1,34 @@
 # Internal Developer Portals
 
-> **Prerequisites:** [Module 01](../01-designing-a-golden-path/README.md), Git/CI/GitOps ([Track 10](../../10-cicd-and-gitops/README.md)), Observability ([Track 12](../../12-observability-deep-dive/README.md)), and Entra ID ([Track 16](../../16-identity-deep-dive/README.md)).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Platform Engineers, Backend Engineers, Developer Experience Leads.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 3 of 9** · Prerequisites: Golden Path Design (`learn/24-platform-engineering`), CI/CD & GitOps (`learn/10-cicd-and-gitops`), Observability (`learn/12-observability-deep-dive`), Entra ID (`learn/16-identity-deep-dive`)
+
+> [!sixty]
+> 1. **An IDP is an aggregation front door, not a tool replacement.** Backstage stitches GitHub Actions, ArgoCD, Grafana, Terraform, and Entra ID into one service-centric view without replacing them.
+> 2. **Keep `catalog-info.yaml` in each service's own Git repo.** Metadata that lives next to the code stays fresh in PRs instead of rotting in a disconnected spreadsheet.
+> 3. **The Scaffolder turns golden paths into clickable self-service.** Forms collect minimal inputs, render the template, open a repo/PR, and register the new entity in the catalog automatically.
+> 4. **TechDocs puts documentation next to the code.** Markdown runbooks and platform guides render directly on the service's catalog page.
+> 5. **Validate `owner` against real Entra ID groups.** Unvalidated owner strings rot into dangling teams, breaking incident escalation during P0 outages.
 
 > [!TIP]
 > **The Golden Rule of Internal Developer Portals:** Treat the portal as an **aggregation and orchestration front door** rather than a replacement for underlying tools; keep `catalog-info.yaml` and **TechDocs** inside each service's own repository so metadata stays current with code PRs, and validate every `owner` against **real Entra ID groups** so your catalog never rots into confidently-wrong data.
+
+---
+
+## Roadmap
+
+A golden-path template sitting in a Git repository still requires developers to know it exists and run CLI scripts correctly. An Internal Developer Portal (IDP) like Backstage turns your platform into a discoverable, self-service front door.
+
+After this lecture you will be able to:
+- Model software entities (`Component`, `API`, `System`, `Resource`, `Group`) using `catalog-info.yaml` files co-located in service repos.
+- Wire a Backstage Scaffolder `template.yaml` to turn Module 01's golden path into a self-service form.
+- Co-locate service and platform documentation using TechDocs (`mkdocs.yml` + `backstage.io/techdocs-ref`).
+- Connect ArgoCD, Grafana, and Entra ID plugins via entity annotations while avoiding stale ownership metadata.
+
+> [!key]
+> Keep `catalog-info.yaml` and TechDocs in each service's own repo, validate `spec.owner` against real Entra ID groups, and treat the portal as a thin aggregation layer over your existing tools.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -74,6 +97,12 @@ For a platform team this matters twice over: your *platform's own* documentation
 A crucial design principle: the portal is an **aggregation and orchestration layer**, not a replacement for the tools underneath. It doesn't run your pipelines — it links to and shows the status of the GitHub Actions runs from [track 10](../../10-cicd-and-gitops/README.md). It doesn't store your metrics — it embeds the Grafana dashboards from [track 12](../../12-observability-deep-dive/README.md). It doesn't own identity — it federates with Entra ID from [track 16](../../16-identity-deep-dive/README.md) for sign-in and to know who owns what. It does this through **plugins**: each integration (Kubernetes, ArgoCD, Grafana, PagerDuty, Azure) is a plugin that surfaces that tool's data on the catalog entity.
 
 Understanding this keeps you from a common trap: trying to make the portal *do* everything itself. The portal's value is precisely that it *doesn't* — it's the thin, unified human interface over the deep stack you already built. Its own reliability, however, becomes critical: if the portal (and especially the scaffolder) is down, self-service stops for everyone, which is why the platform's portal needs its own SLO ([module 05](../05-platform-observability-and-slos/README.md)).
+
+> [!model]
+> Think of an Internal Developer Portal like **an airport departure board and check-in kiosk**: the kiosk doesn't fly the plane (ArgoCD), pump the fuel (Terraform), or monitor the weather (Grafana)—it gives travelers one unified front door that aggregates status and lets them check in cleanly.
+
+> [!pitfall]
+> **Allowing free-text `spec.owner` strings in `catalog-info.yaml` without Entra ID group sync.** When teams rename or disband, orphaned owner names stay in the catalog—leaving on-call engineers staring at dead PagerDuty/Slack links during a P0 outage.
 
 ---
 
@@ -626,6 +655,92 @@ Closed book. Cover the answers and write each out before checking. These mix eve
 10. E.g. time-to-first-deploy for a new service, lead time from commit to prod (DORA), self-service rate / ticket volume, number of teams adopted. Output (infra shipped) is wrong because a platform can ship tons of infra nobody adopts — success is customer outcomes, not team output.
 
 </details>
+
+---
+
+> [!cheatsheet] Internal Developer Portals — Master Cheat Sheet
+> ### 1. Four Portal Pillars (Backstage)
+> - **Software Catalog**: `catalog-info.yaml` in each repo (`Component`, `API`, `System`, `Resource`, `Group`).
+> - **Scaffolder**: `template.yaml` form + actions (`fetch:template`, `publish:*`, `catalog:register`).
+> - **TechDocs**: `docs/*.md` + `mkdocs.yml` + `backstage.io/techdocs-ref: dir:.`.
+> - **Plugins**: Annotations (`argocd/app-name`, `prometheus.io/rule`) link live ArgoCD/Grafana state.
+>
+> ### 2. Governance & Hygiene
+> - **Entra ID sync**: Sync org groups so `spec.owner` must match a real, active group.
+> - **Thin aggregation**: Never reimplement CI or metrics inside the portal; index existing tools.
+>
+> ### 3. Portal Readiness Checklist
+> - [ ] `catalog-info.yaml` validated in CI against schema and active Entra ID owner groups
+> - [ ] Golden-path template registered in Scaffolder and smoke-tested end-to-end
+> - [ ] Platform's own docs published via TechDocs
+> - [ ] Portal availability and scaffolder success rate covered by platform SLOs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should `catalog-info.yaml` live inside each service's own Git repository rather than a central platform database?**  
+> Storing `catalog-info.yaml` next to the code means ownership, API dependencies, and annotations are reviewed in the same pull requests as code changes, preventing the catalog from drifting out of date like a separate wiki or spreadsheet.
+
+> [!interview]
+> **How do you prevent an Internal Developer Portal from turning into a bloated monolith that tries to replace CI, GitOps, and monitoring?**  
+> Keep the portal strictly as an **aggregation and orchestration layer**: use entity annotations and plugins to surface live status from GitHub Actions, ArgoCD, and Grafana, and use Scaffolder actions to trigger existing repos/pipelines rather than reimplementing them.
+
+> [!interview]
+> **During a P0 outage, an on-call engineer looks up the failing service in Backstage, only to find the listed `owner` team no longer exists. How do you prevent this?**  
+> Sync `Group` entities from your identity provider (Entra ID) and enforce a CI validation check on `catalog-info.yaml` that rejects PRs or flags scorecards when `spec.owner` does not resolve to an active group.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Internal Developer Portals Quiz](/practice/quiz/learn-plat-02-internal-dev-portals/).
+
+<details>
+<summary><strong>1. Where does `catalog-info.yaml` live in a Backstage-style software catalog?</strong></summary>
+
+Inside each service's own Git repository alongside its source code, so metadata stays versioned and current with PRs.
+</details>
+
+<details>
+<summary><strong>2. What are the three main phases of a Backstage Scaffolder `template.yaml` execution?</strong></summary>
+
+Collect user inputs via form parameters, render the golden-path skeleton (`fetch:template`), and publish/register the new repo and catalog entity (`publish:*` + `catalog:register`).
+</details>
+
+<details>
+<summary><strong>3. How does TechDocs keep documentation from going stale?</strong></summary>
+
+It treats docs as code (`docs/*.md` + `mkdocs.yml` in the service repo), so docs are updated in the same PR as code changes and rendered on the service's catalog page.
+</details>
+
+<details>
+<summary><strong>4. How do Backstage plugins know which ArgoCD app or Grafana dashboard belongs to a service?</strong></summary>
+
+Through entity metadata annotations in `catalog-info.yaml` (such as `argocd/app-name` or `grafana/dashboard-selector`).
+</details>
+
+<details>
+<summary><strong>5. Why must `spec.owner` be validated against Entra ID groups?</strong></summary>
+
+To prevent dangling or misspelled team names that break ownership queries and P0 incident escalation.
+</details>
+
+<details>
+<summary><strong>6. True or False: An Internal Developer Portal should replace ArgoCD and GitHub Actions by running builds and deployments itself.</strong></summary>
+
+False. The portal aggregates and orchestrates existing delivery and observability tools rather than replacing them.
+</details>
+
+---
+
+## Summary
+
+- **An IDP is the platform's front door**, aggregating catalog, scaffolding, docs, and live tool status in one view.
+- **Co-locate `catalog-info.yaml` and TechDocs** inside each service repo so metadata and docs stay fresh.
+- **Validate `spec.owner` against Entra ID** to prevent catalog rot and broken incident routing.
+- **Monitor the portal itself with SLOs**, because a broken scaffolder blocks self-service across the org.
 
 ---
 

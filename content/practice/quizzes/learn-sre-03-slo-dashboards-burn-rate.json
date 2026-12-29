@@ -1,0 +1,213 @@
+{
+  "title": "SLO Dashboards and Multi-Burn-Rate Alerting",
+  "topic": "sre",
+  "difficulty": "advanced",
+  "module": "learn/20-sre-practices/03-slo-dashboards-and-burn-rate-alerts/README.md",
+  "description": "Burn-rate math, Google SRE's 14.4x/6x/2x MWMBR matrix, dual-window auto-reset, low-traffic guards, and Alertmanager inhibition.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does a Burn Rate (B) of 1.0 mean for a 30-day Error Budget?",
+      "options": [
+        { "id": "a", "text": "The service is consuming its error budget at the exact pace that exhausts 100% in 30 days" },
+        { "id": "b", "text": "The service has 0% errors" },
+        { "id": "c", "text": "The budget will exhaust in 1 hour" },
+        { "id": "d", "text": "The SLO is 99.0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "B = e_actual / (1 - SLO). When B = 1.0, T_exhaust = 30d / 1.0 = 30 days."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For a 99.95% SLO (0.05% allowed error rate), what instantaneous error rate corresponds to a 14.4x burn rate?",
+      "options": [
+        { "id": "a", "text": "0.72%" },
+        { "id": "b", "text": "14.4%" },
+        { "id": "c", "text": "0.05%" },
+        { "id": "d", "text": "7.20%" }
+      ],
+      "answer": ["a"],
+      "explanation": "e_threshold = 14.4 * (1 - 0.9995) = 14.4 * 0.0005 = 0.0072 = 0.72%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why does Google SRE use 14.4x as the P1 fast-burn multiplier over a 1-hour window (for a 720-hour 30-day budget)?",
+      "options": [
+        { "id": "a", "text": "At 14.4x, 1 hour consumes exactly 2% of the 30-day error budget" },
+        { "id": "b", "text": "14.4 is the default Prometheus scrape interval" },
+        { "id": "c", "text": "At 14.4x, the budget exhausts in 1 hour" },
+        { "id": "d", "text": "It equals 100% / 7 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "(14.4 * 1h) / 720h = 0.02 = 2.0% of the monthly budget consumed in 1 hour."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "At a constant 14.4x burn rate, how long does it take to exhaust 100% of a 30-day (720-hour) error budget?",
+      "options": [
+        { "id": "a", "text": "50 hours" },
+        { "id": "b", "text": "1 hour" },
+        { "id": "c", "text": "24 hours" },
+        { "id": "d", "text": "120 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "T_exhaust = W / B = 720h / 14.4 = 50 hours."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does MWMBR require BOTH a Long Window (1h) AND a Short Window (5m) to exceed the burn-rate threshold?",
+      "options": [
+        { "id": "a", "text": "To confirm meaningful budget burn occurred (1h) while ensuring the alert auto-resolves within ~5 minutes of recovery instead of lingering for 55 minutes" },
+        { "id": "b", "text": "Because Prometheus cannot evaluate single-window rules" },
+        { "id": "c", "text": "To double the number of pages sent to on-call" },
+        { "id": "d", "text": "To bypass Alertmanager grouping" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single 1h window stays elevated for 55 minutes after a 5-minute outage ends; pairing with a 5m window (1:12 ratio) gives fast reset."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Google SRE's standard 30-day MWMBR matrix, what windows and action correspond to a 6.0x burn rate?",
+      "options": [
+        { "id": "a", "text": "Long 6h / Short 30m -> P2 Page (burns 5% in 6h)" },
+        { "id": "b", "text": "Long 1h / Short 5m -> P1 Page (burns 2% in 1h)" },
+        { "id": "c", "text": "Long 3d / Short 6h -> P3 Ticket (burns 10% in 3d)" },
+        { "id": "d", "text": "Long 30d / Short 3d -> Weekly Digest" }
+      ],
+      "answer": ["a"],
+      "explanation": "6.0x over 6h consumes (6 * 6) / 720 = 5% of the budget and pairs with a 30m short window for P2 paging."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What action is appropriate for a slow 2.0x burn rate (3d long / 6h short, burning 10% in 3 days)?",
+      "options": [
+        { "id": "a", "text": "Create a P3 Jira/Slack ticket rather than paging at 3 AM" },
+        { "id": "b", "text": "Wake the entire SRE team via phone call" },
+        { "id": "c", "text": "Immediately delete the service" },
+        { "id": "d", "text": "Ignore it completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 2.0x, the budget lasts 15 days—urgent enough for a sprint ticket, not an emergency 3 AM wake-up page."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A subtle 0.96% error rate on a 99.9% SLO will miss a static `error_rate > 5%` alert completely while burning error budget at 9.6x.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Static thresholds are blind to SLO-relative leaks; 0.96% / 0.1% = 9.6x burn rate, exhausting the budget in 75 hours."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prevent 1 single failed request at 3 AM (out of 10 requests in 5 minutes) from triggering a false 100x burn-rate page?",
+      "options": [
+        { "id": "a", "text": "Add a minimum-RPS traffic guard or minimum absolute error-count condition to the PromQL rule" },
+        { "id": "b", "text": "Turn off all alerting between midnight and 6 AM" },
+        { "id": "c", "text": "Lower the SLO to 50%" },
+        { "id": "d", "text": "Remove the 5m short window" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-volume guards (e.g., `sum(rate(http_requests_total[5m])) > 0.5`) stop single-request blips from paging."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you stop a firing P1 (14.4x) alert and P2 (6x) alert from paging two channels simultaneously during the same outage?",
+      "options": [
+        { "id": "a", "text": "Configure an Alertmanager inhibit_rule where P1 inhibits P2 for matching service labels" },
+        { "id": "b", "text": "Delete the P2 alerting rule" },
+        { "id": "c", "text": "Set P2's short window to 30 days" },
+        { "id": "d", "text": "Disable PagerDuty webhooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alertmanager inhibit_rules suppress lower-severity alerts for the same service when a higher-severity alert is already firing."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you apply MWMBR alerting to a Latency SLO (e.g., 99.0% of requests <= 300ms)?",
+      "options": [
+        { "id": "a", "text": "Compute the slow-request ratio `1 - (fast_bucket / total_count)` and apply the exact same 14.4x and 6x dual-window multipliers" },
+        { "id": "b", "text": "Alert when mean latency exceeds 300ms" },
+        { "id": "c", "text": "Only alert on HTTP 500s" },
+        { "id": "d", "text": "Average p99 across pods and multiply by 14.4" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow requests exceeding the `le` threshold are treated as latency errors (`1 - 0.99 = 0.01` budget), using the same burn-rate math."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "For a 100% outage against a 99.9% SLO (0.1% allowed), roughly how long does a 1-hour window take to cross the 14.4x threshold (1.44% error rate)?",
+      "options": [
+        { "id": "a", "text": "Under 1 minute of outage (~52 seconds) plus scrape/eval interval" },
+        { "id": "b", "text": "Exactly 59 minutes" },
+        { "id": "c", "text": "6 hours" },
+        { "id": "d", "text": "30 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "At constant traffic, 1.44% of 60 minutes is 0.864 minutes (~52 seconds) to cross 0.0144 in the 1h window."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In MWMBR tuning, what is the difference between Alert Precision and Alert Recall?",
+      "options": [
+        { "id": "a", "text": "Precision is the fraction of pages that are real incidents; Recall is the fraction of real budget-burning incidents caught" },
+        { "id": "b", "text": "Precision measures latency; Recall measures disk usage" },
+        { "id": "c", "text": "They are synonyms for Burn Rate" },
+        { "id": "d", "text": "Recall only applies to Jira tickets" }
+      ],
+      "answer": ["a"],
+      "explanation": "High precision keeps false alarms low; high recall ensures subtle leaks are caught before budget exhaustion."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which CLI command validates Prometheus recording and alerting rule YAML syntax in CI before deployment?",
+      "options": [
+        { "id": "a", "text": "promtool check rules" },
+        { "id": "b", "text": "kubectl rollout status" },
+        { "id": "c", "text": "amtool silence add" },
+        { "id": "d", "text": "helm lint --rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "`promtool check rules` validates PromQL expressions and rule file syntax in CI."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Planned maintenance windows can be prevented from firing burn-rate pages by creating an Alertmanager silence for the maintenance window.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Timed Alertmanager silences suppress expected maintenance noise while keeping auditability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which three panels belong at the top of an incident-ready Grafana SLO dashboard?",
+      "options": [
+        { "id": "a", "text": "30d SLI vs. SLO target, Remaining Error Budget %, and Multi-Window Burn Rate timeline with the 14.4x threshold" },
+        { "id": "b", "text": "Node BIOS version, kernel uptime, and ARP cache size" },
+        { "id": "c", "text": "Git commit count, PR comments, and Jira velocity" },
+        { "id": "d", "text": "Raw access logs only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Top panels immediately answer 'Are users hurting?', 'How much budget is left?', and 'How fast is it burning right now?'"
+    }
+  ]
+}

@@ -1,13 +1,33 @@
 # Error Budgets and Release Policies
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 3 of 9** · Prerequisites: [01-slis-and-slos](../01-slis-and-slos/README.md)
 
-> [!NOTE]
-> **In one line:** An Error Budget is the mathematical inverse of your SLO ($100\% - \text{SLO}$)—a finite operational currency shared between Product and SRE to govern release velocity, canary gates, and feature freezes.
+> [!sixty]
+> 1. **An Error Budget is $100\% - \text{SLO}$—a spendable currency, not a goal to hit zero.** Finishing a quarter with 100% budget unspent means you shipped too slowly and over-engineered stability.
+> 2. **Always evaluate over a rolling 30-day window.** Calendar-month resets cause "First-of-the-Month Deploy Stampedes"; rolling windows recover smoothly day by day.
+> 3. **Enforce Error Budget Policies in CI/CD, not Google Docs.** Advisory policies get overridden before big launches; automated gates freeze feature PRs when `budget <= 0%`.
+> 4. **Always exempt `rollback` and `cve` deploys from freezes.** Blocking all deploys blindly during an active outage prevents engineers from rolling back the broken release.
+> 5. **Precompute 30-day budget metrics with Prometheus Recording Rules.** Querying 30 days of raw counters on every CI/CD check overloads Prometheus; recording rules answer in milliseconds.
 
 > [!TIP]
 > **The Golden Rule of Error Budgets:**
 > **An unspent error budget at the end of a quarter is a waste of engineering opportunity.** If your system achieves 99.99% availability against a 99.90% SLO, you did not win—you left 90% of your innovation budget unspent, meaning you shipped features too cautiously and built unnecessary architectural safeguards. Spend your budget intentionally on rapid iteration, architectural experiments, and fault-injection testing.
+
+## Roadmap
+
+Without an enforceable Error Budget Policy, SLOs become passive dashboard decorations that teams ignore whenever a launch deadline looms. Turning reliability into an automated CI/CD release gate aligns Product and SRE around the exact same math.
+
+After this lecture you will be able to:
+- Compute request-based and time-based error budgets and remaining budget percentages over a rolling 30-day window.
+- Design a multi-tier Error Budget Policy state machine (Green, Yellow, Orange, Red) with explicit CVE and rollback exemptions.
+- Size canary deployments so a single bad release cannot exhaust a month's error budget.
+- Precompute 30-day budget telemetry with Prometheus Recording Rules and wire it into an automated CI/CD release gate.
+
+> [!key]
+> Enforce a rolling 30-day Error Budget Policy directly in CI/CD—blocking feature merges when `budget <= 0%` while always permitting emergency rollbacks and P0 CVE patches.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -71,6 +91,12 @@ flowchart LR
 > [!WARNING]
 > **The #1 Trap: Advisory-Only Error Budget Policies**
 > If an Error Budget Policy exists only in a Google Doc and relies on "gentlemen's agreements," it will be overridden the moment a high-stakes commercial launch (like Black Friday) approaches. Enforce the freeze programmatically in your CI/CD deployment pipeline, requiring joint cryptographic sign-off from CTO + CPO for any emergency override.
+
+> [!model]
+> Think of an Error Budget as **a rolling 30-day checking account for risk**: every healthy deploy or chaos test spends a small amount, a bad deploy writes a big check, and when the balance hits zero the ATM (CI/CD) freezes feature withdrawals until older charges age out of the 30-day window.
+
+> [!pitfall]
+> **Blocking *all* deployments in CI/CD when the error budget hits `<= 0%`.** If your pipeline blocks `rollback` and `cve` deploys alongside `feature` deploys, you trap the on-call engineer from rolling back the very release that is actively draining the budget.
 
 ---
 
@@ -626,31 +652,92 @@ Yes—if you only budget **availability** (`non-5xx`) and ignore **latency** and
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Error Budgets & Release Policies — Master Cheat Sheet
+> ### 1. Core Equations
+> - `Error Budget = 100% - SLO`
+> - `Allowed Failures = Total Valid Requests * (1 - SLO)`
+> - `Allowed Downtime = Window Minutes * (1 - SLO)` (`30d @ 99.9% = 43.2 min`)
+> - `Remaining Budget % = ((Actual SLI - SLO) / (1 - SLO)) * 100%`
+>
+> ### 2. Policy State Machine
+> - `Green (50–100%)` -> Full velocity, chaos drills, 10m canary
+> - `Yellow (20–50%)` -> Extended 60m canary, latency regression audit
+> - `Orange (1–20%)` -> Pause refactors, Tech Lead deploy sign-off
+> - `Red (<= 0%)` -> Feature freeze (CI/CD blocks `feature`; `rollback` and `cve` allowed)
+>
+> ### 3. Release Governance Checklist
+> - [ ] Evaluate SLOs on a rolling 30-day window (never calendar-month cliffs)
+> - [ ] Precompute 30d ratios with Prometheus Recording Rules (5m interval)
+> - [ ] Exempt `rollback` and P0 `cve` security patches from CI/CD freezes
+> - [ ] Pair Availability Error Budgets with Latency Error Budgets
 
-```text
-+-----------------------------------------------------------------------------+
-|                    ERROR BUDGETS & RELEASE POLICIES CHEAT SHEET             |
-+-----------------------------------------------------------------------------+
-| CORE EQUATIONS:                                                             |
-|   Error Budget       = 100% - SLO                                           |
-|   Allowed Failures   = Total Valid Requests * (1 - SLO)                     |
-|   Allowed Downtime   = Window Minutes * (1 - SLO)  [30d @ 99.9% = 43.2 min] |
-|   Remaining Budget % = ((Actual SLI - SLO) / (1 - SLO)) * 100%              |
-+-----------------------------------------------------------------------------+
-| POLICY STATE MACHINE:                                                       |
-|   [Green  50-100%] -> Full velocity, chaos drills, 10m canary               |
-|   [Yellow 20-50% ] -> Extended 60m canary, latency regression audit         |
-|   [Orange  1-20% ] -> Pause refactors, Tech Lead deploy sign-off            |
-|   [Red     <= 0% ] -> FEATURE FREEZE (CI/CD blocks features; rollbacks OK)  |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULES:                                                               |
-|   1. Always use a rolling 30d window (never calendar-month cliffs).         |
-|   2. Always exempt rollbacks and P0 CVE security patches from freezes.      |
-|   3. Precompute 30d ratios with Prometheus Recording Rules (5m interval).   |
-|   4. Spend healthy budgets on velocity and chaos—0% spent = over-cautious.  |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Your CI/CD pipeline blocks deployments when the error budget is `<= 0%`. What happens during an active outage?**  
+> If the gate blocks all deployments blindly, it blocks the emergency rollback or hotfix needed to stop the outage. The gate must inspect `deploy_type` and always allow `rollback` and `cve` deployments while blocking only `feature` releases.
+
+> [!interview]
+> **Why must Error Budgets use a rolling 30-day window rather than calendar months?**  
+> Calendar windows create two bad incentives: an outage on day 5 freezes a team for 25 days, and on the 1st of the next month the budget snaps back to 100%, triggering a dangerous "release stampede" of accumulated changes. Rolling windows recover smoothly day by day.
+
+> [!interview]
+> **How do you prevent a single bad deployment from consuming 100% of your monthly error budget?**  
+> Route new releases through a 1% progressive canary with automated canary analysis that aborts within 2 minutes on error spikes. Even a 100% broken build at 1% traffic for 2 minutes burns only `0.0046%` of a 30-day window.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Error Budgets & Release Policies Quiz](/practice/quiz/learn-sre-02-error-budgets/).
+
+<details>
+<summary><strong>1. A service serves 10,000,000 valid requests in 30 days with a 99.90% SLO. How many failed requests are in its Error Budget?</strong></summary>
+
+`10,000,000 * (1 - 0.999) = 10,000` failed requests.
+</details>
+
+<details>
+<summary><strong>2. If 8,000 of those 10,000 allowed failures have occurred, what is the Remaining Error Budget (%)?</strong></summary>
+
+`(1 - 8,000 / 10,000) * 100% = 20.0%`.
+</details>
+
+<details>
+<summary><strong>3. Should planned database maintenance downtime be excluded from the Error Budget?</strong></summary>
+
+No — users experience downtime regardless of whether it was scheduled, so counting it incentivizes zero-downtime migrations and blue/green deploys.
+</details>
+
+<details>
+<summary><strong>4. Why are Prometheus Recording Rules essential for Error Budget CI/CD gates?</strong></summary>
+
+They precompute expensive 30-day `rate()` queries on a schedule (e.g., every 5 minutes) so CI/CD gates and dashboards read a lightweight metric in milliseconds.
+</details>
+
+<details>
+<summary><strong>5. How should a shared platform service (like Auth) relate to downstream product SLOs?</strong></summary>
+
+The shared platform service must hold a strictly tighter SLO (e.g., `99.99%` vs. `99.90%`), and downstream services should cache/verify locally so transient Auth blips don't unfairly freeze product teams.
+</details>
+
+<details>
+<summary><strong>6. Can a service pass its 99.9% availability budget while still failing users?</strong></summary>
+
+Yes — if latency spikes to 8 seconds on HTTP 200s, availability stays 100% while users abandon carts. Always pair Availability and Latency Error Budgets.
+</details>
+
+---
+
+## Summary
+
+- **Error Budgets operationalize SLOs:** `100% - SLO` turns reliability into a finite currency shared by Product and SRE.
+- **Rolling windows prevent stampedes:** A 30-day sliding window recovers gradually without calendar-month cliffs.
+- **Automate the policy in CI/CD:** Enforce Green/Yellow/Orange/Red gates programmatically while always exempting `rollback` and `cve` deploys.
+- **Protect the budget with canaries and recording rules:** 1% canaries bound blast radius and recording rules keep 30-day queries fast.
+- **Next:** Move to [03-slo-dashboards-and-burn-rate-alerts](../03-slo-dashboards-and-burn-rate-alerts/README.md) to alert on budget burn rate instead of noisy static thresholds.
 
 ---
 

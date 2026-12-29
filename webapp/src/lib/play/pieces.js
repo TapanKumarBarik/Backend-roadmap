@@ -319,5 +319,8 @@ export const PIECES = {
   'learn-mesh-traffic-lab': () => import('./widgets/learnMeshTrafficLab.js'),
   'learn-backup-rpo-rto-lab': () => import('./widgets/learnBackupRpoRtoLab.js'),
   'learn-identity-token-lab': () => import('./widgets/learnIdentityTokenLab.js'),
-  'learn-supply-chain-slsa-lab': () => import('./widgets/learnSupplyChainSlsaLab.js')
+  'learn-supply-chain-slsa-lab': () => import('./widgets/learnSupplyChainSlsaLab.js'),
+  'learn-finops-unit-lab': () => import('./widgets/learnFinopsUnitLab.js'),
+  'learn-dr-chaos-lab': () => import('./widgets/learnDrChaosLab.js'),
+  'learn-load-tail-lab': () => import('./widgets/learnLoadTailLatencyLab.js')
 };

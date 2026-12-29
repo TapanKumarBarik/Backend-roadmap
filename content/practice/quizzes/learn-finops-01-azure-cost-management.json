@@ -1,0 +1,213 @@
+{
+  "title": "Azure Cost Management Fundamentals",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/21-cost-management-and-finops/01-azure-cost-management-fundamentals/README.md",
+  "description": "Amortized vs. Actual cost, usage-time tag freezing, 8-24h data lag, governance scopes, and Cost Management Reader RBAC.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which cost type should you use for engineering allocation, rightsizing, showback, and unit economics?",
+      "options": [
+        { "id": "a", "text": "AmortizedCost" },
+        { "id": "b", "text": "ActualCost" },
+        { "id": "c", "text": "EstimatedRetailCost" },
+        { "id": "d", "text": "PreTaxCashOnly" }
+      ],
+      "answer": ["a"],
+      "explanation": "AmortizedCost spreads upfront/recurring Reservations and Savings Plans evenly onto the resources consuming them, showing true daily run-rate cost."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "When is `ActualCost` the right view to use?",
+      "options": [
+        { "id": "a", "text": "When Finance reconciles cash outflows against the monthly Azure invoice" },
+        { "id": "b", "text": "When measuring daily unit cost of a VM covered by a 1-year Reserved Instance" },
+        { "id": "c", "text": "When comparing two engineering teams' compute efficiency" },
+        { "id": "d", "text": "When rightsizing AKS node pools" }
+      ],
+      "answer": ["a"],
+      "explanation": "ActualCost reflects charges on the exact day they were billed, matching the vendor invoice and cash flow."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You buy a $8,760 1-year Reserved Instance up front on July 1. How does `ActualCost` display it?",
+      "options": [
+        { "id": "a", "text": "An $8,760 spike on July 1 and $0 for covered VM compute over the next 365 days" },
+        { "id": "b", "text": "A flat ~$24/day every day for 365 days" },
+        { "id": "c", "text": "$0 on July 1 and $8,760 on June 30 next year" },
+        { "id": "d", "text": "Equal monthly bills of $730 on the VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "ActualCost bills the full upfront purchase on July 1 and shows $0 on the covered compute afterward."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You backfill `CostCenter` tags on every untagged VM today. Why does last month's `(untagged)` bucket remain unchanged?",
+      "options": [
+        { "id": "a", "text": "Cost Analysis freezes resource tags onto each usage record at the time of consumption; backfilling never re-labels past usage" },
+        { "id": "b", "text": "Cost Management ignores CostCenter tags" },
+        { "id": "c", "text": "Azure deletes tags older than 7 days" },
+        { "id": "d", "text": "You must run ActualCost to see backfilled tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because tags are snapshotted at usage time, create-time Deny Azure Policies are the only way to prevent historical allocation gaps."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How long does Azure usage data typically take to appear in Cost Management?",
+      "options": [
+        { "id": "a", "text": "8-24 hours" },
+        { "id": "b", "text": "Under 5 seconds" },
+        { "id": "c", "text": "30 days" },
+        { "id": "d", "text": "1 year" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because of the 8-24h ingestion lag, today's spend is always an incomplete estimate; benchmark over complete periods like `TheLastMonth`."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Using Azure Cost Management to query, group, budget, and export cost data incurs additional per-query Azure charges.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure Cost Management itself is free; you pay only for the underlying resources being measured."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which RBAC role grants read-only cost visibility without allowing someone to view or modify VMs and databases?",
+      "options": [
+        { "id": "a", "text": "Cost Management Reader" },
+        { "id": "b", "text": "Contributor" },
+        { "id": "c", "text": "Owner" },
+        { "id": "d", "text": "Storage Blob Data Contributor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cost Management Reader cleanly separates cost visibility from resource control planes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does Azure's cost scope hierarchy (Management Group -> Subscription -> Resource Group) mirror Track 17's governance tree?",
+      "options": [
+        { "id": "a", "text": "Every cost query and RBAC grant operates on that exact tree, letting platform teams roll up org spend at the MG and isolate teams at the RG" },
+        { "id": "b", "text": "Cost Management only works if you have one subscription per VM" },
+        { "id": "c", "text": "Management Groups disable tag grouping" },
+        { "id": "d", "text": "Resource Groups cannot be queried via CLI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean governance hierarchies double as clean cost-allocation and RBAC boundaries."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Two teammates pull 'last month's prod cost' and get different totals. What is the first thing to check?",
+      "options": [
+        { "id": "a", "text": "Whether one used ActualCost and the other used AmortizedCost (or used different scopes)" },
+        { "id": "b", "text": "Whether Azure miscalculated multiplication" },
+        { "id": "c", "text": "Whether someone ran `az account show`" },
+        { "id": "d", "text": "Whether the CLI uses a different currency by default" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always state the cost type (AmortizedCost vs. ActualCost) and scope alongside any reported cost figure."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which `--timeframe` parameter in `az costmanagement query` gives a complete, settled billing period for monthly benchmarking?",
+      "options": [
+        { "id": "a", "text": "TheLastMonth" },
+        { "id": "b", "text": "TodayOnly" },
+        { "id": "c", "text": "LastFiveMinutes" },
+        { "id": "d", "text": "NextQuarter" }
+      ],
+      "answer": ["a"],
+      "explanation": "`TheLastMonth` avoids partial-day lag and mid-month forecast volatility."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "If every resource in your subscription has perfect tags at create time, the `(untagged)` bucket in Cost Analysis is guaranteed to be exactly 0.00%.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Certain shared, bandwidth, or marketplace meters do not inherit resource tags onto usage records; aim to minimize (untagged), not expect absolute zero."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In `az costmanagement query`, how do you group spend by the `CostCenter` tag?",
+      "options": [
+        { "id": "a", "text": "--dataset-grouping type=Tag name=CostCenter" },
+        { "id": "b", "text": "--filter-only CostCenter" },
+        { "id": "c", "text": "--group-by-subscription CostCenter" },
+        { "id": "d", "text": "--tag-backfill CostCenter" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--dataset-grouping type=Tag name=CostCenter` aggregates cost across resources by their usage-time `CostCenter` tag."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a subscription has NO Reserved Instances or Savings Plans, how do `ActualCost` and `AmortizedCost` compare?",
+      "options": [
+        { "id": "a", "text": "They produce identical numbers" },
+        { "id": "b", "text": "AmortizedCost is always 50% lower" },
+        { "id": "c", "text": "ActualCost excludes storage" },
+        { "id": "d", "text": "AmortizedCost fails with an error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Amortization only differs when upfront or recurring commitment purchases are spread across consuming resources."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why can Cost Management's end-of-month forecast swing noticeably during days 1-4 of a new month?",
+      "options": [
+        { "id": "a", "text": "Forecasts extrapolate from lagging 8-24h usage data when very few days of actuals exist in the current period" },
+        { "id": "b", "text": "Azure changes VM prices daily on the 1st-4th" },
+        { "id": "c", "text": "Tags are disabled during the first 4 days" },
+        { "id": "d", "text": "Forecasts ignore historical trends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early in a billing period, small spikes over a few days of lagging data cause large projection swings until the period fills in."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which built-in grouping dimension in `az costmanagement query` is always populated even when resources are untagged?",
+      "options": [
+        { "id": "a", "text": "type=Dimension name=ServiceName or ResourceGroup" },
+        { "id": "b", "text": "type=Tag name=Owner" },
+        { "id": "c", "text": "type=Tag name=CostCenter" },
+        { "id": "d", "text": "type=Tag name=Environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure-native dimensions like ServiceName and ResourceGroup exist on usage records regardless of user tags."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "You just deployed a cost optimization change today. How long should you wait before judging its daily cost impact in Cost Analysis?",
+      "options": [
+        { "id": "a", "text": "48-72 hours for stabilized daily usage data" },
+        { "id": "b", "text": "5 minutes" },
+        { "id": "c", "text": "6 months" },
+        { "id": "d", "text": "Immediately after `az vm resize` returns" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting 48-72 hours clears the 8-24h data lag and gives at least one full post-change billing day."
+    }
+  ]
+}

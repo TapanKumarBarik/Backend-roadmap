@@ -1,0 +1,215 @@
+{
+  "title": "Chaos Engineering with Azure Chaos Studio",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/05-chaos-engineering-with-azure-chaos-studio/README.md",
+  "description": "Azure Chaos Studio targets, capabilities, experiment managed identities, Chaos Mesh CRDs (PodChaos, NetworkChaos, StressChaos), burn-rate abort triggers, and clean teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must an Azure resource be explicitly enabled as a Chaos Studio 'target' before an experiment can fault it?",
+      "options": [
+        { "id": "a", "text": "Opt-in targeting and capabilities act as an explicit permission and blast-radius guardrail" },
+        { "id": "b", "text": "Azure Chaos Studio only supports VMs created in 2020" },
+        { "id": "c", "text": "Enabling a target automatically doubles its CPU quota" },
+        { "id": "d", "text": "To bypass Azure RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "Nothing can be faulted until explicitly opted in as a target with specific capabilities enabled."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "An Azure Chaos Studio experiment fails on `start` with `AuthorizationFailed`, even though you are Subscription Owner. Why?",
+      "options": [
+        { "id": "a", "text": "Chaos Studio executes faults using the experiment's own managed identity, which lacks RBAC permission on the target" },
+        { "id": "b", "text": "Subscription Owners are barred from running chaos" },
+        { "id": "c", "text": "Chaos Studio requires a Global Administrator token in YAML" },
+        { "id": "d", "text": "The DNS TTL was too low" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must grant the experiment's managed identity a scoped role on the opted-in target resource."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does Azure Chaos Studio deliver Kubernetes-level faults inside an AKS cluster?",
+      "options": [
+        { "id": "a", "text": "By orchestrating Chaos Mesh CRDs inside the cluster" },
+        { "id": "b", "text": "By SSHing into worker nodes and running `kill -9` manually" },
+        { "id": "c", "text": "By deleting the entire AKS resource group" },
+        { "id": "d", "text": "By modifying ArgoCD Git commits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chaos Studio delegates AKS pod, network, and stress capabilities to Chaos Mesh."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the difference between service-direct and agent-based faults in Azure Chaos Studio?",
+      "options": [
+        { "id": "a", "text": "Service-direct faults act via Azure APIs (no agent); agent-based faults require an OS agent for CPU, memory, or disk pressure" },
+        { "id": "b", "text": "Service-direct faults only run in local kind clusters" },
+        { "id": "c", "text": "Agent-based faults only modify Traffic Manager DNS" },
+        { "id": "d", "text": "There is no difference" }
+      ],
+      "answer": ["a"],
+      "explanation": "Service-direct faults target Azure control-plane resources (VMs, NSGs), while OS-level stress requires an in-guest agent."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which three fields in a Chaos Mesh `PodChaos` or `NetworkChaos` manifest encode blast-radius bounds declaratively?",
+      "options": [
+        { "id": "a", "text": "`mode`, `selector`, and `duration`" },
+        { "id": "b", "text": "`replicas`, `image`, and `port`" },
+        { "id": "c", "text": "`ttl`, `location`, and `cidr`" },
+        { "id": "d", "text": "`vault`, `policy`, and `retention`" }
+      ],
+      "answer": ["a"],
+      "explanation": "`mode: one` (or fixed-percent), namespace/label `selector`, and finite `duration` bound target count, scope, and time."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `mode: one` do in a Chaos Mesh `PodChaos` resource?",
+      "options": [
+        { "id": "a", "text": "Injects the fault into exactly one randomly selected matching pod—the smallest blast radius" },
+        { "id": "b", "text": "Kills all pods in the namespace one by one forever" },
+        { "id": "c", "text": "Scales the deployment to 1 replica permanently" },
+        { "id": "d", "text": "Disables readiness probes cluster-wide" }
+      ],
+      "answer": ["a"],
+      "explanation": "`mode: one` limits impact to a single matching pod."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Chaos Mesh CRD tests Track 13 service-mesh timeouts, retries, and circuit breakers?",
+      "options": [
+        { "id": "a", "text": "`NetworkChaos` (e.g., `action: delay` or `loss`)" },
+        { "id": "b", "text": "`StressChaos`" },
+        { "id": "c", "text": "`PodDisruptionBudget`" },
+        { "id": "d", "text": "`VolumeSnapshot`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Injecting network latency or packet loss directly tests whether callers time out, trip circuit breakers, and shed load."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does a `StressChaos` CPU-pressure experiment validate in Kubernetes?",
+      "options": [
+        { "id": "a", "text": "Whether `resources.requests` and `limits` contain CPU saturation without starving co-located pods" },
+        { "id": "b", "text": "Whether Traffic Manager DNS TTL expires on time" },
+        { "id": "c", "text": "Whether Terraform remote state is geo-redundant" },
+        { "id": "d", "text": "Whether ACR geo-replication is enabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "StressChaos verifies cgroup resource limits and noisy-neighbour isolation."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a Track 20 SLO burn-rate alert serve double duty during a chaos experiment?",
+      "options": [
+        { "id": "a", "text": "It serves as both the normal production page and the experiment's automated abort trigger" },
+        { "id": "b", "text": "It automatically provisions a second AKS cluster" },
+        { "id": "c", "text": "It increases the Chaos Mesh `duration` to 24 hours" },
+        { "id": "d", "text": "It disables distributed tracing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Wiring burn-rate alerts as abort triggers provides closed-loop protection against unexpected cascades."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should you prefer Azure Chaos Studio over running raw Chaos Mesh CRDs alone?",
+      "options": [
+        { "id": "a", "text": "When coordinating faults across Azure infrastructure (VMs, NSGs, node pools) alongside AKS with centralized Azure RBAC and audit history" },
+        { "id": "b", "text": "When running quick local experiments in `kind` with no Azure subscription" },
+        { "id": "c", "text": "When you want to avoid RBAC permissions" },
+        { "id": "d", "text": "When you only need `kubectl delete pod`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chaos Studio shines for multi-resource Azure orchestration and governance; Chaos Mesh excels for fast, fine-grained in-cluster K8s faults."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A service passes `PodChaos` (`pod-kill`) with 99.98% availability, yet a 5-second `NetworkChaos` (`delay`) on a downstream service causes 504s across unrelated routes. Why?",
+      "options": [
+        { "id": "a", "text": "High latency pins caller threads and connection pools open—and if readiness probes also hit that slow downstream, all pods go unready" },
+        { "id": "b", "text": "`NetworkChaos` deletes the Ingress controller" },
+        { "id": "c", "text": "`PodChaos` ignores `mode: one`" },
+        { "id": "d", "text": "Chaos Mesh disables CoreDNS permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow dependencies exhaust shared pools and can trip dependency-coupled readiness probes."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Deleting an Azure Chaos Studio experiment resource guarantees that no Chaos Mesh CRD or opted-in target capability remains active.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Always verify `kubectl get podchaos,networkchaos,stresschaos -A` is empty, disable Chaos Studio targets, and revoke temporary RBAC grants."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which tool in the Track 12 observability stack best reveals *where* a `NetworkChaos` latency fault cascaded across microservices?",
+      "options": [
+        { "id": "a", "text": "Distributed tracing (showing elongated spans and blocked parent calls)" },
+        { "id": "b", "text": "`terraform state list`" },
+        { "id": "c", "text": "`az backup vault list`" },
+        { "id": "d", "text": "`dig +short`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributed traces pinpoint the exact downstream edge holding caller threads open."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In a `NetworkChaos` partition test, an app with 3 redundant pods still suffers a 100% outage. What did the fault uncover?",
+      "options": [
+        { "id": "a", "text": "A hidden single point of failure (such as a single-instance DB or cache) with no circuit breaker or fallback" },
+        { "id": "b", "text": "Too many Availability Zones" },
+        { "id": "c", "text": "Excessive DNS TTL caching" },
+        { "id": "d", "text": "Over-replicated ACR images" }
+      ],
+      "answer": ["a"],
+      "explanation": "App-tier redundancy fails if all replicas depend on an unreplicated backing service without graceful degradation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens when a Chaos Mesh CRD's `duration` expires?",
+      "options": [
+        { "id": "a", "text": "Chaos Mesh automatically stops and reverts the injected fault" },
+        { "id": "b", "text": "The target namespace is deleted" },
+        { "id": "c", "text": "The fault becomes permanent until cluster rebuild" },
+        { "id": "d", "text": "Azure Chaos Studio scales up a second region" }
+      ],
+      "answer": ["a"],
+      "explanation": "Finite `duration` acts as an automatic time-box reverting the fault."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which command confirms no orphaned Chaos Mesh fault objects remain in any namespace after an experiment?",
+      "options": [
+        { "id": "a", "text": "`kubectl get podchaos,networkchaos,stresschaos -A`" },
+        { "id": "b", "text": "`az aks get-credentials`" },
+        { "id": "c", "text": "`terraform refresh`" },
+        { "id": "d", "text": "`az group list -o table`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking all three CRD types across all namespaces ensures zero lingering faults."
+    }
+  ]
+}

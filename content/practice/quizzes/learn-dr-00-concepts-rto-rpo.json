@@ -1,0 +1,211 @@
+{
+  "title": "DR Concepts: RTO, RPO, and the Strategy Spectrum",
+  "topic": "sre",
+  "difficulty": "beginner",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/00-dr-concepts-rto-rpo-and-strategy-spectrum/README.md",
+  "description": "Recovery Time Objective (RTO), Recovery Point Objective (RPO), the four-tier DR strategy spectrum, failure domains, and SLO error-budget reconciliation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does Recovery Time Objective (RTO) measure?",
+      "options": [
+        { "id": "a", "text": "The maximum acceptable wall-clock time between a disaster starting and service being restored" },
+        { "id": "b", "text": "The maximum amount of data loss measured in transactions" },
+        { "id": "c", "text": "The frequency of automated database snapshots" },
+        { "id": "d", "text": "The number of Availability Zones inside a single region" }
+      ],
+      "answer": ["a"],
+      "explanation": "RTO is the wall-clock downtime tolerance from disaster onset to restored customer service."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does Recovery Point Objective (RPO) primarily depend on?",
+      "options": [
+        { "id": "a", "text": "How fast Terraform provisions new compute" },
+        { "id": "b", "text": "How continuously data is replicated or backed up" },
+        { "id": "c", "text": "The number of standby Kubernetes pods running" },
+        { "id": "d", "text": "The DNS TTL of your global load balancer" }
+      ],
+      "answer": ["b"],
+      "explanation": "RPO measures maximum acceptable data loss in time and is governed by replication or backup frequency."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A system can have a very small RPO (seconds) while still having a large RTO (hours).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "RTO and RPO are independent axes: continuous replication gives a seconds-level RPO, but if standby compute is off and takes hours to build, RTO remains hours."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which DR strategy keeps a minimal always-on data core replicating continuously while the application tier is off or scaled to zero?",
+      "options": [
+        { "id": "a", "text": "Backup and Restore" },
+        { "id": "b", "text": "Pilot Light" },
+        { "id": "c", "text": "Warm Standby" },
+        { "id": "d", "text": "Active-Active" }
+      ],
+      "answer": ["b"],
+      "explanation": "Pilot Light keeps critical data replicating continuously at low steady cost, scaling out compute only when a disaster occurs."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which DR strategy runs a scaled-down but live copy of the full stack in the secondary region?",
+      "options": [
+        { "id": "a", "text": "Warm Standby" },
+        { "id": "b", "text": "Backup and Restore" },
+        { "id": "c", "text": "Pilot Light" },
+        { "id": "d", "text": "Cold Archive" }
+      ],
+      "answer": ["a"],
+      "explanation": "Warm Standby keeps a reduced-capacity full stack running continuously so failover only requires scaling up and shifting traffic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the hardest engineering problem introduced by Active-Active multi-region architectures beyond 2x infrastructure cost?",
+      "options": [
+        { "id": "a", "text": "Bidirectional data consistency, conflict resolution, and split-brain avoidance" },
+        { "id": "b", "text": "Provisioning a second storage account" },
+        { "id": "c", "text": "Configuring SSH keys on jump hosts" },
+        { "id": "d", "text": "Writing a single-region PodDisruptionBudget" }
+      ],
+      "answer": ["a"],
+      "explanation": "When two regions accept writes simultaneously, bidirectional consistency and split-brain prevention add major engineering complexity."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the FinOps-aligned rule for selecting a position on the DR strategy spectrum?",
+      "options": [
+        { "id": "a", "text": "Always default to Active-Active for every service" },
+        { "id": "b", "text": "Pick the leftmost (cheapest) strategy that meets the business-signed RTO and RPO targets" },
+        { "id": "c", "text": "Choose Backup and Restore for Tier-0 revenue APIs regardless of SLO" },
+        { "id": "d", "text": "Set one global RTO/RPO across all systems" }
+      ],
+      "answer": ["b"],
+      "explanation": "Any strategy further right than required spends extra money and complexity on reliability nobody asked for."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A service has a 99.9% monthly availability SLO (~43.2 minutes downtime budget per month). How does a Backup & Restore DR plan with a 6-hour RTO interact with this SLO?",
+      "options": [
+        { "id": "a", "text": "It fits comfortably inside the monthly error budget" },
+        { "id": "b", "text": "A single regional DR event consumes roughly 8x the entire month's error budget" },
+        { "id": "c", "text": "RTO has no relationship to availability SLOs" },
+        { "id": "d", "text": "It reduces RPO to zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "360 minutes of recovery downtime is ~8.3x the 43.2-minute monthly error budget, signaling a mismatch between RTO and SLO."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which failure domain is mitigated by zone-redundant storage (`Standard_ZRS`) and multi-AZ node pools without needing a second Azure region?",
+      "options": [
+        { "id": "a", "text": "Availability Zone (single datacenter) failure" },
+        { "id": "b", "text": "Entire Azure region outage" },
+        { "id": "c", "text": "Accidental SQL DROP TABLE" },
+        { "id": "d", "text": "Ransomware encryption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Zone redundancy survives a datacenter power or network loss inside a single region at much lower cost than multi-region DR."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Multi-region Active-Active replication protects your database against an accidental `DELETE` without a `WHERE` clause.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Logical corruption and destructive SQL statements replicate to every region within seconds; only point-in-time backups (WAL/PITR) recover from them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A team claims they have full DR because their data is stored in Azure `Standard_GRS`. What is missing?",
+      "options": [
+        { "id": "a", "text": "A defined RTO, standby compute, traffic routing, a tested runbook, and PITR backups for logical damage" },
+        { "id": "b", "text": "Nothing—GRS automatically fails over AKS pods and DNS" },
+        { "id": "c", "text": "Only a larger VM SKU" },
+        { "id": "d", "text": "A single-region PodDisruptionBudget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Standard_GRS provides asynchronous data replication (RPO of minutes) without compute, routing, read access before Microsoft failover, or PITR protection."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does `Standard_RA-GRS` differ from `Standard_GRS`?",
+      "options": [
+        { "id": "a", "text": "RA-GRS provides read access to the secondary region copy at any time before an official failover" },
+        { "id": "b", "text": "RA-GRS provides synchronous zero-RPO writes" },
+        { "id": "c", "text": "RA-GRS only replicates within a single Availability Zone" },
+        { "id": "d", "text": "RA-GRS automatically provisions AKS clusters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Read-Access Geo-Redundant Storage (RA-GRS) lets applications read from the secondary endpoint without waiting for Microsoft to initiate failover."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should RTO and RPO be defined per service tier rather than globally across a company?",
+      "options": [
+        { "id": "a", "text": "Revenue-critical checkout APIs and internal reporting dashboards have vastly different downtime and cost tolerances" },
+        { "id": "b", "text": "Azure limits subscriptions to one RTO value per resource group" },
+        { "id": "c", "text": "Internal dashboards always require Active-Active" },
+        { "id": "d", "text": "Per-tier targets eliminate the need for backups" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tiering prevents overspending on low-criticality internal tools while ensuring Tier-0 customer paths get tight recovery targets."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which failure domain is handled by Kubernetes replicas, PodDisruptionBudgets, and `Standard_LRS` rather than multi-region DR?",
+      "options": [
+        { "id": "a", "text": "Single resource failure (pod OOM or VM crash)" },
+        { "id": "b", "text": "Entire regional power loss" },
+        { "id": "c", "text": "Ransomware attack" },
+        { "id": "d", "text": "Accidental schema drop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-pod or single-VM failures are handled by in-region replicas and PDBs, not cross-region DR."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In the DR strategy spectrum, which option has the lowest steady-state infrastructure cost (`1x`)?",
+      "options": [
+        { "id": "a", "text": "Warm Standby" },
+        { "id": "b", "text": "Pilot Light" },
+        { "id": "c", "text": "Backup and Restore" },
+        { "id": "d", "text": "Active-Active" }
+      ],
+      "answer": ["c"],
+      "explanation": "Backup and Restore only pays for backup storage in steady state, rebuilding compute only if a disaster occurs."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Engineers should invent RTO and RPO numbers in isolation without involving business stakeholders or showing strategy cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "RTO and RPO are business decisions informed by engineering cost and SLO budgets; presenting strategy costs lets the business make informed trade-offs."
+    }
+  ]
+}

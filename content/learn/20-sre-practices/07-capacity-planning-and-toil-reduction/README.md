@@ -1,14 +1,33 @@
 # Capacity Planning and Toil Reduction
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
-> **Prerequisites:** [06-blameless-postmortems](../06-blameless-postmortems/README.md)
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 8 of 9** · Prerequisites: [06-blameless-postmortems](../06-blameless-postmortems/README.md)
 
-> [!NOTE]
-> **In one line:** SRE caps manual, repetitive operational work (Toil) at $\le 50\%$ of engineering time so teams invest in automation, while capacity planning combines Little's Law, $N+1$/$N+2$ redundancy, and headroom buffers to absorb organic growth and traffic surges without breaching SLOs.
+> [!sixty]
+> 1. **Toil is manual, repetitive, automatable, tactical, lacks enduring value, and scales linearly ($O(n)$).** Administrative overhead (meetings, hiring) is not toil—only production ops work that grows with traffic.
+> 2. **Dedicate at least 50% of SRE time to engineering automation.** If toil exceeds 50%, SREs drown in tickets; hand routine queues back to dev teams until automation restores the 50% floor.
+> 3. **Keep steady-state utilization $\le 70\text{–}75\%$ because of the M/M/1 queueing knee.** As utilization $\rho \to 1$, latency $W \propto 1/(1 - \rho)$ explodes non-linearly ($10\times$ at 90% utilization).
+> 4. **Size clusters for $N+1$ (or $N+2$) redundancy.** A 5-node cluster at 65% CPU spikes to `81.25%` if 1 node fails, violating a 75% ceiling—add a 6th node.
+> 5. **Pre-scale for inorganic surges; use Little's Law ($L = \lambda W$) for organic growth.** Reactive HPA takes 2–5 minutes to boot nodes, which is too slow for 4x Black Friday traffic spikes.
 
 > [!TIP]
 > **The Golden Rule of SRE Toil Reduction:**
 > **Toil is the enemy of engineering scale.** If a task is manual, repetitive, automatable, tactical, lacks enduring value, and scales linearly with service traffic, it is **Toil**. Google SRE mandates that **at least 50% of an SRE's time must be dedicated to pure software engineering** (building automation, architectural safeguards, and tools). If operational toil exceeds 50%, the team is drowning and must programmatically automate or eliminate the tasks.
+
+## Roadmap
+
+Growing from 10 microservices to 1,000 breaks teams that rely on manual runbooks and reactive autoscaling. Capacity planning and toil reduction replace linear human effort with queueing math, $N+1$ headroom, and self-healing Kubernetes automation.
+
+After this lecture you will be able to:
+- Classify Toil vs. Overhead vs. Enduring Engineering Work and enforce the 50% SRE engineering floor.
+- Apply Little's Law ($L = \lambda W$), the M/M/1 queueing knee ($1/(1-\rho)$), and compound growth ($C_0(1+r)^t$) to size pods and concurrency.
+- Verify $N+1$ and $N+2$ cluster redundancy and prepare for inorganic traffic surges vs. organic growth.
+- Eliminate storage and certificate toil using Kubernetes `StorageClass` dynamic expansion, `WaitForFirstConsumer`, and `cert-manager`.
+
+> [!key]
+> Cap operational toil at $\le 50\%$ by building enduring self-healing automation, and keep cluster utilization $\le 75\%$ with $N+1$/$N+2$ headroom so latency never hits the M/M/1 queueing knee.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -75,6 +94,12 @@ flowchart TD
 > [!WARNING]
 > **The #1 Trap: Cron-Script "Automation" That Masks Bugs.**
 > Writing a cron job that restarts crashing pods every 10 minutes is NOT true toil elimination—it hides memory leaks and panics while burning error budget on every restart. True SRE engineering fixes the root leak, uses native `livenessProbe` backoff, and alerts on restart rate.
+
+> [!model]
+> Think of **capacity headroom as highway lane design**: traffic flows smoothly up to ~70% lane density, then hits a non-linear jam knee past 80%; $N+1$ capacity is keeping an emergency shoulder lane open so a single stalled truck doesn't gridlock the entire city.
+
+> [!pitfall]
+> **Blindly scaling API pods during a database-bound traffic spike.** Multiplying API replicas from 10 to 50 multiplies open DB connections and concurrent queries by 5x, pushing the shared database into lock contention and total collapse.
 
 ---
 
@@ -554,27 +579,90 @@ Score each toil source by **(Monthly Hours Consumed × Risk of Human Error)** an
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Capacity Planning & Toil Reduction — Master Cheat Sheet
+> ### 1. Toil Criteria & Cap
+> - **6 Traits:** Manual | Repetitive | Automatable | Tactical | No Enduring Value | Linear $O(n)$
+> - **50% Rule:** `Toil <= 50%` of SRE hours; `>= 50%` dedicated to enduring software engineering
+> - **Overhead vs. Toil:** Meetings/hiring are overhead (not tied to running prod), not toil
+>
+> ### 2. Capacity Formulas
+> - `L = lambda * W` — Little's Law (in-flight concurrency = arrival rate × latency)
+> - `W_total = 1 / (mu * (1 - rho))` — M/M/1 queueing knee (keep `rho <= 75%`)
+> - `C(t) = C_0 * (1 + r)^t` — Compound organic growth projection
+> - `N+1 Check`: `(N * AvgCPU) / (N - 1) <= 75%`
+>
+> ### 3. Automation & Surge Checklist
+> - [ ] Enable `allowVolumeExpansion: true` and `WaitForFirstConsumer` on `StorageClass`
+> - [ ] Pair HPA with `topologySpreadConstraints` for multi-AZ resilience
+> - [ ] Pre-scale compute and warm caches 24h before known inorganic surges (e.g., Black Friday)
+> - [ ] Score toil by `(Monthly Hours × Human Error Risk)` to prioritize automation ROI
 
-```
-+-----------------------------------------------------------------------------+
-|             CAPACITY PLANNING & TOIL REDUCTION CHEAT SHEET                  |
-+-----------------------------------------------------------------------------+
-| TOIL CRITERIA (ALL/MOST APPLY):                                             |
-|  Manual | Repetitive | Automatable | Tactical | No Enduring Value | O(n)    |
-|  RULE: SRE Toil <= 50% of time; >= 50% dedicated to enduring engineering.   |
-+-----------------------------------------------------------------------------+
-| CAPACITY FORMULAS:                                                          |
-|  * Little's Law      : L = lambda * W                                       |
-|  * M/M/1 Knee        : W_total = 1 / (mu * (1 - rho))  [Keep rho <= 75%]    |
-|  * Compound Growth   : C(t) = C_0 * (1 + r)^t                               |
-|  * N+1 Compliance    : (N * AvgCPU) / (N - 1) <= 75%                        |
-+-----------------------------------------------------------------------------+
-| AUTOMATION TARGETS:                                                         |
-|  * Storage : StorageClass allowVolumeExpansion: true + 75% alert            |
-|  * Compute : HPA + topologySpreadConstraints + pre-scaling for surges       |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Your 5-node cluster runs at 65% CPU with a 75% safe utilization ceiling. Is it $N+1$ compliant?**  
+> No. Losing 1 node concentrates `5 × 65% = 325%` load onto the remaining 4 nodes, spiking utilization to `81.25%` (`> 75%`) and pushing latency past the M/M/1 queueing knee. You need at least 6 nodes (`325% / 5 = 65%` post-failure).
+
+> [!interview]
+> **Why can adding more API replicas during a traffic spike actually make an outage worse?**  
+> If the bottleneck is a shared downstream database or lock, scaling API pods from 10 to 50 multiplies open DB connections and concurrent queries by 5x, pushing the database into connection-pool exhaustion and total collapse.
+
+> [!interview]
+> **How do you prepare capacity for an inorganic 4x Black Friday traffic surge when HPA is already enabled?**  
+> Reactive HPA takes 2–5 minutes to boot new nodes, which is too slow for a step-function surge. Run 4–5x load tests in staging 2 weeks ahead, pre-scale pods and cluster nodes 24h prior, warm caches, and verify downstream DB connection pools and rate-limiters.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Capacity Planning & Toil Reduction Quiz](/practice/quiz/learn-sre-07-capacity-planning-toil/).
+
+<details>
+<summary><strong>1. Which six traits define SRE "Toil"?</strong></summary>
+
+Manual, repetitive, automatable, tactical, devoid of enduring value, and scaling linearly ($O(n)$) with service growth.
+</details>
+
+<details>
+<summary><strong>2. Why does latency explode non-linearly past 75%–80% CPU utilization?</strong></summary>
+
+Per M/M/1 queueing theory (`W_total = 1 / (mu * (1 - rho))`), wait time grows hyperbolically as utilization `rho` approaches `1.0` (`10x` at 90% utilization).
+</details>
+
+<details>
+<summary><strong>3. Using Little's Law (`L = lambda * W`), what is the average in-flight concurrency at 7,934 QPS with 40ms (0.04s) latency?</strong></summary>
+
+`7,934 * 0.04 = 317.4` concurrent requests.
+</details>
+
+<details>
+<summary><strong>4. Why is a cron script that restarts crashing pods every 10 minutes NOT true toil elimination?</strong></summary>
+
+It masks underlying memory leaks or panics while burning error budget on every restart instead of fixing the root bug and using native `livenessProbe` backoff.
+</details>
+
+<details>
+<summary><strong>5. Why is `WaitForFirstConsumer` important on a Kubernetes `StorageClass`?</strong></summary>
+
+It delays PVC volume provisioning until the Pod is scheduled, preventing cross-AZ attachment failures when compute capacity is in a different zone.
+</details>
+
+<details>
+<summary><strong>6. How should SREs prioritize which toil source to automate first?</strong></summary>
+
+Score each toil source by `(Monthly Hours Consumed × Risk of Human Error)` and automate the highest-ROI item first.
+</details>
+
+---
+
+## Summary
+
+- **Eliminate linear toil:** Keep manual, repetitive operational work `<= 50%` so SREs spend `>= 50%` of their time building enduring automation.
+- **Respect queueing math:** Use Little's Law (`L = lambda * W`) and keep utilization `<= 75%` to stay ahead of the M/M/1 latency knee.
+- **Engineer $N+1$ / $N+2$ headroom:** Size clusters to survive node/AZ failures and pre-scale 24h before inorganic surges.
+- **Next:** Move to [08-capstone-project](../08-capstone-project/README.md) to run the complete SRE operational loop end-to-end on a live service.
 
 ---
 

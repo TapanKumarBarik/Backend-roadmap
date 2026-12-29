@@ -1,0 +1,213 @@
+{
+  "title": "FinOps Concepts and the Cost Culture Shift",
+  "topic": "azure",
+  "difficulty": "beginner",
+  "module": "learn/21-cost-management-and-finops/00-finops-concepts-and-the-cost-culture-shift/README.md",
+  "description": "Capex-to-Opex shift, Inform-Optimize-Operate loop, unit economics denominators, and value-driven engineering vs. naive cost-cutting.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'FinOps' stand for, and what economic shift created the need for it?",
+      "options": [
+        { "id": "a", "text": "Finance + DevOps; cloud shifted capacity from upfront Capex to real-time Opex driven by decentralized engineering decisions" },
+        { "id": "b", "text": "Financial Operations Software; a mandatory Azure billing tool" },
+        { "id": "c", "text": "Fixed Operations; locking server spend for 10 years" },
+        { "id": "d", "text": "Finance Only; transferring all Kubernetes access to accountants" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cloud decoupled spending decisions (engineers choosing SKUs and retention) from invoice accountability (finance), requiring shared FinOps practice."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What are the three continuous phases of the FinOps Foundation lifecycle in order?",
+      "options": [
+        { "id": "a", "text": "Inform -> Optimize -> Operate" },
+        { "id": "b", "text": "Plan -> Purchase -> Depreciate" },
+        { "id": "c", "text": "Build -> Deploy -> Freeze" },
+        { "id": "d", "text": "Tag -> Delete -> Audit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inform (visibility & allocation), Optimize (efficiency & commitments), and Operate (continuous governance & accountability) form a perpetual loop."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In FinOps, cloud cost is treated as which kind of engineering property?",
+      "options": [
+        { "id": "a", "text": "A non-functional requirement (NFR) alongside latency, availability, and security" },
+        { "id": "b", "text": "A purely finance-owned end-of-month spreadsheet metric" },
+        { "id": "c", "text": "An optional metric reviewed only once a year" },
+        { "id": "d", "text": "A substitute for unit testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Engineers own cost-efficiency as a system design requirement alongside latency, SLOs, and security."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is total monthly cloud spend a poor health metric without a denominator?",
+      "options": [
+        { "id": "a", "text": "A doubled bill could reflect doubled revenue (healthy scaling) or pure waste; unit cost (spend per customer/transaction) isolates efficiency" },
+        { "id": "b", "text": "Azure invoices do not include total spend" },
+        { "id": "c", "text": "Total spend excludes compute costs" },
+        { "id": "d", "text": "Denominators automatically reduce Azure prices by 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unit economics pairs allocated cost with a business denominator (per request, transaction, or customer) to measure true efficiency."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which two ingredients are required to compute a unit-cost metric?",
+      "options": [
+        { "id": "a", "text": "Tag-allocated spend (numerator) and a business usage metric from observability (denominator)" },
+        { "id": "b", "text": "CPU temperature and disk IOPS" },
+        { "id": "c", "text": "Total subscription spend and headcount" },
+        { "id": "d", "text": "Number of Azure regions and number of subscriptions" }
+      ],
+      "answer": ["a"],
+      "explanation": "You need accurate tag allocation for the cost numerator and observability/product usage counts for the denominator."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "The primary goal of FinOps is always to minimize the cloud bill to the lowest possible dollar amount.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "FinOps maximizes business value per dollar—sometimes spending more to ship faster or protect peak SLOs is the right decision."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is showing an engineer the cost impact of a change inside a Pull Request more effective than showing Finance the invoice at month-end?",
+      "options": [
+        { "id": "a", "text": "In the PR, the engineer can still change SKU, retention, or scaling choices cheaply before money is spent" },
+        { "id": "b", "text": "Pull requests are automatically billed to Finance" },
+        { "id": "c", "text": "Invoices at month-end omit VM costs" },
+        { "id": "d", "text": "CI/CD gates waive Azure charges" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cost feedback at the moment of design/code change lets engineers make informed trade-offs before incurring spend."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Leadership demands emergency compute cuts because the monthly bill jumped 35%. What is the right first FinOps step?",
+      "options": [
+        { "id": "a", "text": "Compute unit cost (allocated spend / transactions) to see if traffic grew 40% (improving efficiency) or if unit cost spiked" },
+        { "id": "b", "text": "Immediately halve all production VM counts" },
+        { "id": "c", "text": "Turn off Log Analytics" },
+        { "id": "d", "text": "Delete all dev resource groups without checking tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking unit cost prevents dangerous cuts when spend growth is driven by healthy customer growth."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If 45% of your Azure subscription spend is `(untagged)`, why should you NOT start with strict per-team optimization targets?",
+      "options": [
+        { "id": "a", "text": "You cannot compute accurate team numerators or hold teams accountable for unattributed spend; close the allocation gap in Inform first" },
+        { "id": "b", "text": "Untagged resources are free in Azure" },
+        { "id": "c", "text": "Azure Advisor refuses to run on untagged subscriptions" },
+        { "id": "d", "text": "Showback reports ignore tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allocation (Inform) is the prerequisite for trustworthy unit economics, budgets, and optimization accountability."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Track 21 modules correspond to the 'Inform', 'Optimize', and 'Operate' phases respectively?",
+      "options": [
+        { "id": "a", "text": "Inform: 01-02 | Optimize: 03-05 | Operate: 06-07" },
+        { "id": "b", "text": "Inform: 06-07 | Optimize: 01-02 | Operate: 03-05" },
+        { "id": "c", "text": "Inform: 03-05 | Optimize: 06-07 | Operate: 01-02" },
+        { "id": "d", "text": "All modules are Inform only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Modules 01-02 cover Cost Analysis and Budgets (Inform); 03-05 cover rightsizing, storage, and commitments (Optimize); 06-07 cover showback and CI/CD gates (Operate)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Rightsizing a bursty service down to save $50/month and causing a $50,000 checkout outage is an example of:",
+      "options": [
+        { "id": "a", "text": "Naive cost-cutting (a FinOps failure)" },
+        { "id": "b", "text": "Crawl-to-Run maturity" },
+        { "id": "c", "text": "Unit-cost optimization" },
+        { "id": "d", "text": "Effective Capex procurement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Destroying business value and SLOs for trivial savings violates FinOps's core value-per-dollar principle."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does the Crawl -> Walk -> Run model represent in FinOps?",
+      "options": [
+        { "id": "a", "text": "Maturity progression within each FinOps phase—a team can be Run on visibility while still Crawl on optimization" },
+        { "id": "b", "text": "Three mandatory Azure VM SKU tiers" },
+        { "id": "c", "text": "A one-time 3-day migration checklist" },
+        { "id": "d", "text": "Pricing tiers for Azure Advisor" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crawl -> Walk -> Run tracks capability maturity independently across Inform, Optimize, and Operate."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the FinOps cross-functional model, what is Finance's primary contribution alongside Engineering and Product?",
+      "options": [
+        { "id": "a", "text": "Providing rate/commitment expertise (RIs, Savings Plans) and business financial context" },
+        { "id": "b", "text": "Writing Kubernetes HPA manifests" },
+        { "id": "c", "text": "Approving every GitHub pull request manually" },
+        { "id": "d", "text": "Setting Prometheus scrape intervals" }
+      ],
+      "answer": ["a"],
+      "explanation": "Finance brings rate/commitment optimization and business context, Engineering owns usage/architecture, and Product defines unit-value denominators."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "FinOps is a software product you install once in Azure rather than an ongoing cultural and engineering practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "FinOps is a continuous discipline; Cost Management, Advisor, and Infracost only support the practice."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which read-only Azure CLI command lists raw usage/cost records for a date range?",
+      "options": [
+        { "id": "a", "text": "az consumption usage list --start-date YYYY-MM-DD --end-date YYYY-MM-DD" },
+        { "id": "b", "text": "az vm resize --cost" },
+        { "id": "c", "text": "az group delete --cost" },
+        { "id": "d", "text": "az aks get-credentials --billing" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az consumption usage list` retrieves raw usage records including resource names, pre-tax costs, and tags."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What makes a business denominator 'good' for a Payments team's unit-cost metric?",
+      "options": [
+        { "id": "a", "text": "It scales with what the team produces when the business grows (e.g., cost per 1,000 transactions)" },
+        { "id": "b", "text": "It stays fixed at 1 regardless of traffic" },
+        { "id": "c", "text": "It measures total number of Git branches" },
+        { "id": "d", "text": "It ignores production traffic" }
+      ],
+      "answer": ["a"],
+      "explanation": "A denominator tied to business output (transactions, requests, active customers) directly reveals scaling efficiency."
+    }
+  ]
+}

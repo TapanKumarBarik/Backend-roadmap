@@ -1,0 +1,213 @@
+{
+  "title": "Rightsizing Compute",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/21-cost-management-and-finops/03-rightsizing-compute/README.md",
+  "description": "Azure Advisor Cost triage, utilization distributions vs. averages, SKU family switching, AKS pod requests, Container Apps scale-to-zero, and measured before/after cost.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is blindly applying Azure Advisor's VM downsize recommendations dangerous for bursty workloads?",
+      "options": [
+        { "id": "a", "text": "Advisor uses average utilization over a lookback window and misses sharp peaks (e.g., 9% avg, 96% max), risking SLO breaches or outages" },
+        { "id": "b", "text": "Advisor recommendations delete all attached disks" },
+        { "id": "c", "text": "Advisor only inspects stopped VMs" },
+        { "id": "d", "text": "Advisor doubles VM prices after resize" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treat Advisor as a triage backlog and inspect `Average` alongside `Maximum`/`p95` across known peak events."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which two aggregations should you pass to `az monitor metrics list` before resizing a VM?",
+      "options": [
+        { "id": "a", "text": "--aggregation Average Maximum" },
+        { "id": "b", "text": "--aggregation Minimum Only" },
+        { "id": "c", "text": "--aggregation Count" },
+        { "id": "d", "text": "--aggregation Total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing `Average` and `Maximum` over 14 days (`PT1H`) reveals whether a low-average VM has sharp daily bursts."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A VM on general-purpose `D4s_v5` runs at 10% CPU and 85% RAM. What is the best rightsizing move?",
+      "options": [
+        { "id": "a", "text": "Switch SKU family to memory-optimized `E-series` (e.g., `E2s_v5`), preserving RAM while dropping unused vCPUs" },
+        { "id": "b", "text": "Shrink to `D2s_v5` (halving RAM and causing OOM kills)" },
+        { "id": "c", "text": "Upgrade to `F8s_v2` compute-optimized" },
+        { "id": "d", "text": "Enable scale-to-zero on the VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rightsizing includes switching SKU families (`E-series` 1:8 CPU:RAM) rather than blindly shrinking within D-series."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which Azure VM SKU family uses CPU credits to offer a cheap baseline for spiky, low-average workloads?",
+      "options": [
+        { "id": "a", "text": "B-series (burstable)" },
+        { "id": "b", "text": "F-series" },
+        { "id": "c", "text": "E-series" },
+        { "id": "d", "text": "H-series" }
+      ],
+      "answer": ["a"],
+      "explanation": "B-series VMs accumulate credits during idle periods and burst during spikes, though you must monitor `CPU Credits Remaining`."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you change the VM SKU of an existing AKS node pool?",
+      "options": [
+        { "id": "a", "text": "You cannot resize AKS nodes in place—add a new node pool with the target SKU, cordon/drain the old pool, and delete the old pool" },
+        { "id": "b", "text": "Run `az vm resize` on each AKS node directly" },
+        { "id": "c", "text": "Edit the kubelet ConfigMap" },
+        { "id": "d", "text": "Restart the Cluster Autoscaler pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS node pool SKUs are immutable; migrating via a new pool with cordon/drain is the safe pattern."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does shrinking AKS node VM sizes often fail to reduce cluster compute bills if pods have inflated `requests`?",
+      "options": [
+        { "id": "a", "text": "Cluster Autoscaler and the scheduler bin-pack on Pod `requests`, not actual usage—forcing more nodes to satisfy phantom reserved capacity" },
+        { "id": "b", "text": "AKS bills per Pod regardless of node count" },
+        { "id": "c", "text": "Smaller nodes cost more per vCPU than larger nodes" },
+        { "id": "d", "text": "Cluster Autoscaler ignores `requests` completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing inflated pod `requests` (e.g., via VPA recommendations) is the real AKS lever so autoscaler consolidates nodes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the single biggest cost lever for an infrequently used Azure Container App?",
+      "options": [
+        { "id": "a", "text": "Setting `--min-replicas 0` (scale-to-zero via KEDA)" },
+        { "id": "b", "text": "Setting `--min-replicas 3` for warm standby" },
+        { "id": "c", "text": "Running a dedicated VM alongside it" },
+        { "id": "d", "text": "Disabling HTTP ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "With `minReplicas: 0`, an idle Container App consumes zero vCPU-seconds and GiB-seconds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What are three valid ways to handle a bursty workload (9% avg, 96% max CPU) that Advisor flags for downsizing?",
+      "options": [
+        { "id": "a", "text": "Add autoscaling, move to a burst-sized `B2s`+ burstable SKU, or downsize only after confirming the peak is permanently gone" },
+        { "id": "b", "text": "Apply Advisor's `B1s` recommendation blindly" },
+        { "id": "c", "text": "Disable CPU monitoring" },
+        { "id": "d", "text": "Delete the VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protecting the burst preserves SLOs while still optimizing baseline spend."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Running `az vm resize` across SKU families usually requires a VM deallocate/reboot, causing brief downtime.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Always plan a maintenance window and verify target SKU regional/zone availability with `az vm list-skus` first."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you prove a rightsizing change actually delivered savings?",
+      "options": [
+        { "id": "a", "text": "Compare a 7-day before/after `AmortizedCost` daily average in Cost Management (waiting 48-72h for data lag) and verify clean p99 SLOs" },
+        { "id": "b", "text": "Assume Advisor's estimated monthly savings number is automatically realized" },
+        { "id": "c", "text": "Check Cost Analysis 5 minutes after resizing" },
+        { "id": "d", "text": "Only check CPU utilization" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measured before/after `AmortizedCost` across the data lag proves real dollar impact."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure VM SKU family has a 1:2 high-CPU-to-memory ratio suited for video encoding or math workers?",
+      "options": [
+        { "id": "a", "text": "F-series" },
+        { "id": "b", "text": "E-series" },
+        { "id": "c", "text": "D-series" },
+        { "id": "d", "text": "B-series" }
+      ],
+      "answer": ["a"],
+      "explanation": "F-series is compute-optimized (1:2), D-series is balanced (1:4), and E-series is memory-optimized (1:8)."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Kubernetes tool in `recommendation` mode surfaces right-sized container CPU and memory `requests` from observed usage?",
+      "options": [
+        { "id": "a", "text": "Vertical Pod Autoscaler (VPA)" },
+        { "id": "b", "text": "Alertmanager" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "cert-manager" }
+      ],
+      "answer": ["a"],
+      "explanation": "VPA in recommendation mode observes actual pod usage to rightsize `requests` safely."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Azure CLI command lists cost optimization recommendations with estimated savings?",
+      "options": [
+        { "id": "a", "text": "az advisor recommendation list --category Cost -o table" },
+        { "id": "b", "text": "az consumption budget list" },
+        { "id": "c", "text": "az graph query --advisor" },
+        { "id": "d", "text": "az monitor action-group list" }
+      ],
+      "answer": ["a"],
+      "explanation": "`az advisor recommendation list --category Cost` outputs the automated Optimize backlog."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the trade-off when setting `--min-replicas 0` on an Azure Container App?",
+      "options": [
+        { "id": "a", "text": "Cold-start latency on the first request after scaling from zero vs. zero idle compute billing" },
+        { "id": "b", "text": "Container Apps charges double per second when `minReplicas` is 0" },
+        { "id": "c", "text": "KEDA stops working" },
+        { "id": "d", "text": "The Container App loses its FQDN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scale-to-zero eliminates idle spend; latency-sensitive critical APIs may keep `minReplicas >= 1` while background/dev apps use `0`."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Before running `az vm resize`, you should check `az vm list-skus -l <region>` because not every SKU is available in every region or availability zone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Regional/zone capacity restrictions can cause `az vm resize` to fail if the target SKU is unavailable."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What metric must you monitor on a burstable `B-series` VM to ensure it isn't throttled back to baseline?",
+      "options": [
+        { "id": "a", "text": "CPU Credits Remaining" },
+        { "id": "b", "text": "Disk Queue Depth only" },
+        { "id": "c", "text": "Public IP count" },
+        { "id": "d", "text": "Log Analytics retention days" }
+      ],
+      "answer": ["a"],
+      "explanation": "If a B-series VM sustains high CPU long enough to exhaust its CPU credits, Azure throttles it to its low baseline."
+    }
+  ]
+}

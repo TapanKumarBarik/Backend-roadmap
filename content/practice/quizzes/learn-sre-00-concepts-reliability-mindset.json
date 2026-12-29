@@ -1,0 +1,213 @@
+{
+  "title": "SRE Concepts and the Reliability Mindset",
+  "topic": "sre",
+  "difficulty": "beginner",
+  "module": "learn/20-sre-practices/00-sre-concepts-and-the-reliability-mindset/README.md",
+  "description": "Error budgets, the exponential cost of nines, serial vs. parallel dependency math, MTBF vs. MTTR, and the 50% operational toil cap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the mathematical definition of an Error Budget?",
+      "options": [
+        { "id": "a", "text": "100% - SLO" },
+        { "id": "b", "text": "SLO - SLA" },
+        { "id": "c", "text": "MTBF / MTTR" },
+        { "id": "d", "text": "100% - Toil Ratio" }
+      ],
+      "answer": ["a"],
+      "explanation": "An Error Budget is the exact inverse of the Service Level Objective (100% - SLO), representing the allowable margin of unreliability."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is 100% reliability almost always the wrong target for a backend service?",
+      "options": [
+        { "id": "a", "text": "It leaves zero error budget for deployments, inflates cost exponentially, and exceeds what user networks can perceive" },
+        { "id": "b", "text": "Kubernetes refuses to schedule pods with 100% SLOs" },
+        { "id": "c", "text": "Prometheus cannot calculate 100% ratios" },
+        { "id": "d", "text": "It eliminates the need for monitoring" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every extra nine multiplies architectural cost by 5x-10x and freezes feature velocity, while users on 99.5% mobile networks cannot perceive 99.999%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How much downtime per 30-day window does a 99.9% (three nines) SLO allow?",
+      "options": [
+        { "id": "a", "text": "7.20 hours" },
+        { "id": "b", "text": "43.2 minutes" },
+        { "id": "c", "text": "4.32 minutes" },
+        { "id": "d", "text": "25.9 seconds" }
+      ],
+      "answer": ["b"],
+      "explanation": "30 days = 43,200 minutes; 0.1% of 43,200 minutes equals 43.2 minutes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An API Gateway (99.95%) synchronously calls Auth (99.95%), Billing (99.90%), and Inventory (99.90%). What is the end-to-end serial availability?",
+      "options": [
+        { "id": "a", "text": "99.95%" },
+        { "id": "b", "text": "99.90%" },
+        { "id": "c", "text": "Approximately 99.70%" },
+        { "id": "d", "text": "99.99%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Serial availabilities multiply: 0.9995 * 0.9995 * 0.9990 * 0.9990 ≈ 0.997003 (99.70%, or 2.16 hours of downtime per 30 days)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If Billing runs two independent active-active payment providers in parallel, each with 99.90% availability, what is the composite parallel availability?",
+      "options": [
+        { "id": "a", "text": "99.80%" },
+        { "id": "b", "text": "99.90%" },
+        { "id": "c", "text": "99.9999%" },
+        { "id": "d", "text": "99.95%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Parallel redundancy computes 1 - (1 - 0.9990)^2 = 1 - 0.001^2 = 99.9999%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the maximum percentage of an SRE team's workweek that should be spent on operational toil?",
+      "options": [
+        { "id": "a", "text": "10%" },
+        { "id": "b", "text": "25%" },
+        { "id": "c", "text": "50%" },
+        { "id": "d", "text": "80%" }
+      ],
+      "answer": ["c"],
+      "explanation": "Google SRE enforces a strict 50% cap on toil so at least 50% of time goes to software engineering and automation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which of the following is an example of operational toil rather than engineering work or general overhead?",
+      "options": [
+        { "id": "a", "text": "Writing a Go Kubernetes operator to automate database failover" },
+        { "id": "b", "text": "Attending weekly team 1:1s and sprint planning" },
+        { "id": "c", "text": "Manually SSH-ing into servers every Friday to rotate logs and approve routine deploy tickets" },
+        { "id": "d", "text": "Designing a new sharded caching architecture" }
+      ],
+      "answer": ["c"],
+      "explanation": "Toil is manual, repetitive, automatable, tactical work that scales linearly with service growth and leaves no enduring engineering value."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "Finishing a quarter with 100% of your error budget unspent is always the ideal outcome in SRE.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An unspent error budget signals over-caution or over-provisioning; healthy teams spend their budget on faster releases and chaos drills."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the time-based availability formula A = MTBF / (MTBF + MTTR), why does SRE prioritize reducing MTTR?",
+      "options": [
+        { "id": "a", "text": "Cutting recovery time from 60m to 2m via automated rollbacks improves availability 30x more cheaply than preventing every fault" },
+        { "id": "b", "text": "MTBF cannot be measured in cloud environments" },
+        { "id": "c", "text": "MTTR only applies to hardware failures" },
+        { "id": "d", "text": "Reducing MTTR eliminates the need for error budgets" }
+      ],
+      "answer": ["a"],
+      "explanation": "In large distributed systems, faults are inevitable; slashing MTTR via automated detection and canary rollbacks delivers massive availability gains at low cost."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does SRE reject 'human error' as the root cause in a blameless post-mortem?",
+      "options": [
+        { "id": "a", "text": "Humans never make mistakes" },
+        { "id": "b", "text": "Human error is the starting point—systems must be engineered with guardrails like --dry-run and canary rollbacks so one mistake cannot cause an outage" },
+        { "id": "c", "text": "Post-mortems are only for hardware failures" },
+        { "id": "d", "text": "Blaming humans is illegal under SLA contracts" }
+      ],
+      "answer": ["b"],
+      "explanation": "Telling engineers to 'be more careful' does not prevent future outages; fixing systemic guardrails does."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How much downtime per 30-day window does a 99.999% (five nines) SLO permit?",
+      "options": [
+        { "id": "a", "text": "4.32 minutes" },
+        { "id": "b", "text": "25.9 seconds" },
+        { "id": "c", "text": "21.6 minutes" },
+        { "id": "d", "text": "43.2 minutes" }
+      ],
+      "answer": ["b"],
+      "explanation": "0.001% of 43,200 minutes (2,592,000 seconds) is 25.92 seconds."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens in a mature SRE organization when a critical P0 security CVE is discovered while the 30-day error budget is exhausted?",
+      "options": [
+        { "id": "a", "text": "The patch is delayed until the 30-day window recovers" },
+        { "id": "b", "text": "An explicit Emergency Security / CVE Exception allows the hotfix to deploy immediately under expedited review" },
+        { "id": "c", "text": "The SLO is permanently deleted" },
+        { "id": "d", "text": "The service is shut down for 30 days" }
+      ],
+      "answer": ["b"],
+      "explanation": "Active RCE or data-exfiltration vulnerabilities pose existential risk and are explicitly exempted from availability feature freezes."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "A service with 15 synchronous microservice hops, each at 99.9% availability, achieves 99.9% end-to-end availability.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "0.999^15 ≈ 98.51%, which translates to over 10.7 hours of downtime per 30 days."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should 'soft' dependencies (like product recommendations or analytics) be handled so they don't drag down critical-path checkout availability?",
+      "options": [
+        { "id": "a", "text": "Wrap them in tight timeouts, circuit breakers, and graceful fallbacks so their failure does not fail checkout" },
+        { "id": "b", "text": "Increase their HTTP timeout to 60 seconds" },
+        { "id": "c", "text": "Require synchronous two-phase commit across all of them" },
+        { "id": "d", "text": "Give them a lower SLO without isolating failures" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolating soft dependencies with tight timeouts, circuit breakers, and fallbacks removes them from the critical-path availability product."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why does turning an SRE team into a manual Change Advisory Board (CAB) that approves every deploy backfire?",
+      "options": [
+        { "id": "a", "text": "It creates pure toil, encourages large risky batched releases, and destroys deployment muscle memory" },
+        { "id": "b", "text": "It increases deployment frequency too much" },
+        { "id": "c", "text": "It violates Prometheus cardinality limits" },
+        { "id": "d", "text": "It makes MTTR too low" }
+      ],
+      "answer": ["a"],
+      "explanation": "SREs replace manual deploy gates with automated CI/CD guardrails (tests, canaries, error-budget checks) so developers deploy safely and autonomously."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which statement best captures the relationship between DevOps and SRE?",
+      "options": [
+        { "id": "a", "text": "DevOps is a cultural philosophy of shared ownership and CI/CD; SRE is a concrete engineering implementation governed by SLIs, SLOs, and Error Budgets" },
+        { "id": "b", "text": "SRE and DevOps are mutually exclusive methodologies" },
+        { "id": "c", "text": "DevOps bans automation while SRE mandates manual tickets" },
+        { "id": "d", "text": "SRE only applies to on-premises bare-metal servers" }
+      ],
+      "answer": ["a"],
+      "explanation": "DevOps sets the collaborative culture; SRE operationalizes it with quantitative reliability contracts and software-engineered operations."
+    }
+  ]
+}

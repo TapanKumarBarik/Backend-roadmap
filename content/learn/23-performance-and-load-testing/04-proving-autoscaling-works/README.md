@@ -1,11 +1,34 @@
 # 04 - Proving Autoscaling Actually Works
 
-> **Prerequisites:** Kubernetes HPA/VPA fundamentals ([03-kubernetes/09](../../03-kubernetes/09-scaling-hpa-and-vpa/README.md)), Azure Container Apps KEDA scaling ([06-azure-container-apps/03](../../06-azure-container-apps/03-scaling-with-keda/README.md)), Grafana dashboards ([12-observability-deep-dive/03](../../12-observability-deep-dive/03-grafana-dashboards/README.md)), and open-model load testing ([Module 03](../03-designing-a-realistic-load-test/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, SREs, Platform Engineers.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 5 of 9** · Prerequisites: Kubernetes HPA (`learn/03-kubernetes`), ACA KEDA (`learn/06-azure-container-apps`), Grafana (`learn/12-observability-deep-dive`), Realistic Load Tests (`learn/23-performance-and-load-testing`)
+
+> [!sixty]
+> 1. **A rising replica graph alone is not a pass.** True validation correlates offered RPS, the autoscaler's watched metric, replica count, and client `p95` latency on one timeline.
+> 2. **Watch for the I/O-bound CPU-HPA trap.** An app waiting on a database or downstream API can suffer severe latency while CPU stays below 50%—leaving a CPU-based HPA completely idle.
+> 3. **Use open-model arrival-rate load to prove scaling.** Closed-model VUs back off as latency climbs, starving the autoscaler of the very pressure needed to trigger scale-out.
+> 4. **Scaling lag is where SLOs break.** Scrape intervals, HPA sync (~15s), pod scheduling, and readiness probes create a delay window where only `minReplicas` headroom or faster signals protect `p95`.
+> 5. **Distinguish three outcomes.** Scaled & SLO held, scaled too slowly (needs headroom), or scaled to `maxReplicas` and still failing (downstream bottleneck).
 
 > [!TIP]
 > **The Golden Rule of Autoscaling Validation:** Never celebrate a rising replica graph in isolation—correlate **offered RPS**, the **autoscaler's watched metric**, **replica count**, and **client-side p95 latency** on one timeline using an open-model arrival-rate load test, and prove that your real traffic actually moves the signal the autoscaler watches.
+
+---
+
+## Roadmap
+
+Configuring an HPA or KEDA rule only proves the mechanism exists; it does not prove your real application scales under realistic traffic before users hit timeouts. In this lesson you will pair open-model k6 load with Grafana telemetry to verify autoscaling end-to-end.
+
+After this lecture you will be able to:
+- Correlate offered RPS, watched autoscaler metrics, replica count, and client `p95` latency on a single timeline.
+- Diagnose why a CPU-based HPA stays silent under heavy I/O-bound traffic and switch to concurrency/RPS/queue signals.
+- Account for scrape, evaluation, scheduling, and readiness probe lag when sizing `minReplicas` headroom.
+- Classify an autoscaling test into one of three actionable outcomes: healthy scale, scaling lag, or downstream bottleneck.
+
+> [!key]
+> Prove autoscaling with open-model arrival-rate load and a four-panel correlated timeline—never celebrate replica growth if client `p95` breached the SLO or `maxReplicas` failed to recover latency.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -68,6 +91,12 @@ KEDA (track 06) has the same class of failure in two flavors. **Wrong signal:** 
 ### Right-reading a "success": did latency actually stay healthy?
 
 A run where replica count went from 3 to 10 *looks* like a win, but scaling is a means, not the end. The real acceptance question is the SLO: **did client-side p95 stay within target throughout the ramp and hold?** Three distinct outcomes to tell apart: (1) it scaled and latency stayed healthy — success; (2) it scaled but latency blew the SLO during the lag and only recovered after — the *mechanism* works but is too slow for this load shape (needs headroom or a faster signal); (3) it scaled to `maxReplicas` and latency *still* didn't recover — you hit a real bottleneck *downstream* of the thing that scaled (the database, a dependency), which no amount of app replicas fixes — straight into [module 05](../05-identifying-bottlenecks/README.md). Reading the result is distinguishing these three, not celebrating the replica graph.
+
+> [!model]
+> Think of an autoscaler like **a thermostat in a building with slow radiators**: if the sensor measures CPU (hallway air) while the bottleneck is an I/O wait (frozen pipes), the furnace never turns on; and even with the right sensor, it still takes minutes for new radiators (pods) to warm up and pass readiness probes.
+
+> [!pitfall]
+> **Using a CPU-based HPA on an I/O-bound API.** Because worker threads/coroutines spend most of their time sleeping on database or HTTP I/O, CPU utilization stays calm while request queues overflow—leaving `desiredReplicas` stuck at `minReplicas`.
 
 ---
 
@@ -614,6 +643,92 @@ Write down your answer to each question before expanding it — checking without
 8. Pods take time to schedule, pull images, and pass readiness — seconds to tens of seconds — so a 10s spike outruns any scale-up. Handle it with **headroom** (higher `minReplicas`/warm capacity) or a **faster/predictive signal**, not by tuning the HPA alone.
 
 </details>
+
+---
+
+> [!cheatsheet] Proving Autoscaling Works — Master Cheat Sheet
+> ### 1. Four-Panel Correlation Timeline
+> - **Offered RPS** (`http_reqs` rate): Confirms open-model load held steady despite latency.
+> - **Watched Metric** (CPU %, in-flight requests, queue depth): Proves the signal crossed the target.
+> - **Replica Count** (`kube_deployment_status_replicas_ready`): Shows scale-out timing and `maxReplicas` cap.
+> - **Client `p95` Latency**: Verifies whether capacity arrived fast enough to protect the SLO.
+>
+> ### 2. Three Test Outcomes
+> - **Scaled & SLO held**: Signal, threshold, and `minReplicas` headroom are sound.
+> - **Scaling lag**: Replicas grew, but `p95` breached during startup delay → raise `minReplicas` or use faster signal.
+> - **Scaled to `maxReplicas`, still failing**: Bottleneck is downstream (DB pool, rate limit), not app pods.
+>
+> ### 3. Validation Checklist
+> - [ ] Open-model executor (`ramping-arrival-rate`) used instead of closed VUs
+> - [ ] App signal matches workload type (CPU for compute, RPS/concurrency/queue for I/O)
+> - [ ] Readiness probe startup time factored into ramp rate and `minReplicas`
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a correctly configured CPU-based HPA (`averageUtilization: 50`) fail to scale an API during a major traffic outage?**  
+> If the API is I/O-bound (waiting on PostgreSQL queries or downstream HTTP calls), goroutines/threads spend most of their time blocked on I/O rather than burning CPU. CPU stays below 50% while latency explodes, so the HPA never scales—you need an RPS, in-flight concurrency, or queue-depth metric instead.
+
+> [!interview]
+> **Your app scaled from 2 to 10 replicas during a spike test, yet client `p95` still breached the 300 ms SLO for 90 seconds. Why, and how do you fix it?**  
+> Autoscaling has inherent lag: metric scrape interval + HPA 15s sync loop + pod scheduling + image pull + readiness probe warmup. To absorb sudden spikes without breaching SLOs, increase `minReplicas` headroom, use a faster-reacting signal (in-flight requests/KEDA), or pre-warm containers.
+
+> [!interview]
+> **During a load test, replicas hit `maxReplicas: 12` and `p95` latency still stays above 2 seconds. Should you raise `maxReplicas` to 24?**  
+> Not before diagnosing downstream. When scaling to `maxReplicas` leaves latency degraded, the bottleneck is usually downstream (database `max_connections`, connection-pool exhaustion, or a third-party `429` rate limit), where adding more app pods can actually make the outage worse.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Proving Autoscaling Works Quiz](/practice/quiz/learn-perf-04-proving-autoscaling/).
+
+<details>
+<summary><strong>1. Why did `vish/stress` prove the HPA mechanism in Track 03 without proving your real app scales?</strong></summary>
+
+`vish/stress` is a pure CPU burner, whereas real web services are often I/O-bound and may never move CPU utilization enough to trigger a CPU-based HPA.
+</details>
+
+<details>
+<summary><strong>2. Which four metrics should appear on the same Grafana timeline during an autoscaling test?</strong></summary>
+
+Offered RPS, the autoscaler's watched metric, replica count, and client-side `p95` latency.
+</details>
+
+<details>
+<summary><strong>3. Why must you use an open-model arrival-rate executor when testing autoscaling?</strong></summary>
+
+Closed-model VUs slow down as server latency rises, dropping offered RPS right when the autoscaler needs sustained pressure to cross its threshold.
+</details>
+
+<details>
+<summary><strong>4. What causes "scaling lag" even when an HPA or KEDA rule is configured properly?</strong></summary>
+
+The sum of metric scrape delay, controller evaluation interval (~15s), pod scheduling, image pull, and readiness probe startup time.
+</details>
+
+<details>
+<summary><strong>5. If replicas hit `maxReplicas` and `p95` still does not recover, what is the likely cause?</strong></summary>
+
+A downstream bottleneck (database pool, DB CPU, or external rate limit) that adding more app pods cannot relieve.
+</details>
+
+<details>
+<summary><strong>6. True or False: KEDA HTTP `concurrentRequests` rules can under-scale a fast sub-10ms API even at high RPS.</strong></summary>
+
+True. Very fast requests spend little time in flight, keeping concurrency low even when RPS is high; scaling on RPS or CPU may be needed instead.
+</details>
+
+---
+
+## Summary
+
+- **Correlate four signals on one timeline** (RPS, watched metric, replicas, client `p95`) to prove scaling actually protects SLOs.
+- **Match the scaling signal to the workload:** CPU for compute-bound services, RPS/concurrency/queue depth for I/O-bound APIs.
+- **Factor scaling lag into `minReplicas` headroom** so sudden spikes don't breach SLOs while new pods boot.
+- **Recognize downstream ceilings** when `maxReplicas` fails to recover latency, and hand off to bottleneck isolation.
 
 ---
 

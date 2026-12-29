@@ -1,13 +1,33 @@
 # SRE Concepts and the Reliability Mindset
 
-> **Difficulty**: Intermediate | **Estimated Time**: 30m | **Hands-On**: Analysis & Mindset
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 1 of 9** · Prerequisites: [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [07-aks](../../07-aks/README.md)
 
-> [!NOTE]
-> **In one line:** Site Reliability Engineering (SRE) treats operations as a software engineering problem governed by quantitative reliability targets (SLOs), shared Error Budgets, and a strict 50% cap on manual toil.
+> [!sixty]
+> 1. **100% reliability is the wrong target.** Every extra "nine" multiplies infrastructure cost by 5x–10x while freezing engineering velocity; the remaining margin ($100\% - \text{SLO}$) is your **Error Budget**.
+> 2. **Reliability and velocity are governed by math, not politics.** When error budget remains, Product ships freely; when budget hits zero, releases pause until stability recovers.
+> 3. **Serial dependencies compound failure.** Four synchronous services each at `99.9%` deliver only `99.6%` end-to-end; parallel redundancy (`1 - (1 - A)^n`) rescues critical paths.
+> 4. **Cap manual toil at 50%.** Toil is manual, repetitive, automatable operational work scaling linearly with traffic; SREs spend at least half their time engineering automation.
+> 5. **MTTR dominates MTBF in cloud-native systems.** Cutting recovery time from 60m to 2m via automated canary rollbacks improves availability 30x more cheaply than trying to prevent every fault.
 
 > [!TIP]
 > **The Golden Rule of Site Reliability Engineering:**
 > **100% reliability is the wrong target.** Demanding 100% uptime halts engineering velocity, creates paralyzing change-approval bureaucracy, and exponentially inflates infrastructure costs for zero user-perceptible benefit (a user on a 99.5% reliable mobile network cannot perceive a 99.999% backend). Treat the remaining margin—the **Error Budget**—as an engineering asset to be deliberately spent on fast iteration, deployments, and calculated risk.
+
+## Roadmap
+
+Traditional IT operations pit Product ("ship faster") against Ops ("freeze everything"), turning every outage into a political standoff. Site Reliability Engineering replaces subjective arguments with quantitative contracts, dependency math, and automated guardrails.
+
+After this lecture you will be able to:
+- Distinguish SRE from traditional operations and DevOps using quantitative SLIs, SLOs, and Error Budgets.
+- Calculate end-to-end availability across serial and parallel service dependencies and evaluate the exponential cost of "nines."
+- Separate automatable operational toil from enduring engineering work and enforce the 50% toil cap.
+- Explain why reducing MTTR via automated rollbacks and blameless post-mortems outperforms manual Change Advisory Boards.
+
+> [!key]
+> Treat reliability as a finite currency ($100\% - \text{SLO}$) shared between Product and SRE: spend healthy error budgets on velocity and chaos drills, and cap manual toil at $\le 50\%$ so engineers automate their way out of operational pain.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -68,6 +88,12 @@ Every additional "nine" of availability reduces allowable downtime by a factor o
 > [!WARNING]
 > **The #1 Trap: Setting an Aspirational 99.999% SLO Without Budgeted Architecture**
 > Teams frequently write "99.999% uptime" into executive OKRs while running on a single-region managed Postgres instance whose automated failover alone takes 90 seconds. A single database failover burns **3.5 months** of a five-nines error budget in 90 seconds. Your SLO must never exceed the theoretical availability of your critical-path dependencies.
+
+> [!model]
+> Think of an SRE team as **a software engineering team whose product is reliability**: instead of manually turning valves when pipes leak, they build automated pressure regulators (SLOs, canary rollbacks, and self-healing operators) and cap manual valve-turning at 50% of their week.
+
+> [!pitfall]
+> **Renaming a traditional 24/7 ticket-triage team "SRE" without capping toil or enforcing Error Budgets.** If engineers spend 80% of their time manually restarting pods and approving deploy tickets, traffic growth will overwhelm them linearly—zero reliability engineering is actually happening.
 
 ---
 
@@ -653,36 +679,92 @@ Every mature Error Budget Policy includes an explicit **Emergency Security / CVE
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] SRE Concepts & Reliability Mindset — Master Cheat Sheet
+> ### 1. Core Equations & Bounds
+> - `A_time = MTBF / (MTBF + MTTR)` — Time-based availability (MTTR dominates in cloud-native)
+> - `A_req = Good Events / Total Valid Events` — Request-based availability
+> - `A_serial = Product(A_1 * A_2 * ... * A_k)` — Synchronous serial dependency compounding
+> - `A_parallel = 1 - Product(1 - A_i)` — Parallel active-active redundancy
+> - `Toil Ratio <= 50%` — Minimum 50% of SRE time reserved for engineering automation
+>
+> ### 2. The Nines (30-Day Window)
+> - `99.0%` -> `7.20 hours` | `99.9%` -> `43.2 minutes`
+> - `99.95%` -> `21.6 minutes` | `99.99%` -> `4.32 minutes`
+> - `99.999%` -> `25.9 seconds` (requires multi-region active-active consensus)
+>
+> ### 3. SRE Operating Checklist
+> - [ ] Define user-centric SLIs and realistic SLOs bounded by critical-path dependencies
+> - [ ] Govern releases with a deterministic Error Budget policy (with CVE hotfix exception)
+> - [ ] Track and cap manual toil at `<= 50%` of sprint capacity
+> - [ ] Run blameless post-mortems that fix systemic guardrails instead of blaming people
 
-```text
-+-----------------------------------------------------------------------------+
-|                SRE CONCEPTS & RELIABILITY MINDSET CHEAT SHEET               |
-+-----------------------------------------------------------------------------+
-| THE GOLDEN RULE:                                                            |
-|   100% reliability is the wrong target. Error Budget = 100% - SLO.          |
-|   Spend the budget intentionally on velocity, deploys, and chaos drills.    |
-+-----------------------------------------------------------------------------+
-| KEY FORMULAS:                                                               |
-|   Availability (Time) : A = MTBF / (MTBF + MTTR)                            |
-|   Availability (Req)  : A = Good Events / Total Valid Events                |
-|   Serial Hops (k)     : A_total = Product(A_1 * A_2 * ... * A_k)            |
-|   Parallel Replicas   : A_total = 1 - Product(1 - A_i)                      |
-|   Toil Cap            : Toil Hours / Total Hours <= 50%                     |
-+-----------------------------------------------------------------------------+
-| THE NINES (30-DAY WINDOW):                                                  |
-|   99.0%   -> 7.20 hours   |  99.95%  -> 21.6 minutes                        |
-|   99.9%   -> 43.2 minutes |  99.99%  -> 4.32 minutes                        |
-|   99.999% -> 25.9 seconds (Requires multi-region active-active consensus)   |
-+-----------------------------------------------------------------------------+
-| FIVE PILLARS OF SRE:                                                        |
-|   1. Measure Reliability (User-centric SLIs & SLOs)                         |
-|   2. Govern Change via Error Budgets (Deterministic feature freeze rules)   |
-|   3. Eliminate Toil (Max 50% toil; 50%+ software engineering)               |
-|   4. Blameless Post-Mortems (Fix systems, not people)                       |
-|   5. Actionable Incident Response (Max 2 pages/shift, runbook-driven)       |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is 100% reliability the wrong target for almost every software system?**  
+> Each additional "nine" requires exponentially more architectural complexity (multi-region active-active, consensus, zero-downtime everything) while leaving zero error budget for deployments or chaos testing. Meanwhile, users on a 99.5% mobile network cannot perceive the difference between 99.99% and 99.999%.
+
+> [!interview]
+> **Your service has a 99.95% SLO, but it synchronously calls a third-party payment API with a 99.9% SLA. What do you do?**  
+> Serial dependencies multiply (`A_total <= 99.9%`), making a 99.95% SLO mathematically impossible on that critical path. You must either add a second active-active payment provider (`1 - 0.001^2 = 99.9999%`), move non-immediate payments to an asynchronous queue, or lower your SLO to match reality.
+
+> [!interview]
+> **What distinguishes operational toil from general engineering overhead, and why does Google SRE cap toil at 50%?**  
+> Toil is manual, repetitive, automatable, tactical work that scales linearly with service growth and produces no enduring value (unlike meetings or 1:1s, which are overhead). Capping toil at 50% guarantees engineers have enough sprint capacity to build automation that eliminates the root causes of toil.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SRE Concepts & Reliability Mindset Quiz](/practice/quiz/learn-sre-00-concepts-reliability-mindset/).
+
+<details>
+<summary><strong>1. What is the mathematical definition of an Error Budget?</strong></summary>
+
+`100% - SLO` — the allowable margin of unreliability over a rolling window before feature freezes trigger.
+</details>
+
+<details>
+<summary><strong>2. If 4 synchronous serial services each have 99.9% availability, what is their composite availability?</strong></summary>
+
+`0.999^4 ≈ 99.60%` (about 2.88 hours of downtime per 30 days).
+</details>
+
+<details>
+<summary><strong>3. How much downtime per 30-day month does a 99.99% SLO allow?</strong></summary>
+
+`43,200 * 0.0001 = 4.32 minutes`.
+</details>
+
+<details>
+<summary><strong>4. Why does reducing MTTR improve availability more cost-effectively than trying to maximize MTBF?</strong></summary>
+
+Hardware and network faults are inevitable at scale; cutting MTTR from 60 minutes to 2 minutes via automated canary rollbacks improves `MTBF / (MTBF + MTTR)` by 30x for a fraction of the cost of preventing every fault.
+</details>
+
+<details>
+<summary><strong>5. Is finishing a quarter with 100% of your error budget unspent a sign of SRE success?</strong></summary>
+
+No — it usually indicates over-caution, slow feature delivery, or over-provisioned infrastructure. Healthy teams deliberately spend their budget on releases and chaos drills.
+</details>
+
+<details>
+<summary><strong>6. What happens to an Error Budget feature freeze when a critical P0 CVE security vulnerability is discovered?</strong></summary>
+
+Mature Error Budget Policies include an explicit Emergency Security / CVE Exception allowing the security hotfix to deploy immediately under expedited review and canary rollout.
+</details>
+
+---
+
+## Summary
+
+- **Reliability has an optimal target, not a maximum:** Use `Error Budget = 100% - SLO` to balance feature velocity and stability objectively.
+- **Dependency math sets your ceiling:** Serial hops multiply failure rates; parallel redundancy (`1 - (1 - A)^n`) and async decoupling raise composite availability.
+- **Automate or drown:** Keep manual, linear-scaling toil at `<= 50%` so SREs build enduring self-healing systems.
+- **Optimize for fast recovery:** Automated canary rollbacks and blameless post-mortems slash MTTR far more effectively than manual Change Advisory Boards.
+- **Next:** Move to [01-slis-and-slos](../01-slis-and-slos/README.md) to define user-centric Service Level Indicators and Objectives.
 
 ---
 

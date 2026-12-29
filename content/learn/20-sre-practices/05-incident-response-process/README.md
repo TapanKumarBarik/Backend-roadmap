@@ -1,14 +1,33 @@
 # The Incident Response Process and Command System
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Operations & Process
-> **Prerequisites:** [04-on-call-in-depth](../04-on-call-in-depth/README.md)
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 6 of 9** · Prerequisites: [04-on-call-in-depth](../04-on-call-in-depth/README.md)
 
-> [!NOTE]
-> **In one line:** The Incident Command System (ICS) replaces chaotic war rooms with strict role separation—an Incident Commander who never touches a keyboard, a Technical Lead who directs diagnostics, and a Communications Lead who shields responders from stakeholders—so service is restored before root-cause debugging begins.
+> [!sixty]
+> 1. **Mitigate first, debug later.** During an active outage, restore user SLOs immediately via rollback, scaling, or circuit breakers—defer root-cause debugging to the post-mortem.
+> 2. **The Incident Commander (IC) never types.** An IC who opens a terminal loses situational awareness, misses conflicting actions, and drops the 15-minute decision clock.
+> 3. **Separate IC, Technical Lead (TL), Communications Lead (CL), and Scribe.** The CL shields responders from executive interruptions and owns the Status Page, while the TL directs technical triage.
+> 4. **Fast ICS compresses error-budget burn by 10x.** Cutting incident duration from 60m to 6m at a 15% error rate saves `18.75%` of a monthly 99.9% error budget.
+> 5. **Verify 15 minutes of green SLIs before standing down.** Never close a SEV-1 immediately after running `kubectl rollout undo`; confirm stability, then schedule the blameless post-mortem.
 
 > [!TIP]
 > **The First Law of Incident Management:**
 > **Mitigate first, debug later.** When your production system is down, your job is not to diagnose why the code failed; your sole objective is to **restore service to users as quickly as possible** (roll back the deployment, scale replicas, divert traffic, or activate feature flag circuit breakers). Deep root-cause investigation is deferred entirely to the blameless post-mortem.
+
+## Roadmap
+
+Unstructured war rooms turn 5-minute rollbacks into multi-hour outages as 20 engineers run conflicting commands and field executive interruptions. The Incident Command System (ICS) establishes clear authority, calm communication, and a relentless bias toward fast mitigation.
+
+After this lecture you will be able to:
+- Assign and enforce ICS roles (Incident Commander, Technical Lead, Communications Lead, Incident Scribe) during SEV-1/SEV-2 outages.
+- Classify incidents by customer impact and execute 15-minute decision boxes and executive update cadences.
+- Calculate MTTD, MTTA, MTTM, MTTV, and the error-budget cost saved by rapid mitigation.
+- Handle non-reversible schema migrations, simultaneous SEV-1s, and warm shift handoffs without responder burnout.
+
+> [!key]
+> Run every major incident through ICS—IC holds the clock and never types, TL mitigates first via rollback/traffic-shedding, CL shields the bridge, and Scribe captures the UTC timeline.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -59,6 +78,12 @@ flowchart TD
 > [!WARNING]
 > **The #1 Trap: The Typing Incident Commander.**
 > The moment the IC opens a terminal and starts debugging code, they lose situational awareness: they stop listening to team updates, fail to notice contradictory commands, and lose track of the clock. **Rule:** If the IC must debug, they must explicitly hand off the IC baton first (`"I am handing IC to @carol so I can investigate Postgres"`).
+
+> [!model]
+> Think of **ICS as an emergency room trauma team**: the attending trauma lead (IC) stands at the foot of the bed calling time and coordinating specialists, the chief resident (TL) directs procedures, the liaison (CL) updates family/administrators, and the nurse (Scribe) timestamps every intervention.
+
+> [!pitfall]
+> **Punishing engineers who declare false-positive incidents.** If responders fear blame for opening an investigation channel that turns out benign, they will hesitate for 20+ minutes during real SEV-1 outages—multiplying error-budget burn.
 
 ---
 
@@ -617,29 +642,92 @@ Enforce mandatory **4-to-6-hour shift rotations** with a 15-minute **warm handof
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Incident Response & ICS — Master Cheat Sheet
+> ### 1. ICS Roles & Responsibilities
+> - **Incident Commander (IC):** Owns the 15m clock, approves changes, **never types**
+> - **Technical Lead (TL):** Directs diagnostics, tests hypotheses, executes mitigations
+> - **Communications Lead (CL):** Owns Status Page + 15m/30m stakeholder updates; shields IC/TL
+> - **Incident Scribe:** Records UTC timeline, executed commands, and dashboard snapshots
+>
+> ### 2. Lifecycle & Reliability Math
+> - **4 Phases:** `Triage (<5m)` -> `Mitigate (Rollback/Shed)` -> `Resolve (15m green SLIs)` -> `Post-Mortem`
+> - `MTTR = MTTD + MTTA + MTTM + MTTV`
+> - `Availability = MTBF / (MTBF + MTTR)`
+> - `Budget Consumed = (dt * e_inc) / ((1 - SLO) * T_window)`
+>
+> ### 3. SEV-1 Execution Checklist
+> - [ ] Declare incident early, open dedicated `#inc-...` channel, and name IC/TL/CL within 5m
+> - [ ] Check last 60 minutes of deploys and feature flags before deep debugging
+> - [ ] Enforce 15-minute decision boxes and parallel specialist escalation if stuck
+> - [ ] Rotate responders every 4–6 hours with a warm handoff during prolonged outages
 
-```
-+-----------------------------------------------------------------------------+
-|                INCIDENT RESPONSE & ICS MASTER CHEAT SHEET                   |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: Mitigate first, debug later. Restore SLOs before root-cause.   |
-+-----------------------------------------------------------------------------+
-| ICS ROLES:                                                                  |
-|  * IC (Incident Commander) : Owns clock, approves changes, NEVER TYPES.     |
-|  * TL (Technical Lead)     : Directs diagnostics & executes mitigations.    |
-|  * CL (Comms Lead)         : Status Page + 15m exec updates; shields IC.    |
-|  * Scribe                  : Logs UTC timeline, commands, screenshots.      |
-+-----------------------------------------------------------------------------+
-| 4-PHASE LIFECYCLE:                                                          |
-|  1. Triage (<5m)  -> Assess blast radius, assign IC/TL/CL, open #inc-...    |
-|  2. Mitigate      -> Check last 60m changes -> Rollback / Shed Traffic.     |
-|  3. Resolve       -> 15m consecutive green SLIs -> Stand down war room.     |
-|  4. Post-Mortem   -> Blameless 5 Whys + Preventative/Detective/Corrective.  |
-+-----------------------------------------------------------------------------+
-| MATH: MTTR = MTTD + MTTA + MTTM + MTTV  |  Availability = MTBF/(MTBF+MTTR)  |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must the Incident Commander (IC) never type terminal commands during an active SEV-1?**  
+> The moment the IC starts debugging, they lose situational awareness—missing conflicting actions by responders, losing track of the 15-minute clock, and leaving the war room uncoordinated. If the IC needs to debug, they must explicitly hand the IC baton to someone else first.
+
+> [!interview]
+> **An engineer wants 20 minutes to attach a debugger during a live SEV-1. How should the IC respond?**  
+> Deny it and enforce "mitigate first, debug later": roll back to the last known-good revision or trip a circuit breaker immediately to stop error-budget burn, then reproduce and debug the faulty build in staging after 15 minutes of green production SLIs.
+
+> [!interview]
+> **Why can an immediate `kubectl rollout undo` still trigger a secondary outage?**  
+> Simultaneous pod restarts can flush in-memory caches (causing a thundering herd on the DB), old app code can break if a migration dropped/renamed columns, or an accumulated queue backlog can overwhelm fresh pods without rate limiting.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Incident Response & ICS Quiz](/practice/quiz/learn-sre-05-incident-response-process/).
+
+<details>
+<summary><strong>1. What is the First Law of Incident Management?</strong></summary>
+
+Mitigate first, debug later — restore user-facing SLOs immediately before investigating root cause.
+</details>
+
+<details>
+<summary><strong>2. Which ICS role shields the IC and TL from executive interruptions and updates the public Status Page?</strong></summary>
+
+The Communications Lead (CL).
+</details>
+
+<details>
+<summary><strong>3. What are the four components of MTTR?</strong></summary>
+
+`MTTR = MTTD + MTTA + MTTM + MTTV` (Detect, Acknowledge, Mitigate, Verify).
+</details>
+
+<details>
+<summary><strong>4. How often should the Communications Lead post stakeholder updates during a SEV-1 incident?</strong></summary>
+
+Every 15 minutes (vs. every 30 minutes for SEV-2).
+</details>
+
+<details>
+<summary><strong>5. How does ICS scale when two independent SEV-1 incidents occur simultaneously?</strong></summary>
+
+Each incident gets its own channel, IC, and TL, while an Area/Executive Incident Commander coordinates shared resources (like DBAs) and freezes all non-emergency deploys.
+</details>
+
+<details>
+<summary><strong>6. How long should responders remain on shift during a prolonged 10-hour regional cloud outage?</strong></summary>
+
+Rotate every 4–6 hours with a 15-minute warm handoff checklist, and require outgoing responders to log off completely.
+</details>
+
+---
+
+## Summary
+
+- **Mitigate first, debug later:** Prioritize reversible service restoration (rollback, scaling, feature flags) over live root-cause debugging.
+- **Enforce strict ICS role separation:** IC holds the clock and never types; TL directs triage; CL handles stakeholders; Scribe logs the UTC timeline.
+- **Speed saves error budget:** Compressing MTTD/MTTA/MTTM from 60m to 6m cuts monthly error-budget burn by 10x.
+- **Scale cleanly:** Use 15-minute decision boxes, 4–6 hour warm handoffs, and separate ICs for concurrent SEV-1s.
+- **Next:** Move to [06-blameless-postmortems](../06-blameless-postmortems/README.md) to convert incidents into permanent systemic defenses.
 
 ---
 

@@ -314,5 +314,8 @@ export const BLURBS = {
   'learn-mesh-traffic-lab': "Adjust call-chain depth and per-hop retries to calculate worst-case downstream retry-storm amplification.",
   'learn-backup-rpo-rto-lab': "Compare snapshots alone against continuous WAL archiving across snapshot intervals and database sizes to see RPO and RTO.",
   'learn-identity-token-lab': "Switch between static secrets, Azure Managed Identity, and OIDC Workload Identity Federation to compare token lifetimes and leak blast radius.",
-  'learn-supply-chain-slsa-lab': "Toggle SBOM, Cosign signature, SLSA provenance, and CVE checks to test Kubernetes admission controller verdicts."
+  'learn-supply-chain-slsa-lab': "Toggle SBOM, Cosign signature, SLSA provenance, and CVE checks to test Kubernetes admission controller verdicts.",
+  'learn-finops-unit-lab': "Compare On-Demand, Savings Plans, Reserved Instances, and Spot pricing across utilization levels to separate rate discounts from idle waste.",
+  'learn-dr-chaos-lab': "Switch between Backup and Restore, Pilot Light, Warm Standby, and Active-Active Multi-Region to compare RPO, RTO, and cost.",
+  'learn-load-tail-lab': "Slide parallel backend fan-out N and leaf p99 latency to watch tail-latency probability amplify across microservice calls."
 };

@@ -1,11 +1,34 @@
 # 00 - Performance Testing Concepts
 
-> **Prerequisites:** Kubernetes HPA ([track 03 module 09](../../03-kubernetes/09-scaling-hpa-and-vpa/README.md)), Container Apps KEDA ([track 06 module 03](../../06-azure-container-apps/03-scaling-with-keda/README.md)), and SRE SLO basics ([track 20](../../20-sre-practices/README.md)).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, SREs, Performance Engineers.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 1 of 9** · Prerequisites: Kubernetes HPA (`learn/03-kubernetes`), Container Apps KEDA (`learn/06-azure-container-apps`), SRE SLOs (`learn/20-sre-practices`)
+
+> [!sixty]
+> 1. **Define the question before sending a request.** Load, stress, soak, and spike tests answer four distinct engineering questions—passing one never proves the others.
+> 2. **Averages lie; percentiles tell the truth.** One 4-second outlier among 999 fast requests barely moves the mean, so SLO gates must target `p95` and `p99` tail latency.
+> 3. **Derive thresholds from SLOs, not prior runs.** Enshrining whatever latency you happened to measure turns a regression gate into rubber-stamping.
+> 4. **Closed models self-throttle under stress.** Fixed VUs wait for slow responses and silently drop offered RPS; open arrival-rate models expose true breaking points.
+> 5. **The load generator is part of the system under test.** A CPU-pinned laptop or saturated uplink fakes a server ceiling—verify client headroom before blaming the backend.
 
 > [!TIP]
 > **The Golden Rule of Performance Testing:** Define the **exact engineering question** and derive your pass/fail thresholds from a **real SLO** before running a single request, evaluate **tail percentiles (`p95`/`p99`)** instead of averages, use an **open arrival-rate model** when probing capacity ceilings, and confirm the **load generator** is not saturated before blaming the server.
+
+---
+
+## Roadmap
+
+"It feels fast on my laptop" is not a performance strategy. Before writing a single line of k6, you need a disciplined framework for framing what question a test answers, which traffic model it uses, and what SLO bar defines pass or fail.
+
+After this lecture you will be able to:
+- Distinguish load, stress, soak, and spike tests by the engineering question and failure mode each targets.
+- Explain why tail percentiles (`p95`, `p99`) catch user pain that mean latency conceals.
+- Derive pass/fail test thresholds directly from Service Level Objectives (SLOs) rather than past measurements.
+- Identify when a closed-model test self-throttles or when a saturated load generator creates a false ceiling.
+
+> [!key]
+> Every valid performance test starts with an SLO-derived threshold, evaluates tail percentiles (`p95`/`p99`), and uses an open arrival-rate model when probing capacity ceilings.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -66,6 +89,12 @@ There are two ways to generate load, and confusing them produces wrong conclusio
 ### The load generator is part of the system under test
 
 A result is only as trustworthy as the machine producing the load. If your k6 process is pinned at 100% CPU on a tiny laptop, or saturating a home connection's uplink, then the latency you measure includes *your own client's* queueing — you are measuring your laptop, not the server. This is the "false bottleneck" you will deliberately reproduce in module 05: a test that shows the system "maxing out" at 200 RPS when really the test *client* maxed out. The fix is either a beefier generator, distributed load generation, or the managed Azure Load Testing service (module 02) that runs the load from cloud engines sized for the job. Rule of thumb: before trusting a ceiling, confirm the *generator* was not the thing that hit the ceiling.
+
+> [!model]
+> Think of closed vs. open load models like **a polite sit-down restaurant vs. a busy highway tollbooth**: in a closed model, 50 diners wait for a table before ordering again, so slow kitchen service slows down new orders; in an open model, cars keep arriving at 500/hour regardless of how backed up the tollbooth is.
+
+> [!pitfall]
+> **Trusting a 150-VU closed-model test to prove peak capacity.** As soon as server latency rises, fixed VUs wait longer between iterations and silently drop offered RPS—making a failing system look stable until real open-arrival production traffic hits.
 
 ---
 
@@ -437,6 +466,93 @@ Write down your answer to each question before expanding it — checking without
 7. Any two of: you are one user, not the concurrent thousands; your path excludes the real network latency; "fast" has no number, so you cannot compare runs or catch a regression.
 
 </details>
+
+---
+
+> [!cheatsheet] Performance Testing Concepts — Master Cheat Sheet
+> ### 1. The Four Test Types
+> - **Load test**: Ramp to expected peak, hold, verify SLOs (`p95`/`p99` + error rate).
+> - **Stress test**: Push past peak in steps to find the breaking point and failure mode.
+> - **Soak test**: Hold moderate load for hours to catch memory/connection-pool/disk leaks.
+> - **Spike test**: Jump near-instantly to extreme load to verify autoscaling and load shedding.
+>
+> ### 2. Load Models & Metrics
+> - **Open model**: Fixed arrival rate (RPS) regardless of server latency; models public internet traffic.
+> - **Closed model**: Fixed VUs waiting for replies; self-throttles when server slows down.
+> - **Percentiles over mean**: Gate on `p95`/`p99`, never `avg`.
+>
+> ### 3. Pre-Test Verification Checklist
+> - [ ] Exact engineering question named (load, stress, soak, or spike)
+> - [ ] Pass/fail thresholds copied from an explicit SLO, not a prior run
+> - [ ] Open arrival-rate model chosen if probing capacity ceilings or autoscaling
+> - [ ] Load generator CPU, sockets (`ss -s`), and uplink headroom verified
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a service pass a 10-minute load test at peak RPS and still OOMKill in production after 18 hours?**  
+> A short load test only validates steady-state capacity at peak; it misses time-dependent resource leaks such as unclosed DB connections, growing in-memory caches, or log files filling disk. Catching those requires a multi-hour **soak (endurance) test**.
+
+> [!interview]
+> **What is coordinated omission / self-throttling in a closed-model load test, and why is it dangerous?**  
+> In a closed-model test, each Virtual User waits for the previous response before sending the next request. When the server slows down, offered RPS drops automatically—hiding connection-pool exhaustion and queuing cliffs that an open arrival-rate model (real user traffic) would expose.
+
+> [!interview]
+> **A dashboard shows mean API latency is 55 ms, yet customers complain of timeouts. How do you explain and fix the measurement?**  
+> Mean latency is diluted by fast responses (including fast `200` health checks or `500` errors). Measuring `p95` and `p99` tail percentiles exposes the slowest 1–5% of requests where real users experience multi-second stalls, and thresholds should always gate on those percentiles.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Performance Testing Concepts Quiz](/practice/quiz/learn-perf-00-testing-concepts/).
+
+<details>
+<summary><strong>1. Which test type is designed to catch memory leaks, connection-pool leaks, and unbounded caches?</strong></summary>
+
+A **soak (endurance) test**, which holds moderate load over multiple hours rather than minutes.
+</details>
+
+<details>
+<summary><strong>2. Why should pass/fail thresholds come from an SLO rather than a previous test run?</strong></summary>
+
+Deriving thresholds from a prior measurement simply enshrines whatever the system happened to do, whereas deriving them from an SLO verifies whether the system meets its actual user-facing reliability promise.
+</details>
+
+<details>
+<summary><strong>3. What happens to offered RPS in a closed-model test when server latency triples?</strong></summary>
+
+Offered RPS drops by roughly a factor of three because each fixed VU must wait longer for its response before starting the next iteration.
+</details>
+
+<details>
+<summary><strong>4. In a sample of 100,000 requests, `p99 = 3.2s` and `mean = 60ms`. Roughly how many requests took longer than 3.2 seconds?</strong></summary>
+
+Roughly 1% of 100,000, or about **1,000 requests**—completely hidden by the 60ms mean.
+</details>
+
+<details>
+<summary><strong>5. Before trusting a plateau at 300 RPS on a 2-core laptop, what must you check?</strong></summary>
+
+Check the load generator's own CPU (`top`/`uptime`), socket state (`ss -s`), and network uplink to ensure the client itself did not hit 100% saturation.
+</details>
+
+<details>
+<summary><strong>6. True or False: Passing a load test guarantees your autoscaler will survive a sudden flash-sale surge.</strong></summary>
+
+False. A load test ramps gradually to expected peak; only a **spike test** verifies whether HPA/KEDA and cold starts react fast enough to a near-instantaneous surge.
+</details>
+
+---
+
+## Summary
+
+- **Four test types answer four distinct questions:** load (expected peak), stress (breaking point), soak (time-dependent leaks), and spike (sudden surge).
+- **Percentiles (`p95`/`p99`) expose tail pain** that averages conceal.
+- **Thresholds must be derived from SLOs**, never invented from prior test runs.
+- **Open arrival-rate models prevent self-throttling**, and **generator headroom checks** prevent blaming the server for a saturated client.
 
 ---
 

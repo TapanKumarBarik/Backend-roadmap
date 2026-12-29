@@ -1,0 +1,213 @@
+{
+  "title": "Platform Observability & SLOs",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/05-platform-observability-and-slos/README.md",
+  "description": "Dual-plane platform vs. workload observability, outcome-based platform SLIs, platform error budgets, burn-rate alerts, and on-call ownership boundaries.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should an Internal Developer Platform have its own SLIs, SLOs, and error budgets?",
+      "options": [
+        { "id": "a", "text": "The platform is production to internal developers—if the portal or scaffolder fails, every dependent team is blocked" },
+        { "id": "b", "text": "Only to satisfy external end-user marketing" },
+        { "id": "c", "text": "Because Prometheus deletes metrics without SLOs" },
+        { "id": "d", "text": "To replace unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating developers as customers means measuring and protecting the reliability of the platform tools they depend on."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is alerting only on Backstage's `/healthz` 200 OK endpoint insufficient for platform reliability?",
+      "options": [
+        { "id": "a", "text": "A running pod can return 200 on /healthz while failing 100% of scaffolds due to expired GitHub/Entra tokens or locked state" },
+        { "id": "b", "text": "/healthz cannot return JSON" },
+        { "id": "c", "text": "Kubernetes ignores /healthz" },
+        { "id": "d", "text": "Prometheus cannot scrape HTTP" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always measure end-to-end developer outcomes (scaffolds completed, provisions ready), not just process liveness."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which SLI best measures the reliability of the portal's service-creation golden path?",
+      "options": [
+        { "id": "a", "text": "Scaffolder success rate: fraction of create-service requests that complete repo, CI, and catalog registration end-to-end" },
+        { "id": "b", "text": "Node disk temperature" },
+        { "id": "c", "text": "Number of YAML lines in template.yaml" },
+        { "id": "d", "text": "Pod uptime in seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "A half-scaffolded service is a broken user experience even if no container crashed."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What does **Provisioning Latency** SLI measure?",
+      "options": [
+        { "id": "a", "text": "Fraction of self-service infrastructure requests completing within target time (e.g., 95% under 5 minutes)" },
+        { "id": "b", "text": "Browser CSS paint time" },
+        { "id": "c", "text": "DNS propagation across the public internet" },
+        { "id": "d", "text": "Git commit message length" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow self-service degrades DX even when requests eventually succeed."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the difference between **Platform Observability Plane** and **Workload Observability Plane**?",
+      "options": [
+        { "id": "a", "text": "Platform plane monitors the IDP control plane (pages platform on-call); workload plane monitors hosted apps (pages app teams)" },
+        { "id": "b", "text": "They are identical and page the same person for everything" },
+        { "id": "c", "text": "Workload plane uses Prometheus and platform plane uses spreadsheets" },
+        { "id": "d", "text": "Platform plane only runs in dev" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating the two planes preserves clear on-call ownership using the same observability stack."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What should happen operationally when the platform burns through its monthly scaffolder error budget?",
+      "options": [
+        { "id": "a", "text": "Freeze risky platform refactors and prioritize stabilization/reliability work" },
+        { "id": "b", "text": "Delete all alerts so the budget looks green" },
+        { "id": "c", "text": "Ship twice as many experimental template changes" },
+        { "id": "d", "text": "Page every product team" }
+      ],
+      "answer": ["a"],
+      "explanation": "Error budgets turn velocity-vs-reliability debates into objective engineering decisions."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should a platform's availability SLO generally be *higher* than the SLOs of product apps running on it?",
+      "options": [
+        { "id": "a", "text": "Because the platform is a shared dependency; apps cannot offer 99.9% reliability on top of a 99% deployment/control plane" },
+        { "id": "b", "text": "Because internal developers never notice downtime" },
+        { "id": "c", "text": "Because 100% is the only valid platform SLO" },
+        { "id": "d", "text": "Because apps do not have SLOs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform unreliability eats directly into downstream teams' ability to ship and operate."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In multi-window, multi-burn-rate alerting for the platform, when should the platform on-call be paged?",
+      "options": [
+        { "id": "a", "text": "On fast-burn symptoms affecting developers (e.g., scaffolds failing or provisioning hanging), not minor pod restarts" },
+        { "id": "b", "text": "Every time any container logs a warning" },
+        { "id": "c", "text": "Whenever an app team's SQL query is slow" },
+        { "id": "d", "text": "Only once per quarter" }
+      ],
+      "answer": ["a"],
+      "explanation": "Symptom-based fast-burn alerts catch real customer pain without alert fatigue."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Where does the **SLO ownership line** sit between the platform team and an application team?",
+      "options": [
+        { "id": "a", "text": "Platform owns the paved road (deploy pipeline, mesh routing, node capacity); app team owns business logic and queries" },
+        { "id": "b", "text": "Platform owns everything including app business bugs" },
+        { "id": "c", "text": "App teams manage Kubernetes control-plane etcd" },
+        { "id": "d", "text": "Neither team owns production incidents" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear boundaries prevent platform burnout and ensure app teams own their domain code."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Setting a 100% SLO target for the internal developer portal is recommended because it is internal.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "100% is the wrong target in SRE—it leaves zero error budget for upgrades and maintenance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does the **Golden-Path Deploy Success** SLI track?",
+      "options": [
+        { "id": "a", "text": "Fraction of deploys through the platform's GitOps path that reach Healthy" },
+        { "id": "b", "text": "How many lines of code were changed in a PR" },
+        { "id": "c", "text": "Total Azure bill per month" },
+        { "id": "d", "text": "Number of TechDocs pages" }
+      ],
+      "answer": ["a"],
+      "explanation": "It measures the reliability of the paved road's delivery mechanism itself."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the war story 'The Green-Pod Scaffolder That Silenced 38 Teams', what was the root cause of the silent 6-hour outage?",
+      "options": [
+        { "id": "a", "text": "Monitoring only checked pod liveness instead of end-to-end scaffolder outcome metrics" },
+        { "id": "b", "text": "The error budget was too strict" },
+        { "id": "c", "text": "Burn-rate alerts paged too early" },
+        { "id": "d", "text": "Developers used TechDocs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liveness probes stayed 200 OK while actual scaffolding steps failed for every team."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happens when a platform team runs incident response and blameless postmortems for a broken golden path?",
+      "options": [
+        { "id": "a", "text": "It operationalizes 'developers are our customers' and turns outages into backlog reliability improvements" },
+        { "id": "b", "text": "It blames the developer who clicked Create" },
+        { "id": "c", "text": "It disables all SLOs permanently" },
+        { "id": "d", "text": "It removes TechDocs runbooks" }
+      ],
+      "answer": ["a"],
+      "explanation": "Applying Track 20's incident and postmortem discipline to the platform builds trust and resilience."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: A slow-burn alert on the platform's error budget should typically file a ticket rather than wake an engineer at 2am.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fast burn pages immediately; slow burn routes to tickets for daytime investigation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What common mistake do platform teams make regarding the two observability planes?",
+      "options": [
+        { "id": "a", "text": "Pre-wiring OTel and dashboards for hosted apps while forgetting to instrument the platform's own scaffolder and portal" },
+        { "id": "b", "text": "Using Prometheus for both planes" },
+        { "id": "c", "text": "Linking runbooks in TechDocs" },
+        { "id": "d", "text": "Tracking scaffolder_runs_total" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform teams must monitor their own services with the same rigor they provide to app teams."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How does the platform monitor itself without inventing new telemetry tools?",
+      "options": [
+        { "id": "a", "text": "By instrumenting platform services with the same OpenTelemetry, Prometheus, Grafana, and Alertmanager stack from Track 12" },
+        { "id": "b", "text": "By manually tailing stdout in SSH sessions" },
+        { "id": "c", "text": "By asking developers in Slack if the portal feels slow" },
+        { "id": "d", "text": "By turning off metrics on control-plane pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "The platform eats its own dogfood using the Track 12/20 observability and SRE stack."
+    }
+  ]
+}

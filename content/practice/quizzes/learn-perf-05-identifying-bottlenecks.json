@@ -1,0 +1,213 @@
+{
+  "title": "Identifying Bottlenecks",
+  "topic": "performance",
+  "difficulty": "intermediate",
+  "module": "learn/23-performance-and-load-testing/05-identifying-bottlenecks/README.md",
+  "description": "Reading queueing, rejection, and retrograde curves, CFS CPU throttling, DB connection-pool exhaustion, downstream 429s, and single-variable isolation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In a latency-vs-throughput plot, what does a **queueing knee** (p95 climbs steeply, RPS plateaus flat, errors remain low) indicate?",
+      "options": [
+        { "id": "a", "text": "Requests are queueing behind a saturated bounded resource such as a DB connection pool or CPU-throttled pod" },
+        { "id": "b", "text": "The system is rejecting all traffic with 429s" },
+        { "id": "c", "text": "The system has unlimited capacity" },
+        { "id": "d", "text": "The load test finished successfully" }
+      ],
+      "answer": ["a"],
+      "explanation": "When requests wait rather than fail, throughput flattens at the resource's capacity while queue wait drives p95 upward."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What defines a **retrograde** throughput curve under increasing offered load?",
+      "options": [
+        { "id": "a", "text": "Successful RPS actually drops as offered load rises while latency explodes" },
+        { "id": "b", "text": "Latency drops as load rises" },
+        { "id": "c", "text": "Throughput scales linearly forever" },
+        { "id": "d", "text": "Errors drop to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Retrograde collapse happens when thrashing (GC, retry storms, connection churn) consumes capacity that used to do useful work."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which curve signature points to active **shedding/rejection** (such as an APIM `429` rate limit or full ingress queue)?",
+      "options": [
+        { "id": "a", "text": "Successful throughput plateaus flat while HTTP 429/503 error rates climb" },
+        { "id": "b", "text": "Error rate stays at 0% while p95 hits 30s" },
+        { "id": "c", "text": "CPU drops to 0% with 0 errors" },
+        { "id": "d", "text": "p50 equals p99" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rate limiters and load-shedding queues reject excess requests fast rather than letting them queue."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "App `p95` latency climbs to 2 seconds, yet PostgreSQL CPU is 12% and slow-query logs are empty. What is the most likely bottleneck?",
+      "options": [
+        { "id": "a", "text": "Application database connection-pool exhaustion (requests waiting to borrow a connection)" },
+        { "id": "b", "text": "Missing DNS A-records" },
+        { "id": "c", "text": "The PostgreSQL disk is 100% full" },
+        { "id": "d", "text": "k6 sleep() is too long" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the app's pool is exhausted, requests queue inside the app before reaching Postgres, leaving DB CPU calm."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does scaling out more application pods often make database connection-pool exhaustion *worse*?",
+      "options": [
+        { "id": "a", "text": "Each new pod opens its own connection pool, multiplying total connections against the DB's max_connections limit" },
+        { "id": "b", "text": "More pods delete Postgres indexes" },
+        { "id": "c", "text": "Kubernetes closes TCP sockets on scale-out" },
+        { "id": "d", "text": "Pods share a single CPU core" }
+      ],
+      "answer": ["a"],
+      "explanation": "More app pools = more total DB connections; use PgBouncer or pool tuning rather than blindly adding pods."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Kubernetes metric confirms a pod is hitting its CPU `limits.cpu` ceiling?",
+      "options": [
+        { "id": "a", "text": "container_cpu_cfs_throttled_periods_total climbing while CPU sits pinned at the limit" },
+        { "id": "b", "text": "kube_pod_status_phase=Pending" },
+        { "id": "c", "text": "http_req_blocked" },
+        { "id": "d", "text": "pg_stat_activity_count" }
+      ],
+      "answer": ["a"],
+      "explanation": "CFS throttling increments container_cpu_cfs_throttled_periods_total whenever the kernel pauses a container at its CPU quota."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does exceeding a pod's `resources.limits.memory` manifest during a load test?",
+      "options": [
+        { "id": "a", "text": "The pod is OOMKilled, RESTARTS increment, and in-flight requests fail/spike latency" },
+        { "id": "b", "text": "The kernel throttles memory bandwidth smoothly like CPU" },
+        { "id": "c", "text": "k6 slows down automatically" },
+        { "id": "d", "text": "The pod converts into a StatefulSet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Memory is incompressible; exceeding limits.memory triggers an immediate OOMKill and container restart."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What signature points to a **downstream dependency rate limit** (like APIM or a payment API)?",
+      "options": [
+        { "id": "a", "text": "429/503 errors concentrated on routes calling that dependency while independent routes stay healthy" },
+        { "id": "b", "text": "All endpoints including /health return 500" },
+        { "id": "c", "text": "k6 CPU is at 100%" },
+        { "id": "d", "text": "Pod memory grows linearly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Route-specific 429/503s isolate the ceiling to the shared downstream dependency."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What are the telltale signs of a **false bottleneck** caused by the load generator itself?",
+      "options": [
+        { "id": "a", "text": "A suspiciously flat RPS ceiling regardless of server changes, calm server metrics, and saturated client CPU/uplink" },
+        { "id": "b", "text": "Postgres CPU at 99%" },
+        { "id": "c", "text": "Pods OOMKilling every 10 seconds" },
+        { "id": "d", "text": "APIM returning HTTP 429" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always prove the client generator has CPU, socket, and network headroom before blaming the backend."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When isolating a bottleneck, why must you change **only one variable** between identical test runs?",
+      "options": [
+        { "id": "a", "text": "Changing multiple variables at once makes it impossible to know which change moved the latency knee" },
+        { "id": "b", "text": "k6 only allows one line of diff per git commit" },
+        { "id": "c", "text": "Kubernetes rejects two YAML edits in a row" },
+        { "id": "d", "text": "Azure Load Testing blocks multi-variable changes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Controlled single-variable experiments isolate causality and confirm whether the bottleneck actually moved."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens immediately after you successfully fix the primary bottleneck in a system?",
+      "options": [
+        { "id": "a", "text": "The latency knee shifts to a higher RPS until the next-tightest resource saturates" },
+        { "id": "b", "text": "The system scales infinitely with zero latency" },
+        { "id": "c", "text": "All downstream rate limits disappear" },
+        { "id": "d", "text": "Connection pools become unnecessary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Performance tuning is iterative: removing one bottleneck reveals the next-tightest constraint."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "True or false: Adding a PgBouncer connection pooler or tuning pool wait timeouts is a better fix for DB connection-pool exhaustion than doubling app replicas.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "PgBouncer multiplexes app connections into a bounded set of Postgres backends, whereas more app replicas multiply connections."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which k6 executor is best suited to sweeping offered load upward in one run to trace the latency-vs-throughput knee?",
+      "options": [
+        { "id": "a", "text": "ramping-arrival-rate" },
+        { "id": "b", "text": "constant-vus" },
+        { "id": "c", "text": "shared-iterations" },
+        { "id": "d", "text": "per-vu-iterations" }
+      ],
+      "answer": ["a"],
+      "explanation": "ramping-arrival-rate steps offered RPS upward regardless of latency, cleanly exposing the knee."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the role of **fail-fast backpressure** (like a bounded pool acquire timeout) during saturation?",
+      "options": [
+        { "id": "a", "text": "It sheds excess requests quickly instead of letting queues grow unbounded into a retrograde collapse" },
+        { "id": "b", "text": "It increases database max_connections automatically" },
+        { "id": "c", "text": "It disables HTTP keep-alive" },
+        { "id": "d", "text": "It hides 503 errors from k6" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded timeouts prevent retry storms and unbounded memory/goroutine buildup under saturation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "If you change one setting, re-run the identical load test, and the latency knee does NOT move, what should you do?",
+      "options": [
+        { "id": "a", "text": "Revert that change because your hypothesis was wrong, and test the next suspect" },
+        { "id": "b", "text": "Keep the change anyway and stack three more changes on top" },
+        { "id": "c", "text": "Lower the k6 threshold to pass" },
+        { "id": "d", "text": "Switch to mean latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverting non-impactful changes keeps the system clean and isolates the true bottleneck."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: A uniform load test that never hits `/checkout` will still reliably catch a payment provider's `429` rate limit.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Only a realistic traffic mix that exercises downstream-dependent routes will uncover their rate limits."
+    }
+  ]
+}

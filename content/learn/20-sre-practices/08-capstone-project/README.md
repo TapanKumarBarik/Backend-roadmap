@@ -1,14 +1,33 @@
 # Capstone Project: Operating a Production Service as an SRE
 
-> **Difficulty**: Advanced | **Estimated Time**: 60m | **Hands-On**: SRE Capstone Project
-> **Prerequisites:** [07-capacity-planning-and-toil-reduction](../07-capacity-planning-and-toil-reduction/README.md)
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 9 of 9** · Prerequisites: [07-capacity-planning-and-toil-reduction](../07-capacity-planning-and-toil-reduction/README.md)
 
-> [!NOTE]
-> **In one line:** This capstone integrates the entire SRE operational loop—user-centric SLIs/SLOs, automated CI/CD error-budget gates, multi-window multi-burn-rate (MWMBR) alerting, calm Incident Command drills, and blameless post-mortems—on a live Kubernetes microservice pair.
+> [!sixty]
+> 1. **Close the full SRE operational loop.** Wire user-centric SLIs/SLOs, automated CI/CD error-budget gates, dual-window burn-rate alerts, ICS incident response, and blameless post-mortems together.
+> 2. **Composite serial availability beats individual component SLOs down.** Gateway (`99.95%`), Order (`99.95%`), and DB (`99.99%`) in series yield `99.89%`, missing a `99.90%` customer SLO.
+> 3. **Chaos drills validate the pipeline before 3 AM.** Injecting an `8.5%` failure surge (`85x` burn rate) proves `CapstoneSLOBurnRateFast` fires within 2 minutes and clears within 5 minutes of rollback.
+> 4. **Error-budget gates freeze features, never security or rollbacks.** Always support an audited `EMERGENCY_OVERRIDE` or `rollback`/`cve` bypass so outages can be mitigated immediately.
+> 5. **P0/P1 post-mortem tickets must preempt feature work.** Named owners, Jira IDs, and 14d/30d SLAs turn drill findings into permanent reliability.
 
 > [!TIP]
 > **The Golden Rule of SRE Mastery:**
 > **Reliability is not an accident of good code; it is an engineered operational discipline.** True Site Reliability Engineering is the complete operational loop: defining user-centric SLIs, defending error budgets with automated deployment gates, detecting catastrophic burn rates with multi-window alerts, leading outages through calm Incident Command, and turning failures into systemic resilience through blameless post-mortems.
+
+## Roadmap
+
+Individual SRE tools—Prometheus rules, Alertmanager routes, CI/CD scripts, and incident docs—only deliver reliability when they operate as one closed-loop control system. This capstone puts every discipline from Track 20 into action on a live Kubernetes microservice pair.
+
+After this lecture you will be able to:
+- Specify Availability (`99.90%`) and Latency (`p99 <= 400ms`) SLIs/SLOs and verify composite serial dependency math.
+- Deploy `PrometheusRule` MWMBR alerts (`14.4x` `1h/5m`, `6x` `6h/30m`) and an automated CI/CD Error Budget Gate.
+- Execute a live chaos drill (`DRILL-9901`), run ICS roles to roll back within `< 5 minutes`, and observe alert auto-resolution.
+- Author a blameless 5 Whys post-mortem with Preventative, Detective, and Mitigative tickets plus toil-reduction automation.
+
+> [!key]
+> Wire SLIs/SLOs, MWMBR alerting, CI/CD error-budget gates, `< 5m` ICS rollback, and blameless post-mortems into one verified closed-loop operational system.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -80,6 +99,12 @@ flowchart TD
 > [!WARNING]
 > **The #1 Trap: Single-Window Burn-Rate Alerts.**
 > Alerting on *only* a 1-hour window causes long alert-reset lag after you roll back (paging for 50 minutes after the fix). Alerting on *only* a 5-minute window triggers false pages on transient 2-second blips. Always pair a **long window** AND a **short window** (`ratio1h > 14.4*budget AND ratio5m > 14.4*budget`).
+
+> [!model]
+> Think of the **SRE Capstone loop as an automated thermostat and flight recorder**: PromQL SLIs measure cabin temperature, MWMBR alerts fire the alarm, ICS rolls back the faulty heater, CI/CD locks out risky changes until budget recovers, and the post-mortem upgrades the wiring.
+
+> [!pitfall]
+> **Promising a 99.95% customer SLO when three serial dependencies each have 99.95% SLOs.** In series, `0.9995^3 = 99.85%`, guaranteeing SLO breaches unless you lower the external promise or harden each tier to `>= 99.985%`.
 
 ---
 
@@ -638,24 +663,91 @@ Track **DORA metrics** alongside Error Budget compliance: teams with automated b
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] Capstone SRE Operational Loop — Master Cheat Sheet
+> ### 1. The 6-Step Closed Loop
+> - **Measure:** SLIs (`Availability 99.90%`, `p99 <= 400ms`) via PromQL recording rules
+> - **Gate:** CI/CD checks 30d Error Budget `> 0%` before feature deploys (exempt `rollback`/`cve`)
+> - **Alert:** Dual-window MWMBR (`14.4x` `1h AND 5m` P1; `6x` `6h AND 30m` P2)
+> - **Command:** ICS (IC never types, TL mitigates `< 5m`, CL shields execs)
+> - **Learn:** Blameless 5 Whys + Preventative, Detective, and Mitigative Jira tickets
+> - **Automate:** Cap Toil `<= 50%`; size `N+1`/`N+2` headroom (`<= 75%` CPU)
+>
+> ### 2. Key Capstone Math
+> - `Burn Rate B = e_actual / (1 - SLO)` | `14.4x * 1h / 720h = 2% budget/hr`
+> - `Composite Availability A_total = A_gw * A_order * A_db`
+>
+> ### 3. Capstone Verification Checklist
+> - [ ] `PrometheusRule` fires within 2m of chaos injection and clears within 5m of rollback
+> - [ ] CI/CD Error Budget Gate exits non-zero when remaining budget `<= 0%`
+> - [ ] `DRILL-9901` rollback completed in `< 5 minutes` under ICS roles
+> - [ ] Blameless post-mortem published with assigned Preventative, Detective, and Mitigative tickets
 
-```
-+-----------------------------------------------------------------------------+
-|                CAPSTONE SRE OPERATIONAL LOOP CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| 1. MEASURE  : SLIs (Availability 99.90%, p99 <= 400ms) via PromQL           |
-| 2. GATE     : CI/CD checks 30d Error Budget > 0% before feature deploys     |
-| 3. ALERT    : Dual-window MWMBR -> 14.4x (1h AND 5m) P1 | 6x (6h AND 30m)   |
-| 4. COMMAND  : ICS (IC never types, TL mitigates <5m, CL shields execs)      |
-| 5. LEARN    : Blameless 5 Whys + Preventative/Detective/Mitigative tickets  |
-| 6. AUTOMATE : Cap Toil <= 50%; size N+1 / N+2 headroom (< 75% CPU)          |
-+-----------------------------------------------------------------------------+
-| KEY MATH:                                                                   |
-|  Burn Rate B = e_actual / (1 - SLO)  |  14.4x * 1h / 720h = 2% budget/hr    |
-|  Composite Availability A_total = A_gw * A_order * A_db                     |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **You run `chaos_drill.sh` and error rate hits 10%, but PagerDuty never rings. How do you debug the pipeline?**  
+> Trace the telemetry chain in order: (1) confirm `/metrics` is scraped (`up == 1`), (2) verify `PrometheusRule` labels match Prometheus `ruleSelector`, (3) check Prometheus `/api/v1/alerts` for `firing` state, and (4) inspect Alertmanager `/api/v2/alerts` routing for `tier: p1`.
+
+> [!interview]
+> **After rolling back `v1.2.0`, why did `CapstoneSLOBurnRateFast` clear in under 5 minutes instead of firing for an hour?**  
+> Because of the `AND` condition with the 5-minute short window (`ratio1h > threshold AND ratio5m > threshold`). As soon as the 5-minute error rate drops below `1.44%`, the alert auto-resolves even while the 1-hour average decays.
+
+> [!interview]
+> **How do you prove to leadership that an Error Budget Gate improves rather than slows down long-term delivery?**  
+> Track DORA metrics alongside Error Budget compliance: teams with automated budget gates and fast rollbacks achieve higher Deployment Frequency and lower Change Failure Rate because they ship smaller, safer PRs instead of firefighting multi-day outages.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SRE Capstone Project Quiz](/practice/quiz/learn-sre-08-capstone-project/).
+
+<details>
+<summary><strong>1. If API Gateway (`99.95%`), Order Service (`99.95%`), and PostgreSQL (`99.99%`) sit in series, what is the composite availability?</strong></summary>
+
+`0.9995 * 0.9995 * 0.9999 = 99.89%` (missing a `99.90%` SLO).
+</details>
+
+<details>
+<summary><strong>2. During `DRILL-9901`, an 8.5% error rate against a 99.9% SLO produces what burn rate?</strong></summary>
+
+`0.085 / 0.001 = 85.0x` burn rate (exhausting a 30-day budget in `8.47` hours).
+</details>
+
+<details>
+<summary><strong>3. What must happen when the CI/CD Error Budget Gate sees remaining budget `<= 0%` during an active security CVE?</strong></summary>
+
+Allow the deploy via an explicit audited `EMERGENCY_OVERRIDE` / `cve` bypass while keeping feature merges frozen.
+</details>
+
+<details>
+<summary><strong>4. Why should HTTP `4xx` client errors (like `400` or `404`) be excluded from Availability SLI error counts?</strong></summary>
+
+Client-caused `4xx` responses are not server reliability faults; counting them lets bot scans trigger false burn-rate pages.
+</details>
+
+<details>
+<summary><strong>5. How do you handle low-QPS endpoints (e.g., 5 requests/hour) where 1 failed request looks like a 20% error rate?</strong></summary>
+
+Add synthetic blackbox probers for baseline traffic, add a minimum-RPS guard (`> 0.5 RPS`), or aggregate SLIs at the service tier.
+</details>
+
+<details>
+<summary><strong>6. What prevents a team from ignoring post-mortem action items after completing a chaos drill?</strong></summary>
+
+Requiring a named owner and Jira ID for every item, prioritizing P0/P1 items ahead of feature work in the next sprint, and tightening CI/CD gates on overdue P0s.
+</details>
+
+---
+
+## Summary
+
+- **End-to-end SRE is a closed control loop:** SLIs/SLOs, CI/CD budget gates, MWMBR alerts, ICS drills, blameless post-mortems, and toil automation reinforce each other.
+- **Verify composite math:** Serial dependencies multiply (`A_gw * A_order * A_db`), requiring tighter per-component SLOs or redundancy.
+- **Test before 3 AM:** Chaos drills prove alerts fire within 2 minutes, ICS rolls back in `< 5 minutes`, and dual-window rules auto-resolve in `< 5 minutes`.
+- **Turn every drill into code:** Ship Preventative, Detective, and Mitigative tickets plus dynamic storage/HPA automation.
 
 ---
 

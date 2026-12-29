@@ -1,11 +1,34 @@
 # Platform APIs and Abstractions
 
-> **Prerequisites:** [Module 03](../03-self-service-infrastructure-provisioning/README.md), Kubernetes fundamentals ([Track 03](../../03-kubernetes/README.md)), Azure Container Apps ([Track 06](../../06-azure-container-apps/README.md)), and API versioning ([Track 19](../../19-api-management/README.md)).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Platform Engineers, Staff Engineers, API & Infrastructure Architects.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 5 of 9** · Prerequisites: Self-Service Infra (`learn/24-platform-engineering`), Kubernetes (`learn/03-kubernetes`), ACA (`learn/06-azure-container-apps`), API Management (`learn/19-api-management`)
+
+> [!sixty]
+> 1. **The abstraction layer is the platform's actual product.** Expose declarative **intent** (`what` the developer wants: image, route, database, SLO) and hide volatile **mechanism** (`how` K8s/Azure implements it).
+> 2. **Target extraneous cognitive load.** Let app engineers work in a small, stable vocabulary while the platform absorbs NSGs, private DNS, Workload Identity, and StatefulSets.
+> 3. **Avoid both extremes of abstraction.** Too little abstraction is a 1:1 relabel of raw Kubernetes; too much is a rigid, un-debuggable black box.
+> 4. **Include a bounded `overrides:` escape hatch.** Make the 80% common case trivial while letting the 20% customize safely without abandoning the platform.
+> 5. **Translate abstraction leaks and version the API.** Map buried K8s/Azure errors back into developer vocabulary with a correlation ID, and version schemas (`v1`/`v2`) like any public API.
 
 > [!TIP]
 > **The Golden Rule of Platform Abstractions:** Expose **declarative intent** (`what` the developer wants) while hiding **volatile mechanism** (`how` Kubernetes and Azure realize it) to eliminate **extraneous cognitive load**, keep the common 80% trivial alongside a bounded **`overrides:` escape hatch** for the 20%, version your abstraction like a public API, and translate inevitable **abstraction leaks** into developer-vocabulary diagnostics with actionable correlation IDs.
+
+---
+
+## Roadmap
+
+Choosing what to expose and what to bury is the hardest design skill in platform engineering. In this lesson you will design declarative intent APIs (like a `WebService` spec) that eliminate extraneous cognitive load without becoming brittle black boxes.
+
+After this lecture you will be able to:
+- Separate declarative developer intent (`what`) from underlying Kubernetes/Azure implementation (`how`).
+- Distinguish intrinsic, extraneous, and germane cognitive load to decide what belongs in a platform API.
+- Spot and avoid the two abstraction traps: the 1:1 "leaky relabel" and the rigid "opaque black box."
+- Design bounded `overrides:`, versioned API schemas, and leak-error translators with correlation IDs.
+
+> [!key]
+> Expose a small, versioned declarative intent API for the 80% case, provide a bounded `overrides:` escape hatch for the 20%, and translate underlying infrastructure leaks back into developer vocabulary.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -73,6 +96,12 @@ Over-abstraction also tends to be *rigid*: by collapsing many knobs into one, it
 The craft is choosing the abstraction boundary deliberately, and a few heuristics guide it. **Expose intent, hide mechanism**: developers declare *what* (a web service reachable here, with a database), the platform decides *how* (which Deployment/Ingress/private endpoint). **Make the common case trivial and the rare case possible**: the module 01 lesson — trivial defaults for the 80%, escape hatches for the 20% (an `overrides:` block, a way to drop to raw manifests for a genuine need) rather than an all-or-nothing wall. **Make leaks debuggable**: when the abstraction fails, surface an error in the developer's vocabulary with a path to more detail (the graceful-rejection principle from module 03, applied to runtime). And **version the interface**: the abstraction is an API contract app teams build on, so breaking changes need versioning and deprecation ([module 07](../07-platform-adoption-and-measuring-success/README.md)), just like any public API ([track 19](../../19-api-management/README.md)).
 
 The reference form in the Kubernetes world is the **platform-as-a-custom-resource** pattern: the developer writes a small custom resource (say, `kind: WebService`) and a controller/operator expands it into all the underlying objects — declarative intent, reconciled implementation, exactly Kubernetes's own model one level up. Whether you implement it as a CRD, a CLI over templates, or an internal API, the design principles are the same: expose the smallest stable vocabulary that lets developers express real intent, and keep the escape hatch honest.
+
+> [!model]
+> Think of a platform abstraction like **an automatic transmission with paddle shifters**: the driver declares intent (Drive, Reverse, Cruise at 65) without manually coordinating clutch plates and gear ratios (Deployment, Ingress, ServiceMonitor, MI), while paddle shifters (`overrides:`) handle steep hills and dashboard warnings translate mechanical faults into plain English.
+
+> [!pitfall]
+> **Building a 1-line "magic" black box with no `overrides:` and no error translation.** It demos impressively, but the moment an app fails on an underlying Kubernetes `ImagePullBackOff` or Azure quota error, developers see an opaque `500` and file a platform ticket for every deploy.
 
 ---
 
@@ -654,6 +683,91 @@ Write down your answer to each question before expanding it — checking without
 7. Because the abstraction is an API contract app teams build on, so breaking changes must be versioned and deprecated on a timeline instead of breaking everyone at once. It mirrors the API versioning discipline of [track 19](../../19-api-management/README.md).
 
 </details>
+
+---
+
+> [!cheatsheet] Platform APIs & Abstractions — Master Cheat Sheet
+> ### 1. Cognitive Load & Boundary Design
+> - **Intrinsic load**: Business domain complexity (keep with app team).
+> - **Extraneous load**: Infra/K8s/Azure wiring syntax (eliminate via platform abstraction).
+> - **Intent vs. Mechanism**: Developer writes `WebService` (~15 lines); operator/compiler emits Deployment, Service, Ingress, HPA, NetPol, ServiceMonitor, SLO, and TF Postgres.
+>
+> ### 2. Guardrails Against Bad Abstractions
+> - **Avoid the Relabel**: If your spec has a 1:1 field for every K8s/TF knob, you didn't abstract.
+> - **Avoid the Black Box**: Provide bounded `overrides:` for the 20% and translate runtime leaks with a Ref ID.
+> - **Version the Contract**: Use explicit `apiVersion` (`v1alpha1`, `v1`, `v2`) with deprecation windows.
+>
+> ### 3. API Design Checklist
+> - [ ] Concept count reduced (~4–7 intent fields compiling to 10+ infra objects)
+> - [ ] Bounded `overrides:` escape hatch documented for legitimate 20% edge cases
+> - [ ] Leak translator maps K8s/Azure failures to developer terms + correlation Ref ID
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between "too little abstraction" (relabeling) and "too much abstraction" (leaky black box)?**  
+> Too little abstraction exposes nearly a 1:1 copy of raw Kubernetes or Terraform fields under a new name, leaving developers with the same extraneous cognitive load. Too much abstraction hides so much behind rigid magic switches that legitimate edge cases are impossible and any underlying failure produces an un-debuggable opaque error.
+
+> [!interview]
+> **Why do all non-trivial platform abstractions eventually "leak," and how should you design for it?**  
+> Underlying systems (Kubernetes scheduling, image pulls, Azure quotas, DNS) still fail at runtime. Design for leaks by building an error translator that catches low-level failures, maps them into the developer's intent vocabulary with actionable next steps, and attaches a correlation/Ref ID for deeper inspection.
+
+> [!interview]
+> **How do you evolve a platform `WebService` schema from `v1` to `v2` without breaking dozens of product teams?**  
+> Treat the abstraction like a public API: version the schema explicitly (`apiVersion`), support `v1` and `v2` concurrently during a published deprecation window, provide automated migration/linting, and never make silent breaking changes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Platform APIs & Abstractions Quiz](/practice/quiz/learn-plat-04-platform-apis/).
+
+<details>
+<summary><strong>1. Which type of cognitive load should a platform abstraction target and eliminate?</strong></summary>
+
+**Extraneous cognitive load**—the accidental complexity of how infrastructure is wired (NSGs, probes, DNS zones), leaving app teams free to focus on intrinsic business logic.
+</details>
+
+<details>
+<summary><strong>2. What is the telltale sign of "too little abstraction" (a leaky relabel)?</strong></summary>
+
+Your `service.yaml` has roughly a 1:1 concept ratio with raw Kubernetes/Terraform, forcing developers to understand probes, affinity, and subnet IDs anyway.
+</details>
+
+<details>
+<summary><strong>3. What does "expose intent, hide mechanism" mean in a `WebService` spec?</strong></summary>
+
+Developers declare *what* they want (`image`, `route`, `database`, `slo`), and the platform compiler/operator decides *how* to realize it across K8s and Azure resources.
+</details>
+
+<details>
+<summary><strong>4. Why include a bounded `overrides:` escape hatch in a platform API?</strong></summary>
+
+So the ~20% of services with legitimate edge-case needs can customize specific settings without abandoning the platform entirely.
+</details>
+
+<details>
+<summary><strong>5. How should a platform API handle an underlying Kubernetes or Azure provisioning error?</strong></summary>
+
+Translate the low-level mechanism error into developer-vocabulary diagnostics with an actionable fix and a correlation Ref ID.
+</details>
+
+<details>
+<summary><strong>6. True or False: Once a platform abstraction is released, breaking schema changes can be pushed immediately because all users are internal.</strong></summary>
+
+False. Internal teams build automation and repos on top of your schema; version it like a public API with deprecation windows.
+</details>
+
+---
+
+## Summary
+
+- **Platform abstractions expose declarative intent** and hide volatile Kubernetes/Azure mechanisms to cut extraneous cognitive load.
+- **Balance the boundary** between a 1:1 relabel and a rigid, opaque black box using a ~1:10 concept compression ratio.
+- **Include bounded `overrides:`** for the 20% edge cases and **version schemas** like public APIs.
+- **Translate abstraction leaks** into developer-friendly diagnostics with correlation IDs.
 
 ---
 

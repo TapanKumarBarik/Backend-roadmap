@@ -1,11 +1,32 @@
 # Storage and Data Cost Optimization
 
-> **Prerequisites:** Azure Cost Management & amortized cost (Module 01), AKS StatefulSets & PersistentVolume reclaim policies (`14-databases-and-state`), Log Analytics & observability ingestion (`12-observability`, `07-aks/06`), Azure Resource Graph & `Owner` tagging (`17-governance/06`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, Backend Engineers, Kubernetes Operators, FinOps Practitioners.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 5 of 9** · Prerequisites: [03-rightsizing-compute](../03-rightsizing-compute/README.md), [14-databases-and-state](../../14-databases-and-state/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+
+> [!sixty]
+> 1. **Storage waste is silent because it detaches from compute.** Unattached managed disks (`reclaimPolicy: Retain`), static public IPs, and stale snapshots never show up in CPU charts—find them with Azure Resource Graph sweeps.
+> 2. **Managed disks bill on provisioned size and tier, not stored bytes.** A 1 TiB `Premium_LRS` disk storing 40 GiB bills for 1 TiB of Premium; right-tier dev disks and delete orphans.
+> 3. **Automate Blob aging with lifecycle policies matched to real reads.** `Hot -> Cool (30d) -> Cold (90d) -> Archive (180d)`; archiving data you still query triggers hours-long rehydration and early-deletion penalties.
+> 4. **Log Analytics ingestion dominates retention cost.** Cut debug/probe noise, move high-volume tables to Basic/Auxiliary plans, tune interactive retention, and set a `dailyQuotaGb` cap.
+> 5. **Verify `Owner` tags before deleting any orphan.** Check `timeCreated` and confirm with the owner (or snapshot first) so you don't delete a temporarily detached data volume.
 
 > [!TIP]
 > **The Golden Rule of Storage & Data Optimization:** Storage waste hides because it is **decoupled from compute** and bills on **provisioned size/tier rather than stored bytes** — hunt orphans continuously via **Azure Resource Graph sweeps** verified by **`Owner` tags**, automate Blob aging with **lifecycle policies** matched to real read patterns, and cap **Log Analytics ingestion + interactive retention** before telemetry becomes your quietest bill killer.
+
+## Roadmap
+
+Compute spikes are loud, but storage and telemetry waste bleed quietly every month—unattached disks left behind by deleted StatefulSets, cold logs sitting in Hot Blob tiers, and chatty Container Insights workspaces. Systematic sweeping and automated lifecycle policies stop the bleed permanently.
+
+After this lecture you will be able to:
+- Sweep across subscriptions with Azure Resource Graph (`az graph query`) to find unattached disks, public IPs, NICs, and stale snapshots.
+- Safely validate and delete orphaned resources using `Owner` tags, `timeCreated`, and snapshot safeguards.
+- Configure Blob Storage lifecycle management rules across `Hot`, `Cool`, `Cold`, and `Archive` without triggering rehydration/early-deletion traps.
+- Reduce Log Analytics workspace bills by filtering noisy ingestion, selecting Basic/Auxiliary table plans, tuning retention, and setting daily caps.
+
+> [!key]
+> Run recurring Azure Resource Graph orphan sweeps (gated by `Owner` tag checks), automate Blob aging with lifecycle policies, and cap Log Analytics ingestion and interactive retention.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -73,6 +94,12 @@ Observability has a cost tail that track 12 (module 04 logging, and the Containe
 ### Sweep systematically: cleanup as a recurring practice, not a one-off
 
 Every category here — orphans, wrong tiers, stale snapshots, over-retained logs — shares a failure mode: it accumulates **silently and continuously**, so a one-time cleanup fixes today and the waste is back in three months. The Operate-phase answer (module 00) is to make the **sweep recurring**: a scheduled Resource Graph query for orphans, lifecycle policies that tier/delete automatically, retention set once as policy, and — ideally — **governance policy** (track 17) that *prevents* some of it (e.g. deny disks above a size in dev, require lifecycle rules on new storage accounts). Cleanup you do by hand once is a chore; cleanup encoded as a recurring query + automatic policies is the discipline. Tie it back to tagging (track 17 module 06): an **`Owner` tag** on a resource is what lets a sweep say "this orphan belongs to team-payments, ask them before deleting" instead of the scary "is anyone using this?" — which is exactly why the taxonomy matters for cleanup, not just allocation.
+
+> [!model]
+> Think of **storage cost optimization as warehouse inventory management**: unattached disks are rented pallets nobody owns (find via Resource Graph + `Owner` tag), Blob tiers move aging boxes from expensive front-counter shelves (`Hot`) to deep off-site vaults (`Archive`), and Log Analytics caps stop the loading dock from accepting junk mail.
+
+> [!pitfall]
+> **Setting aggressive `tierToArchive` lifecycle rules on log containers that engineers or ML jobs still query.** `Archive` has a 180-day minimum, takes hours to rehydrate, and charges steep retrieval fees—wiping out any storage savings.
 
 ---
 
@@ -633,6 +660,92 @@ Write down your answer to each question before expanding it — checking without
 8. First hypothesis: an **unattached (orphaned) disk** (or snapshot) left behind by a deleted VM/StatefulSet with `Retain` (track 14). Confirm with `az disk list -g <rg> --query "[?managedBy==null]"` (and `az vm list -g <rg>` to show there are no VMs to justify the storage).
 
 </details>
+
+---
+
+> [!cheatsheet] Storage & Data Cost Optimization — Master Cheat Sheet
+> ### 1. Orphan Sweeps & Blob Tiers
+> - **Disks:** `az disk list --query "[?managedBy==null]"` | **Public IPs:** `az network public-ip list --query "[?ipConfiguration==null]"`
+> - **Blob Tiers:** `Hot` (active) -> `Cool` (30d min) -> `Cold` (90d min) -> `Archive` (180d min, offline hours to rehydrate)
+> - **Disk Billing:** Billed on **provisioned size & tier**, not stored GiB
+>
+> ### 2. Log Analytics Levers
+> - `az monitor log-analytics workspace update -g <rg> -n <ws> --retention-time 30`
+> - Filter noisy debug/probe ingestion, use Basic/Auxiliary table plans, and set `dailyQuotaGb` cap
+>
+> ### 3. Recurring Hygiene Checklist
+> - [ ] Run scheduled Azure Resource Graph sweeps for unattached disks, IPs, NICs, and old snapshots
+> - [ ] Verify `Owner` tag & `timeCreated` (and snapshot if unsure) before deleting any orphan
+> - [ ] Encode Blob aging in `management-policy` lifecycle rules rather than manual tiering
+> - [ ] Use `reclaimPolicy: Delete` on non-critical PVCs and policy-deny `Premium_LRS` in dev
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Cost Analysis shows steady storage charges in a Resource Group with zero VMs. What is your first hypothesis and how do you confirm it?**  
+> Likely an orphaned managed disk (e.g., from a deleted StatefulSet PVC with `reclaimPolicy: Retain`) or stale snapshots. Confirm with `az disk list -g <rg> --query "[?managedBy==null]"` and check `az snapshot list -g <rg>`.
+
+> [!interview]
+> **Your Log Analytics bill spiked 3x even though interactive retention is already set to 30 days. Where do you look next?**  
+> **Ingestion volume** dominates Log Analytics cost, not retention. Query ingestion by table (`ContainerLogV2`, `Syslog`, `Perf`) to filter noisy debug/health-probe logs, move high-volume audit tables to Basic/Auxiliary plans, and set a `dailyQuotaGb` cap.
+
+> [!interview]
+> **Why is `Archive` tier dangerous for logs or datasets that get queried even a few times a year?**  
+> `Archive` is offline storage: reading requires hours-long rehydration, incurs high retrieval/read fees, and carries a 180-day early-deletion penalty—meaning occasional reads can cost more than leaving the data in `Cool` or `Cold`.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Storage & Data Cost Optimization Quiz](/practice/quiz/learn-finops-04-storage-data-cost/).
+
+<details>
+<summary><strong>1. Why do compute rightsizing tools (like VM CPU metrics) miss orphaned managed disks?</strong></summary>
+
+Orphaned disks have `managedBy == null` (attached to no VM), so they emit zero compute utilization metrics while billing continuously.
+</details>
+
+<details>
+<summary><strong>2. If you provision a 1 TiB Premium SSD and store only 40 GiB of data on it, how much capacity are you billed for?</strong></summary>
+
+The full **1 TiB** at Premium SSD rates—managed disks bill on provisioned size and tier, not actual stored bytes.
+</details>
+
+<details>
+<summary><strong>3. What are the four Azure Blob access tiers from highest to lowest storage cost?</strong></summary>
+
+`Hot` -> `Cool` -> `Cold` -> `Archive`.
+</details>
+
+<details>
+<summary><strong>4. Which Blob tier is offline and takes hours to rehydrate before reads?</strong></summary>
+
+`Archive` (with a 180-day minimum retention period).
+</details>
+
+<details>
+<summary><strong>5. How does the `Owner` tag make automated orphan sweeps safe?</strong></summary>
+
+It identifies the owning team so you can confirm a detached disk isn't awaiting maintenance re-attachment before deleting it.
+</details>
+
+<details>
+<summary><strong>6. Which cost axis usually dominates a Log Analytics workspace bill: ingestion or retention?</strong></summary>
+
+**Ingestion** (per GB sent into the workspace), driven by verbose debug logs and untuned Container Insights collection.
+</details>
+
+---
+
+## Summary
+
+- **Hunt orphans across subscriptions:** Use Azure Resource Graph (`isnull(properties.managedBy)`, `isnull(properties.ipConfiguration)`) and verify `Owner` tags before deleting.
+- **Right-size and right-tier disks:** Managed disks bill on provisioned size/tier; avoid `Premium_LRS` in dev and use `reclaimPolicy: Delete` for non-critical PVCs.
+- **Automate Blob tiering:** Use lifecycle management policies matched to real read patterns (`Cool` 30d, `Cold` 90d, `Archive` 180d only for never-read compliance).
+- **Control telemetry spend:** Filter noisy Log Analytics ingestion, use Basic/Auxiliary tables, tune retention, and set a daily cap.
+- **Next:** Move to [05-reservations-savings-plans-and-spot](../05-reservations-savings-plans-and-spot/README.md) to optimize pricing on steady and interruptible compute.
 
 ---
 

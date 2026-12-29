@@ -1,11 +1,34 @@
 # 05 - Identifying Bottlenecks
 
-> **Prerequisites:** Proving autoscaling works ([Module 04](../04-proving-autoscaling-works/README.md)), Kubernetes CPU/memory limits (`03/02`), Postgres connection pools ([Track 14](../../14-databases-and-stateful-workloads/README.md)), and API Management rate limits ([Track 19](../../19-api-management/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Performance Engineers, SREs.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 6 of 9** · Prerequisites: Proving Autoscaling Works (`learn/23-performance-and-load-testing`), Postgres Pools (`learn/14-databases-and-stateful-workloads`), APIM (`learn/19-api-management`)
+
+> [!sixty]
+> 1. **Every system has one active bottleneck at a time.** Fix the first resource to saturate, and the knee simply moves to the next-tightest resource downstream or upstream.
+> 2. **Read the latency-vs-throughput curve shape.** Queueing knees mean saturation behind a pool/CPU; flat throughput + errors mean rate-limit rejection; retrograde drops mean thrashing.
+> 3. **Spot the DB connection-pool trap.** High app latency with calm database CPU means requests are queued waiting to borrow a connection—adding app replicas makes `max_connections` worse.
+> 4. **Rule out the load generator first.** If server metrics are calm and the ceiling is suspiciously flat, check generator CPU, sockets, and uplink before blaming the backend.
+> 5. **Change one variable per run.** Controlled single-variable experiments prove whether the knee actually moved.
 
 > [!TIP]
 > **The Golden Rule of Bottleneck Isolation:** Before blaming the application or adding replicas, **prove the load generator has CPU and network headroom**, inspect which tier plateaus at its ceiling while downstream layers stay calm, and change **exactly one variable** between identical runs to prove the latency knee moves.
+
+---
+
+## Roadmap
+
+When scaling your app to `maxReplicas` still leaves `p95` latency degraded, adding more pods is the wrong fix. In this lesson you will learn how to read curve signatures and isolate the exact saturated resource across generator, pod, pool, database, and downstream tiers.
+
+After this lecture you will be able to:
+- Interpret queueing, rejection/shedding, and retrograde throughput curves from a ramping arrival-rate test.
+- Distinguish pod-level CFS CPU throttling and OOMKills from database connection-pool exhaustion.
+- Identify downstream rate limits (`429`/`503`) and false client-side generator bottlenecks.
+- Run controlled single-variable experiments to prove a bottleneck moved to a higher RPS knee.
+
+> [!key]
+> Isolate bottlenecks by ruling out the load generator first, matching the curve signature to the first saturated tier, and changing exactly one variable between identical runs.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -75,6 +98,12 @@ Before you trust *any* ceiling, rule out that you found the *generator's* limit,
 ### The method: change one thing, re-test, watch the bottleneck move
 
 Diagnosis isn't guessing — it's controlled experiment. When the knee appears, you form a hypothesis from the *signature* (queueing vs. rejecting vs. retrograde; which resource's graph is pinned), change **one** thing to test it (raise the pool size; raise the CPU limit; add a cache in front of the dependency), and re-run the identical load test. Two outcomes, both informative: latency knee moves to a higher RPS (you found and moved the real bottleneck — now find the next one), or nothing changes (your hypothesis was wrong; the real bottleneck is elsewhere — revert and try the next suspect). Changing several things at once destroys this — you learn nothing about *which* change mattered. This is the same discipline as track 03/06's diagnose-and-fix exercises, applied to performance: reproduce, isolate, verify.
+
+> [!model]
+> Think of a multi-tier backend like **a highway with five toll plazas in series**: traffic flows smoothly until the narrowest plaza (the bottleneck) saturates—cars back up behind it (rising latency), while every plaza after it sits empty (calm DB CPU). Widening an earlier plaza just moves the jam to the next narrowest gate.
+
+> [!pitfall]
+> **Scaling app replicas when the database connection pool is the bottleneck.** Each new pod opens its own pool of connections; scaling from 4 to 20 pods multiplies total connections against PostgreSQL's `max_connections`, turning a slow queue into a full database outage.
 
 ---
 
@@ -553,6 +582,92 @@ Write down your answer to each question before expanding it — checking without
 8. Form a hypothesis from the signature, change exactly **one** thing, re-run the *identical* test, and see whether the knee moves. One variable at a time is what lets you attribute the result to that change — changing several at once tells you nothing about which mattered.
 
 </details>
+
+---
+
+> [!cheatsheet] Identifying Bottlenecks — Master Cheat Sheet
+> ### 1. Curve Signatures
+> - **Queueing knee**: `p95` climbs steeply, RPS plateaus, errors low → CPU throttling or DB pool wait.
+> - **Shedding/rejection**: RPS flat, `429`/`503` errors climb → APIM rate limit, ingress queue cap.
+> - **Retrograde collapse**: `p95` explodes and *successful RPS drops* → retry storms, GC thrashing.
+>
+> ### 2. Tier-by-Tier Signals
+> - **Generator**: Client CPU ~100% or socket exhaustion (`ss -s`) while server metrics stay calm.
+> - **Pod**: `container_cpu_cfs_throttled_periods_total` climbing or `OOMKilled` pod restarts.
+> - **DB pool**: High app latency + pool-wait time climbing while Postgres CPU and query time are calm.
+> - **Downstream**: Errors/latency isolated to endpoints calling one external/APIM dependency.
+>
+> ### 3. Isolation Checklist
+> - [ ] Load generator CPU, sockets, and uplink verified to have headroom
+> - [ ] Curve plotted with `ramping-arrival-rate` to locate the exact RPS knee
+> - [ ] Exactly one variable changed between baseline and hypothesis-test runs
+
+---
+
+## Interview questions
+
+> [!interview]
+> **During a load test, app `p95` jumps from 40 ms to 1.8 s, yet PostgreSQL CPU is only 15% and slow-query logs are empty. What is happening?**  
+> The application's **database connection pool** is exhausted. Requests are queueing inside the app waiting to borrow an idle connection before any SQL is sent, so the database itself looks calm—and adding more app pods without PgBouncer or pool tuning can exceed `max_connections`.
+
+> [!interview]
+> **What is a "retrograde" throughput curve, and what typically causes it under heavy load?**  
+> A retrograde curve occurs when increasing offered load causes *successful* throughput (RPS) to drop while latency explodes. It is typically caused by thrashing—such as aggressive client/service retries amplifying load, GC pauses, or lock/connection churn—where the system spends more capacity on overhead than useful work.
+
+> [!interview]
+> **How do you distinguish Kubernetes CFS CPU throttling from a database bottleneck in telemetry?**  
+> With CFS CPU throttling, the pod's CPU usage plateaus flat at its configured `resources.limits.cpu` while `container_cpu_cfs_throttled_periods_total` climbs rapidly. With a DB bottleneck, pod CPU remains well below its limit while threads/goroutines wait on pool acquisition or SQL I/O.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Identifying Bottlenecks Quiz](/practice/quiz/learn-perf-05-identifying-bottlenecks/).
+
+<details>
+<summary><strong>1. What does a "queueing knee" (climbing latency, flat throughput, low errors) indicate?</strong></summary>
+
+Requests are waiting in a queue behind a saturated bounded resource such as a connection pool or CPU-throttled pod, rather than being rejected outright.
+</details>
+
+<details>
+<summary><strong>2. Why does adding more app replicas often worsen database connection-pool exhaustion?</strong></summary>
+
+Each additional replica opens its own connection pool, multiplying total connections against the database's `max_connections` limit.
+</details>
+
+<details>
+<summary><strong>3. Which metric confirms a pod is being throttled by Kubernetes CPU limits?</strong></summary>
+
+`container_cpu_cfs_throttled_periods_total` climbing while pod CPU sits pinned at its configured `limits.cpu`.
+</details>
+
+<details>
+<summary><strong>4. What are the telltale signs of a "false bottleneck" caused by the load generator?</strong></summary>
+
+A suspiciously flat RPS ceiling regardless of server changes, calm server-side CPU/DB metrics, and near-100% CPU or saturated uplink on the k6 client host.
+</details>
+
+<details>
+<summary><strong>5. Why must you change only ONE variable between identical bottleneck-isolation runs?</strong></summary>
+
+Changing multiple settings at once makes it impossible to know which change actually moved the latency knee (or if two changes masked each other).
+</details>
+
+<details>
+<summary><strong>6. True or False: Once you fix the primary bottleneck in a system, no other bottlenecks will appear at higher RPS.</strong></summary>
+
+False. Removing one ceiling simply allows offered load to push higher until the next-tightest resource saturates.
+</details>
+
+---
+
+## Summary
+
+- **A bottleneck is the first resource to saturate**, and removing it moves the knee to the next-tightest tier.
+- **Curve shapes diagnose failure modes:** queueing (saturation), flat-with-errors (rate-limit shedding), and retrograde collapse (thrashing/retry storms).
+- **High app latency + calm DB CPU** points to connection-pool exhaustion, not slow SQL—fix with PgBouncer or pool tuning rather than more pods.
+- **Verify generator headroom first** and **change one variable per run** to prove every fix.
 
 ---
 

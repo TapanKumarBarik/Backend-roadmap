@@ -1,0 +1,213 @@
+{
+  "title": "Performance & Load Testing Capstone",
+  "topic": "performance",
+  "difficulty": "advanced",
+  "module": "learn/23-performance-and-load-testing/08-capstone-project/README.md",
+  "description": "End-to-end performance engineering proof: realistic open-model load, correlated autoscaling evidence, single-variable bottleneck shifting, FinOps fix-vs-scale, and CI gating.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes a *proven* autoscaling capstone from merely *configured* HPA/KEDA YAML?",
+      "options": [
+        { "id": "a", "text": "Correlated Grafana/ALT evidence showing offered RPS, watched metric, replica count, and p95 staying within SLO on one timeline" },
+        { "id": "b", "text": "Applying kubectl apply -f hpa.yaml without running traffic" },
+        { "id": "c", "text": "Running vish/stress for 10 seconds" },
+        { "id": "d", "text": "Taking a screenshot of passing unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proof requires showing real traffic moved the watched signal, scaled replicas, and protected client-side p95."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which load-model executor must drive the autoscaling-relevant portion of your capstone k6 script?",
+      "options": [
+        { "id": "a", "text": "An open arrival-rate executor (e.g., ramping-arrival-rate)" },
+        { "id": "b", "text": "A 5-VU closed loop with no stages" },
+        { "id": "c", "text": "A manual curl while-loop" },
+        { "id": "d", "text": "shared-iterations with 1 VU" }
+      ],
+      "answer": ["a"],
+      "explanation": "Open arrival-rate executors sustain pressure even as server latency climbs, properly testing autoscaling."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What four elements make the capstone k6 script genuinely realistic?",
+      "options": [
+        { "id": "a", "text": "Weighted endpoint mix, randomized think time, SharedArray dataset parameterization, and correlated stateful flows" },
+        { "id": "b", "text": "Single URL, zero sleep(), hard-coded SKU 1, and mean latency" },
+        { "id": "c", "text": "Only GET /health checks" },
+        { "id": "d", "text": "Disabling thresholds" }
+      ],
+      "answer": ["a"],
+      "explanation": "These four elements prevent 100% cache-hit illusions and exercise real write/DB paths."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Phase 3, if replicas scale from 2 to 8 yet `p95` breaches the SLO for 90 seconds during the ramp, which outcome did you observe?",
+      "options": [
+        { "id": "a", "text": "Scaled too slowly (scaling lag) — needs higher minReplicas headroom or a faster signal" },
+        { "id": "b", "text": "Scaled and healthy" },
+        { "id": "c", "text": "Generator bottleneck" },
+        { "id": "d", "text": "Zero-error soak pass" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling lag occurs when capacity arrives too late to protect p95 during the ramp."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Before claiming you found a backend bottleneck in Phase 4, what must you explicitly rule out?",
+      "options": [
+        { "id": "a", "text": "A false bottleneck on the load generator (client CPU, sockets, or uplink saturation)" },
+        { "id": "b", "text": "Whether the browser dark theme is on" },
+        { "id": "c", "text": "Whether git log has squashed commits" },
+        { "id": "d", "text": "Whether YAML keys are sorted alphabetically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confirming generator headroom ensures the observed ceiling belongs to the backend."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you *prove* your Phase 4 bottleneck diagnosis rather than guessing?",
+      "options": [
+        { "id": "a", "text": "Change exactly one variable hypothesized to relieve that tier, re-run the identical load test, and show the latency knee shifted to higher RPS" },
+        { "id": "b", "text": "Change five config values at once and lower the k6 threshold" },
+        { "id": "c", "text": "Switch from p95 to mean latency" },
+        { "id": "d", "text": "Delete the database" }
+      ],
+      "answer": ["a"],
+      "explanation": "Single-variable controlled re-runs isolate causality."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Phase 5, how should you frame the decision between scaling infrastructure vs. making a code/pool fix?",
+      "options": [
+        { "id": "a", "text": "Compare the recurring hourly cloud cost of extra replicas against the one-time engineering cost of the code fix, verified by RPS-per-replica within SLO" },
+        { "id": "b", "text": "Always raise maxReplicas blindly" },
+        { "id": "c", "text": "Never touch application code" },
+        { "id": "d", "text": "Ignore FinOps cost completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "FinOps unit-cost framing (RPS-per-replica) shows the permanent savings of fixing wasteful code."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prove your Phase 6 CI performance gate works in *both* directions?",
+      "options": [
+        { "id": "a", "text": "Demonstrate a deliberately introduced regression is red-blocked, and unchanged code passes stably across multiple runs" },
+        { "id": "b", "text": "Run it once manually on a laptop" },
+        { "id": "c", "text": "Set http_req_duration: ['p(95)<60000']" },
+        { "id": "d", "text": "Skip the teardown step" }
+      ],
+      "answer": ["a"],
+      "explanation": "A gate must catch real regressions without flaking on healthy commits."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: In the capstone, thresholds in your k6 script should be set slightly above whatever your first test run happened to measure.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Thresholds must be derived from a stated SLO (plus documented runner headroom in CI), not copied from an arbitrary measurement."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must happen to ephemeral CI environments when the PR performance gate fails?",
+      "options": [
+        { "id": "a", "text": "Teardown must still execute via `if: always()` so no temporary namespaces or revisions leak cost" },
+        { "id": "b", "text": "They should remain running indefinitely" },
+        { "id": "c", "text": "They should be promoted to production" },
+        { "id": "d", "text": "They should disable RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "if: always() prevents failed builds from leaving billable resources behind."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If Phase 3 shows replicas hit `maxReplicas` and `p95` stays degraded, what should Phase 4 investigate first?",
+      "options": [
+        { "id": "a", "text": "Downstream ceilings such as DB connection-pool exhaustion, DB CPU, or external API rate limits" },
+        { "id": "b", "text": "Increasing maxReplicas from 10 to 100 blindly" },
+        { "id": "c", "text": "Removing http_req_failed" },
+        { "id": "d", "text": "Disabling Grafana" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hitting maxReplicas without recovery indicates a bottleneck downstream of the app pods."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which two threshold metrics are mandatory in your capstone k6 script?",
+      "options": [
+        { "id": "a", "text": "A tail-latency percentile (p95/p99) and an error-rate bound (http_req_failed)" },
+        { "id": "b", "text": "Mean latency and vus_max" },
+        { "id": "c", "text": "data_received and iteration_duration avg" },
+        { "id": "d", "text": "Only checks rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pairing tail latency with error rate prevents fast errors from passing the gate."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the war story, why did a 'passing' capstone demo fail production in week one?",
+      "options": [
+        { "id": "a", "text": "It relied on a uniform cached test and never correlated client p95 with server metrics or tested realistic multi-SKU DB pressure" },
+        { "id": "b", "text": "k6 was upgraded to a newer minor version" },
+        { "id": "c", "text": "Grafana used dark mode" },
+        { "id": "d", "text": "The CI teardown deleted the repo" }
+      ],
+      "answer": ["a"],
+      "explanation": "Uniform tests and unverified replica graphs miss real cache-miss, pool, and scaling-lag failures."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the final mandatory step after verifying all capstone evidence and CI gates?",
+      "options": [
+        { "id": "a", "text": "Clean up all billable resources (clusters, Container Apps, Azure Load Testing resource groups, ephemeral namespaces)" },
+        { "id": "b", "text": "Leave Azure Load Testing running 24/7" },
+        { "id": "c", "text": "Force-push to main" },
+        { "id": "d", "text": "Disable all SLOs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always tear down cloud resources when finished to prevent ongoing billing."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Publishing `--summary-export summary.json` as a CI artifact helps satisfy the evidence requirement for the capstone CI gate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Exporting the summary JSON provides auditable threshold and percentile numbers for every pipeline run."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which metric best quantifies the efficiency gain of a Phase 5 code fix?",
+      "options": [
+        { "id": "a", "text": "Higher RPS-per-replica achieved while staying within the p95 SLO" },
+        { "id": "b", "text": "Total lines of JavaScript in the repo" },
+        { "id": "c", "text": "Number of pods restarted per hour" },
+        { "id": "d", "text": "Average latency of HTTP 500s" }
+      ],
+      "answer": ["a"],
+      "explanation": "RPS-per-replica within SLO directly connects code efficiency to FinOps unit cost."
+    }
+  ]
+}

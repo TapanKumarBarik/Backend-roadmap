@@ -1,0 +1,213 @@
+{
+  "title": "Internal Developer Portals",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/02-internal-developer-portals/README.md",
+  "description": "Backstage software catalog, catalog-info.yaml co-location, Scaffolder templates, TechDocs, plugin annotations, and Entra ID owner validation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the primary architectural role of an Internal Developer Portal (IDP) like Backstage?",
+      "options": [
+        { "id": "a", "text": "A unified aggregation and orchestration front door over Git, CI/CD, GitOps, observability, and identity" },
+        { "id": "b", "text": "A replacement for Kubernetes, Terraform, and Prometheus" },
+        { "id": "c", "text": "A CI runner that compiles Docker images itself" },
+        { "id": "d", "text": "A static spreadsheet of IP addresses" }
+      ],
+      "answer": ["a"],
+      "explanation": "The portal indexes and links underlying tools into one service-centric interface without replacing them."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Where should `catalog-info.yaml` live for each service in a software catalog?",
+      "options": [
+        { "id": "a", "text": "Inside that service's own Git repository alongside its source code" },
+        { "id": "b", "text": "In a manual Confluence page" },
+        { "id": "c", "text": "Only inside an unversioned SQLite database" },
+        { "id": "d", "text": "On a single developer's desktop" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating catalog-info.yaml in the service repo keeps ownership and dependencies current via normal PRs."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Backstage feature turns Module 01's golden-path template into a clickable self-service form?",
+      "options": [
+        { "id": "a", "text": "The Scaffolder (Software Templates)" },
+        { "id": "b", "text": "TechDocs" },
+        { "id": "c", "text": "The Cost Insights plugin" },
+        { "id": "d", "text": "Entra ID SAML" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaffolder templates define form parameters and actions that render skeletons, create repos, and register catalog entities."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How does **TechDocs** solve the 'stale wiki documentation' problem?",
+      "options": [
+        { "id": "a", "text": "Docs are written as Markdown in the service's own repo (`docs/*.md` + `mkdocs.yml`) and rendered on the service's catalog page" },
+        { "id": "b", "text": "It blocks all code deploys unless a Word document is emailed" },
+        { "id": "c", "text": "It auto-generates random text" },
+        { "id": "d", "text": "It stores docs in a separate SharePoint site" }
+      ],
+      "answer": ["a"],
+      "explanation": "Docs-as-code keeps runbooks and platform guides in the same PR workflow as the code they describe."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should `spec.owner` in `catalog-info.yaml` be validated against **real Entra ID groups**?",
+      "options": [
+        { "id": "a", "text": "So renamed or disbanded teams never leave orphaned, confidently-wrong owner strings during a P0 outage" },
+        { "id": "b", "text": "Because YAML only supports GUIDs" },
+        { "id": "c", "text": "To bypass Kubernetes RBAC" },
+        { "id": "d", "text": "To disable TechDocs rendering" }
+      ],
+      "answer": ["a"],
+      "explanation": "Syncing Group entities from Entra ID ensures every owner resolves to an active, reachable team."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which `catalog-info.yaml` annotation tells Backstage where to find a service's TechDocs source?",
+      "options": [
+        { "id": "a", "text": "backstage.io/techdocs-ref: dir:." },
+        { "id": "b", "text": "argocd/app-name" },
+        { "id": "c", "text": "prometheus.io/scrape" },
+        { "id": "d", "text": "kubernetes.io/ingress.class" }
+      ],
+      "answer": ["a"],
+      "explanation": "backstage.io/techdocs-ref: dir:. points TechDocs to the mkdocs.yml and docs/ folder in that repository."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do Backstage plugins (ArgoCD, Grafana, Kubernetes) know which external resources belong to a catalog entity?",
+      "options": [
+        { "id": "a", "text": "Through metadata annotations on the entity (e.g., `argocd/app-name`)" },
+        { "id": "b", "text": "By guessing from the developer's email address" },
+        { "id": "c", "text": "By scanning random public IPs" },
+        { "id": "d", "text": "Through CSS class names" }
+      ],
+      "answer": ["a"],
+      "explanation": "Annotations act as the join keys linking catalog entities to external platform tools."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which Backstage entity `kind` represents a deployable microservice?",
+      "options": [
+        { "id": "a", "text": "Component" },
+        { "id": "b", "text": "Group" },
+        { "id": "c", "text": "Location" },
+        { "id": "d", "text": "User" }
+      ],
+      "answer": ["a"],
+      "explanation": "Services, libraries, and websites are modeled as Component entities, owned by a Group and linked to APIs/Resources."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Platform documentation (how to use golden paths and override defaults) should also be published via TechDocs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Making the platform self-documenting inside the portal is a core DX win."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What common mistake turns an IDP project into an unmaintainable monolith?",
+      "options": [
+        { "id": "a", "text": "Trying to make the portal replace CI runners, GitOps controllers, and metric stores instead of aggregating them" },
+        { "id": "b", "text": "Registering Scaffolder templates" },
+        { "id": "c", "text": "Federating login with Entra ID" },
+        { "id": "d", "text": "Linking Grafana dashboards" }
+      ],
+      "answer": ["a"],
+      "explanation": "The portal's strength is being a thin, unified index over specialized underlying systems."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the portal itself need availability and scaffolder SLOs (covered in Module 05)?",
+      "options": [
+        { "id": "a", "text": "If the portal or scaffolder goes down, self-service onboarding and service discovery stop for the entire org" },
+        { "id": "b", "text": "Because Backstage runs production database queries for end users" },
+        { "id": "c", "text": "To delete idle GitHub repos" },
+        { "id": "d", "text": "Because SLOs are only for UIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "As the platform's front door, portal downtime blocks developer velocity across all product teams."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the war story 'Stale Catalog Ownership During a P0 Outage', what caused the 25-minute escalation delay?",
+      "options": [
+        { "id": "a", "text": "Unvalidated `spec.owner` metadata pointed to a disbanded team name" },
+        { "id": "b", "text": "ArgoCD was too fast" },
+        { "id": "c", "text": "TechDocs used Markdown" },
+        { "id": "d", "text": "k6 ran in CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale ownership metadata gives false confidence and stalls incident response."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What does the `catalog:register` action at the end of a Scaffolder template do?",
+      "options": [
+        { "id": "a", "text": "Registers the newly created repo's `catalog-info.yaml` into the Backstage software catalog automatically" },
+        { "id": "b", "text": "Registers a domain name with ICANN" },
+        { "id": "c", "text": "Creates an Azure subscription" },
+        { "id": "d", "text": "Deletes old TechDocs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auto-registering ensures every scaffolded service appears in the catalog immediately on day one."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which question is a **Software Catalog** uniquely good at answering across hundreds of microservices?",
+      "options": [
+        { "id": "a", "text": "Who owns this service, what APIs does it provide/consume, and which services share a dependency?" },
+        { "id": "b", "text": "What is the exact CPU instruction pointer of thread 4?" },
+        { "id": "c", "text": "What is the TCP window size on eth0?" },
+        { "id": "d", "text": "How many rows are in pg_stat_statements?" }
+      ],
+      "answer": ["a"],
+      "explanation": "The catalog models ownership, systems, and API relationships across the whole engineering org."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: Using a Scaffolder form replaces the need to design a solid golden-path template underneath.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Scaffolder is just the UI/orchestration wrapper around the golden-path template from Module 01."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How can a platform team enforce catalog hygiene (valid owner, TechDocs, annotations) without manual review?",
+      "options": [
+        { "id": "a", "text": "Run an automated catalog validator / scorecard check in CI on every `catalog-info.yaml` change" },
+        { "id": "b", "text": "Ask developers to email YAML files to a manager" },
+        { "id": "c", "text": "Disable Git pull requests" },
+        { "id": "d", "text": "Remove owners from all entities" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated schema, owner-group, and scorecard validation catches drift before merge."
+    }
+  ]
+}

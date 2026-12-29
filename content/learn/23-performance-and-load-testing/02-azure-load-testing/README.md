@@ -1,11 +1,34 @@
 # 02 - Azure Load Testing
 
-> **Prerequisites:** k6 fundamentals ([Module 01](../01-k6-fundamentals/README.md)), Azure Container Apps ([Track 06](../../06-azure-container-apps/README.md)) or AKS ingress & monitoring ([Track 07](../../07-aks/README.md)), and Terraform basics ([Track 09](../../09-terraform-on-azure/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 3 of 9** · Prerequisites: k6 Fundamentals (`learn/23-performance-and-load-testing`), AKS or ACA (`learn/07-aks`, `learn/06-azure-container-apps`)
+
+> [!sixty]
+> 1. **Azure Load Testing (ALT) runs your existing k6 script unmodified.** Upload `load.js` with its `stages`, `checks`, and `thresholds`—you keep the script and rent distributed cloud engines.
+> 2. **Scale load horizontally with `--engine-instances`.** Five engine instances running a 200-VU script produce ~1,000 VUs across separate Azure VMs, eliminating the laptop bottleneck.
+> 3. **Know the three-tier hierarchy: Resource → Test → Test Run.** The Load Testing resource holds saved test configs, and each execution creates an immutable, timestamped test run.
+> 4. **Register App Components for correlated telemetry.** Linking AKS or Container Apps pulls Azure Monitor CPU, memory, and replica counts onto the exact same timeline as client `p95` latency.
+> 5. **Validate locally first and delete `rg-lt` when done.** Debugging syntax errors in ALT wastes engine-minutes, and leaving the resource running incurs ongoing charges.
 
 > [!TIP]
 > **The Golden Rule of Azure Load Testing:** Always debug and validate your parameterized k6 script locally before paying for cloud engine-minutes, scale offered load horizontally via `--engine-instances` rather than overloading a single engine VM, register your target App Components for correlated Azure Monitor timelines, and pair latency thresholds with `http_req_failed` so an unreachable target fails loudly.
+
+---
+
+## Roadmap
+
+A single laptop running k6 saturates its own CPU and network long before a production AKS cluster breaks a sweat. Azure Load Testing solves that ceiling by running your exact k6 script across distributed cloud engines with server-side Azure Monitor correlation built in.
+
+After this lecture you will be able to:
+- Explain how Azure Load Testing distributes a k6 script across `--engine-instances` to multiply offered load.
+- Distinguish the Load Testing resource, test definition, and test run objects in `az load`.
+- Register App Components and server-side pass/fail criteria to correlate client `p95` latency with AKS/ACA CPU and replica counts.
+- Avoid unnecessary engine-minute spend by validating scripts locally first and cleaning up resources after runs.
+
+> [!key]
+> Debug your parameterized k6 script locally first, then scale it horizontally in Azure Load Testing with `--engine-instances` and registered App Components so client latency and server saturation share one timeline.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -82,6 +105,12 @@ Neither is "better"; they answer different needs:
 - **Azure Load Testing** — when you need **high load** (past one machine), **distributed** generation, **server-side metric correlation**, or a **shared, historical** record of runs across a team. It costs money (per engine-minute) and takes a minute to spin up, so you do not reach for it to test a five-VU tweak.
 
 The healthy pattern: develop and iterate the script locally with self-run k6, then run the *same script* at real scale in ALT when you need to genuinely stress the system or produce a shareable, correlated report.
+
+> [!model]
+> Think of local k6 vs. Azure Load Testing like **a single musician vs. an orchestra with a recording studio**: your script is the sheet music (`load.js`), `--engine-instances` is how many musicians play it in parallel, and **App Components** are the studio's synchronized multitrack meters showing both sound output (client latency) and amplifier heat (server CPU/replicas).
+
+> [!pitfall]
+> **Pushing VUs to 3,000 on `--engine-instances 1`.** Overloading a single managed engine VM reproduces the laptop bottleneck inside Azure; keep per-engine VUs moderate (~200–300) and scale horizontally via `--engine-instances`.
 
 ---
 
@@ -628,6 +657,93 @@ Write down your answer to each question before expanding it — checking without
 7. The target was unreachable or misconfigured (e.g. wrong `BASE_URL`), so most requests errored and never produced latency samples. An `http_req_failed` (error-rate) threshold would have failed the run.
 
 </details>
+
+---
+
+> [!cheatsheet] Azure Load Testing — Master Cheat Sheet
+> ### 1. ALT Resource Lifecycle (`az load`)
+> - `az extension add --name load --upgrade`: Install or update the Azure Load Testing CLI extension.
+> - `az load create --name lt-perf -g rg-lt -l eastus`: Provision the top-level Load Testing resource.
+> - `az load test create --test-id <id> --test-plan load.js --engine-instances 5`: Save test config and engine count.
+> - `az load test-run create --test-id <id> --test-run-id run-01`: Trigger a timestamped execution.
+>
+> ### 2. Scaling & Correlation
+> - **Horizontal scaling**: Total VUs ≈ `script VUs × --engine-instances` (keep ~200–300 VUs per engine).
+> - **App Components**: Attach AKS/ACA/App Gateway resources to correlate server CPU/replicas with client `p95`.
+> - **Dual gates**: Combine k6 `http_req_failed` + `p(95)` thresholds with server-side Azure Monitor criteria.
+>
+> ### 3. Pre-Flight & Cost Checklist
+> - [ ] Script validated locally with `k6 run` before uploading to ALT
+> - [ ] `http_req_failed` threshold present so unreachable FQDNs fail loudly
+> - [ ] App Components registered for server-side telemetry correlation
+> - [ ] Resource group (`rg-lt`) deleted when testing is complete
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How does Azure Load Testing scale a k6 test beyond a single machine's CPU and socket limits?**  
+> ALT runs your unmodified k6 script in parallel across `N` managed engine VMs controlled by `--engine-instances`. Each engine executes the script independently and ALT aggregates the metrics into one report, multiplying offered VUs without saturating a single VM.
+
+> [!interview]
+> **Why would you register App Components in Azure Load Testing instead of just reading client-side k6 output?**  
+> Registering App Components pulls Azure Monitor metrics (AKS pod CPU, memory, replica count) onto the exact same timeline as client `p95` latency and RPS, and lets you set server-side pass/fail criteria—so you can see and gate on server saturation even before client latency spikes.
+
+> [!interview]
+> **When should you use self-run k6 on a CI runner versus Azure Load Testing?**  
+> Use self-run k6 for local script authoring, quick smoke checks, and lightweight PR CI gates where a single runner has plenty of headroom. Use Azure Load Testing when you need distributed high-volume load, VNet-private endpoint access, server-side Azure Monitor correlation, or shared historical run reports.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Load Testing Quiz](/practice/quiz/learn-perf-02-azure-load-testing/).
+
+<details>
+<summary><strong>1. Do you need to rewrite a k6 JavaScript test into JMeter to run it on Azure Load Testing?</strong></summary>
+
+No. Azure Load Testing natively executes standard k6 `.js` scripts with their `stages`, `checks`, and `thresholds`.
+</details>
+
+<details>
+<summary><strong>2. If your k6 script ramps to 200 VUs and you set `--engine-instances 5`, roughly how many total VUs are generated?</strong></summary>
+
+Roughly **1,000 VUs** (`200 × 5`), distributed across five separate cloud engine VMs.
+</details>
+
+<details>
+<summary><strong>3. What are the three nested objects in Azure Load Testing?</strong></summary>
+
+The **Load Testing resource** (top-level Azure resource), the **test** (saved script/engine/env configuration), and the **test run** (one timestamped execution and report).
+</details>
+
+<details>
+<summary><strong>4. Why can an ALT run with only a `http_req_duration` threshold appear green when `BASE_URL` is unreachable?</strong></summary>
+
+Failed TCP/DNS connections may produce zero valid HTTP latency samples, so a latency-only threshold passes unless paired with `http_req_failed` or an ALT error-percentage criterion.
+</details>
+
+<details>
+<summary><strong>5. What is the main reason to register your AKS cluster or Container App as an App Component in ALT?</strong></summary>
+
+To automatically correlate server-side Azure Monitor metrics (CPU, memory, replica count) on the same timeline as client latency and enforce server-side pass/fail criteria.
+</details>
+
+<details>
+<summary><strong>6. True or False: You should always debug new k6 syntax errors directly inside Azure Load Testing.</strong></summary>
+
+False. Always debug locally with `k6 run` first so you don't waste paid cloud engine-minutes and spin-up time on syntax or URL mistakes.
+</details>
+
+---
+
+## Summary
+
+- **Azure Load Testing executes your existing k6 scripts** on managed cloud VMs without rewriting them.
+- **`--engine-instances` scales load horizontally**, solving the single-machine generator bottleneck.
+- **App Components unify client and server telemetry** on one timeline and enable server-side pass/fail gates.
+- **Validate locally first and clean up `rg-lt`** to avoid paying for wasted engine-minutes or idle resources.
 
 ---
 

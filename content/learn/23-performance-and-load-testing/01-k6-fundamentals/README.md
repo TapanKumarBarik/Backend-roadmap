@@ -1,11 +1,34 @@
 # 01 - k6 Fundamentals
 
-> **Prerequisites:** Performance testing concepts ([Module 00](../00-performance-testing-concepts/README.md)) and a running local Kubernetes cluster ([Track 03](../../03-kubernetes/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, QA Automation Engineers, SREs.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 2 of 9** · Prerequisites: Performance Testing Concepts (`learn/23-performance-and-load-testing`), Local Kubernetes (`learn/03-kubernetes`)
+
+> [!sixty]
+> 1. **k6 runs plain JavaScript in a fast Go runtime.** It skips browser rendering to exercise HTTP/gRPC/WebSocket APIs directly from an exported `default function()`.
+> 2. **Checks measure correctness; thresholds enforce the CI gate.** `check()` records pass rates without failing the run—only `thresholds` trigger a non-zero exit code.
+> 3. **Always pair latency and error-rate thresholds.** Fast `503` error pages easily beat a `p(95)<300` latency bar unless `http_req_failed: ['rate<0.01']` is also enforced.
+> 4. **Shape load with `stages` and model users with `sleep()`.** The same script becomes a load, spike, or soak test by changing `stages`, while `sleep()` prevents unrealistic zero-pause machine-gunning.
+> 5. **Parameterize URLs with `__ENV` from day one.** Passing `BASE_URL` via environment variables lets the exact same script run against `localhost`, AKS, or Azure Load Testing.
 
 > [!TIP]
 > **The Golden Rule of k6:** Always pair a percentile latency threshold (`http_req_duration: ['p(95)<...']`) with an error-rate threshold (`http_req_failed: ['rate<...']`), remember that `check()` measures correctness while only `thresholds` drive the non-zero exit code for CI, and parameterize target URLs via `__ENV` from your very first script.
+
+---
+
+## Roadmap
+
+Knowing what question to ask is half the battle; turning it into a repeatable, version-controlled test that can fail a CI build is the other half. In this lesson you will write and run k6 scripts from scratch.
+
+After this lecture you will be able to:
+- Structure a k6 script with `options.stages`, `default function()`, `check()`, and `sleep()`.
+- Enforce SLO-derived pass/fail gates using `http_req_duration` percentiles and `http_req_failed` thresholds.
+- Parameterize target endpoints and thresholds with `__ENV` so one script runs locally and in CI.
+- Explain why `check()` failures alone still exit `0` and how to prevent fast-failing `500`/`503` responses from passing a latency gate.
+
+> [!key]
+> `check()` records per-request assertions, but only `thresholds` drive k6's non-zero exit code—and latency thresholds must always be paired with `http_req_failed` so fast errors never pass.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -92,6 +115,12 @@ check(res, { 'status is 200': (r) => r.status === 200 });
 ```
 
 If your latency looks suspiciously good, look at the checks — you may be timing error pages.
+
+> [!model]
+> Think of k6's `check()` vs. `thresholds` like **a flight recorder vs. an abort switch**: `check()` logs whether each individual request returned the right status/body, while `thresholds` inspect the aggregate telemetry at the end and pull the red abort handle (exit code `99`) if the SLO was breached.
+
+> [!pitfall]
+> **Gating a CI pipeline on `http_req_duration` alone.** When a broken deploy starts returning instant `503 Service Unavailable` responses in 2 ms, `p(95)` looks blazingly fast and `k6 run` exits `0`—unless `http_req_failed: ['rate<0.01']` is in `thresholds`.
 
 ### Thresholds: the pass/fail bar (this is the SLO)
 
@@ -660,6 +689,93 @@ Write down your answer to each question before expanding it — checking without
 7. `http_req_duration`, at the `p(95)` (or `p(99)`) percentile — that is where a latency SLO like "p95 < 300ms" becomes a pass/fail condition.
 
 </details>
+
+---
+
+> [!cheatsheet] k6 Fundamentals — Master Cheat Sheet
+> ### 1. Core Script Anatomy
+> - `export const options = { stages, thresholds }`: Define load profile and SLO exit gates.
+> - `export default function () { ... }`: Loop executed repeatedly by each Virtual User (VU).
+> - `__ENV.BASE_URL`: Inject target URL at runtime (`k6 run -e BASE_URL=http://... load.js`).
+>
+> ### 2. Assertions & Gates
+> - `check(res, { 'status 200': (r) => r.status === 200 })`: Per-request pass/fail counter (does **not** fail exit code).
+> - `http_req_duration: ['p(95)<300']`: Tail-latency SLO threshold (fails exit code on breach).
+> - `http_req_failed: ['rate<0.01']`: Error-rate threshold (catches fast `500`/`503`s).
+> - `sleep(Math.random() * 2 + 1)`: Models realistic user think time between iterations.
+>
+> ### 3. Pre-Run Safety Checklist
+> - [ ] `BASE_URL` parameterized via `__ENV` (no hard-coded `localhost`)
+> - [ ] Both `http_req_duration` percentile and `http_req_failed` thresholds configured
+> - [ ] `sleep()` included for user-journey tests
+> - [ ] `--summary-export summary.json` enabled when parsing results in CI
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What is the difference between `check()` and `thresholds` in k6, and how does each affect a CI pipeline?**  
+> `check()` evaluates a boolean condition on an individual response and reports a pass percentage, but **never** causes `k6` to exit non-zero on its own. `thresholds` evaluate aggregate metrics across the entire run (such as `p(95)<300` or `rate<0.01`) and cause `k6` to exit with a non-zero code (`99`) when breached, which fails the CI step.
+
+> [!interview]
+> **Why can a k6 test with `http_req_duration: ['p(95)<200']` pass with exit code 0 when the backend is returning 100% HTTP 503 errors?**  
+> Error responses are often returned immediately by a reverse proxy or crashed handler in just a few milliseconds, so `http_req_duration` stays well under 200 ms. Without pairing `http_req_failed: ['rate<0.01']` (or a `checks` threshold) in `options.thresholds`, k6 has no reason to fail the run.
+
+> [!interview]
+> **How do you reuse a single k6 script across local Kind testing, staging AKS, and Azure Load Testing?**  
+> Read target URLs, credentials, and environment-specific settings from `__ENV` (for example, `const baseUrl = __ENV.BASE_URL || 'http://localhost:8080'`) rather than hard-coding URLs, and pass `-e BASE_URL=...` at runtime.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question k6 Fundamentals Quiz](/practice/quiz/learn-perf-01-k6-fundamentals/).
+
+<details>
+<summary><strong>1. Does k6 execute your frontend React/JavaScript bundle in a headless browser by default?</strong></summary>
+
+No. k6 runs your test script in an embedded Go JavaScript runtime to fire protocol-level HTTP/gRPC/WebSocket requests directly at the API.
+</details>
+
+<details>
+<summary><strong>2. Which section of a k6 script causes `k6 run` to exit with a non-zero code on SLO breach?</strong></summary>
+
+`options.thresholds` (e.g. `http_req_duration: ['p(95)<300']` and `http_req_failed: ['rate<0.01']`).
+</details>
+
+<details>
+<summary><strong>3. How do you convert a k6 load test script into a spike test?</strong></summary>
+
+Update `options.stages` to ramp from baseline to a high VU target over a very short duration (for example, `{ duration: '5s', target: 500 }`).
+</details>
+
+<details>
+<summary><strong>4. What happens if you omit `sleep()` from a VU's `default function()`?</strong></summary>
+
+Each VU immediately starts the next request the instant the previous response arrives, creating an unrealistic machine-gun loop that overstates per-user request rate.
+</details>
+
+<details>
+<summary><strong>5. Why should you pass `BASE_URL` via `__ENV` instead of hard-coding it?</strong></summary>
+
+So the exact same version-controlled script can target `localhost`, a staging ingress, or Azure Load Testing without modifying code.
+</details>
+
+<details>
+<summary><strong>6. True or False: Defining `options.stages` in your script and passing `--vus 50` on the CLI overrides `stages`.</strong></summary>
+
+False. `stages` conflicts with `--vus`/`--duration` flags; use `--stage` overrides or `__ENV` variables to parameterize stage targets.
+</details>
+
+---
+
+## Summary
+
+- **k6 tests are version-controlled JavaScript files** executed in a fast Go runtime via `export default function()`.
+- **`thresholds` enforce SLOs with non-zero exit codes**, whereas `check()` only records per-request pass rates.
+- **Always pair `http_req_duration` percentiles with `http_req_failed`** so fast error responses cannot pass a gate.
+- **Use `stages`, `sleep()`, and `__ENV`** to shape realistic traffic and keep scripts portable from laptop to CI and cloud engines.
 
 ---
 

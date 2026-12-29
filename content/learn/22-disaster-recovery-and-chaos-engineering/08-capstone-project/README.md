@@ -1,19 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** All modules in Track 22 (Modules 00–07), AKS/ACR Capstone (Tracks 07/14), reusable Terraform modules (Track 09), observability stack (Track 12), service mesh policies (Track 13), SRE SLOs (Track 20), and FinOps prioritization (Track 21).  
-> **Estimated Reading Time:** 45 minutes (plan 4–6 hours for live execution and same-day teardown)  
-> **Target Audience:** Backend Engineers, SREs, Cloud Architects.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 9 of 9** · Prerequisites: All modules in Track 22 (Modules 00–07), AKS/ACR Capstone (Tracks 07/14), reusable Terraform modules (Track 09), observability stack (Track 12), service mesh policies (Track 13), SRE SLOs (Track 20), and FinOps prioritization (Track 21).
+
+> [!sixty]
+> 1. **Write the DR plan first so it constrains the build.** Per-tier RTO/RPO targets and FinOps justifications dictate whether your Terraform standby is Pilot Light or Warm Standby—not active-active by default.
+> 2. **Reuse Track 09 Terraform modules with non-overlapping CIDRs.** Provision the second region by re-invoking your parameterized module with a protected GRS + versioned remote state backend.
+> 3. **Execute a live failover drill and decompose RTO.** Record `detect`, `declare`, `promote`, `cutover`, `scale-up`, and `verify` timestamps, realized DB RPO, DNS TTL behavior, and ≥2 runbook fixes.
+> 4. **Run ≥2 non-trivial chaos experiments with Track 12 evidence.** Design falsifiable hypotheses, bound blast radius, capture before/during Grafana + traces, and prove at least one top gap fix with a chaos re-run.
+> 5. **Tear down every billable resource the same day.** Run `terraform destroy` plus an explicit Azure CLI sweep (`aks`, `group`, `backup vault`, `snapshot`, Chaos Studio targets).
 
 > [!TIP]
 > **The Golden Rule of the DR & Chaos Capstone:** Write your DR plan and honest RTO/RPO targets *first* so they constrain your Terraform standby footprint, time human detection and DNS-TTL propagation alongside automated promotion during the live drill, design chaos experiments that can genuinely fail, verify fixes with the same fault, and tear down every billable multi-region resource the same day.
 
----
+## Roadmap
 
-## Why This Matters
+This capstone converges every lesson in Track 22 from paper into empirical proof. You will author a tiered DR plan, provision a multi-region Terraform substrate, execute a real failover drill, break the system with disciplined chaos experiments, remediate a prioritized gap, and execute a zero-orphan teardown.
 
-This is where the whole track converges from paper into proof. Across modules 00–07 you learned, in isolation, to set RTO/RPO targets, build a second region, write and execute a failover drill, back up a platform, run disciplined chaos experiments, hold a game day, and prioritize resilience gaps. The capstone asks the only question that ultimately matters: for a *specific real system*, can you put it all together into a DR plan with honest targets, provision a multi-region failover in Terraform, **actually fail over** and record what happened, **actually break the system** with chaos and observe it, and hand someone a prioritized list of what to fix? There is no new concept and no quiz here — the deliverable is evidence that your system recovers, not a claim that it should.
+After this lesson you will be able to:
+- Deliver a complete per-tier DR plan reconciled with Track 20 SLOs and Track 21 FinOps standby sizing.
+- Provision and verify a multi-region AKS + geo-DB + global router substrate from reusable Track 09 Terraform modules.
+- Execute a live regional failover drill, measure phase-decomposed RTO and realized RPO, and fix runbook defects.
+- Run Chaos Studio/Mesh experiments, rank findings in a gap analysis, verify the top fix via re-test, and clean up all billable infra.
 
-Treat this as a project, not a checklist of isolated exercises. The pieces depend on each other in the order a real resilience engagement would run: you cannot drill a failover you have not built, and you cannot prioritize gaps you have not discovered by breaking things.
+> [!key]
+> Resilience is a claim until tested and recorded: **DR Plan → Multi-Region Terraform → Live Failover Drill → Chaos Experiments → Ranked Gap Fix & Re-Test → Same-Day Teardown**.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -42,6 +55,12 @@ flowchart TD
 
     D4 --> D5 --> Clean
 ```
+
+> [!model]
+> Think of this capstone like a **sea trial for a twin-engine ship**: the blueprints (`dr-plan.md`) set the speed and safety specs, the shipyard (`terraform apply`) launches both hulls, the live drill cuts one engine in open water, the chaos faults stress the bulkheads, and only a clean logbook proves the vessel is seaworthy.
+
+> [!pitfall]
+> **Leaving a multi-region standby running overnight or forgetting non-Terraform snapshots.** `terraform destroy` does not delete Velero/CSI disk snapshots, Recovery Services Vault recovery points, or Chaos Studio target associations—any orphan keeps billing silently.
 
 ### The project
 
@@ -459,6 +478,91 @@ After `terraform destroy`, running `az aks list -o table`, `az group list -o tab
 Once everything is torn down, do not consider this finished at the moment the resources are gone. Wait a few days, then — with none of the earlier modules open, no runbook and no HCL in front of you — **rebuild the core of this capstone from memory**: stand a system up in two regions from your Terraform modules, put a router in front, execute a failover and *record the decomposed RTO/RPO*, run one chaos experiment that could genuinely fail and observe it on your dashboards, and produce a three-line prioritized gap list. Rebuilding it cold — and noticing exactly where you stall (Was it the non-overlapping CIDR? The data-promotion step? Wiring the burn-rate alert as the chaos abort? Phrasing a falsifiable hypothesis?) — is the truest retention check there is, and it is the same closed-book discipline the whole curriculum is built on. Tear it all down again afterward and confirm the subscription is clean.
 
 The deeper habit this track leaves you with: **resilience is a claim until it is tested, and a test is worthless unless you recorded what it told you.** Failover you have run, chaos you have observed, and gaps you have ranked — that is the difference between "we have DR" and knowing you do.
+
+> [!cheatsheet] Track 22 Capstone — Master Cheat Sheet
+> ### 1. Five-Deliverable Sequence
+> - **1. `dr-plan.md`** — Per-tier RTO/RPO, SLO reconciliation, and FinOps "why not active-active" rationale
+> - **2. Multi-Region Terraform** — Reusable Track 09 modules, non-overlapping CIDRs, global router, protected TF state
+> - **3. Live Failover Drill** — 7-phase runbook, decomposed RTO timestamps, measured RPO, ≥2 runbook fixes
+> - **4. 2+ Chaos Experiments** — Different fault families, falsifiable SLO hypotheses, Track 12 evidence
+> - **5. Ranked Gap Analysis** — Likelihood × impact backlog, FinOps deprioritization, top fix + chaos re-verification
+>
+> ### 2. Zero-Orphan Teardown Sweep
+> - `terraform destroy` (both regions + router)
+> - `az aks list -o table` / `az group list -o table` / `az backup vault list -o table` / `az snapshot list -o table`
+>
+> ### 3. Final Sign-Off Checklist
+> - [ ] Remote Terraform state has GRS + blob versioning + soft delete enabled
+> - [ ] Standby sizing matches the DR plan (never accidental active-active)
+> - [ ] Top resilience gap remediated and re-verified with the exposing chaos fault
+> - [ ] All four Azure CLI sweep commands return empty results the same day
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why must you write the DR plan and RTO/RPO targets *before* provisioning the multi-region Terraform environment?**  
+> The DR plan's per-tier strategy choices dictate the standby node pool sizing, global router (Traffic Manager vs. Front Door), and data replication mode. Writing the plan first prevents teams from building an expensive active-active clone "because it was easier to test" and then rationalizing it afterward.
+
+> [!interview]
+> **During a capstone failover drill, why is recording "database promotion took 45 seconds" misleading as your achieved RTO?**  
+> Raw database promotion ignores human detection lag, incident declaration wait, DNS TTL propagation (`t_cutover`), standby scale-up, and end-to-end user-journey verification—which together routinely add 10–30 minutes to actual customer downtime.
+
+> [!interview]
+> **After running `terraform destroy` on a multi-region DR capstone, which billable Azure resources can still survive and accrue charges?**  
+> Resources not managed by the main Terraform state—including Azure Backup / Recovery Services Vaults and retained recovery points, Velero/CSI PV disk snapshots, manually added ACR geo-replicas, Chaos Studio target associations, and the remote state storage group.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DR & Chaos Capstone Quiz](/practice/quiz/learn-dr-08-capstone-project/).
+
+<details>
+<summary><strong>1. How should a second Azure region be added in Terraform for the capstone?</strong></summary>
+
+By re-invoking your existing parameterized Track 09 region module with a different `location` and a non-overlapping VNet CIDR—never by copy-pasting HCL files.
+</details>
+
+<details>
+<summary><strong>2. What two things must your live failover drill report prove beyond "pods are Running"?</strong></summary>
+
+That real end-to-end user journeys succeed against the secondary (`X-Served-Region`) and that the geo-replicated data store was promoted with measured RPO.
+</details>
+
+<details>
+<summary><strong>3. Why should at least one capstone chaos experiment be designed so it can genuinely fail?</strong></summary>
+
+Killing 1 of 4 over-provisioned stateless pods proves nothing; targeting a real single dependency or node drain surfaces actual gaps to rank and fix.
+</details>
+
+<details>
+<summary><strong>4. What proves that your top gap-analysis remediation actually works?</strong></summary>
+
+Re-running the exact chaos experiment that exposed the gap and showing via Track 12 before/after dashboards that the system now degrades gracefully.
+</details>
+
+<details>
+<summary><strong>5. Why must the Terraform remote state backend itself be hardened with GRS, versioning, and soft delete?</strong></summary>
+
+Because "redeploy from Terraform" (`RPO = 0` for infra) fails if the state file is lost or corrupted during a regional disaster.
+</details>
+
+<details>
+<summary><strong>6. Which four Azure CLI commands confirm a zero-orphan teardown after `terraform destroy`?</strong></summary>
+
+`az aks list -o table`, `az group list -o table`, `az backup vault list -o table`, and `az snapshot list -o table`.
+</details>
+
+---
+
+## Summary
+
+- **Plan constrains build:** Anchor Terraform standby sizing, routing, and replication to per-tier RTO/RPO and FinOps budgets.
+- **Measure reality:** Time all six failover phases, measure realized RPO, and log runbook defects under real drill conditions.
+- **Break, rank, and verify:** Run ≥2 non-trivial chaos experiments, rank gaps by SLO risk, and prove the top fix via re-test.
+- **Leave zero orphans:** Destroy multi-region infra the same day and sweep vaults, snapshots, and Chaos Studio targets.
 
 ---
 

@@ -1,11 +1,34 @@
 # 06 - Profiling and Application-Level Performance
 
-> **Prerequisites:** Identifying bottlenecks ([Module 05](../05-identifying-bottlenecks/README.md)), Distributed Tracing & OpenTelemetry ([12-observability-deep-dive/05](../../12-observability-deep-dive/05-distributed-tracing-and-opentelemetry/README.md)), Postgres query observability ([Track 14](../../14-databases-and-stateful-workloads/README.md)), and FinOps unit-cost thinking ([Track 21](../../21-cost-management-and-finops/README.md)).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Performance Engineers, Tech Leads.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 7 of 9** · Prerequisites: Identifying Bottlenecks (`learn/23-performance-and-load-testing`), Distributed Tracing (`learn/12-observability-deep-dive`), Postgres (`learn/14-databases-and-stateful-workloads`), FinOps (`learn/21-cost-management-and-finops`)
+
+> [!sixty]
+> 1. **Load testing finds *that* it is slow; profiling finds *why*.** Always profile under representative k6 load—an idle process shows nothing.
+> 2. **Match the tool to the bottleneck.** Use a sampling CPU profiler (`pprof`, `py-spy`) + flame graph for compute-bound pods, and OpenTelemetry traces for wait-bound I/O.
+> 3. **Kill N+1 queries on sight.** Looping to fetch related rows (`N+1` queries) scales latency linearly with data size and starves DB connection pools—fix with `JOIN` or `WHERE id IN (...)`.
+> 4. **Diff heap profiles during a soak test.** Distinguish high allocation churn (GC pauses) from true retained-reference leaks by comparing two heap snapshots over time.
+> 5. **Fix wasteful code before scaling infra.** Scaling pods around an N+1 query turns a one-time engineering fix into a permanent recurring cloud bill.
 
 > [!TIP]
 > **The Golden Rule of Application Profiling:** Always profile **under representative load** aimed by a load test—use a **CPU profiler and flame graph** when pods are compute-bound, **distributed tracing** when requests are wait-bound, and **batch/JOIN queries** to eliminate N+1 loops before spending recurring cloud budget to scale around wasteful code.
+
+---
+
+## Roadmap
+
+Once you know *which* tier saturated, you still need to know *why*—which function is burning CPU, which loop is firing 340 SQL queries, or which object is leaking memory. In this lesson you will pair white-box profiling with load testing to fix root causes instead of paying for extra replicas.
+
+After this lecture you will be able to:
+- Branch between CPU profiling (`pprof`/`py-spy`), distributed tracing (OTel), and heap diffs based on pod resource telemetry.
+- Read flame graphs by scanning for wide leaf boxes near the top of the call stack.
+- Detect and eliminate N+1 query loops using `pg_stat_statements` and batched/JOIN queries.
+- Decide when to scale infrastructure versus fix application code using recurring-vs-one-time FinOps framing.
+
+> [!key]
+> Point your white-box profiler under representative k6 load: use flame graphs for on-CPU hot paths, OpenTelemetry traces for I/O waits, and batched queries to eliminate N+1 loops before scaling replicas.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -69,6 +92,12 @@ The central judgment of this module. Scaling infrastructure (more replicas, bigg
 ### Profiling in production: continuous profiling and overhead
 
 You can't always reproduce a production hot path in a test. **Continuous profiling** (Pyroscope, Parca, Grafana Phlare, or a cloud APM) runs a low-overhead sampling profiler *in production* all the time, so when an endpoint gets slow you have a flame graph from the moment it happened rather than trying to reproduce it. The key property is **low overhead** — sampling a few hundred times a second costs single-digit-percent CPU, cheap enough to leave on. This pairs naturally with track 12's observability stack (same Grafana pane): metrics tell you *when* it got slow, traces tell you *which request path*, and a continuous profile tells you *which function* — the three altitudes of "why is it slow" in one place.
+
+> [!model]
+> Think of black-box load testing vs. white-box profiling like **a stethoscope vs. an X-ray**: the load test tells you the patient has a fever at 400 RPS (symptom), while a flame graph or OTel trace looks inside to show *which organ* (function or SQL query loop) is inflamed.
+
+> [!pitfall]
+> **Running a CPU profiler on an I/O-bound endpoint.** When threads are asleep waiting on PostgreSQL or a downstream API, a CPU flame graph looks nearly empty—use distributed tracing (OTel) and `pg_stat_statements` for wait-bound latency.
 
 ---
 
@@ -628,6 +657,91 @@ Closed book. Cover the answers and write each out before checking. These mix con
 10. Scaling infra to serve inefficient code is a **recurring bill** — you pay for the extra replicas every hour forever; the code fix is a **one-time cost** that permanently lowers the run rate (track 21). Scaling infra is nonetheless right when the code is already efficient and you simply have more honest *work* to do (real traffic growth) — hardware is the correct, fast answer to linear, legitimate load.
 
 </details>
+
+---
+
+> [!cheatsheet] Profiling & Application Performance — Master Cheat Sheet
+> ### 1. White-Box Tool Selection
+> - **High Pod CPU**: Sampling CPU profiler (`go tool pprof`, `py-spy`, `async-profiler`) → scan **wide top boxes** in flame graph.
+> - **Low CPU, High `p95`**: OpenTelemetry distributed trace + `pg_stat_statements` → find blocking I/O spans and N+1 loops.
+> - **Growing RSS over hours**: Soak test + two-point heap profile diff → isolate retained objects vs. GC churn.
+> - **Prod-only spikes**: Continuous profiling (Pyroscope / Parca) → historical flame graphs at incident time.
+>
+> ### 2. Fixing N+1 Queries
+> - **Symptom**: `SELECT ... WHERE id = $1` called hundreds of times per single HTTP request.
+> - **Fix**: Eager-load via `JOIN` or batched `WHERE id = ANY($1)` / `IN (...)`.
+>
+> ### 3. Profiling & FinOps Checklist
+> - [ ] Profiler attached *while* k6 drives representative load
+> - [ ] CPU vs. I/O wait confirmed before choosing flame graph vs. OTel trace
+> - [ ] Scale-vs-fix decision evaluated on recurring cloud cost vs. one-time code fix
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you read a CPU flame graph to find the real bottleneck without guessing?**  
+> Each box's width represents the percentage of sampled CPU time spent in that function and its callees. Scan horizontally for the **widest boxes near the top** of the stack—those leaf functions are directly burning CPU—rather than optimizing functions that merely look complex in source code.
+
+> [!interview]
+> **What is an N+1 query bug, and how does it connect to database connection-pool exhaustion?**  
+> An N+1 bug fetches a list of N parent rows in 1 query and then loops to issue N separate queries for child records. Each HTTP request holds a DB pool connection far longer while executing hundreds of round trips, causing pool exhaustion under concurrency; fixing it with a `JOIN` or `WHERE id = ANY(...)` cuts queries from N+1 to ~2.
+
+> [!interview]
+> **When should you scale infrastructure instead of refactoring application code, and vice versa?**  
+> Scale infrastructure when code is already reasonably efficient and traffic growth is genuine linear work. Fix the code when work is wasteful (N+1 queries, O(n²) loops, missing caches, memory leaks), because scaling around wasteful code turns a one-time engineering fix into a permanent recurring cloud bill.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Profiling & Application Performance Quiz](/practice/quiz/learn-perf-06-profiling-app-perf/).
+
+<details>
+<summary><strong>1. Why should you never CPU-profile an idle service at rest?</strong></summary>
+
+Without representative load (driven by k6), hot code paths, lock contention, and realistic allocation rates do not appear in the profile samples.
+</details>
+
+<details>
+<summary><strong>2. In a flame graph, what does the width of a box represent?</strong></summary>
+
+The share of total sampled CPU time spent inside that function and its children.
+</details>
+
+<details>
+<summary><strong>3. Which tool should you reach for when `p95` is 900 ms but pod CPU is only 10%?</strong></summary>
+
+**Distributed tracing (OpenTelemetry)** and query logs (`pg_stat_statements`), because the request is spending wall-clock time waiting on I/O, not burning CPU.
+</details>
+
+<details>
+<summary><strong>4. How do you distinguish a true memory leak from high allocation churn in a soak test?</strong></summary>
+
+Diff two heap profiles taken hours apart: a leak shows steadily growing retained objects, whereas allocation churn triggers frequent GC pauses without unbounded growth.
+</details>
+
+<details>
+<summary><strong>5. What query pattern in `pg_stat_statements` screams "N+1 query"?</strong></summary>
+
+A single parameterized `SELECT ... WHERE id = $1` shape with `calls` in the hundreds or thousands for just a handful of API requests.
+</details>
+
+<details>
+<summary><strong>6. True or False: Continuous profiling tools like Pyroscope or Parca add 50%+ CPU overhead in production.</strong></summary>
+
+False. Sampling profilers sample stacks at low frequency, typically costing only single-digit-percent CPU overhead.
+</details>
+
+---
+
+## Summary
+
+- **Load testing and profiling work in sequence:** k6 locates the saturated tier; white-box tools find the exact line or query.
+- **CPU flame graphs expose compute hot spots**, while **OpenTelemetry traces expose I/O wait** and **heap diffs expose leaks**.
+- **Eliminating N+1 queries** with `JOIN` or batched `IN`/`ANY` queries relieves both tail latency and DB connection pools.
+- **Fix wasteful code before scaling hardware** to avoid paying a recurring cloud bill for avoidable inefficiency.
 
 ---
 

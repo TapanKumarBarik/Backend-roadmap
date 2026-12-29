@@ -1,11 +1,32 @@
 # Azure Cost Management Fundamentals
 
-> **Prerequisites:** FinOps phases & unit economics (Module 00), Tagging taxonomy & create-time Azure Policy enforcement (`17-governance/06`), RBAC fundamentals (`16-identity-deep-dive`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, FinOps Practitioners, Cloud Architects.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 2 of 9** · Prerequisites: [00-finops-concepts-and-the-cost-culture-shift](../00-finops-concepts-and-the-cost-culture-shift/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md), [16-identity-deep-dive](../../16-identity-deep-dive/README.md)
+
+> [!sixty]
+> 1. **Use `AmortizedCost` for engineering; use `ActualCost` for invoice reconciliation.** `ActualCost` spikes on the day a Reserved Instance is bought and shows `\$0` on consuming VMs; `AmortizedCost` spreads the daily rate onto the resources using it.
+> 2. **Cost Analysis freezes tags at the time of usage.** Backfilling a `CostCenter` tag today will never re-allocate last month's `(untagged)` bucket—only create-time `Deny` policies prevent allocation gaps.
+> 3. **Expect an 8–24 hour ingestion lag.** Today's cost slice is always an incomplete moving estimate; benchmark changes against complete periods like `TheLastMonth`.
+> 4. **Cost scope mirrors your Track 17 governance tree.** Management Group → Subscription → Resource Group controls both aggregation and RBAC (`Cost Management Reader`).
+> 5. **Not every meter inherits resource tags.** Some shared or bandwidth meters stay unallocatable—aim to shrink `(untagged)` to the irreducible minimum, not a mythical zero.
 
 > [!TIP]
 > **The Golden Rule of Azure Cost Management:** Always declare your **cost type** (**Amortized** for engineering allocation, rightsizing, and unit economics; **Actual** for invoice reconciliation), always benchmark against **complete periods** (`TheLastMonth`) rather than lagging partial-day slices, and enforce tags **at create time** because Cost Analysis freezes usage tags at the moment money is spent.
+
+## Roadmap
+
+The Inform phase starts with seeing where money actually goes—without being fooled by prepaid reservation spikes, missing tags, or lagging partial-day charts. Azure Cost Management gives you a free pivot engine over your subscription's usage records.
+
+After this lecture you will be able to:
+- Query and group Azure spend by tags (`CostCenter`, `Environment`) and dimensions (`ServiceName`, `ResourceGroup`) via `az costmanagement query`.
+- Distinguish `AmortizedCost` from `ActualCost` so teammates never misread prepaid commitment bills.
+- Measure your `(untagged)` allocation gap and explain why create-time tag enforcement is required to close it.
+- Scope cost visibility safely using Management Groups, Subscriptions, Resource Groups, and the `Cost Management Reader` RBAC role.
+
+> [!key]
+> Standardize on `AmortizedCost` over complete periods (`TheLastMonth`) grouped by create-time tags, and always state which cost type you are quoting.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -73,6 +94,12 @@ Every cost query has a **scope**, and the scopes are the same tree you built in 
 ### Cost Management is free, near-real-time-ish, and lags a bit
 
 Two operational facts that shape every exercise in this track. First, **Cost Management itself is free** — analyzing, grouping, budgeting, and exporting cost data costs nothing (you only pay for the resources being measured). Second, **cost data lags**: usage typically takes **8-24 hours** to appear, and the current day/period is always an **incomplete, moving estimate**. This is why "today's cost is low" means nothing, why budgets (module 02) evaluate on a schedule rather than instantly, and why several exercises say "check back tomorrow." **Forecasts** — Cost Management's projection of where the current period will land — are built on this lagging data plus historical trend, which is why a forecast can swing early in a period and why forecast-based budget alerts (module 02) behave differently from actual-based ones. Internalize the lag now so you don't misread a chart later.
+
+> [!model]
+> Think of **Azure Cost Analysis as a pivot table over an immutable usage ledger**: every row is stamped with its resource tags at the hour of consumption, and toggling `ActualCost` vs. `AmortizedCost` simply changes whether prepaid commitments appear on purchase day or spread across consuming days.
+
+> [!pitfall]
+> **Comparing an `ActualCost` number to an `AmortizedCost` number without labeling them.** When Reserved Instances or Savings Plans exist, the two views show different daily shapes and totals—causing engineers and finance to think the Azure bill is broken.
 
 ---
 
@@ -649,6 +676,92 @@ Write down your answer to each question before expanding it — checking without
 7. A 40% untagged bucket means any per-team showback is missing nearly half the spend and can't be trusted. The only real fix is **enforcing tags at create time** going forward (track 17 module 06's `Deny`) — you can't retroactively allocate past untagged usage, so you shrink the gap from today onward.
 
 </details>
+
+---
+
+> [!cheatsheet] Azure Cost Management Fundamentals — Master Cheat Sheet
+> ### 1. Cost Types & Timing
+> - **`AmortizedCost`:** Spreads RIs/Savings Plans daily onto consuming resources — use for **engineering, showback, rightsizing, unit cost**
+> - **`ActualCost`:** Shows full charge on purchase/invoice date — use for **finance invoice reconciliation**
+> - **Data Lag:** Usage takes **8–24 hours** to settle; evaluate complete periods (`TheLastMonth`)
+>
+> ### 2. Core CLI Queries
+> - `az costmanagement query --type AmortizedCost --scope <scope> --timeframe TheLastMonth --dataset-grouping type=Tag name=CostCenter`
+> - `az role assignment create --assignee <id> --role "Cost Management Reader" --scope <scope>`
+>
+> ### 3. Cost Visibility Checklist
+> - [ ] Declare `AmortizedCost` vs. `ActualCost` on every report and dashboard
+> - [ ] Measure `(untagged)` spend percentage and shrink it with create-time `Deny` policies
+> - [ ] Grant least-privilege `Cost Management Reader` at team RG/MG scopes without resource write access
+> - [ ] Wait 48–72h before judging cost changes after a deployment or resize
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Two teammates pull "last month's prod cost" and get numbers that differ by thousands of dollars. What is the most likely cause?**  
+> One pulled `ActualCost` and the other pulled `AmortizedCost` in a subscription with Reserved Instances or Savings Plans. `ActualCost` spikes on the commitment purchase date and shows `\$0` for covered VM usage, while `AmortizedCost` spreads the daily commitment rate across consuming resources.
+
+> [!interview]
+> **You backfill `CostCenter` tags on every untagged resource today, yet last month's `(untagged)` bucket stays at 40%. Why?**  
+> Cost Management stamps tags onto usage records **at the time of consumption**. Retroactive tagging only affects future usage; closing the allocation gap permanently requires create-time `Deny` Azure Policies (Track 17 Module 06).
+
+> [!interview]
+> **How do you grant a finance analyst cost visibility for one business unit without giving them access to read or modify VMs and databases?**  
+> Assign the **`Cost Management Reader`** RBAC role at the target Management Group, Subscription, or Resource Group scope. It grants read-only access to cost views and configurations without touching underlying resource data planes.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Azure Cost Management Fundamentals Quiz](/practice/quiz/learn-finops-01-azure-cost-management/).
+
+<details>
+<summary><strong>1. Which cost type should you use for engineering rightsizing, showback, and unit economics?</strong></summary>
+
+`AmortizedCost`, because it reflects the true daily run-rate cost of resources including amortized reservation/savings-plan slices.
+</details>
+
+<details>
+<summary><strong>2. If you buy a \$8,760 1-year Reserved Instance on July 1, how does `ActualCost` display it?</strong></summary>
+
+An `\$8,760` spike on July 1 and `\$0` for covered VM compute over the remaining 365 days.
+</details>
+
+<details>
+<summary><strong>3. Why is "today's cost is low" an unreliable signal in Cost Analysis?</strong></summary>
+
+Azure usage telemetry has an 8–24 hour ingestion lag, making the current day an incomplete moving estimate.
+</details>
+
+<details>
+<summary><strong>4. What happens to historical cost records when you add a missing tag to an existing VM today?</strong></summary>
+
+Historical usage records remain `(untagged)` forever; only new usage from the tag-update timestamp forward carries the tag.
+</details>
+
+<details>
+<summary><strong>5. Which RBAC role gives read-only cost visibility without resource modification permissions?</strong></summary>
+
+`Cost Management Reader`.
+</details>
+
+<details>
+<summary><strong>6. Which `--timeframe` value gives a complete, settled billing period for monthly benchmarking?</strong></summary>
+
+`TheLastMonth` (avoiding partial `MonthToDate` lag distortions).
+</details>
+
+---
+
+## Summary
+
+- **Cost Analysis is a scope-time-group pivot engine:** Slice spend across Management Groups, Subscriptions, Resource Groups, Tags, and Service dimensions.
+- **Always state `AmortizedCost` vs. `ActualCost`:** Use `AmortizedCost` for engineering and unit cost, and `ActualCost` for invoice tie-out.
+- **Tags freeze at usage time:** Enforce required tags at create time so `(untagged)` stays near zero.
+- **Respect the 8–24h lag:** Benchmark optimizations on complete periods (`TheLastMonth`), never same-day slices.
+- **Next:** Move to [02-budgets-and-alerts](../02-budgets-and-alerts/README.md) to turn cost visibility into automated budget alerts and DIY spending guardrails.
 
 ---
 

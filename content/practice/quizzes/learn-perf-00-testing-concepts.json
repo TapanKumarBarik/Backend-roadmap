@@ -1,0 +1,213 @@
+{
+  "title": "Performance Testing Concepts",
+  "topic": "performance",
+  "difficulty": "beginner",
+  "module": "learn/23-performance-and-load-testing/00-performance-testing-concepts/README.md",
+  "description": "Load, stress, soak, and spike test framing, tail percentiles over averages, SLO-derived thresholds, open vs. closed models, and generator headroom.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which performance test type is specifically designed to answer whether a service meets its SLO targets at expected peak traffic?",
+      "options": [
+        { "id": "a", "text": "Load test" },
+        { "id": "b", "text": "Stress test" },
+        { "id": "c", "text": "Soak test" },
+        { "id": "d", "text": "Spike test" }
+      ],
+      "answer": ["a"],
+      "explanation": "A load test ramps to expected peak load and holds it to verify that latency and error rates stay within SLO targets."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A service passes a 10-minute peak load test cleanly, but pods begin OOMKilling after 18 hours in production. Which test type would have caught this?",
+      "options": [
+        { "id": "a", "text": "Spike test" },
+        { "id": "b", "text": "Soak (endurance) test" },
+        { "id": "c", "text": "Smoke test" },
+        { "id": "d", "text": "Closed-model unit benchmark" }
+      ],
+      "answer": ["b"],
+      "explanation": "Soak tests hold moderate load for hours to surface slow, time-dependent bugs like memory leaks, connection-pool leaks, and unbounded caches."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What engineering question does a stress test answer?",
+      "options": [
+        { "id": "a", "text": "Does the UI render cleanly on mobile?" },
+        { "id": "b", "text": "Where is the system's capacity ceiling, and how does it fail past expected load?" },
+        { "id": "c", "text": "Does the database leak connections over a 24-hour window?" },
+        { "id": "d", "text": "What is the mean latency of a single user on localhost?" }
+      ],
+      "answer": ["b"],
+      "explanation": "Stress tests push past expected peak until saturation or failure to locate the ceiling and verify whether load shedding or graceful degradation works."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which failure mode is a spike test uniquely suited to catch?",
+      "options": [
+        { "id": "a", "text": "Slow HPA/KEDA autoscaling reaction and cold-start errors during a sudden surge" },
+        { "id": "b", "text": "A gradual disk-space leak from unrotated logs over 48 hours" },
+        { "id": "c", "text": "Syntax errors in a Terraform module" },
+        { "id": "d", "text": "Static type mismatches in TypeScript" }
+      ],
+      "answer": ["a"],
+      "explanation": "Spike tests jump almost instantaneously from low baseline load to a high multiple, testing whether autoscalers, queues, and cold starts absorb sudden surges."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is summarizing API latency with the arithmetic mean (average) misleading?",
+      "options": [
+        { "id": "a", "text": "The mean cannot be calculated on millisecond values" },
+        { "id": "b", "text": "A few multi-second outliers barely move the mean, hiding real user pain in the tail" },
+        { "id": "c", "text": "The mean is always higher than p99" },
+        { "id": "d", "text": "Means ignore fast requests" }
+      ],
+      "answer": ["b"],
+      "explanation": "One slow 4-second request among 999 fast 40ms requests barely moves the mean, whereas p95 and p99 expose tail latency experienced by users."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In a test of 100,000 requests with mean 60ms, p50 45ms, and p99 3,200ms, roughly how many requests took longer than 3.2 seconds?",
+      "options": [
+        { "id": "a", "text": "10 requests" },
+        { "id": "b", "text": "100 requests" },
+        { "id": "c", "text": "1,000 requests" },
+        { "id": "d", "text": "5,000 requests" }
+      ],
+      "answer": ["c"],
+      "explanation": "p99 means 99% of requests were faster than 3.2s, leaving 1% of 100,000 = ~1,000 requests slower than 3.2s."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the correct directional relationship between an SLO and a load test's pass/fail threshold?",
+      "options": [
+        { "id": "a", "text": "Run the load test first, then set the SLO to match whatever p95 you measured" },
+        { "id": "b", "text": "Define the SLO first, then derive the test's pass/fail thresholds from that SLO" },
+        { "id": "c", "text": "Use mean latency for SLOs and p50 for load tests" },
+        { "id": "d", "text": "Thresholds should only be set on CPU usage, never latency" }
+      ],
+      "answer": ["b"],
+      "explanation": "An SLO is the reliability promise; the load test threshold is derived from it to verify whether the system can keep that promise."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What happens in a closed-model load test when the target server starts slowing down?",
+      "options": [
+        { "id": "a", "text": "Offered RPS increases automatically to compensate" },
+        { "id": "b", "text": "Virtual users wait longer for responses, so offered RPS drops and hides the breaking point" },
+        { "id": "c", "text": "The server automatically scales to zero" },
+        { "id": "d", "text": "k6 switches to an open arrival-rate model automatically" }
+      ],
+      "answer": ["b"],
+      "explanation": "In a closed model, fixed VUs wait for each reply before sending the next request, causing self-throttling (coordinated omission) as latency rises."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which load model injects requests at a fixed arrival rate regardless of how slowly the server responds?",
+      "options": [
+        { "id": "a", "text": "Closed model" },
+        { "id": "b", "text": "Open model" },
+        { "id": "c", "text": "Single-VU model" },
+        { "id": "d", "text": "Think-time model" }
+      ],
+      "answer": ["b"],
+      "explanation": "An open model decouples request arrivals from response times, matching real internet traffic where users keep arriving even if the server backs up."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: If a developer loads an app in a browser next to the server and it feels snappy, that is sufficient evidence the API will hold up at peak production load.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "One user on a local network has no concurrency, no real network path, and no reproducible metric to detect regressions."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A test run from a 2-core laptop over home WiFi plateaus at 300 RPS. What should you check before concluding 300 RPS is the backend's ceiling?",
+      "options": [
+        { "id": "a", "text": "Whether the load generator's CPU, sockets, or uplink bandwidth saturated" },
+        { "id": "b", "text": "Whether the browser cache was cleared" },
+        { "id": "c", "text": "Whether the server's YAML indentation used tabs" },
+        { "id": "d", "text": "Whether DNS TTL is 300 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "The load generator is part of the system under test; a CPU-pinned laptop or saturated uplink produces a false client-side ceiling."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which Linux command combination quickly inspects client generator CPU cores, load average, and TCP socket counts?",
+      "options": [
+        { "id": "a", "text": "nproc && uptime && ss -s | head -n 4" },
+        { "id": "b", "text": "kubectl delete pods --all" },
+        { "id": "c", "text": "docker system prune -af" },
+        { "id": "d", "text": "git status --short" }
+      ],
+      "answer": ["a"],
+      "explanation": "nproc reports core count, uptime shows 1/5/15m load averages, and ss -s summarizes active TCP socket states."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Given the SLO '99.5% of checkout requests complete within 400ms during peak hours,' which threshold best expresses it?",
+      "options": [
+        { "id": "a", "text": "avg < 400ms" },
+        { "id": "b", "text": "p(99.5) < 400ms at peak load" },
+        { "id": "c", "text": "p(50) < 400ms at 1 VU" },
+        { "id": "d", "text": "max < 4000ms" }
+      ],
+      "answer": ["b"],
+      "explanation": "99.5% within 400ms translates directly to the 99.5th percentile (p99.5) being below 400ms under peak load."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Passing a load test at expected peak traffic proves your system will also survive a 6-hour soak test and a 10x spike test.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Each test type hunts different failure modes: load tests miss slow leaks (soak) and sudden autoscaling lag (spike)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why did the SEV-1 checkout collapse in the lesson's war story happen despite a passing pre-launch 150-VU test?",
+      "options": [
+        { "id": "a", "text": "The pre-launch test used a closed model that self-throttled when latency rose, never sustaining real arrival pressure" },
+        { "id": "b", "text": "The TLS certificate expired mid-test" },
+        { "id": "c", "text": "The database was deleted during the test" },
+        { "id": "d", "text": "The test ran against production DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closed-model VUs slowed down as server latency crept past 150ms, masking connection-pool starvation until real open-arrival traffic hit."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which two headline numbers describe a system's performance under load?",
+      "options": [
+        { "id": "a", "text": "Throughput (RPS) and tail latency percentiles (p95/p99)" },
+        { "id": "b", "text": "Lines of code and container image size" },
+        { "id": "c", "text": "Pod name length and YAML line count" },
+        { "id": "d", "text": "Mean latency and number of git commits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throughput measures work per unit time (RPS) and tail latency percentiles measure how long requests actually take for users."
+    }
+  ]
+}

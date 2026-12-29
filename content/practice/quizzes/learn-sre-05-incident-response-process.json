@@ -1,0 +1,213 @@
+{
+  "title": "Incident Response Process and Command System",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/20-sre-practices/05-incident-response-process/README.md",
+  "description": "Incident Command System (ICS) roles, SEV-1/2/3 matrix, mitigate-first law, MTTR breakdown, and error-budget burn compression.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the First Law of Incident Management?",
+      "options": [
+        { "id": "a", "text": "Mitigate first, debug later—restore user SLOs before investigating root cause" },
+        { "id": "b", "text": "Attach a live debugger in production before rolling back" },
+        { "id": "c", "text": "Wait for executive approval before opening a war room" },
+        { "id": "d", "text": "Write the full post-mortem before mitigating" }
+      ],
+      "answer": ["a"],
+      "explanation": "Restoring service via rollback, scaling, or circuit breakers stops error-budget burn; root-cause debugging belongs in the post-mortem."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which ICS role holds the clock, delegates tasks, approves mitigations, and NEVER types terminal commands?",
+      "options": [
+        { "id": "a", "text": "Incident Commander (IC)" },
+        { "id": "b", "text": "Technical Lead (TL)" },
+        { "id": "c", "text": "Communications Lead (CL)" },
+        { "id": "d", "text": "Incident Scribe" }
+      ],
+      "answer": ["a"],
+      "explanation": "An IC who starts typing loses situational awareness and drops coordination; if they must debug, they hand off the IC baton first."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the primary responsibility of the Communications Lead (CL) during a SEV-1 outage?",
+      "options": [
+        { "id": "a", "text": "Owning internal 15-minute executive updates and the public Status Page while shielding the IC and TL from interruptions" },
+        { "id": "b", "text": "Executing kubectl rollout undo" },
+        { "id": "c", "text": "Debugging PostgreSQL locks" },
+        { "id": "d", "text": "Silencing all Prometheus alerts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating stakeholder comms from technical triage protects responder cognitive bandwidth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the four components of Mean Time To Recovery (MTTR)?",
+      "options": [
+        { "id": "a", "text": "MTTD + MTTA + MTTM + MTTV (Detect + Acknowledge + Mitigate + Verify)" },
+        { "id": "b", "text": "MTBF + SLO + SLA + CPU" },
+        { "id": "c", "text": "MTTD * MTTM" },
+        { "id": "d", "text": "Toil + Burn Rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "MTTR spans detection, responder acknowledgement, service mitigation, and stability verification."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For a 99.9% SLO (43.2 error-minutes/month) with a 15% error rate, how much monthly budget does cutting incident duration from 60m to 6m save?",
+      "options": [
+        { "id": "a", "text": "Drops budget burn 10x, from 20.83% down to 2.08%" },
+        { "id": "b", "text": "Saves 0% because the error rate was 15%" },
+        { "id": "c", "text": "Burns 50% of the budget" },
+        { "id": "d", "text": "Doubles MTBF" }
+      ],
+      "answer": ["a"],
+      "explanation": "(60 * 0.15) / 43.2 = 20.83%, whereas (6 * 0.15) / 43.2 = 2.08%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How often should the Communications Lead post stakeholder updates during a SEV-1 incident?",
+      "options": [
+        { "id": "a", "text": "Every 15 minutes" },
+        { "id": "b", "text": "Every 2 hours" },
+        { "id": "c", "text": "Only after the post-mortem is published" },
+        { "id": "d", "text": "Once a day" }
+      ],
+      "answer": ["a"],
+      "explanation": "SEV-1 requires 15-minute updates and immediate Status Page updates; SEV-2 uses a 30-minute cadence."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "If the Incident Commander needs to open a terminal and investigate PostgreSQL locks, they should explicitly hand off the IC baton to another responder first.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Handing off the IC baton preserves single-threaded command oversight while allowing the former IC to debug."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "During a SEV-1, an engineer asks for 20 minutes to attach a debugger to a failing pod. What should the IC say?",
+      "options": [
+        { "id": "a", "text": "Denied—roll back or mitigate immediately, then reproduce and debug in staging after 15 minutes of green SLIs" },
+        { "id": "b", "text": "Approved—root cause must be found before rollback" },
+        { "id": "c", "text": "Wait 1 hour to see if it self-heals" },
+        { "id": "d", "text": "Delete the PrometheusRule" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every minute spent debugging live burns error budget and revenue; mitigate first."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What should you do if a recent deployment included a database schema migration and errors spike to 12%?",
+      "options": [
+        { "id": "a", "text": "Check schema compatibility: roll back the app immediately if the migration was additive, or shed traffic/apply a tested forward-compat fix if destructive" },
+        { "id": "b", "text": "Run DROP TABLE immediately" },
+        { "id": "c", "text": "Ignore the schema and force-delete all pods" },
+        { "id": "d", "text": "Never roll back any service" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blindly rolling back app code against an incompatible destructive migration can crash the old code; always verify backward compatibility."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How does ICS scale when two independent SEV-1 incidents occur simultaneously?",
+      "options": [
+        { "id": "a", "text": "Each SEV-1 gets its own channel, IC, and TL, while an Area/Executive IC coordinates shared resources and freezes non-emergency deploys" },
+        { "id": "b", "text": "Both incidents share one crowded voice call" },
+        { "id": "c", "text": "The second incident waits until the first finishes" },
+        { "id": "d", "text": "One IC types commands for both services" }
+      ],
+      "answer": ["a"],
+      "explanation": "ICS scales horizontally with dedicated per-incident command and an Area IC for shared bottlenecks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do you prevent 'false-positive hesitation' so engineers declare incidents early?",
+      "options": [
+        { "id": "a", "text": "Allow anyone to declare an investigation/SEV-3 with zero penalty, and close benign ones in 3 minutes with a thank-you note" },
+        { "id": "b", "text": "Require VP sign-off before opening an incident channel" },
+        { "id": "c", "text": "Fine teams for false-alarm channels" },
+        { "id": "d", "text": "Only allow ICs to open Slack channels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separating declaration from severity removes fear and cuts MTTD."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why can an immediate `kubectl rollout undo` occasionally trigger a secondary outage?",
+      "options": [
+        { "id": "a", "text": "Cold in-memory caches causing a DB thundering herd, schema skew, or an accumulated queue backlog overwhelming fresh pods" },
+        { "id": "b", "text": "Kubernetes deletes all PersistentVolumes during undo" },
+        { "id": "c", "text": "Rollbacks double the Prometheus scrape interval" },
+        { "id": "d", "text": "Rollbacks disable TLS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Gradual traffic shifting or rate limiting helps protect cold caches and downstream databases during rollback."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How often should responders rotate during a prolonged 10-hour regional cloud outage?",
+      "options": [
+        { "id": "a", "text": "Every 4-6 hours with a 15-minute warm handoff checklist, and outgoing responders must log off completely" },
+        { "id": "b", "text": "Never—the original IC must stay until resolved" },
+        { "id": "c", "text": "Every 30 minutes without handoff notes" },
+        { "id": "d", "text": "Once every 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "4-6 hour shifts with warm handoffs prevent responder exhaustion and bad decisions."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A Rollback Ratio below 80% for deploy-triggered incidents can indicate a risky 'fix-forward' culture.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Rolling back to a known-good revision is almost always faster and safer than writing and testing a hotfix under pressure."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the role of the Incident Scribe?",
+      "options": [
+        { "id": "a", "text": "Recording the canonical UTC timeline, dashboard screenshots, hypotheses, and every production command executed" },
+        { "id": "b", "text": "Approving production rollbacks" },
+        { "id": "c", "text": "Writing application unit tests" },
+        { "id": "d", "text": "Updating DNS records" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Scribe captures accurate real-time timestamps so the post-mortem timeline isn't reconstructed from memory."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "How long should SLIs remain green after mitigation before the IC stands down a SEV-1 war room?",
+      "options": [
+        { "id": "a", "text": "15 consecutive minutes of green SLIs (MTTV verification window)" },
+        { "id": "b", "text": "5 seconds" },
+        { "id": "c", "text": "7 days" },
+        { "id": "d", "text": "Immediately upon typing the rollback command" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying 15 minutes of stable green SLIs ensures the mitigation truly held before standing down."
+    }
+  ]
+}

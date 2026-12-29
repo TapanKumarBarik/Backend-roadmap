@@ -1,11 +1,34 @@
 # Platform Observability and SLOs
 
-> **Prerequisites:** Platform as a Product and Golden Paths (Modules 00–04), Observability Deep Dive ([Track 12](../../12-observability-deep-dive/README.md)), and SRE Practices & Burn-Rate Alerting ([Track 20](../../20-sre-practices/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, SREs, Backend Architects.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 6 of 9** · Prerequisites: Platform Concepts–APIs (`learn/24-platform-engineering`), Observability Deep Dive (`learn/12-observability-deep-dive`), SRE Practices (`learn/20-sre-practices`)
+
+> [!sixty]
+> 1. **The platform is production to internal developers.** Apply Track 20's SLIs, SLOs, error budgets, and burn-rate alerts to the portal, scaffolder, provisioner, and GitOps pipeline.
+> 2. **Measure end-to-end developer outcomes, not process liveness.** A `/healthz 200` pod can still fail 100% of scaffolds—track `scaffolder_runs_total`, provisioning latency, and golden-path deploy success.
+> 3. **Separate the two observability planes.** One plane monitors the platform control plane (pages platform on-call); the other provides OTel/SLOs to hosted apps (pages app teams).
+> 4. **Use platform error budgets to govern velocity.** When the scaffolder burns its monthly error budget, freeze risky platform refactors and stabilize.
+> 5. **Draw a crystal-clear SLO ownership line.** The platform owns the paved road (deploy pipeline, mesh, node capacity), not app business-logic bugs.
 
 > [!TIP]
 > **The Golden Rule of Platform Observability:** Measure **end-to-end developer outcomes** (scaffolds completed, provisions ready, golden-path deploys healthy) rather than process liveness, draw an explicit **SLO ownership line** between the paved road and app business logic, and hold the platform itself to burn-rate alerts with teeth.
+
+---
+
+## Roadmap
+
+Platform teams often instrument every hosted microservice while flying blind on their own portal, scaffolder, and provisioning pipelines. In this lesson you will turn SRE discipline inward so the platform itself is measured by developer-facing SLIs, SLOs, and burn-rate alerts.
+
+After this lecture you will be able to:
+- Separate the **Platform Observability Plane** (platform on-call) from the **Workload Observability Plane** (app team on-call).
+- Define outcome-based platform SLIs (scaffolder success rate, provisioning latency, portal availability, golden-path deploy success).
+- Govern platform release velocity with error budgets and multi-window burn-rate alerts.
+- Draw an explicit SLO ownership boundary between paved-road infrastructure and application business logic.
+
+> [!key]
+> Measure the platform by end-to-end developer outcomes, govern platform changes with error budgets and burn-rate alerts, and keep a clear ownership line between the paved road and hosted app logic.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -81,6 +104,12 @@ This is where "developers are our customers" stops being a slogan and becomes a 
 There's a subtle duality worth naming. The platform **provides** observability to app teams (the golden path pre-wires OTel and a dashboard from [track 12](../../12-observability-deep-dive/README.md) — module 01), *and* the platform **has** observability of itself (this module). These are different concerns with the same tooling. A common failure is doing the first and forgetting the second: the platform lovingly instruments every hosted app while its own scaffolder emits no metrics at all.
 
 A related duality is *whose* SLO is whose. When a developer's service is slow, is it the *app's* SLO breaching or the *platform's*? The platform is responsible for the paved road (the deploy pipeline reached Healthy, the mesh routed the request, the node had capacity — tracks 07/13/23) but *not* for the app team's business logic. Drawing that line clearly — in dashboards, in on-call scope, in postmortems — is essential, or every app incident becomes a platform page and the platform team burns out owning problems that aren't theirs. The platform's SLIs must measure *the platform's* contribution, not the aggregate of everything running on it.
+
+> [!model]
+> Think of the two observability planes like **airport air-traffic control vs. an airline's flight operations**: the platform team runs the runways, radar, and check-in kiosks (portal, scaffolder, cluster) and gets paged if a runway closes; each airline (app team) gets standardized cockpit gauges (OTel + starter SLO) and gets paged for its own engine or scheduling issues.
+
+> [!pitfall]
+> **Alerting only on pod liveness (`/healthz`) for the Backstage scaffolder.** A scaffolder pod with a broken GitHub App token or expired Entra secret can stay `Running` with `200 OK` on `/healthz` while failing 100% of developer service creations for hours.
 
 ---
 
@@ -571,6 +600,92 @@ Closed book. Cover the answers and write each out before checking. These mix the
 10. Platform owns: deploy reached Healthy (track 10), mesh routing/mTLS (track 13), node capacity/autoscaling (tracks 07/23) — the paved road. App team owns: business logic, their queries, their code. The line matters because without it every app incident pages the platform team, blurring accountability and burning the team out on problems that aren't theirs.
 
 </details>
+
+---
+
+> [!cheatsheet] Platform Observability & SLOs — Master Cheat Sheet
+> ### 1. Core Platform SLIs
+> - **Scaffolder Success Rate**: `completed_scaffolds / valid_scaffold_requests` (end-to-end repo + CI + catalog).
+> - **Provisioning Latency**: Fraction of self-service infra requests finishing within target (e.g., `p95 < 5m`).
+> - **Portal Availability**: Successful catalog/UI responses over total valid requests.
+> - **Golden-Path Deploy Success**: Fraction of paved-road GitOps syncs reaching `Healthy`.
+>
+> ### 2. Ownership & Alerting Rules
+> - **Dual Planes**: Platform SLIs page platform on-call; hosted workload SLIs page app teams.
+> - **Multi-burn-rate alerts**: Fast burn (5m/1h) pages immediately; slow burn opens a backlog ticket.
+> - **Error budget policy**: Budget exhausted → freeze risky platform changes and focus on reliability.
+>
+> ### 3. Platform SRE Checklist
+> - [ ] Outcome SLIs instrumented on scaffolder, portal, and provisioner (not just `/healthz`)
+> - [ ] Multi-window burn-rate alerts wired to platform on-call with TechDocs runbooks
+> - [ ] Platform vs. app SLO ownership boundary documented and reflected in alert routing
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is monitoring Kubernetes pod `Running` status and `/healthz` insufficient for an Internal Developer Platform?**  
+> A portal or scaffolder pod can pass `/healthz` while external integrations (GitHub tokens, Terraform state locks, Entra ID) fail—breaking 100% of developer workflows. You must measure **end-to-end outcome SLIs** like scaffolder completion rate and provisioning latency.
+
+> [!interview]
+> **How do you prevent the platform team from getting paged for every application bug hosted on the platform?**  
+> Separate the **Platform Observability Plane** from the **Workload Observability Plane** and draw an explicit SLO ownership line: platform SLIs measure the paved road's contribution (scaffolder, GitOps sync, ingress/mesh, node capacity), while app-specific latency and 5xx business-logic alerts route to the owning app team.
+
+> [!interview]
+> **Why should a platform's availability SLO generally be higher than the SLOs of the individual product services built on it?**  
+> Because the platform is a shared dependency; an app team cannot reliably deliver a 99.9% service on top of a 99.0% deployment/control plane without absorbing that unreliability directly into its own error budget.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Platform Observability & SLOs Quiz](/practice/quiz/learn-plat-05-platform-observability-slos/).
+
+<details>
+<summary><strong>1. Who are the "customers" whose experience a platform SLO protects?</strong></summary>
+
+Internal application developers and product teams using the portal, scaffolder, provisioner, and deployment pipelines.
+</details>
+
+<details>
+<summary><strong>2. Name four outcome-based SLIs for an Internal Developer Platform.</strong></summary>
+
+Scaffolder success rate, self-service provisioning latency, portal availability, and golden-path deploy success rate.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between observability *of* the platform and observability *provided by* the platform?</strong></summary>
+
+Observability *of* the platform monitors the platform's own control-plane services (paging platform on-call); observability *provided by* the platform gives app teams pre-wired OTel and starter dashboards (paging app teams).
+</details>
+
+<details>
+<summary><strong>4. What should happen when the platform burns through its monthly scaffolder error budget?</strong></summary>
+
+Freeze risky platform refactors and prioritize reliability/stabilization work until the error budget recovers.
+</details>
+
+<details>
+<summary><strong>5. Why did the Green-Pod Scaffolder in the war story silence 38 teams despite passing `/healthz`?</strong></summary>
+
+The team alerted on process liveness rather than end-to-end scaffold outcome metrics, so failed `publish:github` / `catalog:register` steps went undetected.
+</details>
+
+<details>
+<summary><strong>6. True or False: Platform teams should own and get paged for application teams' SQL N+1 bugs because those apps run on the platform.</strong></summary>
+
+False. The platform owns the paved road (infra, pipeline, mesh); app teams own their application business logic and queries.
+</details>
+
+---
+
+## Summary
+
+- **Treat the platform as production** by applying Track 20 SLIs, SLOs, error budgets, and burn-rate alerts to platform services.
+- **Measure end-to-end developer outcomes** (scaffolds, provisions, deploys) rather than pod liveness alone.
+- **Separate platform and workload observability planes** with a clear on-call ownership boundary.
+- **Use error budgets** to balance platform feature velocity against developer-facing reliability.
 
 ---
 

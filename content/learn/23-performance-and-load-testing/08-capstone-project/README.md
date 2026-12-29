@@ -1,11 +1,34 @@
 # 08 - Capstone Project
 
-> **Prerequisites:** Modules 00–07 of this track, AKS/Container Apps (`Tracks 06–07`), CI/CD (`Track 10`), Observability (`Track 12`), Databases (`Track 14`), SRE SLOs ([Track 20](../../20-sre-practices/README.md)), and FinOps (`Track 21`).  
-> **Estimated Reading Time:** 120–180 minutes (end-to-end hands-on integration)  
-> **Target Audience:** Backend Engineers, SREs, Platform Engineers.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 9 of 9** · Prerequisites: Modules 00–07 (`learn/23-performance-and-load-testing`), AKS/ACA (`learn/07-aks`, `learn/06-azure-container-apps`), CI/CD (`learn/10-cicd-and-gitops`), Observability (`learn/12-observability-deep-dive`)
+
+> [!sixty]
+> 1. **Prove autoscaling; don't just configure it.** Present one correlated Grafana/ALT timeline showing offered RPS, watched metric, replica count, and `p95` staying within SLO.
+> 2. **Drive real traffic, not a uniform flood.** Use weighted `scenarios`, `SharedArray` cache-busting data, response correlation, think time, and an open arrival-rate executor.
+> 3. **Isolate and move one real bottleneck.** Rule out generator saturation, diagnose the first saturated tier, change one variable, and prove the latency knee shifted.
+> 4. **Justify scale vs. code fix with FinOps math.** Compare recurring infra costs against a one-time code fix (e.g., killing an N+1 query) and re-measure RPS-per-replica.
+> 5. **Gate PRs in CI and clean up every billable resource.** Prove your CI gate blocks regressions and passes stably, then delete all clusters, ALT resources, and ephemeral namespaces.
 
 > [!TIP]
 > **The Golden Rule of the Performance Capstone:** Never claim a system scales because an HPA or KEDA YAML exists—present **correlated Grafana evidence** showing offered load, the watched metric, replica count, and SLO-derived p95 on one timeline, prove any capacity ceiling by **ruling out the load generator** and moving a real bottleneck with a single-variable change, and enforce regression protection in CI before tearing down every billable resource.
+
+---
+
+## Roadmap
+
+This capstone brings Modules 00–07 together on a real multi-tier application. Instead of merely applying HPA/KEDA YAML and hoping it works, you will generate realistic open-model load, prove autoscaling on a correlated timeline, isolate and move a real bottleneck, and lock in regression protection in CI.
+
+After this lecture you will be able to:
+- Deploy a multi-endpoint, database-backed service with production-style HPA/KEDA and Grafana/ALT telemetry.
+- Author a realistic open-model k6 suite with weighted journeys, `SharedArray` data, correlation, and SLO-derived thresholds.
+- Prove autoscaling behavior, isolate a downstream or pod bottleneck via single-variable testing, and justify a scale-vs-fix decision.
+- Enforce a non-flaky CI performance gate with ephemeral teardown and full cloud resource cleanup.
+
+> [!key]
+> A complete performance engineering proof combines a realistic open-model load test, correlated client-and-server autoscaling evidence, a single-variable bottleneck shift, and a clean CI regression gate.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -87,6 +110,12 @@ Work through these in order; each depends on the previous ones actually working,
 - [ ] Proof the gate works **both ways**: a deliberately-regressed change is red-blocked, and an unchanged/normal change passes *stably* across several runs (not flakily).
 - [ ] Everything billable is cleaned up: the cluster/Container Apps, any Azure Load Testing resource, and any ephemeral namespaces are gone and no longer billing.
 - [ ] You can explain, for each piece, what you *proved* versus what you merely *configured* — if you can't say what a given step demonstrated, that's a sign to go back rather than having copy-pasted a passing command.
+
+> [!model]
+> Think of this capstone like **an aircraft flight-certification test**: applying HPA YAML is bolting on the wings; this project flies the plane through realistic turbulence (open-model mix), records black-box + cockpit telemetry on one timeline, finds the structural limit (bottleneck), and installs a pre-flight check (CI gate) before every future takeoff.
+
+> [!pitfall]
+> **Claiming "autoscaling works" from a screenshot of `replicas: 2 -> 6` without client `p95` or generator headroom checks.** If `p95` breached the SLO during scaling lag, or if `k6` saturated at 300 RPS on your laptop, the demo proved nothing about production readiness.
 
 ---
 
@@ -365,6 +394,90 @@ Confirm that an intentional regression PR (such as an added `300ms` delay or N+1
 When the checklist is done and everything is torn down, don't consider this finished yet. Wait a few days, then — with no notes and none of your earlier modules open — take a *different* app and reproduce the core of it cold: a realistic load test, a Grafana-backed proof that autoscaling triggers and holds SLO, one diagnosed-and-explained bottleneck, and a CI gate that catches a regression. Noticing exactly where you stall — was it modeling the traffic mix? reading the watched metric? distinguishing a pool bottleneck from a CPU one? — is the truest retention check there is, and it's what separates "I followed the exercises" from "I can do performance engineering."
 
 This is the **last track before [24-platform-engineering](../../24-platform-engineering/README.md)** — the final capstone-of-capstones track that ties the entire curriculum together into a self-service internal developer platform. Everything you've built the ability to *prove* here — that a system scales, holds its SLO, and fails in a place you understand — is exactly what a platform has to guarantee on behalf of every team that deploys onto it. You now have the last major operational discipline the platform track assumes. Tear down anything still running, and go build the platform.
+
+---
+
+> [!cheatsheet] Performance Capstone — Master Cheat Sheet
+> ### 1. Six-Phase Execution Order
+> - **Phase 1 (Deploy)**: Real app + DB on AKS/ACA with HPA/KEDA and Grafana/ALT App Components.
+> - **Phase 2 (Model)**: Weighted k6 `scenarios`, `SharedArray`, correlation, `sleep()`, open `ramping-arrival-rate`.
+> - **Phase 3 (Autoscale)**: Correlate RPS, watched metric, replicas, and `p95` on one timeline; classify outcome.
+> - **Phase 4 (Isolate)**: Verify generator headroom → locate knee → shift knee with 1 variable change.
+> - **Phase 5 (Remediate)**: Compare recurring infra scale cost vs. one-time code/pool fix; re-measure RPS-per-replica.
+> - **Phase 6 (CI Gate & Cleanup)**: Ephemeral PR gate (`summary.json` + `if: always()` teardown) → delete `rg-lt` & clusters.
+>
+> ### 2. Final Sign-Off Checklist
+> - [ ] Thresholds derived from an explicit SLO (`p95`/`p99` + `http_req_failed`)
+> - [ ] Generator headroom verified (`nproc`, `uptime`, `ss -s` or distributed ALT engines)
+> - [ ] CI gate proven both ways (blocks regression, passes stably on unchanged code)
+> - [ ] All billable Azure resources (`rg-lt`, AKS/ACA, ephemeral namespaces) deleted
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk me through how you would performance-validate a brand-new microservice before launch.**  
+> Start by defining the SLO (`p95` + error rate) and building a realistic open-model k6 script (`scenarios`, `SharedArray`, correlation, think time). Run it at scale with correlated server metrics (Grafana or ALT App Components) to verify autoscaling protects `p95`, push past the knee to isolate and fix the first bottleneck, and wire a fast k6 regression gate into CI.
+
+> [!interview]
+> **How do you prove in a post-incident or launch review that a fix actually improved capacity rather than just moving load around?**  
+> Run the identical load test before and after changing that single variable, holding generator headroom constant, and show that the latency knee shifted to a higher RPS (or that RPS-per-replica within SLO increased) on the correlated report.
+
+> [!interview]
+> **What is the most common mistake teams make when "completing" a performance testing initiative?**  
+> Treating a one-time manual test or a synthetic uniform `GET /health` loop as permanent proof, without automating a non-flaky CI regression gate or testing realistic multi-endpoint cache-busting traffic.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Performance Capstone Quiz](/practice/quiz/learn-perf-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why must the capstone load test use an open arrival-rate executor for the autoscaling proof?</strong></summary>
+
+So offered RPS stays constant as latency rises, forcing the autoscaler to react rather than letting closed-model VUs self-throttle.
+</details>
+
+<details>
+<summary><strong>2. What four metrics must appear together on your autoscaling evidence timeline?</strong></summary>
+
+Offered RPS, the autoscaler's watched metric, replica count, and client-side `p95` latency.
+</details>
+
+<details>
+<summary><strong>3. Before claiming you found a backend bottleneck at the latency knee, what must you rule out?</strong></summary>
+
+A false bottleneck on the load generator itself (client CPU, ephemeral ports/sockets, or uplink saturation).
+</details>
+
+<details>
+<summary><strong>4. How do you prove you diagnosed the real bottleneck in Phase 4?</strong></summary>
+
+Change **one variable** hypothesized to relieve that resource, re-run the identical test, and observe the latency knee move to a higher RPS.
+</details>
+
+<details>
+<summary><strong>5. How do you prove your Phase 6 CI performance gate works in both directions?</strong></summary>
+
+Show that a deliberately introduced regression fails the PR gate (non-zero exit), while unchanged code passes stably across multiple runs without flakiness.
+</details>
+
+<details>
+<summary><strong>6. True or False: Leaving an Azure Load Testing resource provisioned after finishing the capstone incurs zero cost.</strong></summary>
+
+False. Delete the resource group (`rg-lt`) and test clusters so no idle or base resource charges continue.
+</details>
+
+---
+
+## Summary
+
+- **Integration over isolation:** combine realistic open-model k6 traffic, correlated telemetry, bottleneck shifting, FinOps remediation, and CI gating.
+- **Evidence over configuration:** prove autoscaling kept `p95` within SLO rather than just showing HPA YAML or rising pod counts.
+- **One-variable experiments** prove root causes and validate RPS-per-replica gains.
+- **Clean up all billable resources** once your evidence and CI gate are verified.
 
 ---
 

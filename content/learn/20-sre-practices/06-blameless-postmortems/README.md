@@ -1,14 +1,33 @@
 # Blameless Post-Mortems and Incident Retrospectives
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Process & Analysis
-> **Prerequisites:** [05-incident-response-process](../05-incident-response-process/README.md)
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 7 of 9** · Prerequisites: [05-incident-response-process](../05-incident-response-process/README.md)
 
-> [!NOTE]
-> **In one line:** A blameless post-mortem treats human error as a symptom of systemic design flaws rather than a disciplinary failure—using structured timeline reconstruction, 5 Whys excavation, and SLA-bound engineering action items to make recurring outages structurally impossible.
+> [!sixty]
+> 1. **You cannot fire your way to reliability.** Punishing engineers for outages hides mistakes and slows MTTD; treat human error as a symptom of missing systemic guardrails.
+> 2. **Use 5 Whys to drill past human triggers to structural fixes.** Never stop at "Bob ran DROP TABLE"—trace why production lacked least-privilege IAM, `--dry-run`, and an admin API.
+> 3. **Ship three tiers of action items: Preventative, Detective, and Mitigative.** Make the bug impossible, detect it faster (MTTD), and recover faster (MTTM).
+> 4. **Close the "Action Item Graveyard."** Leaving 4 P0/P1 action items overdue with a 5% monthly recurrence risk creates a `45.96%` probability of a repeat outage within 90 days.
+> 5. **Anchor timelines to contemporaneous facts to defeat hindsight bias.** Document what responders could actually see at each UTC timestamp, including "Where We Got Lucky."
 
 > [!TIP]
 > **The Golden Rule of Blameless Post-Mortems:**
 > **You cannot fire your way to reliability.** Punishing or shaming engineers who cause outages creates a culture of fear where employees hide mistakes, delay incident declarations, and resist taking ownership. Assume engineers always make reasonable decisions given the information, tools, and context they had at the time. If a system allows a single human typo to take down production, **the system is flawed, not the human.**
+
+## Roadmap
+
+An outage whose only outcome is "engineers will be more careful next time" is guaranteed to happen again. Blameless post-mortems turn painful incidents into permanent architectural, monitoring, and tooling upgrades.
+
+After this lecture you will be able to:
+- Conduct blameless 5 Whys root-cause analysis (including branching Swiss-Cheese trees) without hindsight bias.
+- Categorize remediation work into Preventative, Detective, and Mitigative action items with named owners and SLAs.
+- Quantify repeat-outage risk from overdue reliability debt (`P_repeat = 1 - (1 - p)^(3N)`).
+- Run post-mortem governance (24–48h draft, <5d publish, 14d P0 SLA, 30d P1 SLA) so action items preempt feature work instead of rotting in wikis.
+
+> [!key]
+> Treat human error as the starting point of a blameless 5 Whys investigation, and never close a post-mortem until every Preventative, Detective, and Mitigative action item has a named owner, Jira ticket, and SLA.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -78,6 +97,12 @@ flowchart TD
 > [!WARNING]
 > **The #1 Trap: "Action Item Graveyard" Docs.**
 > Writing brilliant post-mortems in Google Docs or Confluence that sit unread while P0 action items languish in the backlog guarantees you will suffer the exact same outage within 90 days. **Rule:** A post-mortem is NOT closed until every P0/P1 action item has an individual owner, a Jira ticket, and a scheduled sprint due date.
+
+> [!model]
+> Think of a **blameless post-mortem as aviation NTSB crash investigation**: investigators assume pilots acted reasonably with their instruments, trace the Swiss-Cheese alignment of missing safeguards, and mandate engineering fixes across the entire fleet.
+
+> [!pitfall]
+> **Stopping the 5 Whys at a single linear blame-like cause or writing timelines with hindsight bias.** Complex outages involve multiple failed defenses (bad config + broken canary + noisy alerts); anchor every timeline entry to what responders could see at that exact UTC minute.
 
 ---
 
@@ -641,27 +666,90 @@ Track **Repeat Incident Rate** (target $< 5\%$), **MTTD/MTTM reduction** over qu
 
 ---
 
-## 17. One-Page Master Cheat Sheet
+> [!cheatsheet] Blameless Post-Mortems — Master Cheat Sheet
+> ### 1. 5 Whys & Action-Item Tiers
+> - **5 Whys:** `Symptom -> Trigger -> Missing Guardrail -> Tooling/IAM Gap -> Systemic Fix`
+> - **Preventative:** Make the failure impossible (CI schema checks, least-privilege IAM, `--dry-run`)
+> - **Detective:** Cut MTTD (burn-rate alerts, synthetic probes)
+> - **Mitigative:** Cut MTTM (automated canary rollbacks, circuit breakers)
+>
+> ### 2. Governance & Recurrence Math
+> - `Draft`: `24–48h` | `Publish`: `< 5 business days` | `P0 SLA`: `14d` | `P1 SLA`: `30d`
+> - `P_repeat = 1 - Product(1 - p_i)^3` (quarterly recurrence risk from overdue items)
+> - `Repeat Incident Rate <= 5%`
+>
+> ### 3. Post-Mortem Closure Checklist
+> - [ ] Timeline anchored to contemporaneous UTC logs/alerts (zero hindsight bias)
+> - [ ] "Where We Got Lucky" documented to surface hidden fragility
+> - [ ] Every P0/P1 action item has 1 named owner, Jira ID, and sprint due date
+> - [ ] P0/P1 items scheduled to preempt feature work in the next sprint
 
-```
-+-----------------------------------------------------------------------------+
-|                BLAMELESS POST-MORTEMS MASTER CHEAT SHEET                    |
-+-----------------------------------------------------------------------------+
-| GOLDEN RULE: Fix the system, not the human. Never punish good-faith errors. |
-+-----------------------------------------------------------------------------+
-| 5 WHYS EXCAVATION:                                                          |
-|  Symptom -> Trigger -> Missing Guardrail -> Tooling/IAM Gap -> Systemic Fix |
-+-----------------------------------------------------------------------------+
-| THREE ACTION-ITEM TIERS:                                                    |
-|  1. Preventative : Make failure impossible (CI schema checks, IAM, types).  |
-|  2. Detective    : Detect faster / cut MTTD (burn-rate alerts, canaries).   |
-|  3. Mitigative   : Recover faster / cut MTTM (auto-rollback, breakers).     |
-+-----------------------------------------------------------------------------+
-| GOVERNANCE:                                                                 |
-|  * Draft in 24-48h | Publish <5d | P0 SLA: 14d | P1 SLA: 30d               |
-|  * Every ticket has 1 named owner + Jira ID + preempts feature backlog.     |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **An executive asks in a post-mortem review, "Whose fault was this, and what disciplinary action was taken?" How do you respond?**  
+> Explain that blameless post-mortems assume engineers acted in good faith with the tools available, and disciplinary action cannot prevent the next typo. Point to the systemic fixes (CI schema validation, canary rollbacks, least-privilege IAM) that make that entire class of outage impossible.
+
+> [!interview]
+> **What is the #1 reason post-mortem action items never get implemented, and how do you prevent it?**  
+> Action items stay trapped in wiki docs without owners or sprint priority. Prevent it by refusing to close any post-mortem until every P0/P1 item has a Jira ticket and named owner, and enforcing a policy where P0/P1 items preempt feature work in the next sprint.
+
+> [!interview]
+> **How do you handle a post-mortem when a third-party cloud outage (e.g., AWS `us-east-1`) caused your downtime?**  
+> Since you cannot fix AWS, focus the 5 Whys on your own resilience: why did a single-region cloud outage take down your users? Action items become multi-AZ/multi-region failover, circuit-breaking third-party SDKs, and graceful degradation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Blameless Post-Mortems Quiz](/practice/quiz/learn-sre-06-blameless-postmortems/).
+
+<details>
+<summary><strong>1. What is the difference between a Proximate Trigger and a Systemic Root Cause?</strong></summary>
+
+The trigger is the immediate catalyst (e.g., deploying a bad timeout config), while the systemic root cause is the missing guardrail (e.g., lack of schema validation and canary rollback) that allowed the trigger to cause an outage.
+</details>
+
+<details>
+<summary><strong>2. What are the three tiers of post-mortem action items?</strong></summary>
+
+Preventative (make failure impossible), Detective (cut MTTD), and Mitigative (cut MTTM).
+</details>
+
+<details>
+<summary><strong>3. Why should "Where We Got Lucky" be included in every post-mortem?</strong></summary>
+
+It exposes hidden fragility that avoided catastrophe only by coincidence (e.g., occurring at 2 PM instead of 3 AM) so teams fix it proactively.
+</details>
+
+<details>
+<summary><strong>4. What is the standard closure SLA for P0 and P1 post-mortem action items?</strong></summary>
+
+14 days for P0 preventative items (100% SLA) and 30 days for P1 items.
+</details>
+
+<details>
+<summary><strong>5. How do you combat hindsight bias when reconstructing an incident timeline?</strong></summary>
+
+Anchor every entry strictly to what responders could observe at that exact UTC timestamp (logs, alerts, Slack messages), never what was learned hours later.
+</details>
+
+<details>
+<summary><strong>6. What is a "Near Miss" and should it receive a post-mortem?</strong></summary>
+
+An incident caught just before customer impact (or burning `< 0.1%` of budget)—yes, near misses reveal latent systemic gaps before a real SEV-1 strikes.
+</details>
+
+---
+
+## Summary
+
+- **Fix systems, not people:** Blameless post-mortems create psychological safety that accelerates incident reporting and uncovers structural gaps.
+- **Excavate with 5 Whys:** Trace human triggers to missing IAM, CI validation, or observability guardrails without hindsight bias.
+- **Ship 3-tier action items with SLAs:** Pair Preventative, Detective, and Mitigative tickets with named owners and 14d/30d SLAs that preempt feature work.
+- **Next:** Move to [07-capacity-planning-and-toil-reduction](../07-capacity-planning-and-toil-reduction/README.md) to automate repetitive operational work and size capacity mathematically.
 
 ---
 

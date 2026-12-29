@@ -1,0 +1,213 @@
+{
+  "title": "On-Call Engineering in Depth",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/20-sre-practices/04-on-call-in-depth/README.md",
+  "description": "Rotation sizing, Follow-the-Sun handoffs, Signal-to-Noise Ratio, the 2-pages-per-shift cap, runbook anatomy, and Pager Handback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the SRE upper bound for actionable pages per 12-hour on-call shift?",
+      "options": [
+        { "id": "a", "text": "Maximum 2 actionable incidents per 12-hour shift" },
+        { "id": "b", "text": "Maximum 10 pages per shift" },
+        { "id": "c", "text": "Unlimited, as long as Secondary exists" },
+        { "id": "d", "text": "15 pages per night" }
+      ],
+      "answer": ["a"],
+      "explanation": "Beyond 2 incidents per 12h shift, cognitive fatigue and sleep deprivation sharply increase error rates and burnout."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Over 14 days (28 shifts), an alerting setup fires 42 pages, of which only 10 required human action. What is the Signal-to-Noise Ratio (SNR)?",
+      "options": [
+        { "id": "a", "text": "85.0%" },
+        { "id": "b", "text": "23.8%" },
+        { "id": "c", "text": "42.0%" },
+        { "id": "d", "text": "76.2%" }
+      ],
+      "answer": ["b"],
+      "explanation": "SNR = 10 / 42 * 100% = 23.8%, far below the >= 85% target."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the target Signal-to-Noise Ratio (SNR) for a healthy production on-call rotation?",
+      "options": [
+        { "id": "a", "text": ">= 25%" },
+        { "id": "b", "text": ">= 50%" },
+        { "id": "c", "text": ">= 85%" },
+        { "id": "d", "text": "100% only" }
+      ],
+      "answer": ["c"],
+      "explanation": "At least 85% of pages should correspond to real, actionable incidents."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is 'Pager Handback' in SRE?",
+      "options": [
+        { "id": "a", "text": "Contractually returning on-call duty from SRE back to the feature development team when a service exceeds noise limits (>2 pages/shift or <50% SNR)" },
+        { "id": "b", "text": "Returning a physical pager at the end of a shift" },
+        { "id": "c", "text": "Escalating from Primary to Secondary after 10 minutes" },
+        { "id": "d", "text": "Silencing all alerts during weekends" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pager Handback aligns incentives by making the owning dev team carry the pager until they fix chronic instability or alert noise."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the minimum healthy team size for a single-site 24/7 Primary/Secondary on-call rotation?",
+      "options": [
+        { "id": "a", "text": "2 engineers" },
+        { "id": "b", "text": "6-8+ engineers (or 8-12 for independent Primary + Secondary)" },
+        { "id": "c", "text": "1 engineer with PagerDuty" },
+        { "id": "d", "text": "3 engineers" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fewer than 6-8 engineers puts individuals on call too frequently, causing rapid burnout."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many engineers globally does a Follow-the-Sun (FTS) rotation across APAC, EMEA, and AMER typically require?",
+      "options": [
+        { "id": "a", "text": "3 engineers (1 per region)" },
+        { "id": "b", "text": "12-18 engineers (4-6 per regional hub)" },
+        { "id": "c", "text": "50 engineers per region" },
+        { "id": "d", "text": "6 engineers total" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each of the 3 regional hubs needs 4-6 engineers for resilient daytime coverage and PTO/sick backup."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Paging an engineer at 2 AM because `CPU > 85%` when Kubernetes has autoscaled and user SLOs are green is a recommended SRE practice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Page only on user-impacting SLO burn or imminent existential saturation (e.g., disk full in <2h), never internal causes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why must 100% of paging alerts include a verified `runbook_url` annotation?",
+      "options": [
+        { "id": "a", "text": "So an engineer woken at 3 AM has copy-pasteable verification, rollback, and escalation steps instead of guessing under sleep inertia" },
+        { "id": "b", "text": "Alertmanager refuses to start without runbook_url" },
+        { "id": "c", "text": "It replaces the need for Secondary on-call" },
+        { "id": "d", "text": "It automatically fixes Kubernetes CrashLoopBackOff" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verified runbooks slash MTTR and prevent fat-fingered commands during high-stress overnight pages."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In a standard escalation policy, if Primary does not acknowledge a P1 page within 5-10 minutes, what should happen?",
+      "options": [
+        { "id": "a", "text": "Automatically escalate to Secondary On-Call, and then to the Incident Lead / Manager at 20 minutes" },
+        { "id": "b", "text": "Auto-close the alert" },
+        { "id": "c", "text": "Wait until 9:00 AM standup" },
+        { "id": "d", "text": "Restart the production cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Automated escalation tiers ensure no P1 outage goes unacknowledged if Primary's phone fails or they are incapacitated."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "An engineer is paged at 3:15 AM and resolves the outage at 4:30 AM. What is the mandatory next step?",
+      "options": [
+        { "id": "a", "text": "Hand primary cover to Secondary, log a handoff note, and take mandatory 8-hour sleep compensation (excused from 9 AM standup)" },
+        { "id": "b", "text": "Stay awake for 9 AM standup to prove dedication" },
+        { "id": "c", "text": "Delete the alerting rule immediately" },
+        { "id": "d", "text": "Wait 30 days before writing any notes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sleep deprivation impairs judgment comparably to alcohol; mandatory rest protects both the engineer and production."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A single database crash triggers 45 downstream microservice alerts simultaneously. Which two Alertmanager features fix this page storm?",
+      "options": [
+        { "id": "a", "text": "`group_by` (collapsing alerts into one notification) and `inhibit_rules` (suppressing downstream symptoms when DatabaseDown fires)" },
+        { "id": "b", "text": "Deleting all microservice metrics" },
+        { "id": "c", "text": "Increasing scrape interval to 1 hour" },
+        { "id": "d", "text": "Removing Secondary on-call" }
+      ],
+      "answer": ["a"],
+      "explanation": "Grouping and inhibition turn 45 noisy pages into 1 clear root-cause page."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do SRE teams prevent 'Runbook Rot' (outdated commands that fail during real outages)?",
+      "options": [
+        { "id": "a", "text": "Store runbooks as code in Git, test them in quarterly Chaos GameDays, and update them as a post-mortem action item whenever a step fails" },
+        { "id": "b", "text": "Write runbooks once during initial launch and lock them" },
+        { "id": "c", "text": "Keep runbooks only in engineers' personal notes" },
+        { "id": "d", "text": "Replace runbooks with generic links to Google" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runbooks must be continuously tested and maintained alongside the production systems they describe."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How should an on-call engineer spend quiet daytime shift hours when no active incidents are firing?",
+      "options": [
+        { "id": "a", "text": "On operational engineering: tuning noisy alerts, automating manual runbook steps, and clearing reliability debt" },
+        { "id": "b", "text": "On critical-path product feature deadlines" },
+        { "id": "c", "text": "Doing nothing until a page fires" },
+        { "id": "d", "text": "Manually restarting healthy pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protecting on-call engineers from feature sprint pressure lets them systematically reduce future alert noise and toil."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Scheduled daytime synthetic 'Pager Tests' are useful for catching expired PagerDuty API keys or broken Alertmanager webhooks before a real P1 outage.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "End-to-end notification pipeline tests catch silent routing failures during business hours."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the difference between a Runbook and a Playbook?",
+      "options": [
+        { "id": "a", "text": "A Runbook covers tactical per-alert technical steps; a Playbook covers broader organizational coordination procedures" },
+        { "id": "b", "text": "Runbooks are for managers; Playbooks are bash scripts" },
+        { "id": "c", "text": "They are identical terms" },
+        { "id": "d", "text": "Playbooks are only used in CI/CD pipelines" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runbooks guide immediate alert mitigation; Playbooks govern multi-team incident coordination, comms, and escalation."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which item is essential during an on-call shift handoff?",
+      "options": [
+        { "id": "a", "text": "Documenting active P1/P2 incidents, active Alertmanager silences with expiry times, scheduled infra changes, and noisy alerts to scrub" },
+        { "id": "b", "text": "Deleting all Alertmanager silences without checking" },
+        { "id": "c", "text": "Clearing Prometheus historical metrics" },
+        { "id": "d", "text": "Skipping handoff if no P1 fired" }
+      ],
+      "answer": ["a"],
+      "explanation": "A structured shift handoff gives the incoming Primary full situational awareness of active risks and silences."
+    }
+  ]
+}

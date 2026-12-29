@@ -1,13 +1,33 @@
 # Service Level Indicators (SLIs) and Objectives (SLOs)
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 2 of 9** · Prerequisites: [00-sre-concepts-and-the-reliability-mindset](../00-sre-concepts-and-the-reliability-mindset/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md)
 
-> [!NOTE]
-> **In one line:** An SLI is a quantitative ratio of good user-facing events to total valid events, while an SLO is the internal reliability target that triggers engineering action before a legal SLA is breached.
+> [!sixty]
+> 1. **Measure user outcomes, not server internals.** An SLI is a strictly bounded `Good Events / Total Valid Events` ratio measured at the API Gateway or edge—never CPU % or `/healthz` pings.
+> 2. **Keep `SLO > SLA` with a 2x–5x buffer.** Your internal SLO must be stricter than your contractual SLA so engineering can detect and fix degradation before financial penalties trigger.
+> 3. **Never average latency or percentiles.** Arithmetic means hide 10-second tail hangs, and p99s cannot be averaged across pods; use additive histogram `le` buckets instead.
+> 4. **Fan-out amplifies tail latency.** Calling 20 parallel shards each hitting 99% latency causes `1 - 0.99^20 = 18.2%` of user requests to be slow.
+> 5. **Filter noise out of valid events.** Exclude client `4xx` errors and `/healthz` probes from the denominator so bot scans don't mask real `5xx` outages.
 
 > [!TIP]
 > **The Golden Rule of SLI & SLO Design:**
 > **Measure what users experience, not what servers consume.** An API with 95% CPU utilization that returns accurate responses in 40ms is a healthy service; an API with 5% CPU utilization whose database queries time out is broken. Define SLIs exclusively around user-visible outcomes (Availability and Latency) using the canonical ratio: $\frac{\text{Good Events}}{\text{Total Valid Events}} \times 100$.
+
+## Roadmap
+
+"Green dashboard, broken product" happens when teams monitor CPU and `/healthz` while customers hit 502s at the ingress. Defining crisp SLIs and SLOs turns telemetry into an exact, user-facing reliability contract.
+
+After this lecture you will be able to:
+- Separate SLIs (telemetry ratios), SLOs (internal targets), and SLAs (legal contracts) with an appropriate safety buffer.
+- Choose edge measurement points and filter valid events (excluding client `4xx` and health probes) to avoid blind spots.
+- Model tail latency amplification in parallel fan-out queries and aggregate Prometheus histogram `le` buckets correctly.
+- Write cardinality-safe PromQL SLI queries for availability, latency, and asynchronous data freshness.
+
+> [!key]
+> Express every SLI as a bounded `Good / Valid` ratio using additive histogram buckets and bounded route labels at the user-facing edge, and set your internal SLO strictly tighter than your legal SLA.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -58,6 +78,12 @@ flowchart TD
 > [!WARNING]
 > **The #1 Trap: Using Arithmetic Mean Latency as an SLI**
 > Averages hide catastrophic tail latency. If 99 requests take `10ms` and 1 request takes `10,000ms` (10s timeout), the average is `109.9ms`—looking completely green while 1% of your users experience 10-second hangs. Always use **percentile thresholds** (e.g., p95, p99) or **proportion-within-threshold** buckets (`le="0.35"`).
+
+> [!model]
+> Think of **SLI → SLO → SLA** as a car's **speedometer → personal speed limit (65 mph) → legal ticket threshold (75 mph)**: you govern your driving by the internal SLO buffer so you never cross the contractual SLA cliff.
+
+> [!pitfall]
+> **Using raw `req.URL.Path` as a Prometheus label on SLI metrics.** Unbounded paths like `/orders/101` and `/orders/102` create millions of time series, OOM-ing Prometheus; always normalize to router templates (`/orders/:id`).
 
 ---
 
@@ -597,34 +623,90 @@ Set the internal SLO to **99.95%** (or **99.99%** if architecture supports it). 
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] SLIs, SLOs, and SLAs — Master Cheat Sheet
+> ### 1. Hierarchy & Canonical Formulas
+> - `SLI (Telemetry) -> SLO (Internal Target) -> SLA (Legal Contract)` — Keep `SLO > SLA` (2x–5x buffer)
+> - `SLI_avail = (Good Events / Total Valid Events) * 100%`
+> - `SLI_latency(T) = (Valid Events with t <= T / Total Valid Events) * 100%`
+> - `P(fan-out slow) = 1 - (1 - p)^n` (`n` parallel shards, `p` per-shard slow rate)
+>
+> ### 2. PromQL Patterns
+> - Availability: `sum(rate(http_requests_total{status_code!~"5.."}[30d])) / sum(rate(http_requests_total[30d]))`
+> - Latency: `sum(rate(http_request_duration_seconds_bucket{le="0.35"}[30d])) / sum(rate(http_request_duration_seconds_count[30d]))`
+>
+> ### 3. SLI Design Checklist
+> - [ ] Measure at the API Gateway / ingress edge, not internal `/healthz`
+> - [ ] Exclude client `4xx` and probe traffic from `Total Valid Events`
+> - [ ] Use additive `le` histogram buckets instead of averaging per-pod p99s
+> - [ ] Bound Prometheus labels (`route="/orders/:id"`) to prevent cardinality explosions
 
-```text
-+-----------------------------------------------------------------------------+
-|                    SLIs, SLOs, AND SLAs MASTER CHEAT SHEET                  |
-+-----------------------------------------------------------------------------+
-| HIERARCHY:                                                                  |
-|   SLI (Telemetry)  -->  SLO (Internal Target)  -->  SLA (Legal Contract)    |
-|   Rule: Always keep SLO strictly tighter than SLA (2x - 5x safety buffer).  |
-+-----------------------------------------------------------------------------+
-| CANONICAL FORMULAS:                                                         |
-|   Availability SLI = (Good Events / Total Valid Events) * 100%              |
-|   Latency SLI (T)  = (Valid Events with t <= T / Total Valid Events) * 100% |
-|   Fan-Out Slow %   = 1 - (1 - p)^n   (n parallel shards, p slow rate)       |
-+-----------------------------------------------------------------------------+
-| FOUR GOLDEN SIGNALS:                                                        |
-|   1. Latency     (Tail p95/p99, NOT arithmetic mean)                        |
-|   2. Traffic     (RPS, concurrent streams, queue throughput)                |
-|   3. Errors      (Explicit 5xx + implicit 200-with-bad-body)                |
-|   4. Saturation  (Memory, DB pool, thread queue depth)                      |
-+-----------------------------------------------------------------------------+
-| PROMQL PATTERNS:                                                            |
-|   Avail:   sum(rate(http_requests_total{status_code!~"5.."}[30d]))          |
-|            / sum(rate(http_requests_total[30d]))                            |
-|   Latency: sum(rate(http_request_duration_seconds_bucket{le="0.35"}[30d]))  |
-|            / sum(rate(http_request_duration_seconds_count[30d]))            |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can't you average p99 latencies across 10 Kubernetes pods to get the service's p99?**  
+> Percentiles are non-linear and non-additive—a single overloaded pod serving 1,000 RPS at 800ms p99 is masked if averaged equally with 9 idle pods at 20ms. You must sum the raw histogram `le` buckets across all pods (`sum(rate(..._bucket[5m])) by (le)`) and compute `histogram_quantile(0.99, ...)` on the merged distribution.
+
+> [!interview]
+> **Explain Tail Latency Amplification in a 20-shard parallel fan-out query.**  
+> Because the user waits for the slowest of the 20 parallel shards, the probability all 20 respond within target is `(1 - p)^20`. Even if each shard hits 99% (`p = 0.01`), `1 - 0.99^20 ≈ 18.2%` of user requests breach the latency threshold—requiring hedged requests or per-shard p99.95 targets.
+
+> [!interview]
+> **Your `/healthz` synthetic monitor is 100% green, yet customers complain checkout is down. Why?**  
+> Static `/healthz` endpoints only prove the web process is alive in memory and bypass Postgres, Redis, auth, and ingress TLS/routing. Replace `/healthz`-based SLIs with API Gateway ingress telemetry on real user routes (`POST /checkout`) and authenticated end-to-end synthetic journeys.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SLIs & SLOs Quiz](/practice/quiz/learn-sre-01-slis-and-slos/).
+
+<details>
+<summary><strong>1. Why should your internal SLO always be stricter than your external SLA?</strong></summary>
+
+It creates a safety buffer (`2x–5x` error budget) so engineering can detect, page, and remediate issues before breaching the legal SLA and owing customer credits.
+</details>
+
+<details>
+<summary><strong>2. Which events should be excluded from the denominator (`Total Valid Events`) of an API availability SLI?</strong></summary>
+
+Internal `/healthz` liveness probes and client-caused `4xx` errors (`400`/`401`/`404`) so they don't dilute or mask real server-side `5xx` failures.
+</details>
+
+<details>
+<summary><strong>3. Why are proportion-within-threshold histogram `le` buckets preferred over raw `histogram_quantile` for SLOs?</strong></summary>
+
+Histogram bucket counts are linear and additive across pods, services, and time windows, whereas quantiles cannot be averaged.
+</details>
+
+<details>
+<summary><strong>4. What are Google SRE's Four Golden Signals?</strong></summary>
+
+Latency, Traffic, Errors, and Saturation.
+</details>
+
+<details>
+<summary><strong>5. How do you define an SLI for an asynchronous Kafka consumer pipeline?</strong></summary>
+
+Use a Data Freshness SLI measuring the proportion of messages processed within `T` seconds of their enqueue timestamp (`t_completed - t_enqueued <= T`).
+</details>
+
+<details>
+<summary><strong>6. How do you prevent Prometheus cardinality explosions when tracking per-route SLIs?</strong></summary>
+
+Normalize dynamic IDs to router templates (`/orders/:id`), group unmatched 404 paths under `/unmatched`, and keep label dimensions to `<= 4` bounded keys.
+</details>
+
+---
+
+## Summary
+
+- **SLIs measure user reality:** Use bounded `Good / Valid` ratios at the API Gateway edge across Availability, Latency, Freshness, and Correctness.
+- **Keep `SLO > SLA`:** Maintain a safety buffer between internal engineering targets and external legal contracts.
+- **Respect tail math:** Never average latency means or per-pod p99s; use additive `le` histogram buckets and account for parallel fan-out amplification.
+- **Protect your denominator and cardinality:** Exclude `/healthz` and `4xx` noise, and use templated route labels.
+- **Next:** Move to [02-error-budgets](../02-error-budgets/README.md) to turn SLOs into enforceable release policies.
 
 ---
 

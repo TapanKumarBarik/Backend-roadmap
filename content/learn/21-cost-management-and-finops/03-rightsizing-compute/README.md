@@ -1,11 +1,32 @@
 # Rightsizing Compute
 
-> **Prerequisites:** Azure Cost Management & 8–24h data lag (Module 01), Budgets & alerts (Module 02), AKS node pools & Cluster Autoscaler (`07-aks/05`), Container Apps KEDA scaling (`06-azure-container-apps/03`), Observability & SLOs (`12-observability`, `20-sre`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs, Kubernetes Administrators.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 4 of 9** · Prerequisites: [02-budgets-and-alerts](../02-budgets-and-alerts/README.md), [07-aks/05](../../07-aks/05-scaling-hpa-and-cluster-autoscaler/README.md), [06-azure-container-apps/03](../../06-azure-container-apps/03-scaling-with-keda/README.md), [20-sre-practices](../../20-sre-practices/README.md)
+
+> [!sixty]
+> 1. **Never rightsize on average utilization alone.** A bursty checkout service averaging 9% CPU with a 96% daily peak will get a downsize suggestion from Advisor that triggers an outage.
+> 2. **Inspect `Average` AND `Maximum` (`p95`) across known peak events.** Use `az monitor metrics list --aggregation Average Maximum` over 14 days before touching any SKU.
+> 3. **Rightsize SKU *family*, not just size.** A VM at 80% RAM and 10% CPU belongs on memory-optimized `E-series`, while a spiky low-average service fits burstable `B-series` or autoscaling.
+> 4. **On AKS, fix inflated pod `requests` first.** Cluster Autoscaler bin-packs on `requests`, not actual usage; shrinking nodes without fixing `requests` just spawns more nodes.
+> 5. **On Container Apps, `minReplicas: 0` is your biggest lever.** Scale-to-zero eliminates idle replica billing, and every rightsizing win must be proven with before/after `AmortizedCost`.
 
 > [!TIP]
 > **The Golden Rule of Rightsizing:** Never rightsize on **average utilization** alone — inspect the **full utilization distribution (`Average`, `p95`, `Maximum`)** across known peak events, change **SKU family** or **autoscaling/burstable capacity** rather than blindly shrinking fixed nodes, and prove every change with **measured before/after daily cost** (Module 01).
+
+## Roadmap
+
+Over-provisioned compute is the largest recoverable waste in most cloud bills—but blindly applying Azure Advisor's average-based downsize suggestions is how a \$50/month saving causes a \$50,000 peak-hour outage. Real FinOps pairs Advisor's backlog with utilization-distribution judgment.
+
+After this lecture you will be able to:
+- Triage Azure Advisor Cost recommendations against 14-day `Average` and `Maximum` CPU/memory distributions.
+- Choose the right VM SKU family (`D`, `F`, `E`, or burstable `B-series`) and plan deallocate/reboot windows.
+- Rightsize AKS clusters via honest pod `requests` (VPA) and safe new-node-pool migrations, plus Container Apps via `--cpu`/`--memory` and `minReplicas: 0`.
+- Prove rightsizing savings using 7-day before/after `AmortizedCost` baselines while verifying p99 latency SLOs.
+
+> [!key]
+> Treat Azure Advisor as a triage backlog, inspect `Average` vs. `Maximum`/`p95` distributions to protect bursty workloads, fix AKS pod `requests` before shrinking nodes, and measure before/after `AmortizedCost`.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -64,6 +85,12 @@ On Azure Container Apps (track 06), you don't manage VMs at all — you set a **
 ### The bursty-workload trap: when the recommendation is wrong
 
 Here is the judgment that separates FinOps from cost-cutting. Advisor (and any average-utilization tool) computes recommendations from **average or percentile CPU over a lookback window**. A workload with a **low average but sharp bursts** — a payment service quiet all day that spikes at checkout, a batch job that pegs the CPU for 20 minutes at 2am, a Black-Friday retailer — has a *low average* and so gets a "rightsize down" recommendation. **Applying it removes exactly the headroom the burst needs**, causing throttling, latency-SLO breaches (track 20), or an outage precisely when the workload matters most. The saving (\$X/month) is real; the risk (a checkout outage) dwarfs it. The correct FinOps move is not "obey Advisor" and not "ignore Advisor" — it's **look at the utilization *distribution*, not just the average**: the p95/p99 and the peak, the shape over a representative window (including your known peak events). For a genuinely bursty workload, the right answer might be a **burstable B-series** (cheap baseline, bursts on credits) rather than a smaller fixed SKU, or keeping the size but adding **autoscaling** so capacity follows demand — not a static downsize. This is exactly module 00's "value, not just savings," made concrete, and it's this module's diagnose-and-fix.
+
+> [!model]
+> Think of **utilization distribution as designing a bridge for rush hour, not 24-hour average traffic**: an average of 10 cars/hour looks like a 1-lane bridge works, until 500 cars arrive at 9 AM and gridlock the city.
+
+> [!pitfall]
+> **Shrinking AKS node VM sizes while leaving pods with inflated `requests` (`1000m` requested for `50m` used).** Because Cluster Autoscaler bin-packs on `requests`, smaller nodes simply force the autoscaler to spin up *more* nodes—saving zero money.
 
 ---
 
@@ -665,6 +692,94 @@ Write down your answer to each question before expanding it — checking without
 8. A **failure**. FinOps maximizes business value per dollar; a \$50/month saving that risks an outage worth orders of magnitude more destroys value. The correct move is to de-risk (autoscale/burstable/stage), not to take the naive saving.
 
 </details>
+
+---
+
+> [!cheatsheet] Rightsizing Compute — Master Cheat Sheet
+> ### 1. Utilization Triage & SKU Families
+> - **D-Series (`1:4`):** General purpose | **F-Series (`1:2`):** Compute-bound | **E-Series (`1:8`):** Memory-heavy | **B-Series:** Burstable credits
+> - **Bursty Trap:** `Avg 9%, Max 96%` -> Reject static shrink; use `B2s`+, autoscale, or retain capacity
+> - **SKU Skew:** `10% CPU, 85% RAM` -> Switch family (`D` -> `E-series`), don't shrink balanced SKU
+>
+> ### 2. Platform Commands
+> - `az advisor recommendation list --category Cost -o table`
+> - `az monitor metrics list --resource <id> --metric "Percentage CPU" --interval PT1H --aggregation Average Maximum`
+> - `az vm resize -g <rg> -n <vm> --size Standard_B2s`
+> - `az containerapp update -n <app> -g <rg> --cpu 0.5 --memory 1.0Gi --min-replicas 0`
+>
+> ### 3. Rightsizing Verification Checklist
+> - [ ] Pull 14 days of `Average` AND `Maximum` metrics covering known peak events
+> - [ ] Fix inflated AKS pod `requests` (via VPA) before migrating to a new node pool
+> - [ ] Capture 7-day before/after `AmortizedCost` across the 48–72h lag and confirm clean p99 SLOs
+> - [ ] Check target SKU regional/zone availability (`az vm list-skus`) and plan reboot window
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Azure Advisor recommends downsizing a VM from `D2s_v5` to `B1s` based on 9% average CPU, but `Maximum` hits 96% daily. What do you do?**  
+> Override the recommendation. `B1s` will starve the daily burst and breach latency SLOs. Instead, keep capacity with autoscaling, move to a burst-sized `B2s`+ burstable SKU, or only downsize if you confirm the peak workload is permanently retired.
+
+> [!interview]
+> **Why did shrinking AKS node VM sizes fail to lower the cluster's monthly compute bill?**  
+> Cluster Autoscaler and the Kubernetes scheduler bin-pack on Pod `requests`, not actual CPU/memory usage. If pods carry inflated `requests`, smaller nodes simply force the autoscaler to provision more nodes. Fix pod `requests` first using VPA recommendations.
+
+> [!interview]
+> **A VM runs at 10% CPU and 85% RAM on a `D4s_v5`. Should you resize it to `D2s_v5`?**  
+> No—halving a balanced D-series cuts RAM in half and will OOM-kill the application. Switch **SKU family** to a memory-optimized `E-series` (`E2s_v5`), eliminating unused vCPUs while preserving memory headroom.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Rightsizing Compute Quiz](/practice/quiz/learn-finops-03-rightsizing-compute/).
+
+<details>
+<summary><strong>1. Why is `Average` CPU alone dangerous for rightsizing decisions?</strong></summary>
+
+Low averages hide sharp daily bursts (`Maximum` 90%+) that will throttle and breach SLOs if you shrink fixed capacity.
+</details>
+
+<details>
+<summary><strong>2. Which Azure VM SKU family fits a workload at 10% CPU and 85% memory utilization?</strong></summary>
+
+Memory-optimized `E-series` (1:8 CPU-to-memory ratio).
+</details>
+
+<details>
+<summary><strong>3. How do you change the VM SKU of an existing AKS node pool?</strong></summary>
+
+You cannot resize AKS nodes in place: add a new node pool with the target SKU, cordon/drain the old pool, and delete the old pool.
+</details>
+
+<details>
+<summary><strong>4. What is the single biggest cost lever for an infrequently used Azure Container App?</strong></summary>
+
+Setting `--min-replicas 0` (scale-to-zero via KEDA) so idle periods cost nothing.
+</details>
+
+<details>
+<summary><strong>5. Why does Cluster Autoscaler sometimes keep adding nodes even when node CPU usage is low?</strong></summary>
+
+Because the scheduler bin-packs on Pod `requests`, not real-time utilization—inflated `requests` reserve phantom capacity.
+</details>
+
+<details>
+<summary><strong>6. How long should you wait after a resize to verify the measured daily cost drop in Cost Management?</strong></summary>
+
+48–72 hours (accounting for the 8–24h usage data lag), comparing before/after `AmortizedCost`.
+</details>
+
+---
+
+## Summary
+
+- **Rightsize on distributions, not averages:** Always pair `Average` with `Maximum`/`p95` across peak events before acting on Advisor.
+- **Match SKU family and scaling model:** Use `E-series` for memory-heavy loads, `B-series` or autoscaling for bursty loads, and `minReplicas: 0` on Container Apps.
+- **Fix AKS pod `requests` first:** Honest `requests` let Cluster Autoscaler consolidate nodes naturally.
+- **Prove every win:** Measure before/after `AmortizedCost` and verify p99 latency SLOs.
+- **Next:** Move to [04-storage-and-data-cost-optimization](../04-storage-and-data-cost-optimization/README.md) to sweep orphaned disks and optimize Blob and Log Analytics costs.
 
 ---
 

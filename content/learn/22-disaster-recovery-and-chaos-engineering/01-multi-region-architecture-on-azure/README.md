@@ -1,17 +1,32 @@
 # 01 - Multi-Region Architecture on Azure
 
-> **Prerequisites:** DR strategy spectrum and RTO/RPO targets (Module 00), Azure VNet peering and DNS fundamentals (Track 05), Reusable Terraform modules (Track 09), and GitOps with ArgoCD (Track 10).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Network Architects, Site Reliability Engineers (SREs).
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 2 of 9** · Prerequisites: DR strategy spectrum and RTO/RPO targets (Module 00), Azure VNet peering and DNS fundamentals (Track 05), Reusable Terraform modules (Track 09), and GitOps with ArgoCD (Track 10).
+
+> [!sixty]
+> 1. **Paired regions give free platform coordination.** Choosing Azure's paired region enables automatic GRS replication and ensures Microsoft sequences planned platform maintenance across the pair.
+> 2. **Reuse Terraform modules with non-overlapping CIDRs.** A second AKS region is a second invocation of your Track 09 module with a distinct `location` and CIDR (e.g., `10.10.0.0/16` vs `10.20.0.0/16`) so VNet peering remains routable.
+> 3. **System RPO equals the slowest data store.** A `5s` database replica paired with `15m` RA-GRS blob replication yields a `~15m` composite RPO.
+> 4. **Traffic Manager vs. Azure Front Door.** Traffic Manager routes at DNS (protocol-agnostic, failover = probe detection + client DNS TTL); Front Door routes at Layer 7 anycast edge (HTTP/S only, instant edge failover with zero client TTL wait).
+> 5. **Health probes must test real app readiness.** Pointing a global probe at a non-existent path degrades every endpoint and causes Traffic Manager to return all IPs blindly.
 
 > [!TIP]
 > **The Golden Rule of Multi-Region Substrate:** Remember that **the slowest data store dictates overall system RPO**, **non-overlapping CIDRs are mandatory** across regional VNets, Traffic Manager failover latency equals **probe detection + client DNS TTL**, and **Azure Front Door** eliminates client DNS TTL from the HTTP/S failover path entirely.
 
----
+## Roadmap
 
-## Why This Matters
+A DR strategy on paper needs a physical substrate: a second region to fail over to, geo-redundant data, and a global router that sends users to whichever region is alive. Getting the traffic router, CIDR boundaries, and health probes right here is what makes real failover drills work instead of silently failing.
 
-A DR strategy on paper (module 00) needs a substrate: somewhere to fail over *to*, a way to keep data there, and a router that sends users to whichever region is alive. This module builds all three on Azure — a global traffic router (Traffic Manager or Front Door), geo-redundant data, and a second AKS region — reusing the exact Terraform modules from track 09 and the networking concepts from track 05, now applied to a *second* region. Getting the traffic router and DNS behaviour right here is what makes the failover drills in module 02 actually redirect users instead of quietly doing nothing.
+After this lesson you will be able to:
+- Stand up a second Azure region by re-invoking parameterized Terraform modules with non-overlapping VNet CIDRs.
+- Compare Azure Traffic Manager (DNS + TTL) against Azure Front Door (L7 anycast edge) for RTO and protocol support.
+- Compute composite system RPO across geo-replicated databases, RA-GRS storage, and geo-replicated ACR.
+- Prevent configuration drift between independent regional AKS clusters using GitOps (ArgoCD) and valid health probes.
+
+> [!key]
+> Multi-region AKS runs **two independent clusters** from one parameterized Terraform module and one GitOps repo, fronted by either **Traffic Manager** (DNS, TTL-bound) or **Azure Front Door** (L7 edge, instant cutover).
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -43,6 +58,12 @@ flowchart TD
 
     Primary -->|Async Cross-Region Replication| Secondary
 ```
+
+> [!model]
+> Think of multi-region AKS as **twin identical factories** built from the same blueprint (Terraform) and stocked from the same central warehouse (GitOps + geo-replicated ACR), connected to customers by either a **phonebook** (Traffic Manager DNS) or a **smart dispatcher** (Azure Front Door).
+
+> [!pitfall]
+> **Overlapping VNet CIDRs or a bogus health-probe path.** Overlapping `10.0.0.0/16` ranges block cross-region VNet peering forever, and a probe hitting a path that returns `404` degrades *all* endpoints—causing Traffic Manager to fall back to returning every IP, including dead ones.
 
 ### Two regions, and what "paired" buys you
 
@@ -674,31 +695,89 @@ If your Azure SQL active geo-replication achieves a `5-second` RPO, your Postgre
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Multi-Region Architecture on Azure — Master Cheat Sheet
+> ### 1. Global Routing Comparison
+> - **Azure Traffic Manager** — DNS-layer, any TCP/UDP protocol, cheaper; failover = probe detection + DNS TTL
+> - **Azure Front Door** — L7 HTTP/S anycast edge, WAF/TLS/caching; failover = probe detection only (no client DNS TTL)
+>
+> ### 2. Multi-Region Substrate Rules
+> - **Non-overlapping CIDRs** — e.g., `10.10.0.0/16` (primary) vs `10.20.0.0/16` (secondary)
+> - **Paired Regions** — Automatic GRS target + sequenced Microsoft platform maintenance
+> - **Config Parity** — Geo-replicated ACR + single GitOps (ArgoCD) repo reconciling both AKS clusters
+> - **Composite RPO** — Bounded by the slowest async data store (`RA-GRS` ~15m vs SQL geo-rep ~5s)
+>
+> ### 3. Pre-Drill Hygiene Checklist
+> - [ ] Verify `az network traffic-manager endpoint show` reports `Online` on both endpoints
+> - [ ] Confirm health probe hits a real `/healthz` endpoint returning `200` only when healthy
+> - [ ] Right-size standby node pools to match Module 00's chosen tier (Pilot Light or Warm Standby)
+> - [ ] Tear down temporary secondary AKS clusters and geo-replicas immediately after drills
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What does choosing Azure's *paired* region as your DR region give you automatically?
-2. Why must the second region use a non-overlapping CIDR, and which earlier track established that rule?
-3. Explain the core difference between how Traffic Manager and Front Door fail over, and why that determines failover *speed*.
-4. In a priority Traffic Manager profile, which two durations add up to total failover time, and which flags control each?
-5. What is the difference between GRS and RA-GRS, and when does the distinction matter for DR?
-6. There's no single AKS cluster stretched across two regions — so what *is* the multi-region AKS pattern, and how do you stop the two clusters' images and config from diverging?
-7. In exercise 8, a health probe pointed at the wrong path produced "fake failover." Explain what went wrong and the fix.
-8. Give the one-sentence FinOps rule (track 21) for how large to run the standby region.
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **When should you choose Azure Traffic Manager over Azure Front Door for multi-region failover, and vice versa?**  
+> Choose **Traffic Manager** when you need to route non-HTTP protocols (gRPC/TCP/UDP) or want lower cost and can tolerate client DNS TTL caching during failover. Choose **Azure Front Door** for HTTP/HTTPS workloads with tight sub-minute RTO targets, because Front Door terminates traffic at its anycast edge and reroutes instantly without waiting for client DNS TTLs to expire.
 
-1. Automatic GRS replication to that region and Azure sequencing platform maintenance so the pair isn't updated simultaneously.
-2. Because peering VNets with overlapping address ranges is unroutable, so overlapping CIDRs make cross-region replication traffic impossible; track 05 (azure-networking) established it.
-3. Traffic Manager routes at the DNS layer, so failover is bounded by the client-cached TTL (failover = detection + TTL); Front Door routes at its L7 edge with no client DNS in the failover path, so it re-routes in seconds regardless of TTL.
-4. Detection time (set by the probe's `--interval`, `--timeout`, and `--max-failures`) plus the DNS `--ttl` that clients cache.
-5. GRS replicates data to the paired region but you can't read the secondary copy until Microsoft initiates failover; RA-GRS adds read access to the secondary at any time. It matters when your DR region needs to *read* that data before an official failover.
-6. Two independent clusters, one per region, provisioned by the same Terraform module and fronted by a global router, pulling from one geo-replicated ACR; keep them in sync by reconciling both from one Git repo (GitOps, track 10) so config can't drift.
-7. The probe hit a path the app didn't serve as 200, so every endpoint went Degraded and Traffic Manager, with no healthy endpoint, fell back to returning all of them — a health signal that reflects nothing. Fix: point the probe at a real health endpoint that returns 200 only when the app can actually serve, and confirm endpoints go Online.
-8. Run the standby at the smallest size that still meets the chosen strategy's RTO — pilot light or warm standby for most systems, full-size only if active-active is genuinely required.
+> [!interview]
+> **Why can't you stretch a single AKS cluster across two Azure regions, and how do you keep two regional clusters in sync?**  
+> Kubernetes control-plane and etcd latency requirements do not support stretching a single AKS cluster across regions. Instead, you provision two independent clusters using the same parameterized Terraform modules (with non-overlapping VNet CIDRs), replicate container images via a geo-replicated ACR, and reconcile manifests to both clusters from one GitOps repository (ArgoCD).
 
+> [!interview]
+> **Your Azure SQL active geo-replication has a 5-second RPO, but user-uploaded documents sit in `Standard_RA-GRS` blob storage. What is the true RPO of the system?**  
+> Up to ~15 minutes (set by `Standard_RA-GRS` asynchronous replication), because a system's composite RPO is always governed by its slowest asynchronous data store.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Region Architecture on Azure Quiz](/practice/quiz/learn-dr-01-multi-region-azure/).
+
+<details>
+<summary><strong>1. What two platform benefits do you get automatically by choosing Azure's paired region for DR?</strong></summary>
+
+Automatic GRS storage replication to the paired region and sequenced Microsoft platform maintenance so both regions are not updated simultaneously.
 </details>
+
+<details>
+<summary><strong>2. Why must primary and secondary regional VNets use non-overlapping CIDR blocks?</strong></summary>
+
+Overlapping address spaces make VNet peering unroutable if you ever need private cross-region connectivity for database replication or service traffic.
+</details>
+
+<details>
+<summary><strong>3. What is the difference between `Standard_GRS` and `Standard_RA-GRS`?</strong></summary>
+
+`Standard_GRS` replicates data to the secondary region without read access until Microsoft initiates failover; `Standard_RA-GRS` grants read access to the secondary endpoint at any time.
+</details>
+
+<details>
+<summary><strong>4. Which two factors add up to total failover time in Azure Traffic Manager?</strong></summary>
+
+Health-probe detection time (`interval × max-failures`) plus the client-cached DNS **TTL**.
+</details>
+
+<details>
+<summary><strong>5. Why does Azure Front Door avoid the DNS TTL penalty during regional failover?</strong></summary>
+
+Clients connect to Front Door's anycast edge POPs over HTTP/S, so Front Door shifts backend origin routing at the edge without changing the client's DNS answer.
+</details>
+
+<details>
+<summary><strong>6. What happens if Traffic Manager's health probe points to `/healthz` when your app only serves `/`?</strong></summary>
+
+All endpoints fail the probe and turn `Degraded`; with zero healthy endpoints, Traffic Manager falls back to returning *all* endpoints, masking real outages.
+</details>
+
+---
+
+## Summary
+
+- **Paired, parameterized regions:** Invoke the same Track 09 Terraform module with non-overlapping CIDRs and paired locations.
+- **Keep clusters identical:** Pair geo-replicated ACR with GitOps (ArgoCD) so standby clusters never drift.
+- **Pick the right global router:** Use Traffic Manager for non-HTTP/low-cost DNS routing (TTL-bound) and Front Door for instant L7 edge failover.
+- **Measure the slowest store:** Composite system RPO equals the slowest asynchronous data store (`RA-GRS`, DB geo-replication, or snapshots).
 
 ---
 

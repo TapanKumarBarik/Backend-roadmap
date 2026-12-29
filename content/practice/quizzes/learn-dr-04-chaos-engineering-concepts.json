@@ -1,0 +1,213 @@
+{
+  "title": "Chaos Engineering Concepts",
+  "topic": "sre",
+  "difficulty": "beginner",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/04-chaos-engineering-concepts/README.md",
+  "description": "Scientific chaos loop, steady-state SLIs, falsifiable SLO hypotheses, blast-radius containment, abort switches, non-prod-to-prod maturity ramp, and detecting replica theatre.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the actual deliverable of a well-designed chaos engineering experiment?",
+      "options": [
+        { "id": "a", "text": "A validated or invalidated hypothesis backed by steady-state SLI evidence" },
+        { "id": "b", "text": "Randomly deleting production pods without dashboards" },
+        { "id": "c", "text": "A permanent certificate proving the system can never fail" },
+        { "id": "d", "text": "Increasing cloud spend to 2x" }
+      ],
+      "answer": ["a"],
+      "explanation": "Chaos engineering applies the scientific method: every experiment tests a falsifiable hypothesis against a measurable steady state."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which sequence captures the 5 steps of a chaos experiment?",
+      "options": [
+        { "id": "a", "text": "Define steady state -> Form hypothesis -> Inject smallest real fault -> Observe & compare -> Learn & fix" },
+        { "id": "b", "text": "Inject fault -> Hope nothing breaks -> Delete logs" },
+        { "id": "c", "text": "Run in prod at 3 AM -> Write hypothesis afterward" },
+        { "id": "d", "text": "Disable alerts -> Kill all nodes -> Reboot" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must establish steady state and a falsifiable hypothesis before injecting a fault and comparing telemetry."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is 'we killed a pod and nothing obviously caught fire' NOT a chaos experiment?",
+      "options": [
+        { "id": "a", "text": "There is no defined steady-state SLI and no falsifiable hypothesis, so you cannot measure what held or failed" },
+        { "id": "b", "text": "Because `kubectl delete pod` is never allowed in staging" },
+        { "id": "c", "text": "Because chaos experiments must always take down the database" },
+        { "id": "d", "text": "Because pods do not restart in Kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without a baseline metric and a falsifiable claim, fault injection is just poking—not an experiment."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which set of controls bounds the blast radius of a chaos experiment?",
+      "options": [
+        { "id": "a", "text": "Scope the target, scope the traffic, time-box the window, and wire a pre-rehearsed abort switch" },
+        { "id": "b", "text": "Target all namespaces simultaneously with no time limit" },
+        { "id": "c", "text": "Turn off Prometheus and alerting during the test" },
+        { "id": "d", "text": "Run unannounced in production at 2 AM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Containment guarantees that a disproved hypothesis becomes a small, reversible incident rather than an outage."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why must abort criteria and the abort switch be decided *before* starting an experiment?",
+      "options": [
+        { "id": "a", "text": "During active degradation responders hesitate or rationalize; pre-agreed thresholds make stopping fast and unambiguous" },
+        { "id": "b", "text": "Kubernetes forbids deleting chaos objects after 5 minutes" },
+        { "id": "c", "text": "So you don't need observability dashboards" },
+        { "id": "d", "text": "To guarantee the hypothesis always passes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-defined stop conditions and a rehearsed undo keep experiments safe under pressure."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Track 12 observability (metrics, SLIs, and traces) is a precondition for chaos engineering rather than an optional nice-to-have.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If you cannot observe steady state moving under the fault, you cannot score the experiment."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the recommended maturity ramp for where to run chaos experiments?",
+      "options": [
+        { "id": "a", "text": "Non-prod small fault -> Non-prod realistic scenarios -> Production minimal blast radius during business hours with humans watching" },
+        { "id": "b", "text": "Production unattended at 2 AM -> Staging -> Dev" },
+        { "id": "c", "text": "Production full-region shutdown on day one" },
+        { "id": "d", "text": "Never leave local laptops" }
+      ],
+      "answer": ["a"],
+      "explanation": "You earn production chaos by proving tooling, observability, and abort switches in non-prod first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does injecting 5 seconds of network latency onto a dependency often cause worse failures than killing that dependency's pod?",
+      "options": [
+        { "id": "a", "text": "A dead pod returns fast errors, whereas a slow dependency pins caller threads and connection pools open—triggering cascading failures if timeouts are missing" },
+        { "id": "b", "text": "Network latency deletes PersistentVolumes" },
+        { "id": "c", "text": "Slow dependencies automatically disable DNS" },
+        { "id": "d", "text": "Pod kills never affect Kubernetes Services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow dependencies expose missing client timeouts, bulkhead exhaustion, and absent circuit breakers."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A service with `replicas: 3` passes a `kubectl delete pod` test, yet suffers 100% downtime during a node drain. What is the likely cause?",
+      "options": [
+        { "id": "a", "text": "Replica theatre: all three replicas were scheduled on the same node without `topologySpreadConstraints` or a `PodDisruptionBudget`" },
+        { "id": "b", "text": "Kubernetes requires at least 10 replicas for high availability" },
+        { "id": "c", "text": "Prometheus scraped too slowly" },
+        { "id": "d", "text": "The DNS TTL was 30 seconds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-located replicas share a single node fault domain; node-drain experiments expose this gap."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "If a chaos experiment disproves your hypothesis and uncovers a missing timeout, is the experiment a failure?",
+      "options": [
+        { "id": "a", "text": "No—finding a resilience gap safely before customers hit it is the primary win of chaos engineering" },
+        { "id": "b", "text": "Yes—you should hide the result and stop running chaos" },
+        { "id": "c", "text": "Yes—unless it happened in production" },
+        { "id": "d", "text": "Only if the SLO burned 100% of the monthly budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Falsifying a flawed assumption in a controlled window lets you fix the weakness before a real outage."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "You inject a pod kill, but your Grafana dashboard stays flat at 100% success even though users see errors. What should you fix first?",
+      "options": [
+        { "id": "a", "text": "Fix your observability and SLI instrumentation so telemetry accurately reflects user-facing errors" },
+        { "id": "b", "text": "Increase the blast radius to all namespaces" },
+        { "id": "c", "text": "Remove the abort switch" },
+        { "id": "d", "text": "Switch from staging to production" }
+      ],
+      "answer": ["a"],
+      "explanation": "Blind spots in metrics or tracing invalidate chaos experiments; fix observability before further fault injection."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Passing a chaos experiment once permanently proves a microservice will remain resilient in future releases.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Systems, traffic patterns, and dependencies change constantly; chaos must be practiced continuously."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which fault type directly tests whether Kubernetes `resources.requests` and `limits` contain a noisy neighbour?",
+      "options": [
+        { "id": "a", "text": "Resource exhaustion (CPU/memory stress)" },
+        { "id": "b", "text": "DNS TTL increase" },
+        { "id": "c", "text": "Terraform state locking" },
+        { "id": "d", "text": "Vault soft delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "CPU and memory stress experiments verify cgroup isolation and limit enforcement."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should a chaos hypothesis be phrased?",
+      "options": [
+        { "id": "a", "text": "As a falsifiable SLO claim (e.g., 'killing one checkout pod keeps success rate >= 99.9% and p99 < 300ms')" },
+        { "id": "b", "text": "As a vague hope ('the cluster should probably be fine')" },
+        { "id": "c", "text": "Without any numeric thresholds" },
+        { "id": "d", "text": "Only after the experiment finishes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Numeric SLO thresholds make the outcome objectively pass/fail."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which FinOps pitfall applies to chaos engineering environments?",
+      "options": [
+        { "id": "a", "text": "Spinning up oversized duplicate clusters or load generators for chaos and forgetting to tear them down" },
+        { "id": "b", "text": "Time-boxing experiments to 5 minutes" },
+        { "id": "c", "text": "Testing in an existing non-prod namespace" },
+        { "id": "d", "text": "Using `mode: one` selectors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Run chaos on the smallest environment that tests the hypothesis and tear down temporary infra immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a network partition experiment between an app tier and its single-instance cache typically expose?",
+      "options": [
+        { "id": "a", "text": "Whether the app degrades gracefully or suffers a total outage from a hidden single point of failure" },
+        { "id": "b", "text": "Whether Azure paired regions share platform updates" },
+        { "id": "c", "text": "Whether Terraform state has blob versioning" },
+        { "id": "d", "text": "Whether `az aks list` works" }
+      ],
+      "answer": ["a"],
+      "explanation": "Partitioning a dependency tests fallback paths, circuit breakers, and hidden SPOFs."
+    }
+  ]
+}

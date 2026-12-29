@@ -1,11 +1,34 @@
 # Self-Service Infrastructure Provisioning
 
-> **Prerequisites:** [Module 02](../02-internal-developer-portals/README.md), Terraform modules ([Track 09](../../09-terraform-on-azure/README.md)), OPA/Conftest ([Track 11](../../11-security-deep-dive/README.md)), GitOps PR flows ([Track 10](../../10-cicd-and-gitops/README.md)), and Azure Policy ([Track 17](../../17-governance-at-scale/README.md)).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Platform Engineers, Cloud Architects, Security & Governance Engineers.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 4 of 9** · Prerequisites: Internal Developer Portals (`learn/24-platform-engineering`), Terraform (`learn/09-terraform-on-azure`), OPA/Conftest (`learn/11-security-deep-dive`), GitOps (`learn/10-cicd-and-gitops`), Azure Policy (`learn/17-governance-at-scale`)
+
+> [!sixty]
+> 1. **Wrap hardened Terraform modules behind a minimal intent form.** Developers pick size, name, and environment—never raw HCL, subnets, or subscription IDs.
+> 2. **Shift guardrails left to `plan` time.** Run `conftest`/Rego on `tf.plan.json` to block non-compliant configs before `apply`, backed by Azure Policy `Default` at the Management Group boundary.
+> 3. **Scope human approvals to real blast-radius boundaries.** Sandbox/dev provisions should auto-merge; production or high-cost requests open a scoped GitOps PR.
+> 4. **Make "no" a first-class UX with graceful rejection.** Every policy failure must state *which* rule fired, *why* it exists, and *how* to fix it—never a raw Rego or ARM JSON dump.
+> 5. **Close the loop with GitOps reconciliation and detective controls.** Approved intents commit to GitOps, reconcile into Azure with FinOps tags, and stay audited by budgets and policy.
 
 > [!TIP]
 > **The Golden Rule of Self-Service Infrastructure:** Wrap hardened Terraform modules behind a **minimal intent form** so developers never edit HCL, enforce **preventive guardrails** (`conftest`/Rego + Azure Policy `Default`) before resources exist, reserve **human approvals** for scoped GitOps PRs on genuine blast-radius boundaries, and turn every policy failure into a **graceful rejection** explaining the policy, rationale, and compliant next step.
+
+---
+
+## Roadmap
+
+Scaffolding a stateless repo is the easy half of self-service; letting developers provision real databases, queues, and storage without a human running `terraform apply`—and without creating insecure or budget-busting resources—is the hard half.
+
+After this lecture you will be able to:
+- Map a minimal portal intent form onto hardened Terraform modules with private endpoints, Managed Identity, backups, and cost tags baked in.
+- Combine plan-time preventive guardrails (`conftest`/Rego), Azure Policy `Default` enforcement, and detective budgets in defense-in-depth.
+- Scope GitOps PR approvals to genuine blast-radius boundaries while keeping dev/sandbox provisioning unattended.
+- Design graceful rejection messages that tell developers the policy ID, rationale, and compliant next step.
+
+> [!key]
+> Self-service infrastructure pairs hardened Terraform modules with plan-time preventive guardrails, scoped GitOps PR approvals, and graceful rejection UX so speed and compliance reinforce each other.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -71,6 +94,12 @@ Here is where most self-service systems fail their users: when a request violate
 ### The reference architecture: request → policy → provision → reconcile
 
 Putting it together, a mature self-service provisioning flow looks like this: the developer makes a **request** in the portal (a form over a track 09 module); the platform runs a **preventive policy check** (track 17 / OPA) that either passes, gracefully rejects, or routes to a scoped **approval** (track 10 PR); on approval the change is committed to a **GitOps repo** and **reconciled** into Azure (track 10), with the module applying all safe defaults (tracks 05/16/21/22); and afterward **detective controls** (Azure Policy audit, cost budgets) keep it compliant over its life. Every box in that flow is something you built in an earlier track — self-service infra is the composition, with graceful rejection as the human-facing glue.
+
+> [!model]
+> Think of self-service infrastructure like **a modern corporate expense card with smart rules**: you don't file a ticket for a \$20 coffee (dev/sandbox auto-approves), the card blocks prohibited purchases at swipe time with a clear message (plan-time `conftest` graceful rejection), and large capital purchases route to a quick manager sign-off (prod GitOps PR).
+
+> [!pitfall]
+> **Surfacing raw OPA/Rego traces or `RequestDisallowedByPolicy` ARM JSON to developers.** Technical guardrails that block without explaining *why* or *what to change* destroy trust and push teams to open shadow cloud subscriptions.
 
 ---
 
@@ -652,6 +681,92 @@ Write down your answer to each question before expanding it — checking without
 7. Because some legitimate needs genuinely violate a default; with no exception path the guardrail becomes a wall teams route around. It's safe (not a loophole) when exceptions are scoped, time-boxed (track 17 exemptions), owned by a real approver (track 16), recorded, and audited so they don't quietly become the norm.
 
 </details>
+
+---
+
+> [!cheatsheet] Self-Service Infrastructure — Master Cheat Sheet
+> ### 1. Request → Policy → Reconcile Flow
+> - **Intent Form**: Collect `name`, `env`, `sizeTier` (hide raw HCL, VNet IDs, and SKUs).
+> - **Plan-Time Gate**: `terraform plan -out=tf.plan && terraform show -json tf.plan > tf.plan.json && conftest test ...`
+> - **Approval Gate**: Auto-merge for dev/sandbox; scoped GitOps PR for prod/high-cost/public endpoints.
+> - **Defense-in-Depth**: Azure Policy `Default` at Management Group + FinOps cost budgets.
+>
+> ### 2. Graceful Rejection Contract
+> - **What**: Policy ID & violated rule (`SEC-014: Databases must use private endpoints`).
+> - **Why**: Security/cost rationale in plain English.
+> - **How**: Exact compliant parameter or exception channel (`#platform`).
+>
+> ### 3. Provisioning Safety Checklist
+> - [ ] Hardened Terraform module injects private endpoints, Managed Identity, and cost tags
+> - [ ] `conftest` Rego rules emit human-readable graceful rejections
+> - [ ] Azure Policy `Default` blocks out-of-band `az` CLI/portal bypasses
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you enable developers to self-service PostgreSQL databases without giving them `terraform apply` permissions or letting them expose public endpoints?**  
+> Expose a minimal portal form that maps intent onto a hardened Terraform module (private endpoint, Managed Identity, backups, cost tags), validate `tf.plan.json` with `conftest`/Rego before apply, reconcile approved changes via GitOps, and backstop the subscription with Azure Policy `Default`.
+
+> [!interview]
+> **When should a self-service infrastructure request require human approval, and how should that approval work?**  
+> Keep approvals rare and scoped to blast-radius boundaries—such as production databases, public ingress, or high-cost tiers—while keeping dev/sandbox instant. Implement the approval as a GitOps pull request so it is auditable, fast, and automatically applied on merge.
+
+> [!interview]
+> **What is "graceful rejection" in platform engineering, and why does it matter as much as the policy itself?**  
+> Graceful rejection turns policy failures into clear developer UX: naming the rule, explaining why it exists, and giving the exact fix or exception path. Raw OPA or ARM errors frustrate developers and drive shadow-IT workarounds.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Self-Service Infrastructure Quiz](/practice/quiz/learn-plat-03-self-service-infra/).
+
+<details>
+<summary><strong>1. Should developers edit raw Terraform HCL or pass subnet IDs in a self-service infrastructure portal?</strong></summary>
+
+No. They supply a minimal intent form (`name`, `env`, `sizeTier`), and the platform maps that onto hardened Terraform modules with networking and tags pre-wired.
+</details>
+
+<details>
+<summary><strong>2. What is the advantage of plan-time `conftest`/Rego checks over post-deploy detective audits?</strong></summary>
+
+Preventive plan-time checks block non-compliant resources *before* they are created in Azure, avoiding live misconfigurations and remediation toil.
+</details>
+
+<details>
+<summary><strong>3. Why keep Azure Policy `Default` enabled if you already run `conftest` in CI?</strong></summary>
+
+Azure Policy at the Management Group boundary acts as a hard defense-in-depth safety net against direct `az` CLI or portal bypasses outside Terraform.
+</details>
+
+<details>
+<summary><strong>4. Why is a GitOps PR a better approval mechanism than a Jira ticket queue?</strong></summary>
+
+A GitOps PR is auditable, scoped only to high-blast-radius changes, and triggers automatic reconciliation immediately upon merge without manual `terraform apply`.
+</details>
+
+<details>
+<summary><strong>5. What three elements belong in every graceful rejection message?</strong></summary>
+
+Which policy rule was violated, why the policy exists, and the exact compliant option or exception channel to unblock the developer.
+</details>
+
+<details>
+<summary><strong>6. True or False: Requiring manual platform-team approval for every dev sandbox cache provision is a best practice.</strong></summary>
+
+False. Over-scoping approvals recreates ticket-ops; dev and sandbox environments should provision automatically inside guardrails.
+</details>
+
+---
+
+## Summary
+
+- **Self-service infra wraps hardened Terraform modules** behind a minimal intent form so developers never touch raw HCL.
+- **Defense-in-depth guardrails** combine plan-time `conftest`/Rego, Management Group Azure Policy `Default`, and detective FinOps budgets.
+- **GitOps PR approvals** stay scoped to high-blast-radius changes while dev/sandbox flows stay instant.
+- **Graceful rejection UX** turns policy blocks into clear, actionable next steps.
 
 ---
 

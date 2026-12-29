@@ -1,11 +1,32 @@
 # FinOps Concepts and the Cost Culture Shift
 
-> **Prerequisites:** Azure subscription governance and tagging taxonomy (`17-governance/00`, `17-governance/06`), Observability and SLO fundamentals (`12-observability`, `20-sre`).  
-> **Estimated Reading Time:** 25 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects, Engineering Leads.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 1 of 9** · Prerequisites: [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [20-sre-practices](../../20-sre-practices/README.md)
+
+> [!sixty]
+> 1. **FinOps is a cultural practice, not a tool you buy.** Cloud shifted capacity from upfront Capex to real-time Opex driven by decentralized engineering choices—cost must be owned alongside latency, availability, and security.
+> 2. **Operate the continuous Inform → Optimize → Operate loop.** Inform allocates spend via tags, Optimize eliminates waste and locks commitments, and Operate embeds showback and CI/CD gates into daily workflow.
+> 3. **Never evaluate total spend without a unit-economics denominator.** A doubled bill could mean doubled revenue or pure waste; pair allocated cost (numerator) with requests, customers, or transactions (denominator).
+> 4. **Maximize business value per dollar, not minimum spend.** Cutting \$50/month on a bursty service and causing a \$50,000 checkout outage is a FinOps failure; sometimes spending more to ship faster is the right call.
+> 5. **You cannot optimize what you cannot allocate.** Shrink the `(untagged)` gap first via create-time tag enforcement before setting team budgets or showback.
 
 > [!TIP]
 > **The Golden Rule of FinOps:** Treat cloud cost as an engineering **non-functional requirement** alongside latency, availability, and security — maximize **business value per dollar** through the continuous **Inform → Optimize → Operate** loop, and never evaluate total spend without a **unit-economics denominator** (cost per request, customer, or transaction).
+
+## Roadmap
+
+Every earlier track handed you a tactical cost warning ("delete your AKS cluster," "don't orphan disks"), but nobody explained whose job it is to act on them or how to tell a healthy \$8,000 cluster from a wasteful \$400 one. FinOps turns cost from a finance-only month-end surprise into an engineering-owned design input.
+
+After this lecture you will be able to:
+- Explain how the Capex-to-Opex shift created the need for FinOps across Engineering, Finance, and Product.
+- Map cloud cost activities onto the three continuous FinOps phases (**Inform**, **Optimize**, **Operate**) and Crawl → Walk → Run maturity.
+- Define unit-cost metrics pairing tag-allocated spend (numerator) with observability usage metrics (denominator).
+- Distinguish value-driven FinOps decisions from naive cost-cutting that breaks SLOs.
+
+> [!key]
+> Treat cloud cost as a first-class non-functional requirement governed by the continuous **Inform → Optimize → Operate** loop, always measured as **unit cost** (allocated spend divided by a business-meaningful denominator).
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -71,6 +92,12 @@ Total spend is almost useless as a health metric — a bill that doubled might b
 ### FinOps vs. cost-cutting: value, not just savings
 
 A common misread of FinOps is "the team whose job is to make the cloud bill smaller." It isn't. The goal is **maximizing business value per dollar**, which sometimes means *spending more* — paying for a bigger instance that ships a feature two weeks sooner can be the correct FinOps decision if the feature is worth it. The discipline is about making spend **intentional and informed**, not minimal. This distinction matters culturally: if engineers experience FinOps as "finance nagging us to be cheap," they disengage; if they experience it as "I can see what my choices cost and decide with real numbers," they own it. Rightsizing a bursty workload down to save \$50 and causing an outage that costs \$50,000 in lost revenue is a FinOps *failure*, not a success — which is exactly the wrong-recommendation trap you'll meet in module 03.
+
+> [!model]
+> Think of **FinOps as fuel-efficiency engineering on a delivery fleet**: finance tracks fuel prices and bulk contracts, product tracks packages delivered, and engineers tune engines—measuring **cost per package delivered** rather than trying to park the trucks to save gas.
+
+> [!pitfall]
+> **Attempting per-team optimization or strict budgets when 40%+ of subscription spend is `(untagged)`.** You cannot compute trustworthy unit costs or hold teams accountable for spend you cannot attribute—close the allocation gap in **Inform** first.
 
 ---
 
@@ -555,6 +582,91 @@ Write down your answer to each question before expanding it — checking without
 7. Because cost is the sum of engineering decisions made *at the moment code is written*. In the PR, the engineer can still change the choice cheaply; at month-end the money is already spent and the decision is expensive to unwind.
 
 </details>
+
+---
+
+> [!cheatsheet] FinOps Concepts & Cost Culture Shift — Master Cheat Sheet
+> ### 1. The Three FinOps Phases
+> - **Inform:** Visibility, tag allocation (`CostCenter`, `Environment`, `Owner`), Cost Analysis, and Budgets (Modules 01–02)
+> - **Optimize:** Rightsizing, orphan sweeps, storage tiering, RIs/Savings Plans/Spot (Modules 03–05)
+> - **Operate:** Showback/chargeback, PR-level CI/CD cost gates, Azure Policy guardrails (Modules 06–07)
+>
+> ### 2. Unit Economics Formula
+> - `Unit Cost = Allocated Spend (Tag Numerator) / Business Usage Metric (Observability Denominator)`
+> - Examples: `$/1,000 checkout transactions`, `$/active customer`, `$/GB processed`
+>
+> ### 3. FinOps Adoption Checklist
+> - [ ] Treat cost as a non-functional requirement alongside latency, availability, and security
+> - [ ] Enforce create-time tags (`CostCenter`, `Environment`, `Owner`) before enforcing team budgets
+> - [ ] Surface cost deltas in PRs (where engineers can act), not just month-end finance spreadsheets
+> - [ ] Evaluate every optimization against SLO impact to protect business value per dollar
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What economic shift created the need for FinOps, and why can't finance manage cloud cost alone?**  
+> Cloud shifted infrastructure from upfront Capex (bought in bulk on finance's timeline) to real-time Opex driven by thousands of decentralized engineering decisions (VM SKUs, log retention, Kubernetes node pools). Finance pays the invoice weeks later without technical context, so engineers must own cost as a system NFR.
+
+> [!interview]
+> **Your monthly Azure bill jumped 35%, and leadership demands immediate compute cuts. How do you respond?**  
+> Never judge total spend in isolation. Compute **unit cost** (allocated spend divided by transactions or active users). If traffic grew 40% and unit cost fell, scaling efficiency improved and blind cuts risk an outage; if unit cost climbed, target the specific waste drivers in Optimize.
+
+> [!interview]
+> **True or false: The goal of FinOps is to minimize the cloud bill. Explain.**  
+> False. FinOps maximizes **business value per dollar** through intentional, informed spending. Sometimes spending more (e.g., larger compute to ship a high-value feature earlier, or headroom to protect checkout SLOs) is the right FinOps decision.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question FinOps Concepts & Culture Shift Quiz](/practice/quiz/learn-finops-00-concepts-culture-shift/).
+
+<details>
+<summary><strong>1. What are the three continuous phases of the FinOps Foundation lifecycle?</strong></summary>
+
+Inform (visibility & allocation), Optimize (rightsizing, cleanup, commitments), and Operate (showback, CI/CD gates, continuous governance).
+</details>
+
+<details>
+<summary><strong>2. What two ingredients are required to compute a unit-cost metric?</strong></summary>
+
+An **allocatable cost numerator** (tag-attributed spend from Track 17 / Module 01) and a **business usage denominator** (requests, transactions, or active customers from Track 12 observability).
+</details>
+
+<details>
+<summary><strong>3. Why does showing cost in a pull request matter more than showing finance the invoice at month-end?</strong></summary>
+
+In a PR, the engineer can change SKU, retention, or scaling choices cheaply before money is spent; at month-end the spend is already incurred.
+</details>
+
+<details>
+<summary><strong>4. Which Azure CLI command lists raw usage records for a billing window?</strong></summary>
+
+`az consumption usage list --start-date YYYY-MM-DD --end-date YYYY-MM-DD`.
+</details>
+
+<details>
+<summary><strong>5. Why is trying to optimize before you can allocate a common FinOps failure?</strong></summary>
+
+When 40%+ of spend is `(untagged)`, you cannot attribute costs to teams, compute valid unit costs, or hold owners accountable for savings.
+</details>
+
+<details>
+<summary><strong>6. What is the difference between Naive Cost-Cutting and FinOps Value Optimization?</strong></summary>
+
+Naive cost-cutting slashes total spend blindly (risking SLO breaches and outages), whereas FinOps balances cost, reliability, and delivery speed to maximize business value per dollar.
+</details>
+
+---
+
+## Summary
+
+- **FinOps bridges Engineering, Finance, and Product:** Cloud turned capacity into real-time Opex controlled by engineering decisions, making cost an NFR alongside latency and availability.
+- **Cycle continuously through Inform → Optimize → Operate:** Visibility and tag allocation enable safe optimization, which is sustained by showback and CI/CD gates.
+- **Measure unit economics, not raw totals:** Pair tag-allocated spend with business denominators (`$/transaction`, `$/customer`) to distinguish healthy growth from waste.
+- **Next:** Move to [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md) to master Cost Analysis, usage-time tag allocation, and `AmortizedCost` vs. `ActualCost`.
 
 ---
 

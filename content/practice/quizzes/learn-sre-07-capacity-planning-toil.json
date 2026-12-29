@@ -1,0 +1,213 @@
+{
+  "title": "Capacity Planning and Toil Reduction",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/20-sre-practices/07-capacity-planning-and-toil-reduction/README.md",
+  "description": "Toil criteria and the 50% engineering floor, Little's Law, M/M/1 queueing knee, N+1/N+2 cluster sizing, and inorganic surge prep.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which set of traits defines SRE 'Toil'?",
+      "options": [
+        { "id": "a", "text": "Manual, repetitive, automatable, tactical, devoid of enduring value, and scaling linearly O(n) with service growth" },
+        { "id": "b", "text": "Sprint planning, 1:1 meetings, and hiring interviews" },
+        { "id": "c", "text": "Writing a Kubernetes operator in Go" },
+        { "id": "d", "text": "Designing a multi-region database architecture" }
+      ],
+      "answer": ["a"],
+      "explanation": "Toil is operational work that scales linearly with traffic and leaves no permanent engineering artifact."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the minimum percentage of time Google SRE mandates for pure software engineering vs. operational toil?",
+      "options": [
+        { "id": "a", "text": ">= 50% engineering work (capping toil at <= 50%)" },
+        { "id": "b", "text": "10% engineering work" },
+        { "id": "c", "text": "25% engineering work" },
+        { "id": "d", "text": "0% during on-call sprints" }
+      ],
+      "answer": ["a"],
+      "explanation": "At least 50% of SRE capacity must go to building automation and enduring reliability improvements."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Writing a cron script that restarts crashing pods every 10 minutes qualifies as true SRE toil elimination.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Cron restarts mask underlying memory leaks or panics while burning error budget; true engineering fixes the root leak."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Little's Law (L = lambda * W), what does L represent?",
+      "options": [
+        { "id": "a", "text": "Average number of concurrent in-flight requests in the system" },
+        { "id": "b", "text": "Maximum pod memory limit" },
+        { "id": "c", "text": "Monthly cloud spend" },
+        { "id": "d", "text": "Network packet loss rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "In-flight concurrency L equals arrival rate lambda multiplied by average response time W."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Using Little's Law, how many concurrent requests are in flight at 7,934 QPS with an average latency of 40ms (0.04s)?",
+      "options": [
+        { "id": "a", "text": "317.4 concurrent requests" },
+        { "id": "b", "text": "198,350 concurrent requests" },
+        { "id": "c", "text": "79.3 concurrent requests" },
+        { "id": "d", "text": "40.0 concurrent requests" }
+      ],
+      "answer": ["a"],
+      "explanation": "L = 7,934 * 0.04 = 317.36 concurrent requests."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why does SRE target <= 70%-75% steady-state utilization instead of 95%?",
+      "options": [
+        { "id": "a", "text": "Per M/M/1 queueing theory (W = 1 / (mu * (1 - rho))), latency explodes non-linearly past 75%-80% utilization, and headroom is needed for N+1 failover" },
+        { "id": "b", "text": "Linux kernels crash at 80% CPU" },
+        { "id": "c", "text": "Prometheus stops scraping above 75% CPU" },
+        { "id": "d", "text": "Cloud providers charge 10x per vCPU above 75%" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 90% utilization, queueing delay is 10x baseline; staying <= 75% preserves tail latency and N+1 survival."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A 5-node cluster runs at 65% average CPU with a 75% safe utilization ceiling. Is it N+1 compliant?",
+      "options": [
+        { "id": "a", "text": "No—losing 1 node concentrates 325% load onto 4 nodes (81.25% > 75%); you need at least 6 nodes" },
+        { "id": "b", "text": "Yes—65% is below 75%" },
+        { "id": "c", "text": "Yes—Kubernetes automatically doubles CPU cores on remaining nodes" },
+        { "id": "d", "text": "Only if HPA is disabled" }
+      ],
+      "answer": ["a"],
+      "explanation": "(5 * 65%) / 4 = 81.25% > 75%. With 6 nodes, 325% / 5 = 65% <= 75%."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does N+2 redundancy protect against that N+1 does not?",
+      "options": [
+        { "id": "a", "text": "An unexpected node failure occurring simultaneously during a planned rolling upgrade (1 node already offline)" },
+        { "id": "b", "text": "Zero-day SQL injection attacks" },
+        { "id": "c", "text": "Expired TLS certificates" },
+        { "id": "d", "text": "DNS registrar expiration" }
+      ],
+      "answer": ["a"],
+      "explanation": "N+2 keeps full SLO compliance even when 1 node is down for maintenance and a second node crashes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you prepare for an inorganic 4x Black Friday traffic surge when Kubernetes HPA is already enabled?",
+      "options": [
+        { "id": "a", "text": "Load-test 4-5x in staging, pre-scale pods and cluster nodes 24h before, warm caches, and verify DB connection pools" },
+        { "id": "b", "text": "Rely solely on reactive HPA during the spike" },
+        { "id": "c", "text": "Disable all liveness probes" },
+        { "id": "d", "text": "Scale down to 1 replica to save cost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reactive HPA and Cluster Autoscaler take 2-5 minutes to provision nodes—too slow for an abrupt step-function surge."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can scaling API pods from 10 to 50 during a traffic spike sometimes worsen an outage?",
+      "options": [
+        { "id": "a", "text": "If a shared downstream database is the bottleneck, 5x more pods multiply open DB connections and lock contention until the DB collapses" },
+        { "id": "b", "text": "Kubernetes forbids more than 20 replicas" },
+        { "id": "c", "text": "More pods always increase network latency linearly" },
+        { "id": "d", "text": "API pods consume Prometheus storage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling stateless tiers without checking downstream connection-pool limits causes cascading database collapse."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does 'Overhead' (e.g., sprint planning, hiring) differ from 'Toil'?",
+      "options": [
+        { "id": "a", "text": "Overhead is administrative work not tied to running a production service and does not scale linearly with QPS/servers" },
+        { "id": "b", "text": "Overhead is manual SSH restarts" },
+        { "id": "c", "text": "They are identical" },
+        { "id": "d", "text": "Overhead is always > 50%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only repetitive, automatable, production-tied operational work counts as SRE toil."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is `volumeBindingMode: WaitForFirstConsumer` important on a Kubernetes `StorageClass`?",
+      "options": [
+        { "id": "a", "text": "It delays volume provisioning until the Pod is scheduled, preventing cross-AZ attachment failures" },
+        { "id": "b", "text": "It deletes PVCs when pods restart" },
+        { "id": "c", "text": "It disables dynamic volume expansion" },
+        { "id": "d", "text": "It forces all pods onto one node" }
+      ],
+      "answer": ["a"],
+      "explanation": "Binding in the same Availability Zone as the scheduled Pod prevents EBS/disk cross-AZ mount deadlocks."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A service handles 5,000 peak QPS today and grows 8% monthly. Roughly what is the projected peak QPS in 6 months?",
+      "options": [
+        { "id": "a", "text": "7,934 QPS (5000 * 1.08^6)" },
+        { "id": "b", "text": "5,400 QPS" },
+        { "id": "c", "text": "10,000 QPS" },
+        { "id": "d", "text": "6,200 QPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compound organic growth C(6) = 5000 * (1.08)^6 ≈ 7,934 QPS."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How should an SRE team prioritize which toil source to automate first?",
+      "options": [
+        { "id": "a", "text": "Score by (Monthly Hours Consumed * Risk of Human Error) and automate the highest-ROI item first" },
+        { "id": "b", "text": "Automate alphabetically" },
+        { "id": "c", "text": "Only automate tasks that take 1 minute per year" },
+        { "id": "d", "text": "Ask finance to choose randomly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Targeting high-frequency, high-error-risk toil delivers immediate time savings and outage prevention."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Replacing manual SSL certificate renewal tickets with `cert-manager` ACME automation is an example of eliminating toil with enduring engineering work.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "cert-manager permanently eliminates recurring manual renewal work and scales sub-linearly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should happen when sprint tracking shows SRE toil exceeding 50% for consecutive sprints?",
+      "options": [
+        { "id": "a", "text": "Route routine ticket queues back to owning product teams and pause onboarding so SREs can build self-healing automation" },
+        { "id": "b", "text": "Require 80-hour workweeks" },
+        { "id": "c", "text": "Stop measuring toil" },
+        { "id": "d", "text": "Disable all alerts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Enforcing the 50% cap protects engineering capacity to eliminate the root causes of toil."
+    }
+  ]
+}

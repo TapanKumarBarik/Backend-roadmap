@@ -1,13 +1,33 @@
 # On-Call Engineering in Depth
 
-> **Difficulty**: Intermediate | **Estimated Time**: 35m | **Hands-On**: Operations & Process
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 5 of 9** · Prerequisites: [03-slo-dashboards-and-burn-rate-alerts](../03-slo-dashboards-and-burn-rate-alerts/README.md)
 
-> [!NOTE]
-> **In one line:** Sustainable on-call engineering pairs symptom-based paging, verified runbooks, and strict cognitive-load caps ($\le 2$ pages per 12h shift) with automated pager handback when services become noisy.
+> [!sixty]
+> 1. **Cap paging at $\le 2$ actionable incidents per 12-hour shift.** Beyond two pages, sleep deprivation degrades judgment to the equivalent of 0.05% blood alcohol and guarantees missed outages or fat-fingered commands.
+> 2. **Target $\ge 85\%$ Signal-to-Noise Ratio (SNR).** If $> 15\%$ of pages are non-actionable false alarms, engineers silence notifications; if SNR drops below `50%`, SRE exercises **Pager Handback** to Dev.
+> 3. **Every paging alert must carry a verified `runbook_url`.** At 3 AM under sleep inertia, engineers need copy-pasteable verification, rollback, and escalation commands—not guesswork.
+> 4. **Size rotations for sustainability: 6–8+ engineers (or 12–18 for Follow-the-Sun).** Small 4-person rotations put engineers on call 25% of their lives and cause rapid burnout.
+> 5. **Group and inhibit cascading alerts in Alertmanager.** A single database outage should produce one grouped page, not 45 downstream microservice pages.
 
 > [!TIP]
 > **The Golden Rule of Sustainable On-Call:**
 > **If an on-call engineer is paged more than twice per shift, the system is broken, not the engineer.** Frequent pages cause cognitive fatigue, sleep deprivation, and operational burnout. SRE enforces an upper bound of **maximum 2 actionable incidents per 12-hour shift**. If an application exceeds this noise threshold, SRE has the contractual authority to hand the pager directly back to the feature development team until stability is restored.
+
+## Roadmap
+
+Even the best SLO burn-rate alerts fail if the human response system is built on heroics, 4-person rotations, and undocumented 3 AM debugging. Sustainable on-call treats cognitive load and sleep as bounded engineering resources.
+
+After this lecture you will be able to:
+- Size single-site Primary/Secondary and global Follow-the-Sun rotations to prevent burnout.
+- Audit on-call health quantitatively using Pages/Shift ($\le 2$) and Signal-to-Noise Ratio ($\ge 85\%$), and enforce Pager Handback when breached.
+- Author production-grade runbooks with rapid verification, safe rollback, and escalation paths.
+- Configure Alertmanager `group_by` and `inhibit_rules` and enforce post-night-page sleep compensation.
+
+> [!key]
+> Protect on-call engineers with symptom-only paging ($\le 2$ pages/12h shift, $\ge 85\%$ SNR), verified `runbook_url` links, mandatory 8-hour sleep compensation, and contractual Pager Handback when services become noisy.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -88,6 +108,12 @@ Every firing page **must** include a `runbook_url` annotation. Expecting a sleep
 > [!WARNING]
 > **The #1 Trap: Paging on Causes Instead of User Symptoms**
 > Paging an engineer at 2 AM because `CPU > 85%` or `single_pod_restarted` when Kubernetes already rescheduled the pod and user SLOs are 100% green is pure operational vandalism. Page **only** on user-impacting SLO burn rates or imminent existential saturation (e.g., disk full in $< 2\text{h}$).
+
+> [!model]
+> Think of an on-call rotation as **an aviation cockpit crew**: Primary flies the mitigation, Secondary backs up within 10 minutes, every alarm links to a laminated checklist (runbook), and mandatory rest rules ground anyone who just flew an overnight emergency.
+
+> [!pitfall]
+> **Allowing "alert fatigue debt" to accumulate without deleting noisy rules.** Every non-actionable page left unfixed trains engineers to ignore PagerDuty—make deleting or tuning a false-alarm rule a mandatory outcome of every shift handoff.
 
 ---
 
@@ -602,29 +628,91 @@ Never assign them critical-path sprint feature work. They should spend 100% of q
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] On-Call Engineering in Depth — Master Cheat Sheet
+> ### 1. Sustainability Bounds
+> - `Pages / 12h Shift <= 2` — Max actionable incidents per shift
+> - `Signal-to-Noise Ratio >= 85%` — `Actionable Pages / Total Pages * 100%`
+> - `Ack SLA`: Primary `5m` -> Secondary `10m` -> Incident Lead `20m`
+> - `Min Rotation Size`: `6–8` engineers single-site; `12–18` for Follow-the-Sun
+>
+> ### 2. Non-Negotiable Policies
+> - Page **only** on user-facing SLO burn or imminent saturation, never raw CPU/pod restarts
+> - 100% of paging alerts must include a verified `runbook_url`
+> - Mandatory 8-hour sleep compensation after any night page (`22:00–06:00`)
+> - **Pager Handback:** `> 2 pages/shift` or `< 50% SNR` returns the pager to Dev
+>
+> ### 3. Shift Handoff Checklist
+> - [ ] Active P1/P2 incidents and ongoing mitigations documented
+> - [ ] Active Alertmanager silences reviewed with expiration times
+> - [ ] Scheduled DB or infrastructure changes tonight flagged
+> - [ ] Flaky or non-actionable alerts queued for deletion/tuning
 
-```text
-+-----------------------------------------------------------------------------+
-|                    ON-CALL ENGINEERING IN DEPTH CHEAT SHEET                 |
-+-----------------------------------------------------------------------------+
-| SUSTAINABILITY BOUNDS:                                                      |
-|   Max Pages / 12h Shift : <= 2 actionable incidents                         |
-|   Signal-to-Noise Ratio : >= 85% actionable (Actionable / Total * 100%)     |
-|   Primary Ack SLA       : 5 min -> Secondary at 10 min -> Manager at 20 min |
-|   Min Rotation Size     : >= 6-8 engineers (or 12-18 for Follow-the-Sun)    |
-+-----------------------------------------------------------------------------+
-| NON-NEGOTIABLE POLICIES:                                                    |
-|   1. Page ONLY on user-facing SLO burn, never on internal causes (CPU/Disk).|
-|   2. 100% of paging alerts MUST carry a verified `runbook_url`.             |
-|   3. Mandatory 8h sleep compensation after any night page (22:00 - 06:00).    |
-|   4. Pager Handback: > 2 pages/shift or < 50% SNR returns pager to Dev.     |
-+-----------------------------------------------------------------------------+
-| SHIFT HANDOFF CHECKLIST:                                                    |
-|   [ ] Active P1/P2 incidents & mitigations   [ ] Active Alertmanager silences|
-|   [ ] Scheduled DB/infra changes tonight     [ ] Flaky alerts to scrub      |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Under what conditions should an SRE team trigger Pager Handback to developers?**  
+> When a service violates sustainability contracts: averaging `> 2` pages per 12h shift over 14 days, dropping below `50%` Signal-to-Noise Ratio, or repeatedly paging without verified runbooks or safe rollback mechanisms. Dev carries the pager until passing a Production Readiness Review.
+
+> [!interview]
+> **A single database crash triggers 45 microservice alerts simultaneously, flooding PagerDuty. How do you fix this?**  
+> Configure Alertmanager `group_by` (e.g., `['cluster', 'alertname']` with `group_wait: 30s`) to collapse duplicate notifications into one summary page, and add `inhibit_rules` so a firing `DatabaseDown` alert suppresses downstream `ServiceHighErrorRate` pages.
+
+> [!interview]
+> **How do you prevent Runbook Rot so 3 AM commands don't fail during a real outage?**  
+> Treat runbooks as code in Git, exercise them during quarterly Chaos GameDays, and make updating stale runbook commands a mandatory post-mortem action item whenever a step fails during an incident.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question On-Call Engineering Quiz](/practice/quiz/learn-sre-04-on-call-in-depth/).
+
+<details>
+<summary><strong>1. What is the maximum sustainable number of actionable pages per 12-hour shift?</strong></summary>
+
+`<= 2` actionable incidents per 12-hour shift.
+</details>
+
+<details>
+<summary><strong>2. If 42 pages fired over 14 days and only 10 required human action, what is the Signal-to-Noise Ratio (SNR)?</strong></summary>
+
+`10 / 42 * 100% = 23.8%` (well below the `>= 85%` target).
+</details>
+
+<details>
+<summary><strong>3. What is the minimum team size for a healthy global Follow-the-Sun (FTS) rotation?</strong></summary>
+
+`12–18` engineers (`4–6` engineers across each of 3 regional hubs: APAC, EMEA, AMER).
+</details>
+
+<details>
+<summary><strong>4. What must an engineer do immediately after mitigating a 3:15 AM–4:30 AM page?</strong></summary>
+
+Hand primary cover to Secondary for the rest of the night, log a brief handoff note, and take mandatory 8-hour sleep compensation (excused from 9 AM standup).
+</details>
+
+<details>
+<summary><strong>5. Why is paging on `CPU > 85%` considered an operational anti-pattern?</strong></summary>
+
+High CPU is an internal cause, not a user-facing symptom; if Kubernetes scales or SLOs remain green, paging wakes a human unnecessarily and fuels alert fatigue.
+</details>
+
+<details>
+<summary><strong>6. How should an on-call engineer spend quiet daytime shift hours when no incidents are firing?</strong></summary>
+
+Not on critical-path feature work, but on operational engineering: tuning noisy alerts, automating runbook steps, and clearing reliability debt.
+</details>
+
+---
+
+## Summary
+
+- **Protect human cognition:** Cap paging at `<= 2` incidents per 12h shift, enforce 8h sleep compensation, and size rotations to `>= 6–8` engineers (or `12–18` FTS).
+- **Demand high signal:** Maintain `>= 85%` SNR with symptom-only alerts, Alertmanager `group_by`/`inhibit_rules`, and Pager Handback when services stay noisy.
+- **Eliminate 3 AM guesswork:** Every page must carry a verified `runbook_url` with copy-pasteable verification, rollback, and escalation steps.
+- **Next:** Move to [05-incident-response-process](../05-incident-response-process/README.md) to run structured Incident Command System (ICS) response during major outages.
 
 ---
 

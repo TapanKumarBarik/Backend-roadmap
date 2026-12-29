@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Golden Path",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/01-designing-a-golden-path/README.md",
+  "description": "Executable versioned templates composing Docker, Terraform, CI/CD, GitOps, security, OTel, SLOs, and FinOps tags, plus 80/20 defaults and runtime verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What turns a golden path from tribal knowledge into an enforceable standard?",
+      "options": [
+        { "id": "a", "text": "Delivering it as an executable, versioned template rather than a wiki page" },
+        { "id": "b", "text": "Writing a 40-page Confluence checklist" },
+        { "id": "c", "text": "Sending a monthly reminder email" },
+        { "id": "d", "text": "Requiring verbal sign-off in standup" }
+      ],
+      "answer": ["a"],
+      "explanation": "An executable template renders the exact wired repo, CI, GitOps, infra, and observability files deterministically."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a well-designed golden path, what minimal contract does the developer typically supply?",
+      "options": [
+        { "id": "a", "text": "A few core parameters like serviceName, team, costCenter, and port (plus optional bounded overrides)" },
+        { "id": "b", "text": "Every line of Terraform, ArgoCD, and OTel YAML by hand" },
+        { "id": "c", "text": "Raw Kubernetes etcd keys" },
+        { "id": "d", "text": "Production database root passwords" }
+      ],
+      "answer": ["a"],
+      "explanation": "The developer supplies identity and routing parameters; the template supplies all the underlying plumbing."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which tracks are composed together in a 'new HTTP service' golden-path template?",
+      "options": [
+        { "id": "a", "text": "Docker (02), Terraform (09), CI/GitOps (10), Security/Supply Chain (11/18), OTel (12), Identity (16), SLOs (20), and FinOps tags (21)" },
+        { "id": "b", "text": "Only a Dockerfile and a README" },
+        { "id": "c", "text": "Only a Jira ticket template" },
+        { "id": "d", "text": "Only a SQL schema" }
+      ],
+      "answer": ["a"],
+      "explanation": "A golden path is the composition of all those individual capabilities into one day-one bundle."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should **opinionated defaults** handle the 80% common case vs. the 20% edge cases?",
+      "options": [
+        { "id": "a", "text": "Choose strong defaults for the 80% case while allowing bounded overrides for the 20%" },
+        { "id": "b", "text": "Forbid any parameter overrides ever" },
+        { "id": "c", "text": "Provide zero defaults and force 50 required inputs" },
+        { "id": "d", "text": "Default to running containers as root with :latest tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "A default developers can override when needed is helpful; a rigid default with no escape becomes a wall."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does a golden-path template need versioning, tests, and code review just like production code?",
+      "options": [
+        { "id": "a", "text": "A bug in the template is replicated into every new service scaffolded from it" },
+        { "id": "b", "text": "Git refuses to store unversioned YAML" },
+        { "id": "c", "text": "Kubernetes requires v1/v2 in every Dockerfile" },
+        { "id": "d", "text": "Templates cannot be edited after creation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Templates have huge leverage: one fix helps all future services, and one bug breaks all future services."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "True or false: If a golden-path template renders without syntax errors and its CI image build passes, you have proven the scaffolded service works.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "You must validate the deployed runtime (pods Ready, health check passing, metrics scraped), as runtime bugs like non-root UID mismatches only appear in-cluster."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the war story 'Green Pipeline, Crash-Looping Service', why did the scaffolded service pass CI yet fail in AKS?",
+      "options": [
+        { "id": "a", "text": "A runtime/config mismatch (like non-root UID or port/identity wiring) wasn't caught until actual cluster deployment" },
+        { "id": "b", "text": "GitHub Actions deleted the Dockerfile" },
+        { "id": "c", "text": "The template used spaces instead of tabs in Python" },
+        { "id": "d", "text": "ArgoCD refused to read Git" }
+      ],
+      "answer": ["a"],
+      "explanation": "End-to-end runtime verification in a real cluster is mandatory for template changes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should a platform team handle fundamentally different workloads like an HTTP API vs. an event-driven queue worker?",
+      "options": [
+        { "id": "a", "text": "Define explicit template scope and offer separate focused templates per archetype" },
+        { "id": "b", "text": "Stuff 40 if/else booleans into one monolithic template" },
+        { "id": "c", "text": "Force queue workers to expose HTTP Ingress anyway" },
+        { "id": "d", "text": "Ban event-driven workloads" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate archetype templates keep contracts clean and prevent edge cases from silently emitting broken configs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should a golden-path CI workflow fail loudly on Trivy critical CVEs rather than using `continue-on-error: true`?",
+      "options": [
+        { "id": "a", "text": "Silent bypasses defeat the security baseline of the paved road and let vulnerable images ship unnoticed" },
+        { "id": "b", "text": "continue-on-error is invalid GitHub Actions syntax" },
+        { "id": "c", "text": "Trivy only runs when continue-on-error is false" },
+        { "id": "d", "text": "It speeds up Docker layer caching" }
+      ],
+      "answer": ["a"],
+      "explanation": "Security gates baked into the golden path must actually block vulnerable artifacts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Track 20 and Track 21 primitives belong in a day-one golden-path service bundle?",
+      "options": [
+        { "id": "a", "text": "A starter SLO + burn-rate alert (Track 20) and automatic cost-center resource tags (Track 21)" },
+        { "id": "b", "text": "Manual spreadsheet cost tracking" },
+        { "id": "c", "text": "Zero alerts until the first P0 outage" },
+        { "id": "d", "text": "Unbounded CPU/memory limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pre-wiring SLOs and cost tags means reliability and FinOps attribution exist from commit one."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is the key realization about the technology inside a golden path?",
+      "options": [
+        { "id": "a", "text": "It is not new magic—it is the deterministic composition of Docker, Terraform, GitOps, security, and observability you already know" },
+        { "id": "b", "text": "It requires inventing a custom container runtime" },
+        { "id": "c", "text": "It replaces Kubernetes with bash scripts" },
+        { "id": "d", "text": "It eliminates the need to understand networking" }
+      ],
+      "answer": ["a"],
+      "explanation": "You can only automate and compose into a golden path what you understand how to build by hand."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What makes a golden path's invisible plumbing a Developer Experience win?",
+      "options": [
+        { "id": "a", "text": "The developer asks for a service and gets compliant CI, GitOps, OTel, and tags without assembling any plumbing manually" },
+        { "id": "b", "text": "Logs and metrics are hidden so developers cannot debug" },
+        { "id": "c", "text": "Git repositories are hidden from the team" },
+        { "id": "d", "text": "Errors are suppressed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hiding assembly toil while keeping emitted repo/CI/dashboard artifacts transparent gives teams both speed and ownership."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Pinning a hardened non-root base image in the golden-path Dockerfile is an example of an opinionated default.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Choosing a secure, hardened base image by default saves every team from picking :latest or insecure images."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What problem arises *after* you release `v2` of a golden-path template?",
+      "options": [
+        { "id": "a", "text": "Services scaffolded from v1 still carry v1 files and need a migration/upgrade strategy (covered in Module 07)" },
+        { "id": "b", "text": "v2 automatically deletes v1 services in production" },
+        { "id": "c", "text": "GitHub Actions stops running v1 workflows" },
+        { "id": "d", "text": "Terraform destroys all state files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Day-2 template drift between v1 and v2 services is a core lifecycle challenge."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which deployment model should a Kubernetes golden path wire by default instead of `kubectl apply` from CI?",
+      "options": [
+        { "id": "a", "text": "GitOps reconciliation via an ArgoCD Application manifest" },
+        { "id": "b", "text": "Manual SSH and docker run on nodes" },
+        { "id": "c", "text": "Copying YAML over Slack" },
+        { "id": "d", "text": "Running kubectl edit in production" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitOps reconciliation ensures declarative state and auditability."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When a workload's requirements fall completely outside a golden-path template's declared scope, what should happen?",
+      "options": [
+        { "id": "a", "text": "Reject clearly with an explanation and point the team to the documented off-ramp" },
+        { "id": "b", "text": "Silently emit a half-configured service missing its DB or policy" },
+        { "id": "c", "text": "Crash with a cryptic stack trace" },
+        { "id": "d", "text": "Ignore the developer's parameters" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful, explicit scope boundaries preserve trust in the golden path."
+    }
+  ]
+}

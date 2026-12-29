@@ -1,0 +1,213 @@
+{
+  "title": "Azure Load Testing",
+  "topic": "performance",
+  "difficulty": "intermediate",
+  "module": "learn/23-performance-and-load-testing/02-azure-load-testing/README.md",
+  "description": "Running k6 scripts on distributed Azure Load Testing engines, scaling with --engine-instances, App Components correlation, and cost hygiene.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "True or false: Moving a k6 test from your laptop to Azure Load Testing requires rewriting the JavaScript test into a JMeter XML plan.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure Load Testing natively runs your existing k6 JavaScript file with its stages, checks, and thresholds."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Your k6 script ramps to 200 VUs. If you configure `az load test create` with `--engine-instances 5`, roughly how many total VUs will hit the target?",
+      "options": [
+        { "id": "a", "text": "40 VUs (split across 5 engines)" },
+        { "id": "b", "text": "200 VUs" },
+        { "id": "c", "text": "1,000 VUs (200 per engine across 5 parallel engines)" },
+        { "id": "d", "text": "5 VUs" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each engine instance runs an independent copy of the k6 script, multiplying total VUs by the engine count."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which module-00 problem does scaling `--engine-instances` directly solve?",
+      "options": [
+        { "id": "a", "text": "A single load-generator machine saturating its CPU or uplink and faking a server ceiling" },
+        { "id": "b", "text": "Missing SQL indexes in PostgreSQL" },
+        { "id": "c", "text": "Expired TLS certificates on the ingress" },
+        { "id": "d", "text": "Hard-coded localhost URLs in unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Distributing load across multiple managed cloud VMs ensures the generator itself is not the bottleneck."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Azure Load Testing's object hierarchy, what is the difference between a **test** and a **test run**?",
+      "options": [
+        { "id": "a", "text": "A test is the saved configuration (script, engines, env); a test run is one timestamped execution of that test" },
+        { "id": "b", "text": "A test is for k6 and a test run is for JMeter" },
+        { "id": "c", "text": "A test run creates the Azure resource group" },
+        { "id": "d", "text": "They are identical aliases" }
+      ],
+      "answer": ["a"],
+      "explanation": "You define the test configuration once and trigger multiple historical test runs against it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the primary benefit of registering your AKS cluster or Container App as an **App Component** in Azure Load Testing?",
+      "options": [
+        { "id": "a", "text": "It automatically deletes idle pods" },
+        { "id": "b", "text": "It pulls server-side Azure Monitor metrics (CPU, memory, replica count) onto the same timeline as client latency" },
+        { "id": "c", "text": "It waives all engine-minute billing" },
+        { "id": "d", "text": "It converts closed-model VUs into open-model arrivals" }
+      ],
+      "answer": ["b"],
+      "explanation": "Correlating client p95/RPS with server CPU and replica counts on one timeline makes autoscaling and bottleneck analysis immediate."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What can Azure Load Testing pass/fail criteria gate on that local `k6 run` cannot?",
+      "options": [
+        { "id": "a", "text": "Server-side Azure Monitor resource metrics such as AKS node CPU > 90%" },
+        { "id": "b", "text": "Client-side http_req_duration p95" },
+        { "id": "c", "text": "HTTP status code 200 checks" },
+        { "id": "d", "text": "Client-side http_req_failed rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "ALT can fail a run when server-side Azure Monitor metrics breach thresholds, even before client latency visibly spikes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is it bad practice to push `stages` to 3,000 VUs on `--engine-instances 1`?",
+      "options": [
+        { "id": "a", "text": "The single managed engine VM can saturate its CPU and sockets, reproducing the laptop bottleneck in the cloud" },
+        { "id": "b", "text": "k6 refuses to run more than 100 VUs in any script" },
+        { "id": "c", "text": "Azure automatically blocks ports above 1024" },
+        { "id": "d", "text": "It deletes the Load Testing resource" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keep per-engine VUs moderate (~200-300) and scale horizontally with --engine-instances."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An ALT run completes with a green latency threshold, yet generated almost no successful requests because `BASE_URL` was unreachable. What would have caught this?",
+      "options": [
+        { "id": "a", "text": "An http_req_failed threshold (or ALT error-percentage criterion)" },
+        { "id": "b", "text": "Increasing sleep() to 10 seconds" },
+        { "id": "c", "text": "Removing App Components" },
+        { "id": "d", "text": "Lowering engine-instances to 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failed connections produce few or zero valid latency samples; an error-rate threshold ensures unreachable targets fail loudly."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which CLI command installs or updates the Azure CLI extension required for `az load`?",
+      "options": [
+        { "id": "a", "text": "az extension add --name load --upgrade" },
+        { "id": "b", "text": "az aks install-cli" },
+        { "id": "c", "text": "k6 plugin install load" },
+        { "id": "d", "text": "az provider register -n Microsoft.Load" }
+      ],
+      "answer": ["a"],
+      "explanation": "az extension add --name load (with --upgrade) installs or updates the load testing CLI extension."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When is self-run k6 on a local machine or CI runner preferable to Azure Load Testing?",
+      "options": [
+        { "id": "a", "text": "During script authoring, quick smoke tests, and lightweight PR CI gates" },
+        { "id": "b", "text": "When you need 10,000 distributed VUs with AKS telemetry correlation" },
+        { "id": "c", "text": "When you need a shared team history of high-scale release sign-offs" },
+        { "id": "d", "text": "When testing private VNet-injected endpoints from Azure" }
+      ],
+      "answer": ["a"],
+      "explanation": "Self-run k6 is free and instant, making it ideal for iterating on scripts and lightweight CI checks."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens if you point public Azure Load Testing engines at an internal-only AKS ingress with no VNet injection?",
+      "options": [
+        { "id": "a", "text": "The engines cannot resolve or reach the private endpoint unless deployed into the VNet" },
+        { "id": "b", "text": "ALT automatically exposes the ingress to the public internet" },
+        { "id": "c", "text": "k6 tunnels through your laptop's kubectl port-forward" },
+        { "id": "d", "text": "Azure Monitor simulates the HTTP responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Private endpoints require VNet-injected ALT engines (or a reachable ingress) to establish network connectivity."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which command stops an in-progress Azure Load Testing run immediately to halt engine-minute billing?",
+      "options": [
+        { "id": "a", "text": "az load test-run stop --test-run-id <id> --load-test-resource <res> -g <rg>" },
+        { "id": "b", "text": "az load test-run list" },
+        { "id": "c", "text": "az load test-run show" },
+        { "id": "d", "text": "az load test-run download-files" }
+      ],
+      "answer": ["a"],
+      "explanation": "az load test-run stop aborts a running test execution."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Leaving an idle Load Testing resource (`Microsoft.LoadTestService/loadtests`) provisioned incurs zero cost of any kind.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The Load Testing resource has a base monthly/hourly charge while it exists, in addition to per-engine-minute run charges; delete the resource group when done."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which command downloads the CSV/JSON result artifacts from a completed ALT test run?",
+      "options": [
+        { "id": "a", "text": "az load test-run download-files" },
+        { "id": "b", "text": "az load create" },
+        { "id": "c", "text": "az load test create" },
+        { "id": "d", "text": "az monitor metrics list" }
+      ],
+      "answer": ["a"],
+      "explanation": "az load test-run download-files retrieves run logs and result reports locally."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the recommended workflow before running a high-engine-count test in Azure Load Testing?",
+      "options": [
+        { "id": "a", "text": "Debug and validate the parameterized k6 script locally with `k6 run` first" },
+        { "id": "b", "text": "Upload untested drafts to 20 engines and iterate in the cloud" },
+        { "id": "c", "text": "Remove all thresholds so the first run passes" },
+        { "id": "d", "text": "Hard-code credentials in the JS file" }
+      ],
+      "answer": ["a"],
+      "explanation": "Validating locally catches syntax, __ENV, and check errors for free before paying for cloud engine-minutes."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Azure resource type represents the top-level Azure Load Testing container?",
+      "options": [
+        { "id": "a", "text": "Microsoft.LoadTestService/loadtests" },
+        { "id": "b", "text": "Microsoft.ContainerService/managedClusters" },
+        { "id": "c", "text": "Microsoft.App/containerApps" },
+        { "id": "d", "text": "Microsoft.Network/virtualNetworks" }
+      ],
+      "answer": ["a"],
+      "explanation": "az load create provisions a Microsoft.LoadTestService/loadtests resource."
+    }
+  ]
+}

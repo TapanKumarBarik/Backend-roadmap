@@ -1,0 +1,213 @@
+{
+  "title": "Service Level Indicators (SLIs) and Objectives (SLOs)",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/20-sre-practices/01-slis-and-slos/README.md",
+  "description": "User-centric SLI ratios, SLO vs. SLA safety buffers, filtering valid events, additive histogram buckets, and tail latency amplification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the canonical formula for an availability SLI?",
+      "options": [
+        { "id": "a", "text": "(Good Events / Total Valid Events) * 100%" },
+        { "id": "b", "text": "(CPU Idle Time / Total Time) * 100%" },
+        { "id": "c", "text": "(Total Requests / Pod Count) * 100%" },
+        { "id": "d", "text": "(Mean Latency / Max Latency) * 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "An SLI is always a bounded 0%-100% ratio of good user-facing events to total valid events."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do SLI, SLO, and SLA differ?",
+      "options": [
+        { "id": "a", "text": "SLI is the measured telemetry ratio, SLO is the internal reliability target, and SLA is the external legal contract with financial penalties" },
+        { "id": "b", "text": "SLA is stricter than SLO and measured only on CPU" },
+        { "id": "c", "text": "SLI and SLA are identical legal documents" },
+        { "id": "d", "text": "SLO is only for internal Kubernetes pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLI measures service quality, SLO sets the internal engineering target, and SLA defines external contractual obligations."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should your internal SLO always be stricter than your contractual SLA?",
+      "options": [
+        { "id": "a", "text": "To provide a safety buffer so engineering can detect and fix degradation before financial penalties trigger" },
+        { "id": "b", "text": "Because Prometheus cannot evaluate numbers below 99.9%" },
+        { "id": "c", "text": "To double customer billing rates" },
+        { "id": "d", "text": "Because SLAs exclude HTTP 5xx errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keeping SLO > SLA (e.g., 99.95% SLO vs. 99.9% SLA) triggers internal error-budget action while SLA headroom remains."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which are Google SRE's Four Golden Signals?",
+      "options": [
+        { "id": "a", "text": "Latency, Traffic, Errors, and Saturation" },
+        { "id": "b", "text": "CPU, RAM, Disk, and Network" },
+        { "id": "c", "text": "Uptime, Throughput, Retries, and Logging" },
+        { "id": "d", "text": "Availability, Cost, Security, and Compliance" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Four Golden Signals are Latency, Traffic, Errors, and Saturation."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Arithmetic mean (average) response time is a reliable latency SLI because outliers cancel out.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If 99 requests take 10ms and 1 takes 10,000ms, the mean is 109.9ms—hiding severe tail hangs. Use percentile thresholds or le histogram buckets."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should `/healthz` probes and client `4xx` errors be excluded from `Total Valid Events` in an availability SLI?",
+      "options": [
+        { "id": "a", "text": "They inflate the denominator with non-user or client-caused noise, masking real server 5xx outages" },
+        { "id": "b", "text": "HTTP 404 is treated as a server crash by browsers" },
+        { "id": "c", "text": "Prometheus drops all 4xx metrics by default" },
+        { "id": "d", "text": "Excluding them reduces network bandwidth" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bot 404 scans and kubelet /healthz pings can dilute the denominator and hide an active SLO breach."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why can't you average per-pod p99 latencies across 10 Kubernetes pods to compute the service's p99?",
+      "options": [
+        { "id": "a", "text": "Percentiles are non-linear and non-additive; you must sum raw histogram le buckets first and compute histogram_quantile on the merged distribution" },
+        { "id": "b", "text": "Kubernetes pods do not expose latency metrics" },
+        { "id": "c", "text": "p99 only exists in single-threaded servers" },
+        { "id": "d", "text": "Summing buckets is slower than averaging" }
+      ],
+      "answer": ["a"],
+      "explanation": "One overloaded pod serving 1,000 RPS at 800ms p99 is distorted if averaged equally with 9 idle pods at 20ms."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A search request fans out in parallel to 20 backend shards, each meeting a 99% latency target (1% slow). Roughly what percentage of user searches will be slow?",
+      "options": [
+        { "id": "a", "text": "1.0%" },
+        { "id": "b", "text": "5.0%" },
+        { "id": "c", "text": "18.2%" },
+        { "id": "d", "text": "20.0%" }
+      ],
+      "answer": ["c"],
+      "explanation": "1 - (1 - 0.01)^20 = 1 - 0.99^20 ≈ 18.21% due to tail latency amplification."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which measurement point best captures TLS handshake errors, upstream 502s, and routing failures together without ISP noise?",
+      "options": [
+        { "id": "a", "text": "API Gateway / Ingress edge" },
+        { "id": "b", "text": "Internal `/healthz` endpoint" },
+        { "id": "c", "text": "Node CPU utilization" },
+        { "id": "d", "text": "Database slow query log only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Measuring at the API Gateway or ingress edge captures TLS, routing, and upstream 502/503s as users experience them."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you define a latency SLI for an asynchronous Kafka/SQS consumer pipeline?",
+      "options": [
+        { "id": "a", "text": "Data Freshness SLI: proportion of messages processed within T seconds of their enqueue timestamp" },
+        { "id": "b", "text": "HTTP 200 status ratio on the Kafka broker" },
+        { "id": "c", "text": "Total disk size of Kafka topics" },
+        { "id": "d", "text": "Number of consumer restarts per day" }
+      ],
+      "answer": ["a"],
+      "explanation": "Track (t_completed - t_enqueued) <= T in histogram buckets to measure end-to-end processing freshness."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What is an 'implicit error' that HTTP status-code SLIs miss?",
+      "options": [
+        { "id": "a", "text": "Returning HTTP 200 OK with an empty or corrupted JSON payload" },
+        { "id": "b", "text": "Returning HTTP 503 Service Unavailable" },
+        { "id": "c", "text": "A TCP connection reset before TLS handshake" },
+        { "id": "d", "text": "An upstream HTTP 504 Gateway Timeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "Response-invariant or schema checks are needed to catch silent 200-OK payload corruption."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do you prevent Prometheus cardinality explosions when tracking per-route SLIs?",
+      "options": [
+        { "id": "a", "text": "Use router templates (/orders/:id) instead of raw URLs (/orders/101) and group unknown 404 paths under /unmatched" },
+        { "id": "b", "text": "Include user_id and request_id as metric labels" },
+        { "id": "c", "text": "Disable all labels on HTTP counters" },
+        { "id": "d", "text": "Scrape Prometheus once per hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded IDs in labels create millions of time series; templated routes keep label cardinality bounded."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "Proportion-within-threshold histogram `le` buckets (e.g., `le=\"0.35\"`) are additive across pods and time windows, making them ideal for latency SLOs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Bucket counts sum linearly across pods and windows, unlike raw percentiles."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "How can you make SLIs reliable for a low-traffic internal service that receives only 5 real requests per hour?",
+      "options": [
+        { "id": "a", "text": "Evaluate over a 30-day window and supplement real traffic with a continuous synthetic prober" },
+        { "id": "b", "text": "Page on-call immediately whenever 1 request fails in 5 minutes" },
+        { "id": "c", "text": "Set the SLO to 50%" },
+        { "id": "d", "text": "Delete the service's metrics" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synthetic probing plus a 30-day compliance window prevents a single failed request from causing noisy 80% hourly drops."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does a high `p99 / p50` skew ratio (e.g., > 10x) typically indicate?",
+      "options": [
+        { "id": "a", "text": "Tail-latency anomalies such as GC pauses, lock contention, or cold caches affecting a subset of requests" },
+        { "id": "b", "text": "Every request is equally fast" },
+        { "id": "c", "text": "The Prometheus server is down" },
+        { "id": "d", "text": "The SLO is set too loose" }
+      ],
+      "answer": ["a"],
+      "explanation": "A large gap between median (p50) and tail (p99) points to intermittent contention, GC pauses, or dependency stalls."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If an API Gateway logs 940,000 HTTP 200s, 50,000 client 404s, 9,000 `/healthz` 200s, and 1,000 HTTP 500s, what is the true valid-event availability SLI?",
+      "options": [
+        { "id": "a", "text": "99.9000%" },
+        { "id": "b", "text": "99.8937% (940,000 / 941,000)" },
+        { "id": "c", "text": "94.0000%" },
+        { "id": "d", "text": "99.9900%" }
+      ],
+      "answer": ["b"],
+      "explanation": "Excluding 50,000 client 404s and 9,000 /healthz probes leaves 941,000 valid requests: 940,000 / 941,000 = 99.8937%."
+    }
+  ]
+}

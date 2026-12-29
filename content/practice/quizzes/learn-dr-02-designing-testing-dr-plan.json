@@ -1,0 +1,213 @@
+{
+  "title": "Designing and Testing a DR Plan",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/02-designing-and-testing-a-dr-plan/README.md",
+  "description": "7-phase regional failover runbooks, decomposed RTO metrics, DNS TTL caching traps, end-to-end user-journey verification, realized RPO measurement, and safe failback.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Who should a DR runbook be written for?",
+      "options": [
+        { "id": "a", "text": "A tired, stressed on-call engineer at 3 AM who may not be the author" },
+        { "id": "b", "text": "Only the original architect during calm business hours" },
+        { "id": "c", "text": "External auditors reading high-level prose" },
+        { "id": "d", "text": "A single named engineer on the database team" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runbooks must use numbered, copy-pasteable commands, explicit decision gates, and per-step verification so any on-call responder can execute under stress."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should a DR runbook reference named roles (such as Incident Commander) rather than specific people's names?",
+      "options": [
+        { "id": "a", "text": "So recovery does not stall if a specific individual is on holiday or unreachable" },
+        { "id": "b", "text": "Because Azure CLI requires role names as flags" },
+        { "id": "c", "text": "To avoid needing an incident channel" },
+        { "id": "d", "text": "To eliminate verification steps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Named roles decouple the runbook from individual availability and align with Track 20 incident response."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which sequence represents the canonical 7 phases of a regional-failover runbook?",
+      "options": [
+        { "id": "a", "text": "Detect & Declare -> Comms -> Promote Data -> Traffic Cutover -> Scale Up -> Verify -> Failback" },
+        { "id": "b", "text": "Traffic Cutover -> Delete Primary -> Detect -> Verify -> Comms" },
+        { "id": "c", "text": "Scale Up -> Failback -> Promote Data -> Detect" },
+        { "id": "d", "text": "Comms -> Verify Pods -> Lower DNS TTL -> Declare" }
+      ],
+      "answer": ["a"],
+      "explanation": "A complete regional runbook progresses from detection/declaration and comms through data promotion, traffic cutover, scale-up, user-journey verification, and failback."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the decomposed RTO formula `t_detect + t_declare + t_promote_data + t_cutover(DNS) + t_scale_up + t_verify`, which router eliminates the DNS-TTL delay inside `t_cutover`?",
+      "options": [
+        { "id": "a", "text": "Azure Traffic Manager" },
+        { "id": "b", "text": "Azure Front Door" },
+        { "id": "c", "text": "CoreDNS" },
+        { "id": "d", "text": "kube-proxy" }
+      ],
+      "answer": ["b"],
+      "explanation": "Azure Front Door reroutes at its L7 edge POPs without waiting for downstream client DNS TTL caches to expire."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "During a Traffic Manager drill, you disable the primary endpoint and `dig @8.8.8.8` returns the secondary IP, yet clients still hit the dead primary for 5 minutes. Why?",
+      "options": [
+        { "id": "a", "text": "Clients and downstream resolvers cached the old DNS record for its previous TTL" },
+        { "id": "b", "text": "The secondary AKS cluster has no pods" },
+        { "id": "c", "text": "Traffic Manager ignores `--endpoint-status Disabled`" },
+        { "id": "d", "text": "Azure SQL blocked DNS packets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cached DNS answers persist until their TTL expires; lowering TTL during an outage has no retroactive effect."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Lowering a Traffic Manager record's `--ttl` from 300s to 30s during an active outage immediately flushes all client DNS caches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Clients and recursive resolvers that already cached the 300s record will keep it until that 300s timer expires; TTL must be lowered *before* the incident."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why is checking `kubectl get pods` showing `Running` in the secondary region insufficient verification after failover?",
+      "options": [
+        { "id": "a", "text": "Running pods do not prove ingress, DNS, TLS, or writes to the promoted database actually work end to end" },
+        { "id": "b", "text": "`kubectl get pods` only works in the primary region" },
+        { "id": "c", "text": "Running pods always indicate zero RPO" },
+        { "id": "d", "text": "Kubernetes hides CrashLoopBackOff status" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verification must test a real end-to-end user journey touching the promoted data store."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you measure realized RPO after executing a forced `az sql failover-group set-primary --allow-data-loss`?",
+      "options": [
+        { "id": "a", "text": "Compare the highest committed transaction timestamp/watermark on the promoted secondary against the last acknowledged write on the lost primary" },
+        { "id": "b", "text": "Divide total outage minutes by the number of pods" },
+        { "id": "c", "text": "Check the Traffic Manager DNS TTL" },
+        { "id": "d", "text": "Read `terraform state list`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing committed watermarks gives the exact data-loss window in seconds."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is failback to the original primary region often harder than the initial failover?",
+      "options": [
+        { "id": "a", "text": "You must re-establish reverse replication and reconcile writes committed in the secondary without data loss or split-brain" },
+        { "id": "b", "text": "Azure forbids re-enabling a disabled Traffic Manager endpoint" },
+        { "id": "c", "text": "Terraform cannot manage two regions after a failover" },
+        { "id": "d", "text": "Secondary regions cannot run `kubectl`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Simply switching traffic back discards writes made in the secondary during the outage or causes divergent split-brain writes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What must you do before shifting traffic back to the recovered primary during failback?",
+      "options": [
+        { "id": "a", "text": "Re-establish reverse replication from secondary to primary, wait for lag to reach zero, and perform a graceful swap without `--allow-data-loss`" },
+        { "id": "b", "text": "Immediately re-enable the primary Traffic Manager endpoint" },
+        { "id": "c", "text": "Delete the secondary database first" },
+        { "id": "d", "text": "Run `az sql failover-group set-primary --allow-data-loss` toward the primary" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reverse replication and a graceful role swap ensure zero data loss when returning to the primary."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why should a DR runbook include explicit rollback / abort criteria?",
+      "options": [
+        { "id": "a", "text": "Because failing over unnecessarily during a brief transient blip creates its own customer-visible outage" },
+        { "id": "b", "text": "To skip incident communication" },
+        { "id": "c", "text": "To avoid measuring `t_verify`" },
+        { "id": "d", "text": "To bypass data promotion" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear guards prevent premature failovers and define when to abort if a drill or cutover goes wrong."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "An unexecuted DR runbook should be treated as an untested hypothesis rather than a verified capability.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "First drills almost always uncover missing permissions, stale replicas, DNS caching, or ambiguous steps."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which term in `RTO_achieved` is zero for Warm Standby and Active-Active, but minutes for Pilot Light?",
+      "options": [
+        { "id": "a", "text": "`t_scale_up`" },
+        { "id": "b", "text": "`t_detect`" },
+        { "id": "c", "text": "`t_declare`" },
+        { "id": "d", "text": "`t_verify`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pilot Light keeps the app tier off or scaled to zero, so scaling compute up adds minutes to recovery."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the real deliverable of a DR failover drill?",
+      "options": [
+        { "id": "a", "text": "A recorded drill report with phase-decomposed RTO, measured RPO, and runbook defects found and fixed" },
+        { "id": "b", "text": "A verbal statement that 'it looked fine'" },
+        { "id": "c", "text": "Leaving the scaled-up secondary running indefinitely" },
+        { "id": "d", "text": "Deleting the primary region permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empirical timestamps, measured RPO, and fixed runbook defects turn a drill into lasting reliability."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which FinOps failure commonly follows a successful DR failover drill?",
+      "options": [
+        { "id": "a", "text": "Forgetting to scale down or destroy the drilled-up secondary cluster, leaving double compute billing for weeks" },
+        { "id": "b", "text": "Using a 30-second DNS TTL" },
+        { "id": "c", "text": "Testing end-to-end user journeys" },
+        { "id": "d", "text": "Assigning a Scribe role" }
+      ],
+      "answer": ["a"],
+      "explanation": "Teardown/scale-back must be the final non-optional step of every drill runbook."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In a `t_detect` phase, what helps prevent triggering a full regional failover on a 15-second network blip?",
+      "options": [
+        { "id": "a", "text": "Explicit declaration preconditions such as requiring sustained probe failure (>2 minutes) or SLO burn-rate confirmation" },
+        { "id": "b", "text": "Removing all health probes" },
+        { "id": "c", "text": "Setting DNS TTL to 86400 seconds" },
+        { "id": "d", "text": "Skipping incident communication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clear preconditions distinguish transient blips from true regional outages before executing disruptive failover steps."
+    }
+  ]
+}

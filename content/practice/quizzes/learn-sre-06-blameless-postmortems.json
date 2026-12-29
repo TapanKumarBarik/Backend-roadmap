@@ -1,0 +1,213 @@
+{
+  "title": "Blameless Post-Mortems and Incident Retrospectives",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/20-sre-practices/06-blameless-postmortems/README.md",
+  "description": "Blameless culture, 5 Whys root-cause excavation, Preventative/Detective/Mitigative action items, recurrence math, and hindsight bias.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the foundational assumption of a blameless post-mortem?",
+      "options": [
+        { "id": "a", "text": "Engineers acted in good faith with the information and tools available; systemic flaws—not humans—cause outages" },
+        { "id": "b", "text": "Nobody is responsible for fixing broken systems" },
+        { "id": "c", "text": "Only hardware failures receive post-mortems" },
+        { "id": "d", "text": "Engineers who cause outages are fired immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Psychological safety encourages early incident reporting and focuses remediation on structural guardrails."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In incident analysis, how does a Proximate Trigger differ from a Systemic Root Cause?",
+      "options": [
+        { "id": "a", "text": "The trigger is the immediate catalyst (e.g., bad config PR), while the root cause is the missing guardrail (e.g., no schema validation or canary gate)" },
+        { "id": "b", "text": "They are identical terms" },
+        { "id": "c", "text": "The trigger is always a human's name" },
+        { "id": "d", "text": "The root cause is always the cloud provider" }
+      ],
+      "answer": ["a"],
+      "explanation": "Drilling past the trigger with 5 Whys reveals why the system allowed a single mistake to cause an outage."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What are the three tiers of post-mortem action items?",
+      "options": [
+        { "id": "a", "text": "Preventative (make failure impossible), Detective (cut MTTD), and Mitigative (cut MTTM)" },
+        { "id": "b", "text": "Blame, Warning, and Firing" },
+        { "id": "c", "text": "Logging, Metrics, and Tracing only" },
+        { "id": "d", "text": "Daily, Weekly, and Monthly" }
+      ],
+      "answer": ["a"],
+      "explanation": "Strong post-mortems combine preventative guardrails with faster detection and faster automated recovery."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which action item is an example of a Preventative fix?",
+      "options": [
+        { "id": "a", "text": "Adding CI JSON schema bounds validation and least-privilege IAM so invalid configs or DROP TABLE cannot reach prod" },
+        { "id": "b", "text": "Adding a Prometheus burn-rate alert" },
+        { "id": "c", "text": "Configuring ArgoCD auto-rollback" },
+        { "id": "d", "text": "Updating the Status Page template" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preventative items eliminate an entire class of failure before it can hit production."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "If a team leaves 4 overdue P0/P1 action items open, each with a 5% monthly recurrence probability, what is the probability of at least one repeat outage in a quarter (3 months)?",
+      "options": [
+        { "id": "a", "text": "5.0%" },
+        { "id": "b", "text": "20.0%" },
+        { "id": "c", "text": "45.96%" },
+        { "id": "d", "text": "100.0%" }
+      ],
+      "answer": ["c"],
+      "explanation": "P_repeat = 1 - (1 - 0.05)^(4 * 3) = 1 - 0.95^12 ≈ 45.96%."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is an 'Action Item Graveyard'?",
+      "options": [
+        { "id": "a", "text": "Post-mortem documents sitting in a wiki while P0/P1 action items lack owners, Jira tickets, or sprint deadlines" },
+        { "id": "b", "text": "A list of completed Jira tickets" },
+        { "id": "c", "text": "An archived Prometheus database" },
+        { "id": "d", "text": "A deleted Kubernetes namespace" }
+      ],
+      "answer": ["a"],
+      "explanation": "A post-mortem is not closed until every P0/P1 item has a named owner, Jira ID, and sprint due date."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A 'Near Miss' that was caught in staging or burned less than 0.1% of error budget should still receive a blameless post-mortem.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Near misses expose the exact same systemic vulnerabilities before a customer-facing SEV-1 occurs."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why should 'Where We Got Lucky' be included in every post-mortem?",
+      "options": [
+        { "id": "a", "text": "It surfaces hidden fragility that avoided catastrophe only by coincidence (e.g., happening at 2 PM instead of 3 AM)" },
+        { "id": "b", "text": "To celebrate skipping tests" },
+        { "id": "c", "text": "To replace the 5 Whys section" },
+        { "id": "d", "text": "To reduce Jira ticket counts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Documenting lucky breaks drives proactive fixes before conditions are less favorable."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the standard closure SLA for P0 preventative action items?",
+      "options": [
+        { "id": "a", "text": "14 days (100% closure SLA; overdue P0s preempt feature work)" },
+        { "id": "b", "text": "180 days" },
+        { "id": "c", "text": "Next fiscal year" },
+        { "id": "d", "text": "No SLA" }
+      ],
+      "answer": ["a"],
+      "explanation": "P0 preventative items carry a 14-day SLA and preempt feature backlog work; P1 items carry a 30-day SLA."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How do you defeat hindsight bias when reconstructing an incident timeline?",
+      "options": [
+        { "id": "a", "text": "Anchor every entry strictly to what responders could observe at that exact UTC timestamp (logs, alerts, Slack messages)" },
+        { "id": "b", "text": "Write the timeline from memory two weeks later" },
+        { "id": "c", "text": "State what responders 'should have known' based on post-outage findings" },
+        { "id": "d", "text": "Omit timestamps completely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Asking 'What made that decision seem reasonable at 14:20 UTC?' prevents unfair hindsight judgment."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why can linear '5 Whys' sometimes be misleading in complex distributed systems?",
+      "options": [
+        { "id": "a", "text": "Outages often stem from multiple simultaneous defense failures (Swiss Cheese Model), requiring a branching tree rather than one linear chain" },
+        { "id": "b", "text": "You are only allowed to ask 'Why' twice" },
+        { "id": "c", "text": "5 Whys only applies to frontend CSS bugs" },
+        { "id": "d", "text": "Distributed systems never have root causes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Branching the 5 Whys tree captures independent contributing factors like bad config + broken canary + alert fatigue."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How should a post-mortem handle an outage triggered by a third-party cloud region failure (e.g., AWS us-east-1)?",
+      "options": [
+        { "id": "a", "text": "Focus 5 Whys on your own architecture's resilience—why did a single-region provider outage take down your users?" },
+        { "id": "b", "text": "Skip the post-mortem because it wasn't your fault" },
+        { "id": "c", "text": "Blame the cloud vendor's engineers by name" },
+        { "id": "d", "text": "Delete all multi-region failover plans" }
+      ],
+      "answer": ["a"],
+      "explanation": "Action items become multi-AZ/multi-region failover, circuit-breaking third-party SDKs, and graceful degradation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "An executive asks 'Whose fault was this, and who was disciplined?' in a post-mortem review. What is the right SRE response?",
+      "options": [
+        { "id": "a", "text": "Explain that blameless policy focuses on systemic fixes (CI validation, IAM, auto-rollback) rather than punishing good-faith human error" },
+        { "id": "b", "text": "Name the junior engineer who merged the PR" },
+        { "id": "c", "text": "Cancel all future post-mortems" },
+        { "id": "d", "text": "Agree to fire the on-call responder" }
+      ],
+      "answer": ["a"],
+      "explanation": "Punishment hides future mistakes; systemic engineering fixes eliminate the failure class."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A Repeat Incident Rate above 5% indicates superficial 5 Whys analysis or ignored post-mortem action items.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If the same root causes keep recurring, systemic remediation is not shipping."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the target SLA for drafting and publishing a SEV-1/SEV-2 post-mortem?",
+      "options": [
+        { "id": "a", "text": "Draft within 24-48 hours; publish within 5 business days" },
+        { "id": "b", "text": "Draft after 30 days; publish within 6 months" },
+        { "id": "c", "text": "Only publish annually" },
+        { "id": "d", "text": "Publish before the outage is mitigated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prompt drafting preserves accurate context while 5-day publication ensures timely review and ticket scheduling."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "If a team has 25 open overdue P1 post-mortem action items, what is the organizational diagnosis?",
+      "options": [
+        { "id": "a", "text": "Zero error-budget governance—feature velocity is overriding reliability debt; pause feature launches until P0/P1 backlog clears" },
+        { "id": "b", "text": "The team is writing too many post-mortems" },
+        { "id": "c", "text": "Prometheus is misconfigured" },
+        { "id": "d", "text": "The team has zero toil" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accumulating P0/P1 remediation debt requires invoking the Error Budget Policy to prioritize reliability."
+    }
+  ]
+}

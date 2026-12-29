@@ -1,0 +1,211 @@
+{
+  "title": "Platform-Level Backup Strategy",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/03-platform-level-backup-strategy/README.md",
+  "description": "Layered AKS recovery (Terraform, GitOps/Velero, VolumeSnapshots, DB WAL/PITR), Azure Recovery Services Vault GRS immutability, Terraform remote state protection, and cross-cluster restore validation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which disaster does multi-region failover NOT protect you from, requiring platform backups instead?",
+      "options": [
+        { "id": "a", "text": "Logical corruption, a bad Helm release pushed via GitOps, or ransomware—all of which replicate to the standby" },
+        { "id": "b", "text": "An entire Azure region going offline" },
+        { "id": "c", "text": "A single Availability Zone losing power" },
+        { "id": "d", "text": "A single pod OOM-kill" }
+      ],
+      "answer": ["a"],
+      "explanation": "Failover protects against a region disappearing; backups protect against bad or deleted contents."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How should an AKS cluster's recovery be decomposed across layers?",
+      "options": [
+        { "id": "a", "text": "Infrastructure via Terraform, K8s objects via GitOps/Velero, and stateful bytes via VolumeSnapshots or DB WAL/PITR" },
+        { "id": "b", "text": "Snapshot every worker node OS disk like a traditional pet VM" },
+        { "id": "c", "text": "Rely solely on `kubectl get all -o yaml` once a year" },
+        { "id": "d", "text": "Store all database files inside container images" }
+      ],
+      "answer": ["a"],
+      "explanation": "AKS nodes are disposable cattle; splitting infra, object state, and stateful bytes gives fast, consistent recovery."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When using `terraform apply` from versioned Git code as a DR recovery mechanism, what is the RPO of the infrastructure layer itself?",
+      "options": [
+        { "id": "a", "text": "Zero (`0`), because Git is the versioned source of truth" },
+        { "id": "b", "text": "24 hours" },
+        { "id": "c", "text": "7 days" },
+        { "id": "d", "text": "Equal to the DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infrastructure definitions in Git have RPO = 0 and RTO equal to `terraform apply` duration, though stateful data still requires its own backup."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which three protections must be enabled on your Terraform remote state storage account?",
+      "options": [
+        { "id": "a", "text": "Blob versioning, soft delete, and Geo-Redundant Storage (`GRS`)" },
+        { "id": "b", "text": "Public anonymous blob access, LRS, and zero retention" },
+        { "id": "c", "text": "Disable TLS and store state in `/tmp`" },
+        { "id": "d", "text": "Only local disk snapshots in one zone" }
+      ],
+      "answer": ["a"],
+      "explanation": "If remote state is lost or corrupted during a disaster, 'redeploy from Terraform' cannot reconcile reality."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When must you configure `GeoRedundant` storage redundancy and Cross-Region Restore on an Azure Recovery Services Vault?",
+      "options": [
+        { "id": "a", "text": "Before protecting any VM or workload item, because vault redundancy locks permanently afterward" },
+        { "id": "b", "text": "After the first 30 daily backups complete" },
+        { "id": "c", "text": "Only during an active regional outage" },
+        { "id": "d", "text": "After deleting all backup policies" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure locks a Recovery Services Vault's storage redundancy once the first item is protected."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "Soft delete on an Azure Recovery Services Vault retains deleted backup data for a grace period to defend against accidental or malicious deletion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Soft delete prevents an attacker or mistaken operator from immediately destroying recovery points."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should you always test Velero or Azure Backup for AKS by restoring into a *different*, fresh cluster?",
+      "options": [
+        { "id": "a", "text": "Restoring into the same cluster does not prove portability or verify recovery from total cluster loss" },
+        { "id": "b", "text": "Velero refuses to restore into any cluster with existing namespaces" },
+        { "id": "c", "text": "Fresh clusters skip PersistentVolume creation" },
+        { "id": "d", "text": "It eliminates the need for a Backup Vault" }
+      ],
+      "answer": ["a"],
+      "explanation": "A backup is only proven for cluster-loss DR when restored cleanly into an independent target cluster."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is a raw Velero `VolumeSnapshot` insufficient as the sole backup strategy for a high-write PostgreSQL database?",
+      "options": [
+        { "id": "a", "text": "Block-level snapshots are crash-consistent (not transactionally aware) and have an RPO equal to the snapshot interval" },
+        { "id": "b", "text": "VolumeSnapshots cannot be stored in Azure" },
+        { "id": "c", "text": "PostgreSQL ignores PersistentVolumes" },
+        { "id": "d", "text": "VolumeSnapshots automatically delete WAL logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Native WAL archiving and PITR provide transactional consistency and seconds-level RPO."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A Velero restore finishes with status `Completed`, yet the restored volume is missing the last 4 hours of writes. What is the cause?",
+      "options": [
+        { "id": "a", "text": "Backup frequency sets the RPO—the restore only reflects state as of the last scheduled snapshot" },
+        { "id": "b", "text": "Velero randomly drops 4 hours of data on every restore" },
+        { "id": "c", "text": "Traffic Manager TTL delayed the restore" },
+        { "id": "d", "text": "GitOps overwrote the PersistentVolume bytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "A green restore job only recovers up to the timestamp (`T0`) of the backup it restored from."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is the correct dependency order when rebuilding an entire AKS platform from scratch after an accidental resource group deletion?",
+      "options": [
+        { "id": "a", "text": "1. Infrastructure (`terraform apply`) -> 2. K8s objects (ArgoCD/Velero) -> 3. Stateful PVs -> 4. Database WAL/PITR" },
+        { "id": "b", "text": "1. Database PITR -> 2. Infrastructure -> 3. K8s objects" },
+        { "id": "c", "text": "1. Velero objects -> 2. `terraform apply` -> 3. Protect TF state" },
+        { "id": "d", "text": "1. Traffic Manager cutover -> 2. `terraform destroy`" }
+      ],
+      "answer": ["a"],
+      "explanation": "You must provision compute/network infrastructure first, then restore cluster manifests, PVs, and database state."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does Azure Backup for AKS back up together via its cluster extension and Backup Vault?",
+      "options": [
+        { "id": "a", "text": "Cluster Kubernetes resources (namespaced objects) and PersistentVolume disk snapshots as a consistent recovery point" },
+        { "id": "b", "text": "Only worker node SSH keys" },
+        { "id": "c", "text": "Only Azure Traffic Manager DNS records" },
+        { "id": "d", "text": "Only Git commit history" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Backup for AKS captures both Kubernetes object manifests and associated PV disk snapshots in one recovery point."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "`terraform apply` alone recovers both your AKS cluster infrastructure and all customer rows inside your database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "IaC recovers empty infrastructure; stateful data must still come from database WAL/PITR backups or volume snapshots."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If your Kubernetes manifests are fully stored in Git and reconciled by ArgoCD, what serves as the backup for those object definitions?",
+      "options": [
+        { "id": "a", "text": "The Git repository itself (`RPO = 0` for declared manifests)" },
+        { "id": "b", "text": "A weekly VM OS snapshot" },
+        { "id": "c", "text": "Local node `/var/log` files" },
+        { "id": "d", "text": "CoreDNS cache" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under GitOps, Git is the authoritative backup for Kubernetes manifests, letting a fresh cluster re-sync declaratively."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What happens to total platform RTO when recovery is composed across Terraform, Velero, and database PITR?",
+      "options": [
+        { "id": "a", "text": "Total RTO is the sequential sum of each dependency-ordered recovery step plus end-to-end verification" },
+        { "id": "b", "text": "Total RTO equals only the fastest step" },
+        { "id": "c", "text": "Total RTO is always zero" },
+        { "id": "d", "text": "Total RTO is set by the DNS TTL alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because steps run in dependency order (infra -> objects -> PVs/DB -> verify), their durations add up."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which FinOps cost trap occurs after running platform backup and Velero restore drills?",
+      "options": [
+        { "id": "a", "text": "Retained GRS recovery points and orphaned PV disk snapshots continue billing until explicitly deleted" },
+        { "id": "b", "text": "Blob versioning deletes all files after 24 hours" },
+        { "id": "c", "text": "`terraform apply` charges per line of HCL" },
+        { "id": "d", "text": "GitOps repositories bill per ArgoCD sync" }
+      ],
+      "answer": ["a"],
+      "explanation": "Recovery points and disk snapshots accrue storage charges continuously unless cleaned up and bounded by sane retention."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A `LocallyRedundant` (LRS) disk snapshot in the same region protects your backups if that entire Azure region goes offline.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Local snapshots stay in the primary region; surviving a regional outage requires a `GeoRedundant` (GRS) vault or cross-region restore."
+    }
+  ]
+}

@@ -1,17 +1,32 @@
 # 04 - Chaos Engineering Concepts
 
-> **Prerequisites:** Multi-region failover & DR runbooks (Modules 00–02), Backup & restore drills (Module 03), Observability stack (`12-observability`), and SLOs & error-budget burn rates (`20-sre`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Platform Engineers.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 5 of 9** · Prerequisites: Multi-region failover & DR runbooks (Modules 00–02), Backup & restore drills (Module 03), Observability stack (`12-observability`), and SLOs & error-budget burn rates (`20-sre`).
+
+> [!sixty]
+> 1. **Chaos engineering is the scientific method, not random breakage.** Every experiment needs a measurable steady-state SLI, a falsifiable hypothesis, a controlled fault, and a comparison against baseline.
+> 2. **Blast radius control makes chaos safe.** Bound the target (one pod/node/zone), bound the traffic (canary slice), time-box the window, and pre-define an abort switch ("big red button").
+> 3. **Observability is a hard precondition.** If your Track 12 dashboards and traces cannot show steady state moving under load, you are not ready to inject faults.
+> 4. **Earn your way to production.** Prove tooling, telemetry, and abort switches in non-prod first; run production chaos only with minimal blast radius during business hours with humans watching.
+> 5. **Slow dependencies reveal more than dead ones.** Pod kills test basic scheduling, whereas injected network latency exposes missing client timeouts, thread-pool exhaustion, and cascading failures.
 
 > [!TIP]
 > **The Golden Rule of Chaos Engineering:** Never inject a fault without a **measurable steady-state SLI**, a **falsifiable hypothesis**, a **bounded blast radius**, and a **pre-rehearsed abort switch** ("big red button")—because fault injection without an experiment design and a stop condition is just causing an outage.
 
----
+## Roadmap
 
-## Why This Matters
+DR plans and backups are beliefs until tested. Chaos engineering turns belief into empirical evidence by injecting controlled, observable failures before an outage exposes hidden single points of failure or missing timeouts.
 
-Everything in modules 00-03 is a recovery mechanism you *believe* works: failover you configured, backups you scheduled, runbooks you wrote. Belief is not evidence. Chaos engineering is the discipline of turning belief into evidence by injecting real failure into a system, in a controlled way, and watching whether it survives the way you think it will. It's the empirical counterpart to DR planning: instead of waiting for an outage to discover your retry logic has a bug or your "highly available" service has a hidden single point of failure, you find out on a Tuesday afternoon with a rollback ready. This module is the concepts; module 05 is the tooling.
+After this lesson you will be able to:
+- Design a 5-step chaos experiment anchored to Track 12 SLIs and Track 20 SLO burn-rate thresholds.
+- Bound blast radius by target scope, traffic slice, time-box, and pre-agreed abort criteria.
+- Follow the non-prod-to-production maturity ramp without causing uncontained incidents.
+- Distinguish pod/node redundancy theatre from true fault-domain isolation and slow-dependency resilience.
+
+> [!key]
+> Chaos engineering turns resilience beliefs into evidence using **steady-state SLIs**, **falsifiable hypotheses**, **bounded blast radius**, and **rehearsed abort switches**—starting small in non-prod before touching production.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -43,6 +58,12 @@ flowchart TD
     GATE -->|Yes within SLO| VALID
     GATE -->|No / Abort tripped| FIX
 ```
+
+> [!model]
+> Think of chaos engineering like **stress-testing a bridge with calibrated sensors**: you measure normal vibration first (steady state), predict how much sway a controlled load will cause (hypothesis), keep emergency jacks ready (abort switch), and fix any hairline crack you discover before rush hour.
+
+> [!pitfall]
+> **"Replica theatre" and unobservable chaos.** Running `replicas: 3` on a single node without `topologySpreadConstraints` or `PodDisruptionBudget` passes a single pod kill yet fails completely on a node drain—and running any fault without working SLI dashboards teaches you nothing.
 
 ### The core principle: experiments, not breakage
 
@@ -663,32 +684,91 @@ Killing a downstream cache pod causes fast `ECONNREFUSED` errors that your fallb
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Chaos Engineering Concepts — Master Cheat Sheet
+> ### 1. The 5-Step Scientific Chaos Loop
+> - **1. Steady State** — Measurable Track 12 SLI (success rate, p99 latency, burn rate)
+> - **2. Hypothesis** — Falsifiable SLO claim ("under fault X, SLI stays >= target")
+> - **3. Inject** — Smallest real fault (pod kill, network delay, CPU/mem stress, zone drain)
+> - **4. Observe** — Compare live metrics and traces against baseline
+> - **5. Learn & Fix** — A disproved hypothesis is the win; remediate and re-test
+>
+> ### 2. Blast Radius Controls
+> - **Target Scope** — One pod, one node, or one AZ (never "everything")
+> - **Traffic Scope** — Canary or single-region slice
+> - **Time-Box + Abort** — Finite duration + pre-agreed SLO burn-rate big red button
+>
+> ### 3. Pre-Flight Checklist
+> - [ ] Verify Track 12 SLI dashboards update in real time before injecting any fault
+> - [ ] Write down exact abort criteria and test the undo command in non-prod first
+> - [ ] Check `topologySpreadConstraints` and `PodDisruptionBudget` to avoid replica theatre
+> - [ ] Schedule production chaos only during business hours with eyes on dashboards
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What are the five steps of a chaos experiment, and what is its actual deliverable?
-2. Why is "we killed a pod and nothing broke" not a chaos experiment?
-3. Define blast radius and name three ways you bound it.
-4. Why must you have an abort switch and its criteria decided *before* starting, not during?
-5. Give the maturity ramp for where to run chaos, and why production is last rather than first.
-6. Name four fault types you can inject and one resilience assumption each tests.
-7. Why is the track-12 observability stack a *precondition* for a chaos experiment, not just a nice-to-have?
-8. In exercise 7, "3 replicas" turned out not to be redundant. Explain how, and the fix.
+## Interview questions
+
+> [!interview]
+> **How do you explain to a skeptical VP that chaos engineering is not "randomly breaking production"?**  
+> Chaos engineering applies the scientific method with strict blast-radius containment. Every experiment starts with a measurable steady-state SLI, a falsifiable hypothesis, a tiny scoped target, a time-box, and a pre-rehearsed abort switch—and it earns its way through non-prod before ever running in production during business hours.
+
+> [!interview]
+> **Why does injecting 5 seconds of network latency onto a dependency often expose worse failures than killing that dependency's pod?**  
+> A dead pod returns `ECONNREFUSED` immediately, which triggers fast error handling. A *slow* dependency holds caller sockets, worker threads, and connection pools open—exposing missing client timeouts and circuit breakers and triggering cascading outages across unrelated routes.
+
+> [!interview]
+> **A service has `replicas: 3` and passes a `kubectl delete pod` test, yet goes 100% down during an AKS node upgrade. Why?**  
+> All three replicas were scheduled onto the same node (or shared a single-instance dependency) with no `topologySpreadConstraints` or `PodDisruptionBudget`. Single-pod deletion tested pod rescheduling, not node-level fault-domain isolation.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Chaos Engineering Concepts Quiz](/practice/quiz/learn-dr-04-chaos-engineering-concepts/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What is the actual deliverable of a chaos experiment?</strong></summary>
 
-1. Define steady state (a measurable SLI) → form a falsifiable hypothesis → inject the smallest real fault → observe and compare to the hypothesis → learn and fix. The deliverable is a validated or invalidated hypothesis (a resilience gap found or confidence gained), not "we broke something."
-2. There's no defined steady-state metric and no falsifiable hypothesis, so neither "nothing broke" nor "something broke" teaches you anything measurable — it's poking, not an experiment.
-3. Blast radius is how much of the system a fault can affect. Bound it by scoping the target (one pod/node/zone), scoping the traffic (a canary/user subset), and time-boxing with an automatic stop — plus an abort switch.
-4. Because during a degrading experiment you won't reason clearly about when to stop; a pre-decided threshold and a rehearsed undo make aborting automatic and fast, which is what keeps a falsified hypothesis a contained incident.
-5. Non-prod one small fault (prove tooling/observability/abort) → non-prod realistic scenarios → production minimal blast radius, business hours, watched. Production is last because it's the only place with real stakes; you earn it by proving the experiment is safe and observable first.
-6. Pod/instance failure (redundancy/self-healing); resource exhaustion (limits/requests, noisy-neighbour isolation); network fault (timeouts/retries/circuit breakers); zone/node failure (anti-affinity/PDB/zone redundancy); dependency/region failure (DR).
-7. Because a chaos experiment's whole value is comparing steady state before and during the fault; without being able to *see* the SLI move you can't tell if the hypothesis held, so if you can't observe it you're not ready to run it.
-8. All three replicas were in one fault domain (same node, or sharing one non-replicated dependency), so a single node drain / dependency failure took them all down — the replica count was theatre. Fix: spread across nodes/zones (topology spread / anti-affinity), add a PodDisruptionBudget, and replicate the backing dependency; then re-run the node-drain experiment.
-
+A **validated or invalidated hypothesis** (empirical evidence of resilience or a newly discovered gap to fix), not simply "we broke a pod."
 </details>
+
+<details>
+<summary><strong>2. Name three ways to bound the blast radius of a chaos experiment.</strong></summary>
+
+Scope the **target** (one pod/node/zone), scope the **traffic** (canary slice), and **time-box** the fault with an automatic stop and pre-agreed abort switch.
+</details>
+
+<details>
+<summary><strong>3. Why must abort criteria be decided *before* starting the experiment?</strong></summary>
+
+During an active degradation, responders hesitate or rationalize; a pre-agreed threshold and rehearsed undo make stopping fast and unambiguous.
+</details>
+
+<details>
+<summary><strong>4. Why is the Track 12 observability stack a precondition for chaos engineering?</strong></summary>
+
+Because you cannot score whether steady state held or degraded if your SLIs and traces cannot see the fault's impact.
+</details>
+
+<details>
+<summary><strong>5. Where should every new chaos experiment be validated first?</strong></summary>
+
+In **non-prod** with the smallest blast radius to prove the tooling, observability, and abort switch before ever graduating to production.
+</details>
+
+<details>
+<summary><strong>6. What makes a chaos experiment pass once NOT permanent proof of resilience?</strong></summary>
+
+Code, configs, and dependencies drift continuously; chaos must be a recurring practice (game days) rather than a one-time certificate.
+</details>
+
+---
+
+## Summary
+
+- **Scientific discipline:** Define steady state, hypothesize in SLO terms, inject the smallest fault, observe, and fix gaps.
+- **Contain the blast radius:** Bound target, traffic, and duration, and rehearse the abort switch before starting.
+- **Progress safely:** Validate tooling and telemetry in non-prod before running watched business-hours experiments in prod.
+- **Hunt real cascades:** Test slow dependencies and node/AZ drains to expose missing timeouts and replica theatre.
 
 ---
 

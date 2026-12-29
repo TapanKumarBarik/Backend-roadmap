@@ -1,0 +1,211 @@
+{
+  "title": "Error Budgets and Release Policies",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/20-sre-practices/02-error-budgets/README.md",
+  "description": "Error budget capacity math, rolling 30-day windows, policy state machines, canary budgeting, and Prometheus recording rules.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A service receives 10,000,000 valid requests over 30 days with a 99.90% availability SLO. How many failed requests are in its Error Budget?",
+      "options": [
+        { "id": "a", "text": "1,000" },
+        { "id": "b", "text": "10,000" },
+        { "id": "c", "text": "100,000" },
+        { "id": "d", "text": "43,200" }
+      ],
+      "answer": ["b"],
+      "explanation": "EB_req = 10,000,000 * (1 - 0.999) = 10,000 failed requests."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If 8,000 of 10,000 allowed failures have occurred, what is the Remaining Error Budget percentage?",
+      "options": [
+        { "id": "a", "text": "80%" },
+        { "id": "b", "text": "20%" },
+        { "id": "c", "text": "8%" },
+        { "id": "d", "text": "0.2%" }
+      ],
+      "answer": ["b"],
+      "explanation": "(1 - 8,000 / 10,000) * 100% = 20%."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why do SRE teams evaluate Error Budgets over a rolling 30-day window instead of calendar months?",
+      "options": [
+        { "id": "a", "text": "Rolling windows recover smoothly day by day and avoid 'First-of-the-Month Deploy Stampedes' caused by abrupt calendar resets" },
+        { "id": "b", "text": "Prometheus only supports 30-day calendar queries" },
+        { "id": "c", "text": "Calendar months have different numbers of seconds" },
+        { "id": "d", "text": "Rolling windows automatically double the error budget" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calendar-month resets freeze teams for weeks after an early outage and then snap back to 100% on the 1st, encouraging risky batch deploys."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens if an Error Budget CI/CD gate blindly blocks ALL deployments when remaining budget is <= 0%?",
+      "options": [
+        { "id": "a", "text": "It blocks emergency rollbacks and P0 CVE security hotfixes needed to stop an active outage" },
+        { "id": "b", "text": "It automatically doubles pod replicas" },
+        { "id": "c", "text": "It resets the rolling 30-day window" },
+        { "id": "d", "text": "It converts the SLO into an SLA" }
+      ],
+      "answer": ["a"],
+      "explanation": "CI/CD gates must inspect deploy_type and always allow `rollback` and `cve` deployments while freezing `feature` deployments."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Advisory-only Error Budget Policies stored in a document without CI/CD enforcement are frequently overridden during high-stakes launches.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Without automated CI/CD enforcement and formal executive sign-off requirements, commercial pressure will override advisory policies."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why are Prometheus Recording Rules used for 30-day Error Budget calculations?",
+      "options": [
+        { "id": "a", "text": "They precompute expensive 30-day rate() queries on a schedule so dashboards and CI/CD gates read them in milliseconds" },
+        { "id": "b", "text": "They delete old metrics to save disk space" },
+        { "id": "c", "text": "They bypass Alertmanager routing" },
+        { "id": "d", "text": "They replace Kubernetes liveness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating 30 days of raw counters on every API call would overload Prometheus; recording rules precompute the ratio every 5 minutes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In a 4-tier Error Budget Policy state machine (Green, Yellow, Orange, Red), what should trigger when budget enters Orange (1%-20% remaining)?",
+      "options": [
+        { "id": "a", "text": "Pause non-essential refactors and require Tech Lead sign-off on deploys" },
+        { "id": "b", "text": "Run unthrottled chaos engineering in production" },
+        { "id": "c", "text": "Delete all Prometheus recording rules" },
+        { "id": "d", "text": "Ignore latency regressions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Orange warns that budget is nearly depleted, tightening deploy scrutiny and pausing risky non-essential work before a full Red freeze."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does a 1% progressive canary with 2-minute automated rollback protect your monthly error budget?",
+      "options": [
+        { "id": "a", "text": "Even a 100% broken build at 1% traffic for 2 minutes consumes only 0.0046% of a 30-day window" },
+        { "id": "b", "text": "Canary errors are excluded from Prometheus counters" },
+        { "id": "c", "text": "It doubles the SLO target automatically" },
+        { "id": "d", "text": "It eliminates the need for unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.01 * (2 / 43,200) = 0.000000463 ≈ 0.0046% of the 30-day budget, bounding blast radius."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "Planned database maintenance windows at 2 AM should be excluded from the Error Budget because users were warned in advance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Users still experience downtime; counting planned maintenance against the error budget incentivizes zero-downtime migrations."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should a shared platform service (like Auth) and downstream product teams handle Error Budgets?",
+      "options": [
+        { "id": "a", "text": "Auth holds a stricter SLO (e.g., 99.99% vs. 99.90%), and downstream services cache/verify locally so Auth blips don't freeze product teams" },
+        { "id": "b", "text": "Auth shares the exact same 99.0% SLO as every downstream service" },
+        { "id": "c", "text": "Auth has no SLO at all" },
+        { "id": "d", "text": "Product teams freeze Auth whenever their own code fails" }
+      ],
+      "answer": ["a"],
+      "explanation": "Core dependencies need tighter SLOs and local resilience (like JWT caching) so failures are attributed fairly."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why is a request-based Error Budget often preferable to a wall-clock time-based budget?",
+      "options": [
+        { "id": "a", "text": "It weights outages by actual user impact—a 5-minute peak-hour outage burns more budget than 5 minutes at 3 AM" },
+        { "id": "b", "text": "It ignores HTTP 500 errors" },
+        { "id": "c", "text": "It never requires Prometheus counters" },
+        { "id": "d", "text": "It guarantees zero downtime" }
+      ],
+      "answer": ["a"],
+      "explanation": "Request-based budgets naturally reflect how many real user interactions were affected."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if you track only an Availability Error Budget and ignore Latency?",
+      "options": [
+        { "id": "a", "text": "A service can return HTTP 200 in 8 seconds, causing users to abandon carts while Availability stays 100%" },
+        { "id": "b", "text": "Availability automatically measures latency too" },
+        { "id": "c", "text": "Prometheus refuses to scrape HTTP 200s" },
+        { "id": "d", "text": "Error budget burns faster when latency is 5ms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Slow HTTP 200s still ruin user experience; always pair Availability and Latency Error Budgets."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "If a team finishes a 30-day window having spent 60% of its error budget on rapid deployments and chaos drills, how should SRE view this?",
+      "options": [
+        { "id": "a", "text": "Healthy—the team balanced velocity and reliability without leaving innovation budget idle" },
+        { "id": "b", "text": "A critical failure requiring an immediate feature freeze" },
+        { "id": "c", "text": "Proof that the SLO is too strict" },
+        { "id": "d", "text": "A reason to fire the release manager" }
+      ],
+      "answer": ["a"],
+      "explanation": "Healthy teams aim to spend 40%-80% of their error budget on releases and resilience testing."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does an Unplanned vs. Planned Burn ratio above 70% unplanned indicate?",
+      "options": [
+        { "id": "a", "text": "Fragile architecture or weak CI/canary gates causing surprise outages to dominate budget spend" },
+        { "id": "b", "text": "Too many chaos engineering drills" },
+        { "id": "c", "text": "An overly generous error budget" },
+        { "id": "d", "text": "Healthy deployment velocity" }
+      ],
+      "answer": ["a"],
+      "explanation": "When unplanned outages eat >70% of the budget, teams lack test/canary safety nets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Grafana, why is `clamp_min(error_budget_remaining, 0)` often used on executive summary gauges while raw negative values are kept in alerts?",
+      "options": [
+        { "id": "a", "text": "Summary gauges display 0% cleanly when exhausted, while raw negative values show how deeply in debt the rolling window is" },
+        { "id": "b", "text": "Prometheus cannot store negative numbers" },
+        { "id": "c", "text": "clamp_min deletes historical errors" },
+        { "id": "d", "text": "Negative values crash Grafana" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clamping to 0% keeps percentage gauges readable while raw negative values tell engineers how long recovery will take."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Frequent executive overrides (> 1 per quarter) of Red Error Budget feature freezes indicate healthy governance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Repeated overrides mean the Error Budget Policy lacks organizational buy-in or the SLO is misaligned with business reality."
+    }
+  ]
+}

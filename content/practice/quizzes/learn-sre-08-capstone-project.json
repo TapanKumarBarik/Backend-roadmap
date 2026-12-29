@@ -1,0 +1,213 @@
+{
+  "title": "Capstone Project: Operating a Production Service as an SRE",
+  "topic": "sre",
+  "difficulty": "advanced",
+  "module": "learn/20-sre-practices/08-capstone-project/README.md",
+  "description": "End-to-end SRE loop: composite availability, 85x chaos burn-rate drills, dual-window auto-reset, CI/CD budget gates, and ICS/post-mortem integration.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "API Gateway (99.95%), Order Service (99.95%), and PostgreSQL (99.99%) sit in series on the checkout path. What is the composite availability?",
+      "options": [
+        { "id": "a", "text": "99.95%" },
+        { "id": "b", "text": "99.89%" },
+        { "id": "c", "text": "99.99%" },
+        { "id": "d", "text": "99.90%" }
+      ],
+      "answer": ["b"],
+      "explanation": "0.9995 * 0.9995 * 0.9999 ≈ 0.99890 (99.89%), which misses a 99.90% customer SLO."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "During chaos drill DRILL-9901, an 8.5% error rate hits a service with a 99.9% SLO (0.1% allowed). What is the Burn Rate?",
+      "options": [
+        { "id": "a", "text": "8.5x" },
+        { "id": "b", "text": "85.0x" },
+        { "id": "c", "text": "14.4x" },
+        { "id": "d", "text": "0.85x" }
+      ],
+      "answer": ["b"],
+      "explanation": "B = 0.085 / 0.001 = 85.0x, exhausting a 30-day budget in 720 / 85 = 8.47 hours."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "After rolling back v1.2.0 in the capstone drill, why does `CapstoneSLOBurnRateFast` clear in under 5 minutes instead of staying firing for an hour?",
+      "options": [
+        { "id": "a", "text": "Because of the AND condition with the 5-minute short window (ratio1h > T AND ratio5m > T)" },
+        { "id": "b", "text": "Because Prometheus deletes 1-hour history on rollback" },
+        { "id": "c", "text": "Because Alertmanager auto-silences all alerts after 5 minutes" },
+        { "id": "d", "text": "Because Kubernetes restarts Prometheus" }
+      ],
+      "answer": ["a"],
+      "explanation": "Once the 5m window drops below 1.44%, the AND gate turns false and the alert auto-resolves."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You run `chaos_drill.sh` and error rate hits 10%, but PagerDuty never rings. Which sequence correctly debugs the pipeline?",
+      "options": [
+        { "id": "a", "text": "Check /metrics scraping (up==1) -> PrometheusRule ruleSelector labels -> Prometheus /api/v1/alerts firing -> Alertmanager /api/v2/alerts route" },
+        { "id": "b", "text": "Delete the Deployment and recreate the cluster" },
+        { "id": "c", "text": "Lower the SLO to 50%" },
+        { "id": "d", "text": "Disable recording rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Walking the telemetry chain from scrape target to rule selector to Alertmanager routing pinpoints the broken link."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Your CI/CD Error Budget Gate sees remaining 30-day budget at -5%, and a critical security hotfix must deploy. What should happen?",
+      "options": [
+        { "id": "a", "text": "Allow the security hotfix via an audited EMERGENCY_OVERRIDE / cve bypass while keeping feature merges frozen" },
+        { "id": "b", "text": "Block the security hotfix for 30 days" },
+        { "id": "c", "text": "Delete the Error Budget Gate permanently" },
+        { "id": "d", "text": "Force-push directly without CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "Error budget gates govern feature velocity, never emergency security patches or rollbacks."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "If three serial dependencies each have a 99.95% SLO, you can safely promise a 99.95% end-to-end SLO to customers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "0.9995^3 = 99.85%, so you must either lower the external SLO to <= 99.85% or harden components to >= 99.985%."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why should HTTP 4xx client errors (400, 404) usually be excluded from Availability SLI error counts?",
+      "options": [
+        { "id": "a", "text": "Client-caused 4xx responses are not server faults; counting them lets bot 404 scans trigger false burn-rate pages" },
+        { "id": "b", "text": "HTTP 404 is faster than HTTP 200" },
+        { "id": "c", "text": "Prometheus cannot count 4xx status codes" },
+        { "id": "d", "text": "Browsers convert 404s to 200s" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only server-side faults (5xx and gateway timeouts) belong in availability error counts."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How do you prevent low-QPS endpoints (5 requests/hour) from firing false 20% error-rate pages on 1 failed request?",
+      "options": [
+        { "id": "a", "text": "Use synthetic blackbox probers for baseline traffic, add a min-RPS guard (> 0.5 RPS), or aggregate SLIs at the service tier" },
+        { "id": "b", "text": "Remove the 5m short window" },
+        { "id": "c", "text": "Set burn rate threshold to 0.1x" },
+        { "id": "d", "text": "Turn off Prometheus during nights" }
+      ],
+      "answer": ["a"],
+      "explanation": "Minimum volume guards and synthetic probers stabilize ratio math on low-traffic routes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "If an error budget hits 0% on Day 5, why don't rolling 30-day windows necessarily freeze teams for 25 days if they fix the root cause?",
+      "options": [
+        { "id": "a", "text": "Rolling windows recover gradually as traffic dilutes and old errors age out, and policies can restore velocity once P0 preventative fixes ship" },
+        { "id": "b", "text": "Rolling windows reset every Monday" },
+        { "id": "c", "text": "Error budgets ignore Day 5 outages" },
+        { "id": "d", "text": "Teams simply delete Prometheus data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Healthy policies avoid perverse incentives to game metrics while rewarding shipped preventative fixes."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What proves to leadership that an automated Error Budget Gate improves rather than slows long-term delivery?",
+      "options": [
+        { "id": "a", "text": "DORA metrics show higher Deployment Frequency and lower Change Failure Rate because teams ship smaller, safer PRs instead of firefighting outages" },
+        { "id": "b", "text": "Zero deployments per quarter" },
+        { "id": "c", "text": "100% unspent error budget every month" },
+        { "id": "d", "text": "Eliminating all automated tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Budget gates + fast rollbacks reduce multi-day firefighting and sustain high deployment frequency."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What are the six steps of the Capstone SRE operational loop in order?",
+      "options": [
+        { "id": "a", "text": "Measure (SLIs/SLOs) -> Gate (CI/CD Budget) -> Alert (MWMBR) -> Command (ICS) -> Learn (Blameless PM) -> Automate (Toil/Capacity)" },
+        { "id": "b", "text": "Deploy -> Pray -> Reboot -> Blame -> Repeat" },
+        { "id": "c", "text": "Alert -> Debug in Prod -> Ignore PM -> Scale 10x" },
+        { "id": "d", "text": "Gate -> Measure -> Delete Metrics -> Ship" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each stage feeds the next to form a closed-loop reliability control system."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the Capstone drill, what is the target mitigation time for executing the rollback under ICS?",
+      "options": [
+        { "id": "a", "text": "< 5 minutes" },
+        { "id": "b", "text": "45 minutes" },
+        { "id": "c", "text": "4 hours" },
+        { "id": "d", "text": "24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calm ICS roles and pre-verified runbooks enable rollback mitigation in under 5 minutes."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does the Capstone pair a 14.4x (1h/5m) P1 rule with a 6.0x (6h/30m) P2 rule?",
+      "options": [
+        { "id": "a", "text": "14.4x catches acute outages within minutes, while 6.0x catches slower partial degradations before they silently drain the monthly budget" },
+        { "id": "b", "text": "To page twice for every single incident" },
+        { "id": "c", "text": "Because 14.4x cannot detect HTTP 500s" },
+        { "id": "d", "text": "To replace Alertmanager" }
+      ],
+      "answer": ["a"],
+      "explanation": "Multi-burn-rate tiers cover both sudden spikes and medium-speed leaks."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Alerting solely on a 1-hour window without a 5-minute short window causes alerts to linger firing for ~50 minutes after a quick rollback.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The 1-hour rolling average stays elevated until old errors slide out; the 5-minute short window enables fast auto-reset."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which artifact verifies that `DRILL-9901` findings turn into permanent reliability improvements?",
+      "options": [
+        { "id": "a", "text": "A blameless post-mortem with 5 Whys and Preventative, Detective, and Mitigative Jira tickets assigned to named owners" },
+        { "id": "b", "text": "A verbal promise in Slack to be more careful" },
+        { "id": "c", "text": "Deleting the chaos_drill.sh script" },
+        { "id": "d", "text": "Disabling the CI/CD gate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Assigned, SLA-bound 3-tier tickets ensure systemic gaps are actually closed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the Capstone, what is the target Availability SLO and Latency SLO?",
+      "options": [
+        { "id": "a", "text": "Availability 99.90% and Latency p99 <= 400ms" },
+        { "id": "b", "text": "Availability 100% and Latency p99 <= 1ms" },
+        { "id": "c", "text": "Availability 95.0% and Latency mean <= 5s" },
+        { "id": "d", "text": "CPU <= 50% only" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Capstone formalizes a 99.90% availability SLO and p99 <= 400ms latency SLO."
+    }
+  ]
+}

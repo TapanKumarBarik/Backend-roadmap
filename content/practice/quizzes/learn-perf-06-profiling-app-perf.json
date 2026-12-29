@@ -1,0 +1,213 @@
+{
+  "title": "Profiling & Application Performance",
+  "topic": "performance",
+  "difficulty": "advanced",
+  "module": "learn/23-performance-and-load-testing/06-profiling-and-application-performance/README.md",
+  "description": "Black-box load testing into white-box profiling, CPU flame graphs, N+1 query elimination, heap diffs, OTel latency tracing, and FinOps scale-vs-fix tradeoffs.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "How do load testing and application profiling complement each other?",
+      "options": [
+        { "id": "a", "text": "Load testing is black-box (finds that/where it is slow under load); profiling is white-box (finds which function or query causes it)" },
+        { "id": "b", "text": "Profiling replaces load testing completely" },
+        { "id": "c", "text": "Load testing only inspects SQL and profiling only inspects CSS" },
+        { "id": "d", "text": "Both run exclusively inside the browser DOM" }
+      ],
+      "answer": ["a"],
+      "explanation": "You need a load test to reproduce realistic pressure and aim the profiler at the hot endpoint."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must you run a CPU profiler *under representative load* rather than on an idle service?",
+      "options": [
+        { "id": "a", "text": "An idle process spends almost no time in request handlers, hiding hot paths and lock contention" },
+        { "id": "b", "text": "Profilers refuse to start unless k6 is installed on the same host" },
+        { "id": "c", "text": "Idle processes have 0 bytes of memory" },
+        { "id": "d", "text": "Flame graphs only render when HTTP 500s occur" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling profilers only capture what is actively executing; without load, the hot path is absent."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a CPU flame graph, what does the horizontal **width** of a box represent?",
+      "options": [
+        { "id": "a", "text": "The share of total sampled CPU time spent in that function and its callees" },
+        { "id": "b", "text": "The number of lines of code in the file" },
+        { "id": "c", "text": "The chronological start-to-end wall-clock timeline of one request" },
+        { "id": "d", "text": "The pod's memory limit in megabytes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flame graphs aggregate stack samples; wide boxes near the top indicate leaf functions consuming CPU directly."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "When pod CPU is near its limit and `p95` is high, which white-box tool should you reach for first?",
+      "options": [
+        { "id": "a", "text": "A sampling CPU profiler and flame graph (e.g., pprof, py-spy, async-profiler)" },
+        { "id": "b", "text": "A CSS linter" },
+        { "id": "c", "text": "Increasing sleep() in k6" },
+        { "id": "d", "text": "Deleting readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "High on-CPU utilization is diagnosed by sampling call stacks to see which functions burn CPU."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When `p95` latency is 900ms but pod CPU is calm (10%), why does a CPU flame graph look mostly empty?",
+      "options": [
+        { "id": "a", "text": "Requests are wait-bound (asleep waiting on DB or downstream HTTP I/O), not on-CPU; use OpenTelemetry tracing instead" },
+        { "id": "b", "text": "The CPU profiler broke the network" },
+        { "id": "c", "text": "CPU profilers only work on JavaScript" },
+        { "id": "d", "text": "The pod is OOMKilled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Sampling CPU profilers only measure on-CPU execution; distributed traces expose off-CPU wait spans."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the **N+1 query problem**?",
+      "options": [
+        { "id": "a", "text": "Fetching N parent rows in 1 query, then looping to issue N separate queries for child records" },
+        { "id": "b", "text": "Running N+1 Kubernetes replicas in a Deployment" },
+        { "id": "c", "text": "Having N+1 stages in a k6 script" },
+        { "id": "d", "text": "Using TLS 1.3 instead of 1.2" }
+      ],
+      "answer": ["a"],
+      "explanation": "N+1 queries scale latency linearly with row count and hold DB pool connections open far longer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In `pg_stat_statements`, what output signature reveals an N+1 query bug?",
+      "options": [
+        { "id": "a", "text": "A single `SELECT ... WHERE id = $1` shape with `calls` in the hundreds per request" },
+        { "id": "b", "text": "A single `SELECT 1` health check" },
+        { "id": "c", "text": "Zero queries recorded" },
+        { "id": "d", "text": "A `CREATE INDEX` statement" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hundreds of identical single-row lookups per parent query is the unmistakable N+1 signature."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What is the proper fix for an N+1 query loop?",
+      "options": [
+        { "id": "a", "text": "Eager-load with a SQL JOIN or a single batched `WHERE id = ANY($1)` / `IN (...)` query" },
+        { "id": "b", "text": "Double the application replica count" },
+        { "id": "c", "text": "Disable connection pooling" },
+        { "id": "d", "text": "Switch from p95 to mean latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Batching or joining collapses N+1 round trips down to 1-2 queries, slashing both latency and pool hold time."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How do you distinguish a true memory leak from high allocation churn during a soak test?",
+      "options": [
+        { "id": "a", "text": "Diff two heap profiles taken hours apart: a leak shows steadily growing retained objects, whereas churn causes GC pauses without unbounded growth" },
+        { "id": "b", "text": "Check whether the Dockerfile uses Alpine" },
+        { "id": "c", "text": "Run a 10-second smoke test" },
+        { "id": "d", "text": "Look only at k6 http_req_blocked" }
+      ],
+      "answer": ["a"],
+      "explanation": "Two-point heap diffs isolate objects that are never garbage-collected across hours of traffic."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "From a FinOps (Track 21) perspective, why is fixing an N+1 query better than scaling out pods to handle the same traffic?",
+      "options": [
+        { "id": "a", "text": "Scaling pods to serve wasteful code creates a permanent recurring cloud bill, while a code fix is a one-time cost that lowers baseline spend" },
+        { "id": "b", "text": "Code fixes are free of engineering time and require no testing" },
+        { "id": "c", "text": "Kubernetes charges per SQL query" },
+        { "id": "d", "text": "Scaling pods is impossible in AKS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fixing wasteful per-request work permanently increases RPS-per-replica and cuts recurring infrastructure cost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When IS scaling infrastructure the right choice over rewriting code?",
+      "options": [
+        { "id": "a", "text": "When the code is already reasonably efficient and traffic growth represents genuine linear work" },
+        { "id": "b", "text": "When an endpoint issues 340 queries per request" },
+        { "id": "c", "text": "When an unbounded global map is leaking memory" },
+        { "id": "d", "text": "When an O(n^2) loop runs on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Throwing hardware at honest, efficient linear load is fast and appropriate."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What problem does **continuous profiling** (Pyroscope, Parca, Grafana Phlare) solve in production?",
+      "options": [
+        { "id": "a", "text": "It captures low-overhead flame graphs continuously so you have profile data from the exact moment an unreproducible production spike occurred" },
+        { "id": "b", "text": "It automatically rewrites slow SQL queries" },
+        { "id": "c", "text": "It replaces Kubernetes HPA" },
+        { "id": "d", "text": "It runs k6 inside the browser" }
+      ],
+      "answer": ["a"],
+      "explanation": "Continuous profiling avoids trying to manually attach a profiler after a transient incident has already ended."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Continuous sampling profilers typically add 50%+ CPU overhead and should never be enabled in production.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Low-frequency sampling profilers typically cost only single-digit-percent CPU overhead."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why does an N+1 bug often pass local dev testing and explode in production?",
+      "options": [
+        { "id": "a", "text": "Dev databases have 3 rows (4 queries), whereas production has 3,000 rows (3,001 queries)" },
+        { "id": "b", "text": "Postgres disables indexes in production" },
+        { "id": "c", "text": "Local laptops have faster network uplinks than AKS" },
+        { "id": "d", "text": "k6 skips loops on localhost" }
+      ],
+      "answer": ["a"],
+      "explanation": "N+1 latency scales linearly with dataset size, making small dev seeds completely hide the bug."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which three observability signals form the complete 'why is it slow' stack in Grafana?",
+      "options": [
+        { "id": "a", "text": "Metrics (when it slowed), Traces (which request path), and Continuous Profiles (which function)" },
+        { "id": "b", "text": "YAML, JSON, and CSV" },
+        { "id": "c", "text": "DNS, DHCP, and ARP" },
+        { "id": "d", "text": "Mean latency, max latency, and pod name" }
+      ],
+      "answer": ["a"],
+      "explanation": "Metrics, distributed traces, and continuous profiles cover time, request path, and code-level execution."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Fixing an N+1 query reduces how long each request holds a database connection, directly relieving Module 05 connection-pool exhaustion.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Fewer round trips per request means connections are returned to the pool much faster."
+    }
+  ]
+}

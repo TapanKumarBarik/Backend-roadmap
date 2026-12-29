@@ -1,0 +1,215 @@
+{
+  "title": "Storage and Data Cost Optimization",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/21-cost-management-and-finops/04-storage-and-data-cost-optimization/README.md",
+  "description": "Orphaned disks/IPs/snapshots, Resource Graph sweeps with Owner tags, Blob Hot/Cool/Cold/Archive lifecycle policies, and Log Analytics ingestion/retention.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why do compute utilization tools (like VM CPU metrics) never catch orphaned managed disks?",
+      "options": [
+        { "id": "a", "text": "Orphaned disks are attached to no VM (`managedBy == null`), so they emit zero compute metrics while billing continuously" },
+        { "id": "b", "text": "Managed disks are free once detached" },
+        { "id": "c", "text": "Azure Advisor hides all storage costs" },
+        { "id": "d", "text": "Disks only bill when a VM is running" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unattached disks left behind by deleted VMs or `reclaimPolicy: Retain` PVCs require deliberate Resource Graph sweeps."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which `az disk list` filter finds unattached (potentially orphaned) managed disks?",
+      "options": [
+        { "id": "a", "text": "--query \"[?managedBy==null]\"" },
+        { "id": "b", "text": "--query \"[?diskSizeGb>0]\"" },
+        { "id": "c", "text": "--query \"[?sku=='Premium_LRS']\"" },
+        { "id": "d", "text": "--query \"[?tags==null]\"" }
+      ],
+      "answer": ["a"],
+      "explanation": "`managedBy == null` (or `diskState == 'Unattached'`) identifies disks not attached to any VM or AKS node."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "You provision a 1 TiB Premium SSD attached to a VM, but only store 40 GiB of files on it. How much capacity are you billed for?",
+      "options": [
+        { "id": "a", "text": "The full 1 TiB provisioned size at Premium SSD rates" },
+        { "id": "b", "text": "Only the 40 GiB of stored bytes" },
+        { "id": "c", "text": "Only when IOPS exceed 5,000" },
+        { "id": "d", "text": "Nothing until 500 GiB is used" }
+      ],
+      "answer": ["a"],
+      "explanation": "Managed disks bill on provisioned size and performance tier, not actual stored bytes."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What are the four Azure Blob access tiers ordered from highest to lowest storage cost?",
+      "options": [
+        { "id": "a", "text": "Hot -> Cool -> Cold -> Archive" },
+        { "id": "b", "text": "Archive -> Cold -> Cool -> Hot" },
+        { "id": "c", "text": "Cool -> Hot -> Archive -> Cold" },
+        { "id": "d", "text": "Hot -> Archive -> Cool -> Cold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Storage cost drops from Hot to Archive, while access cost and minimum retention duration increase."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the key operational catch of Azure Blob `Archive` tier?",
+      "options": [
+        { "id": "a", "text": "It is offline storage—reading requires hours-long rehydration, high retrieval fees, and a 180-day early-deletion minimum" },
+        { "id": "b", "text": "It deletes all data automatically after 30 days" },
+        { "id": "c", "text": "It is only available for managed OS disks" },
+        { "id": "d", "text": "It has zero retrieval latency" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserve Archive solely for compliance data you expect never to read; use Cool (30d) or Cold (90d) for occasionally queried data."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is the scalable way to transition aging blobs across Hot, Cool, Cold, and Archive?",
+      "options": [
+        { "id": "a", "text": "Blob Storage lifecycle management policies (`az storage account management-policy create`)" },
+        { "id": "b", "text": "Manually running `az storage blob set-tier` every Friday" },
+        { "id": "c", "text": "Deleting and recreating the storage account monthly" },
+        { "id": "d", "text": "Disabling HTTPS on the storage account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Lifecycle policies automate tiering and deletion by age/access without manual toil."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does the `Owner` tag from Track 17 make an automated orphan sweep safe?",
+      "options": [
+        { "id": "a", "text": "It tells you which team owns a detached disk so you can confirm it isn't awaiting re-attachment before deleting it" },
+        { "id": "b", "text": "It prevents Azure from billing for the disk" },
+        { "id": "c", "text": "It automatically snapshots the disk every hour" },
+        { "id": "d", "text": "It forces Kubernetes to use `reclaimPolicy: Delete`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checking `Owner` and `timeCreated` (and snapshotting if unsure) prevents accidental data loss during orphan cleanup."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On what two axes does a Log Analytics workspace bill, and which usually dominates?",
+      "options": [
+        { "id": "a", "text": "Ingestion (per GB sent in, usually dominant) and Retention (per GB kept beyond included window)" },
+        { "id": "b", "text": "Number of dashboards and number of users" },
+        { "id": "c", "text": "Public IP count and DNS lookups" },
+        { "id": "d", "text": "Only retention; ingestion is always free" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verbose debug logs and untuned Container Insights ingestion drive most Log Analytics bills."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which three levers cut runaway Log Analytics workspace costs?",
+      "options": [
+        { "id": "a", "text": "Filter noisy debug/probe ingestion, move high-volume tables to Basic/Auxiliary plans, and tune interactive retention + set a `dailyQuotaGb` cap" },
+        { "id": "b", "text": "Increase retention to 730 days and log HTTP bodies at DEBUG level" },
+        { "id": "c", "text": "Move the workspace to Blob Archive tier" },
+        { "id": "d", "text": "Delete all Prometheus recording rules" }
+      ],
+      "answer": ["a"],
+      "explanation": "Controlling ingestion volume, table plans, retention, and daily caps prevents telemetry from dominating your bill."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure Resource Graph predicate finds unattached static Public IP addresses across subscriptions?",
+      "options": [
+        { "id": "a", "text": "type =~ 'microsoft.network/publicipaddresses' and isnull(properties.ipConfiguration)" },
+        { "id": "b", "text": "type =~ 'microsoft.compute/disks' and isnull(properties.managedBy)" },
+        { "id": "c", "text": "type =~ 'microsoft.storage/storageaccounts'" },
+        { "id": "d", "text": "properties.sku == 'Standard'" }
+      ],
+      "answer": ["a"],
+      "explanation": "`isnull(properties.ipConfiguration)` identifies Public IPs not bound to any load balancer, gateway, or NIC."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How did Track 14's Kubernetes `reclaimPolicy: Retain` create a common orphaned-disk trap?",
+      "options": [
+        { "id": "a", "text": "Deleting the StatefulSet PVC leaves the underlying Azure Managed Disk provisioned and billing with `managedBy == null`" },
+        { "id": "b", "text": "It automatically upgrades Standard HDD to Ultra Disk" },
+        { "id": "c", "text": "It deletes the AKS control plane" },
+        { "id": "d", "text": "It moves all blobs to Archive tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use `reclaimPolicy: Delete` for non-critical/ephemeral PVCs and sweep retained disks periodically."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A one-time orphan cleanup sweep is sufficient because orphaned disks and snapshots never re-accumulate.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Orphans, snapshots, and un-tiered logs accumulate continuously; make Resource Graph sweeps recurring and enforce preventive Azure Policies."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Cost Analysis shows steady storage charges in a Resource Group with zero VMs. What is your first hypothesis?",
+      "options": [
+        { "id": "a", "text": "An unattached (orphaned) managed disk or stale snapshots left behind after VM/cluster deletion" },
+        { "id": "b", "text": "A burstable B-series CPU credit charge" },
+        { "id": "c", "text": "A Container App scaling to zero" },
+        { "id": "d", "text": "An Azure Budget notification fee" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verify immediately with `az disk list -g <rg> --query \"[?managedBy==null]\"` and `az snapshot list -g <rg>`."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What is the minimum retention period for `Cool` and `Cold` Blob tiers before early-deletion fees apply?",
+      "options": [
+        { "id": "a", "text": "30 days for Cool; 90 days for Cold" },
+        { "id": "b", "text": "1 day for Cool; 7 days for Cold" },
+        { "id": "c", "text": "180 days for Cool; 365 days for Cold" },
+        { "id": "d", "text": "No minimum retention on any tier" }
+      ],
+      "answer": ["a"],
+      "explanation": "Cool has a 30-day minimum, Cold has 90 days, and Archive has 180 days."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Track 17 Azure Policy helps prevent dev environments from incurring unnecessary disk spend?",
+      "options": [
+        { "id": "a", "text": "Denying `Premium_LRS` or oversized managed disks in `Environment=dev` scopes" },
+        { "id": "b", "text": "Forcing Ultra Disks on all dev VMs" },
+        { "id": "c", "text": "Disabling `Owner` tags in dev" },
+        { "id": "d", "text": "Setting Log Analytics retention to 730 days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Policy guardrails prevent expensive disk SKUs from being provisioned in non-production environments."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Before running `az disk delete` on an unattached disk whose `Owner` is unavailable, what safety step should you take?",
+      "options": [
+        { "id": "a", "text": "Take a snapshot first (cheap insurance) or confirm via `timeCreated` and team sign-off before deleting" },
+        { "id": "b", "text": "Delete all disks in the subscription immediately" },
+        { "id": "c", "text": "Convert the disk to Ultra tier" },
+        { "id": "d", "text": "Remove the `Owner` tag" }
+      ],
+      "answer": ["a"],
+      "explanation": "Snapshotting before deletion protects against accidental data loss if a volume was only temporarily detached."
+    }
+  ]
+}

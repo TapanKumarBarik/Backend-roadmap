@@ -1,0 +1,213 @@
+{
+  "title": "Proving Autoscaling Actually Works",
+  "topic": "performance",
+  "difficulty": "intermediate",
+  "module": "learn/23-performance-and-load-testing/04-proving-autoscaling-works/README.md",
+  "description": "Validating HPA and KEDA under open-model load, four-panel Grafana correlation, I/O-bound CPU blindspots, scaling lag, and classifying outcomes.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why does running `vish/stress` prove the HPA mechanism exists without proving your real app scales?",
+      "options": [
+        { "id": "a", "text": "vish/stress is a pure CPU burner, whereas real I/O-bound apps can saturate latency without triggering CPU thresholds" },
+        { "id": "b", "text": "vish/stress bypasses Kubernetes" },
+        { "id": "c", "text": "HPA only works on vish/stress images" },
+        { "id": "d", "text": "Real apps do not have readiness probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synthetic CPU burners hand a CPU HPA the exact signal it watches; real I/O-bound apps may wait on DBs with low CPU."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which four signals must be correlated on the same timeline to properly validate autoscaling?",
+      "options": [
+        { "id": "a", "text": "Offered RPS, the autoscaler's watched metric, replica count, and client-side p95 latency" },
+        { "id": "b", "text": "Git commits, Docker image size, YAML lines, and mean latency" },
+        { "id": "c", "text": "Disk free space, DNS TTL, TLS expiry, and node kernel version" },
+        { "id": "d", "text": "Only replica count and pod names" }
+      ],
+      "answer": ["a"],
+      "explanation": "All four together show whether load drove the watched metric, replicas scaled in time, and client p95 stayed within SLO."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What happens when a CPU-based HPA (`averageUtilization: 50`) protects an I/O-bound API waiting on slow database queries?",
+      "options": [
+        { "id": "a", "text": "CPU stays calm below 50% while latency climbs, so the HPA never triggers scale-out" },
+        { "id": "b", "text": "The HPA automatically switches to memory utilization" },
+        { "id": "c", "text": "Pods scale to maxReplicas immediately" },
+        { "id": "d", "text": "metrics-server deletes the Deployment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Waiting on network/DB I/O consumes very little CPU, leaving a CPU-based HPA blind to actual request saturation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the correct fix when an I/O-bound API fails to trigger a CPU-based HPA under heavy load?",
+      "options": [
+        { "id": "a", "text": "Scale on a workload-aligned signal such as RPS, in-flight concurrency, or queue depth" },
+        { "id": "b", "text": "Switch the load test to 5 closed-model VUs" },
+        { "id": "c", "text": "Remove readiness probes" },
+        { "id": "d", "text": "Raise the CPU target from 50% to 95%" }
+      ],
+      "answer": ["a"],
+      "explanation": "I/O-bound services saturate on concurrency, RPS, or queue depth rather than CPU."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which components contribute to **scaling lag** between traffic arriving and new pods serving requests?",
+      "options": [
+        { "id": "a", "text": "Metric scrape interval, HPA ~15s sync loop, pod scheduling, image pull, and readiness probe warmup" },
+        { "id": "b", "text": "Only JavaScript garbage collection" },
+        { "id": "c", "text": "Only Terraform state locking" },
+        { "id": "d", "text": "Only k6 SharedArray parsing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every link in the scrape → evaluate → schedule → pull → ready chain adds latency before new capacity absorbs traffic."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "During a spike test, replicas scale from 2 to 8, but `p95` breaches the SLO for 90 seconds before recovering. What is the diagnosis?",
+      "options": [
+        { "id": "a", "text": "Outcome 2 (scaling lag): the mechanism works, but pods start too slowly for a spike; raise minReplicas headroom or use a faster signal" },
+        { "id": "b", "text": "Outcome 1: total success, no action needed" },
+        { "id": "c", "text": "The HPA is deleted" },
+        { "id": "d", "text": "k6 thresholds are inverted" }
+      ],
+      "answer": ["a"],
+      "explanation": "When scaling works but too slowly for the ramp shape, baseline headroom (minReplicas) or faster signals are needed."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Replicas climb all the way to `maxReplicas`, yet client `p95` remains degraded. What does this indicate?",
+      "options": [
+        { "id": "a", "text": "Outcome 3: a downstream bottleneck (DB pool, DB CPU, or rate limit) that more app pods cannot fix" },
+        { "id": "b", "text": "The app needs fewer readiness probes" },
+        { "id": "c", "text": "The load test used too few engines" },
+        { "id": "d", "text": "The SLO was met" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hitting maxReplicas without latency recovery signals a bottleneck downstream of the scaled tier."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: A KEDA HTTP `concurrentRequests` rule can under-scale a very fast sub-10ms API even at high RPS.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "By Little's Law (L = λW), fast responses (tiny W) keep in-flight concurrency (L) low even when RPS (λ) is large."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why should you avoid closed-model VU tests when proving autoscaling?",
+      "options": [
+        { "id": "a", "text": "As latency rises, closed-model VUs back off offered RPS, preventing the watched metric from crossing its scale-out threshold" },
+        { "id": "b", "text": "Closed-model VUs cannot call Kubernetes services" },
+        { "id": "c", "text": "Grafana cannot graph closed-model tests" },
+        { "id": "d", "text": "Closed-model VUs bypass ingress controllers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Open arrival-rate tests keep pressure constant while pods struggle, properly triggering and testing the autoscaler."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does Outcome 1 ('Scaled & SLO Held') look like on the correlated timeline?",
+      "options": [
+        { "id": "a", "text": "RPS rises, watched metric crosses target, replicas climb, and p95 stays below the SLO throughout ramp and hold" },
+        { "id": "b", "text": "Replicas stay at minReplicas while p95 hits 5 seconds" },
+        { "id": "c", "text": "Replicas hit maxReplicas and errors hit 50%" },
+        { "id": "d", "text": "Offered RPS drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scaling is only a true success when client-side SLOs remain healthy across the entire test."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does Azure Load Testing with App Components (or a Prometheus-fed Grafana) beat running `kubectl get hpa -w` in a terminal?",
+      "options": [
+        { "id": "a", "text": "It aligns client RPS/p95 and server metrics/replicas on the exact same synchronized timeline" },
+        { "id": "b", "text": "kubectl get hpa -w deletes pods" },
+        { "id": "c", "text": "Grafana automatically edits HPA YAML" },
+        { "id": "d", "text": "ALT waives Kubernetes CPU limits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Synchronized timelines eliminate guesswork when comparing when load arrived versus when pods scaled."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In KEDA, what does 'failing closed and silent' mean when a `queueLength` threshold is mis-tuned too high?",
+      "options": [
+        { "id": "a", "text": "The rule is valid and authenticated, so no errors appear, yet KEDA holds replicas at minReplicas while latency climbs" },
+        { "id": "b", "text": "KEDA deletes the Container App" },
+        { "id": "c", "text": "KEDA scales to 1,000 replicas immediately" },
+        { "id": "d", "text": "KEDA disables HTTPS" }
+      ],
+      "answer": ["a"],
+      "explanation": "A valid but mis-tuned threshold emits no config error; only a realistic load test reveals it never trips."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: If a spike test ramps 10x in 5 seconds, even a well-configured HPA with zero headroom at `minReplicas: 1` will usually breach a 300ms SLO during pod startup.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Pods cannot be scraped, scheduled, pulled, and marked ready in 5 seconds; spikes require minReplicas headroom."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Prometheus metric is typically compared against `requests.cpu` to verify CPU-based HPA utilization?",
+      "options": [
+        { "id": "a", "text": "container_cpu_usage_seconds_total" },
+        { "id": "b", "text": "http_req_duration" },
+        { "id": "c", "text": "kube_pod_deleted" },
+        { "id": "d", "text": "node_disk_io_now" }
+      ],
+      "answer": ["a"],
+      "explanation": "HPA computes utilization as container_cpu_usage_seconds_total rate divided by the pod's CPU request."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the purpose of exposing an `in_flight` / concurrency gauge or RPS counter from your application?",
+      "options": [
+        { "id": "a", "text": "To give HPA/KEDA a direct saturation signal for I/O-bound workloads where CPU stays low" },
+        { "id": "b", "text": "To replace readiness probes" },
+        { "id": "c", "text": "To bypass TLS" },
+        { "id": "d", "text": "To slow down k6" }
+      ],
+      "answer": ["a"],
+      "explanation": "Custom concurrency or RPS metrics reflect actual I/O-bound pressure immediately."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When `achieved http_reqs` in k6 falls far below your `ramping-arrival-rate` stage target, what should you check?",
+      "options": [
+        { "id": "a", "text": "Whether k6 hit maxVUs or generator CPU saturation" },
+        { "id": "b", "text": "Whether Grafana dark mode is enabled" },
+        { "id": "c", "text": "Whether YAML comments are too long" },
+        { "id": "d", "text": "Whether git branch is main" }
+      ],
+      "answer": ["a"],
+      "explanation": "If k6 cannot sustain the scheduled arrival rate, either maxVUs was too low or the generator saturated."
+    }
+  ]
+}

@@ -1,11 +1,34 @@
 # Designing a Golden Path
 
-> **Prerequisites:** [Module 00](../00-platform-engineering-concepts/README.md) plus core delivery, infra, security, and observability foundations ([Track 02](../../02-docker/README.md), [Track 09](../../09-terraform-on-azure/README.md), [Track 10](../../10-cicd-and-gitops/README.md), [Track 11](../../11-security-deep-dive/README.md), [Track 12](../../12-observability-deep-dive/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, Backend Engineers, DevOps/SRE Engineers.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 2 of 9** · Prerequisites: Platform Concepts (`learn/24-platform-engineering`), Docker (`learn/02-docker`), Terraform (`learn/09-terraform-on-azure`), CI/CD (`learn/10-cicd-and-gitops`), Security (`learn/11-security-deep-dive`), Observability (`learn/12-observability-deep-dive`)
+
+> [!sixty]
+> 1. **A golden path is an executable, versioned template—not a wiki page.** Developers supply minimal parameters (`serviceName`, `team`, `costCenter`, `port`) and receive a fully wired service bundle.
+> 2. **It composes Tracks 02–21 into one contract.** Multi-stage Dockerfile, Terraform namespace + Managed Identity, CI + Trivy + SBOM + ArgoCD `Application`, OTel + `ServiceMonitor`, starter SLO, and cost tags all land together.
+> 3. **Opinionated defaults cover 80% while bounded overrides serve the 20%.** A default developers can override when needed is a gift; a rigid default with no escape is a wall.
+> 4. **Templates are production code.** Version them (`v1`/`v2`), test their rendered output, and validate the *deployed runtime*—never confuse a green scaffold with a healthy pod.
+> 5. **Define template scope up front.** Separate distinct archetypes (HTTP API vs. event-driven worker) instead of letting one template silently emit broken edge-case configs.
 
 > [!TIP]
 > **The Golden Rule of Golden Path Design:** Deliver every golden path as an **executable, versioned template** rather than a wiki page, lock in **opinionated defaults** (hardened base image, failing security gates, OTel, starter SLO, and cost tags) for the 80% case while leaving a bounded override path for the 20%, and always validate the **deployed runtime**—never confuse a green scaffold or green CI run with a working service.
+
+---
+
+## Roadmap
+
+A paved road stays abstract until you turn it into a concrete, executable template. In this lesson you will compose Docker, Terraform, CI/CD, GitOps, security, observability, SLOs, and FinOps tags into a single golden-path service template.
+
+After this lecture you will be able to:
+- Define a minimal developer input contract (`serviceName`, `team`, `costCenter`, `port`) that renders a complete production-ready bundle.
+- Map each emitted artifact back to its underlying capability (Dockerfile, Terraform, ArgoCD, Trivy/SBOM, OTel, starter SLO, cost tags).
+- Balance opinionated 80% defaults with bounded parameter overrides and explicit archetype boundaries.
+- Validate the *deployed runtime* of a scaffolded service rather than stopping at a green template render or CI build.
+
+> [!key]
+> Deliver every golden path as a versioned, executable template that composes security, observability, GitOps, SLOs, and cost tags by default—and always verify the deployed runtime, not just the render.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -83,6 +106,12 @@ The developer sees none of that plumbing — they see "I got a service." That in
 Any golden path handles the happy path — a stateless HTTP service with default everything. The real design skill shows up at the edges: a service that needs a database ([track 14](../../14-databases-and-stateful-workloads/README.md)), one that's event-driven rather than request/response ([track 15](../../15-messaging-and-event-driven-architecture/README.md)), one that needs a public API through a gateway ([track 19](../../19-api-management/README.md)), or one in a regulated landing zone with stricter policy ([track 17](../../17-governance-at-scale/README.md)). A path that only works for the happy path and breaks — or silently produces something broken — for a real team's variation is worse than no path, because it erodes trust.
 
 Good golden-path design therefore means deciding, *up front and explicitly*, its scope: which variations it supports as parameters, which it supports as *separate* paths ("new event-driven service" vs. "new HTTP service"), and which it doesn't support at all (the off-ramp from module 00). The failure mode to hunt for is the template that *appears* to succeed but emits something subtly wrong for the edge case — a broken deploy is loud, but a service scaffolded without the right policy or without a database connection string is a quiet trap that surfaces in production. You'll build and fix exactly that in the exercises.
+
+> [!model]
+> Think of a golden-path template like **a pre-wired commercial kitchen module**: the chef (app developer) picks the restaurant name and menu style, and the module arrives with non-root plumbing, fire suppression (Trivy/OPA), utility meters (OTel + cost tags), and health-inspection gauges (starter SLO) already connected.
+
+> [!pitfall]
+> **Treating a green template render or passing CI image build as proof the golden path works.** A scaffolded service can render clean YAML and pass unit tests while still `CrashLoopBackOff`-ing in AKS due to a missing `USER` UID, mismatched `containerPort`, or unattached Managed Identity.
 
 ---
 
@@ -563,6 +592,90 @@ Write down your answer to each question before expanding it — checking without
 7. A template renders a *copy* at scaffold time; there's no live link back. When the template improves, existing services are unaffected because they were forked from the old version — so quality drifts unless you rescaffold, backport, or run an automated update bot (module 07's drift problem).
 
 </details>
+
+---
+
+> [!cheatsheet] Designing a Golden Path — Master Cheat Sheet
+> ### 1. Golden Path Composition Map
+> - **Container (Track 02/11)**: Multi-stage non-root `Dockerfile`, pinned base image.
+> - **Delivery (Track 10/18)**: CI build/test/Trivy/SBOM workflow + ArgoCD `Application` manifest.
+> - **Infra & Identity (Track 09/16/21)**: Terraform namespace/ACA module + Managed Identity + `cost-center` tags.
+> - **Reliability (Track 12/20)**: OTel SDK wiring + Prometheus `ServiceMonitor` + starter SLO & burn-rate alert.
+>
+> ### 2. Design Principles
+> - **Minimal input contract**: Ask only for `serviceName`, `team`, `costCenter`, `port` (and bounded overrides).
+> - **Versioned & tested**: Treat templates like production code with CI smoke-deploys.
+>
+> ### 3. Pre-Release Template Checklist
+> - [ ] Non-root container user and pinned base digest enforced
+> - [ ] Trivy/secret-scan CI gates fail on critical CVEs (never `continue-on-error: true`)
+> - [ ] Scaffolded service actually deploys and passes `/healthz` in a live cluster
+
+---
+
+## Interview questions
+
+> [!interview]
+> **What belongs in a "new HTTP microservice" golden-path template, and what should the developer have to supply?**  
+> The developer should supply only identity/routing inputs (`serviceName`, `team`, `costCenter`, `port`, and optional bounded overrides). The template supplies the non-root Dockerfile, CI pipeline with Trivy/SBOM, ArgoCD `Application`, Terraform namespace + Managed Identity + cost tags, OTel + `ServiceMonitor`, and a starter SLO.
+
+> [!interview]
+> **Why is a wiki page titled "How to Deploy a Service" not a golden path?**  
+> Wikis drift out of date and force every developer to manually reassemble dozens of steps, inviting copy-paste mistakes and configuration drift. An executable, versioned template turns standards into a single repeatable artifact where fixes benefit every future service automatically.
+
+> [!interview]
+> **How do you handle edge cases like stateful databases or event-driven workers without bloating one giant template?**  
+> Define explicit template scope up front: keep bounded parameter overrides for common variations, create separate focused templates for distinct archetypes (e.g., "HTTP API" vs. "Event Worker"), and route truly bespoke workloads to the platform's documented off-ramp.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Designing a Golden Path Quiz](/practice/quiz/learn-plat-01-designing-golden-path/).
+
+<details>
+<summary><strong>1. Why should a golden path be delivered as a versioned template rather than a Confluence/wiki checklist?</strong></summary>
+
+Executable templates eliminate manual reassembly toil, enforce consistent defaults automatically, and let the platform team roll out improvements cleanly across versions.
+</details>
+
+<details>
+<summary><strong>2. What is the 80/20 rule of opinionated defaults in golden-path design?</strong></summary>
+
+Lock in sensible, secure defaults for the ~80% common case while providing bounded parameter overrides so the ~20% with legitimate variations don't have to abandon the path.
+</details>
+
+<details>
+<summary><strong>3. Which tracks are composed into a single HTTP service golden path?</strong></summary>
+
+Docker (02), Terraform (09), CI/CD & GitOps (10), Security/Supply Chain (11/18), Observability (12), Identity (16), SRE SLOs (20), and FinOps tags (21).
+</details>
+
+<details>
+<summary><strong>4. Why is a green template render and green CI build NOT enough to validate a golden-path change?</strong></summary>
+
+Runtime issues—like a non-root UID permission error, wrong `containerPort`, or missing Managed Identity binding—only surface when the scaffolded service is actually deployed and probed.
+</details>
+
+<details>
+<summary><strong>5. What happens when a single golden-path template tries to support every possible edge case via dozens of booleans?</strong></summary>
+
+It becomes brittle and silently emits broken configurations; instead, split distinct archetypes into separate templates and leave true outliers on the off-ramp.
+</details>
+
+<details>
+<summary><strong>6. True or False: Setting `continue-on-error: true` on a golden-path Trivy vulnerability scan is a safe way to improve developer experience.</strong></summary>
+
+False. Silently ignoring failing security gates defeats the safety guarantees of the paved road.
+</details>
+
+---
+
+## Summary
+
+- **A golden path composes Tracks 02–21** into a single executable, versioned template with minimal developer inputs.
+- **Opinionated defaults + bounded overrides** standardize the 80% case without forcing teams into a rigid box.
+- **Scope templates by archetype** and test the **live deployed runtime** of every template version before releasing it.
 
 ---
 

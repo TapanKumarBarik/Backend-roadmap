@@ -1,0 +1,213 @@
+{
+  "title": "Performance Testing in CI/CD",
+  "topic": "performance",
+  "difficulty": "intermediate",
+  "module": "learn/23-performance-and-load-testing/07-performance-testing-in-cicd/README.md",
+  "description": "Two-tier CI performance gating, ephemeral PR environments, if: always() teardown, headroom-buffered thresholds against flakiness, and summary artifacts.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should a full 30-minute peak/autoscaling load test NOT run on every pull request?",
+      "options": [
+        { "id": "a", "text": "It is too slow and expensive for per-PR feedback, driving developers to bypass CI; run a fast ~90s gate on PRs and full suites on a schedule" },
+        { "id": "b", "text": "k6 cannot run inside GitHub Actions" },
+        { "id": "c", "text": "GitHub Actions deletes repositories after 10 minutes" },
+        { "id": "d", "text": "Thresholds do not work in CI" }
+      ],
+      "answer": ["a"],
+      "explanation": "A two-tier strategy keeps PRs fast (~90s modest load) while reserving heavy capacity tests for nightly or release schedules."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What makes the exact same k6 script from Module 01 work seamlessly as a CI merge gate?",
+      "options": [
+        { "id": "a", "text": "Parameterizing the target with `-e BASE_URL=...` and letting `options.thresholds` drive a non-zero exit code on breach" },
+        { "id": "b", "text": "Hard-coding localhost:8080" },
+        { "id": "c", "text": "Using check() without thresholds" },
+        { "id": "d", "text": "Running k6 only manually on a laptop" }
+      ],
+      "answer": ["a"],
+      "explanation": "CI steps gate merges on non-zero exit codes, and __ENV.BASE_URL points the script at the ephemeral deployment."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Where in a CI/CD pipeline does a per-PR performance gate run?",
+      "options": [
+        { "id": "a", "text": "After deploying the built artifact to an ephemeral environment and before merging/promoting to production" },
+        { "id": "b", "text": "Before compiling or building the container image" },
+        { "id": "c", "text": "Only after production users report an outage" },
+        { "id": "d", "text": "Inside the unit-test mock suite with no running server" }
+      ],
+      "answer": ["a"],
+      "explanation": "The gate must test the real built artifact deployed to a disposable environment."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is `if: always()` essential on the ephemeral environment teardown step in GitHub Actions?",
+      "options": [
+        { "id": "a", "text": "If the k6 gate fails (exits non-zero), default steps after it are skipped—leaving ephemeral cloud resources running and billing" },
+        { "id": "b", "text": "It speeds up Docker builds by 10x" },
+        { "id": "c", "text": "It converts k6 thresholds to warnings" },
+        { "id": "d", "text": "It is required for YAML syntax" }
+      ],
+      "answer": ["a"],
+      "explanation": "if: always() guarantees cleanup runs even when the performance gate blocks the PR."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the biggest danger of a **flaky** CI performance gate that fails randomly on shared runners?",
+      "options": [
+        { "id": "a", "text": "Developers lose trust and reflexively re-run or bypass it, letting real regressions ship" },
+        { "id": "b", "text": "k6 deletes the git history" },
+        { "id": "c", "text": "Azure Load Testing shuts down all regions" },
+        { "id": "d", "text": "Unit tests stop running" }
+      ],
+      "answer": ["a"],
+      "explanation": "A noisy gate trains engineers to ignore red builds."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you defend a per-PR k6 gate against shared CI runner CPU/network noise?",
+      "options": [
+        { "id": "a", "text": "Buffer absolute percentile thresholds with noise headroom, include a brief warm-up, and run long enough (~90s) to smooth variance" },
+        { "id": "b", "text": "Gate on mean latency over 2 seconds" },
+        { "id": "c", "text": "Use a razor-thin 1% relative threshold on a 5-second run" },
+        { "id": "d", "text": "Remove all thresholds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Headroom-buffered absolute gates plus warm-up and ~90s duration prevent false positives on noisy shared runners."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the difference between an **absolute** threshold and a **relative-to-baseline** threshold in CI?",
+      "options": [
+        { "id": "a", "text": "Absolute gates against a fixed SLO contract (e.g. p95 < 400ms); relative gates against % slowdown vs. the last good run" },
+        { "id": "b", "text": "Absolute only checks errors; relative only checks CPU" },
+        { "id": "c", "text": "Relative thresholds never fail" },
+        { "id": "d", "text": "They are identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relative thresholds catch smaller regressions earlier but require a low-noise environment like a dedicated/scheduled runner."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: Because CI runners are fast, you can safely omit `http_req_failed` from a per-PR k6 threshold.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Fast 500/503 error responses would still pass a latency-only gate; always pair latency with http_req_failed."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which k6 flag exports machine-readable threshold and percentile results for CI artifact upload?",
+      "options": [
+        { "id": "a", "text": "--summary-export summary.json" },
+        { "id": "b", "text": "--quiet" },
+        { "id": "c", "text": "--no-thresholds" },
+        { "id": "d", "text": "--vus 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "--summary-export writes structured JSON results you can upload as an artifact or format into PR comments."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should a failed CI performance gate name the offending endpoint and delta (e.g. `/checkout p95 620ms > 400ms`)?",
+      "options": [
+        { "id": "a", "text": "So developers can jump straight to the regressed route instead of guessing why exit code 99 happened" },
+        { "id": "b", "text": "So GitHub Actions skips teardown" },
+        { "id": "c", "text": "So k6 disables sleep()" },
+        { "id": "d", "text": "So Docker caches are invalidated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Actionable diagnostics reduce frustration and keep teams respecting the gate."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Where do sensitive relative-to-baseline regression comparisons belong?",
+      "options": [
+        { "id": "a", "text": "On a controlled scheduled runner or dedicated performance environment with low variance" },
+        { "id": "b", "text": "On congested free shared runners with a 3-second test" },
+        { "id": "c", "text": "Only in developer laptops without CI" },
+        { "id": "d", "text": "Nowhere; baselines are never useful" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low-noise environments prevent runner jitter from triggering false baseline-comparison failures."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happens if you include cold-start warm-up seconds in your CI gate's threshold window?",
+      "options": [
+        { "id": "a", "text": "Cold caches and JIT compilation inflate p95, causing flaky gate failures unrelated to code regressions" },
+        { "id": "b", "text": "Warm-up makes p95 artificially faster" },
+        { "id": "c", "text": "k6 skips thresholds automatically" },
+        { "id": "d", "text": "Ephemeral namespaces delete themselves early" }
+      ],
+      "answer": ["a"],
+      "explanation": "Separate a brief warm-up from the steady-state measurement window."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Using SHA-keyed ephemeral namespaces (e.g., `pr-<sha>`) lets concurrent PR pipelines run performance gates without colliding.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Unique per-PR namespaces isolate deployments and clean up independently."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the war story, why did engineers start clicking 'Re-run' and ignoring the performance gate?",
+      "options": [
+        { "id": "a", "text": "The gate used a tight threshold on noisy shared runners without warm-up or headroom, causing frequent false reds" },
+        { "id": "b", "text": "k6 was too fast" },
+        { "id": "c", "text": "The gate passed 100% of the time" },
+        { "id": "d", "text": "GitHub Actions blocked YAML files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flakiness destroys confidence in CI gates."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two test tiers together give full coverage without slowing down PRs?",
+      "options": [
+        { "id": "a", "text": "Fast (~90s) per-PR regression gate + scheduled nightly/release capacity & autoscaling suite" },
+        { "id": "b", "text": "Manual curl loops + mean latency" },
+        { "id": "c", "text": "Unit tests only + production outage alerts" },
+        { "id": "d", "text": "Soak tests on every commit" }
+      ],
+      "answer": ["a"],
+      "explanation": "Combining fast PR gates with scheduled full-scale runs balances velocity and thoroughness."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What should happen to `--summary-export summary.json` in GitHub Actions even if the k6 step fails?",
+      "options": [
+        { "id": "a", "text": "Upload it as a workflow artifact using `if: always()` so engineers can inspect the exact metrics" },
+        { "id": "b", "text": "Delete it immediately without printing anything" },
+        { "id": "c", "text": "Commit it to main" },
+        { "id": "d", "text": "Ignore it" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preserving the summary artifact on failure gives immediate visibility into what regressed."
+    }
+  ]
+}

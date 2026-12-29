@@ -1,0 +1,213 @@
+{
+  "title": "Game Days and DR Drills",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/06-game-days-and-dr-drills/README.md",
+  "description": "Scheduled game days, the five incident roles, human detection and declaration lag vs technical recovery, combining chaos with DR runbooks, blameless postmortems, and drill teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What distinguishes a game day from one engineer running a failover script or `kubectl delete pod`?",
+      "options": [
+        { "id": "a", "text": "A game day is scheduled, scenario-driven, and exercises the full team through the real Track 20 incident-response process with roles and a blameless postmortem" },
+        { "id": "b", "text": "A game day is always an unannounced production outage" },
+        { "id": "c", "text": "A game day skips communication and observation" },
+        { "id": "d", "text": "A game day never uses a written scenario" }
+      ],
+      "answer": ["a"],
+      "explanation": "Game days train organizational coordination, handoffs, and communication alongside technical recovery."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a real outage, which three intervals sum to `Actual RTO`?",
+      "options": [
+        { "id": "a", "text": "Detection Lag + Declaration Lag + Technical Recovery Time" },
+        { "id": "b", "text": "DNS TTL + ACR Pull Time only" },
+        { "id": "c", "text": "Terraform Init + Plan only" },
+        { "id": "d", "text": "Postmortem Writing + Sprint Planning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Human detection and declaration lag often dominate total customer-facing downtime."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A database and DNS failover script finishes in 8 minutes, yet the quarterly game day clocks a 34-minute outage. Where did the other 26 minutes likely go?",
+      "options": [
+        { "id": "a", "text": "Detection lag (e.g., alerts routed to a muted channel) and declaration lag (waiting for Incident Commander handoff)" },
+        { "id": "b", "text": "Kubernetes `PodDisruptionBudget` YAML parsing" },
+        { "id": "c", "text": "Azure Paired Region maintenance" },
+        { "id": "d", "text": "Git commit signing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Solo technical drills miss organizational alert routing and decision delays that game days expose."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which game-day role designs the scenario, injects the fault, and holds the abort switch?",
+      "options": [
+        { "id": "a", "text": "Facilitator ('Master of Disaster')" },
+        { "id": "b", "text": "Scribe" },
+        { "id": "c", "text": "Communications Lead" },
+        { "id": "d", "text": "Operations Responder" }
+      ],
+      "answer": ["a"],
+      "explanation": "The Facilitator orchestrates the exercise and owns the big red button to abort safely."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why is the Scribe role critical during a game day?",
+      "options": [
+        { "id": "a", "text": "The Scribe timestamps every alert, decision, and action—providing objective data to separate human lag from technical recovery" },
+        { "id": "b", "text": "The Scribe runs `terraform destroy` mid-incident" },
+        { "id": "c", "text": "The Scribe replaces the Incident Commander's authority" },
+        { "id": "d", "text": "The Scribe disables Prometheus alerts" }
+      ],
+      "answer": ["a"],
+      "explanation": "Accurate timestamps form the raw timeline for the drill report and blameless postmortem."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which game-day role owns declaring the incident and making failover or abort decisions?",
+      "options": [
+        { "id": "a", "text": "Incident Commander (IC)" },
+        { "id": "b", "text": "Scribe" },
+        { "id": "c", "text": "Facilitator" },
+        { "id": "d", "text": "External Customer" }
+      ],
+      "answer": ["a"],
+      "explanation": "The IC coordinates the response and owns high-stakes decisions; rotating ICs builds team bench depth."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "Running surprise, unannounced game days in production is a best practice because it keeps on-call engineers alert.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Surprise production chaos destroys trust and risks real customer harm; game days must be scheduled, communicated, and proven in staging first."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What two categories of hypotheses does a mature game-day scenario test?",
+      "options": [
+        { "id": "a", "text": "System hypotheses (e.g., SLI stays >= SLO) and team/process hypotheses (e.g., detect <= 5m, declare <= 10m)" },
+        { "id": "b", "text": "Only CPU clock speed and disk size" },
+        { "id": "c", "text": "Only Terraform syntax formatting" },
+        { "id": "d", "text": "Only Azure billing invoice dates" }
+      ],
+      "answer": ["a"],
+      "explanation": "Game days validate both technical resilience and organizational response SLOs."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How does a canonical game day synthesize Module 05, Track 20, Module 02, and Track 12?",
+      "options": [
+        { "id": "a", "text": "Facilitator injects a Module 05 fault -> Track 20 burn-rate alert triggers IC & roles -> Ops executes Module 02 DR runbook -> Track 12 verifies user journeys" },
+        { "id": "b", "text": "Skip alerts -> run `terraform destroy` -> write a blameful report" },
+        { "id": "c", "text": "Disable Chaos Mesh -> leave secondary cluster running permanently" },
+        { "id": "d", "text": "Run only `kubectl get pods` without fault injection" }
+      ],
+      "answer": ["a"],
+      "explanation": "The game day connects fault injection, alerting, incident roles, DR execution, and telemetry verification in one loop."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When should a Facilitator introduce a mid-drill complication (such as an unavailable DB on-call)?",
+      "options": [
+        { "id": "a", "text": "Only after the team executes the base scenario reliably, to test bench depth and bus-factor resilience" },
+        { "id": "b", "text": "On the team's very first staging game day before roles are assigned" },
+        { "id": "c", "text": "Never—complications are forbidden" },
+        { "id": "d", "text": "After the postmortem is already closed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compounding complications test role handoffs and runbook completeness once basic execution is smooth."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why must the post-game-day review follow Track 20's *blameless* postmortem discipline?",
+      "options": [
+        { "id": "a", "text": "Blameful reviews cause people to hide mistakes and gaps, defeating the entire learning purpose of the exercise" },
+        { "id": "b", "text": "To avoid fixing any discovered issues" },
+        { "id": "c", "text": "To eliminate the need for owners or due dates" },
+        { "id": "d", "text": "To skip measuring RTO" }
+      ],
+      "answer": ["a"],
+      "explanation": "Psychological safety surfaces systemic process and tooling gaps so they can be fixed permanently."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "A game day is complete as soon as failback finishes, even if postmortem action items are never tracked or temporary drill clusters are left running.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unfixed findings turn game days into theatre, and leftover drill clusters double your cloud bill."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "How can a solo engineer practice a realistic game day while still testing detection lag?",
+      "options": [
+        { "id": "a", "text": "Separate the Facilitator and Responder roles in time—inject the fault, step away, and react only when the alert actually fires" },
+        { "id": "b", "text": "Manually check `kubectl get pods` 1 second after injecting the fault" },
+        { "id": "c", "text": "Turn off all alerts beforehand" },
+        { "id": "d", "text": "Skip writing down timestamps" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stepping away tests whether alerting actually reaches a responder rather than relying on prior knowledge."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What makes a game-day *cadence* rather than a one-off event build lasting resilience?",
+      "options": [
+        { "id": "a", "text": "Rotating ICs and scenarios, tracking findings to closure in Module 07, and re-testing prior fixes in the next drill" },
+        { "id": "b", "text": "Running the exact same trivial pod-kill once every 5 years" },
+        { "id": "c", "text": "Keeping the same person as IC forever" },
+        { "id": "d", "text": "Leaving chaos CRDs active permanently" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regular drills keep pace with system changes and verify that past remediations stay effective."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which two Azure CLI checks verify zero leftover billable infrastructure at the end of a multi-region game day?",
+      "options": [
+        { "id": "a", "text": "`az aks list -o table` and `az group list -o table`" },
+        { "id": "b", "text": "`az account show` and `dig +short`" },
+        { "id": "c", "text": "`kubectl version` and `git status`" },
+        { "id": "d", "text": "`terraform fmt` and `terraform validate`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Confirming temporary clusters and resource groups are gone prevents a recurring doubled bill."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Where do prioritized technical and organizational findings from a game day go next in Track 22?",
+      "options": [
+        { "id": "a", "text": "Into Module 07's likelihood x impact resilience gap-analysis backlog" },
+        { "id": "b", "text": "Directly into `/dev/null`" },
+        { "id": "c", "text": "Into a separate unlinked spreadsheet with no owners" },
+        { "id": "d", "text": "They are deleted with the drill cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Game-day findings feed directly into structured gap prioritization and verification."
+    }
+  ]
+}

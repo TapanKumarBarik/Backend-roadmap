@@ -1,0 +1,213 @@
+{
+  "title": "Budgets and Alerts",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/21-cost-management-and-finops/02-budgets-and-alerts/README.md",
+  "description": "Budget scopes and filters, Actual vs. Forecasted alert rules, reusable Action Groups, DIY dev spending caps, and proving budgets fire.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "truefalse",
+      "text": "When an Azure Cost Management budget reaches 100% of its configured amount, Azure automatically stops VMs and blocks new deployments.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Azure budgets notify only—they never cap spending. Automated shutdowns require wiring an Action Group to a runbook or Function."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the recommended two-rule alerting pattern for a production Azure budget?",
+      "options": [
+        { "id": "a", "text": "Forecasted 100% (early warning while you can still act) paired with Actual 80%-90% (ground-truth backstop)" },
+        { "id": "b", "text": "Actual 100% only" },
+        { "id": "c", "text": "Forecasted 10% only" },
+        { "id": "d", "text": "Manual portal checks on the 31st of each month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forecasted 100% warns days/weeks early; Actual 80%-90% provides a reliable backstop free of early-month projection jitter."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why is a 'budget that never fires' (e.g., due to a tag typo like `CC-1001` vs `CC1001`) so dangerous?",
+      "options": [
+        { "id": "a", "text": "It silently measures $0.00 forever, looking identical to 'we are under budget' while spend runs away" },
+        { "id": "b", "text": "It automatically deletes the resource group" },
+        { "id": "c", "text": "Azure charges a penalty fee for empty filters" },
+        { "id": "d", "text": "It blocks all Action Groups in the subscription" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unmatched filter gives false confidence; you must verify `currentSpend` and prove the budget fires."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prove a newly created Azure budget actually works?",
+      "options": [
+        { "id": "a", "text": "Temporarily set a threshold below `currentSpend` (or on a small test RG) and verify the Action Group notification arrives" },
+        { "id": "b", "text": "Assume it works if `az consumption budget create` returns exit code 0" },
+        { "id": "c", "text": "Wait 12 months to see if an email arrives" },
+        { "id": "d", "text": "Check `az account show`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing the threshold against real spend proves the scope, filter, and Action Group delivery end-to-end."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How can you build a safe 'spending cap' in Azure dev/sandbox environments using a budget?",
+      "options": [
+        { "id": "a", "text": "Wire the budget's Action Group to an Azure Automation Runbook or Function whose Managed Identity is scoped strictly to dev RGs and checks `Environment=dev` before deallocating" },
+        { "id": "b", "text": "Enable Azure's built-in `hardStop: true` flag on `az consumption budget create`" },
+        { "id": "c", "text": "Give the runbook Owner access at the root Management Group" },
+        { "id": "d", "text": "Delete the subscription at 100%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Action Group-triggered runbooks with least-privilege dev RBAC and idempotent tag checks safely enforce automated shutdowns."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should budgets route alerts through reusable Azure Monitor Action Groups instead of inline email lists?",
+      "options": [
+        { "id": "a", "text": "Action Groups centralize email, SMS, Slack/PagerDuty webhooks, and runbooks in one DRY bundle reused across budgets and metric/SLO alerts" },
+        { "id": "b", "text": "Budgets cannot send emails without Action Groups" },
+        { "id": "c", "text": "Action Groups eliminate the 8-24h Cost Management lag" },
+        { "id": "d", "text": "Action Groups double the budget amount" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defining `ag-finops` once avoids re-typing recipients and webhooks across every budget and alert."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A budget filtered to `CostCenter=CC-1001` shows `currentSpend: 0.00` even though that team runs active AKS nodes. How do you diagnose it?",
+      "options": [
+        { "id": "a", "text": "Run `az costmanagement query --dataset-grouping type=Tag name=CostCenter` on the same scope to inspect actual tag values and `(untagged)` spend" },
+        { "id": "b", "text": "Increase the budget amount by 10x" },
+        { "id": "c", "text": "Switch the budget from Monthly to Annually" },
+        { "id": "d", "text": "Delete the AKS cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing `currentSpend` against a Cost Analysis tag query immediately exposes typos, missing tags, or wrong scopes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a team's budget has fired every single month for a quarter, what are the two legitimate FinOps responses?",
+      "options": [
+        { "id": "a", "text": "Optimize the workload spend down to fit the plan, OR raise the budget with a documented business justification" },
+        { "id": "b", "text": "Mute the Action Group and ignore the alerts" },
+        { "id": "c", "text": "Delete the budget" },
+        { "id": "d", "text": "Remove all tags from the team's resources" }
+      ],
+      "answer": ["a"],
+      "explanation": "Budgets are living plans—repeated alerts mean either waste needs fixing or the plan needs updating."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the key limitation of `az consumption budget create` compared to the Cost Management Budgets API / Portal?",
+      "options": [
+        { "id": "a", "text": "The older consumption CLI supports simple email contacts directly, whereas full Action Group (`contactGroups`) wiring and Forecasted rules use the Cost Management Budgets API/Portal" },
+        { "id": "b", "text": "az consumption budget create costs $100/month" },
+        { "id": "c", "text": "It only works on AWS accounts" },
+        { "id": "d", "text": "It cannot scope to a Resource Group" }
+      ],
+      "answer": ["a"],
+      "explanation": "Use the Cost Management Budgets API or Portal when wiring full Action Groups (webhooks/runbooks) and Forecasted alerts."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why can a `Forecasted 100%` alert fire on Day 3 of the month and then 'un-fire' on Day 6?",
+      "options": [
+        { "id": "a", "text": "Early in the month, lagging 8-24h data with a brief spike projects a high EOM total that settles back down as more normal days accumulate" },
+        { "id": "b", "text": "Azure resets budgets every 3 days" },
+        { "id": "c", "text": "Forecasted alerts only evaluate on weekends" },
+        { "id": "d", "text": "Tags are deleted on Day 6" }
+      ],
+      "answer": ["a"],
+      "explanation": "Short-window trend extrapolation early in a period is volatile—one reason to pair Forecasted (non-paging Slack) with Actual (escalation)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How do Track 17 tags enable per-team budgets inside a single shared Azure subscription?",
+      "options": [
+        { "id": "a", "text": "By filtering the budget on `CostCenter` or `Environment` tags so each team tracks only its allocated spend" },
+        { "id": "b", "text": "By forcing Azure to split the invoice into separate credit cards" },
+        { "id": "c", "text": "By disabling RBAC across the subscription" },
+        { "id": "d", "text": "Tags cannot be used in budgets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tag-filtered budgets give per-team cost guardrails without the overhead of managing dozens of subscriptions."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why must per-team budgets be paired with `Cost Management Reader` access for the owning team?",
+      "options": [
+        { "id": "a", "text": "A budget the team cannot see or inspect is just the platform team receiving alerts about spend they cannot influence" },
+        { "id": "b", "text": "Cost Management Reader is required for `az consumption budget create` to run on the platform side" },
+        { "id": "c", "text": "Without it, Action Groups cannot send emails" },
+        { "id": "d", "text": "It automatically lowers VM prices by 20%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Visibility + ownership lets the team inspect drivers and act when their budget alerts fire."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In `az consumption budget create`, what must `--start-date` be set to when `--time-grain Monthly` is used?",
+      "options": [
+        { "id": "a", "text": "The first day of a month (e.g., 2026-07-01)" },
+        { "id": "b", "text": "Any random day of the week" },
+        { "id": "c", "text": "Yesterday's exact timestamp in seconds" },
+        { "id": "d", "text": "December 31 only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monthly grain budgets require `--start-date` on the first day of the month."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does `--category Cost` vs. `Usage` specify when creating an Azure budget?",
+      "options": [
+        { "id": "a", "text": "Cost budgets track monetary spend in your billing currency rather than raw resource usage units" },
+        { "id": "b", "text": "Cost budgets exclude storage" },
+        { "id": "c", "text": "Usage budgets auto-stop VMs" },
+        { "id": "d", "text": "Cost budgets only work for Reserved Instances" }
+      ],
+      "answer": ["a"],
+      "explanation": "Monetary budgets use `--category Cost` to alert against dollar/currency thresholds."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Creating budgets in Azure Cost Management is free of charge.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Azure Cost Management budgets are free (note that Action Group SMS/calls or triggered Functions have their own standard tiny usage rates)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What is the `--short-name` constraint when creating an Azure Monitor Action Group?",
+      "options": [
+        { "id": "a", "text": "Up to 12 characters used as the SMS/push prefix" },
+        { "id": "b", "text": "Must be a valid UUID" },
+        { "id": "c", "text": "Must match the subscription ID" },
+        { "id": "d", "text": "Must be at least 64 characters" }
+      ],
+      "answer": ["a"],
+      "explanation": "`--short-name` is the 12-character label displayed in SMS and push notifications."
+    }
+  ]
+}

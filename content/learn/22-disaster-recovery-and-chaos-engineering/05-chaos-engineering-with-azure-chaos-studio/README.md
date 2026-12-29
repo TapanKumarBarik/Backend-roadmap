@@ -1,17 +1,32 @@
 # 05 - Chaos Engineering with Azure Chaos Studio
 
-> **Prerequisites:** Chaos Engineering discipline & experiment design (Module 04), Kubernetes operators & CRDs (`03-kubernetes`, `14-databases`), Service Mesh resilience patterns (`13-service-mesh`), and Managed Identity & RBAC (`16-identity-deep-dive`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Reliability Engineers.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 6 of 9** · Prerequisites: Chaos Engineering discipline & experiment design (Module 04), Kubernetes operators & CRDs (`03-kubernetes`, `14-databases`), Service Mesh resilience patterns (`13-service-mesh`), and Managed Identity & RBAC (`16-identity-deep-dive`).
+
+> [!sixty]
+> 1. **Azure Chaos Studio is opt-in and identity-scoped.** Nothing can be faulted until enabled as a target with specific capabilities, and each experiment executes under its own least-privilege managed identity.
+> 2. **Chaos Mesh encodes faults as Kubernetes CRDs.** `PodChaos`, `NetworkChaos`, and `StressChaos` express blast radius declaratively via `mode: one`, label `selector`, and `duration`.
+> 3. **Chaos Studio orchestrates Chaos Mesh on AKS.** Use Chaos Mesh directly for rapid in-cluster experiments, and Chaos Studio when coordinating Azure-level faults (VMs, NSGs, node pools) with RBAC audit trails.
+> 4. **Network latency tests Track 13 resilience.** Injecting `5s` `NetworkChaos` delay exposes missing client timeouts, retry storms, and absent circuit breakers via Track 12 distributed traces.
+> 5. **Wire SLO burn-rate alerts as the abort switch.** Use Track 20 burn-rate alerts to trigger automatic cancellation and always delete chaos CRDs and disable targets afterward.
 
 > [!TIP]
 > **The Golden Rule of Chaos Tooling:** Always enforce declarative blast-radius bounds (`mode: one`, explicit label `selector`, and finite `duration`), wire your track-20 SLO burn-rate alert as an automatic abort trigger, and disable Chaos Studio targets immediately after experiments—because an unattended fault or lingering target permission is an incident waiting to happen.
 
----
+## Roadmap
 
-## Why This Matters
+Ad-hoc `kubectl delete pod` commands do not scale to repeatable, permissioned, auditable chaos engineering. This lesson pairs **Azure Chaos Studio** (Azure's RBAC-governed fault-injection control plane) with **Chaos Mesh** (Kubernetes-native chaos CRDs) to run pod, network, and stress experiments safely.
 
-Module 04 gave you the discipline; `kubectl delete pod` gave you the crudest possible fault. Real chaos engineering needs tooling that is **repeatable, permissioned, blast-radius-bounded, and auditable** — so experiments are safe to schedule, safe to hand to a team, and safe to eventually point at production. This module uses **Azure Chaos Studio** (the managed, Azure-native fault-injection service) and **Chaos Mesh** (the CNCF Kubernetes-native alternative/complement) to inject the three faults from module 04's vocabulary — pod failure, network fault, resource exhaustion — and observe each through the track-12 stack against the track-20 SLOs, turning every experiment into a validated or invalidated hypothesis.
+After this lesson you will be able to:
+- Configure Azure Chaos Studio targets, capabilities, and least-privilege experiment managed identities.
+- Author declarative Chaos Mesh `PodChaos`, `NetworkChaos`, and `StressChaos` manifests with bounded `mode`, `selector`, and `duration`.
+- Observe fault propagation and cascading timeouts using Track 12 metrics/traces and Track 20 burn-rate alerts.
+- Clean up orphaned chaos CRDs, experiment identities, and opted-in Chaos Studio targets after every run.
+
+> [!key]
+> Express blast radius declaratively (`mode: one`, `selector`, `duration`) in **Chaos Mesh** CRDs, orchestrate cross-Azure faults through **Azure Chaos Studio**'s opt-in targets and managed identities, and close the loop with **Track 20 burn-rate aborts**.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -42,6 +57,12 @@ flowchart TD
 
     Pods --> Prom --> SLO --> Abort
 ```
+
+> [!model]
+> Think of **Azure Chaos Studio** as the *flight control tower* (handling permissions, target opt-in, and Azure-wide sequencing) and **Chaos Mesh** as the *in-cluster actuator* (running CRD-bounded faults on exact pod selectors with automatic timers).
+
+> [!pitfall]
+> **Forgetting to grant RBAC to the experiment's Managed Identity—or forgetting to clean up Chaos Studio targets.** Chaos Studio runs under the *experiment's* identity (not your CLI login), and leaving targets enabled or `NetworkChaos` CRDs applied after an experiment leaves standing fault risk in the cluster.
 
 ### Azure Chaos Studio: managed fault injection
 
@@ -741,63 +762,90 @@ After finishing a staging game day, an engineer deletes the Azure Chaos Studio e
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Azure Chaos Studio & Chaos Mesh — Master Cheat Sheet
+> ### 1. Azure Chaos Studio Primitives
+> - **Target** — Explicitly opted-in Azure resource (AKS, VM, VMSS, NSG)
+> - **Capability** — Specific fault family enabled on that target
+> - **Experiment + Managed Identity** — Sequenced steps/branches authorized via least-privilege RBAC
+> - **Service-Direct vs. Agent-Based** — Azure API faults (no agent) vs. OS-level CPU/mem/disk faults
+>
+> ### 2. Chaos Mesh CRDs & Blast-Radius Fields
+> - **`PodChaos`** — `pod-kill`, `pod-failure`, `container-kill`
+> - **`NetworkChaos`** — `delay`, `loss`, `partition`, `bandwidth` (tests Track 13 timeouts/CBs)
+> - **`StressChaos`** — CPU/memory pressure (tests Track 03 `requests`/`limits`)
+> - **Mandatory Bounds** — `mode: one` (or `fixed-percent`), `selector` (namespace + labels), `duration`
+>
+> ### 3. Post-Experiment Cleanup Checklist
+> - [ ] Confirm `kubectl get podchaos,networkchaos,stresschaos -A` returns zero objects
+> - [ ] Disable opted-in Chaos Studio targets and remove temporary RBAC grants
+> - [ ] Verify Track 12 SLIs have returned to steady-state baseline
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. In Azure Chaos Studio, what are targets, capabilities, experiments, and selectors, and how do they combine to bound blast radius safely?
-2. How does Chaos Mesh express faults, and how is that consistent with the operator model from earlier tracks?
-3. In a Chaos Mesh `PodChaos`, which fields control the blast radius, and what does `mode: one` do?
-4. Why is the network-latency experiment the one most likely to *disprove* a resilience hypothesis, and which track's patterns does it test?
-5. What does a `StressChaos` CPU experiment actually test about your Kubernetes config (track 03)?
-6. How does a track-20 burn-rate alert serve double duty in a chaos experiment?
-7. When would you reach for Azure Chaos Studio over raw Chaos Mesh, and vice versa?
-8. In exercise 8, an app with redundant replicas still went fully down under a network partition. What was the real gap, and name two possible fixes.
+## Interview questions
 
-<details>
-<summary>Show answers</summary>
+> [!interview]
+> **An Azure Chaos Studio experiment fails with `AuthorizationFailed` even though you are Subscription Owner. Why?**  
+> Chaos Studio does not execute faults using your personal Azure CLI credentials—it executes using the **experiment's own managed identity**. You must grant that managed identity an explicit, scoped role on the opted-in target resource before starting the experiment.
 
-1. Targets are resources explicitly opted in to chaos; capabilities are the specific fault types enabled on a target; experiments describe which faults to inject on which targets in what sequence/parallelism for how long (with their own managed identity that must be granted access); selectors scope which subset is in scope. Nothing can be faulted until opted in, and the experiment identity can only touch what it's authorized to — least privilege plus selectors bound the blast radius.
-2. As Kubernetes custom resources (`PodChaos`, `NetworkChaos`, `StressChaos`, …) applied with `kubectl` and reconciled by a controller — the same CRD + operator pattern seen since track 03 and track 14.
-3. `mode` (e.g. `one`, `fixed-percent`, `all`), the namespace+label `selector`, and the `duration`. `mode: one` injects the fault into exactly one matching pod — the smallest blast radius.
-4. Because it tests the failure mode people rarely handle — a *slow* (not dead) dependency — and without a client timeout + circuit breaker requests pile up until resources exhaust and the whole caller cascades. It tests track 13's timeouts, retries, and circuit breakers.
-5. Whether `resources.requests`/`limits` (track 03) actually cap the pod and provide noisy-neighbour isolation — i.e. whether one CPU-pinned pod stays contained or drags down its neighbours/the node.
-6. It's both the normal on-call page (detection) and the chaos experiment's abort signal — if the injected fault pushes SLO burn past the threshold, the same alert tells you to stop the experiment.
-7. Chaos Studio for faults across Azure resources (VMs, NSGs, node pools) with Azure RBAC and experiment history; Chaos Mesh for fast, fine-grained, frequent in-cluster Kubernetes experiments (and it's what Chaos Studio uses under the hood for AKS).
-8. The redundant app tier depended on a single-instance backing service (a lone DB/cache) with no replica or fallback, so partitioning it took everything down — a SPOF one layer below the redundancy. Fixes (any two): replicate the dependency (track 14 HA), add a cache/fallback for graceful degradation, or add a circuit breaker so the app fails fast and sheds load (track 13).
+> [!interview]
+> **How do you choose between using Chaos Mesh directly and using Azure Chaos Studio?**  
+> Use **Chaos Mesh** directly for fast, frequent, Kubernetes-native experiments (`PodChaos`, `NetworkChaos`, `StressChaos`) inside a cluster. Use **Azure Chaos Studio** when you need to coordinate faults across Azure infrastructure (VMs, NSGs, node pools) alongside AKS with centralized Azure RBAC and experiment audit history.
 
-</details>
+> [!interview]
+> **What does a `StressChaos` CPU-pressure experiment actually validate in Kubernetes?**  
+> It validates your `resources.requests` and `limits` configuration (Track 03)—proving whether a CPU-saturated pod is cleanly throttled by cgroups without starving co-located neighbours or destabilizing the node.
 
-### Cumulative review
+---
 
-Closed-book. Cover the answers and write each out first — this mixes modules 00-05, roughly the two-thirds mark of the track.
+## Quiz
 
-1. Define RTO and RPO and name the strategy that minimizes both at highest cost.
-2. Which failure domain does multi-region failover *not* cover, and which two modules' mechanisms cover it instead?
-3. Explain the Traffic-Manager-vs-Front-Door failover difference and why it changes failover speed.
-4. In a failover drill, "Traffic Manager switched instantly but users kept hitting the dead region." Why, and what fix must be applied *before* the incident?
-5. What are the three layers an AKS cluster splits into for backup, and how is each recovered — and what is "redeploy from Terraform's" RPO for infra?
-6. State the five steps of a chaos experiment and its real deliverable.
-7. Define blast radius and give three declarative ways Chaos Mesh bounds it.
-8. Why is the track-12 observability stack a *precondition* for any chaos experiment, and how does a track-20 burn-rate alert serve double duty?
-9. A network-latency experiment on a dependency crashed the whole app instead of degrading gracefully. What resilience mechanism was missing, and which track covers it?
-10. Give the one FinOps rule (track 21) common to DR standbys *and* chaos infrastructure.
+Test your understanding with these 6 quick questions, or take the full [16-question Chaos Engineering with Azure Chaos Studio Quiz](/practice/quiz/learn-dr-05-azure-chaos-studio/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Why must every Azure resource be explicitly enabled as a Chaos Studio "target" before an experiment can touch it?</strong></summary>
 
-1. RTO = max time to restore service; RPO = max data loss in time. Active-active minimizes both at the highest cost.
-2. Logical/in-region damage (corruption, bad upgrade, deletion) — it replicates to the standby. Covered by module 03's platform backups and track 14 / module 04's database backups (point-in-time).
-3. Traffic Manager routes at DNS, bounded by cached client TTL (failover = detection + TTL); Front Door routes at its L7 edge with no client DNS in the path, so it fails over in seconds regardless of TTL.
-4. Resolvers/clients cached the old DNS answer for the TTL, so they kept hitting the dead primary until it expired. Fix beforehand: lower the TTL in advance (or use Front Door) — you can't fix it mid-incident because the high TTL is already cached.
-5. Infrastructure → recreate from Terraform (RPO 0, code in Git); Kubernetes object state → GitOps re-sync or Velero; PV data → volume snapshots / DB backup. Infra RTO = apply time; infra RPO = 0.
-6. Define steady state (measurable SLI) → falsifiable hypothesis → inject the smallest real fault → observe/compare → learn and fix. Deliverable: a validated or invalidated hypothesis, not "we broke something."
-7. Blast radius = how much of the system a fault can affect. Chaos Mesh bounds it via `mode: one`/fixed-percent, a namespace+label `selector`, and a `duration` time-box (auto-revert).
-8. Because you can only score an experiment by seeing steady state move under the fault — no observability, no experiment. A track-20 burn-rate alert is both the normal on-call page and the chaos experiment's abort signal.
-9. A client timeout + circuit breaker (fail fast / shed load) was missing, so requests piled up waiting on the slow dependency until the app exhausted resources — a cascade. Track 13 (service mesh) covers timeouts, retries, and circuit breakers.
-10. Run against / provision the *smallest* environment that meets the goal and tear down anything spun up only for it — don't run a full second region or warm standby you don't need, whether for DR or for chaos.
-
+Target opt-in acts as a hard blast-radius guardrail—resources cannot be faulted accidentally unless explicitly enabled with specific capabilities.
 </details>
+
+<details>
+<summary><strong>2. Which three fields in a Chaos Mesh CRD enforce declarative blast-radius bounds?</strong></summary>
+
+`mode` (such as `one` or `fixed-percent`), `selector` (namespace + labels), and `duration` (auto-revert timer).
+</details>
+
+<details>
+<summary><strong>3. What is the difference between service-direct and agent-based faults in Azure Chaos Studio?</strong></summary>
+
+Service-direct faults act on Azure resources via the control plane (no agent needed, e.g., VM shutdown or NSG block); agent-based faults require an OS agent to inject CPU, memory, or disk pressure.
+</details>
+
+<details>
+<summary><strong>4. How does a Track 20 SLO burn-rate alert serve double duty during a chaos experiment?</strong></summary>
+
+It acts as both the normal production detection signal and the experiment's automated abort trigger when error budget burn crosses the threshold.
+</details>
+
+<details>
+<summary><strong>5. If an app with 3 redundant replicas goes completely down during a `NetworkChaos` partition, what did the experiment uncover?</strong></summary>
+
+A hidden single point of failure (such as a single-instance database or cache) with no fallback or circuit breaker one layer below the redundant app tier.
+</details>
+
+<details>
+<summary><strong>6. What command verifies no orphaned Chaos Mesh fault objects remain after an experiment?</strong></summary>
+
+`kubectl get podchaos,networkchaos,stresschaos -A`
+</details>
+
+---
+
+## Summary
+
+- **Permissioned control plane:** Azure Chaos Studio uses opt-in targets, capabilities, and experiment-scoped managed identities.
+- **Declarative K8s faults:** Chaos Mesh CRDs (`PodChaos`, `NetworkChaos`, `StressChaos`) encode blast radius via `mode`, `selector`, and `duration`.
+- **Closed-loop safety:** Pair Track 12 traces and metrics with Track 20 burn-rate alerts as your abort switch.
+- **Zero-orphan hygiene:** Delete all chaos CRDs, disable targets, and revoke temporary RBAC grants after every run.
 
 ---
 

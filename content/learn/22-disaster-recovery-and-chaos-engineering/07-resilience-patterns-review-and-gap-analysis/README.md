@@ -1,17 +1,32 @@
 # 07 - Resilience Patterns Review and Gap Analysis
 
-> **Prerequisites:** Failure-mode analysis, backup/restore, and chaos engineering (Modules 00–06), Kubernetes probes and PodDisruptionBudgets (Tracks 03/07), distributed tracing (Track 12), service mesh resilience policies (Track 13), and SRE SLOs (Track 20).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, SREs, Platform Architects.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 8 of 9** · Prerequisites: Failure-mode analysis, backup/restore, and chaos engineering (Modules 00–06), Kubernetes probes and PodDisruptionBudgets (Tracks 03/07), distributed tracing (Track 12), service mesh resilience policies (Track 13), and SRE SLOs (Track 20).
+
+> [!sixty]
+> 1. **Discover the real call graph from distributed traces.** Auditing from memory misses the forgotten external API call that has no timeout and hangs the caller.
+> 2. **Audit seven core resilience patterns per edge.** Timeouts, bounded retries (with backoff + jitter + idempotency), circuit breakers, bulkheads, probes, graceful degradation, and fault-domain redundancy.
+> 3. **Never let liveness probes check downstream dependencies.** If `/livez` queries SQL, a transient DB failover triggers a kubelet restart storm across every pod.
+> 4. **Prioritize by likelihood × impact against live SLOs.** Fix P0 revenue-path gaps first and deliberately leave low-value P3 paths unhardened per FinOps.
+> 5. **Verify every fix with a chaos re-run.** Adding a mesh timeout or circuit breaker is an unverified hypothesis until a re-run `NetworkChaos` experiment proves graceful degradation.
 
 > [!TIP]
 > **The Golden Rule of Resilience Gap Analysis:** Never audit from memory—map your real call graph from distributed traces, rank every missing pattern by **likelihood × impact** against live SLOs (leaving low-value paths unhardened per FinOps), and treat every proposed fix as an unverified hypothesis until a re-run chaos experiment proves the system degrades gracefully.
 
----
+## Roadmap
 
-## Why This Matters
+Chaos experiments expose specific weaknesses; a resilience gap analysis maps your entire system systematically and ranks what to fix first. This lesson synthesizes Track 12 tracing, Track 13 service mesh policies, and Track 20 SLOs into a prioritized, FinOps-aware remediation backlog.
 
-Modules 04–06 found resilience gaps by *breaking things*. This module finds them by *reading the system* — a structured audit of the resilience patterns that should be present (timeouts, retries, circuit breakers from track 13, health probes, graceful degradation, redundancy) and where each is missing, wrong, or untested. Chaos experiments prove specific gaps exist; a gap analysis maps the whole surface *and prioritizes the fixes* so limited engineering time goes to the failures that would actually hurt. It is the bridge from "we ran some experiments" to "here is the ranked list of what to fix and why" — the artifact a real team acts on, and the one your capstone produces.
+After this lesson you will be able to:
+- Extract an accurate service dependency graph from Track 12 distributed traces rather than mental models.
+- Audit every edge and component against seven core resilience patterns and spot hidden single points of failure.
+- Separate liveness probes from readiness probes and design safe, jittered retries and circuit breakers.
+- Score gaps by likelihood × impact against SLOs, deprioritize low-value paths, and verify top fixes with chaos re-runs.
+
+> [!key]
+> A resilience gap analysis is a **closed-loop engineering audit**: trace-driven call-graph discovery → 7-pattern matrix → **likelihood × impact** SLO ranking → targeted fixes → **Module 05 chaos verification**.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -41,6 +56,12 @@ flowchart TD
     Backlog -->|Remediate P0/P1| Fix
     Fix -->|Re-run Module 05 Fault| Chaos
 ```
+
+> [!model]
+> Think of a resilience gap analysis like a **fire-code inspection guided by thermal cameras**: distributed traces show every real wiring path (no hidden junctions), the 7-pattern matrix checks for breakers and fire doors on each path, and SLO risk scoring tells you which P0 hazards to fix today versus P3 closets to leave alone.
+
+> [!pitfall]
+> **Putting a downstream DB check inside `livenessProbe` or adding unbounded retries.** A DB failover makes liveness fail and triggers cascading pod restarts, while immediate unlimited retries turn a minor blip into a self-inflicted DDoS storm.
 
 ### The resilience patterns to audit
 
@@ -657,32 +678,91 @@ Adding `timeout: 2s` and `outlierDetection` to an Istio `VirtualService`/`Destin
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Resilience Patterns Review & Gap Analysis — Master Cheat Sheet
+> ### 1. The 7 Resilience Patterns
+> - **Timeouts** — Bound every network/DB/external call (HTTP clients often default to infinite)
+> - **Retries** — Bounded attempts + exponential backoff + jitter + idempotency only
+> - **Circuit Breakers** — Fail fast when a downstream is unhealthy (Track 13 Istio `DestinationRule`)
+> - **Bulkheads** — Isolate thread/connection pools per dependency
+> - **Health Probes** — `/livez` (process alive only) vs `/readyz` (can serve traffic)
+> - **Graceful Degradation** — Cached/default fallback for non-critical dependencies
+> - **Fault-Domain Redundancy** — Multi-AZ spread + `PodDisruptionBudget` + no SPOF dependencies
+>
+> ### 2. 5-Step Audit & Prioritization
+> - **1. Trace Graph** → **2. Pattern Matrix** → **3. SPOF Hunt** → **4. Likelihood × Impact vs SLO** → **5. Ranked Backlog + Chaos Re-Verify**
+>
+> ### 3. Audit Hygiene Checklist
+> - [ ] Generate the call graph from Track 12 traces, never from memory
+> - [ ] Confirm `livenessProbe` has zero external dependency calls
+> - [ ] Explicitly deprioritize at least one low-SLO path with FinOps justification
+> - [ ] Re-run the exact Module 05 chaos fault to prove each P0/P1 fix holds
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Name five resilience patterns a gap analysis audits and the failure each guards against.
-2. Why is a missing timeout the most commonly cited resilience bug, and what does it cause?
-3. Why can naive retries make an incident *worse*, and what three properties make retries safe?
-4. What is the difference between a liveness and a readiness probe, and what goes wrong if a liveness probe effectively checks a downstream dependency?
-5. Give the five steps of the gap-analysis method.
-6. Why must a gap analysis prioritize by likelihood×impact against SLOs rather than by "which pattern is missing"?
-7. Why is a proposed fix not "done" until you have run a chaos experiment against it?
-8. Give an example of a resilience gap you would *deliberately not fix*, and the FinOps reasoning (track 21).
+## Interview questions
+
+> [!interview]
+> **What is the difference between a Kubernetes `livenessProbe` and `readinessProbe`, and what happens if a liveness probe runs `SELECT 1` against your database?**  
+> `livenessProbe` tells kubelet when to *restart* a wedged container; `readinessProbe` tells the Service when to *stop routing traffic* to it. If `livenessProbe` queries the database, a brief 4-second DB failover causes kubelet to kill and cold-restart every healthy API pod simultaneously, multiplying the outage.
+
+> [!interview]
+> **Why can adding naive retries to a failing service call make an outage dramatically worse?**  
+> Immediate, unbounded retries multiply request volume against an already-struggling downstream dependency (a retry storm), exhausting connection pools and turning a brief blip into a sustained self-inflicted DDoS. Safe retries must be bounded, use exponential backoff with jitter, and target only idempotent operations.
+
+> [!interview]
+> **How do you decide which resilience gaps to fix first—and which ones NOT to fix?**  
+> Score each gap by **likelihood × impact** against live Track 20 SLOs and user journeys. A missing timeout on `checkout-api → payment-gw` is P0; adding multi-AZ redundancy or a circuit breaker to an internal admin path that already degrades gracefully and protects no SLO is P3 and deliberately left unhardened per FinOps.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Resilience Patterns Review & Gap Analysis Quiz](/practice/quiz/learn-dr-07-resilience-gap-analysis/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. Why should a resilience gap analysis start from Track 12 distributed traces rather than team memory?</strong></summary>
 
-1. Any five: timeouts (a slow/hung dependency hanging the caller); bounded retries with backoff/jitter (transient failures, without causing retry storms); circuit breakers (cascading failure from a failing dependency); bulkheads (one dependency exhausting shared pools and starving others); health probes (traffic to unready pods / wedged pods never restarting); graceful degradation (whole-request failure when a non-critical dependency is down); cross-fault-domain redundancy (a single node/zone/instance being a SPOF).
-2. Most HTTP clients default to no or a very long timeout, so it is silently absent; a call with no timeout hangs the caller indefinitely when the dependency slows, exhausting threads/connections and cascading into a full outage.
-3. Immediate unlimited retries multiply load on an already-struggling dependency (a retry storm) and can take it fully down. Safe retries are bounded (limited attempts), backed off exponentially with jitter, and only applied to idempotent operations.
-4. Liveness = "restart me if I am wedged"; readiness = "do not route traffic to me until I can serve." If liveness effectively checks a downstream, a slow dependency makes the probe fail and the pod restart, causing restart loops that worsen the incident.
-5. Map the dependency graph (from traces) → check each pattern per call/component (build the matrix) → identify SPOFs → assess each gap by likelihood×impact against SLOs → prioritize and estimate into a ranked backlog.
-6. Because engineering time is finite; a gap on a path no SLO/user journey depends on is not worth fixing, while a gap on a high-traffic revenue path under a tight SLO is a P0. Ranking by risk to real SLOs directs effort where it actually protects reliability.
-7. Because the fix is an assumption until verified; re-running the experiment that would have exposed the gap and confirming the system now degrades gracefully is the only proof the fix works — an unverified fix is just another untested resilience claim.
-8. E.g. adding multi-zone redundancy or a circuit breaker to an internal admin/reporting path that already has a degraded-mode fallback and whose failure breaches no SLO — the reliability gained is near zero while the cost and complexity are real, so FinOps (track 21) says spend that money and effort on higher-risk paths instead.
-
+Traces capture the *actual* runtime call graph, exposing forgotten third-party or internal calls that lack timeouts or fallbacks.
 </details>
+
+<details>
+<summary><strong>2. What are the three properties that make retries safe against retry storms?</strong></summary>
+
+**Bounded** max attempts, **exponential backoff with jitter**, and **idempotency** of the retried operation.
+</details>
+
+<details>
+<summary><strong>3. Which resilience pattern isolates connection or thread pools so one slow dependency cannot starve unrelated routes?</strong></summary>
+
+**Bulkheads**.
+</details>
+
+<details>
+<summary><strong>4. Why is a gap list with 200 unranked findings practically useless?</strong></summary>
+
+Engineering time and budget are finite; without **likelihood × impact** ranking against real SLOs, teams either fix low-value paths or ignore the list.
+</details>
+
+<details>
+<summary><strong>5. When is a proposed Istio `VirtualService` timeout or circuit-breaker fix actually considered "done"?</strong></summary>
+
+Only after re-running the Module 05 chaos experiment (e.g., `NetworkChaos` latency) proves the system degrades gracefully without cascading.
+</details>
+
+<details>
+<summary><strong>6. Give an example of a FinOps-justified reason to leave a resilience gap unfixed.</strong></summary>
+
+An internal reporting endpoint that already has a degraded fallback and does not impact any customer-facing SLO, where multi-AZ/mesh hardening adds cost without meaningful reliability gain.
+</details>
+
+---
+
+## Summary
+
+- **Trace first, audit second:** Build the 7-pattern matrix from real distributed traces, not memory.
+- **Keep probes and retries safe:** Isolate `/livez` from downstreams and bound retries with backoff, jitter, and idempotency.
+- **Rank by SLO risk:** Score gaps by likelihood × impact and deprioritize low-value paths per FinOps.
+- **Prove every fix:** Re-run the exposing chaos fault before closing any P0/P1 remediation.
 
 ---
 

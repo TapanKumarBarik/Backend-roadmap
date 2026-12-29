@@ -1,17 +1,32 @@
 # 03 - Platform-Level Backup Strategy
 
-> **Prerequisites:** Database backup and WAL/PITR fundamentals (Track 14 / Module 04), Reusable Terraform modules and remote state backends (Track 09 / Module 05), GitOps reconciliation with ArgoCD (Track 10), and Multi-region DR substrate (Modules 00–02).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Platform Engineers, Backend Engineers, Kubernetes Administrators, Site Reliability Engineers (SREs).
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 4 of 9** · Prerequisites: Database backup and WAL/PITR fundamentals (Track 14 / Module 04), Reusable Terraform modules and remote state backends (Track 09 / Module 05), GitOps reconciliation with ArgoCD (Track 10), and Multi-region DR substrate (Modules 00–02).
+
+> [!sixty]
+> 1. **Failover replicates corruption; backups rewind it.** Multi-region standbys copy bad Helm upgrades, dropped tables, and ransomware—only point-in-time backups recover clean contents.
+> 2. **Split AKS backup into three layers.** Recreate cluster infra with Terraform (`RPO = 0`), restore K8s objects from GitOps or Velero, and snapshot stateful PVs or use DB WAL/PITR.
+> 3. **Set vault GRS redundancy before protecting anything.** An Azure Recovery Services Vault's `GeoRedundant` + Cross-Region Restore setting becomes immutable once the first item is protected.
+> 4. **Protect your Terraform remote state.** If your state storage account lacks blob versioning, soft delete, and GRS, "redeploy from code" breaks during a regional disaster.
+> 5. **Test restores into a different cluster.** Restoring into the same cluster never proves cluster-loss portability; database backups still need WAL/PITR rather than crash-consistent PV snapshots.
 
 > [!TIP]
 > **The Golden Rule of Platform Backups:** Multi-region failover faithfully replicates logical corruption and accidental deletions—only backups recover bad contents. Split AKS recovery across **Infrastructure (Terraform)**, **Kubernetes State (GitOps / Velero)**, and **Stateful Bytes (DB WAL/PITR / Volume Snapshots)**, harden your **Terraform state backend** with versioning + soft delete + GRS, and never trust a backup until you restore it into a **different cluster**.
 
----
+## Roadmap
 
-## Why This Matters
+Database backups alone do not protect an entire platform against a botched cluster upgrade, a deleted resource group, or corrupted persistent volumes. This lesson extends backup from the database up to the whole AKS platform—combining Azure Backup, Velero, and Terraform-as-recovery.
 
-Track 14 / module 04 taught you to back up and restore a *database*. But a disaster rarely respects that boundary: a botched cluster upgrade, a deleted resource group, ransomware on a VM disk, or a corrupted persistent volume can take out things a `pg_dump` never covered. This module extends backup from the database up to the whole platform — Azure Backup for VMs and disks, backup approaches for an AKS cluster and its stateful volumes, and the idea that your **Terraform code is itself a recovery mechanism**. Multi-region failover (modules 01–02) handles a region dying; this handles the things that die *inside* a region and replicate to your standby before you notice.
+After this lesson you will be able to:
+- Separate multi-region failover (surviving region loss) from platform backups (surviving logical corruption and accidental deletion).
+- Decompose AKS recovery across Infrastructure (Terraform), Kubernetes objects (GitOps / Velero), and Stateful data (PV snapshots / DB PITR).
+- Harden Azure Recovery Services Vaults (GRS + soft delete) and Terraform remote state backends before protecting workloads.
+- Compose total platform RTO and RPO across sequential recovery layers and validate restores into a fresh cluster.
+
+> [!key]
+> Treat platform recovery as a **dependency-ordered 4-layer stack**: protect the recovery roots (Git, TF state GRS+versioning, GRS Backup Vault), then rebuild infra via `terraform apply`, restore objects via GitOps/Velero, and rewind stateful bytes via DB WAL/PITR.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -40,6 +55,12 @@ flowchart TD
 
     L1 --> L2 --> L3 --> L4
 ```
+
+> [!model]
+> Think of platform backup like **rebuilding a restaurant after a kitchen fire**: the blueprint (`terraform apply`) recreates the building (`RPO = 0`), the menu and seating chart (GitOps / Velero) restore the setup, and the off-site cold storage (GRS Vault / DB WAL PITR) brings back the ingredients.
+
+> [!pitfall]
+> **Protecting a VM or AKS item before setting vault redundancy.** Azure Recovery Services Vault redundancy (`GeoRedundant` vs `LocallyRedundant`) locks permanently the moment the first item is protected—leaving you stuck with local-only backups if you forget to configure GRS first.
 
 ### Why failover and backup are different tools (again, at platform scale)
 
@@ -621,31 +642,89 @@ Because Terraform recovers **empty infrastructure** (`RPO = 0` in Git, `RTO = ap
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Platform-Level Backup Strategy — Master Cheat Sheet
+> ### 1. 4-Layer AKS Recovery Stack
+> - **Layer 1: Infrastructure (`terraform apply`)** — RTO = apply time (minutes), RPO = `0` (Git)
+> - **Layer 2: K8s Objects (GitOps / Velero / Azure Backup for AKS)** — RTO = minutes, RPO = `0` (Git) or last backup
+> - **Layer 3: Stateful PVs (`VolumeSnapshot` / Velero)** — Crash-consistent; RPO = snapshot interval
+> - **Layer 4: Databases (WAL / PITR)** — Transactionally consistent; RPO = seconds
+>
+> ### 2. Recovery Roots Hardening
+> - **Terraform State Account** — `Standard_GRS` + Blob Versioning + 30-day Soft Delete
+> - **Recovery Services Vault** — Set `GeoRedundant` + Cross-Region Restore *before* protecting items; keep Soft Delete enabled
+>
+> ### 3. Verification Checklist
+> - [ ] Configure vault GRS redundancy before attaching any backup policy
+> - [ ] Test Velero / Azure Backup restore into a *different* fresh cluster
+> - [ ] Keep database durability on native WAL/PITR rather than raw PV snapshots
+> - [ ] Clean up retained recovery points and orphaned PV snapshots after drills
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Give a concrete disaster that multi-region failover does *not* recover you from but platform backup does.
-2. Name the three layers an AKS cluster splits into for backup, and the mechanism that recovers each.
-3. Explain "redeploy from Terraform" as a DR mechanism, and state its RTO and RPO for the *infrastructure*.
-4. Why is the Terraform state backend a critical thing to back up, and how do you protect it?
-5. What does a GRS Recovery Services Vault give you that a local disk snapshot doesn't, and when must you set that redundancy?
-6. Why restore a backup into a *different* cluster rather than the same one?
-7. In exercise 7, the restore reported success but the data was stale. Explain why, and give two fixes.
-8. For a database on AKS, why prefer the database's own WAL/PITR backup over a raw volume snapshot for its data?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why doesn't multi-region active-active or warm standby replace the need for platform backups?**  
+> Multi-region replication protects against a region disappearing, not against bad contents. A dropped table, ransomware, or a broken Helm release pushed via GitOps replicates to the standby cluster within seconds—only immutable point-in-time backups can rewind to a clean state.
 
-1. Any logical/in-region damage that replicates to the standby: a bad Helm upgrade applied to both clusters via GitOps, ransomware/corruption on a PV, a `DELETE`/dropped table, or an accidental `kubectl delete namespace` — failover carries these to the secondary; only a backup restores good state.
-2. Infrastructure (node pools/networking/identity) → recreate from Terraform; Kubernetes object state → Git/GitOps re-sync or Velero; PV data → volume snapshots and/or the database's own backup.
-3. Because the whole infra substrate is described in versioned code, `terraform apply` rebuilds it deterministically after loss. Infra RTO = how long apply takes (minutes); infra RPO = 0 (code in Git is the source of truth). Data still comes from a separate backup layer.
-4. Because "redeploy from code" needs the state to reconcile reality to the code; losing state breaks recovery. Protect it with blob versioning, soft-delete/delete-retention, and GRS on the state storage account.
-5. A GRS vault replicates recovery points to the paired region (with cross-region restore), so backups survive a regional loss — a local disk snapshot lives in the same region as what it's protecting. Set redundancy *before* protecting any item; it's immutable afterward.
-6. To prove the backup can recover you from the original cluster being gone — restoring into the same cluster doesn't test portability or a true cluster-loss scenario.
-7. Backup frequency is the RPO, so a restore is only as current as the last backup — everything written since is lost, even though the restore "completed." Fixes: tighten the backup schedule, and/or layer continuous DB backup (track 14 PITR) for data needing a small RPO; for DBs, use consistent DB-native backups rather than a mid-write crash-consistent snapshot.
-8. A raw volume snapshot is crash-consistent and may catch the DB mid-write, requiring WAL replay it may not have; the DB's WAL/PITR backup is transactionally consistent and gives a seconds-level RPO with the ability to restore to a chosen point in time.
+> [!interview]
+> **How do you back up an AKS cluster, and why shouldn't you snapshot it like a traditional VM?**  
+> AKS nodes are disposable cattle. You split recovery into three layers: recreate infrastructure with `terraform apply` (`RPO = 0`), restore Kubernetes manifests via GitOps or Velero/Azure Backup for AKS, and restore stateful data via VolumeSnapshots or database-native WAL/PITR.
 
+> [!interview]
+> **Why is a Velero PV snapshot insufficient as the sole backup for a busy PostgreSQL database on AKS?**  
+> Block-level PV snapshots are crash-consistent, not transactionally aware—they can capture dirty pages mid-write and still have an RPO equal to the snapshot interval. Native WAL archiving and PITR provide transactional consistency and seconds-level RPO.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Platform-Level Backup Strategy Quiz](/practice/quiz/learn-dr-03-platform-backup-strategy/).
+
+<details>
+<summary><strong>1. Which three protections should be enabled on your Terraform remote state storage account?</strong></summary>
+
+Blob versioning, soft delete (delete retention), and Geo-Redundant Storage (`GRS`).
 </details>
+
+<details>
+<summary><strong>2. When must you configure `GeoRedundant` storage redundancy on an Azure Recovery Services Vault?</strong></summary>
+
+**Before** protecting any VM or workload item—redundancy is immutable once the first item is protected.
+</details>
+
+<details>
+<summary><strong>3. What is the RPO of infrastructure rebuilt via `terraform apply` from Git?</strong></summary>
+
+**Zero (`0`)** for the infrastructure definition itself, because versioned IaC in Git is the source of truth (though stateful data still relies on its own backup layer).
+</details>
+
+<details>
+<summary><strong>4. Why should you test Velero or Azure Backup for AKS by restoring into a *different* cluster?</strong></summary>
+
+Restoring into the same cluster does not prove portability or verify that you can recover from total cluster loss.
+</details>
+
+<details>
+<summary><strong>5. If a Velero restore reports `Completed` but the restored volume is missing the last 4 hours of writes, why did that happen?</strong></summary>
+
+Backup frequency sets the RPO—a snapshot only restores state as of the last scheduled backup (`T0`), losing writes between `T0` and the failure.
+</details>
+
+<details>
+<summary><strong>6. What FinOps risk do retained recovery points and orphaned Velero snapshots create?</strong></summary>
+
+They bill continuously in geo-redundant storage until explicitly deleted, silently inflating monthly backup spend.
+</details>
+
+---
+
+## Summary
+
+- **Protect against bad contents:** Multi-region failover copies corruption; immutable GRS vaults and PITR backups rewind it.
+- **Recover AKS in layers:** Infra via Terraform, objects via GitOps/Velero, PVs via snapshots, and DBs via WAL/PITR.
+- **Harden recovery roots:** Lock in vault GRS before protecting items and enable versioning, soft delete, and GRS on Terraform state.
+- **Prove restores on fresh clusters:** Only a cross-cluster restore proves cluster-loss recovery, and always prune drill snapshots afterward.
 
 ---
 

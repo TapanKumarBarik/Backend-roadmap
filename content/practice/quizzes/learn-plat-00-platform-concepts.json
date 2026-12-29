@@ -1,0 +1,213 @@
+{
+  "title": "Platform Engineering Concepts & the Paved Road",
+  "topic": "platform",
+  "difficulty": "beginner",
+  "module": "learn/24-platform-engineering/00-platform-engineering-concepts/README.md",
+  "description": "Platform-as-a-product mindset, paved road vs. mandated wall vs. ticket-ops, explicit off-ramps, DX telemetry, and distinctions from DevOps and SRE.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Who are the primary customers of an Internal Developer Platform (IDP)?",
+      "options": [
+        { "id": "a", "text": "Internal application developers and product engineering teams" },
+        { "id": "b", "text": "External retail end-users only" },
+        { "id": "c", "text": "Cloud vendor billing auditors" },
+        { "id": "d", "text": "Third-party marketing agencies" }
+      ],
+      "answer": ["a"],
+      "explanation": "A platform team treats internal software engineers as its customers and builds capabilities they self-serve on."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A team receives Jira tickets from developers and manually runs `terraform apply` for each request. What is this team?",
+      "options": [
+        { "id": "a", "text": "A ticket-ops service desk, not a self-service platform team" },
+        { "id": "b", "text": "A golden-path scaffolder" },
+        { "id": "c", "text": "An automated GitOps controller" },
+        { "id": "d", "text": "A chaos engineering team" }
+      ],
+      "answer": ["a"],
+      "explanation": "Manual provisioning behind a ticket queue scales linearly with headcount and is the exact model platform engineering replaces."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the **paved road** (golden path) metaphor mean in platform engineering?",
+      "options": [
+        { "id": "a", "text": "An opinionated, well-supported self-service default that wins adoption by being the path of least resistance" },
+        { "id": "b", "text": "A rigid wall that bans any custom architecture" },
+        { "id": "c", "text": "A physical network cable between racks" },
+        { "id": "d", "text": "A mandatory 12-person change-advisory board" }
+      ],
+      "answer": ["a"],
+      "explanation": "Teams choose the paved road because it is faster, safer, and easier than hand-rolling everything themselves."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why must a paved road include an **explicit off-ramp**?",
+      "options": [
+        { "id": "a", "text": "So teams with genuine edge-case needs (~20%) can go bespoke and own maintenance instead of building shadow infra in secret" },
+        { "id": "b", "text": "So the platform team can delete production databases" },
+        { "id": "c", "text": "So nobody ever uses the golden path" },
+        { "id": "d", "text": "To disable authentication in Kubernetes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without an explicit off-ramp, teams with unusual workloads either stall or create unmonitored shadow infrastructure."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is the #1 failure mode described by 'build it and they won't come' in platform engineering?",
+      "options": [
+        { "id": "a", "text": "Building an IDP in isolation without product discovery or DX measurement, resulting in low adoption" },
+        { "id": "b", "text": "Using Terraform modules for namespaces" },
+        { "id": "c", "text": "Adding cost tags to Azure resource groups" },
+        { "id": "d", "text": "Publishing OpenTelemetry dashboards" }
+      ],
+      "answer": ["a"],
+      "explanation": "Treating the platform as a product requires interviewing internal customers and solving their real friction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which metric measures how long it takes a developer to go from an empty repo to a running service with CI/CD, monitoring, and an SLO?",
+      "options": [
+        { "id": "a", "text": "Time-to-First-Deploy (TTFD)" },
+        { "id": "b", "text": "Mean Time Between Failures (MTBF)" },
+        { "id": "c", "text": "Container image layer count" },
+        { "id": "d", "text": "DNS TTL" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTFD is a core Developer Experience (DX) metric showing how much onboarding toil the platform removes."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does **Platform Engineering** differ from **DevOps** and **SRE**?",
+      "options": [
+        { "id": "a", "text": "DevOps is a culture, SRE is reliability engineering, and Platform Engineering packages infra, DevOps, and SRE into a self-service product" },
+        { "id": "b", "text": "Platform engineering replaces all unit tests" },
+        { "id": "c", "text": "SREs never use SLOs" },
+        { "id": "d", "text": "They are exact synonyms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Platform engineering sits above infra, DevOps, and SRE to deliver reusable self-service abstractions."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "True or false: If a platform team has to force developers onto the golden path by banning all alternatives, that is a strong sign the golden path's DX isn't good enough yet.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "A strong golden path wins adoption by being the path of least resistance, not by mandate."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does **platform-as-a-product** thinking require a platform team to maintain?",
+      "options": [
+        { "id": "a", "text": "A roadmap, user discovery, adoption metrics, versioning, deprecation policies, docs, and platform SLOs" },
+        { "id": "b", "text": "Only a shared Jira backlog of manual requests" },
+        { "id": "c", "text": "A ban on developer feedback" },
+        { "id": "d", "text": "Manual SSH access to every pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Products have customers, adoption metrics, lifecycle management, and reliability commitments."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is **extraneous cognitive load** in the context of application teams?",
+      "options": [
+        { "id": "a", "text": "Having to manually assemble Terraform, GitOps, OPA, OTel, SLOs, and cost tags from scratch for every new service" },
+        { "id": "b", "text": "Writing business logic for the product domain" },
+        { "id": "c", "text": "Reading a clear error message" },
+        { "id": "d", "text": "Running a single self-service scaffold command" }
+      ],
+      "answer": ["a"],
+      "explanation": "The platform absorbs boilerplate infrastructure wiring so app engineers can focus on business value."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "When auditing `az group list` and `kubectl get namespaces --show-labels` across an unstandardized org, what problem do you typically see?",
+      "options": [
+        { "id": "a", "text": "Missing cost-center tags, inconsistent team/env labels, and unattributable cloud spend" },
+        { "id": "b", "text": "Too many automated SLOs" },
+        { "id": "c", "text": "Identical naming conventions everywhere" },
+        { "id": "d", "text": "Zero running containers" }
+      ],
+      "answer": ["a"],
+      "explanation": "Inconsistency across manually created resources is the exact problem golden-path provisioning eliminates."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the `PlatformDxEvaluator` example, what flags `IsTicketOpsDisguised` as true?",
+      "options": [
+        { "id": "a", "text": "More than 30% of service onboardings required human tickets" },
+        { "id": "b", "text": "All services used the paved road" },
+        { "id": "c", "text": "Median TTFD was under 15 minutes" },
+        { "id": "d", "text": "Zero shadow services existed" }
+      ],
+      "answer": ["a"],
+      "explanation": "When a high fraction of onboardings still require human tickets, the 'platform' is operating as ticket-ops."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "True or false: Because an IDP is internal, it does not need its own availability SLOs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "If the scaffolder, portal, or shared CI templates go down, dozens of product teams are blocked."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which of the following four teams is cleanly operating as a **platform team**?",
+      "options": [
+        { "id": "a", "text": "A team that publishes a self-service scaffolder template other teams use to create compliant services" },
+        { "id": "b", "text": "A team that runs Terraform applies manually from a ticket queue" },
+        { "id": "c", "text": "A team that manually approves every production deploy" },
+        { "id": "d", "text": "A team that gets paged for every app's business-logic bugs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Publishing self-service capabilities that multiply other teams' autonomy defines platform engineering."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is 'make everything one click' NOT always the best DX?",
+      "options": [
+        { "id": "a", "text": "Good DX also requires sensible defaults with safe overrides and clear, actionable error messages when something fails" },
+        { "id": "b", "text": "Developers prefer filing 5 Jira tickets per deploy" },
+        { "id": "c", "text": "Buttons cannot trigger Terraform" },
+        { "id": "d", "text": "One-click tools cannot emit logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "DX is about removing unnecessary friction while preserving clarity, debuggability, and safe flexibility."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What happens to a team that takes the **off-ramp** off the paved road?",
+      "options": [
+        { "id": "a", "text": "They can build what they need, but they take on the maintenance burden and lose platform support for the bespoke parts" },
+        { "id": "b", "text": "They are fired immediately" },
+        { "id": "c", "text": "The platform team maintains their custom stack 24/7" },
+        { "id": "d", "text": "They bypass all company security policies" }
+      ],
+      "answer": ["a"],
+      "explanation": "The off-ramp trades platform-managed convenience for full team ownership of bespoke complexity."
+    }
+  ]
+}

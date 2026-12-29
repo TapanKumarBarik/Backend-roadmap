@@ -1,13 +1,33 @@
 # SLO Dashboards and Multi-Burn-Rate Alerting
 
-> **Difficulty**: Advanced | **Estimated Time**: 40m | **Hands-On**: Mandatory
+<!-- hero: hld -->
+**Track 20: SRE Practices · Lesson 4 of 9** · Prerequisites: [02-error-budgets](../02-error-budgets/README.md), [12-observability-deep-dive/06-alerting-and-on-call-basics](../../12-observability-deep-dive/06-alerting-and-on-call-basics/README.md)
 
-> [!NOTE]
-> **In one line:** Multi-Window Multi-Burn-Rate (MWMBR) alerting wakes engineers only when an active incident is consuming a meaningful fraction of the error budget right now—eliminating both alert fatigue and silent budget drains.
+> [!sixty]
+> 1. **Alert on error-budget burn rate ($B$), not static thresholds.** Static `error_rate > 5%` alerts miss subtle `0.72%` leaks on a `99.95%` SLO while paging noisily on 10-second restarts.
+> 2. **At $B = 14.4\times$, you burn 2% of a 30-day budget in 1 hour.** That gives you `720h / 14.4 = 50 hours` to total exhaustion—fast enough to wake a human immediately.
+> 3. **Pair every Long Window with a Short Window (`1h AND 5m`, `6h AND 30m`).** Without the 1:12 short window, a 5-minute outage keeps a 1-hour average firing for 55 minutes after recovery.
+> 4. **Use Alertmanager `inhibit_rules` and minimum-RPS guards.** Suppress P2 (`6x`) alerts when P1 (`14.4x`) is firing, and require minimum traffic so 1 failed request at 3 AM doesn't page.
+> 5. **Apply the exact same MWMBR math to Latency SLOs.** Measure `1 - (fast_bucket / count)` so slow HTTP 200s page just like HTTP 500s.
 
 > [!TIP]
 > **The Golden Rule of Burn Rate Alerting:**
 > **Alert on the rate of budget consumption, not static metric thresholds.** A naive alert on "Error rate > 1%" either pages you for brief, harmless 30-second spikes (alert fatigue) or remains silent while a subtle 0.2% background leak drains your entire quarterly error budget before Monday morning. Use **Multi-Window Multi-Burn-Rate alerts** to wake on-call engineers only when an active incident is burning through meaningful fractions of your budget right now.
+
+## Roadmap
+
+Static threshold alerts force an impossible trade-off between alert fatigue and silent SLO exhaustion. Multi-Window Multi-Burn-Rate (MWMBR) alerting ties every page directly to how fast your error budget is disappearing right now.
+
+After this lecture you will be able to:
+- Calculate burn-rate thresholds ($14.4\times$, $6\times$, $2\times$), budget consumed, and time-to-exhaustion for any SLO.
+- Explain why pairing a Long Window with a 1:12 Short Window (`1h/5m`, `6h/30m`) prevents 55-minute post-recovery alert lingering.
+- Implement MWMBR Prometheus alerting rules for both Availability and Latency SLOs with low-traffic guards and Alertmanager inhibition.
+- Design a Grafana SLO dashboard surfacing 30-day SLI, remaining error budget, and multi-window burn rates.
+
+> [!key]
+> Alert only when both a Long Window and a 1:12 Short Window exceed your burn-rate threshold (`14.4x` P1 page, `6x` P2 page, `2x` P3 ticket), protected by low-traffic guards and Alertmanager inhibition.
+
+<!-- play: learn-obs-budget-lab -->
 
 ---
 
@@ -73,6 +93,12 @@ flowchart TD
 > [!WARNING]
 > **The #1 Trap: Alerting on a Single Long Window Without a Short Window**
 > If you alert solely on `error_rate[1h] > 14.4 * (1 - SLO)`, an outage from 10:00 to 10:05 leaves the 1-hour rolling average elevated until 11:05. Your on-call engineer receives repeat pages for 55 minutes *after* production is already healthy! Always require `AND error_rate[5m] > threshold`.
+
+> [!model]
+> Think of **MWMBR alerting as a dual-key fuel-leak alarm**: the **Long Window** (`1h`) confirms a meaningful chunk of fuel (`2%`) was actually lost, while the **Short Window** (`5m`) confirms the leak is still actively pouring right now.
+
+> [!pitfall]
+> **Deploying burn-rate rules without a minimum-RPS or minimum-error-count guard.** At 3 AM when traffic drops to 2 requests/minute, a single failed request yields a `10%` 5-minute error rate (`100x` burn rate on a `99.9%` SLO) and wakes the on-call engineer for one transient blip.
 
 ---
 
@@ -572,30 +598,90 @@ Show three panels at the top: (1) Current 30d SLI vs. SLO target, (2) Remaining 
 
 ---
 
-## 16. One-Page Master Cheat Sheet
+> [!cheatsheet] SLO Dashboards & Multi-Burn-Rate Alerting — Master Cheat Sheet
+> ### 1. Core Formulas (`W = 720h` for 30 days)
+> - `Burn Rate (B) = Actual Error Rate / (1 - SLO)`
+> - `Alert Threshold = B * (1 - SLO)`
+> - `Time to Exhaustion = W / B` (`720h / 14.4 = 50h`)
+> - `Budget Consumed = (B * t) / W`
+>
+> ### 2. Google SRE MWMBR Matrix (30-Day Window)
+> - `P1 Page`: `B = 14.4x` | Long `1h` AND Short `5m` (burns `2%` in `1h`)
+> - `P2 Page`: `B = 6.0x` | Long `6h` AND Short `30m` (burns `5%` in `6h`)
+> - `P3 Ticket`: `B = 2.0x` | Long `3d` AND Short `6h` (burns `10%` in `3d`)
+>
+> ### 3. Production Alerting Checklist
+> - [ ] Pair every Long Window with a 1:12 Short Window (`1h/5m`, `6h/30m`)
+> - [ ] Add min-RPS / min-error-count guards for low-traffic overnight periods
+> - [ ] Configure Alertmanager `inhibit_rules` so P1 suppresses P2 for the same service
+> - [ ] Validate PromQL rules in CI with `promtool check rules`
 
-```text
-+-----------------------------------------------------------------------------+
-|             SLO DASHBOARDS & MULTI-BURN-RATE ALERTING CHEAT SHEET           |
-+-----------------------------------------------------------------------------+
-| KEY FORMULAS (W = 720h for 30 days):                                        |
-|   Burn Rate (B)      = Actual Error Rate / (1 - SLO)                        |
-|   Alert Threshold    = B * (1 - SLO)                                        |
-|   Time to Exhaust    = W / B                                                |
-|   Budget Consumed    = (B * t) / W                                          |
-+-----------------------------------------------------------------------------+
-| GOOGLE SRE MWMBR MATRIX (30-DAY WINDOW):                                    |
-|   P1 Page   : B = 14.4x | Long = 1h  | Short = 5m  | Burns 2% in 1h         |
-|   P2 Page   : B =  6.0x | Long = 6h  | Short = 30m | Burns 5% in 6h         |
-|   P3 Ticket : B =  2.0x | Long = 3d  | Short = 6h  | Burns 10% in 3d        |
-+-----------------------------------------------------------------------------+
-| ESSENTIAL SAFEGUARDS:                                                       |
-|   1. ALWAYS use (LongWindow > T) AND (ShortWindow > T) for fast auto-reset. |
-|   2. Add min-RPS guard so 1 failed request at 3 AM doesn't page.            |
-|   3. Use Alertmanager inhibit_rules: P1 suppresses P2 for same service.     |
-|   4. Validate rules in CI with `promtool check rules`.                      |
-+-----------------------------------------------------------------------------+
-```
+---
+
+## Interview questions
+
+> [!interview]
+> **Why does Google SRE pair a 1-hour long window with a 5-minute short window (1:12 ratio) for P1 burn-rate alerts?**  
+> The 1-hour window confirms 2% of the 30-day budget was genuinely burned (high precision), while the 5-minute window ensures the incident is still active so the alert auto-resolves within ~5 minutes of mitigation instead of lingering for 55 minutes.
+
+> [!interview]
+> **A service receives only 2 requests/minute overnight and 1 request fails at 3 AM. How do you prevent a false page?**  
+> One failure in 10 requests over 5 minutes is a 10% error rate (`100x` burn on a 99.9% SLO). Guard the rule with a minimum traffic rate (`and sum(rate(http_requests_total[5m])) > 0.5`) or minimum absolute error count (`> 20` errors in `1h`).
+
+> [!interview]
+> **How do you build MWMBR alerts for a Latency SLO?**  
+> Compute the slow-request ratio `1 - (sum(rate(..._bucket{le="0.3"}[w])) / sum(rate(..._count[w])))` and plug it into the exact same `14.4 * (1 - SLO_latency)` and `6.0 * (1 - SLO_latency)` dual-window gates.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question SLO Dashboards & Burn-Rate Alerting Quiz](/practice/quiz/learn-sre-03-slo-dashboards-burn-rate/).
+
+<details>
+<summary><strong>1. For a 99.95% SLO (`0.05%` allowed error), what instantaneous error rate triggers a 14.4x P1 burn-rate alert?</strong></summary>
+
+`14.4 * 0.0005 = 0.0072 = 0.72%`.
+</details>
+
+<details>
+<summary><strong>2. At a constant 14.4x burn rate, how long until a 30-day (720-hour) error budget is completely exhausted?</strong></summary>
+
+`720h / 14.4 = 50 hours`.
+</details>
+
+<details>
+<summary><strong>3. What percentage of a 30-day budget is consumed by a 14.4x burn rate lasting 1 hour?</strong></summary>
+
+`(14.4 * 1h) / 720h = 0.02 = 2.0%`.
+</details>
+
+<details>
+<summary><strong>4. Which Alertmanager feature stops a firing P1 (14.4x) alert from also paging the P2 (6x) channel for the same service?</strong></summary>
+
+An Alertmanager `inhibit_rule` matching on `service` where `severity="page"` inhibits `severity="warning"`.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between Alert Precision and Alert Recall?</strong></summary>
+
+Precision is the fraction of pages that correspond to real incidents (low noise); Recall is the fraction of real budget-burning incidents caught before exhaustion.
+</details>
+
+<details>
+<summary><strong>6. Which three panels belong at the top of an incident-ready Grafana SLO dashboard?</strong></summary>
+
+(1) Current 30d SLI vs. SLO target, (2) Remaining Error Budget %, and (3) Multi-Window Burn Rate timeline (`1h` and `6h`) with the `14.4x` threshold line.
+</details>
+
+---
+
+## Summary
+
+- **Burn rate unifies alerting across SLOs:** `B = e_actual / (1 - SLO)` replaces arbitrary static thresholds.
+- **Dual windows eliminate lingering pages:** Requiring `Long AND Short` (`1h/5m`, `6h/30m`) catches real burns and auto-resolves within 5 minutes of recovery.
+- **Guard against edge cases:** Add minimum-RPS guards for overnight traffic, `inhibit_rules` to suppress duplicate tiers, and latency MWMBR rules for slow HTTP 200s.
+- **Next:** Move to [04-on-call-in-depth](../04-on-call-in-depth/README.md) to design sustainable on-call rotations and verified runbooks.
 
 ---
 

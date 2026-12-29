@@ -1,0 +1,213 @@
+{
+  "title": "Self-Service Infrastructure Provisioning",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/03-self-service-infrastructure-provisioning/README.md",
+  "description": "Hardened Terraform modules behind minimal intent forms, plan-time conftest/Rego guardrails, Azure Policy Default, scoped GitOps PR approvals, and graceful rejection UX.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In self-service infrastructure provisioning, what should the developer actually interact with?",
+      "options": [
+        { "id": "a", "text": "A minimal portal intent form (name, env, sizeTier) mapped onto hardened Terraform modules" },
+        { "id": "b", "text": "Raw Terraform HCL with manual subnet and subscription IDs" },
+        { "id": "c", "text": "Direct Owner permissions in the Azure Portal" },
+        { "id": "d", "text": "A Jira ticket queue where humans run terraform apply" }
+      ],
+      "answer": ["a"],
+      "explanation": "Hiding raw HCL behind an intent form lets developers provision compliant resources without configuring networking or tags manually."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which defaults should the platform bake into a self-service PostgreSQL Terraform module automatically?",
+      "options": [
+        { "id": "a", "text": "VNet integration, private endpoints, Managed Identity access, automated backups, and FinOps cost tags" },
+        { "id": "b", "text": "Public 0.0.0.0/0 firewall rules and no backups" },
+        { "id": "c", "text": "Hard-coded admin passwords in Git" },
+        { "id": "d", "text": "Unattributable resource groups with null tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "All security, networking, identity, backup, and cost-attribution defaults are wired inside the module."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the role of `conftest` / OPA Rego running against `tf.plan.json`?",
+      "options": [
+        { "id": "a", "text": "A plan-time preventive guardrail that blocks non-compliant configurations before `terraform apply` creates them" },
+        { "id": "b", "text": "A post-incident billing invoice generator" },
+        { "id": "c", "text": "A replacement for Git" },
+        { "id": "d", "text": "A Kubernetes pod autoscaler" }
+      ],
+      "answer": ["a"],
+      "explanation": "Preventive plan-time checks catch violations shift-left before any cloud resource is provisioned."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why do you still enforce **Azure Policy (`Default`)** at the Management Group boundary if you already run `conftest` in CI?",
+      "options": [
+        { "id": "a", "text": "Defense-in-depth: Azure Policy blocks direct `az` CLI or portal bypasses outside Terraform" },
+        { "id": "b", "text": "conftest only works on Dockerfiles" },
+        { "id": "c", "text": "Azure Policy speeds up terraform init" },
+        { "id": "d", "text": "conftest cannot read JSON" }
+      ],
+      "answer": ["a"],
+      "explanation": "Control-plane policy ensures nobody can bypass CI guardrails via direct CLI or portal actions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which provisioning requests should generally be unattended/auto-merged vs. routed to a scoped human approval?",
+      "options": [
+        { "id": "a", "text": "Dev/sandbox caches auto-merge; production databases, public endpoints, or high-cost tiers open a scoped GitOps PR" },
+        { "id": "b", "text": "Every single dev sandbox resource requires 3 manager approvals" },
+        { "id": "c", "text": "Production databases auto-merge with zero review" },
+        { "id": "d", "text": "No requests are ever automated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reserve human approvals for genuine blast-radius boundaries so approvals stay rare and fast."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is a **GitOps PR** an ideal pattern for scoped infrastructure approvals?",
+      "options": [
+        { "id": "a", "text": "It gives an auditable record, a human gate only where needed, and automatic reconciliation on merge" },
+        { "id": "b", "text": "It hides all changes from version control" },
+        { "id": "c", "text": "It requires someone to SSH into a jump box and run apply" },
+        { "id": "d", "text": "It disables Terraform state locking" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitOps PRs combine self-service request generation, auditability, and automated apply."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is **graceful rejection** in self-service infrastructure?",
+      "options": [
+        { "id": "a", "text": "Translating a policy block into plain English: which rule fired, why it exists, and the exact compliant next step or exception channel" },
+        { "id": "b", "text": "Dumping a 200-line raw Rego stack trace or ARM 403 JSON" },
+        { "id": "c", "text": "Silently ignoring the user's form submission" },
+        { "id": "d", "text": "Approving the violation anyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful rejection treats 'no' as a first-class DX so developers know how to unblock themselves."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the war story 'Cryptic Policy Denials & The Shadow-Subscription Bypass', what drove developers to create shadow resources?",
+      "options": [
+        { "id": "a", "text": "Opaque, unexplained policy denials with no guidance on how to comply" },
+        { "id": "b", "text": "Self-service provisioning was too fast" },
+        { "id": "c", "text": "Graceful rejection messages were too helpful" },
+        { "id": "d", "text": "GitOps reconciled too reliably" }
+      ],
+      "answer": ["a"],
+      "explanation": "When guardrails block without guiding, developers route around the platform."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which command sequence converts a Terraform binary plan into JSON for `conftest` evaluation?",
+      "options": [
+        { "id": "a", "text": "terraform plan -out=tf.plan && terraform show -json tf.plan > tf.plan.json" },
+        { "id": "b", "text": "terraform apply -auto-approve" },
+        { "id": "c", "text": "terraform destroy --json" },
+        { "id": "d", "text": "az group delete --yes" }
+      ],
+      "answer": ["a"],
+      "explanation": "terraform show -json exports the planned resource changes so Rego policies can inspect them pre-apply."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What role do FinOps cost budgets and Azure Policy audit mode play *after* provisioning?",
+      "options": [
+        { "id": "a", "text": "Detective controls that catch configuration drift, expiring exemptions, and unexpected spend spikes" },
+        { "id": "b", "text": "They replace Terraform modules" },
+        { "id": "c", "text": "They block git clone" },
+        { "id": "d", "text": "They run unit tests" }
+      ],
+      "answer": ["a"],
+      "explanation": "Detective controls continuously monitor live resources after creation."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Self-service infrastructure means giving every developer unrestricted permissions to provision any VM SKU or public database.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Self-service operates inside preventive and detective guardrails so speed and safety coexist."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If a developer requests a public database endpoint and hits policy `SEC-014`, what should the graceful rejection message include?",
+      "options": [
+        { "id": "a", "text": "Policy SEC-014, why public DBs risk data exfiltration, and to pick the 'private' option or request an exception in #platform" },
+        { "id": "b", "text": "Only 'Error: exit code 1'" },
+        { "id": "c", "text": "The raw Go panic stack" },
+        { "id": "d", "text": "A link to an empty wiki" }
+      ],
+      "answer": ["a"],
+      "explanation": "Naming the rule, rationale, and next step turns a dead end into a self-service fix."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the correct order of the mature self-service provisioning reference architecture?",
+      "options": [
+        { "id": "a", "text": "Request -> Preventive Policy -> Scoped Approval -> GitOps Reconcile -> Detective Audit/Budgets" },
+        { "id": "b", "text": "Apply to prod -> Hope -> Policy check next month" },
+        { "id": "c", "text": "Jira ticket -> Manual SSH -> Email" },
+        { "id": "d", "text": "Delete state -> Re-apply" }
+      ],
+      "answer": ["a"],
+      "explanation": "Requests pass preventive checks and scoped approvals before GitOps reconciles them under ongoing detective oversight."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: Wrapping Terraform modules behind an intent form eliminates the need for cost-center tagging.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The module itself automatically injects cost-center, team, and environment tags onto every provisioned resource."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When your approval process starts feeling like the old Jira ticket queue, what have you done wrong?",
+      "options": [
+        { "id": "a", "text": "Over-scoped human approvals to routine low-risk dev/sandbox requests instead of keeping approvals rare and scoped" },
+        { "id": "b", "text": "Added too many graceful rejection messages" },
+        { "id": "c", "text": "Used private endpoints" },
+        { "id": "d", "text": "Automated GitOps reconciliation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Approvals should be the exception for high blast radius, not the default for everyday work."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which Azure Policy enforcement mode actively blocks non-compliant ARM deployments at creation time?",
+      "options": [
+        { "id": "a", "text": "Default" },
+        { "id": "b", "text": "DoNotEnforce" },
+        { "id": "c", "text": "AuditOnlyLog" },
+        { "id": "d", "text": "DryRun" }
+      ],
+      "answer": ["a"],
+      "explanation": "In Azure Policy, enforcement-mode Default enforces deny/effect rules at the ARM control plane."
+    }
+  ]
+}

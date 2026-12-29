@@ -1,0 +1,211 @@
+{
+  "title": "Multi-Region Architecture on Azure",
+  "topic": "sre",
+  "difficulty": "intermediate",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/01-multi-region-architecture-on-azure/README.md",
+  "description": "Azure paired regions, parameterized Terraform modules with non-overlapping CIDRs, geo-replicated ACR, GitOps parity, Traffic Manager vs Azure Front Door, and composite system RPO.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What two platform behaviors do you get automatically by choosing Azure's paired region as your DR region?",
+      "options": [
+        { "id": "a", "text": "Automatic GRS storage replication and sequenced Microsoft platform maintenance" },
+        { "id": "b", "text": "Free AKS worker nodes and zero cross-region egress charges" },
+        { "id": "c", "text": "A single AKS cluster stretched across both regions" },
+        { "id": "d", "text": "Automatic DNS TTL reduction to 1 second" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure replicates GRS storage to the paired region and sequences planned platform updates so both regions in a pair are not updated simultaneously."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must your primary and secondary regional VNets use non-overlapping CIDR blocks (e.g., `10.10.0.0/16` and `10.20.0.0/16`)?",
+      "options": [
+        { "id": "a", "text": "Overlapping address spaces cannot be routed if you peer the VNets for cross-region replication" },
+        { "id": "b", "text": "Azure Traffic Manager rejects overlapping private IPs" },
+        { "id": "c", "text": "Terraform refuses to run `apply` on two regions with different names" },
+        { "id": "d", "text": "GitOps requires unique subnet masks per ArgoCD app" }
+      ],
+      "answer": ["a"],
+      "explanation": "VNet peering requires non-overlapping CIDR ranges; reserving distinct blocks up front keeps cross-region replication routable."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A single AKS cluster can be stretched natively across two Azure regions so control-plane nodes span East US and West US.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Multi-region AKS runs two independent clusters parameterized by the same Terraform modules, kept in sync via GitOps and geo-replicated ACR."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How do you prevent configuration drift between two independent regional AKS clusters?",
+      "options": [
+        { "id": "a", "text": "Reconcile both clusters from a single GitOps repository (e.g., ArgoCD) pulling from a geo-replicated ACR" },
+        { "id": "b", "text": "Manually copy-paste `kubectl apply` commands to the secondary every Friday" },
+        { "id": "c", "text": "Use `Standard_LRS` storage in the primary region" },
+        { "id": "d", "text": "Disable health probes on the secondary" }
+      ],
+      "answer": ["a"],
+      "explanation": "GitOps reconciliation from one Git source plus a geo-replicated ACR keeps manifests and images identical across regions."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An Azure SQL active geo-replication group has a 5-second RPO, a PostgreSQL replica lags by 10 seconds, and uploaded PDFs sit in `Standard_RA-GRS` (~15 min RPO). What is the system's composite RPO?",
+      "options": [
+        { "id": "a", "text": "5 seconds" },
+        { "id": "b", "text": "10 seconds" },
+        { "id": "c", "text": "Up to ~15 minutes (dictated by the slowest asynchronous store)" },
+        { "id": "d", "text": "0 seconds" }
+      ],
+      "answer": ["c"],
+      "explanation": "Overall system RPO is bounded by the slowest asynchronous data store in the dependency chain."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "At which network layer does Azure Traffic Manager operate?",
+      "options": [
+        { "id": "a", "text": "DNS layer" },
+        { "id": "b", "text": "Layer 7 HTTP/S reverse proxy edge" },
+        { "id": "c", "text": "Layer 2 Ethernet switching" },
+        { "id": "d", "text": "BGP anycast packet forwarding" }
+      ],
+      "answer": ["a"],
+      "explanation": "Traffic Manager returns DNS responses pointing clients to healthy endpoints based on the selected routing method."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which Azure Traffic Manager routing method always sends traffic to the primary endpoint unless it becomes unhealthy?",
+      "options": [
+        { "id": "a", "text": "Weighted" },
+        { "id": "b", "text": "Priority" },
+        { "id": "c", "text": "Geographic" },
+        { "id": "d", "text": "Performance" }
+      ],
+      "answer": ["b"],
+      "explanation": "Priority routing sends all traffic to the highest-priority healthy endpoint and fails over to the next priority when probes fail."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What determines total failover latency when using Azure Traffic Manager?",
+      "options": [
+        { "id": "a", "text": "Probe detection time plus client-cached DNS TTL" },
+        { "id": "b", "text": "Only the Azure Front Door edge propagation time" },
+        { "id": "c", "text": "ACR geo-replication lag" },
+        { "id": "d", "text": "Terraform state lock duration" }
+      ],
+      "answer": ["a"],
+      "explanation": "Even after probes mark the primary Degraded, clients and resolvers continue hitting the cached IP until the DNS TTL expires."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does Azure Front Door fail over faster than Traffic Manager for HTTP/HTTPS workloads?",
+      "options": [
+        { "id": "a", "text": "Clients connect to Front Door's anycast edge, so origin rerouting happens at the edge without waiting for client DNS TTLs" },
+        { "id": "b", "text": "Front Door forces every client browser to flush its DNS cache every 1 second" },
+        { "id": "c", "text": "Front Door stretches etcd across regions" },
+        { "id": "d", "text": "Front Door eliminates the need for health probes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because Front Door terminates HTTP/S at its global edge POPs, shifting to a healthy origin does not depend on client DNS expiration."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "When must you choose Azure Traffic Manager instead of Azure Front Door?",
+      "options": [
+        { "id": "a", "text": "When routing non-HTTP protocols such as raw TCP, UDP, or non-HTTP gRPC" },
+        { "id": "b", "text": "When you need built-in Layer 7 WAF and edge caching" },
+        { "id": "c", "text": "When you require sub-TTL HTTP failover" },
+        { "id": "d", "text": "When you want TLS termination at Microsoft edge POPs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Azure Front Door strictly supports HTTP/HTTPS, whereas Traffic Manager is DNS-based and protocol-agnostic."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What happens in Traffic Manager if your health probe points to `/healthz`, but neither regional app serves `/healthz` (both return 404)?",
+      "options": [
+        { "id": "a", "text": "Both endpoints turn Degraded, and Traffic Manager falls back to returning all endpoints—giving fake failover" },
+        { "id": "b", "text": "Traffic Manager automatically creates `/healthz` on the ingress" },
+        { "id": "c", "text": "Traffic Manager routes 100% of traffic to the secondary" },
+        { "id": "d", "text": "Clients receive NXDOMAIN immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "With zero healthy endpoints, Traffic Manager falls back to returning all endpoints, masking real outages."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Terraform, adding a second Azure region requires duplicating all `.tf` resource files into a separate repository.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Reusable Terraform modules let you invoke `module \"secondary\"` with a different `location`, `name_prefix`, and non-overlapping CIDR."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why should you geo-replicate Azure Container Registry (ACR) to the DR region?",
+      "options": [
+        { "id": "a", "text": "So the standby cluster can pull container images locally even if the primary region is unreachable" },
+        { "id": "b", "text": "So ACR replaces database geo-replication" },
+        { "id": "c", "text": "So VNet CIDRs can overlap safely" },
+        { "id": "d", "text": "So Traffic Manager TTL drops to zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "If the primary region is down, a single-region ACR in that region would block pod scale-up in the standby cluster."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Traffic Manager routing method directs clients to the region with the lowest network latency (useful for Active-Active)?",
+      "options": [
+        { "id": "a", "text": "Priority" },
+        { "id": "b", "text": "Performance" },
+        { "id": "c", "text": "Geographic" },
+        { "id": "d", "text": "Subnet" }
+      ],
+      "answer": ["b"],
+      "explanation": "Performance routing uses an Internet latency table to send users to the closest/fastest healthy endpoint."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which FinOps mistake is most common when operating a multi-region AKS substrate?",
+      "options": [
+        { "id": "a", "text": "Leaving a full-capacity second AKS cluster running 24/7 when Pilot Light or Warm Standby meets the RTO" },
+        { "id": "b", "text": "Using parameterized Terraform modules" },
+        { "id": "c", "text": "Pointing probes at `/healthz`" },
+        { "id": "d", "text": "Deleting drill resource groups after testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running a full-size standby cluster continuously roughly doubles compute spend unnecessarily."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "If your target failure domain is a single datacenter outage inside one region, `Standard_ZRS` and multi-AZ node pools are far cheaper than multi-region DR.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Zone redundancy handles single-datacenter failures within one region without duplicating the entire regional substrate."
+    }
+  ]
+}

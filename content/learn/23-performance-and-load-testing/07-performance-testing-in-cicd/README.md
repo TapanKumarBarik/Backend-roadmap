@@ -1,11 +1,34 @@
 # 07 - Performance Testing in CI/CD
 
-> **Prerequisites:** CI/CD pipelines & GitHub Actions ([10-cicd-and-gitops/01](../../10-cicd-and-gitops/01-github-actions-deep-dive/README.md)), k6 thresholds & CLI (`Module 01`), warm-up & steady-state design (`Module 03`), and profiling/bottleneck workflows ([Modules 05–06](../06-profiling-and-application-performance/README.md)).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, DevOps Engineers, Platform Engineers.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 8 of 9** · Prerequisites: GitHub Actions (`learn/10-cicd-and-gitops`), k6 Fundamentals (`learn/23-performance-and-load-testing`), Realistic Load Design (`learn/23-performance-and-load-testing`)
+
+> [!sixty]
+> 1. **Separate the per-PR gate from the full capacity test.** PR gates run small, fast (~90s) regression checks; full peak/autoscaling suites run on a nightly or release schedule.
+> 2. **Reuse the exact same k6 script via `__ENV`.** Point `-e BASE_URL=...` at an ephemeral SHA-keyed deployment and let k6's threshold exit code block merges automatically.
+> 3. **Tear down ephemeral environments `if: always()`.** A failed perf gate must still delete its temporary namespace or revision so CI doesn't leak cloud cost.
+> 4. **Defeat CI runner flakiness with headroom and warm-up.** Shared runners are noisy—buffer absolute thresholds, exclude cold-start warm-up, and always include `http_req_failed`.
+> 5. **Make failures actionable.** Export `--summary-export summary.json` as a build artifact so developers see exactly which endpoint and percentile regressed.
 
 > [!TIP]
 > **The Golden Rule of CI Performance Gating:** Keep per-PR checks **small, fast, deterministic, and headroom-buffered** (always paired with `http_req_failed` and an `if: always()` teardown of the ephemeral environment), while relegating full peak and autoscaling load suites to a **nightly or release-branch schedule**—because a slow or flaky gate trains developers to bypass it.
+
+---
+
+## Roadmap
+
+Manual load tests only catch regressions when someone remembers to run them. In this lesson you will wire k6 into CI/CD as a fast, non-flaky PR regression gate against ephemeral environments while scheduling heavy capacity tests separately.
+
+After this lecture you will be able to:
+- Design a two-tier CI performance strategy separating per-PR regression gates from scheduled peak tests.
+- Deploy an ephemeral PR environment, run `k6 run -e BASE_URL=...`, and guarantee cleanup with `if: always()`.
+- Choose between headroom-buffered absolute SLO thresholds and relative baseline comparisons to avoid noisy-runner flakiness.
+- Export `--summary-export` artifacts so failed gates give developers actionable endpoint-level diagnostics.
+
+> [!key]
+> A trustworthy CI performance gate is small, deterministic, headroom-buffered against shared-runner noise, always pairs latency with `http_req_failed`, and tears down its ephemeral target `if: always()`.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -65,6 +88,12 @@ A perf gate that fails randomly — passing on retry with no code change — is 
 ### What a failed gate should *tell* you
 
 A red perf gate must be actionable, or people will bypass it out of frustration. The pipeline should surface *which* threshold failed and by how much (k6's summary already prints `✓`/`✗` per threshold), ideally publish the `--summary-export` JSON (module 01) as a build artifact so the numbers are inspectable, and point at the offending endpoint if you tagged them (module 05). A failure that just says "perf gate failed, exit 1" sends a developer digging; one that says "p95 on `/checkout` was 620ms vs. the 400ms gate, error rate fine" sends them straight to the cause. This is the CI equivalent of module 05's "don't just say it's slow, say *where*."
+
+> [!model]
+> Think of two-tier CI performance testing like **a quick breathalyzer at the door vs. a full stress-test treadmill**: every PR takes a 90-second breathalyzer (modest load, buffered threshold) to catch obvious regressions before merge, while the nightly schedule runs the full marathon (Azure Load Testing peak & autoscaling verification).
+
+> [!pitfall]
+> **Running a razor-thin relative threshold on shared GitHub-hosted runners.** Shared VM CPU throttling causes random ±50 ms jitter; a flaky gate that fails on unrelated commits trains engineers to click "Re-run" or bypass performance checks altogether.
 
 ---
 
@@ -552,6 +581,90 @@ Write down your answer to each question before expanding it — checking without
 8. A **lightweight per-commit gate** (fast, catches regressions, blocks merges) plus the **full peak/capacity + autoscaling test on a schedule or release branch** (modules 04-05, Azure Load Testing). Two jobs, so the per-commit pipeline stays fast (~90s added) while capacity is still validated periodically.
 
 </details>
+
+---
+
+> [!cheatsheet] Performance Testing in CI/CD — Master Cheat Sheet
+> ### 1. Two-Tier Pipeline Architecture
+> - **Tier 1 (Per-PR Gate)**: Build → Ephemeral deploy (`pr-<sha>`) → ~90s k6 gate (`p95` + `http_req_failed`) → `if: always()` upload summary & teardown.
+> - **Tier 2 (Nightly / Release)**: Full open-model ramp on Azure Load Testing → baseline comparison & HPA/KEDA validation.
+>
+> ### 2. Anti-Flakiness Rules
+> - **Headroom buffer**: Add measured CI runner noise margin to absolute `p95` gates on shared runners.
+> - **Warm-up**: Exclude cold-start seconds before evaluating steady-state thresholds.
+> - **Actionable output**: Pass `--summary-export summary.json` and tag endpoints so failures name the exact route.
+>
+> ### 3. CI Gate Checklist
+> - [ ] `http_req_failed: ['rate<0.01']` paired with latency percentile threshold
+> - [ ] Ephemeral namespace/revision cleanup runs under `if: always()`
+> - [ ] `summary.json` uploaded as CI artifact on both pass and fail
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why should you NOT run your full 30-minute peak/autoscaling load test on every pull request?**  
+> Full peak tests take too long, cost cloud engine-minutes on every commit, and block developer velocity. Instead, run a fast (~90s), modest-load k6 regression gate per PR against an ephemeral build, and run the full capacity/autoscaling suite on a nightly or release-branch schedule.
+
+> [!interview]
+> **How do you prevent a CI performance gate from becoming flaky on shared GitHub Actions runners?**  
+> Buffer absolute `p95` thresholds with measured runner noise headroom, run long enough (~60–90s) to smooth variance, include a brief warm-up so cold starts aren't penalized, and save sensitive relative-to-baseline comparisons for dedicated or scheduled runners.
+
+> [!interview]
+> **Why is `if: always()` critical on the teardown step of an ephemeral CI performance test?**  
+> When k6 breaches a threshold and exits non-zero, subsequent pipeline steps are skipped by default—which would leave the ephemeral Kubernetes namespace or Container App revision running and accruing cloud bills.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Performance Testing in CI/CD Quiz](/practice/quiz/learn-perf-07-perf-testing-cicd/).
+
+<details>
+<summary><strong>1. Which exit code behavior makes k6 work natively as a CI merge gate?</strong></summary>
+
+k6 exits `0` when all `options.thresholds` pass and exits non-zero (`99`) when any threshold is breached, which CI runners treat as a failed step.
+</details>
+
+<details>
+<summary><strong>2. Where in a CI/CD pipeline does the per-PR performance gate run?</strong></summary>
+
+After building and deploying the PR artifact to an ephemeral environment, and before promoting to staging/production or allowing merge.
+</details>
+
+<details>
+<summary><strong>3. What is the main tradeoff between an absolute SLO threshold and a relative-to-baseline threshold in CI?</strong></summary>
+
+Absolute thresholds (buffered for noise) are stable on shared runners; relative thresholds catch smaller regressions earlier but are much more sensitive to noisy runner variance.
+</details>
+
+<details>
+<summary><strong>4. Why does a flaky performance gate hurt reliability more than having no gate?</strong></summary>
+
+Developers stop trusting red builds and reflexively re-run or bypass the check, allowing real performance regressions to slip into production.
+</details>
+
+<details>
+<summary><strong>5. What two outputs should every failed CI perf gate leave behind?</strong></summary>
+
+A clear console summary showing which threshold failed (`✓`/`✗`) and a `--summary-export summary.json` artifact for inspection.
+</details>
+
+<details>
+<summary><strong>6. True or False: If a PR k6 gate passes `p(95)<400`, you can safely omit `http_req_failed` in CI.</strong></summary>
+
+False. A half-broken PR returning fast 500/503 responses would still pass a latency-only gate.
+</details>
+
+---
+
+## Summary
+
+- **Use a two-tier strategy:** fast (~90s) per-PR regression gates on ephemeral builds, and scheduled full-scale ALT runs for capacity and autoscaling.
+- **Reuse your parameterized k6 script** via `-e BASE_URL=...` and `--summary-export summary.json`.
+- **Prevent flakiness** with noise-buffered thresholds, warm-up separation, and sufficient sample duration.
+- **Always clean up ephemeral environments** with `if: always()` so failed gates never leak cloud spend.
 
 ---
 

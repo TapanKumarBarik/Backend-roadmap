@@ -1,0 +1,213 @@
+{
+  "title": "Resilience Patterns Review and Gap Analysis",
+  "topic": "sre",
+  "difficulty": "advanced",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/07-resilience-patterns-review-and-gap-analysis/README.md",
+  "description": "Trace-driven dependency discovery, 7-pattern resilience matrix, safe retries and health probes, likelihood x impact SLO prioritization, FinOps deprioritization, and chaos verification.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why should a resilience gap analysis map the dependency graph from Track 12 distributed traces rather than team memory?",
+      "options": [
+        { "id": "a", "text": "Traces capture the actual runtime call graph, exposing forgotten external or internal calls that lack timeouts" },
+        { "id": "b", "text": "Distributed traces automatically add circuit breakers to code" },
+        { "id": "c", "text": "Memory diagrams always include every third-party SDK call" },
+        { "id": "d", "text": "Traces replace Kubernetes PodDisruptionBudgets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Auditing from memory misses the exact hidden calls that hang during an outage."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is a missing timeout considered the most common and damaging resilience gap?",
+      "options": [
+        { "id": "a", "text": "Most HTTP clients default to no or very long timeouts, so a slow dependency hangs callers indefinitely and exhausts thread/connection pools" },
+        { "id": "b", "text": "Missing timeouts delete database tables" },
+        { "id": "c", "text": "Timeouts only apply to DNS Traffic Manager" },
+        { "id": "d", "text": "Missing timeouts force pods into `Completed` state" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unbounded calls turn a slow downstream into a cascading exhaustion across the caller."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which three properties make retries safe instead of triggering a self-inflicted DDoS ('retry storm')?",
+      "options": [
+        { "id": "a", "text": "Bounded max attempts, exponential backoff with jitter, and idempotency of the retried operation" },
+        { "id": "b", "text": "Infinite attempts, zero delay, and non-idempotent POSTs" },
+        { "id": "c", "text": "Retrying only on HTTP 200" },
+        { "id": "d", "text": "Disabling timeouts on the client" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded, jittered backoff on idempotent operations prevents amplifying load on a struggling downstream."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which resilience pattern stops calling a clearly failing dependency, fails fast, and periodically probes for recovery?",
+      "options": [
+        { "id": "a", "text": "Circuit breaker" },
+        { "id": "b", "text": "Liveness probe" },
+        { "id": "c", "text": "VolumeSnapshot" },
+        { "id": "d", "text": "Geo-replicated ACR" }
+      ],
+      "answer": ["a"],
+      "explanation": "Circuit breakers break cascading failure loops and allow struggling dependencies time to recover."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which resilience pattern isolates connection or thread pools per dependency so one saturated downstream cannot starve unrelated routes?",
+      "options": [
+        { "id": "a", "text": "Bulkhead" },
+        { "id": "b", "text": "Exponential backoff" },
+        { "id": "c", "text": "Traffic Manager Priority" },
+        { "id": "d", "text": "Blob soft delete" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bulkheads partition resources so a failure in one dependency stays contained."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happens if an `orders-api` `livenessProbe` executes `SELECT 1` against Azure SQL and the database enters a 4-second failover pause?",
+      "options": [
+        { "id": "a", "text": "Kubelet restarts every `orders-api` pod simultaneously, multiplying outage time with cold starts" },
+        { "id": "b", "text": "Kubernetes promotes the SQL secondary automatically" },
+        { "id": "c", "text": "Only `readinessProbe` is affected" },
+        { "id": "d", "text": "Pods stay running and serve cached responses" }
+      ],
+      "answer": ["a"],
+      "explanation": "Liveness probes must only check whether the process itself is wedged (`/livez`), never downstream dependencies."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is the role of a `readinessProbe` (`/readyz`) compared to a `livenessProbe` (`/livez`)?",
+      "options": [
+        { "id": "a", "text": "`readinessProbe` stops Kubernetes from routing traffic to a pod until it can serve, without killing and restarting the container" },
+        { "id": "b", "text": "`readinessProbe` immediately deletes the Deployment" },
+        { "id": "c", "text": "`livenessProbe` only runs once at cluster creation" },
+        { "id": "d", "text": "They are identical in behavior" }
+      ],
+      "answer": ["a"],
+      "explanation": "Readiness removes unready pods from Service endpoints; liveness restarts wedged processes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Serving cached or default product recommendations when the recommendations service is down instead of returning HTTP 500 for the whole page is an example of:",
+      "options": [
+        { "id": "a", "text": "Graceful degradation" },
+        { "id": "b", "text": "Retry storm" },
+        { "id": "c", "text": "Replica theatre" },
+        { "id": "d", "text": "Active-active replication" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful degradation preserves core user journeys when non-critical dependencies fail."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which sequence represents the 5-step resilience gap-analysis method?",
+      "options": [
+        { "id": "a", "text": "Map trace graph -> Check 7-pattern matrix -> Identify SPOFs -> Score likelihood x impact vs SLOs -> Prioritize backlog" },
+        { "id": "b", "text": "List 200 unranked findings -> Fix alphabetical order -> Skip testing" },
+        { "id": "c", "text": "Add active-active everywhere -> Delete traces" },
+        { "id": "d", "text": "Put DB checks in liveness probes -> Increase retries to 100" }
+      ],
+      "answer": ["a"],
+      "explanation": "A structured audit turns trace discovery and SLO risk scoring into an actionable, ranked backlog."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should you rank resilience gaps when engineering time is limited?",
+      "options": [
+        { "id": "a", "text": "By likelihood x impact against live Track 20 SLOs and revenue/user-journey risk" },
+        { "id": "b", "text": "By whichever pattern is easiest to configure in YAML" },
+        { "id": "c", "text": "By fixing internal admin tools before checkout APIs" },
+        { "id": "d", "text": "By treating all 200 findings as equal P0s" }
+      ],
+      "answer": ["a"],
+      "explanation": "SLO-anchored risk scoring focuses effort where reliability actually matters."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which gap is an example of a P3 item you should deliberately leave unhardened per Track 21 FinOps?",
+      "options": [
+        { "id": "a", "text": "Adding multi-AZ redundancy and a circuit breaker to an internal reporting path that already degrades gracefully and affects no SLO" },
+        { "id": "b", "text": "Adding a missing timeout on `checkout-api -> payment-gw` on a 99.95% SLO journey" },
+        { "id": "c", "text": "Fixing a liveness probe that queries production SQL" },
+        { "id": "d", "text": "Adding `PodDisruptionBudget` to the primary ingress" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-hardening low-value paths spends money and complexity for reliability no SLO depends on."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Adding `timeout: 2s` and `outlierDetection` to an Istio `VirtualService`/`DestinationRule` closes the resilience gap immediately without needing a chaos re-test.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A proposed fix is an unverified hypothesis until re-running the exposing chaos fault (e.g., `NetworkChaos` latency) proves graceful degradation."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is Track 13's service mesh (Istio `VirtualService` / `DestinationRule`) valuable during a resilience audit?",
+      "options": [
+        { "id": "a", "text": "It centralizes timeouts, retries, and circuit breakers declaratively in one auditable place rather than scattered SDK defaults" },
+        { "id": "b", "text": "It replaces database PITR backups" },
+        { "id": "c", "text": "It eliminates the need for `readinessProbe`" },
+        { "id": "d", "text": "It automatically sets Terraform remote state GRS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mesh policies make network resilience uniform and easy to inspect across services."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What can happen even after adding a `2s` Istio `VirtualService` timeout if you don't re-run your `NetworkChaos` test?",
+      "options": [
+        { "id": "a", "text": "A legacy app SDK timeout, missing fallback handler, or retry interaction may still break the user journey" },
+        { "id": "b", "text": "Istio automatically deletes the namespace" },
+        { "id": "c", "text": "Chaos Mesh stops working permanently" },
+        { "id": "d", "text": "DNS TTL drops to 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Re-running the exact fault verifies how mesh timeouts, app code, and fallbacks behave together."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Which Kubernetes objects belong in the 'redundancy across fault domains' column of your audit matrix?",
+      "options": [
+        { "id": "a", "text": "`topologySpreadConstraints`, multi-AZ node pools, and `PodDisruptionBudget`" },
+        { "id": "b", "text": "`ConfigMap` and `Secret` only" },
+        { "id": "c", "text": "`CronJob` retention limits" },
+        { "id": "d", "text": "`StorageClass` `Standard_LRS`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Fault-domain redundancy ensures replicas are spread across nodes/zones and protected during voluntary drains."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A resilience gap analysis that outputs 200 unranked findings is as useful as a top-5 SLO-ranked backlog.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Unranked walls of findings paralyze teams; the value lies in ruthless SLO-anchored prioritization."
+    }
+  ]
+}

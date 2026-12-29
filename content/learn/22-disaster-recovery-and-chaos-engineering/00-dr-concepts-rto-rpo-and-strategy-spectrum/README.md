@@ -1,17 +1,32 @@
 # 00 - DR Concepts: RTO, RPO, and the Strategy Spectrum
 
-> **Prerequisites:** Database backup and point-in-time recovery fundamentals (Track 14 / Module 04), Availability SLOs and error budgets (Track 20), and Cloud FinOps right-sizing (Track 21).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Site Reliability Engineers (SREs), Cloud Architects.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 1 of 9** · Prerequisites: Database backup and point-in-time recovery fundamentals (Track 14 / Module 04), Availability SLOs and error budgets (Track 20), and Cloud FinOps right-sizing (Track 21).
+
+> [!sixty]
+> 1. **RTO and RPO are independent axes.** Recovery Time Objective (RTO) is the maximum acceptable downtime wall-clock duration; Recovery Point Objective (RPO) is the maximum acceptable data loss window measured in time.
+> 2. **Pick the leftmost strategy that meets the target.** The DR spectrum runs from Backup & Restore (`1x`, hours RTO) → Pilot Light (`~1.2x`, ~1h RTO) → Warm Standby (`~1.5x`, minutes RTO) → Active-Active (`2x+`, ~seconds RTO).
+> 3. **Replication alone is not DR.** Geo-redundant storage (GRS) provides a data-side RPO of minutes, not an RTO—without standby compute, routing, and a tested runbook, recovery still takes hours.
+> 4. **Design against distinct failure domains.** In-region replicas/AZs handle pod or datacenter loss; multi-region DR handles regional outages; point-in-time backups (WAL/PITR) handle logical corruption and accidental deletes that replicate everywhere.
+> 5. **Reconcile RTO with your SLO error budget.** A `99.9%` monthly SLO allows `~43` minutes of downtime; a 6-hour Backup & Restore RTO blows `~8x` of that budget in a single event.
 
 > [!TIP]
 > **The Golden Rule of DR Design:** Never collapse **RTO** (time to recover) and **RPO** (data loss window) into one number, never equate replication or backups alone with "complete DR," and always pick the **leftmost (cheapest) strategy** on the spectrum that meets the business-signed target within your SLO error budget.
 
----
+## Roadmap
 
-## Why This Matters
+Disaster recovery is the one area where teams routinely spend either far too little (a nightly backup nobody has ever restored) or far too much (a full active-active clone of production for a system that could tolerate an hour of downtime). Both mistakes come from skipping the first step: writing down concrete RTO and RPO numbers per service tier.
 
-Disaster recovery is the one area where teams routinely spend either far too little (a nightly backup nobody has ever restored) or far too much (a full active-active clone of production for a system that could tolerate an hour of downtime). Both mistakes come from skipping the only step that matters first: writing down, as numbers, how much downtime and how much data loss the business can actually absorb. This module gives you those two numbers — **RTO** and **RPO** — and the spectrum of architectures that trade cost against them, so every design decision in the rest of the track is anchored to a target instead of a vibe.
+After this lesson you will be able to:
+- Define RTO and RPO independently and translate business downtime/data-loss tolerance into concrete per-tier targets.
+- Position workloads on the four-tier DR strategy spectrum (Backup & Restore, Pilot Light, Warm Standby, Active-Active) using FinOps cost multipliers.
+- Separate failure domains—single resource, Availability Zone, regional outage, and logical corruption—and match each to its true mitigation.
+- Reconcile a candidate DR strategy's RTO against a monthly availability SLO error budget.
+
+> [!key]
+> Treat DR as a 2-D optimization on `(RTO, RPO)` per service tier: pick the **leftmost, cheapest architecture** that satisfies the business target within your SLO error budget, and always pair regional failover with point-in-time backups for logical corruption.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -40,6 +55,12 @@ flowchart LR
     FD3["Regional Failure\n(Region Unreachable)"] -->|Multi-Region DR| M3["TM / AFD + Standby"]
     FD4["Logical Corruption\n(Bad SQL / Ransomware)"] -->|Point-in-Time| M4["WAL PITR + Vault"]
 ```
+
+> [!model]
+> Think of **RPO** as your *rear-view mirror* (how much recent data disappears when you rewind to the last replicated state) and **RTO** as your *stopwatch* (how long it takes to get traffic flowing again). Replication tunes the mirror; standby compute and automation tune the stopwatch.
+
+> [!pitfall]
+> **Equating `Standard_GRS` storage or database replication with "we have DR."** Replication only buys a data-side RPO—it gives you zero running compute, zero DNS cutover, and zero protection against a dropped table or ransomware that replicates to the secondary within seconds.
 
 ### RTO and RPO, defined precisely
 
@@ -593,29 +614,91 @@ If `az vm list-skus -l eastus --zone` confirms Availability Zone support and the
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] DR Concepts, RTO/RPO & Strategy Spectrum — Master Cheat Sheet
+> ### 1. Strategy Spectrum Selection
+> - **Backup & Restore (`1x`)** — Hours–day RTO, backup-interval RPO; lowest cost, rebuilds infra from IaC + restore
+> - **Pilot Light (`~1.2x`)** — ~1 hr RTO, seconds RPO; DB replicates continuously, app tier scaled to zero
+> - **Warm Standby (`~1.5x`)** — Minutes RTO, seconds RPO; scaled-down full stack running continuously
+> - **Active-Active (`2x+`)** — ~Seconds RTO, ~zero RPO; full capacity in both regions, requires multi-region data consistency
+>
+> ### 2. Failure Domain Mapping
+> - **Resource / Pod / VM** — Replicas, `PodDisruptionBudget`, `Standard_LRS`
+> - **Availability Zone** — Multi-AZ node pools, `Standard_ZRS`
+> - **Regional Outage** — Multi-region DR + global router (Traffic Manager / Front Door)
+> - **Logical Corruption / Ransomware** — Immutable point-in-time backups (WAL PITR + GRS Vault)
+>
+> ### 3. Design & SLO Checklist
+> - [ ] Define RTO and RPO separately per service tier (never globally)
+> - [ ] Reconcile RTO against monthly SLO downtime budget (e.g., `99.9%` = ~43 min/month)
+> - [ ] Choose the leftmost strategy on the spectrum that meets the signed-off targets
+> - [ ] Pair regional failover with independent point-in-time backups for logical damage
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Define RTO and RPO, and give one mechanism that primarily improves each.
-2. Why can't RTO and RPO be a single number? Give an example of small-RPO but large-RTO.
-3. Name the four strategies on the DR spectrum in order of increasing cost, with a one-line RTO/RPO characterization of each.
-4. A system's SLO is 99.9% monthly availability. Roughly what downtime budget is that per month, and why does a 6-hour-RTO backup-and-restore strategy conflict with it?
-5. Your data is in `Standard_GRS` storage. What DR guarantee does that give you, and what does it explicitly *not* give you?
-6. Which failure domain does multi-region DR *not* protect against, and what does?
-7. Give the one-sentence rule for choosing a position on the strategy spectrum, and tie it to the FinOps discipline from track 21.
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **Why can't RTO and RPO be collapsed into a single number, and how can a system have a tiny RPO but a huge RTO?**  
+> RPO is governed by data replication frequency, while RTO is governed by standby compute posture and automation. For example, continuous synchronous database replication gives a near-zero RPO, but if the application tier is shut off in the DR region and takes 3 hours to provision and warm up, the RTO is still 3 hours.
 
-1. RTO = max acceptable time to restore service after a disaster; improved by automation, running/warm standby compute, and fast provisioning. RPO = max acceptable data loss measured in time; improved by more continuous replication (async → sync, higher backup frequency).
-2. They're driven by different mechanisms — recovery speed vs. replication frequency. Example: continuous sync replication gives an RPO of seconds, but if the app tier is off in the DR region and takes hours to stand up, the RTO is still hours.
-3. Backup and restore (RTO hours-to-day, RPO tied to backup interval) → pilot light (RTO ~1hr, RPO seconds via continuous replication) → warm standby (RTO minutes, RPO seconds) → active-active (RTO ~seconds, RPO ~zero).
-4. ~43 minutes/month. A single 6-hour recovery event consumes roughly 8× the entire month's downtime budget, so one DR event alone breaches the SLO — the RTO and SLO are mismatched.
-5. GRS asynchronously replicates your data to the paired region, giving a data RPO of minutes (not zero). It does *not* give you an RTO — no running application, DNS, or networking in the second region — and (as plain GRS, not RA-GRS) you can't even read the copy until Microsoft initiates failover.
-6. It does not protect against logical damage — data corruption, bad migrations, accidental/malicious deletion, ransomware — because those replicate to every region instantly. Point-in-time backups (track 14 / module 04) are what recover from that domain.
-7. Choose the leftmost (cheapest/simplest) strategy that still meets the RTO/RPO the business signed off on — anything further right buys reliability nobody asked for. That "cheapest option that meets the target" framing is exactly track 21's right-sizing/FinOps discipline applied to resilience.
+> [!interview]
+> **A team claims they have full disaster recovery because all their data sits in Azure `Standard_GRS` storage. What is missing from their claim?**  
+> `Standard_GRS` provides asynchronous cross-region replication (a data-side RPO of minutes), not an RTO—and without `Standard_RA-GRS`, the secondary isn't even readable until Microsoft initiates failover. They still lack standby compute, global traffic routing, a tested failover runbook, and point-in-time backups to recover from logical corruption that replicates to both regions.
 
+> [!interview]
+> **Your checkout API has a `99.9%` monthly availability SLO. Why is a Backup & Restore DR strategy with a 6-hour RTO incompatible with that SLO?**  
+> A `99.9%` monthly SLO allows only ~43.2 minutes of total downtime per 30-day month. A single 6-hour (360-minute) regional recovery event consumes more than 8× the entire month's error budget, forcing either an upgrade to Warm Standby/Pilot Light or a business-approved SLO adjustment.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question DR Concepts, RTO/RPO & Strategy Spectrum Quiz](/practice/quiz/learn-dr-00-concepts-rto-rpo/).
+
+<details>
+<summary><strong>1. What is the difference between RTO and RPO?</strong></summary>
+
+RTO (Recovery Time Objective) is the maximum acceptable wall-clock downtime between disaster start and service restoration; RPO (Recovery Point Objective) is the maximum acceptable data loss measured in time.
 </details>
+
+<details>
+<summary><strong>2. Which DR strategy keeps data replicating continuously while the application tier is off or scaled to zero?</strong></summary>
+
+**Pilot Light** — the data core stays warm while compute is scaled up only during a failover.
+</details>
+
+<details>
+<summary><strong>3. Roughly how much monthly downtime does a `99.9%` availability SLO permit?</strong></summary>
+
+About `43.2` minutes per 30-day month (`0.1%` of `43,200` minutes).
+</details>
+
+<details>
+<summary><strong>4. Why does multi-region active-active replication NOT protect against an accidental `DROP TABLE` or ransomware?</strong></summary>
+
+Logical corruption and destructive writes replicate faithfully to every region in seconds; only point-in-time backups (WAL/PITR) can rewind to before the bad change.
+</details>
+
+<details>
+<summary><strong>5. What is the FinOps rule for selecting a position on the DR strategy spectrum?</strong></summary>
+
+Pick the **leftmost (cheapest/simplest)** strategy that still meets the business-signed RTO and RPO targets within the SLO error budget.
+</details>
+
+<details>
+<summary><strong>6. Which failure domain is solved by `Standard_ZRS` and multi-AZ node pools without needing a second Azure region?</strong></summary>
+
+An **Availability Zone** (single datacenter) failure within one region.
+</details>
+
+---
+
+## Summary
+
+- **Separate RTO and RPO:** Tune standby compute/automation for RTO and replication frequency for RPO.
+- **Right-size along the spectrum:** Choose the leftmost strategy (Backup & Restore → Pilot Light → Warm Standby → Active-Active) that satisfies the business target.
+- **Match mechanisms to failure domains:** In-region redundancy for AZs, multi-region DR for regional loss, and point-in-time backups for logical corruption.
+- **Anchor DR to SLOs and FinOps:** Reconcile RTO against your monthly error budget and justify standby cost multipliers per service tier.
 
 ---
 

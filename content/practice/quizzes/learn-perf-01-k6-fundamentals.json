@@ -1,0 +1,211 @@
+{
+  "title": "k6 Fundamentals",
+  "topic": "performance",
+  "difficulty": "beginner",
+  "module": "learn/23-performance-and-load-testing/01-k6-fundamentals/README.md",
+  "description": "k6 script anatomy, stages, checks vs. thresholds, pairing latency and error-rate gates, think time with sleep(), and __ENV parameterization.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the only required export in a runnable k6 JavaScript test file?",
+      "options": [
+        { "id": "a", "text": "export default function () { ... }" },
+        { "id": "b", "text": "export const stages = []" },
+        { "id": "c", "text": "export class VirtualUser {}" },
+        { "id": "d", "text": "export async function teardown()" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every k6 script must export a default function that each Virtual User executes in a loop."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "True or false: k6 launches a headless Chromium browser by default to execute your frontend's React or DOM JavaScript.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "k6 executes test scripts in an embedded Go JS runtime and sends protocol-level HTTP/gRPC/WebSocket requests directly to the server."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How does a failed `check()` affect the exit code of `k6 run` when no threshold is attached to `checks`?",
+      "options": [
+        { "id": "a", "text": "It immediately aborts the test with exit code 1" },
+        { "id": "b", "text": "It records the pass/fail percentage but does not cause a non-zero exit code" },
+        { "id": "c", "text": "It retries the request 10 times" },
+        { "id": "d", "text": "It doubles the VU count" }
+      ],
+      "answer": ["b"],
+      "explanation": "Checks are per-request boolean counters; only thresholds drive k6's non-zero exit code."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which k6 configuration causes `k6 run` to exit non-zero (e.g. code 99) when p95 latency exceeds 300ms?",
+      "options": [
+        { "id": "a", "text": "options.thresholds = { http_req_duration: ['p(95)<300'] }" },
+        { "id": "b", "text": "check(res, { 'fast': (r) => r.timings.duration < 300 })" },
+        { "id": "c", "text": "options.stages = [{ duration: '300ms', target: 95 }]" },
+        { "id": "d", "text": "sleep(0.3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Thresholds evaluate aggregate metrics across the run and trigger a non-zero exit code on breach."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should `http_req_duration: ['p(95)<300']` always be paired with `http_req_failed: ['rate<0.01']`?",
+      "options": [
+        { "id": "a", "text": "k6 refuses to parse options without both keys" },
+        { "id": "b", "text": "Broken services often return HTTP 500/503 error pages in a few milliseconds, passing a latency-only gate" },
+        { "id": "c", "text": "http_req_failed automatically halves p95 latency" },
+        { "id": "d", "text": "http_req_duration only measures DNS lookups" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fast error responses look great on latency metrics; pairing http_req_failed ensures broken responses fail the gate."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What does `options.stages` define in a k6 script?",
+      "options": [
+        { "id": "a", "text": "The Dockerfiles to build before the test" },
+        { "id": "b", "text": "A time-ordered schedule of target VU counts that k6 linearly ramps toward" },
+        { "id": "c", "text": "The list of Kubernetes namespaces to delete" },
+        { "id": "d", "text": "The SQL queries run after the test" }
+      ],
+      "answer": ["b"],
+      "explanation": "Each stage specifies { duration, target } to ramp VUs up, hold steady, or ramp down."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How do you turn the same k6 load test script into a spike test?",
+      "options": [
+        { "id": "a", "text": "Change options.stages to jump to a high VU target over a very short duration (e.g. 5s)" },
+        { "id": "b", "text": "Remove export default function" },
+        { "id": "c", "text": "Replace http.get with console.log" },
+        { "id": "d", "text": "Run k6 with --no-thresholds" }
+      ],
+      "answer": ["a"],
+      "explanation": "Load, stress, soak, and spike profiles are all expressed by changing the duration and target values in options.stages."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does `sleep()` inside the default function model, and what happens if you omit it?",
+      "options": [
+        { "id": "a", "text": "It models user think time; omitting it makes VUs fire in an unrealistic zero-pause machine-gun loop" },
+        { "id": "b", "text": "It pauses the server's database connections" },
+        { "id": "c", "text": "It disables TLS verification" },
+        { "id": "d", "text": "It lowers http_req_duration by subtracting sleep time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Real users pause between actions; without sleep(), each VU fires the next request immediately upon receiving a reply."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should you parameterize a target URL in a k6 script so it works locally, in CI, and in Azure Load Testing?",
+      "options": [
+        { "id": "a", "text": "Hard-code http://localhost:8080 inside default function" },
+        { "id": "b", "text": "Read __ENV.BASE_URL and pass -e BASE_URL=... on the CLI" },
+        { "id": "c", "text": "Edit the script manually before every run" },
+        { "id": "d", "text": "Use window.location.origin" }
+      ],
+      "answer": ["b"],
+      "explanation": "__ENV exposes environment variables passed via -e KEY=VALUE or cloud test configuration."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which CLI flag exports machine-readable metric summaries to JSON for post-run CI verification?",
+      "options": [
+        { "id": "a", "text": "--summary-export summary.json" },
+        { "id": "b", "text": "--export-html" },
+        { "id": "c", "text": "--dump-heap" },
+        { "id": "d", "text": "--dry-run" }
+      ],
+      "answer": ["a"],
+      "explanation": "--summary-export writes aggregate percentiles, counts, and threshold results to a JSON file."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: Setting `--vus 20` guarantees a constant 20 requests per second regardless of server latency.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "VUs are closed-model workers; as server latency rises, each VU completes fewer iterations per second, reducing RPS."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which built-in k6 metric tracks the total HTTP request round-trip duration?",
+      "options": [
+        { "id": "a", "text": "http_req_duration" },
+        { "id": "b", "text": "vus_max" },
+        { "id": "c", "text": "data_sent" },
+        { "id": "d", "text": "iterations" }
+      ],
+      "answer": ["a"],
+      "explanation": "http_req_duration measures the time spent sending the request, waiting for the server, and receiving the response."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A k6 run finishes with `checks: 0.00%` yet exits with code `0`. What is the root cause?",
+      "options": [
+        { "id": "a", "text": "No threshold was defined on checks or http_req_failed" },
+        { "id": "b", "text": "k6 ignored all HTTP responses" },
+        { "id": "c", "text": "sleep() suppressed the exit code" },
+        { "id": "d", "text": "The JSON parser crashed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Checks only emit an exit failure if you explicitly add a threshold such as checks: ['rate>0.99'] or http_req_failed: ['rate<0.01']."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why is running 200 k6 VUs on the same laptop that hosts your `kind` cluster unreliable for capacity conclusions?",
+      "options": [
+        { "id": "a", "text": "k6 goroutines and the kind container pods compete for the exact same CPU cores and memory" },
+        { "id": "b", "text": "k6 cannot send HTTP requests to 127.0.0.1" },
+        { "id": "c", "text": "kind deletes pods whenever k6 starts" },
+        { "id": "d", "text": "k6 disables TCP keepalive on localhost" }
+      ],
+      "answer": ["a"],
+      "explanation": "Co-locating generator and target creates resource contention, producing a false local bottleneck."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In `options.thresholds`, how do you also enforce that at least 99% of `check()` assertions pass?",
+      "options": [
+        { "id": "a", "text": "checks: ['rate>0.99']" },
+        { "id": "b", "text": "http_req_duration: ['checks>99']" },
+        { "id": "c", "text": "stages: [{ check: 0.99 }]" },
+        { "id": "d", "text": "sleep: ['rate>0.99']" }
+      ],
+      "answer": ["a"],
+      "explanation": "Adding checks: ['rate>0.99'] in thresholds turns functional check failures into a hard exit-code gate."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "True or false: Ignoring `avg` in k6 output and gating on `p(95)` or `p(99)` aligns the test with tail-latency SLOs.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Averages hide slow outliers; p(95) and p(99) thresholds directly enforce tail-latency SLOs."
+    }
+  ]
+}

@@ -1,11 +1,34 @@
 # Platform Engineering Concepts and the Paved Road
 
-> **Prerequisites:** Core cloud, Kubernetes, CI/CD, security, observability, and SRE foundations ([Track 05](../../05-azure-networking/README.md), [Track 07](../../07-aks/README.md), [Track 09](../../09-terraform-on-azure/README.md), [Track 10](../../10-cicd-and-gitops/README.md), [Track 20](../../20-sre-practices/README.md)).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Engineering Leads, Cloud Architects.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 1 of 9** · Prerequisites: Networking (`learn/05-azure-networking`), AKS (`learn/07-aks`), Terraform (`learn/09-terraform-on-azure`), CI/CD (`learn/10-cicd-and-gitops`), SRE (`learn/20-sre-practices`)
+
+> [!sixty]
+> 1. **Treat the Internal Developer Platform (IDP) as a product.** Its customers are internal application engineers; it needs product discovery, a roadmap, versioning, and adoption metrics—not a Jira ticket queue.
+> 2. **Build a paved road, not a mandated wall.** Win adoption by making the golden path the path of least resistance for ~80% of services, while providing an explicit off-ramp for genuine edge cases.
+> 3. **Replace ticket-ops with self-service.** If a platform team runs Terraform applies manually for every request, it is a service desk with a nicer name, not a platform.
+> 4. **Measure Developer Experience (DX) quantitatively.** Track time-to-first-deploy (TTFD), commit-to-prod lead time, self-service rate, and shadow-infra rate.
+> 5. **Platform engineering sits above infra, DevOps, and SRE.** It packages those underlying capabilities into reusable abstractions that eliminate extraneous cognitive load.
 
 > [!TIP]
 > **The Golden Rule of Platform Engineering:** Treat your **Internal Developer Platform (IDP) as a product** and your **internal developers as customers**—win adoption by making the **paved road** the path of least resistance rather than a mandated wall, provide an explicit **off-ramp** for genuine edge cases, and eliminate **extraneous cognitive load** instead of building a ticket-ops service desk with a shiny UI.
+
+---
+
+## Roadmap
+
+You have built every layer of a modern cloud stack by hand—from VNets and AKS to GitOps, security, and SLOs. Platform engineering is the mindset shift from operating that stack yourself to packaging it into a self-service product that other engineers actually want to use.
+
+After this lecture you will be able to:
+- Distinguish platform engineering from ticket-ops service desks, DevOps culture, SRE, and raw infrastructure engineering.
+- Apply platform-as-a-product thinking (customer discovery, roadmaps, adoption metrics, deprecation) to internal tooling.
+- Design a paved road / golden path for the 80% common case with an explicit off-ramp for the 20% edge cases.
+- Measure Developer Experience (DX) using time-to-first-deploy, self-service rate, and shadow-service detection.
+
+> [!key]
+> Treat your Internal Developer Platform as a product and developers as customers—win adoption with a self-service paved road that removes cognitive load while leaving an explicit off-ramp for edge cases.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -67,6 +90,12 @@ DX is not the same as "make everything one click." Sometimes the best DX is a se
 Platform engineering is often confused with DevOps, SRE, or infrastructure, and the distinctions are worth getting precise because they shape what you build. **DevOps** is a *culture and set of practices* (breaking down the dev/ops wall, automating delivery) — it's a "how you work," not a team you can point at. **SRE** ([track 20](../../20-sre-practices/README.md)) is a specific discipline for *operating services reliably* with SLOs and error budgets. **Infrastructure / cloud engineering** is about *building the underlying resources* — the VNets, clusters, and Terraform of tracks [05](../../05-azure-networking/README.md), [07](../../07-aks/README.md), and [09](../../09-terraform-on-azure/README.md).
 
 Platform engineering *sits on top of all three* and adds the missing piece: it packages DevOps practices, SRE discipline, and infrastructure into a **self-service product with an abstraction layer** so that app teams get the benefit without the expertise. The tell is self-service and product thinking: a DevOps engineer might build one team a great pipeline; a platform engineer builds the *template* that lets a hundred teams build their own great pipeline without asking. When people say platform engineering is "DevOps done at scale with a product mindset," this is what they mean — and everything in tracks 02-23 becomes raw material for that product.
+
+> [!model]
+> Think of a **paved road** vs. a **ticket-ops service desk** vs. a **mandated wall**: a service desk makes every driver hire a chauffeur (Jira ticket) to cross town; a mandated wall forces tanks and bicycles onto the exact same single lane; a paved road builds a fast, well-lit highway that 80% of cars choose willingly while off-road vehicles can take the dirt trail and maintain their own tires.
+
+> [!pitfall]
+> **Building an IDP in isolation for a year without developer discovery.** The #1 failure mode in platform engineering is "build it and they won't come": shipping technically impressive abstractions that solve the platform team's guesses rather than app teams' actual friction, resulting in single-digit adoption.
 
 ---
 
@@ -569,6 +598,91 @@ Write down your answer to each question before expanding it — checking without
 7. Because if the platform's shared services (scaffolder, CI templates, portal) are down, *every* team on it is blocked — so the platform is a critical service to its customers and needs measured reliability. The discipline comes from [track 20](../../20-sre-practices/README.md) (SRE), applied inward.
 
 </details>
+
+---
+
+> [!cheatsheet] Platform Engineering Concepts — Master Cheat Sheet
+> ### 1. Operating Model Distinctions
+> - **Platform-as-a-Product**: Self-service IDP, roadmap, user interviews, adoption/DX metrics, platform SLOs.
+> - **Ticket-Ops Anti-Pattern**: Human team running `terraform apply` or approving every deploy from Jira.
+> - **Paved Road + Off-Ramp**: Opinionated default for ~80% of workloads; documented escape hatch for bespoke needs.
+>
+> ### 2. Core DX Signals
+> - **Time-to-First-Deploy (TTFD)**: Minutes from new repo creation to running in prod with CI/OTel/SLO.
+> - **Self-Service Rate**: % of onboardings requiring zero human tickets.
+> - **Paved Road Adoption vs. Shadow Rate**: % on golden path vs. hand-rolled shadow infra.
+>
+> ### 3. Mindset Checklist
+> - [ ] Customer discovery interviews completed with product engineers before building abstractions
+> - [ ] Explicit off-ramp policy documented for stateful/ML/bespoke edge cases
+> - [ ] Automated cost-tag and starter-SLO injection verified on paved road
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How is a platform engineering team different from a traditional DevOps or ticket-ops infrastructure team?**  
+> A ticket-ops team performs manual provisioning or approvals on behalf of developers, scaling linearly with headcount. A platform team builds a **self-service Internal Developer Platform (IDP)** treated as a product, packaging DevOps, SRE, and cloud infra into reusable paved-road abstractions that app teams consume without filing tickets.
+
+> [!interview]
+> **Why should a golden path be a "paved road" rather than a "mandated wall"?**  
+> A mandated wall with no escape hatch blocks legitimate edge cases (stateful workloads, specialized GPUs, compliance outliers) and drives teams to build shadow infrastructure in secret. A paved road wins ~80% adoption by being the path of least resistance while offering an explicit off-ramp where teams own bespoke maintenance.
+
+> [!interview]
+> **Six months after launching a new IDP, only 2 of 40 teams use it. What went wrong and how do you fix it?**  
+> The team skipped **platform-as-a-product** fundamentals: they likely built in isolation without interviewing developers, created high-friction abstractions, or lacked docs and starter defaults. Fix it by shadowing app teams to measure their real time-to-first-deploy friction, fixing the top onboarding bottlenecks, and tracking adoption/DX telemetry iteratively.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Platform Engineering Concepts Quiz](/practice/quiz/learn-plat-00-platform-concepts/).
+
+<details>
+<summary><strong>1. Who are the primary customers of a platform engineering team?</strong></summary>
+
+Internal application developers and product engineering teams within the organization.
+</details>
+
+<details>
+<summary><strong>2. What makes a team that runs everyone's Terraform applies from a Jira queue NOT a platform team?</strong></summary>
+
+That is a ticket-ops service desk—it scales linearly with human headcount instead of providing self-service automation.
+</details>
+
+<details>
+<summary><strong>3. What does the "explicit off-ramp" represent in a paved-road model?</strong></summary>
+
+The documented escape hatch allowing teams with genuine edge-case requirements (~20%) to build bespoke infrastructure, provided they own its maintenance.
+</details>
+
+<details>
+<summary><strong>4. Name three concrete Developer Experience (DX) metrics used to evaluate an IDP.</strong></summary>
+
+Time-to-first-deploy (TTFD), commit-to-production lead time, self-service rate (zero human tickets), and paved-road adoption rate.
+</details>
+
+<details>
+<summary><strong>5. How does platform engineering relate to Infrastructure Engineering, DevOps, and SRE?</strong></summary>
+
+It sits above all three and packages cloud infra, delivery automation, and SRE SLOs into a self-service product with reduced cognitive load.
+</details>
+
+<details>
+<summary><strong>6. True or False: Treating a platform as a product means the platform itself needs its own SLOs.</strong></summary>
+
+True. If the scaffolder, portal, or shared CI templates go down, dozens of product teams are blocked from shipping.
+</details>
+
+---
+
+## Summary
+
+- **Platform-as-a-product** treats internal developers as customers with discovery, roadmaps, and DX telemetry.
+- **The paved road** wins adoption by removing extraneous cognitive load for the 80% case, while an **off-ramp** respects the 20% edge cases.
+- **Self-service replaces ticket-ops** so platform headcount scales sub-linearly with engineering org growth.
+- **Measure DX and adoption** (TTFD, self-service rate, shadow services) to avoid the "build it and they won't come" trap.
 
 ---
 

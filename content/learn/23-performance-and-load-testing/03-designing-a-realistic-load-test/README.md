@@ -1,11 +1,34 @@
 # 03 - Designing a Realistic Load Test
 
-> **Prerequisites:** Performance testing concepts ([Module 00](../00-performance-testing-concepts/README.md)), k6 fundamentals ([Module 01](../01-k6-fundamentals/README.md)), and Azure Load Testing ([Module 02](../02-azure-load-testing/README.md)).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Performance Engineers, SREs.
+<!-- hero: hld -->
+**Track 23: Performance & Load Testing · Lesson 4 of 9** · Prerequisites: Performance Testing Concepts (`learn/23-performance-and-load-testing`), k6 Fundamentals (`learn/23-performance-and-load-testing`), Azure Load Testing (`learn/23-performance-and-load-testing`)
+
+> [!sixty]
+> 1. **Uniform floods lie in both directions.** Hammering one endpoint with zero `sleep()` hits caches 100% of the time and misses expensive write paths while overstating per-user RPS.
+> 2. **Model the traffic mix with `scenarios`.** Run distinct user populations (e.g., 70% browse, 20% search, 10% checkout) with weighted frequencies and separate executors.
+> 3. **Use `SharedArray` to defeat accidental cache hits.** Load varied user IDs and product SKUs once in init memory so every VU exercises real DB rows and lock contention.
+> 4. **Correlate dynamic state across steps.** Extract JWTs and order IDs from responses (`res.json()`) instead of hard-coding stale tokens that silently exercise error paths.
+> 5. **Choose open arrival-rate executors for scaling and ceilings.** `constant-arrival-rate` and `ramping-arrival-rate` sustain offered RPS even when the server slows down.
 
 > [!TIP]
 > **The Golden Rule of Realistic Load Design:** Never test with a uniform, zero-sleep, single-key flood—model production **traffic ratios** with `scenarios`, insert randomized **think time** between logical actions, parameterize keys via **`SharedArray`** to defeat accidental 100% cache hits, **correlate** stateful tokens/IDs across steps, and use **open arrival-rate executors** when probing autoscaling or ceilings.
+
+---
+
+## Roadmap
+
+A uniform flood against `GET /` with zero think time and one cached product ID tests a system that does not exist in production. In this lesson you will model real user behavior in k6 so your load tests expose genuine cache misses, DB contention, and tail latency.
+
+After this lecture you will be able to:
+- Split traffic into weighted user journeys using k6 `scenarios` and randomized `sleep()` think time.
+- Select open (`ramping-arrival-rate`, `constant-arrival-rate`) vs. closed (`ramping-vus`) executors based on the test's goal.
+- Parameterize test data with `SharedArray` to avoid 100% cache hits and correlate dynamic tokens/IDs across requests.
+- Separate cold-start warm-up ramps from steady-state SLO evaluation windows.
+
+> [!key]
+> A realistic load test combines weighted `scenarios`, `SharedArray` cache-busting data, response correlation, randomized think time, and open arrival-rate executors for capacity or autoscaling checks.
+
+<!-- play: learn-load-tail-lab -->
 
 ---
 
@@ -74,6 +97,12 @@ Realistic flows are *stateful*: you log in and get a token, create an order and 
 ### Steady state, warm-up, and ramp — do not measure the cold start
 
 A system's first few seconds under load are unrepresentative: caches are cold, JIT compilers have not warmed, connection pools are still filling, and autoscalers have not reacted. If you measure percentiles over the *whole* run including this warm-up, you smear cold-start latency into your steady-state numbers. The disciplined shape is: **ramp** up gradually (which also gives autoscalers time to react — a sudden slam is a *spike* test, a different question), reach **steady state** and hold it, and evaluate your SLO thresholds against the steady-state window. k6 supports this by tagging or by simply setting thresholds knowing the ramp is included; for precise work you run the ramp as a separate warm-up scenario. The principle from module 00 returns: know *which question* you are asking — a gradual ramp answers "does it hold at peak?", not "does it survive a spike?".
+
+> [!model]
+> Think of `SharedArray` + `scenarios` + correlation like **rehearsing a real restaurant dinner rush**: instead of 100 clones ordering the exact same pre-cooked soup (`GET /product/42`), different groups of diners arrive at a steady rate, browse menus, order varied dishes, receive real table tickets (correlation), and pause between courses (think time).
+
+> [!pitfall]
+> **Testing with a single hard-coded product ID or JWT.** Every request hits Redis/CDN after iteration 1, leaving PostgreSQL completely idle in staging—only for real multi-SKU traffic to overwhelm DB connection pools on launch day.
 
 ---
 
@@ -698,6 +727,92 @@ Closed book. Cover the answers and write each out before checking. These mix con
 10. Any two of: a latency threshold with **no error-rate threshold** blesses fast error pages (module 01 ex 9); a **uniform-cache** test reports the cache's latency, not the backend's (module 03 ex 8); a **broken correlation** silently exercises a cheap error path instead of the real flow.
 
 </details>
+
+---
+
+> [!cheatsheet] Designing a Realistic Load Test — Master Cheat Sheet
+> ### 1. Realistic Modeling Building Blocks
+> - `scenarios`: Run multiple traffic populations (browsers, searchers, checkouts) with independent executors.
+> - `ramping-arrival-rate` / `constant-arrival-rate`: Open-model executors that hold target RPS under slowdown.
+> - `SharedArray`: Load CSV/JSON datasets once in init context and share read-only across all VUs.
+> - `sleep(min + Math.random() * span)`: Insert randomized think time between logical user actions.
+>
+> ### 2. Correlation & Warm-Up Hygiene
+> - **Response correlation**: Extract tokens/IDs (`res.json('token')`) rather than hard-coding static values.
+> - **Steady-state window**: Ramp gradually and exclude cold-start warm-up from final SLO pass/fail judgment.
+>
+> ### 3. Pre-Run Realism Checklist
+> - [ ] Traffic mix matches production endpoint proportions (not 100% health/browse)
+> - [ ] Varied keys via `SharedArray` prevent 100% cache-hit illusions
+> - [ ] `maxVUs` sized high enough for open-model executors to sustain target RPS under latency
+> - [ ] Stateful flows correlate dynamic IDs/tokens from prior responses
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why can a 1,000-RPS uniform load test against `GET /products/42` pass easily while production collapses at 600 RPS?**  
+> A single-URL flood achieves a ~100% CDN/Redis cache hit rate after the first request and never touches expensive write/search paths. Real production traffic hits thousands of distinct keys (cache misses) and mixes in database-heavy `/search` and `/checkout` requests.
+
+> [!interview]
+> **Why should you use `SharedArray` in k6 instead of parsing a large JSON/CSV file inside `default function()`?**  
+> `SharedArray` parses the dataset once during the init stage and shares a single read-only copy in memory across all VUs, avoiding duplicating megabytes of test data per VU goroutine.
+
+> [!interview]
+> **When configuring `constant-arrival-rate` in k6, what happens if `maxVUs` is set too low and server latency spikes?**  
+> k6 logs dropped iterations because it cannot allocate enough VUs to maintain the target arrival rate while existing VUs are blocked waiting on slow responses—effectively reverting to a closed-model cap.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Realistic Load Test Design Quiz](/practice/quiz/learn-perf-03-realistic-load-test/).
+
+<details>
+<summary><strong>1. Why is a zero-sleep, single-endpoint k6 test misleading in both directions?</strong></summary>
+
+It understates trouble by hitting caches 100% of the time and skipping expensive write paths, while overstating per-user RPS by firing without think time.
+</details>
+
+<details>
+<summary><strong>2. Which k6 executor maintains a fixed request arrival rate even when server latency rises?</strong></summary>
+
+An open-model executor such as `constant-arrival-rate` or `ramping-arrival-rate` (provided `maxVUs` has headroom).
+</details>
+
+<details>
+<summary><strong>3. What problem does `SharedArray` solve in k6?</strong></summary>
+
+It loads a test dataset once in the init context and shares it across all VUs with minimal memory overhead, enabling varied keys to bust caches.
+</details>
+
+<details>
+<summary><strong>4. What is response correlation in a load test?</strong></summary>
+
+Extracting dynamic values (such as a JWT token or newly created `order_id`) from one HTTP response and passing them into subsequent requests.
+</details>
+
+<details>
+<summary><strong>5. Where should `sleep()` think time be placed in a multi-step page load?</strong></summary>
+
+Between logical user actions (page navigations), not between parallel asset/API calls belonging to the same page render.
+</details>
+
+<details>
+<summary><strong>6. True or False: Cold-start warm-up seconds should be mixed directly into your steady-state SLO pass/fail judgment.</strong></summary>
+
+False. Cold caches, JIT compilation, and initial pool fill skew warm-up latency; evaluate SLOs over the steady-state window after ramping.
+</details>
+
+---
+
+## Summary
+
+- **Uniform floods create false confidence** by maximizing cache hits and ignoring expensive endpoints.
+- **k6 `scenarios` and randomized `sleep()`** reproduce real multi-population traffic mixes and user pacing.
+- **`SharedArray` + response correlation** force realistic cache misses and exercise stateful happy paths.
+- **Open arrival-rate executors (`ramping-arrival-rate`)** keep pressure constant when testing autoscaling and capacity ceilings.
 
 ---
 

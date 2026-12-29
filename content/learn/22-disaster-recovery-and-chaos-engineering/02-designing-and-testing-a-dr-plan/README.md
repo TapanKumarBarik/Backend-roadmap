@@ -1,17 +1,32 @@
 # 02 - Designing and Testing a DR Plan
 
-> **Prerequisites:** DR strategy spectrum and RTO/RPO targets (Module 00), Multi-region Azure substrate with Traffic Manager and Front Door (Module 01), Managed DB failover (Track 14), and On-call & incident response roles (Track 20 / Modules 04–05).  
-> **Estimated Reading Time:** 40 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers (SREs), Incident Commanders, Platform Engineers.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 3 of 9** · Prerequisites: DR strategy spectrum and RTO/RPO targets (Module 00), Multi-region Azure substrate with Traffic Manager and Front Door (Module 01), Managed DB failover (Track 14), and On-call & incident response roles (Track 20 / Modules 04–05).
+
+> [!sixty]
+> 1. **An untested DR plan is a hypothesis.** Drills routinely expose DNS TTL caching, stale replicas, missing permissions, and ambiguous steps before a 3 AM outage does.
+> 2. **Write runbooks for a stressed responder.** Use numbered, copy-pasteable commands, named roles (not people), explicit abort criteria, and per-step verification.
+> 3. **RTO is a sum of six phases.** `RTO_achieved = t_detect + t_declare + t_promote_data + t_cutover(DNS) + t_scale_up + t_verify`.
+> 4. **Lower DNS TTL before the outage.** Mid-incident TTL edits cannot flush already-cached resolver records; pre-set `--ttl 30` (or use Front Door) well in advance.
+> 5. **Verify user journeys and plan failback.** "Pods Running" is not recovery; verify end-to-end DB-backed requests and re-establish reverse replication before failing back.
 
 > [!TIP]
 > **The Golden Rule of DR Plans:** An unexecuted DR runbook is an untested hypothesis. Write numbered, copy-pasteable steps for a stressed 3 AM responder using **named roles**, lower DNS TTL **before** the outage (or use Front Door), verify **end-to-end user journeys** rather than pod status, and record decomposed RTO/RPO drill metrics alongside a concrete **failback** and **cleanup** procedure.
 
----
+## Roadmap
 
-## Why This Matters
+Module 01 gave you a multi-region substrate that *can* fail over. This lesson turns that capability into a written, copy-pasteable DR runbook—and then puts it through a live failover drill to measure whether traffic and data actually cut over within your RTO and RPO targets.
 
-A DR plan that has never been executed is a hypothesis, not a plan. Module 01 gave you a substrate that *can* fail over; this module turns that capability into a written runbook a stressed on-call engineer can follow at 3 AM — and then, the part that actually separates real DR from theatre, has you **execute a failover drill** against your two regions and measure whether traffic truly redirected. Most "DR plans" die the first time they meet a real DNS TTL, a stale replica, or a step that assumed a human who's on holiday. You'll find those failures in a drill, on purpose, instead of during an outage.
+After this lesson you will be able to:
+- Structure a 7-phase regional-failover runbook with explicit preconditions, named roles, per-step verification, and abort criteria.
+- Decompose achieved RTO into `t_detect`, `t_declare`, `t_promote_data`, `t_cutover`, `t_scale_up`, and `t_verify`.
+- Diagnose and prevent DNS TTL caching surprises during Traffic Manager cutovers.
+- Execute a controlled failover drill, measure realized RPO, and safely fail back without losing writes.
+
+> [!key]
+> A real DR plan combines a **copy-pasteable 7-phase runbook**, **pre-lowered DNS TTLs** (or Front Door), **end-to-end user-journey verification**, and **scheduled failover drills** that record actual decomposed RTO/RPO.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -41,6 +56,12 @@ flowchart TD
 
     P5 --> P6 --> P7
 ```
+
+> [!model]
+> Think of a DR runbook like an **aviation emergency checklist**: it is not a textbook—it uses short, numbered, copy-pasteable steps with explicit decision gates and verification checks after every action so a tired responder never has to improvise.
+
+> [!pitfall]
+> **Lowering Traffic Manager `--ttl` during an active outage.** Resolvers and HTTP clients that already cached a `300s` or `3600s` record will keep hammering the dead primary until their old TTL expires—no mid-incident update can flush downstream caches.
 
 ### A runbook is written for the worst version of you
 
@@ -656,61 +677,91 @@ Simply re-enabling the primary Traffic Manager endpoint after a drill or real fa
 
 </details>
 
-### Checkpoint Quiz
+> [!cheatsheet] Designing & Testing a DR Plan — Master Cheat Sheet
+> ### 1. 7-Phase Regional Failover Runbook
+> - **1. Detect & Declare** — Trigger on SLO burn / probe failure; guard against transient blips
+> - **2. Open Incident Comms** — Assign named IC, Ops, Comms, and Scribe roles (Track 20)
+> - **3. Promote Secondary Data** — Promote DB/failover group (`--allow-data-loss` only if primary is dead)
+> - **4. Traffic Cutover** — Disable primary Traffic Manager endpoint or let Front Door edge shift
+> - **5. Scale Up Standby** — Scale Pilot Light / Warm Standby node pools and deployments
+> - **6. Verify User Journeys** — Test real DB-backed read/write paths (`X-Served-Region`)
+> - **7. Failback** — Re-establish reverse replication, sync lag to zero, graceful role swap
+>
+> ### 2. Decomposed RTO Formula
+> - `RTO_achieved = t_detect + t_declare + t_promote_data + t_cutover(DNS) + t_scale_up + t_verify`
+>
+> ### 3. Drill Hygiene Checklist
+> - [ ] Lower DNS `--ttl` (e.g., `30s`) *before* any drill or incident
+> - [ ] Measure realized RPO via highest committed watermark on the promoted secondary
+> - [ ] Log ≥2 runbook defects found during the drill and fix them immediately
+> - [ ] Scale down or destroy temporary standby compute at the end of the drill
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. Who is the audience a DR runbook is written for, and how does that shape its form?
-2. List the seven phases of a regional-failover runbook in order.
-3. Decompose achieved RTO into its component terms, and say which term the DNS TTL lives in and which router avoids that term entirely.
-4. Why is "the plan is written" not the same as "the plan works," and what is the actual deliverable of this module?
-5. In the drill, Traffic Manager switched to the secondary instantly, yet users kept hitting the dead primary. Explain why, and give the fix that must be applied *before* the incident.
-6. Why is verifying "pods are Running in the secondary" insufficient, and what should you verify instead?
-7. Why is failback often harder than the failover itself?
-8. Which track/module's incident-response roles does the runbook reference, and why use named roles rather than named people?
+## Interview questions
 
-<details><summary>Show answers</summary>
+> [!interview]
+> **During a Traffic Manager failover drill, `az network traffic-manager endpoint update` succeeded and `dig @8.8.8.8` returned the secondary IP, yet clients kept hitting the dead primary for 5 minutes. Why?**  
+> Downstream recursive resolvers, OS caches, and HTTP/JVM connection pools had cached the primary IP for the record's previous TTL (e.g., 300s). Lowering the TTL mid-incident has no retroactive effect; you must lower `--ttl` in advance or use Azure Front Door to eliminate client DNS from the failover path.
 
-1. A tired, stressed on-call engineer — possibly not the author — during a real outage. So the runbook must be numbered, copy-pasteable steps with exact commands, explicit decision points, per-step verification, and rollback/abort criteria, leaving no room for hesitation.
-2. Detection & declaration → communication → data promotion → traffic cutover → scale-up (pilot light/warm standby) → verification → failback.
-3. `t_detect + t_declare + t_promote_data + t_cutover(DNS) + t_scale_up + t_verify`. The DNS TTL lives in `t_cutover`; Front Door (L7 edge failover) removes that term.
-4. Because an unexecuted runbook is a hypothesis — the first drill always finds broken, missing, or ambiguous steps. The deliverable is an *executed* drill with a recorded report of achieved RTO/RPO and the defects found and fixed.
-5. Resolvers and clients had cached the old DNS answer for the record's TTL, so they kept resolving the dead primary until it expired. Fix beforehand: lower the TTL in advance (or use Front Door) — you can't fix it during the incident because the long TTL is already cached.
-6. Because pods Running doesn't prove the system serves users — the data layer, DNS, and dependencies must all work. Verify a real end-to-end user journey that touches the data store, not just pod status.
-7. Failback must reconcile data written to the secondary during the outage back to the primary without losing it, and re-establish replication in the right direction — a data-consistency problem the initial failover didn't face.
-8. Track 20 / module 05's incident-response roles (Incident Commander, comms, scribe, etc.). Named roles rather than people so the plan doesn't depend on one specific person being reachable during an outage.
+> [!interview]
+> **Why is failback to the primary region often harder and riskier than the initial failover?**  
+> During the outage, new writes were committed to the promoted secondary. Simply re-enabling the primary drops those writes or causes split-brain; you must first re-establish reverse replication from secondary to recovered primary, wait for lag to reach zero, perform a graceful zero-data-loss role swap, and only then restore primary routing.
 
+> [!interview]
+> **Why isn't `kubectl get pods` showing `Running` in the secondary cluster sufficient verification after a failover?**  
+> Running pods do not prove that ingress, TLS, DNS, database promotion, or write permissions work end to end. Verification must execute a real synthetic user journey that writes and reads against the promoted data store.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Designing and Testing a DR Plan Quiz](/practice/quiz/learn-dr-02-designing-testing-dr-plan/).
+
+<details>
+<summary><strong>1. Who is the target reader of a DR runbook, and how does that shape its structure?</strong></summary>
+
+A tired, stressed on-call engineer at 3 AM who may not be the author—so steps must be numbered, copy-pasteable, role-based, and paired with explicit verification and abort criteria.
 </details>
 
-### Cumulative Review
+<details>
+<summary><strong>2. Which term in `RTO_achieved` does Azure Front Door eliminate compared to Traffic Manager?</strong></summary>
 
-Closed-book. Cover the answers and write each out first — this mixes modules 00–02, roughly the first third of the track.
-
-1. Define RTO and RPO, and name the DR strategy that minimizes each at the highest cost.
-2. Name the four DR strategies in cost order and give the RTO/RPO shape of each.
-3. Which failure domain does multi-region DR *not* cover, and what layer must you add to cover it?
-4. Why does choosing Azure's *paired* region as your DR region help, and name two things it gives you for free.
-5. Explain the core Traffic-Manager-vs-Front-Door difference and why it determines failover speed.
-6. Decompose achieved RTO into its phases, and say which phase the DNS TTL lives in and which router avoids that term.
-7. In the drill, "Traffic Manager switched instantly but users kept hitting the dead region." Explain why, and give the fix that must be applied *before* the incident.
-8. Why is a DR runbook written in numbered copy-pasteable steps with per-step verification, rather than prose, and whose incident-response roles (which track/module) does it reference?
-9. What makes failback often harder than failover?
-10. Give the one FinOps rule that keeps DR drills from doubling your bill, tying it to track 21.
-
-<details><summary>Show answers</summary>
-
-1. RTO = max time to restore service; RPO = max data loss in time. Active-active minimizes both at the highest cost.
-2. Backup/restore (RTO hours-day, RPO backup interval) → pilot light (RTO ~1hr, RPO seconds) → warm standby (RTO minutes, RPO seconds) → active-active (RTO seconds, RPO ~zero).
-3. Logical damage (corruption, bad migration, deletion) — it replicates instantly; you must add a point-in-time backup layer (track 14 / module 04).
-4. The pair gets automatic GRS replication and Azure sequences platform maintenance so both aren't updated at once — replication and coordinated maintenance, for free.
-5. Traffic Manager routes at DNS (bounded by cached TTL); Front Door routes at its L7 edge with no client DNS in the failover path — so Front Door fails over in seconds regardless of TTL.
-6. `t_detect + t_declare + t_promote_data + t_cutover(DNS) + t_scale_up + t_verify`. The DNS TTL lives in `t_cutover`; Front Door removes that term.
-7. Resolvers and clients cached the old DNS answer for the TTL, so they kept resolving the dead primary until the cache expired. Fix: lower the TTL *before* the incident (or use Front Door) — you can't fix it mid-incident because the long TTL is already cached.
-8. Because the reader is a stressed, possibly-unfamiliar on-call engineer during an outage; unambiguous numbered steps with verification prevent hesitation and let you know each step worked. It references track 20 / module 05's incident-response roles (Incident Commander, etc.).
-9. Failback must reconcile data written to the secondary during the outage back to the primary without losing it, and re-establish replication in the correct direction — a data-consistency problem the initial failover didn't have.
-10. Make "scale the standby back down / destroy the second region" the final mandatory runbook step and verify it's gone — running a full-size standby after a drill is the classic doubled-bill FinOps failure from track 21.
-
+The DNS TTL caching delay inside `t_cutover(DNS)`.
 </details>
+
+<details>
+<summary><strong>3. Why should a runbook reference named roles (like Incident Commander) instead of specific engineers' names?</strong></summary>
+
+So the failover never stalls if a specific person is asleep, on vacation, or unreachable.
+</details>
+
+<details>
+<summary><strong>4. What determines your realized RPO during a forced database failover?</strong></summary>
+
+The replication lag between the last acknowledged write on the lost primary and the highest committed transaction watermark on the promoted secondary.
+</details>
+
+<details>
+<summary><strong>5. Why must you never just re-enable the primary Traffic Manager endpoint to fail back?</strong></summary>
+
+Because writes accepted by the secondary during the outage would be lost or cause split-brain unless reverse replication and a graceful swap are completed first.
+</details>
+
+<details>
+<summary><strong>6. What is the mandatory final FinOps step after a multi-region DR drill?</strong></summary>
+
+Scale back or destroy the temporary standby compute and confirm via `az aks list` that no extra cluster is left billing.
+</details>
+
+---
+
+## Summary
+
+- **Write for 3 AM:** Build 7-phase runbooks with copy-pasteable commands, named roles, abort gates, and per-step verification.
+- **Decompose RTO:** Measure `t_detect`, `t_declare`, `t_promote_data`, `t_cutover`, `t_scale_up`, and `t_verify` separately during drills.
+- **Tame DNS early:** Pre-lower Traffic Manager TTLs or use Front Door before an incident begins.
+- **Verify journeys & plan failback:** Test real DB-backed user flows, reconcile reverse replication before failing back, and tear down drill capacity.
 
 ---
 

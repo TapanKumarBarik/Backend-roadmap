@@ -1,11 +1,32 @@
 # Budgets and Alerts
 
-> **Prerequisites:** Azure Cost Management scopes, tags, and 8–24h data lag (Module 01), Azure Monitor Action Groups (`07-aks/06`, `12-observability`), Tagging taxonomy (`17-governance/06`).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs, FinOps Leads.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 3 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [07-aks/06](../../07-aks/06-monitoring-alerting-and-cost-guardrails/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+
+> [!sixty]
+> 1. **Azure budgets notify—they never cap spending.** Reaching 100% does not stop VMs or block deploys; to enforce a hard stop in dev, wire an Action Group to an Azure Automation Runbook or Function.
+> 2. **Pair `Forecasted 100%` with `Actual 80–90%` alerts.** Forecasted alerts warn you days or weeks early while you can still act; Actual alerts provide a reliable ground-truth backstop.
+> 3. **Never trust a budget until you prove it fires.** An unmatched tag filter (`CC-1001` vs. `CC1001`) or untagged spend silently measures `\$0.00` forever—indistinguishable from being under budget.
+> 4. **Reuse Azure Monitor Action Groups across alerts.** Define `ag-finops` once for email, Slack/PagerDuty webhooks, and runbooks instead of duplicating contacts per budget.
+> 5. **Treat budgets as living plans, not set-and-forget.** A budget firing every month for a quarter means either spend needs optimizing or the plan needs updating with justification.
 
 > [!TIP]
 > **The Golden Rule of Azure Budgets:** Azure budgets **notify, never cap** — pair a **Forecasted 100%** rule (early warning while you can still act) with an **Actual 80–90%** rule (ground-truth backstop) wired to reusable **Action Groups**, and **never trust a budget until you have proven it fires**, because an unmatched tag filter silently measures `\$0` forever.
+
+## Roadmap
+
+Cost Analysis is reactive—you only spot a runaway bill when you remember to look. Azure Budgets automate proactive monitoring, warning teams before month-end while avoiding the silent trap of mis-scoped or zero-matching tag filters.
+
+After this lecture you will be able to:
+- Create scoped monthly/quarterly budgets with `az consumption budget create` and the Cost Management Budgets API.
+- Combine **Forecasted** early-warning alerts with **Actual** ground-truth thresholds routed through reusable Action Groups.
+- Build a safe automated "spending cap" in dev using an Action Group-triggered runbook scoped by `Environment=dev`.
+- Diagnose and fix a "budget that never fires" by verifying `currentSpend` against `az costmanagement query` and proving threshold firing.
+
+> [!key]
+> Pair a `Forecasted 100%` alert with an `Actual 80–90%` alert on a reusable Action Group, and prove every tag-filtered budget actually fires by cross-checking `currentSpend` and running a threshold test.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -69,6 +90,12 @@ A budget inherits module 01's scope model, and this is where budgets fail *quiet
 ### Budgets are for the Inform loop, not a one-time setup
 
 A budget isn't "set it and forget it." Spend patterns change — a new workload lands, a team scales up, a reservation is bought — and a budget amount set six months ago becomes either a constant false alarm (too low) or useless (too high). The Operate phase (module 00) treats budgets as **living plans** reviewed each period: did we hit it, why, and does next period's number need to change? A budget that's been firing every month for a quarter isn't "broken," it's telling you the *plan* is wrong — either spend needs optimizing (modules 03-05) or the budget needs raising with a documented reason. Tie this to showback (module 06): a per-team budget only works if the team can *see* their own spend (Cost Management Reader at their scope) and *owns* the number — otherwise it's just the platform team getting alerts about spend they can't influence.
+
+> [!model]
+> Think of an **Azure budget as a smart smoke detector, not a circuit breaker**: it flashes a **Forecasted** warning when smoke starts building and rings an **Actual** alarm at 85%—and if you want power shut off automatically in dev, you wire its Action Group relay to a runbook.
+
+> [!pitfall]
+> **Creating a tag-filtered budget (`CostCenter=CC-1001`) without verifying `currentSpend` against actual tagged usage.** A single hyphen typo or untagged resources leaves `currentSpend` at `\$0.00` indefinitely, giving 100% false confidence while spend runs away.
 
 ---
 
@@ -686,6 +713,92 @@ Closed-book. Don't reopen modules 00-02 or earlier tracks while attempting these
 10. (1) Enforce the tag taxonomy at create time — `Deny` on required tags, track 17 module 06. (2) Verify allocation — group cost by `CostCenter` and shrink the (untagged) bucket, module 01. (3) Grant the team **Cost Management Reader** at their scope, module 01 / track 16. (4) Create a **tag-filtered budget** with a forecasted + actual alert wired to their action group, module 02 / track 07. (5) **Prove it fires**, module 02.
 
 </details>
+
+---
+
+> [!cheatsheet] Budgets & Alerts — Master Cheat Sheet
+> ### 1. Budget Alert Pattern
+> - **Forecasted `100%`:** Early warning to team Slack/email while you can still intervene (can jitter early in month)
+> - **Actual `80–90%`:** Ground-truth backstop escalating to engineering/finance leads
+> - **DIY Cap (Dev Only):** Action Group -> Automation Runbook / Azure Function checking `Environment=dev`
+>
+> ### 2. Core CLI Commands
+> - `az consumption budget create --budget-name bdg-dev --amount 200 --time-grain Monthly --category Cost --start-date ... --end-date ...`
+> - `az consumption budget show --budget-name bdg-dev` (verify `currentSpend.amount > 0`)
+> - `az monitor action-group create -n ag-finops -g rg-cost --short-name finops --action webhook slack <url>`
+>
+> ### 3. Budget Verification Checklist
+> - [ ] Cross-check `currentSpend.amount` against `az costmanagement query` on the same scope/tag
+> - [ ] Prove the budget fires by temporarily setting a threshold below current spend and capturing the alert
+> - [ ] Grant owning teams `Cost Management Reader` at their budget scope
+> - [ ] Review budgets quarterly—optimize waste or adjust plan with documented justification
+
+---
+
+## Interview questions
+
+> [!interview]
+> **A team created a monthly budget filtered to `CostCenter=CC-1001`, yet it never fired even though their AKS cluster cost \$2,000. How do you diagnose it?**  
+> Inspect `currentSpend.amount` via `az consumption budget show` and run `az costmanagement query --dataset-grouping type=Tag name=CostCenter`. Almost always, resources were tagged `CC1001` (typo), left `(untagged)` at creation, or scoped to the wrong RG/subscription. Fix the filter/tags and prove it fires.
+
+> [!interview]
+> **Why shouldn't you rely solely on `Actual` alerts or solely on `Forecasted` alerts?**  
+> `Actual 100%` is lagging—by the time it fires, the money is already spent. `Forecasted 100%` warns early, but because it extrapolates from lagging 8–24h data, days 1–4 of a month can be noisy. Pairing `Forecasted 100%` (team Slack) with `Actual 85%` (escalation) gives early warning plus a solid backstop.
+
+> [!interview]
+> **How do you implement a hard spending cap in Azure dev/sandbox environments when Azure Budgets only send notifications?**  
+> Wire the budget's Action Group to an Azure Automation Runbook or Azure Function whose Managed Identity has RBAC scoped strictly to dev resource groups, verifying `Environment=dev` tags idempotently before deallocating VMs or scaling node pools to zero.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Budgets & Alerts Quiz](/practice/quiz/learn-finops-02-budgets-and-alerts/).
+
+<details>
+<summary><strong>1. Does reaching 100% on an Azure Cost Management budget automatically stop VMs or block deployments?</strong></summary>
+
+No—Azure budgets are notification tools only; automated shutdowns require wiring an Action Group to a runbook or Function.
+</details>
+
+<details>
+<summary><strong>2. What is the recommended two-rule pattern for production Azure budgets?</strong></summary>
+
+A `Forecasted 100%` alert for early warning paired with an `Actual 80–90%` alert as a ground-truth backstop.
+</details>
+
+<details>
+<summary><strong>3. Why is a "budget that never fires" dangerous?</strong></summary>
+
+A broken tag filter (`CC-1001` vs. `CC1001`) measures `\$0.00`, which looks identical to being safely under budget while spend runs away.
+</details>
+
+<details>
+<summary><strong>4. How do you prove a newly created budget actually works?</strong></summary>
+
+Temporarily set a test threshold below `currentSpend` (or on a small test RG) and capture the actual Action Group notification.
+</details>
+
+<details>
+<summary><strong>5. Why should you use Azure Monitor Action Groups instead of typing email addresses into each budget?</strong></summary>
+
+Action Groups are reusable bundles supporting email, SMS, Slack/PagerDuty webhooks, and Automation runbooks across budgets, metric alerts, and SLOs.
+</details>
+
+<details>
+<summary><strong>6. If a budget fires every single month for a quarter, what are the two legitimate responses?</strong></summary>
+
+Either optimize the workload spend down (Modules 03–05) or raise the budget plan with a documented business justification—never just mute the alert.
+</details>
+
+---
+
+## Summary
+
+- **Budgets notify, never cap:** Pair `Forecasted 100%` early warnings with `Actual 80–90%` backstops, and use Action Group runbooks for automated dev shutdowns.
+- **Prove every budget fires:** Verify `currentSpend` against Cost Analysis and run a threshold fire-test so tag typos never create silent blind spots.
+- **Keep budgets alive:** Grant teams `Cost Management Reader` at their scope and review plans quarterly.
+- **Next:** Move to [03-rightsizing-compute](../03-rightsizing-compute/README.md) to enter the Optimize phase and rightsize VMs, AKS node pools, and Container Apps safely.
 
 ---
 

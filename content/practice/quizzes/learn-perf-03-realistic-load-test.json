@@ -1,0 +1,213 @@
+{
+  "title": "Designing a Realistic Load Test",
+  "topic": "performance",
+  "difficulty": "intermediate",
+  "module": "learn/23-performance-and-load-testing/03-designing-a-realistic-load-test/README.md",
+  "description": "Multi-population k6 scenarios, open arrival-rate executors, SharedArray cache-busting datasets, response correlation, think time, and warm-up separation.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why is a uniform flood (100 VUs calling `GET /products/42` with zero `sleep()`) misleading in both directions?",
+      "options": [
+        { "id": "a", "text": "It hits caches 100% of the time and skips expensive write paths while generating unrealistically high RPS per VU" },
+        { "id": "b", "text": "k6 cannot send GET requests in a loop" },
+        { "id": "c", "text": "It always causes immediate OOMKills on the client" },
+        { "id": "d", "text": "It disables HTTP keep-alive headers" }
+      ],
+      "answer": ["a"],
+      "explanation": "A single-URL zero-sleep flood overstates per-user RPS and understates DB load by getting 100% cache hits."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which k6 feature lets you run separate user populations (e.g., browsers vs. API webhooks) with different executors and rates in one script?",
+      "options": [
+        { "id": "a", "text": "options.scenarios" },
+        { "id": "b", "text": "options.thresholds" },
+        { "id": "c", "text": "check()" },
+        { "id": "d", "text": "__ENV" }
+      ],
+      "answer": ["a"],
+      "explanation": "scenarios allow defining independent workloads, executors, and functions within a single k6 test."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which k6 executor implements an **open** load model that sustains a target request arrival rate even when the server slows down?",
+      "options": [
+        { "id": "a", "text": "constant-vus" },
+        { "id": "b", "text": "ramping-vus" },
+        { "id": "c", "text": "constant-arrival-rate / ramping-arrival-rate" },
+        { "id": "d", "text": "per-vu-iterations" }
+      ],
+      "answer": ["c"],
+      "explanation": "Arrival-rate executors schedule iterations at a fixed RPS/rate regardless of response latency, spinning up VUs up to maxVUs."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What happens in a `constant-arrival-rate` test if server latency spikes and `maxVUs` is set too low?",
+      "options": [
+        { "id": "a", "text": "k6 drops scheduled iterations because all VUs are busy waiting, silently capping offered RPS" },
+        { "id": "b", "text": "k6 automatically provisions Azure VMs" },
+        { "id": "c", "text": "The server's CPU limit doubles" },
+        { "id": "d", "text": "k6 skips thresholds" }
+      ],
+      "answer": ["a"],
+      "explanation": "If all maxVUs are occupied waiting on slow responses, k6 cannot start new iterations on schedule and logs dropped_iterations."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why should large CSV/JSON test datasets be loaded using `SharedArray` in k6?",
+      "options": [
+        { "id": "a", "text": "It parses the file once during init and shares a single read-only copy across all VUs to save memory" },
+        { "id": "b", "text": "It encrypts the CSV using TLS" },
+        { "id": "c", "text": "It uploads the CSV to Azure Blob Storage" },
+        { "id": "d", "text": "It automatically creates SQL indexes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Loading data outside SharedArray duplicates the parsed array in every VU's JS runtime, wasting RAM."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What problem does parameterizing requests with varied user IDs and product SKUs from `SharedArray` solve?",
+      "options": [
+        { "id": "a", "text": "Accidental 100% cache hits that hide real database and lock contention" },
+        { "id": "b", "text": "Missing DNS records" },
+        { "id": "c", "text": "JavaScript syntax errors" },
+        { "id": "d", "text": "Slow container image pulls" }
+      ],
+      "answer": ["a"],
+      "explanation": "Varied keys force realistic cache misses and exercise diverse database rows."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What is **correlation** in a realistic load test?",
+      "options": [
+        { "id": "a", "text": "Extracting a dynamic value (like a JWT or order ID) from one response and sending it in the next request" },
+        { "id": "b", "text": "Calculating the Pearson coefficient of CPU usage" },
+        { "id": "c", "text": "Hard-coding a static admin token in the script" },
+        { "id": "d", "text": "Running two k6 binaries at the same time" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlation keeps stateful multi-step flows valid by passing server-issued tokens and IDs forward."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Where should `sleep()` think time be placed when simulating a web page load that fetches HTML plus 4 API widgets?",
+      "options": [
+        { "id": "a", "text": "Between every single HTTP call" },
+        { "id": "b", "text": "Once after the logical page load (e.g., after http.batch), before the next user action" },
+        { "id": "c", "text": "Only inside the init context" },
+        { "id": "d", "text": "Nowhere; real users never pause" }
+      ],
+      "answer": ["b"],
+      "explanation": "A page load fires its parallel requests together, then the user pauses (think time) before clicking the next action."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "True or false: Using a constant `sleep(3)` on every iteration is more realistic than randomized jitter like `sleep(2 + Math.random() * 2)`.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Real users do not pause for an identical 3.000s; randomized think time prevents artificial lockstep waves."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why should cold-start warm-up ramps be separated from steady-state SLO evaluation?",
+      "options": [
+        { "id": "a", "text": "Cold caches, JIT warmup, and initial pool fills smear unrepresentative latency into steady-state percentiles" },
+        { "id": "b", "text": "k6 deletes metrics recorded during the first minute" },
+        { "id": "c", "text": "HTTP/2 only activates after 10 minutes" },
+        { "id": "d", "text": "TLS certificates are invalid during ramp-up" }
+      ],
+      "answer": ["a"],
+      "explanation": "Evaluating thresholds over the steady-state window gives an accurate picture of sustained peak performance."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "If production logs show 70% browse, 20% search, and 10% checkout, why must your load test mirror those proportions?",
+      "options": [
+        { "id": "a", "text": "Checkout and search cost far more DB/downstream work per request than cached browse calls" },
+        { "id": "b", "text": "k6 requires percentages to sum to 100 in options" },
+        { "id": "c", "text": "Browse requests always return 404" },
+        { "id": "d", "text": "Search endpoints cannot be called with http.get" }
+      ],
+      "answer": ["a"],
+      "explanation": "Endpoint cost varies dramatically; skipping expensive paths hides the bottlenecks real traffic triggers."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How does a broken response correlation usually show up first in k6 results?",
+      "options": [
+        { "id": "a", "text": "A spike in http_req_failed (401/404/400) rather than just a latency change" },
+        { "id": "b", "text": "p95 latency dropping to 0ms" },
+        { "id": "c", "text": "SharedArray throwing a syntax error" },
+        { "id": "d", "text": "DNS resolution failing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Stale or missing correlated tokens/IDs cause the server to reject subsequent steps with 4xx errors."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which executor is best when modeling a fixed pool of internal batch workers that wait for each job to finish before pulling the next?",
+      "options": [
+        { "id": "a", "text": "constant-vus (closed model)" },
+        { "id": "b", "text": "ramping-arrival-rate (open model)" },
+        { "id": "c", "text": "shared-iterations with 1 VU" },
+        { "id": "d", "text": "externally-controlled" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded internal workers that wait for completion genuinely behave like a closed-model constant-vus pool."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: In the Black Friday war story, a 100%-cache-hit flood passed pre-launch testing because every VU queried the same hot SKU.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Single-key tests never forced cache misses or DB contention until real multi-SKU Black Friday traffic arrived."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How can you distribute `SharedArray` items evenly across VUs and iterations without collisions?",
+      "options": [
+        { "id": "a", "text": "Index using VU/iteration counters (e.g. (__VU * 1000 + __ITER) % data.length)" },
+        { "id": "b", "text": "Always pick data[0]" },
+        { "id": "c", "text": "Use SharedArray.pop() inside default function" },
+        { "id": "d", "text": "Write to a local file on every request" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deterministic or modulo indexing across __VU and __ITER spreads requests evenly across the read-only SharedArray."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which executor should you choose when proving that Kubernetes HPA or KEDA scales under rising public internet traffic?",
+      "options": [
+        { "id": "a", "text": "ramping-arrival-rate (open model)" },
+        { "id": "b", "text": "constant-vus with 5 VUs" },
+        { "id": "c", "text": "per-vu-iterations with 1 iteration" },
+        { "id": "d", "text": "A manual curl loop" }
+      ],
+      "answer": ["a"],
+      "explanation": "ramping-arrival-rate keeps pushing target RPS regardless of latency so the autoscaler is properly stressed."
+    }
+  ]
+}

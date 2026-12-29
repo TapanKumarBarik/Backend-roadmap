@@ -1,0 +1,213 @@
+{
+  "title": "Platform APIs & Abstractions",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/04-platform-apis-and-abstractions/README.md",
+  "description": "Declarative intent vs. mechanism, cognitive load types, avoiding leaky relabels and opaque black boxes, bounded overrides, leak translation, and API versioning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the core design principle of a platform abstraction layer?",
+      "options": [
+        { "id": "a", "text": "Expose declarative intent (what the developer wants) while hiding volatile mechanism (how K8s/Azure implements it)" },
+        { "id": "b", "text": "Expose every raw Kubernetes and Terraform field 1:1" },
+        { "id": "c", "text": "Hide all errors behind a generic 500 message" },
+        { "id": "d", "text": "Force developers to write etcd queries" }
+      ],
+      "answer": ["a"],
+      "explanation": "Intent-based APIs let developers express 'what' (route, image, DB, SLO) while the platform handles 'how'."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which type of cognitive load should a platform abstraction eliminate?",
+      "options": [
+        { "id": "a", "text": "Extraneous cognitive load (accidental complexity of wiring NSGs, probes, DNS, and StatefulSets)" },
+        { "id": "b", "text": "Intrinsic cognitive load (the business problem itself)" },
+        { "id": "c", "text": "Germane cognitive load" },
+        { "id": "d", "text": "Unit testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "You cannot remove intrinsic domain difficulty, but you can eliminate extraneous infrastructure wiring complexity."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What characterizes **too little abstraction** (the 'leaky relabel')?",
+      "options": [
+        { "id": "a", "text": "A ~1:1 concept ratio with raw Kubernetes/Terraform that forces developers to learn the underlying fields anyway" },
+        { "id": "b", "text": "A 15-line intent file compiling to 10+ objects" },
+        { "id": "c", "text": "Translating low-level errors into developer terms" },
+        { "id": "d", "text": "Providing a bounded overrides block" }
+      ],
+      "answer": ["a"],
+      "explanation": "Relabeling raw knobs under a new schema adds a layer without reducing cognitive load."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What characterizes **too much abstraction** (the 'leaky black box')?",
+      "options": [
+        { "id": "a", "text": "Rigid magic switches with no escape hatch and opaque underlying failures developers cannot debug" },
+        { "id": "b", "text": "Exposing 4–7 clear intent fields" },
+        { "id": "c", "text": "Versioning the schema as v1/v2" },
+        { "id": "d", "text": "Attaching correlation Ref IDs to errors" }
+      ],
+      "answer": ["a"],
+      "explanation": "Over-abstraction demos well on line 1 but collapses on real edge cases and runtime debugging."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What does the **Law of Leaky Abstractions** imply for platform engineers?",
+      "options": [
+        { "id": "a", "text": "Underlying K8s/Azure failures will inevitably surface, so you must translate leaks into developer vocabulary with actionable Ref IDs" },
+        { "id": "b", "text": "Abstractions never fail if written in Go" },
+        { "id": "c", "text": "You should never abstract anything" },
+        { "id": "d", "text": "Developers should never see any error messages" }
+      ],
+      "answer": ["a"],
+      "explanation": "Since leaks are inevitable, making them debuggable via leak translation is essential."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should a balanced `WebService` abstraction include a bounded `overrides:` escape hatch?",
+      "options": [
+        { "id": "a", "text": "To make the 80% common case trivial while letting the 20% customize legitimately without leaving the platform" },
+        { "id": "b", "text": "To disable all security policies" },
+        { "id": "c", "text": "To force every user to write raw Helm charts" },
+        { "id": "d", "text": "To remove API versioning" }
+      ],
+      "answer": ["a"],
+      "explanation": "Bounded overrides prevent rigid all-or-nothing walls."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Kubernetes-based platforms, what pattern implements 'declarative intent reconciled into lower-level objects'?",
+      "options": [
+        { "id": "a", "text": "A Custom Resource Definition (e.g. `kind: WebService`) paired with a reconciling operator/controller" },
+        { "id": "b", "text": "Manual kubectl edit on every Deployment" },
+        { "id": "c", "text": "A cron job running rm -rf" },
+        { "id": "d", "text": "A static HTML file" }
+      ],
+      "answer": ["a"],
+      "explanation": "CRDs + operators push Kubernetes' declarative reconciliation model one level up to platform intent."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should breaking changes to a platform `WebService` schema be managed?",
+      "options": [
+        { "id": "a", "text": "Version the schema explicitly (e.g., `v1` -> `v2`) with deprecation windows like a public API" },
+        { "id": "b", "text": "Rename fields silently overnight" },
+        { "id": "c", "text": "Delete v1 services without warning" },
+        { "id": "d", "text": "Avoid versioning internal APIs" }
+      ],
+      "answer": ["a"],
+      "explanation": "App teams build repos and CI on top of your abstraction, making it a formal API contract."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the war story 'The Opaque Black-Box Failure During Holiday Peak', what prevented the app team from self-diagnosing a failing rollout?",
+      "options": [
+        { "id": "a", "text": "The platform hid the underlying Kubernetes failure behind an opaque error with no translated cause or Ref ID" },
+        { "id": "b", "text": "The spec had 5 intent fields" },
+        { "id": "c", "text": "The schema used apiVersion: v1" },
+        { "id": "d", "text": "The team used OpenTelemetry" }
+      ],
+      "answer": ["a"],
+      "explanation": "Un-translated black-box leaks turn routine app issues into urgent platform escalation tickets."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What is a healthy **concept count ratio** for a balanced intent abstraction?",
+      "options": [
+        { "id": "a", "text": "Roughly 1:10 (4–7 intent choices compiling to 10+ underlying K8s/Azure objects)" },
+        { "id": "b", "text": "1:1 (every field copied verbatim)" },
+        { "id": "c", "text": "10:1 (more fields than Kubernetes)" },
+        { "id": "d", "text": "0 inputs allowed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Compressing dozens of low-level objects into a handful of intent fields genuinely reduces cognitive load."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "True or false: A platform abstraction is a good place to try to remove *intrinsic* cognitive load (the complexity of the app's own business domain).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Intrinsic load is irreducible domain difficulty; the platform targets extraneous infrastructure wiring load."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which of the following is an example of **extraneous** cognitive load for an app developer building an orders API?",
+      "options": [
+        { "id": "a", "text": "Remembering the exact Azure Private DNS zone link and Kubernetes NetworkPolicy YAML syntax" },
+        { "id": "b", "text": "Designing order state transitions and refund rules" },
+        { "id": "c", "text": "Writing unit tests for tax calculation" },
+        { "id": "d", "text": "Defining the REST API payload for /orders" }
+      ],
+      "answer": ["a"],
+      "explanation": "DNS zones and NetworkPolicy syntax are infrastructure mechanics the platform should abstract away."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is 'too little abstraction' seductive when first building a platform?",
+      "options": [
+        { "id": "a", "text": "Thin pass-through schemas are easy to build and never trap you with an unexpressible edge case" },
+        { "id": "b", "text": "It eliminates 100% of cognitive load" },
+        { "id": "c", "text": "It automatically translates all errors" },
+        { "id": "d", "text": "It requires zero documentation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Pass-throughs are easy for platform engineers to write, even though they fail to simplify life for app teams."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What should a **Leak Error Translator** attach when surfacing a low-level K8s/Azure failure?",
+      "options": [
+        { "id": "a", "text": "Developer-vocabulary explanation, actionable remediation, and a correlation Ref ID for deep logs" },
+        { "id": "b", "text": "An empty 200 OK response" },
+        { "id": "c", "text": "The cluster's admin kubeconfig" },
+        { "id": "d", "text": "A random HTTP status code" }
+      ],
+      "answer": ["a"],
+      "explanation": "Correlation Ref IDs bridge high-level developer clarity with low-level platform debugging when needed."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "True or false: If a developer must understand Kubernetes `affinity` and `readinessProbe` internals to fill out your `service.yaml`, your abstraction has likely failed.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Requiring underlying mechanism knowledge to use an abstraction means it is just a leaky relabel."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which set of fields best represents an **intent-focused** `WebService` spec?",
+      "options": [
+        { "id": "a", "text": "image, route, database, slo (with optional bounded overrides)" },
+        { "id": "b", "text": "podAffinity, dnsPolicy, subnetId, kubeletEvictionHard" },
+        { "id": "c", "text": "iptablesChain, cgroupDriver, etcdQuorum" },
+        { "id": "d", "text": "bgpAsn, vxlanVni, arpTimeout" }
+      ],
+      "answer": ["a"],
+      "explanation": "image, route, database, and slo express what the developer wants without dictating low-level mechanics."
+    }
+  ]
+}

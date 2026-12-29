@@ -1,0 +1,213 @@
+{
+  "title": "DR & Chaos Engineering Capstone Project",
+  "topic": "sre",
+  "difficulty": "advanced",
+  "module": "learn/22-disaster-recovery-and-chaos-engineering/08-capstone-project/README.md",
+  "description": "End-to-end DR & Chaos capstone: plan-constrained multi-region Terraform, live failover drill with decomposed RTO/RPO, non-trivial chaos experiments, ranked gap remediation, and zero-orphan teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Why must you write the DR plan and per-tier RTO/RPO targets *before* provisioning the multi-region Terraform environment?",
+      "options": [
+        { "id": "a", "text": "So the plan's strategy choices dictate standby sizing, routing, and replication—preventing an unapproved active-active clone" },
+        { "id": "b", "text": "Because Terraform requires a `dr-plan.md` file to run `init`" },
+        { "id": "c", "text": "To avoid measuring RTO during the drill" },
+        { "id": "d", "text": "To skip writing a runbook" }
+      ],
+      "answer": ["a"],
+      "explanation": "The DR plan constrains the infrastructure footprint; building first and rationalizing later violates FinOps discipline."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How must the second Azure region be provisioned in Deliverable 2?",
+      "options": [
+        { "id": "a", "text": "By re-invoking your reusable Track 09 region module with a different `location` and a non-overlapping VNet CIDR" },
+        { "id": "b", "text": "By copy-pasting all `.tf` files into a new folder and editing names manually" },
+        { "id": "c", "text": "By clicking through the Azure Portal without Terraform" },
+        { "id": "d", "text": "By reusing the exact same `10.10.0.0/16` CIDR in both regions" }
+      ],
+      "answer": ["a"],
+      "explanation": "Parameterized module reuse prevents regional drift and preserves 'redeploy from Terraform' as a recovery mechanism."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What must your remote Terraform state backend have enabled so 'redeploy from Terraform' genuinely works as a recovery mechanism?",
+      "options": [
+        { "id": "a", "text": "Blob versioning, soft delete, and Geo-Redundant Storage (`GRS`)" },
+        { "id": "b", "text": "Local-only storage on a developer laptop" },
+        { "id": "c", "text": "`Standard_LRS` with soft delete disabled" },
+        { "id": "d", "text": "Anonymous public read access" }
+      ],
+      "answer": ["a"],
+      "explanation": "Protecting the remote state ensures Terraform can reconcile and rebuild infrastructure even after a regional loss."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In Deliverable 3, why is reporting 'database promotion took 45 seconds' misleading as your achieved RTO?",
+      "options": [
+        { "id": "a", "text": "It omits human detection lag, declaration wait, DNS-TTL cutover tail, standby scale-up, and user-journey verification" },
+        { "id": "b", "text": "Database promotion does not count toward RTO" },
+        { "id": "c", "text": "RTO only measures Terraform `destroy` speed" },
+        { "id": "d", "text": "DNS TTL is always zero" }
+      ],
+      "answer": ["a"],
+      "explanation": "Achieved RTO must be decomposed across all six phases (`detect`, `declare`, `promote`, `cutover`, `scale-up`, `verify`)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What must your live failover drill prove beyond `kubectl get pods` showing `Running`?",
+      "options": [
+        { "id": "a", "text": "Real end-to-end user journeys succeed against the secondary (`X-Served-Region`), data store promotion occurred with measured RPO, and >= 2 runbook defects were found and fixed" },
+        { "id": "b", "text": "Only that `terraform plan` shows no diff" },
+        { "id": "c", "text": "Only that the primary Traffic Manager endpoint was disabled" },
+        { "id": "d", "text": "Only that ACR geo-replication exists" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empirical user-journey verification, measured RPO, and runbook fixes turn a drill into real evidence."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why should at least one chaos experiment in Deliverable 4 be designed so it can genuinely fail?",
+      "options": [
+        { "id": "a", "text": "Killing 1 of 4 over-provisioned stateless pods proves nothing; targeting a real dependency or node drain surfaces actual gaps to rank and fix" },
+        { "id": "b", "text": "To guarantee a production outage" },
+        { "id": "c", "text": "To bypass writing a steady-state hypothesis" },
+        { "id": "d", "text": "To avoid capturing Grafana screenshots" }
+      ],
+      "answer": ["a"],
+      "explanation": "A disproved hypothesis on a non-trivial fault is the most valuable input to your gap analysis."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What evidence must accompany each chaos experiment in Deliverable 4?",
+      "options": [
+        { "id": "a", "text": "Written design (steady-state SLI, SLO hypothesis, blast radius, abort), Track 12 Grafana before/during + distributed trace, and held/not-held verdict" },
+        { "id": "b", "text": "Only a verbal summary without dashboards" },
+        { "id": "c", "text": "Only `kubectl get nodes` output" },
+        { "id": "d", "text": "A billing invoice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Observability evidence from Track 12 proves what happened during the fault."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does Deliverable 5 require regarding your ranked resilience gap analysis?",
+      "options": [
+        { "id": "a", "text": "Likelihood x impact ranking against SLOs, at least one SPOF, one FinOps-deprioritized gap, and remediating + chaos-re-verifying the top gap" },
+        { "id": "b", "text": "Fixing all 50 low-priority items without ranking" },
+        { "id": "c", "text": "Skipping verification after applying a timeout" },
+        { "id": "d", "text": "Making every internal tool Active-Active" }
+      ],
+      "answer": ["a"],
+      "explanation": "Prioritization, honest FinOps deprioritization, and chaos re-verification prove the loop is closed."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "If your DR plan specifies Warm Standby, it is acceptable to deploy full-capacity Active-Active clusters in Terraform 'because it is easier to test.'",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Building active-active after specifying warm standby invalidates both your FinOps rationale and your `t_scale_up` timing."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "After running `terraform destroy`, which billable Azure resources can still survive and accrue charges?",
+      "options": [
+        { "id": "a", "text": "Recovery Services/Backup Vaults & recovery points, Velero/CSI disk snapshots, manual ACR geo-replicas, Chaos Studio target associations, and the remote state RG" },
+        { "id": "b", "text": "Nothing—`terraform destroy` deletes every resource across the entire Azure subscription" },
+        { "id": "c", "text": "Only local `kind` containers" },
+        { "id": "d", "text": "Only Git commits" }
+      ],
+      "answer": ["a"],
+      "explanation": "Non-Terraform-managed vaults, snapshots, replicas, and targets must be explicitly swept."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which four Azure CLI commands confirm a zero-orphan teardown at the end of the capstone?",
+      "options": [
+        { "id": "a", "text": "`az aks list -o table`, `az group list -o table`, `az backup vault list -o table`, and `az snapshot list -o table`" },
+        { "id": "b", "text": "`az login`, `az account show`, `dig +short`, and `curl -I`" },
+        { "id": "c", "text": "`terraform init`, `terraform fmt`, `terraform validate`, and `terraform graph`" },
+        { "id": "d", "text": "`kubectl get pods`, `kubectl top nodes`, `helm list`, and `git log`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empty output across all four commands confirms no clusters, resource groups, vaults, or snapshots remain billing."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Because multi-region AKS clusters are expensive, you should stand up the capstone substrate, run the drill and chaos experiments, and tear everything down the same day.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Same-day teardown prevents a duplicated cluster and geo-replicated services from idling across days."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What is the recommended closed-book retention check after completing and tearing down the capstone?",
+      "options": [
+        { "id": "a", "text": "Wait a few days, then rebuild the core multi-region failover, one non-trivial chaos experiment, and a 3-line gap list from memory—and tear down again" },
+        { "id": "b", "text": "Leave the secondary region running for 30 days" },
+        { "id": "c", "text": "Delete your `dr-plan.md` and runbook" },
+        { "id": "d", "text": "Skip all future game days" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rebuilding cold from memory reveals exactly where muscle memory stalls."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Deliverable 1, what must accompany any component where you did NOT choose Active-Active?",
+      "options": [
+        { "id": "a", "text": "An explicit FinOps cost-and-SLO justification explaining why a cheaper strategy (e.g., Warm Standby or Pilot Light) meets the target" },
+        { "id": "b", "text": "A promise to upgrade to Active-Active next week" },
+        { "id": "c", "text": "Removal of all backups for that component" },
+        { "id": "d", "text": "Zero RTO/RPO targets" }
+      ],
+      "answer": ["a"],
+      "explanation": "Justifying why you stayed left on the spectrum demonstrates intentional, FinOps-aligned DR architecture."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What proves that your top remediation in Deliverable 5 is not 'resilience theatre'?",
+      "options": [
+        { "id": "a", "text": "Re-running the exposing chaos fault and showing before/after Track 12 dashboards where the system degrades gracefully" },
+        { "id": "b", "text": "Merging a YAML PR without running any tests" },
+        { "id": "c", "text": "Checking `kubectl get pods` once" },
+        { "id": "d", "text": "Increasing the Traffic Manager TTL to 1 hour" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only empirical re-verification under the same fault closes a resilience gap."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which track immediately follows Track 22 to test how your platform scales under measured traffic load?",
+      "options": [
+        { "id": "a", "text": "Track 23: Performance and Load Testing" },
+        { "id": "b", "text": "Track 00: Python Refresher" },
+        { "id": "c", "text": "Track 01: Linux" },
+        { "id": "d", "text": "Track 05: Azure Networking" }
+      ],
+      "answer": ["a"],
+      "explanation": "Performance and load testing complements failure injection by verifying scaling and throughput under measured load."
+    }
+  ]
+}

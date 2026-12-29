@@ -1,17 +1,32 @@
 # 06 - Game Days and DR Drills
 
-> **Prerequisites:** DR failover runbooks (Module 02), Chaos engineering discipline & tooling (Modules 04–05), Observability stack (`12-observability`), and Incident response & blameless postmortems (`20-sre`).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Site Reliability Engineers, Engineering Managers, Incident Commanders.
+<!-- hero: hld -->
+**Track 22: Disaster Recovery & Chaos Engineering · Lesson 7 of 9** · Prerequisites: DR failover runbooks (Module 02), Chaos engineering discipline & tooling (Modules 04–05), Observability stack (`12-observability`), and Incident response & blameless postmortems (`20-sre`).
+
+> [!sixty]
+> 1. **A game day tests people and process, not just tools.** It is a scheduled, communicated, scenario-driven exercise run through the real Track 20 incident-response workflow.
+> 2. **Assign all five incident roles.** Incident Commander (IC), Operations/Responders, Comms Lead, Scribe, and Facilitator ("Master of Disaster")—never one engineer running commands solo.
+> 3. **Measure human lag separately from technical recovery.** `Actual RTO = Detection Lag + Declaration Lag + Technical Recovery Time`; alert routing and handoffs often dominate real outages.
+> 4. **Combine chaos injection with DR runbooks.** The Facilitator triggers a Module 05 fault, responders detect via Track 20 burn-rate alerts, execute the Module 02 runbook, and verify Track 12 user journeys.
+> 5. **Close the loop with a blameless postmortem and teardown.** Track organizational and technical gaps to closure, and delete all drill infrastructure immediately after.
 
 > [!TIP]
 > **The Golden Rule of Game Days:** Never turn a game day into a solo technical drill or an unannounced surprise—exercise the *real* incident-response roles (IC, responders, comms, scribe, facilitator), time **detection and declaration lag** separately from technical recovery, and track every finding through a blameless postmortem to verified closure and full infra teardown.
 
----
+## Roadmap
 
-## Why This Matters
+Technical drills prove a command works; game days prove an *organization* can execute under pressure. This lesson combines Chaos Studio/Mesh fault injection, DR failover runbooks, and Track 20 incident-response roles into a repeatable team practice.
 
-Modules 02 and 05 gave you the pieces — an executed failover drill and scored chaos experiments — as *individual technical acts*. But resilience isn't a tool you install, it's a habit an organization keeps. A **game day** is that habit made concrete: a scheduled, structured exercise where the team deliberately triggers failure (chaos + DR) and responds to it *using the real incident-response process* from track 20, so that the people, the runbooks, the communication, and the tooling are all exercised together before a real outage exercises them for you. This module is the organizational practice — the part that turns "we have DR" into "we have DR and we've proven, as a team, that we can actually run it."
+After this lesson you will be able to:
+- Design a scheduled, communicated game-day scenario with system and team hypotheses and an explicit abort switch.
+- Coordinate the five incident roles (IC, Operations, Comms, Scribe, Facilitator) through a live chaos + DR exercise.
+- Decompose real outage duration into detection lag, declaration lag, and technical recovery time.
+- Run a blameless postmortem that feeds prioritized findings into gap closure and verifies clean drill teardown.
+
+> [!key]
+> A game day unites **Module 05 fault injection**, **Track 20 incident roles**, **Module 02 DR runbooks**, and **blameless postmortems** into a recurring team rehearsal that measures both human lag and technical recovery.
+
+<!-- play: learn-dr-chaos-lab -->
 
 ---
 
@@ -40,6 +55,12 @@ flowchart TD
 
     Verify --> Teardown --> PM
 ```
+
+> [!model]
+> Think of a game day like a **full-dress fire drill with stopwatches**: you don't just test whether the sprinkler valve turns (technical drill)—you time how long it takes someone to hear the alarm (detection lag), appoint a floor warden (declaration lag), and evacuate the building (recovery).
+
+> [!pitfall]
+> **Unannounced production surprises or skipping the Scribe.** Surprising on-call engineers in production destroys psychological safety, and running without a Scribe hides the 15–20 minutes of alert-routing and handoff lag that usually blow your RTO.
 
 ### What a game day is (and isn't)
 
@@ -577,32 +598,89 @@ Teams frequently provision a temporary secondary AKS cluster or warm-standby dat
 
 </details>
 
-### Checkpoint quiz
+> [!cheatsheet] Game Days & DR Drills — Master Cheat Sheet
+> ### 1. The Five Game-Day Roles
+> - **Incident Commander (IC)** — Declares incident, owns failover/abort decisions, coordinates team
+> - **Operations / Responders** — Execute the Module 02 DR runbook and verify user journeys
+> - **Communications Lead** — Posts stakeholder/customer status updates in the incident channel
+> - **Scribe** — Timestamps every event (`t_fault`, `t_detect`, `t_declare`, `t_recover`)
+> - **Facilitator** — Designs scenario, injects Module 05 fault, holds the abort switch
+>
+> ### 2. End-to-End Game Day Loop
+> - **Detect & Declare** → **Execute DR Runbook** → **Verify Track 12 User Journeys** → **Teardown** → **Blameless Postmortem**
+>
+> ### 3. Closure Checklist
+> - [ ] Communicate schedule and abort criteria to all stakeholders beforehand
+> - [ ] Record detection lag, declaration lag, and technical recovery separately
+> - [ ] Assign owners and due dates to every postmortem finding (feed into Module 07)
+> - [ ] Verify `az aks list -o table` and `az group list -o table` show zero leftover drill infra
 
-Write down your answer to each question before expanding it — checking without attempting first is the single easiest way to fool yourself into thinking you've learned this.
+---
 
-1. What distinguishes a game day from one engineer running a chaos command?
-2. Name four roles a game day exercises and one thing each is responsible for.
-3. Why is a game day run through the *real* incident-response process (track 20) rather than an ad-hoc response?
-4. What two kinds of hypothesis does a game-day scenario test — give an example of each.
-5. Describe the canonical flow that combines chaos, the DR runbook, and the incident process into one exercise.
-6. Why should a game day usually start in staging and only later run in production?
-7. In exercise 7, the technology failed over perfectly but the RTO was still breached. Give a plausible reason and the category of fix.
-8. What makes a game-day *cadence* (not a single event) the thing that actually builds resilience?
+## Interview questions
+
+> [!interview]
+> **A team's automated database and DNS failover script finishes in 8 minutes, yet their quarterly game day clocks a 34-minute outage. Where did the other 26 minutes go?**  
+> In human coordination: **detection lag** (e.g., alerts routed to a muted channel) and **declaration lag** (waiting for an Incident Commander handoff or hesitating to declare). A game day surfaces these organizational bottlenecks that solo technical scripts completely miss.
+
+> [!interview]
+> **Why should game days be scheduled and announced rather than run as surprise tests?**  
+> Unannounced production chaos erodes trust, triggers panic, and risks real customer harm. Scheduled, scenario-driven game days build muscle memory safely—starting in staging and earning production once tooling, observability, and roles are well rehearsed.
+
+> [!interview]
+> **When should a Facilitator inject a mid-drill complication (like an unavailable DB on-call), and what does it test?**  
+> Only after the team executes the base scenario reliably. Complications test bench depth, bus-factor resilience, and whether named roles and documented runbooks hold up under compounding stress.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Game Days and DR Drills Quiz](/practice/quiz/learn-dr-06-game-days-dr-drills/).
 
 <details>
-<summary>Show answers</summary>
+<summary><strong>1. What separates a game day from one engineer running `kubectl delete pod` or a failover script?</strong></summary>
 
-1. A game day is scheduled, communicated, scenario-driven, and run by a *team* through the real incident process with defined roles, observation, timing, and a blameless review — it trains people and process, not just tooling. One person running a command is a technical drill.
-2. Incident Commander (declares, coordinates, owns decisions); responders (execute the runbook/failover); comms lead (stakeholder updates); scribe (timestamps every action/decision); facilitator (designs the scenario, injects the fault, holds the abort). Any four.
-3. Because the process — roles, comms, declaration, decision-making — is exactly what fails under real pressure and needs rehearsal; testing only the technology leaves the organizational response untested until a real incident.
-4. System hypotheses (the tech tolerates the fault, e.g. "steady-state SLI stays ≥ SLO through failover") and team/process hypotheses (e.g. "we detect ≤ 5 min, declare ≤ 10, recover within the 30-min RTO").
-5. Facilitator injects the fault → team detects via the track-20 burn-rate alert → IC declares an incident and the process spins up → responders execute the module-02 DR runbook (promote data, cut over, scale up) → verify real user journeys on track-12 dashboards → facilitator calls it, system is restored, team runs a blameless postmortem.
-6. To bound blast radius and build competence where mistakes are cheap; production game days risk real customer harm and should only run once the scenario, tooling, observability, and team are proven — the module-04 maturity ramp at exercise scale.
-7. Detection lag — e.g. the burn-rate alert routed to a channel nobody watched, so 18 minutes passed before declaration — consumed the RTO even though failover was fast. Fix category: organizational/process (alert routing, on-call ownership, role clarity), not technical.
-8. Because one game day only finds the obvious holes; a regular cadence with rotating scenarios/ICs, findings tracked to closure, and re-testing of prior fixes turns resilience into an ongoing verified practice as the system evolves — mirroring track 20's continuous, error-budget-driven reliability.
-
+A game day is scheduled, scenario-driven, and exercises the **entire team** through the real Track 20 incident-response process with defined roles, timing, and a blameless postmortem.
 </details>
+
+<details>
+<summary><strong>2. Which three intervals make up `Actual RTO` during a real incident?</strong></summary>
+
+**Detection Lag + Declaration Lag + Technical Recovery Time**.
+</details>
+
+<details>
+<summary><strong>3. Which game-day role holds the abort switch and injects the fault?</strong></summary>
+
+The **Facilitator** ("Master of Disaster").
+</details>
+
+<details>
+<summary><strong>4. Why does the Scribe role matter so much for post-drill improvement?</strong></summary>
+
+The Scribe timestamps every alert, decision, and command, creating the objective timeline needed to separate human lag from technical recovery in the postmortem.
+</details>
+
+<details>
+<summary><strong>5. What turns a one-off game day into lasting organizational resilience?</strong></summary>
+
+A recurring cadence with rotating ICs, blameless postmortems, prioritized gap fixes (Module 07), and re-testing prior findings in the next game day.
+</details>
+
+<details>
+<summary><strong>6. What is the mandatory final step of the game-day run-of-show to prevent a doubled cloud bill?</strong></summary>
+
+Fail back, delete chaos CRDs, destroy any temporary drill cluster/region, and verify `az aks list` / `az group list` are clean.
+</details>
+
+---
+
+## Summary
+
+- **Rehearse the whole response:** Exercise IC, Ops, Comms, Scribe, and Facilitator through Track 20's real incident process.
+- **Measure human lag:** Track detection and declaration lag separately from technical failover time.
+- **Combine chaos + DR:** Use Module 05 faults to trigger burn-rate alerts and Module 02 runbooks end to end.
+- **Close the loop:** Run blameless postmortems, track findings to closure, and tear down drill infrastructure immediately.
 
 ---
 
