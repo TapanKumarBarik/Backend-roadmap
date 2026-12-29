@@ -132,6 +132,8 @@ the attacker guesses the nonce and writes a matching closing tag, 2000 tries per
 
 Read the matrix row by row. A plain injection inside the fence stays inside it in all four layouts (0, 0, 0, 0): the toy reader respects the fence, so the injection is data. The attacker who writes `</data>` ends the static fence (1) and nothing else: the escaped and nonce fences hold. The third row is the lesson in escaping: with `</DATA >` the layout that escaped only the exact spelling `</data>` was broken (1), while the pattern-based escape and the nonce held. If you escape, escape by pattern. The nonce layout needs no escaping rule at all, because the attacker would have to guess the nonce. The second table puts a number on guessing: with a nonce of 1 hex digit, 136 of 2,000 guesses broke out (about 1 in 16 as expected), with 2 digits 5 of 2,000, with 4 and 8 digits none. Use at least 8 hex digits (32 bits) from a cryptographic source such as `secrets.token_hex`, a new value per request, and never put the nonce anywhere an attacker can read it.
 
+<!-- play: genai-prompt-fence -->
+
 ### Program 2: bookend order
 
 The function puts the odd ranks at the front and the even ranks at the back, reversed, so the best documents are at both edges. It then scores the two orders with an invented U-shaped weight, as in the worked example.
