@@ -32,5 +32,38 @@ export const PLAY_GENAI_V = {
     rowsHead: ['Call', 'Result', 'Billed', 'Hidden', 'Visible'],
     row: (r) => `${r.effort === 'none' ? 'a model that does not think first' : `${r.effort}`}, ${r.task}, limit ${num(r.limit)}`,
     note: 'The limit is a ceiling, not a purchase: you are billed for what is generated, so a bigger limit costs nothing when the answer fits. An empty answer is still billed in full. Whether a real provider counts hidden tokens against the limit this way is on its page; the lesson\'s stand-in does.'
+  },
+
+  stream: {
+    toy: 'Section 3 of lesson 03: the 0.30 s prefill and the speeds are invented round numbers, so the times are arithmetic and not a measurement of any provider. The byte counts are the lengths of the JSON envelopes the lesson\'s stand-in writes for words such as "w0 ", one event for each word; a real provider\'s chunks differ (the lesson notes an extra obfuscation field).',
+    tokensLabel: 'Answer length (tokens, one word each)',
+    tokensValue: (n) => `${num(n)} tokens`,
+    rateLabel: 'Generation speed (tokens per second)',
+    rateValue: (n) => `${n} tokens per second`,
+    prefillLabel: 'Prefill delay before the first token',
+    prefillValue: (s) => `${s.toFixed(1)} s`,
+    caption: (n, rate, t, w) => `${num(n)} tokens at ${rate} per second: without streaming the reader waits ${t.total.toFixed(2)} s for anything; with streaming the first word is there after ${t.first.toFixed(2)} s, and the whole answer still arrives at ${t.total.toFixed(2)} s. The same words are ${num(w.streamed)} bytes streamed against ${num(w.one)} bytes in one response: ${w.ratio.toFixed(1)} times as many, ${w.perToken.toFixed(0)} bytes per token.`,
+    laneTitle: 'What the reader has, along the time of the whole answer',
+    lanes: { plain: 'Without streaming', stream: 'With streaming' },
+    laneLabel: (name, text) => `${name}: ${text}`,
+    laneText: {
+      plain: (t) => `nothing for ${t.total.toFixed(2)} s, then the whole answer`,
+      stream: (t) => `nothing for ${t.first.toFixed(2)} s, then words arrive until ${t.total.toFixed(2)} s`
+    },
+    legend: 'Hatched: nothing to read yet. Solid: words are on the screen. Both lanes end at the same moment.',
+    first: 'First word, with streaming',
+    firstHow: (t) => `prefill + 1 / speed = ${t.first.toFixed(2)} s`,
+    plain: 'First word, without streaming',
+    plainHow: (t) => `prefill + tokens / speed = ${t.total.toFixed(2)} s`,
+    streamed: 'Bytes streamed',
+    streamedHow: (w) => `${w.perToken.toFixed(0)} bytes per token`,
+    one: 'Bytes in one response',
+    oneHow: (w) => `${w.ratio.toFixed(1)} times smaller than streamed`,
+    timingTitle: 'The six rows of the timing table (press one to set the controls)',
+    timingHead: ['Answer and speed', 'No streaming', 'First word, streaming', 'Whole answer, streaming'],
+    timingRow: (n, r) => `${num(n)} tokens at ${r} per second`,
+    bytesTitle: 'The three rows of the byte table',
+    bytesHead: ['Tokens', 'Streamed', 'One response', 'Ratio', 'Bytes per token'],
+    note: 'Streaming is a perceived-latency tool: the model generates one token after another either way, so the whole answer arrives at the same time. Its value grows with the length of the answer and shrinks with the speed of the model, and it pays for itself in extra bytes, parsing work and log volume.'
   }
 };

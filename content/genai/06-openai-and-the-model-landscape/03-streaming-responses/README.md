@@ -123,6 +123,8 @@ for n in (50, 200, 800):
 
 **Reading the byte table.** One chunk per word costs about 146 bytes per token in this envelope, so 50 tokens travel as 7,290 bytes against 343 bytes for the same text in one response, 21 times as many, and 800 tokens cost 29 times. The provider's chunks add a field called `obfuscation`: the SDK describes it as "an obfuscation string added to normalize the size of streamed chunks as a mitigation to certain side-channel attacks", included by default and omitted when `stream_options.include_obfuscation` is `false`. For a chat in a browser that is irrelevant; for a service that streams thousands of answers per second through a gateway, it is bandwidth, parsing work and log volume.
 
+<!-- play: genai-api-stream -->
+
 ---
 
 ## 4. Runnable Python Example: A Parser That Does Not Care Where the Bytes Were Cut
