@@ -77,6 +77,8 @@ Databases are built around ascending order and distances ("smaller is closer"), 
 
 **The point.** Whether a metric is "wrong" depends on what your vector lengths mean. For a recommender whose vector length encodes popularity, the dot product may be what you want. For text embeddings, where length is often an accident of the text's length and of how the model was trained, it usually is not. Section 5 measures how long the document vectors of a real model are and how much that matters.
 
+<!-- play: genai-emb-metrics -->
+
 ---
 
 ## 4. Runnable Python Example: Three Metrics, One Identity, One Simulation
