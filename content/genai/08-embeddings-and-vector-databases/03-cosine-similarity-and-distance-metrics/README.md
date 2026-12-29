@@ -69,7 +69,7 @@ Databases are built around ascending order and distances ("smaller is closer"), 
 
 **The setup.** The query is $q = (1.0, 0.2)$. Document A is $(4.0, 0.8)$, which is exactly $4q$: the same direction, four times as long. Document B is $(0.9, 0.2)$: almost the same direction as $q$, and shorter than $q$. Document C is $(2.0, 1.5)$, pointing somewhat away. Document D is $(0.3, 0.9)$, pointing well away.
 
-**The numbers.** The lengths are 4.079, 0.922, 2.500 and 0.949. The dot products with the query are 4.160, 0.940, 2.300 and 0.480. The cosines are 1.000, 1.000 (0.9997), 0.902 and 0.496. The Euclidean distances to the query are 3.059, 0.100, 1.640 and 0.990.
+**The numbers.** The lengths are 4.079, 0.922, 2.500 and 0.949. The dot products with the query are 4.160, 0.940, 2.300 and 0.480. The cosines are 1.000, 1.000 (0.9998), 0.902 and 0.496. The Euclidean distances to the query are 3.059, 0.100, 1.640 and 0.990.
 
 **Three rankings.** By dot product, largest first: A, C, B, D. By cosine, largest first: A, B, C, D. By L2 distance, smallest first: B, D, C, A. Each is right for the question it asks. The dot product says "which document points the same way *and* is large", so the long, aligned A wins and the long, misaligned C beats the short, aligned B. Cosine says "which points the same way" and puts B ahead of C. L2 says "which tip is physically nearest the query's tip", so the short vectors B and D win, and the perfectly aligned but distant A comes last, behind D, which points in an entirely different direction.
 
@@ -128,7 +128,8 @@ print(f"  {'sigma':>6}{'dot vs cosine':>16}{'L2 vs cosine':>15}")
 for sigma in (0.0, 0.25, 0.5, 1.0):
     rng = random.Random(1)
     base = [unit([rng.gauss(0, 1) for _ in range(D)]) for _ in range(N)]
-    docs_ = [[x * math.exp(sigma * rng.gauss(0, 1)) for x in v] for v in base]
+    scales = [math.exp(sigma * rng.gauss(0, 1)) for _ in range(N)]
+    docs_ = [[x * s for x in v] for v, s in zip(base, scales)]
     od = ol = 0
     for _ in range(Q):
         qv = unit([rng.gauss(0, 1) for _ in range(D)])
@@ -176,14 +177,14 @@ an L2 limit of 0.85 (a common slip) admits every pair with cosine >= 0.63875
 300 random directions in 16 dimensions, lengths exp(sigma * gauss); average top-10 overlap with the cosine ranking over 40 queries
    sigma   dot vs cosine   L2 vs cosine
     0.00         10.0/10        10.0/10
-    0.25          8.0/10         7.6/10
-    0.50          6.6/10         5.2/10
-    1.00          4.3/10         2.2/10
+    0.25          6.1/10         5.7/10
+    0.50          4.5/10         4.3/10
+    1.00          2.8/10         4.0/10
 ```
 
 Part 1 reproduces the worked example. Part 2 shows the identity to rounding error (the largest gap over 1,000 pairs is 1.33e-15) and a conversion table that you should keep next to your configuration: a cosine threshold of 0.85 is a cosine distance of 0.15 and an L2 distance of 0.5477. The last line is a common slip: a threshold of 0.85 written for cosine and carried unchanged into an L2 query admits every pair with cosine at or above 0.63875.
 
-Part 3 is the quantitative answer to "does it matter?": with equal lengths ($\sigma = 0$) all three rankings are the same (10.0 of 10); as the lengths spread, the overlap with the cosine ranking falls, to 8.0 of 10 for the dot product and 7.6 for L2 at $\sigma = 0.25$, 6.6 and 5.2 at 0.5, and 4.3 and 2.2 at 1.0. These are random directions, with no real structure to protect the order, so real text embeddings will behave differently; the next section measures a real one.
+Part 3 is the quantitative answer to "does it matter?": with equal lengths ($\sigma = 0$) all three rankings are the same (10.0 of 10); as the lengths spread, the overlap with the cosine ranking falls, to 6.1 of 10 for the dot product and 5.7 for L2 at $\sigma = 0.25$, 4.5 and 4.3 at 0.5, and 2.8 and 4.0 at 1.0. These are random directions, with no real structure to protect the order, so real text embeddings will behave differently; the next section measures a real one.
 
 ---
 
@@ -354,12 +355,12 @@ Run the first program of Section 4. For document C and the raw query, verify by 
 
 ### Change one thing and predict
 
-Change document B from `[0.9, 0.2]` to `[0.5, 0.1]` (the same direction as before, but about half the length). **Predict** the new dot product, the new cosine and the new L2 distance to the query, and which metrics change the ranking.
+Change document B from `[0.9, 0.2]` to `[0.5, 0.1]` (exactly half the query `[1.0, 0.2]`: the same direction as the query, at half its length). **Predict** the new dot product, the new cosine and the new L2 distance to the query, and which metrics change the ranking.
 
 <details>
 <summary>Answer</summary>
 
-The dot product becomes $1.0 \times 0.5 + 0.2 \times 0.1 = 0.520$, down from 0.940. The cosine is $0.52 / (0.5099 \times 1.0198) = 1.000$ (0.99999), unchanged to three decimals, because the direction did not move. The L2 distance is $\sqrt{0.5^2 + 0.1^2} = 0.510$, up from 0.100. All three rankings stay as they were (dot product A, C, B, D; cosine A, B, C, D; L2 B, D, C, A), since B at 0.520 is still above D at 0.480 by dot product and still nearer than D by L2. So a length change moved the scores but no ranking, and it is the *thresholds* that would feel it: a dot-product cutoff of 0.8 keeps B at 0.940 and drops it at 0.520, an L2 cutoff of 0.3 keeps it at 0.100 and drops it at 0.510, and a cosine cutoff keeps it either way.
+The dot product becomes $1.0 \times 0.5 + 0.2 \times 0.1 = 0.520$, down from 0.940. The cosine is $0.52 / (0.5099 \times 1.0198) = 1.000$ (exactly 1, because B is now exactly half of the query), the same to three decimals as before (0.9998). A and B now tie at exactly 1, and the program lists A first. The L2 distance is $\sqrt{0.5^2 + 0.1^2} = 0.510$, up from 0.100. All three rankings stay as they were (dot product A, C, B, D; cosine A, B, C, D; L2 B, D, C, A), since B at 0.520 is still above D at 0.480 by dot product and still nearer than D by L2. So a length change moved the scores but no ranking, and it is the *thresholds* that would feel it: a dot-product cutoff of 0.8 keeps B at 0.940 and drops it at 0.520, an L2 cutoff of 0.3 keeps it at 0.100 and drops it at 0.510, and a cosine cutoff keeps it either way.
 </details>
 
 ### Step 2: convert a threshold
@@ -447,7 +448,7 @@ Three situations a practitioner meets, with the check to run. None is an inciden
 
 - **What do the metrics look at?** Cosine uses only the angle, the dot product multiplies the angle's cosine by both lengths, and Euclidean distance depends on the angle and on how different the lengths are.
 - **When do they give the same ranking?** When the vectors have length 1: then $u \cdot v = \cos\theta$ and $\lVert u - v \rVert^2 = 2 - 2\cos\theta$ (gap 1.33e-15 over 1,000 random pairs), and MiniLM gave an identical top ten under all three.
-- **How big can the disagreement be?** On a raw-output model the dot product shared 7.4 of 10 results with cosine and lost 3.3 nDCG points (76.2 against 79.5), and in the random simulation the overlap fell to 4.3 of 10 when lengths varied with $\sigma = 1.0$.
+- **How big can the disagreement be?** On a raw-output model the dot product shared 7.4 of 10 results with cosine and lost 3.3 nDCG points (76.2 against 79.5), and in the random simulation the dot product's overlap fell to 2.8 of 10 (L2's to 4.0) when the lengths varied with $\sigma = 1.0$.
 - **How do I move a threshold between metrics?** On unit vectors, cosine $t$ equals cosine distance $1 - t$ and L2 distance $\sqrt{2 - 2t}$: 0.85 becomes 0.15 and 0.5477, and an L2 limit of 0.85 would admit cosines down to 0.63875.
 - **Why is `<#>` negative in pgvector?** Because Postgres only supports ascending-order index scans on operators, so it returns the negative inner product, and you multiply by -1 to recover the score.
 - **What float trap can break an angle calculation?** A self-similarity can come out as 1.00000048 in float32 (353 of 800 here), and `arccos` of it is NaN until you clip to $[-1, 1]$.

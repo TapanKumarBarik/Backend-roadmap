@@ -178,11 +178,11 @@
         },
         {
           "id": "b",
-          "text": "Dot fell to 2.2 and L2 to 4.3"
+          "text": "Dot fell to 4.0 and L2 to 2.8"
         },
         {
           "id": "c",
-          "text": "Dot fell from 10.0 to 4.3, L2 to 2.2"
+          "text": "Dot fell from 10.0 to 2.8, L2 to 4.0"
         },
         {
           "id": "d",
@@ -192,7 +192,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "At sigma 0 all vectors have equal length and the rankings agree. With wide spreads the length term dominates both the dot product and L2."
+      "explanation": "At sigma 0 all vectors have equal length and the rankings agree. With wide spreads the length term dominates both the dot product and L2: at sigma 1.0 the dot product kept 2.8 of 10 and L2 kept 4.0."
     },
     {
       "id": "q8",
