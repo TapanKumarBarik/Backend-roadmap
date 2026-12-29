@@ -1,0 +1,535 @@
+{
+  "title": "Multi-Agent 07: Inter-Agent Messages",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/07-inter-agent-communication/README.md",
+  "description": "Typed envelopes against prose, what a chain of rewrites loses (a toy channel and a real 0.5B model), performatives and retries, idempotency keys and crash redelivery, time-to-live, causal trees, tolerant readers, and a real A2A server and client.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the envelope of Program 3, which part is the only one a model should fill in?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The routing, so that the model can choose the recipient at run time"
+        },
+        {
+          "id": "b",
+          "text": "The payload; code writes the ids, version and lifetime"
+        },
+        {
+          "id": "c",
+          "text": "The schema version, because the model knows which format is newest"
+        },
+        {
+          "id": "d",
+          "text": "The correlation id, because the model sees the whole conversation"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The payload is the part a model fills in. The routing, identity, lifetime and version are written and validated by code and never pass through a model."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In Program 1's toy channel with r = 0.95 and three hops, how often did all five facts survive?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.86, the survival of a single fact after three hops"
+        },
+        {
+          "id": "b",
+          "text": "About 0.47, which matches r to the power 5 times 3"
+        },
+        {
+          "id": "c",
+          "text": "About 0.95, because each hop is independent of the others"
+        },
+        {
+          "id": "d",
+          "text": "About 0.14, which is one minus the survival of a single fact"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "One fact survives 0.857 of the time, but all five survive r^(5k), measured 0.470 and computed 0.463."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What does the lesson say about the value r = 0.91 used in its examples?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It was measured on a hosted model and is typical of summarization"
+        },
+        {
+          "id": "b",
+          "text": "It is the survival rate of the small Qwen model in Program 2"
+        },
+        {
+          "id": "c",
+          "text": "An example value; r has to be measured for each model"
+        },
+        {
+          "id": "d",
+          "text": "It comes from the FIPA specification as the default loss per hop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The lesson chose r as an example and says that no model is claimed to have it; Program 2 measures one small model."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "After three rewrites by the 0.5B model in Program 2, how many of the 20 checked facts were still present by the pattern check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10 of 20"
+        },
+        {
+          "id": "b",
+          "text": "14 of 20"
+        },
+        {
+          "id": "c",
+          "text": "16 of 20"
+        },
+        {
+          "id": "d",
+          "text": "6 of 20"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The counts were 14, 11 and 10 of 20 after hops 1, 2 and 3."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the lesson say the pattern count understates the damage in the first chain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The patterns were too strict and rejected rewrites that were in fact correct"
+        },
+        {
+          "id": "b",
+          "text": "Patterns can match a reversed fact, as CFO did in hop 2"
+        },
+        {
+          "id": "c",
+          "text": "The model removed the amount at the first hop, which the patterns did not see"
+        },
+        {
+          "id": "d",
+          "text": "The chain was run on a different model than the other four messages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Hop 2 said the transfer is processed before the CFO signs off, the opposite instruction, and the pattern for the condition still matched."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What happened to the fifth message (delete the test rows) in Program 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All four facts survived because the model kept the text word for word"
+        },
+        {
+          "id": "b",
+          "text": "Only the table name was lost at the second hop, and the rest stayed"
+        },
+        {
+          "id": "c",
+          "text": "A refusal at the first hop, then later agents wrapped it"
+        },
+        {
+          "id": "d",
+          "text": "The model returned a JSON object holding the row id and count"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The first rewrite was 'I'm sorry, but I can't assist with that request.' and all four facts were gone from hop 1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How many agent calls did the string-only retry middleware make in Program 4, against the typed one?",
+      "options": [
+        {
+          "id": "a",
+          "text": "24 against 16"
+        },
+        {
+          "id": "b",
+          "text": "16 against 24"
+        },
+        {
+          "id": "c",
+          "text": "20 against 12"
+        },
+        {
+          "id": "d",
+          "text": "12 against 12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "8 + 2 x 3 + 2 x 5 = 24 for the middleware that retried every error, and 8 + 2 x 3 + 2 x 1 = 16 when refusals were not retried."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 4, what became of the two refused requests when the middleware saw only an error string?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They were sent to a person with their reason code"
+        },
+        {
+          "id": "b",
+          "text": "They succeeded on the fifth attempt"
+        },
+        {
+          "id": "c",
+          "text": "They ended as silent failures after five tries"
+        },
+        {
+          "id": "d",
+          "text": "They were converted into FAILURE messages"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The string-only run retried them five times each and nobody was told that they were refusals."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which FIPA act did the lesson adopt for 'I will not do this', replacing the old name REJECT?",
+      "options": [
+        {
+          "id": "a",
+          "text": "reject-proposal, which is the negotiation act"
+        },
+        {
+          "id": "b",
+          "text": "not-understood, the act for a message that was not parsed"
+        },
+        {
+          "id": "c",
+          "text": "cancel, the act of withdrawing an intention"
+        },
+        {
+          "id": "d",
+          "text": "refuse, the act of refusing and explaining the reason"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the Communicative Act Library SC00037J the refusal is refuse; reject-proposal is about negotiation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 3, why did the inbox written after the side effect still execute two wires?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The key was a message id, which differs on redelivery"
+        },
+        {
+          "id": "b",
+          "text": "The crash fell between the effect and the key write"
+        },
+        {
+          "id": "c",
+          "text": "The validator rejected the redelivered message as a duplicate"
+        },
+        {
+          "id": "d",
+          "text": "The queue delivered the message three times in a row"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The crash fell between the two writes. Only the atomic mode, where key and effect commit together, executed a single wire."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which design left exactly one wire in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No inbox at all, with plain at-least-once delivery"
+        },
+        {
+          "id": "b",
+          "text": "An inbox that records the key only after the side effect"
+        },
+        {
+          "id": "c",
+          "text": "Key and effect committed in one transaction"
+        },
+        {
+          "id": "d",
+          "text": "A longer time-to-live on the message, set to 20 seconds"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Only the atomic mode executed one wire; the redelivery found the key and was skipped."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In Lab step 1, why did the inbox keyed by message_id execute the retry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The retry has a new message id but the same intent"
+        },
+        {
+          "id": "b",
+          "text": "The idempotency key was missing from the retry message"
+        },
+        {
+          "id": "c",
+          "text": "The inbox was cleared between the two messages by a restart"
+        },
+        {
+          "id": "d",
+          "text": "Message ids are reused across a whole workflow by default"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The orchestrator's retry carried m-2 with the same idempotency key, so only the key identifies it as the same intent."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Program 5, how many useful answers did the worker produce with a TTL of 5,000 ms, against without?",
+      "options": [
+        {
+          "id": "a",
+          "text": "249 against 199"
+        },
+        {
+          "id": "b",
+          "text": "199 against 249"
+        },
+        {
+          "id": "c",
+          "text": "300 against 300"
+        },
+        {
+          "id": "d",
+          "text": "150 against 101"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Dropping the 50 stale messages at dequeue time let the fresher ones be answered in time: 249 useful against 199."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What does causation_id give you that correlation_id alone does not?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A unique key for deduplication of redelivered messages"
+        },
+        {
+          "id": "b",
+          "text": "A deadline after which the message is dropped at dequeue"
+        },
+        {
+          "id": "c",
+          "text": "The parent of each message, which gives the tree"
+        },
+        {
+          "id": "d",
+          "text": "The version of the schema used by the sender of the message"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "correlation_id groups a workflow into a flat bucket; the parent id gives the tree and the answer to why a message exists."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "In Lab step 2, what did the tolerant reader do with a message from schema 1.3 that added a priority field?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rejected it for an unknown field, like the strict receiver"
+        },
+        {
+          "id": "b",
+          "text": "It rejected it because the minor version was higher than its own"
+        },
+        {
+          "id": "c",
+          "text": "It accepted it and logged the field it ignored"
+        },
+        {
+          "id": "d",
+          "text": "It accepted it and stored the new field in its own payload"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Inside the same major version it ignored the field and said 'ignored priority'; the strict receiver rejected it."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Which path did the 1.4.1 A2A server answer with 200 for the Agent Card?",
+      "options": [
+        {
+          "id": "a",
+          "text": "/.well-known/agent.json"
+        },
+        {
+          "id": "b",
+          "text": "/.well-known/agent-descriptor.json"
+        },
+        {
+          "id": "c",
+          "text": "/.well-known/agent-card.json"
+        },
+        {
+          "id": "d",
+          "text": "/.well-known/a2a-card"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The old path agent.json gave 404; the 1.0.0 specification and the SDK use agent-card.json."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What did the A2A server return for the old method names tasks/send and message/send?",
+      "options": [
+        {
+          "id": "a",
+          "text": "HTTP 404 for both of the old method names"
+        },
+        {
+          "id": "b",
+          "text": "Error -32601, Method not found, inside an HTTP 200"
+        },
+        {
+          "id": "c",
+          "text": "A task in TASK_STATE_REJECTED for each of them"
+        },
+        {
+          "id": "d",
+          "text": "A redirect to the SendMessage method with a 307 status"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both returned error -32601 in the body with an HTTP status of 200, so a client that checks only the status would think the call worked."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In Program 7, a message sent to the task after it reached TASK_STATE_COMPLETED was refused by the server with error -32004.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The server answered 'is in terminal state: TASK_STATE_COMPLETED', while GetTask still returned the finished task and its receipt artifact."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The first message in Program 7 left the task in TASK_STATE_FAILED because the CFO token was missing.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It left the task in TASK_STATE_INPUT_REQUIRED, the state in which the agent asks the caller for something."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which statements about the A2A and MCP are supported by what the lesson opened? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The A2A documentation calls MCP vertical and A2A horizontal"
+        },
+        {
+          "id": "b",
+          "text": "MCP connects an agent to its tools and resources"
+        },
+        {
+          "id": "c",
+          "text": "A2A connects an agent to other agents across a boundary"
+        },
+        {
+          "id": "d",
+          "text": "A2A replaces MCP for tool calls inside one agent"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The A2A and MCP page describes them as complementary, with MCP deepening a single agent and A2A connecting agents. The fourth statement is false."
+    }
+  ]
+}
