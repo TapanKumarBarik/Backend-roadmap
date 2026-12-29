@@ -1,0 +1,535 @@
+{
+  "title": "Multi-Agent 05: Swarm Handoffs",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/05-swarm-and-handoff-patterns/README.md",
+  "description": "Peer agents that hand a conversation to each other: call and context counts against a supervisor, the active-agent state and the handoff tool of langgraph-swarm, a reproduced ping-pong and a guard, what the next agent sees after a handoff, the decision to hand over measured on small models, and the archived package.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the defining difference between a swarm and a supervisor design in this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Peers pass the conversation to each other, and a state field says who is active"
+        },
+        {
+          "id": "b",
+          "text": "A swarm uses several models at once while a supervisor design always uses exactly one model"
+        },
+        {
+          "id": "c",
+          "text": "A swarm needs a recursion limit while a supervisor design can never loop at all"
+        },
+        {
+          "id": "d",
+          "text": "A swarm gives every agent a private message list while a supervisor shares one for all"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In a swarm each agent has handoff tools to peers and the state remembers the active agent. The messages are shared, not private."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "By the lesson's counting rules, how many model calls does the 12-turn conversation AABBAABBAABB need under the swarm and under a supervisor with specialists as tools?",
+      "options": [
+        {
+          "id": "a",
+          "text": "12 under the swarm and 12 under the supervisor, since each turn has one answer"
+        },
+        {
+          "id": "b",
+          "text": "36 under the swarm and 17 under the supervisor, since switching is costly"
+        },
+        {
+          "id": "c",
+          "text": "17 under the swarm and 36 under the supervisor design"
+        },
+        {
+          "id": "d",
+          "text": "24 under the swarm and 24 under the supervisor, since each topic switch doubles the cost"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Swarm: 12 answers plus 5 handoff calls. Supervisor: choose, specialist and finish on each of 12 turns, which is 36."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the same count, what did the specialists read in total, and what explains the difference between the two designs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "21,000 tokens in the swarm and 1,200 for the supervisor's specialists"
+        },
+        {
+          "id": "b",
+          "text": "1,200 tokens in the swarm and 21,000 for the supervisor's specialists, since a supervisor repeats the history"
+        },
+        {
+          "id": "c",
+          "text": "21,000 tokens in both, since every agent in both designs must read the whole history"
+        },
+        {
+          "id": "d",
+          "text": "300 tokens in the swarm and 100 for the supervisor's specialists, since only the last message counts"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A swarm agent answers with the whole shared history before it, which grows by 300 tokens per turn. A specialist called as a tool reads only its task of 100 tokens."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is the swarm's context total the same 21,000 tokens in every row of Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the program caps the history at a fixed number of tokens in each conversation"
+        },
+        {
+          "id": "b",
+          "text": "Because every agent reads the whole shared history, whichever agent is active at the time"
+        },
+        {
+          "id": "c",
+          "text": "Because the supervisor's column is subtracted from the swarm's before the result is printed"
+        },
+        {
+          "id": "d",
+          "text": "Because the answers in a swarm are always the same length as the user's messages"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The cost depends on the number of turns and the sizes of messages, not on which agent answers. Switching topics changes the calls, not the reading."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In Program 2 on the real langgraph-swarm package, what was the state's active_agent field after the first turn, before any handoff had happened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "billing, because it was set as the default active agent by create_swarm at the start"
+        },
+        {
+          "id": "b",
+          "text": "shipping, because the field always holds the agent that answered the previous turn"
+        },
+        {
+          "id": "c",
+          "text": "An empty string that the package fills in with the first agent on the next turn"
+        },
+        {
+          "id": "d",
+          "text": "None: the field is set by a handoff, and until then the default agent is used"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The printed value was None after turn 1, shipping after turn 2 and shipping after turn 3."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How many model calls did the swarm and the supervisor-with-tools make in Program 2 for the same three turns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 for the swarm and 9 for the supervisor design, with scripted stand-in models"
+        },
+        {
+          "id": "b",
+          "text": "9 for the swarm and 4 for the supervisor design, with scripted stand-in models"
+        },
+        {
+          "id": "c",
+          "text": "6 for the swarm and 6 for the supervisor design, with scripted stand-in models"
+        },
+        {
+          "id": "d",
+          "text": "3 for the swarm and 3 for the supervisor design, one for each of the user's turns"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Swarm: billing 2 and shipping 2. Supervisor: 6 supervisor calls, 1 billing and 2 shipping. The counts are exact for the script and say nothing about a real model."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 2, what did the marker test show about what the shipping agent could see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It saw the billing text in both designs, because both designs share one message list"
+        },
+        {
+          "id": "b",
+          "text": "It saw the billing text in the supervisor design only, since the supervisor forwards all text"
+        },
+        {
+          "id": "c",
+          "text": "It saw the billing text in the swarm only, and not as a specialist called with a task string"
+        },
+        {
+          "id": "d",
+          "text": "It saw the billing text in neither design, because a handoff always removes earlier messages"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The swarm passes the shared messages on. A specialist called as a tool receives only the task string."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does the stock handoff tool in langgraph-swarm write to the state, according to the installed source?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the active-agent name, with the messages left exactly as they were"
+        },
+        {
+          "id": "b",
+          "text": "Messages with a paired tool result, and the new active agent"
+        },
+        {
+          "id": "c",
+          "text": "A summary of the conversation written by the receiving agent before it answers"
+        },
+        {
+          "id": "d",
+          "text": "The full history copied into a separate field that only the receiving agent reads"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The tool returns a Command that goes to the peer's node and updates messages (adding a tool message) and active_agent."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does the handoff tool return a tool message that matches the call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To count the handoffs for the recursion limit that the framework applies to every graph"
+        },
+        {
+          "id": "b",
+          "text": "To tell the user which agent they are talking to in the next reply that they see"
+        },
+        {
+          "id": "c",
+          "text": "To make the receiving agent answer in the same style as the agent that handed over"
+        },
+        {
+          "id": "d",
+          "text": "To complete the call so the receiver does not see a call with no result"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The LangChain handoffs page says that without the pairing the history is malformed and the receiving agent sees an incomplete conversation."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 3, what stopped the ping-pong between the two peers when the stock handoff tools were used?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The recursion limit of 25, after 25 node runs and with a GraphRecursionError"
+        },
+        {
+          "id": "b",
+          "text": "The peers agreed after some turns that neither of them should take the request"
+        },
+        {
+          "id": "c",
+          "text": "A guard in the stock tool that refuses a handoff back to an earlier agent"
+        },
+        {
+          "id": "d",
+          "text": "The scripted model ran out of replies after a fixed number of calls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing in the design ended the loop. The default limit of the installed langgraph is 10,007, so an unlimited real loop would run far longer."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How many node runs did the guarded run in Program 3 take, and what did the second peer do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 node runs, the same as before, and the second peer handed back without a limit"
+        },
+        {
+          "id": "b",
+          "text": "2 node runs: its handoff back was refused and it gave a plain answer"
+        },
+        {
+          "id": "c",
+          "text": "1 node run, because the guard refused the first handoff before any peer had answered"
+        },
+        {
+          "id": "d",
+          "text": "13 node runs, one for each decision that a supervisor would have made in its place"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "refunds handed over, fraud tried to hand back and was refused, and fraud's text said a human must clear the flag."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What rule does the guarded handoff tool of Program 3 apply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It refuses any handoff after the first one, whichever agent it is aimed at"
+        },
+        {
+          "id": "b",
+          "text": "It refuses any handoff when the user's message contains a number or an id"
+        },
+        {
+          "id": "c",
+          "text": "It refuses a handoff to an agent that already handed over this turn"
+        },
+        {
+          "id": "d",
+          "text": "It refuses a handoff when the agent making it has answered fewer than two times"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tool collects the names of agents whose messages since the last user message called a transfer tool, and refuses a handoff aimed at one of them."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which kind of loop does the visited-set guard of Program 3 not catch?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A loop that spans several user turns, since the guard counts per turn"
+        },
+        {
+          "id": "b",
+          "text": "A loop between two peers that hand the same request back to each other directly"
+        },
+        {
+          "id": "c",
+          "text": "A loop in which a peer hands over to an agent that has already handed over"
+        },
+        {
+          "id": "d",
+          "text": "A loop that starts on the first turn, before any handoff has been recorded"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guard looks only at messages since the user's last message. A loop that spans turns, such as a user re-asking, needs a different check."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, how many tokens did shipping's first call read with the stock handoff tool and with the filtering tool that had a real note?",
+      "options": [
+        {
+          "id": "a",
+          "text": "37 with the stock tool and 661 with the filtering tool, as the note adds text"
+        },
+        {
+          "id": "b",
+          "text": "661 with the stock tool and 37 with the filtering tool that had a real note"
+        },
+        {
+          "id": "c",
+          "text": "661 with both tools, since a filter only changes what the state keeps afterwards"
+        },
+        {
+          "id": "d",
+          "text": "23 with the stock tool and 23 with the filtering tool, since the note is not read"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The stock tool passed the whole shared history. The filter kept the user's last message, the handoff call and its result with the note."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What did the filtering tool with an empty note lose in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The marker text only, while the order id was still there in the user's last message"
+        },
+        {
+          "id": "b",
+          "text": "The user's last message, since the filter removes every message from the user"
+        },
+        {
+          "id": "c",
+          "text": "The order id, since it appeared only in turn 1, which the filter removed"
+        },
+        {
+          "id": "d",
+          "text": "The pairing between the handoff call and its result, which left the history malformed"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With an empty note shipping read 23 tokens and had neither the marker nor the order id, so it could not answer a question about 'my parcel'."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In Program 4 the filtering tool only changes what the next agent reads, and the earlier messages stay in the state.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The tool replaces the shared history in the state with RemoveMessage, so afterwards the state held 4 messages instead of 12. Keep a copy if you need the earlier turns."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Under the plain instruction in Program 5, what did Qwen2.5-0.5B-Instruct do with the 12 requests?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It answered all 12 itself and never handed any request over to a peer"
+        },
+        {
+          "id": "b",
+          "text": "It handed over only the 6 requests that were really about parcels or logins"
+        },
+        {
+          "id": "c",
+          "text": "It chose account for all 12, including all 6 billing requests"
+        },
+        {
+          "id": "d",
+          "text": "It split the requests evenly between shipping and account at random"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "It scored 3 of 12, which were the three account requests; every billing request was handed to account. A rule in the instruction raised it to 10 of 12."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Which requests were hard for both small models even with the rule in the instruction?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Short billing questions that contain a single invoice number and nothing else"
+        },
+        {
+          "id": "b",
+          "text": "Parcel questions that name a courier or a delivery address in the same message"
+        },
+        {
+          "id": "c",
+          "text": "Login questions that mention a password or a locked account in the same message"
+        },
+        {
+          "id": "d",
+          "text": "Billing questions that also mention a parcel or an account"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "'My refund for the parcel that never came...' and 'My account was charged after I changed my email...' were handed over by the models. A peer would hand them back."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The langgraph-swarm repository was archived by its owner on 14 December 2026, so the lesson recommends keeping the mechanism in your own code and not relying on the package.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The README banner says it was archived and is read-only. The mechanism is a state field and a handoff tool returning a Command, and the LangChain handoffs page describes it without the package."
+    },
+    {
+      "id": "q20",
+      "type": "multiple",
+      "text": "Which of these does the lesson list as guards or checks against a handoff loop? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A hop budget on handoffs since the user's last message"
+        },
+        {
+          "id": "b",
+          "text": "A visited set of agents that already passed the turn on"
+        },
+        {
+          "id": "c",
+          "text": "A recursion limit set from the calls you can afford"
+        },
+        {
+          "id": "d",
+          "text": "A handoff tool that never returns a result to the agent that called it"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The first three are listed and combine. A tool that never returns a result would leave a call without a pair and the history malformed."
+    }
+  ]
+}
