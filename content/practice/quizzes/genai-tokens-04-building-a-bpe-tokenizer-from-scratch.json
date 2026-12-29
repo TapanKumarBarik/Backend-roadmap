@@ -517,6 +517,33 @@
         "c"
       ],
       "explanation": "Decoding would still work, which is the danger: the text round-trips, but the IDs differ from training. The merge rank order is the part of the tokenizer that must be replayed exactly."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Two BPE trainers differ only in how they break ties between pairs of equal count. On the lesson's short text, what did training both for 20 merges show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Identical merge tables, because ties cannot occur once a pair count is above 1 in a real corpus"
+        },
+        {
+          "id": "b",
+          "text": "Different tables (9 of 20 merges matched), both exact on round trip"
+        },
+        {
+          "id": "c",
+          "text": "One trainer failed to round-trip words, because only the first-seen rule is valid BPE"
+        },
+        {
+          "id": "d",
+          "text": "The same merges in a different order, so every word was split identically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Equal counts are common on small text, and the chosen pair changes every later merge. Both tables are valid BPE and decode exactly, but they are different tokenizers: ' lowest' became ' lo' + 'west' under first-seen and ' lowe' + 'st' under largest-pair. That is why a tokenizer is distributed as a merge table."
     }
   ]
 }
