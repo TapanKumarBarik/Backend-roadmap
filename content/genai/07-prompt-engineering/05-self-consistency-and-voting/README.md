@@ -115,6 +115,8 @@ B. wrong answers spread over 10 different values, plurality vote: chance that th
 
 **Reading it.** The decision of how many chains has no single answer: it depends on p and on how the wrong answers spread. With scattered wrong answers, five chains took p = 0.30 from 0.299 to 0.467 and 11 chains to 0.659; with two possible answers and p just above a half, 21 chains were needed for 0.679. Section 5 measures the real model against these two idealised cases. The assumption of independent votes is generous: chains of the same problem from the same model share the same weaknesses, and the measured gains in Section 5 are smaller than a table with independent votes would give.
 
+<!-- play: genai-prompt-vote -->
+
 ---
 
 ## 4. Runnable Python Example: Making Answers Comparable
