@@ -385366,6 +385366,1706 @@
     }
    ]
   },
+  "learn-finops-05-reservations-savings-spot": {
+   "title": "Reservations, Savings Plans, and Spot",
+   "topic": "azure",
+   "difficulty": "intermediate",
+   "module": "learn/21-cost-management-and-finops/05-reservations-savings-plans-and-spot/README.md",
+   "description": "Commitment layering across Reserved Instances, Azure Savings Plans, Spot VMs/AKS pools, break-even modeling, and AmortizedCost analysis.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the mandatory operational sequence between rightsizing (Module 03) and purchasing a Reserved Instance (Module 05)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Rightsize first, then reserve the right-sized shape"
+      },
+      {
+       "id": "b",
+       "text": "Reserve a 3-year RI first, then rightsize later"
+      },
+      {
+       "id": "c",
+       "text": "Skip rightsizing if you buy a 1-year RI"
+      },
+      {
+       "id": "d",
+       "text": "Put all production databases on Spot first"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Reserving before rightsizing can strand your multi-year commitment on an oversized VM SKU or wrong family."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "What does an Azure Reserved Instance (RI) commit you to, and what is its primary trade-off?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A specific resource shape (SKU family + region) for 1 or 3 years; you get the steepest commitment discount (~40-60%+) in exchange for the least shape flexibility"
+      },
+      {
+       "id": "b",
+       "text": "A flexible hourly dollar spend with zero term commitment"
+      },
+      {
+       "id": "c",
+       "text": "Spare capacity that Azure can evict with 30 seconds' notice"
+      },
+      {
+       "id": "d",
+       "text": "Free unlimited egress across all regions"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "RIs offer the largest steady-state rate discount but lock you to a specific resource shape and region."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "How does an Azure Savings Plan differ from a Reserved Instance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A Savings Plan commits to a fixed hourly dollar spend rather than a specific SKU shape, applying automatically across SKUs, regions, and eligible compute services"
+      },
+      {
+       "id": "b",
+       "text": "A Savings Plan has a 30-second eviction SLA"
+      },
+      {
+       "id": "c",
+       "text": "A Savings Plan only applies to Blob Archive storage"
+      },
+      {
+       "id": "d",
+       "text": "A Savings Plan requires buying 100% upfront with no monthly option"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Savings Plans resolve the RI-vs-rightsizing tension by keeping shape and region flexibility for steady hourly compute spend."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Once you purchase a Reserved Instance or Savings Plan, which Cost Analysis view must you use for daily tracking and showback?",
+     "options": [
+      {
+       "id": "a",
+       "text": "AmortizedCost, which spreads the commitment across consumed hours and surfaces unused commitment"
+      },
+      {
+       "id": "b",
+       "text": "ActualCost, because it shows $0 for covered VMs every day"
+      },
+      {
+       "id": "c",
+       "text": "PreTaxCashOnly"
+      },
+      {
+       "id": "d",
+       "text": "Compute CPU Percentage"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "ActualCost spikes on purchase day and hides daily utilization; AmortizedCost distributes the commitment evenly across usage."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which workloads are appropriate for Azure Spot VMs or AKS Spot node pools?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stateless, interruptible, or re-runnable work such as batch jobs, CI runners, dev/test, and queue workers"
+      },
+      {
+       "id": "b",
+       "text": "Primary production relational databases"
+      },
+      {
+       "id": "c",
+       "text": "Stateful singletons with zero checkpointing"
+      },
+      {
+       "id": "d",
+       "text": "Latency-critical checkout APIs with no on-demand fallback"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Spot capacity can be evicted with ~30 seconds' notice and must never host stateful singletons or critical always-on databases."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "In an AKS mixed node-pool design, what does `--node-taints \"kubernetes.azure.com/scalesetpriority=spot:NoSchedule\"` accomplish?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It ensures only pods with an explicit matching toleration schedule onto Spot nodes, keeping critical pods on the on-demand/reserved floor"
+      },
+      {
+       "id": "b",
+       "text": "It disables Spot evictions from Azure"
+      },
+      {
+       "id": "c",
+       "text": "It forces all kube-system pods onto Spot nodes"
+      },
+      {
+       "id": "d",
+       "text": "It converts Spot VMs into 3-year Reserved Instances"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tainting the Spot pool prevents critical API or system pods from landing on interruptible capacity."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "What does `--max-price -1` mean when provisioning an Azure Spot VM?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Pay up to the standard on-demand price, so the VM is only evicted for capacity pressure rather than price fluctuations"
+      },
+      {
+       "id": "b",
+       "text": "The VM is completely free"
+      },
+      {
+       "id": "c",
+       "text": "Evict the VM immediately after 1 minute"
+      },
+      {
+       "id": "d",
+       "text": "Lock the Spot price for 3 years"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`-1` caps your willingness to pay at the PAYG rate, avoiding unnecessary price-driven evictions while still receiving Spot discounts."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How do `--eviction-policy Deallocate` and `Delete` differ on Spot VMs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Deallocate` stops the VM and preserves OS/data disks for later resume; `Delete` removes the VM and its disks completely"
+      },
+      {
+       "id": "b",
+       "text": "`Deallocate` deletes the resource group; `Delete` keeps the VM running"
+      },
+      {
+       "id": "c",
+       "text": "`Deallocate` upgrades the VM to PAYG automatically"
+      },
+      {
+       "id": "d",
+       "text": "There is no difference between them"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Use `Deallocate` for resumable workloads and `Delete` for ephemeral batch or autoscaled AKS Spot nodes."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How does RI instance-size flexibility help when you downsize a `Standard_D8s_v5` VM to `Standard_D2s_v5`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Within the same VM series group and region, the `D8s_v5` RI automatically covers smaller `Dv5` instances (e.g., four `D2s_v5` VMs)"
+      },
+      {
+       "id": "b",
+       "text": "It automatically converts the RI into an E-series or B-series reservation"
+      },
+      {
+       "id": "c",
+       "text": "It transfers the RI to AWS"
+      },
+      {
+       "id": "d",
+       "text": "It refunds 100% of the reservation in cash immediately"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Instance-size flexibility applies within the same VM family group and region, but does not cross VM families (`D` to `E`) or regions."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "If a 1-year Savings Plan offers a 35% discount over PAYG, roughly how many months per year must the committed capacity run to break even?",
+     "options": [
+      {
+       "id": "a",
+       "text": "7.8 months (`12 * (1 - 0.35)`)"
+      },
+      {
+       "id": "b",
+       "text": "1.5 months"
+      },
+      {
+       "id": "c",
+       "text": "12.0 months"
+      },
+      {
+       "id": "d",
+       "text": "3.0 months"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "At 65% of the PAYG rate (`1 - 0.35`), 12 months at the discounted rate equals `12 * 0.65 = 7.8` months of PAYG spend."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "Committing to an hourly Savings Plan amount higher than your minimum idle-valley spend always saves more money than a smaller commitment.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Over-committing forces you to pay the discounted rate on unused capacity during idle valleys; commit near your steady floor and let bursts overflow to PAYG."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which endpoint should Spot VM workloads poll to detect Azure's ~30-second eviction warning?",
+     "options": [
+      {
+       "id": "a",
+       "text": "IMDS Scheduled Events at `http://169.254.169.254/metadata/scheduledevents?api-version=2020-07-01`"
+      },
+      {
+       "id": "b",
+       "text": "Azure DNS at `1.1.1.1`"
+      },
+      {
+       "id": "c",
+       "text": "The Azure Portal billing blade"
+      },
+      {
+       "id": "d",
+       "text": "Infracost API"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Polling IMDS Scheduled Events for `Preempt` lets your worker drain connections or checkpoint state before termination."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which Azure CLI command retrieves data-driven RI recommendations based on your actual historical usage?",
+     "options": [
+      {
+       "id": "a",
+       "text": "az consumption reservation recommendation list"
+      },
+      {
+       "id": "b",
+       "text": "az vm resize --recommend"
+      },
+      {
+       "id": "c",
+       "text": "az disk list --recommend"
+      },
+      {
+       "id": "d",
+       "text": "az policy assignment list"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`az consumption reservation recommendation list` computes candidate SKUs, terms, and projected net savings from your usage history."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "A team has an immovable 24/7 production SQL VM, an evolving 24/7 API tier, spiky holiday overflow, and nightly batch jobs. Which instrument mix fits best?",
+     "options": [
+      {
+       "id": "a",
+       "text": "SQL VM: RI | Evolving API: Savings Plan | Holiday burst: PAYG | Nightly batch: Spot"
+      },
+      {
+       "id": "b",
+       "text": "SQL VM: Spot | Evolving API: 3-yr RI | Holiday burst: RI | Nightly batch: PAYG"
+      },
+      {
+       "id": "c",
+       "text": "Everything on 3-year RIs"
+      },
+      {
+       "id": "d",
+       "text": "Everything on Spot with no taints"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Match each tier to its stability and interruptibility: fixed core on RI, evolving baseline on Savings Plan, bursts on PAYG, and batch on Spot."
+    },
+    {
+     "id": "q15",
+     "type": "truefalse",
+     "text": "You should purchase a real 1-year Reserved Instance in your lab subscription just to verify how `AmortizedCost` works.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "RIs and Savings Plans are 1-3 year financial commitments; inspect recommendations and catalog pricing instead of purchasing in a lab."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "If an engineering team accidentally bought an oversized 3-year `E16s_v5` RI and later migrated to `D4s_v5` nodes, what is the immediate remediation?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inspect Reservation Utilization in AmortizedCost and exchange the unused RI capacity toward an eligible SKU you actually run continuously"
+      },
+      {
+       "id": "b",
+       "text": "Scale the workload back up to `E16s_v5` just to use the RI"
+      },
+      {
+       "id": "c",
+       "text": "Switch Cost Analysis to ActualCost to hide the unused commitment"
+      },
+      {
+       "id": "d",
+       "text": "Delete the subscription"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Exchanging the stranded RI within Azure's reservation exchange rules recovers value without wasting compute."
+    }
+   ]
+  },
+  "learn-finops-06-showback-and-chargeback": {
+   "title": "Showback and Chargeback",
+   "topic": "azure",
+   "difficulty": "intermediate",
+   "module": "learn/21-cost-management-and-finops/06-showback-and-chargeback/README.md",
+   "description": "Showback vs. chargeback maturity, Track 17 tag-driven CostCenter grouping, shared/untagged pool allocation, AmortizedCost exports, and unit-cost framing.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the key difference between showback and chargeback?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Showback reports spend to teams for visibility without moving budgets; chargeback actually bills each team's budget/P&L"
+      },
+      {
+       "id": "b",
+       "text": "Showback uses ActualCost; chargeback uses Spot pricing"
+      },
+      {
+       "id": "c",
+       "text": "Showback is only for storage; chargeback is only for VMs"
+      },
+      {
+       "id": "d",
+       "text": "There is no difference; both move GL funds automatically"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Showback provides informational accountability with low friction, whereas chargeback executes internal financial billing."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why should almost every organization start with showback before attempting chargeback?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Visibility alone drives behavior change while letting you prove tag allocation accuracy and shared-cost rules before moving real money"
+      },
+      {
+       "id": "b",
+       "text": "Azure forbids chargeback during the first year"
+      },
+      {
+       "id": "c",
+       "text": "Showback automatically deletes untagged resources"
+      },
+      {
+       "id": "d",
+       "text": "Chargeback does not support `CostCenter` tags"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Moving real budget on shaky or disputed allocation triggers Finance-vs-Engineering conflict."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Which Track 17 tag serves as the primary group-by key attributing direct cloud spend to a team's financial code?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CostCenter"
+      },
+      {
+       "id": "b",
+       "text": "GitCommit"
+      },
+      {
+       "id": "c",
+       "text": "DataClassification"
+      },
+      {
+       "id": "d",
+       "text": "Region"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`CostCenter` maps spend to a team's financial code, while `Owner`, `Environment`, and `Project` add routing and sub-slicing."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the honest way to handle the `(untagged)` spend bucket in a monthly showback report?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Surface its exact percentage prominently in the report and split it via an agreed rule while enforcing create-time `Deny` tagging going forward"
+      },
+      {
+       "id": "b",
+       "text": "Silently drop untagged rows so the report totals 100% attributed"
+      },
+      {
+       "id": "c",
+       "text": "Assign 100% of untagged spend to whichever team has the lowest bill"
+      },
+      {
+       "id": "d",
+       "text": "Switch the report to `ActualCost`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Making `(untagged)` visible creates organizational pressure to shrink the allocation gap rather than hiding it."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Which three methods are commonly used to allocate genuinely shared infrastructure costs (like a shared gateway or AKS control plane)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Even split, proportional to direct spend, and usage-based"
+      },
+      {
+       "id": "b",
+       "text": "Random lottery, alphabetical order, and headcount"
+      },
+      {
+       "id": "c",
+       "text": "ActualCost spike, Spot eviction, and Archive tiering"
+      },
+      {
+       "id": "d",
+       "text": "Manual guesswork each month"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Any of the three can work if agreed openly, documented, and applied consistently."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which shared-cost allocation method is fairest for a multi-tenant AKS cluster, and what telemetry does it require?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Usage-based allocation, requiring per-namespace pod CPU/memory request or usage metrics from observability"
+      },
+      {
+       "id": "b",
+       "text": "Even split, requiring zero telemetry"
+      },
+      {
+       "id": "c",
+       "text": "Proportional to VM disk size"
+      },
+      {
+       "id": "d",
+       "text": "Charging only the team that created the cluster"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Usage-based allocation ties shared cluster cost directly to each team's workload footprint and rightsizing discipline."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why must a monthly showback pipeline query `AmortizedCost` instead of `ActualCost`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "AmortizedCost distributes RI and Savings Plan purchases evenly across consuming hours instead of spiking one team's bill on purchase day"
+      },
+      {
+       "id": "b",
+       "text": "ActualCost excludes storage accounts"
+      },
+      {
+       "id": "c",
+       "text": "AmortizedCost automatically adds a 20% discount"
+      },
+      {
+       "id": "d",
+       "text": "ActualCost cannot group by `CostCenter`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Using ActualCost dumps upfront commitment purchases onto whichever month/team happened to carry the billing tag."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What does grouping a showback query by both `CostCenter` and `Environment` reveal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each team's `prod` vs. `dev`/`staging` split, exposing oversized non-production environments"
+      },
+      {
+       "id": "b",
+       "text": "Which Kubernetes pods lack liveness probes"
+      },
+      {
+       "id": "c",
+       "text": "Whether Spot VMs were evicted"
+      },
+      {
+       "id": "d",
+       "text": "The exact Terraform plan diff"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Seeing that `dev` costs nearly as much as `prod` immediately prompts scale-to-zero and cleanup actions."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Team A's monthly spend rose 40% ($10k -> $14k) while completed requests doubled (100M -> 200M). How should showback frame this?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Celebrate a 30% improvement in unit cost ($0.10 -> $0.07 per 1k requests) rather than penalizing raw dollar growth"
+      },
+      {
+       "id": "b",
+       "text": "Penalize Team A for exceeding last month's raw total"
+      },
+      {
+       "id": "c",
+       "text": "Hide the request count from the statement"
+      },
+      {
+       "id": "d",
+       "text": "Move Team A to chargeback immediately"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Leading with unit economics prevents punishing teams for healthy business growth."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "Which Azure CLI command schedules a recurring monthly CSV export of cost data to Blob storage for repeatable showback?",
+     "options": [
+      {
+       "id": "a",
+       "text": "az costmanagement export create --recurrence Monthly ..."
+      },
+      {
+       "id": "b",
+       "text": "az consumption budget create"
+      },
+      {
+       "id": "c",
+       "text": "az advisor recommendation list"
+      },
+      {
+       "id": "d",
+       "text": "az graph query"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Scheduled exports feed automated scripts or BI dashboards identically every month."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "Which Azure RBAC role should accompany showback statements so teams can inspect their own costs between monthly reports?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Cost Management Reader at the team's resource group or subscription scope"
+      },
+      {
+       "id": "b",
+       "text": "Subscription Owner"
+      },
+      {
+       "id": "c",
+       "text": "Global Administrator"
+      },
+      {
+       "id": "d",
+       "text": "Storage Blob Data Owner"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`Cost Management Reader` provides read-only cost visibility without granting resource modification rights."
+    },
+    {
+     "id": "q12",
+     "type": "truefalse",
+     "text": "Graduating to GL chargeback is safe when 25% of subscription spend is `(untagged)` as long as you split it evenly across all teams.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "A 25% untagged bucket guarantees billing disputes because compliant teams end up paying for other teams' untagged resources."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Why is repeatability more important than bespoke spreadsheet formatting in a showback pipeline?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Regenerating statements identically every month builds trust so teams believe month-over-month trends are real"
+      },
+      {
+       "id": "b",
+       "text": "Spreadsheets cannot sum decimal numbers"
+      },
+      {
+       "id": "c",
+       "text": "Azure deletes Cost Management data after 24 hours"
+      },
+      {
+       "id": "d",
+       "text": "Repeatability disables Azure Policy"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Changing report definitions every month invites disputes; deterministic exports establish credibility."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which Track 17 tag tells your automated showback distribution script who should receive a team's monthly statement?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Owner"
+      },
+      {
+       "id": "b",
+       "text": "Environment"
+      },
+      {
+       "id": "c",
+       "text": "Sku"
+      },
+      {
+       "id": "d",
+       "text": "CreatedDate"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "The `Owner` tag maps each `CostCenter` statement to an accountable person or team channel."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "A team stops engaging with showback because 'half our stuff isn't in here and the shared fee feels arbitrary.' What is the right fix?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Enforce create-time tags going forward, document/agree the shared split openly, stay at showback until trusted, and lead with unit cost"
+      },
+      {
+       "id": "b",
+       "text": "Force immediate chargeback so they have to pay anyway"
+      },
+      {
+       "id": "c",
+       "text": "Remove the `(untagged)` line from the report"
+      },
+      {
+       "id": "d",
+       "text": "Stop sending cost data to engineering entirely"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Showback fails on allocation trust, not math—fix tagging and agree the split before expecting behavior change."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "Many mature FinOps organizations deliberately stay at showback permanently instead of moving to chargeback.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "If visibility and unit-cost ownership already drive the right engineering behavior, showback avoids internal accounting overhead."
+    }
+   ]
+  },
+  "learn-finops-07-cost-as-cicd-gate": {
+   "title": "Cost as a CI/CD Gate",
+   "topic": "azure",
+   "difficulty": "intermediate",
+   "module": "learn/21-cost-management-and-finops/07-cost-as-a-cicd-gate/README.md",
+   "description": "Shifting cost left into pull requests with Terraform plan JSON, Infracost diff, usage files, OPA/Rego threshold gates, and Azure Policy Deny backstops.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What does 'shifting cost left' mean in a FinOps practice?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Surfacing infrastructure cost deltas inside the pull request before merge, when SKU and count choices are still cheap to change"
+      },
+      {
+       "id": "b",
+       "text": "Moving all cloud bills to the Finance department's spreadsheet"
+      },
+      {
+       "id": "c",
+       "text": "Running `az costmanagement query` only at quarter-end"
+      },
+      {
+       "id": "d",
+       "text": "Deleting production resources before testing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "PR-time feedback reaches engineers at the exact moment infrastructure decisions are being made."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which artifact does Infracost read to calculate a plan-time cost estimate without touching live cloud resources?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A JSON-serialized Terraform plan (`terraform show -json tf.plan > plan.json`)"
+      },
+      {
+       "id": "b",
+       "text": "Live Azure Monitor CPU metrics"
+      },
+      {
+       "id": "c",
+       "text": "The monthly PDF invoice from Azure"
+      },
+      {
+       "id": "d",
+       "text": "Kubernetes pod logs"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A Terraform plan declaratively specifies SKUs, disk sizes, counts, and regions, requiring zero Azure credentials to price."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why should a CI PR comment run `infracost diff --compare-to` rather than `infracost breakdown` alone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`infracost diff` isolates the net monthly cost delta introduced by that PR relative to the base branch"
+      },
+      {
+       "id": "b",
+       "text": "`infracost breakdown` cannot read JSON files"
+      },
+      {
+       "id": "c",
+       "text": "`infracost diff` automatically purchases Reserved Instances"
+      },
+      {
+       "id": "d",
+       "text": "`infracost diff` hides cost increases"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Showing `+$210/mo` on the PR diff is immediately actionable, whereas a multi-thousand-dollar baseline hides the change."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Which types of cloud costs does Infracost estimate most accurately straight from a Terraform plan?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Usage-independent costs such as VM hourly rates, fixed node counts, and provisioned disk sizes"
+      },
+      {
+       "id": "b",
+       "text": "Actual outbound internet egress GB"
+      },
+      {
+       "id": "c",
+       "text": "Future serverless function invocation counts"
+      },
+      {
+       "id": "d",
+       "text": "Unpredictable Log Analytics debug log spikes"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Usage-independent resources are pinned down in the plan; consumption resources require an `infracost-usage.yml` file."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "How do you give Infracost realistic numbers for resources labeled `Monthly cost depends on usage`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Supply stated consumption assumptions in `infracost-usage.yml` via `--usage-file`"
+      },
+      {
+       "id": "b",
+       "text": "Switch the Terraform backend to local state"
+      },
+      {
+       "id": "c",
+       "text": "Disable Terraform plan"
+      },
+      {
+       "id": "d",
+       "text": "Run `az disk list`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Providing usage assumptions turns unknown consumption lines into transparent projections that can be calibrated later."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which policy-as-code engine does Infracost evaluate when passed `--policy-path`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "OPA / Rego"
+      },
+      {
+       "id": "b",
+       "text": "SQL triggers"
+      },
+      {
+       "id": "c",
+       "text": "Dockerfile instructions"
+      },
+      {
+       "id": "d",
+       "text": "Helm values"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Infracost reuses OPA/Rego—the same policy engine taught in Track 11—to enforce threshold approval guardrails."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Why do you need BOTH a CI cost gate (Infracost + Rego) AND an Azure Policy `Deny` backstop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "CI gives fast PR-time feedback with diff context, while Azure Policy is an unbypassable ARM control-plane backstop against portal clicks or local applies"
+      },
+      {
+       "id": "b",
+       "text": "Infracost cannot price VMs without Azure Policy"
+      },
+      {
+       "id": "c",
+       "text": "Azure Policy posts GitHub PR comments automatically"
+      },
+      {
+       "id": "d",
+       "text": "Using both gives a 50% Azure billing discount"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Defense-in-depth pairs shift-left review feedback with deploy-time enforcement."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What typically happens when a team sets its blocking CI cost-gate threshold to `$5/month`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Trivial changes constantly fail CI, conditioning engineers to override or disable the check entirely"
+      },
+      {
+       "id": "b",
+       "text": "Cloud spend drops to $0 within a week"
+      },
+      {
+       "id": "c",
+       "text": "Azure waives all egress fees"
+      },
+      {
+       "id": "d",
+       "text": "Engineers stop using Git"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Calibrate thresholds as guardrails (e.g., `>$200-$500/mo` requiring approval), not noisy tollbooths."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "An engineer notices Infracost estimated $400/mo for an autoscaled resource whose real Module 01 bill was $90/mo. How should you respond?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Explain that plan-time estimates are directional signals under stated assumptions, and calibrate `infracost-usage.yml` using Modules 01-02 actuals"
+      },
+      {
+       "id": "b",
+       "text": "Delete Infracost from CI immediately"
+      },
+      {
+       "id": "c",
+       "text": "Claim Infracost guarantees exact invoice totals"
+      },
+      {
+       "id": "d",
+       "text": "Force production traffic up until the bill reaches $400"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Closing the loop with post-deploy actuals keeps estimates honest while preserving the gate's ability to catch 10x typos."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "How should the `INFRACOST_API_KEY` be handled in a GitHub Actions workflow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Stored as an encrypted CI secret and injected via environment variables—never committed to Git"
+      },
+      {
+       "id": "b",
+       "text": "Hardcoded in `main.tf`"
+      },
+      {
+       "id": "c",
+       "text": "Committed in `infracost-usage.yml`"
+      },
+      {
+       "id": "d",
+       "text": "Printed in every PR comment"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Follow Track 10/16 secrets hygiene for all CI API keys."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "Infracost requires Contributor or Owner RBAC permissions on your Azure subscription to price a Terraform plan.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Infracost prices the Terraform plan JSON against cloud pricing catalogs; it needs no Azure credentials."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "Which `infracost` command posts the cost delta and policy check results directly onto a GitHub pull request?",
+     "options": [
+      {
+       "id": "a",
+       "text": "infracost comment github --path infracost.json ..."
+      },
+      {
+       "id": "b",
+       "text": "infracost apply --github"
+      },
+      {
+       "id": "c",
+       "text": "az costmanagement pr-comment"
+      },
+      {
+       "id": "d",
+       "text": "terraform comment"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "`infracost comment github` formats and posts the diff table and Rego policy results onto the PR."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which Azure Policy rule best complements a CI cost gate for `Environment=dev` resource groups?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A `Deny` policy blocking oversized VM SKUs and Premium SSD disks in `dev` scopes"
+      },
+      {
+       "id": "b",
+       "text": "An `Audit` policy that runs once a year"
+      },
+      {
+       "id": "c",
+       "text": "A policy that deletes all production databases"
+      },
+      {
+       "id": "d",
+       "text": "Disabling `CostCenter` tags in `dev`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Deploy-time `Deny` policies stop expensive dev choices even if someone bypasses CI via the portal."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "In the enterprise CI cost-gate evaluator, what should happen if a PR adds `+$650/mo` above a `$500/mo` approval threshold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Require human lead review (e.g., an explicit `cost-approved` PR label) before allowing merge"
+      },
+      {
+       "id": "b",
+       "text": "Silently merge without notifying anyone"
+      },
+      {
+       "id": "c",
+       "text": "Permanently ban the developer from the repository"
+      },
+      {
+       "id": "d",
+       "text": "Destroy the base branch"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Guardrails make expensive paths conscious, approved decisions rather than silent merges or rigid blocks."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why is a plan-time estimate alone only half of the FinOps cost-control loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "You must pair it with Modules 01-02 post-deploy actuals to measure real spend, runtime autoscaling, and reservation coverage"
+      },
+      {
+       "id": "b",
+       "text": "Because Terraform plans cannot count VMs"
+      },
+      {
+       "id": "c",
+       "text": "Because Infracost only works on Tuesdays"
+      },
+      {
+       "id": "d",
+       "text": "Because Azure Policy deletes Infracost files"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Plan-time estimation catches regressions pre-merge; post-deploy actuals verify reality and calibrate assumptions."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "An Infracost diff can see existing Azure Reserved Instances and Spot eviction rates automatically from `plan.json` alone.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "`plan.json` only describes declared infrastructure resources, not account-level commitments or live Spot market dynamics."
+    }
+   ]
+  },
+  "learn-finops-08-capstone-project": {
+   "title": "FinOps Capstone Project",
+   "topic": "azure",
+   "difficulty": "advanced",
+   "module": "learn/21-cost-management-and-finops/08-capstone-project/README.md",
+   "description": "End-to-end closed-loop FinOps execution: AmortizedCost baseline, proven-to-fire budgets, safe post-lag rightsizing, Resource Graph orphan sweeps, and PR cost gates.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "In the five-part FinOps Capstone, why must Part 1 (`AmortizedCost` baseline) be completed before Parts 3 and 4?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Part 1 establishes the reproducible baseline numerator, `(untagged)%`, and unit cost against which all later savings are measured"
+      },
+      {
+       "id": "b",
+       "text": "Azure locks `az disk delete` until `az costmanagement query` runs"
+      },
+      {
+       "id": "c",
+       "text": "Infracost requires Part 1's CSV as input"
+      },
+      {
+       "id": "d",
+       "text": "Part 1 automatically deletes all untagged resources"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Without capturing the baseline before changing resources, before-and-after savings claims become guesswork."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How do you prove a Capstone budget and Action Group actually protect your subscription?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Scope a test budget threshold below `currentSpend`, wait for evaluation, and capture the real delivered alert notification"
+      },
+      {
+       "id": "b",
+       "text": "Run `az consumption budget list` immediately after creation"
+      },
+      {
+       "id": "c",
+       "text": "Assume the webhook URL works without testing"
+      },
+      {
+       "id": "d",
+       "text": "Set the budget amount to $1,000,000"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "An unfired budget can hide silent webhook `401` errors or typos; watching it fire is the only proof."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why must Part 3 (rightsizing) span two sessions separated by 8-24 hours?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Azure Cost Management billing data lags 8-24 hours, so measuring the true `$X/day -> $Y/day` after-cost requires waiting a full lag window"
+      },
+      {
+       "id": "b",
+       "text": "VM resizes take 24 hours to reboot"
+      },
+      {
+       "id": "c",
+       "text": "Azure Advisor only runs once a year"
+      },
+      {
+       "id": "d",
+       "text": "Terraform state locks for 24 hours"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Querying Cost Management the same afternoon compares two pre-change periods."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Before downsizing a VM that shows 9% 7-day average CPU, what metric check prevents an SLO outage?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Inspect both `Average` AND `Maximum`/p95 (`az monitor metrics list --aggregation Average Maximum`) across at least one peak cycle"
+      },
+      {
+       "id": "b",
+       "text": "Check only `Average` CPU over the last 15 minutes"
+      },
+      {
+       "id": "c",
+       "text": "Check the storage account tier"
+      },
+      {
+       "id": "d",
+       "text": "Convert the VM to Spot without taints"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Low averages often conceal high-peak bursts that would exhaust burstable CPU credits or cause 504 timeouts."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "When is overriding an Azure Advisor rightsizing recommendation the *correct* FinOps decision?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When `Maximum`/p95 utilization shows peak bursts near 90% that would breach SLOs if downsized"
+      },
+      {
+       "id": "b",
+       "text": "Whenever you want to spend more money without reason"
+      },
+      {
+       "id": "c",
+       "text": "When the VM is completely deallocated for 6 months"
+      },
+      {
+       "id": "d",
+       "text": "Never; Advisor recommendations are always safe"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "FinOps maximizes business value per dollar—avoiding a peak outage outweighs saving a small monthly compute delta."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which Azure Resource Graph query finds orphaned managed disks across your subscription?",
+     "options": [
+      {
+       "id": "a",
+       "text": "`Resources | where type == 'microsoft.compute/disks' and isempty(properties.managedBy)`"
+      },
+      {
+       "id": "b",
+       "text": "`Resources | where type == 'microsoft.compute/virtualmachines'`"
+      },
+      {
+       "id": "c",
+       "text": "`Resources | where isnotnull(tags.Owner)`"
+      },
+      {
+       "id": "d",
+       "text": "`Resources | where location == 'eastus'`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Unattached disks have an empty `managedBy` property while continuing to bill at provisioned tier rates."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Before running `az disk delete` on an unattached disk found in Part 4, what two safety checks apply?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Verify the `Owner` tag to confirm it isn't awaiting re-attachment, and take a snapshot if uncertain"
+      },
+      {
+       "id": "b",
+       "text": "Delete the entire resource group immediately"
+      },
+      {
+       "id": "c",
+       "text": "Upgrade the disk to Ultra SSD first"
+      },
+      {
+       "id": "d",
+       "text": "Remove all tags from the disk"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tag verification and snapshotting prevent accidental data loss on temporarily detached stateful volumes."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What evidence proves Part 5 (CI/CD cost gate) in the Capstone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A real PR showing the `infracost diff` monthly delta comment plus a demonstrated Rego threshold or Azure Policy guardrail"
+      },
+      {
+       "id": "b",
+       "text": "Installing Infracost locally without running it"
+      },
+      {
+       "id": "c",
+       "text": "Writing a monthly spreadsheet"
+      },
+      {
+       "id": "d",
+       "text": "Creating a Spot VM"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Both the PR feedback comment and the guardrail enforcement behavior must be demonstrated."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why might a newly created Capstone budget not fire within 10 minutes of setting a low threshold?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Azure budget evaluations run asynchronously on a periodic billing ingestion cadence (up to 8-24 hours)"
+      },
+      {
+       "id": "b",
+       "text": "Budgets only fire on January 1st"
+      },
+      {
+       "id": "c",
+       "text": "Action Groups block all emails by default"
+      },
+      {
+       "id": "d",
+       "text": "Budgets ignore `AmortizedCost`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Allow a full evaluation cycle before concluding a budget failed to trigger."
+    },
+    {
+     "id": "q10",
+     "type": "single",
+     "text": "In the blank-page FinOps loop review ('our bill jumped 30% last month—what do I do?'), what is your very first diagnostic step?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Open `AmortizedCost` grouped by `CostCenter` and `Environment`, and pair spend with a unit-cost denominator to separate healthy growth from waste"
+      },
+      {
+       "id": "b",
+       "text": "Immediately downsize all production VMs by 50%"
+      },
+      {
+       "id": "c",
+       "text": "Buy a 3-year Reserved Instance"
+      },
+      {
+       "id": "d",
+       "text": "Switch to `ActualCost` and delete `CostCenter` tags"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Always start in Inform (amortized, tag-grouped, unit economics) before taking any Optimize action."
+    },
+    {
+     "id": "q11",
+     "type": "truefalse",
+     "text": "After capturing screenshots and outputs for all five Capstone parts, leaving demo VMs and test budgets running is acceptable.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Final cleanup is mandatory: delete demo resource groups, test budgets, and temporary policy assignments, and verify with `az group list`."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "How do Part 1 and Part 5 form a closed calibration loop?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Part 1's post-deploy actuals calibrate Part 5's `infracost-usage.yml` assumptions so plan-time PR estimates stay accurate"
+      },
+      {
+       "id": "b",
+       "text": "Part 5 deletes Part 1's storage account"
+      },
+      {
+       "id": "c",
+       "text": "Part 1 generates Terraform code automatically"
+      },
+      {
+       "id": "d",
+       "text": "They are completely unrelated"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Comparing plan-time estimates against post-deploy actuals closes the Inform-Operate feedback loop."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which order of Optimize levers delivers the safest, highest-ROI sequence?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Delete verified orphans -> rightsize compute safely -> tier storage/logs -> layer commitments (RI/Savings Plan) and Spot"
+      },
+      {
+       "id": "b",
+       "text": "Buy 3-year RIs -> rightsize compute -> delete orphans"
+      },
+      {
+       "id": "c",
+       "text": "Move production databases to Spot -> tier logs"
+      },
+      {
+       "id": "d",
+       "text": "Skip all Optimize steps and jump to chargeback"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Eliminate unused waste and rightsize first so you only commit to capacity you genuinely need."
+    },
+    {
+     "id": "q14",
+     "type": "single",
+     "text": "Which two Alert threshold types should a Capstone budget configure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Both a Forecasted threshold (early warning) and an Actual threshold (confirmed spend)"
+      },
+      {
+       "id": "b",
+       "text": "Only a 100% Actual threshold"
+      },
+      {
+       "id": "c",
+       "text": "Only a CPU percentage threshold"
+      },
+      {
+       "id": "d",
+       "text": "Only a Spot eviction threshold"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Forecasted alerts catch trajectory spikes early; actual alerts confirm crossed spend lines."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "What confirms Part 4's orphan cleanup succeeded?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A repeat Resource Graph / `az disk list --query \"[?managedBy==null]\"` sweep returns one fewer orphan than at the start"
+      },
+      {
+       "id": "b",
+       "text": "The disk changes to `Premium_LRS`"
+      },
+      {
+       "id": "c",
+       "text": "The `Owner` tag is removed"
+      },
+      {
+       "id": "d",
+       "text": "Infracost prints `depends on usage`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Verify both deletion and that the resource no longer appears in the orphan sweep."
+    },
+    {
+     "id": "q16",
+     "type": "truefalse",
+     "text": "In the Capstone, resizing a `D4s_v5` VM to `B2s` based solely on a 9% 7-day average CPU chart is a safe optimization if you wait 24 hours afterward.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Waiting 24 hours does not prevent weekend/peak CPU credit exhaustion; you must inspect `Maximum`/p95 utilization before resizing."
+    }
+   ]
+  },
   "learn-git-00-object-model": {
    "title": "Git Object Model & Mental Model",
    "topic": "git",
@@ -433797,6 +435497,1281 @@
       "a"
      ],
      "explanation": "The platform eats its own dogfood using the Track 12/20 observability and SRE stack."
+    }
+   ]
+  },
+  "learn-plat-06-multi-tenancy-security": {
+   "title": "Multi-Tenancy & Platform Security",
+   "topic": "platform",
+   "difficulty": "intermediate",
+   "module": "learn/24-platform-engineering/06-multi-tenancy-and-platform-security/README.md",
+   "description": "Five-axis tenant isolation bundles, soft vs. hard multi-tenancy, OPA/Gatekeeper admission enforcement, defense-in-depth mesh/identity boundaries, and FinOps cost attribution.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What are the five axes of tenant isolation that a platform must apply together to every tenant?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Resource, network, identity/access, data/secret, and cost attribution"
+      },
+      {
+       "id": "b",
+       "text": "DNS, CSS, billing, documentation, and Slack"
+      },
+      {
+       "id": "c",
+       "text": "Git branches, Docker tags, YAML linting, and CI runners"
+      },
+      {
+       "id": "d",
+       "text": "Only Kubernetes namespaces and RBAC"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "True multi-tenancy requires resource quotas, network/mesh policies, scoped identities, secret/data boundaries, and cost attribution working together."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Which Kubernetes controls prevent a noisy-neighbor tenant from starving other tenants of CPU, memory, or pod slots?",
+     "options": [
+      {
+       "id": "a",
+       "text": "ResourceQuota and LimitRange"
+      },
+      {
+       "id": "b",
+       "text": "ConfigMap and Secret"
+      },
+      {
+       "id": "c",
+       "text": "Ingress and Service"
+      },
+      {
+       "id": "d",
+       "text": "HorizontalPodAutoscaler alone"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "ResourceQuota caps total namespace consumption, while LimitRange sets default per-pod requests and limits."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "Why must a baseline tenant `NetworkPolicy` specify both `Ingress` and `Egress` in `policyTypes`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To block unauthorized inbound and outbound traffic by default until explicitly allowed"
+      },
+      {
+       "id": "b",
+       "text": "Because Kubernetes rejects policies without both fields"
+      },
+      {
+       "id": "c",
+       "text": "To encrypt pod-to-pod traffic with TLS"
+      },
+      {
+       "id": "d",
+       "text": "To assign static public IPs to pods"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Default-deny on both Ingress and Egress prevents lateral movement into or out of a tenant namespace."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "What is the key security limitation of **soft multi-tenancy** (namespace-per-tenant on shared nodes)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Tenants share the underlying Linux kernel and Kubernetes control plane, so a container escape can cross namespace boundaries"
+      },
+      {
+       "id": "b",
+       "text": "Namespaces cannot use ResourceQuota"
+      },
+      {
+       "id": "c",
+       "text": "Soft multi-tenancy cannot run HTTP services"
+      },
+      {
+       "id": "d",
+       "text": "Soft multi-tenancy requires one Azure subscription per pod"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Soft multi-tenancy is a logical Kubernetes boundary suited for internal teams, not hostile or strictly regulated workloads."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "Where on the isolation spectrum should regulated PII or untrusted external tenants be placed?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Harder isolation—dedicated node pools with taints/tolerations or separate clusters/Azure landing zones"
+      },
+      {
+       "id": "b",
+       "text": "Shared soft namespaces with no quotas"
+      },
+      {
+       "id": "c",
+       "text": "The kube-system namespace"
+      },
+      {
+       "id": "d",
+       "text": "A single shared service account"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Matching isolation strength to trust and compliance prevents regulated tenants from sharing a kernel with general workloads."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Why is stamping isolation controls only inside a Terraform/portal template insufficient without OPA/Gatekeeper?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Someone bypassing the portal with `kubectl create namespace` can create an un-governed namespace with no quota, NetPol, or cost tags"
+      },
+      {
+       "id": "b",
+       "text": "Terraform cannot create Kubernetes namespaces"
+      },
+      {
+       "id": "c",
+       "text": "Gatekeeper is required to pull Docker images"
+      },
+      {
+       "id": "d",
+       "text": "Without Gatekeeper, pods cannot resolve DNS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Admission control makes un-isolated namespaces impossible even when someone bypasses the golden path."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "How does a service-mesh `AuthorizationPolicy` (Track 13) complement Kubernetes `NetworkPolicy` (Track 11)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It enforces L7 identity-based mTLS authorization (`source.namespaces`), providing defense in depth if IP-based NetworkPolicy is misconfigured"
+      },
+      {
+       "id": "b",
+       "text": "It replaces Azure Key Vault"
+      },
+      {
+       "id": "c",
+       "text": "It allocates CPU quotas"
+      },
+      {
+       "id": "d",
+       "text": "It disables mTLS between pods"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Layering NetworkPolicy and mTLS AuthorizationPolicy ensures one misconfiguration does not expose cross-tenant endpoints."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How does Entra Workload Identity (Track 16) enforce data and secret isolation between tenants?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Each tenant gets its own federated identity scoped via RBAC only to its own Key Vault and databases, returning 403 on cross-tenant reads"
+      },
+      {
+       "id": "b",
+       "text": "All tenants share one cluster-wide admin managed identity"
+      },
+      {
+       "id": "c",
+       "text": "Secrets are stored in plain-text Git commits"
+      },
+      {
+       "id": "d",
+       "text": "It blocks outbound internet traffic at the VNet"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Per-tenant scoped workload identities prevent one tenant's pods from reading another tenant's Azure resources."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "Why is attributing Azure VM costs on a shared AKS cluster harder than tagging standalone VMs?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Multiple tenants share the same underlying node VMs, so usage-based allocation (OpenCost/Kubecost) is needed to split node spend by namespace"
+      },
+      {
+       "id": "b",
+       "text": "AKS nodes are free of charge"
+      },
+      {
+       "id": "c",
+       "text": "Azure Cost Management ignores Kubernetes"
+      },
+      {
+       "id": "d",
+       "text": "Pods do not consume CPU or memory"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mandatory tenant labels plus usage-based allocation divide shared node bills fairly across tenants."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or false: Putting every internal product team in its own dedicated AKS cluster and Azure subscription is the ideal default for a platform.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Over-isolating trusted internal teams throws away the platform's sharing economics and multiplies operational overhead."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the war story 'The Un-Governed Namespace & Cross-Tenant Eviction', what triggered the SEV-1 outage?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An ad-hoc namespace created via `kubectl` bypassed quotas, NetworkPolicy, and tags, leaking 48 GiB and evicting `tenant-payments` pods"
+      },
+      {
+       "id": "b",
+       "text": "An expired TLS certificate on the public load balancer"
+      },
+      {
+       "id": "c",
+       "text": "A planned AKS node upgrade"
+      },
+      {
+       "id": "d",
+       "text": "Too many OpenCost labels on a namespace"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Isolation by convention without Gatekeeper admission control allowed an un-bounded namespace to cause resource, network, and FinOps failures."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does `kubectl auth can-i list secrets --namespace tenant-b --as system:serviceaccount:tenant-a:app-sa` verify?",
+     "options": [
+      {
+       "id": "a",
+       "text": "That tenant-a's service account is denied RBAC access (`no`) to tenant-b's Kubernetes secrets"
+      },
+      {
+       "id": "b",
+       "text": "That tenant-a's pods have enough CPU"
+      },
+      {
+       "id": "c",
+       "text": "That OpenCost is running"
+      },
+      {
+       "id": "d",
+       "text": "That Calico is installed"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Impersonation checks with `kubectl auth can-i` verify RBAC isolation across tenant namespaces."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What appears in monthly FinOps showback reports if tenants can deploy pods without `team` or `cost-center` labels?",
+     "options": [
+      {
+       "id": "a",
+       "text": "An `__unallocated__` spend bucket that hides who drove the cluster bill"
+      },
+      {
+       "id": "b",
+       "text": "Automatic refunds from Azure"
+      },
+      {
+       "id": "c",
+       "text": "Zero node cost for those pods"
+      },
+      {
+       "id": "d",
+       "text": "Automatic deletion of the namespace"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Un-tagged workloads create attribution holes; admission policies should require tenant cost labels."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "True or false: If a `NetworkPolicy` is accidentally opened to all namespaces, strict mTLS `AuthorizationPolicy` and scoped Key Vault RBAC still provide defense in depth.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Independent L7 mesh identity and Azure RBAC layers continue protecting workloads and secrets."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why should tenant offboarding also be designed as a paved-road workflow?",
+     "options": [
+      {
+       "id": "a",
+       "text": "To cleanly reclaim the namespace, federated identity, Key Vaults, and cost tags without leaving orphaned resources or spend"
+      },
+      {
+       "id": "b",
+       "text": "To keep orphaned Key Vaults running forever"
+      },
+      {
+       "id": "c",
+       "text": "Because Kubernetes cannot delete namespaces"
+      },
+      {
+       "id": "d",
+       "text": "To bypass GitOps reconciliation"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Clean offboarding closes the lifecycle loop for security, identity, and FinOps."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "When validating a tenant onboarding bundle before provisioning, which condition should trigger an immediate rejection for a `regulated-pii` workload?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Placing it on shared soft-multi-tenant nodes without a dedicated node pool or landing zone"
+      },
+      {
+       "id": "b",
+       "text": "Assigning it a dedicated Key Vault"
+      },
+      {
+       "id": "c",
+       "text": "Enabling default-deny Ingress and Egress NetworkPolicy"
+      },
+      {
+       "id": "d",
+       "text": "Setting `team` and `cost-center` labels"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Regulated PII workloads require harder isolation than shared soft-multi-tenant nodes."
+    }
+   ]
+  },
+  "learn-plat-07-platform-adoption-metrics": {
+   "title": "Platform Adoption & Measuring Success",
+   "topic": "platform",
+   "difficulty": "intermediate",
+   "module": "learn/24-platform-engineering/07-platform-adoption-and-measuring-success/README.md",
+   "description": "Distinguishing vanity output metrics from genuine adoption, triangulating DORA/TTFD with SPACE surveys, crossing the adoption chasm, and running a discovery-driven roadmap.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "Which metric is a **vanity output metric** rather than a genuine measure of platform success?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Total number of Terraform modules and portal plugins shipped by the platform team"
+      },
+      {
+       "id": "b",
+       "text": "Percentage of production deployments executed through the golden path in the last 30 days"
+      },
+      {
+       "id": "c",
+       "text": "Time-to-first-deploy from service scaffold to production HTTP 200"
+      },
+      {
+       "id": "d",
+       "text": "Self-service rate (requests completed without human tickets)"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Output measures how busy the platform team was; adoption and DX outcomes measure whether developers actually get value."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "Why must quantitative flow metrics (DORA, TTFD) be paired with qualitative surveys (SPACE / DevEx)?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Activity metrics miss developer satisfaction and surveys miss actual flow reality—triangulating both catches gaming and hidden friction"
+      },
+      {
+       "id": "b",
+       "text": "DORA metrics cannot be computed from CI/GitOps data"
+      },
+      {
+       "id": "c",
+       "text": "Surveys replace the need for monitoring"
+      },
+      {
+       "id": "d",
+       "text": "Quantitative metrics are only useful for external marketing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Triangulation prevents blind spots where numbers look green while developers hate using the platform."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What is the **chasm** in a platform's adoption curve?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The gap between curious early adopters and the pragmatic majority who only switch when the paved road clearly beats their status quo"
+      },
+      {
+       "id": "b",
+       "text": "The network latency between two Azure regions"
+      },
+      {
+       "id": "c",
+       "text": "The time between two Terraform applies"
+      },
+      {
+       "id": "d",
+       "text": "A syntax error in `catalog-info.yaml`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Early adopters tolerate rough edges; the pragmatic majority requires low friction and a painless migration path."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "Why is an executive mandate forcing 100% portal registration often a dangerous anti-pattern?",
+     "options": [
+      {
+       "id": "a",
+       "text": "It creates compliance theater—empty catalog stubs on paper while teams keep shipping through shadow Jenkins/scripts"
+      },
+      {
+       "id": "b",
+       "text": "It automatically deletes legacy pipelines"
+      },
+      {
+       "id": "c",
+       "text": "It always improves developer satisfaction"
+      },
+      {
+       "id": "d",
+       "text": "It eliminates the need for product discovery"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Mandates mask an uncompetitive paved road and drive shadow infrastructure underground."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What is Goodhart's law as applied to Developer Experience metrics?",
+     "options": [
+      {
+       "id": "a",
+       "text": "When a metric like deployment frequency becomes a target, teams can game it (e.g., trivial commits) while real delivery quality drops"
+      },
+      {
+       "id": "b",
+       "text": "Deployment frequency always correlates 100% with happiness"
+      },
+      {
+       "id": "c",
+       "text": "Metrics cannot be collected from Argo CD"
+      },
+      {
+       "id": "d",
+       "text": "More Jira tickets always mean higher adoption"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Guard against Goodhart's law by pairing activity metrics with change failure rate and satisfaction counter-metrics."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "Which single survey question is the strongest qualitative signal of genuine platform product-market fit?",
+     "options": [
+      {
+       "id": "a",
+       "text": "'Would you be upset / miss the platform if it vanished tomorrow?'"
+      },
+      {
+       "id": "b",
+       "text": "'How many YAML files did you edit this week?'"
+      },
+      {
+       "id": "c",
+       "text": "'Do you know the names of all platform engineers?'"
+      },
+      {
+       "id": "d",
+       "text": "'Have you read every line of the Terraform docs?'"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "If developers would actively fight to keep the platform, it has genuinely become the path of least resistance."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which product actions help a platform cross the chasm to the pragmatic majority?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Discovery interviews with non-adopters, automated brownfield migration tooling, and a lighthouse team case study"
+      },
+      {
+       "id": "b",
+       "text": "Disabling SSH and banning all custom scripts immediately"
+      },
+      {
+       "id": "c",
+       "text": "Building 15 new experimental plugins without talking to users"
+      },
+      {
+       "id": "d",
+       "text": "Closing all support tickets as 'won't fix'"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Crossing the chasm is a product challenge focused on removing real migration and workflow friction."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "What distinguishes a platform team's **product roadmap** from a **ticket queue**?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A roadmap is prioritized by discovery data and adoption impact with versioned deprecations, whereas a ticket queue is reactive request servicing"
+      },
+      {
+       "id": "b",
+       "text": "A roadmap never changes once written"
+      },
+      {
+       "id": "c",
+       "text": "A ticket queue uses Git and a roadmap uses email"
+      },
+      {
+       "id": "d",
+       "text": "Roadmaps forbid developer feedback"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Running a prioritized, discovery-driven roadmap keeps the platform team out of the service-desk trap."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "How should a platform team retire an older golden-path template version without breaking product teams?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Follow API-lifecycle discipline: publish a versioned deprecation timeline, provide migration tooling/docs, and support teams through the cutover"
+      },
+      {
+       "id": "b",
+       "text": "Delete the old template repository on Friday afternoon"
+      },
+      {
+       "id": "c",
+       "text": "Never deprecate anything and maintain 20 versions forever"
+      },
+      {
+       "id": "d",
+       "text": "Force teams to rewrite their apps from scratch with no notice"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Versioned, migration-supported deprecation preserves developer trust."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or false: A golden path that only 2 of 40 teams use after 12 months should be investigated for fix, pivot, or sunset rather than defended as sunk cost.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Low adoption is objective product data—interview non-adopters and either fix the friction or sunset the capability."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "In the war story 'The 100% Mandated Platform That Nobody Used', what revealed the hidden failure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A SPACE survey and pipeline audit showed 54% of teams shipped real releases via shadow Jenkins while keeping empty catalog stubs"
+      },
+      {
+       "id": "b",
+       "text": "The Backstage pod ran out of memory"
+      },
+      {
+       "id": "c",
+       "text": "GitHub Actions was deprecated"
+      },
+      {
+       "id": "d",
+       "text": "DORA change failure rate dropped to 0%"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Empty mandated `catalog-info.yaml` files masked widespread shadow pipelines and 3x ticket queues."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "What does **time-to-first-deploy (TTFD)** measure?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Elapsed time from scaffolding a new service to its first successful production deployment"
+      },
+      {
+       "id": "b",
+       "text": "How long `npm install` takes on a CI runner"
+      },
+      {
+       "id": "c",
+       "text": "Time between two incident postmortems"
+      },
+      {
+       "id": "d",
+       "text": "Duration of a quarterly roadmap meeting"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "TTFD is the headline Developer Experience metric capturing end-to-end onboarding friction."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "Which DORA metrics can a platform's golden path most directly improve vs. those heavily influenced by app teams?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Platform directly improves lead time and deployment frequency; change failure rate also depends heavily on app code and tests"
+      },
+      {
+       "id": "b",
+       "text": "Platform only affects MTTR and never lead time"
+      },
+      {
+       "id": "c",
+       "text": "Platform controls business logic bug rates"
+      },
+      {
+       "id": "d",
+       "text": "DORA metrics do not apply to internal platforms"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Consistent CI/GitOps templates accelerate delivery flow, while app teams still own domain correctness."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "True or false: If deployment frequency doubles right after becoming an OKR while developer satisfaction drops, Goodhart's law gaming is likely occurring.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "Diverging activity and satisfaction signals indicate teams may be splitting commits or gaming CI triggers."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "When conducting a discovery interview with a non-adopting team, what is the primary goal?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Uncover their real delivery friction and migration blockers without pitching the platform"
+      },
+      {
+       "id": "b",
+       "text": "Convince them to sign an audit compliance waiver"
+      },
+      {
+       "id": "c",
+       "text": "Demo every feature in the portal"
+      },
+      {
+       "id": "d",
+       "text": "Assign them a Jira ticket to migrate by Friday"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Listening to non-adopters reveals why the paved road is not yet the path of least resistance."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What does a falling platform ticket volume paired with rising active golden-path deployments indicate?",
+     "options": [
+      {
+       "id": "a",
+       "text": "High self-service rate—teams are onboarding and shipping without waiting on human platform interventions"
+      },
+      {
+       "id": "b",
+       "text": "The ticketing system is broken"
+      },
+      {
+       "id": "c",
+       "text": "Developers stopped writing code"
+      },
+      {
+       "id": "d",
+       "text": "The platform should be sunset immediately"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Rising active adoption alongside falling support tickets is the hallmark of a healthy self-service product."
+    }
+   ]
+  },
+  "learn-plat-08-capstone-project": {
+   "title": "Platform Engineering Capstone Synthesis",
+   "topic": "platform",
+   "difficulty": "advanced",
+   "module": "learn/24-platform-engineering/08-capstone-project/README.md",
+   "description": "End-to-end synthesis of all 24 tracks: landing-zone IaC, supply-chain gates, self-service portal, five-axis tenancy, platform self-SLOs, DR posture, and zero-leak teardown.",
+   "questions": [
+    {
+     "id": "q1",
+     "type": "single",
+     "text": "What is the recommended build strategy for the 24-track platform capstone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Build the smallest end-to-end vertical slice first (one HTTP service from portal to Healthy/Synced GitOps), then deepen layer by layer"
+      },
+      {
+       "id": "b",
+       "text": "Write all 9 layers of YAML for 5 different languages before deploying anything"
+      },
+      {
+       "id": "c",
+       "text": "Skip GitOps and deploy with manual `kubectl apply`"
+      },
+      {
+       "id": "d",
+       "text": "Add security and observability only after onboarding 20 services"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Proving one complete vertical loop early catches integration issues before adding more complexity."
+    },
+    {
+     "id": "q2",
+     "type": "single",
+     "text": "How do you prove that your landing-zone Azure Policy (Track 17) is actually enforced rather than merely assigned?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Attempt to create a non-compliant resource (disallowed SKU, region, or public endpoint) and confirm it is denied"
+      },
+      {
+       "id": "b",
+       "text": "Check that the Terraform file passes `terraform fmt`"
+      },
+      {
+       "id": "c",
+       "text": "Read the policy JSON in Git"
+      },
+      {
+       "id": "d",
+       "text": "Leave the policy in Audit mode"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Runtime negative testing proves the guardrail actively blocks non-compliant provisioning."
+    },
+    {
+     "id": "q3",
+     "type": "single",
+     "text": "What must the golden-path CI pipeline do when a container image scan finds a HIGH or CRITICAL CVE?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Fail the pipeline before pushing/signing so vulnerable images never reach deployment"
+      },
+      {
+       "id": "b",
+       "text": "Log a warning and deploy to production anyway"
+      },
+      {
+       "id": "c",
+       "text": "Delete the Git repository"
+      },
+      {
+       "id": "d",
+       "text": "Disable Cosign signing"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Security gates must be enforced automatically by the golden path, not treated as advisory."
+    },
+    {
+     "id": "q4",
+     "type": "single",
+     "text": "How should the capstone prove supply-chain admission control (Track 18) at runtime?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Attempt to deploy an unsigned image and verify the cluster admission webhook rejects it"
+      },
+      {
+       "id": "b",
+       "text": "Only deploy signed images and assume unsigned ones would fail"
+      },
+      {
+       "id": "c",
+       "text": "Check that Cosign is installed on your laptop"
+      },
+      {
+       "id": "d",
+       "text": "Set Gatekeeper `enforcementAction: dryrun`"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Testing an unsigned image against the admission controller proves `dryrun` wasn't accidentally left enabled."
+    },
+    {
+     "id": "q5",
+     "type": "single",
+     "text": "What should happen when a developer submits a self-service request that violates a platform guardrail?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Return a graceful rejection naming the violated policy, the plain-language reason, and the remediation path"
+      },
+      {
+       "id": "b",
+       "text": "Dump a 300-line raw Terraform stack trace"
+      },
+      {
+       "id": "c",
+       "text": "Silently ignore the request"
+      },
+      {
+       "id": "d",
+       "text": "Provision the non-compliant resource anyway"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Graceful rejection (Module 03) turns policy enforcement into actionable Developer Experience."
+    },
+    {
+     "id": "q6",
+     "type": "single",
+     "text": "How do you prove Entra Workload Identity isolation (Track 16) between two scaffolded capstone services?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Use Service A's federated identity to read Service B's Key Vault secret and verify it returns HTTP 403 Forbidden"
+      },
+      {
+       "id": "b",
+       "text": "Share one Key Vault across all services"
+      },
+      {
+       "id": "c",
+       "text": "Check that both pods are Running"
+      },
+      {
+       "id": "d",
+       "text": "Store secrets in environment variables inside the Dockerfile"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A live 403 Forbidden on cross-tenant Key Vault access proves scoped identity boundaries."
+    },
+    {
+     "id": "q7",
+     "type": "single",
+     "text": "Which two distinct SLO sets must exist in a complete capstone IDP?",
+     "options": [
+      {
+       "id": "a",
+       "text": "A starter availability SLO for each hosted app (paging the app team) and a platform SLO for the scaffolder/portal (paging platform on-call)"
+      },
+      {
+       "id": "b",
+       "text": "Two identical CPU usage alerts"
+      },
+      {
+       "id": "c",
+       "text": "Only an SLO for AKS worker nodes"
+      },
+      {
+       "id": "d",
+       "text": "Only an SLO for the Backstage UI CSS"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Dual-plane observability monitors both hosted workloads and the platform control plane itself."
+    },
+    {
+     "id": "q8",
+     "type": "single",
+     "text": "How should you verify the platform's own burn-rate alert during capstone acceptance?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Intentionally break a platform component (e.g., scaffolder) and watch the fast-burn alert fire and route"
+      },
+      {
+       "id": "b",
+       "text": "Read the YAML alert rule without running Prometheus"
+      },
+      {
+       "id": "c",
+       "text": "Wait six months for a real outage"
+      },
+      {
+       "id": "d",
+       "text": "Check `kubectl get pods` only"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Forcing the alert to fire proves scrape labels, recording rules, and Alertmanager routing actually work."
+    },
+    {
+     "id": "q9",
+     "type": "single",
+     "text": "In the war story 'The All-Green Config Capstone That Failed Every Runtime Check', why did the platform burn-rate alert stay silent?",
+     "options": [
+      {
+       "id": "a",
+       "text": "The platform `ServiceMonitor` lacked the `release: prometheus` label required by Prometheus Operator's selector"
+      },
+      {
+       "id": "b",
+       "text": "Prometheus cannot scrape Kubernetes services"
+      },
+      {
+       "id": "c",
+       "text": "The scaffolder had 100% availability"
+      },
+      {
+       "id": "d",
+       "text": "Alertmanager was deleted by Terraform"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "A silent selector mismatch prevented Prometheus from scraping the platform SLI series."
+    },
+    {
+     "id": "q10",
+     "type": "truefalse",
+     "text": "True or false: A capstone that renders clean YAML via `terraform validate` and Backstage without running negative runtime tests satisfies the acceptance checklist.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "false"
+     ],
+     "explanation": "Config existence is not runtime enforcement; every guardrail, isolation boundary, and alert must be proven live."
+    },
+    {
+     "id": "q11",
+     "type": "single",
+     "text": "How does the capstone prove that un-isolated namespaces cannot be created on the shared cluster?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Run a bare `kubectl create namespace rogue-ns` and confirm admission policy rejects it for missing required tenant labels/controls"
+      },
+      {
+       "id": "b",
+       "text": "Ask developers politely not to run `kubectl create namespace`"
+      },
+      {
+       "id": "c",
+       "text": "Delete `kube-apiserver`"
+      },
+      {
+       "id": "d",
+       "text": "Only test namespace creation via Backstage"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Testing the bypass path directly proves Gatekeeper closes the un-governed namespace gap."
+    },
+    {
+     "id": "q12",
+     "type": "single",
+     "text": "If the Backstage portal and its PostgreSQL database go down, what happens to already-running tenant microservices on AKS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Live tenant workloads keep running; only new self-service scaffolds and catalog lookups are impacted"
+      },
+      {
+       "id": "b",
+       "text": "All AKS pods immediately crash"
+      },
+      {
+       "id": "c",
+       "text": "Terraform deletes the resource group"
+      },
+      {
+       "id": "d",
+       "text": "Argo CD uninstalls all applications"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Control-plane portal outages affect self-service onboarding, not the runtime data plane of deployed apps."
+    },
+    {
+     "id": "q13",
+     "type": "single",
+     "text": "What must a platform DR posture (Track 22) document for Terraform state, GitOps repos, portal DB, and AKS?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Failure blast radius, backup source of truth, target RTO/RPO, and concrete recovery method for each"
+      },
+      {
+       "id": "b",
+       "text": "Only the Azure portal login URL"
+      },
+      {
+       "id": "c",
+       "text": "A local `.tfstate` file on a laptop"
+      },
+      {
+       "id": "d",
+       "text": "A promise that cloud regions never fail"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Because dozens of teams depend on the IDP, its own stateful components require explicit RTO/RPO recovery plans."
+    },
+    {
+     "id": "q14",
+     "type": "truefalse",
+     "text": "True or false: If a public-facing service is scaffolded through the golden path, its Azure API Management route and default auth policy should be wired by the path rather than hand-built afterward.",
+     "options": [
+      {
+       "id": "true",
+       "text": "True"
+      },
+      {
+       "id": "false",
+       "text": "False"
+      }
+     ],
+     "answer": [
+      "true"
+     ],
+     "explanation": "API gateway routing and baseline auth policies are part of the opinionated paved road."
+    },
+    {
+     "id": "q15",
+     "type": "single",
+     "text": "Why must final capstone cleanup sweep for APIM, Log Analytics workspaces, and `az keyvault list-deleted` after `az group delete`?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Resources in other groups or soft-deleted Key Vaults can linger and keep accruing charges or block future names"
+      },
+      {
+       "id": "b",
+       "text": "`az group delete` only deletes Kubernetes pods"
+      },
+      {
+       "id": "c",
+       "text": "Azure charges extra for empty resource groups"
+      },
+      {
+       "id": "d",
+       "text": "OpenCost requires deleted Key Vaults"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Verifying empty lists across groups and soft-delete states guarantees zero lingering Azure billing."
+    },
+    {
+     "id": "q16",
+     "type": "single",
+     "text": "What proves that a service's cost is properly attributed on shared AKS nodes in the capstone?",
+     "options": [
+      {
+       "id": "a",
+       "text": "Mandatory `team`/`cost-center` tags combined with OpenCost/Kubecost usage-based breakdown per tenant namespace"
+      },
+      {
+       "id": "b",
+       "text": "Dividing the total Azure bill equally by the number of employees"
+      },
+      {
+       "id": "c",
+       "text": "Tagging only the ACR registry"
+      },
+      {
+       "id": "d",
+       "text": "Running all services in the `default` namespace"
+      }
+     ],
+     "answer": [
+      "a"
+     ],
+     "explanation": "Tagging plus usage-based allocation closes the FinOps loop on shared Kubernetes clusters."
     }
    ]
   },

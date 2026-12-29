@@ -1,11 +1,32 @@
 # Cost as a CI/CD Gate
 
-> **Prerequisites:** Post-deploy cost tracking & budgets (Modules 01–02), Terraform plans (`terraform show -json`, Track 09), CI pipelines & secrets (Track 10/16), OPA/Rego policy (Track 11), and Azure Policy/tagging (Track 17).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, DevOps/SRE Engineers, Cloud Architects.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 8 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [02-budgets-and-cost-alerts](../02-budgets-and-cost-alerts/README.md), [09-infrastructure-as-code-with-terraform](../../09-infrastructure-as-code-with-terraform/README.md), [10-ci-cd-pipelines](../../10-ci-cd-pipelines/README.md), [11-devsecops-and-policy-as-code](../../11-devsecops-and-policy-as-code/README.md), [17-governance-at-scale](../../17-governance-at-scale/README.md)
+
+> [!sixty]
+> 1. **Shift cost left into the pull request.** A monthly delta comment (`+$340/mo`) reaches engineers while a SKU or replica count is a one-line edit, before any money is spent.
+> 2. **Infracost prices Terraform plans without touching live infra.** Run `terraform show -json` into `infracost diff --compare-to` so PRs display net monthly changes rather than noisy baselines.
+> 3. **Supply `infracost-usage.yml` and treat estimates as directional signals.** Plan-time tools price declared capacity well, but consumption resources need stated assumptions and post-deploy calibration against Modules 01–02 actuals.
+> 4. **Tune CI thresholds as guardrails, not tollbooths.** A `$5/mo` gate gets disabled; a `$200–$500/mo` OPA/Rego approval gate gets respected.
+> 5. **Pair CI gates with an unbypassable Azure Policy backstop.** CI gives fast review feedback, while ARM `Deny` policies block manual portal clicks or rogue `terraform apply` runs.
 
 > [!TIP]
 > **The Golden Rule of CI/CD Cost Gates:** Pair **fast PR-time feedback** (Infracost `diff` + OPA/Rego threshold approval guardrails calibrated high enough to earn respect) with an **unbypassable deploy-time backstop** (Azure Policy `Deny` on dev SKUs and Premium disk tiers), always frame the plan-time estimate as a **directional signal** rather than an invoice contract, and **close the loop** against post-deploy actuals (`Modules 01–02`).
+
+## Roadmap
+
+Budgets and showback react *after* infrastructure is already running and billing. To close the loop at the earliest possible moment, you need to surface the cost of an infrastructure change directly inside the pull request—and back it up with deploy-time policy guardrails.
+
+After this lecture you will be able to:
+- Generate PR-level monthly cost deltas from Terraform plans using `terraform show -json` and `infracost diff`.
+- Model usage-dependent resources with `infracost-usage.yml` and calibrate estimates against post-deploy actuals.
+- Enforce **OPA/Rego** cost-threshold approval gates inside CI pipelines alongside **Azure Policy `Deny`** backstops.
+- Avoid the tollbooth anti-pattern that causes engineering teams to disable cost gates.
+
+> [!key]
+> Treat plan-time cost estimation as a **directional signal** in PRs—enforced by sensible **OPA/Rego** approval thresholds in CI, backed by **Azure Policy `Deny`** at deploy time, and calibrated against **Modules 01–02** actuals.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -81,6 +102,12 @@ The design principle is the track-11/17 one: **guardrails, not gates that block 
 ### The estimate is directional — treat it as a signal, not a contract
 
 The failure mode that discredits the whole practice is **over-trusting the number**. Infracost's estimate is a **projection under assumptions** — it prices what the plan declares, applies default or usage-file assumptions for consumption, and can't see runtime reality (autoscaling that never triggers, a spot discount from module 05, an existing reservation, real egress). So the estimate can be **materially off** on usage-heavy resources, and someone will eventually "catch it being wrong" and argue the gate is worthless. The correct framing (and the honest one): the gate's job is to **catch the direction and the order of magnitude** — the accidental `count = 100`, the Premium-disk-in-dev, the forgotten always-on cluster — *before* merge, and to make cost **visible and discussed** in review. It is a **signal that prompts a conversation**, not a contract that predicts the invoice. Tune the threshold so it fires on changes worth a human look, feed it a realistic usage file for your big consumption resources, and pair it with the *actual* post-deploy cost tracking (modules 01–02) that measures what really happened. Plan-time estimate + post-deploy measurement is the full loop; the estimate alone is only half.
+
+> [!model]
+> Think of **a CI cost gate + Azure Policy like a pre-flight weight-and-balance check + runway barrier**: Infracost is the cockpit estimate before takeoff (fast, directional, easy to adjust cargo), while Azure Policy `Deny` is the physical runway barrier that stops an overweight plane even if someone skips the checklist.
+
+> [!pitfall]
+> **Setting a `$5/mo` blocking threshold without a deploy-time Azure Policy backstop.** Trivial failures train engineers to disable the CI check, leaving zero protection when a `node_count = 40` typo hits `dev`.
 
 ---
 
@@ -651,6 +678,88 @@ Write down your answer to each question before expanding it — checking without
 8. **Post-deploy actual cost measurement** — comparing the plan-time estimate to what really got billed — from **modules 01–02** (Cost Analysis and budgets). The estimate is only half the loop; measuring actuals is how you learn how wrong it was and tune the gate.
 
 </details>
+
+---
+
+> [!cheatsheet] Cost as a CI/CD Gate — Master Cheat Sheet
+> ### 1. Shift-Left Pipeline & Guardrail Commands
+> - **Convert Plan:** `terraform plan -out=tf.plan && terraform show -json tf.plan > plan.json`
+> - **Compute PR Delta:** `infracost diff --path plan.json --compare-to infracost-base.json --format json --out-file infracost.json`
+> - **Comment + Rego Gate:** `infracost comment github --path infracost.json --policy-path cost-policy.rego ...`
+>
+> ### 2. Defense-in-Depth Guardrail Checklist
+> - [ ] Store `INFRACOST_API_KEY` as a CI secret; never commit credentials
+> - [ ] Provide `infracost-usage.yml` assumptions for egress, requests, and Log Analytics ingestion
+> - [ ] Calibrate OPA/Rego approval thresholds to meaningful deltas (e.g., `>$200–$500/mo`), not `$5/mo`
+> - [ ] Pair CI checks with Azure Policy `Deny` on `Environment=dev` SKUs and Premium disks
+> - [ ] Compare plan-time estimates against Modules 01–02 actuals to keep `infracost-usage.yml` accurate
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do we need both a CI cost gate (Infracost + Rego) and an Azure Policy `Deny` assignment?**  
+> They provide **defense-in-depth** across two planes. The CI gate gives fast, PR-time feedback with full diff context (`+$340/mo`) when code is cheap to change, but it can be bypassed by manual portal clicks or local `terraform apply`. Azure Policy `Deny` lacks PR diff context, yet acts as an unbypassable ARM control-plane backstop blocking forbidden SKUs or Premium disks in `dev`.
+
+> [!interview]
+> **A developer complains that Infracost estimated \$400/month for a resource that only billed \$90/month in production. Does that mean the gate is broken?**  
+> No—Infracost is a **directional signal**, not an invoice contract. It prices declared Terraform capacity and `infracost-usage.yml` assumptions without seeing runtime autoscaling, existing Savings Plans, or Spot discounts. You should use Modules 01–02 actuals to refine `infracost-usage.yml` while keeping the gate focused on catching order-of-magnitude spikes like `count = 40`.
+
+> [!interview]
+> **Why do strict `$5/month` CI cost-gate failures usually fail culturally?**  
+> A `$5/month` threshold behaves like a noisy tollbooth—routine disk or tag adjustments fail CI, conditioning engineers to override or disable the check entirely. Setting an approval threshold around `$200–$500/month` (paired with an explicit `cost-approved` label workflow) ensures human reviewers only engage on meaningful cost jumps.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Cost as a CI/CD Gate Quiz](/practice/quiz/learn-finops-07-cost-as-cicd-gate/).
+
+<details>
+<summary><strong>1. Which Terraform artifact does Infracost read to estimate infrastructure cost?</strong></summary>
+
+The JSON-serialized Terraform plan produced by `terraform plan -out=tf.plan && terraform show -json tf.plan > plan.json`—never live cloud infrastructure.
+</details>
+
+<details>
+<summary><strong>2. Why should PR comments use `infracost diff --compare-to` instead of `infracost breakdown` alone?</strong></summary>
+
+`infracost diff` isolates the **net monthly delta** (`+$210/mo`) introduced by that specific PR relative to the base branch, rather than printing a multi-thousand-dollar baseline total.
+</details>
+
+<details>
+<summary><strong>3. How do you estimate resources that Infracost marks as `Monthly cost depends on usage`?</strong></summary>
+
+Provide stated consumption assumptions (such as `monthly_egress_gb` or request counts) in an `infracost-usage.yml` file passed via `--usage-file`.
+</details>
+
+<details>
+<summary><strong>4. Which policy-as-code engine does Infracost use for `--policy-path` threshold checks?</strong></summary>
+
+**OPA/Rego** (the same policy engine used for Kubernetes admission control in Track 11).
+</details>
+
+<details>
+<summary><strong>5. What can an Azure Policy `Deny` assignment catch that a GitHub Actions Infracost gate cannot?</strong></summary>
+
+Out-of-band deployments—such as manual Azure Portal clicks, ad-hoc CLI commands, or rogue local `terraform apply` runs that bypass CI.
+</details>
+
+<details>
+<summary><strong>6. How do you "close the loop" on plan-time cost estimates after a PR merges?</strong></summary>
+
+Compare the PR's Infracost estimate against **post-deploy actuals** in Modules 01–02 (`AmortizedCost` queries and budgets) and recalibrate `infracost-usage.yml` assumptions.
+</details>
+
+---
+
+## Summary
+
+- **Shift cost left to the PR:** Running `infracost diff` on `terraform show -json` puts the monthly cost delta in front of engineers while changes are one-line edits.
+- **Keep estimates honest:** Supply `infracost-usage.yml` for consumption resources, frame numbers as directional signals, and calibrate against Modules 01–02 actuals.
+- **Use sensible guardrails:** Enforce OPA/Rego approval thresholds high enough to matter (`$200–$500/mo`), not noisy `$5/mo` blocks.
+- **Enforce defense-in-depth:** Combine fast CI feedback with unbypassable Azure Policy `Deny` rules on `dev` SKUs and Premium storage tiers.
 
 ---
 

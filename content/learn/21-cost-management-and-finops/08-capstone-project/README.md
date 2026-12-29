@@ -1,11 +1,32 @@
 # Capstone Project
 
-> **Prerequisites:** FinOps Modules 00–07, AKS & Action Groups (Track 07), Terraform (Track 09), CI/CD pipelines (Track 10), Observability metrics (Track 12), Storage/Disks (Track 14), and Tagging/Azure Policy (Track 17 Module 06).  
-> **Estimated Reading Time:** 45 minutes (plus 8–24h billing lag window for Part 3)  
-> **Target Audience:** Backend Engineers, Platform Engineers, SREs, Cloud Architects, FinOps Practitioners.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 9 of 9** · Prerequisites: [00–07](../README.md), [07-kubernetes-and-aks](../../07-kubernetes-and-aks/README.md), [09-infrastructure-as-code-with-terraform](../../09-infrastructure-as-code-with-terraform/README.md), [10-ci-cd-pipelines](../../10-ci-cd-pipelines/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [14-storage-and-databases](../../14-storage-and-databases/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+
+> [!sixty]
+> 1. **Operate the full Inform → Optimize → Operate loop on real spend.** Five isolated commands are not FinOps; Part 1's amortized baseline feeds Parts 2–5 as one closed-loop system.
+> 2. **Never claim an optimization without before/after amortized evidence.** Wait across the 8–24h Azure billing lag to prove `$X/day → $Y/day` using Part 1's own query.
+> 3. **Check `Average` AND `Maximum`/p95 before rightsizing.** Downsizing a bursty workload from a 7-day average risks a production SLO outage—override unsafe recommendations in writing.
+> 4. **Verify `Owner` tags before orphan deletion and prove budgets fire.** An unfired budget or unverified webhook gives zero protection; scope a test threshold below current spend to capture real delivery.
+> 5. **Close the loop with a real PR cost gate and clean up promptly.** Pair `infracost diff` + Rego/Azure Policy with final resource-group cleanup so your FinOps lab leaves zero lingering bill.
 
 > [!TIP]
 > **The Golden Rule of the FinOps Capstone:** Never claim an optimization without **measured before-and-after amortized evidence** across the 8–24h billing lag, never rightsize from averages without checking peak/p95 safety, never delete a suspected orphan without verifying its `Owner` tag, and verify every guardrail by **watching it fire** on real spend or a real pull request.
+
+## Roadmap
+
+Across Lessons 1–8 you mastered each FinOps lever in isolation—from tag allocation and budgets to rightsizing, orphan sweeps, commitments, showback, and CI/CD gates. This capstone binds all of them into a single, evidence-backed engagement on your own live Azure subscription.
+
+After this lecture you will be able to:
+- Establish a reproducible **`AmortizedCost`** baseline grouped by `CostCenter` and `Environment` with an explicit `(untagged)` percentage and unit-cost KPI.
+- Prove a **budget and Action Group** work end-to-end by deliberately triggering and capturing a real alert notification.
+- Execute a **safe rightsizing** and **Resource Graph orphan sweep** with `Owner` verification and measured post-lag savings.
+- Enforce a **shift-left PR cost gate** (`infracost diff` + Rego or Azure Policy) and verify zero lab spend remains after cleanup.
+
+> [!key]
+> A FinOps claim without **measured before/after amortized evidence** and **proven-to-fire guardrails** is an opinion; run Inform, Optimize, and Operate as one closed loop on real subscription data.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -47,6 +68,12 @@ flowchart TD
     P2 -->|Runtime drift| P1
     P5 -->|PR regression| P1
 ```
+
+> [!model]
+> Think of the **Capstone loop like a closed-loop thermostat on a factory line**: **Part 1** calibrates the thermometer (`AmortizedCost` + unit cost), **Parts 3 & 4** tune the machinery safely without stalling peak production, and **Parts 2 & 5** wire the alarm bell and intake valve—which you test by actually tripping them.
+
+> [!pitfall]
+> **Claiming savings immediately after a resize or trusting an unfired budget.** Azure billing lags 8–24 hours, and silent webhook failures (`401 Unauthorized`) stay invisible until you capture a real alert notification.
 
 ---
 
@@ -535,6 +562,90 @@ Part 1 establishes the tag-grouped `AmortizedCost` baseline and unit cost; Part 
 ### Before you move on
 
 Once it's cleaned up, don't consider this finished yet. Wait a few days, then — with no notes, none of the earlier modules open, and no commands in front of you — **run the FinOps loop from a blank page** on a fresh question: "our subscription's bill went up 30% last month — what do I do?" Walk yourself through it out loud or in writing: which cost view and grouping you'd open first and why (amortized, by `CostCenter`/`Environment` — module 01); how you'd tell healthy growth from waste (unit economics — module 00); the order you'd apply the Optimize levers and the one safety check that stops any of them becoming an outage (modules 03–05); where you'd add a guardrail so it can't silently recur (a budget proven to fire, a CI cost gate — modules 02/07); and how you'd have the *organizational* conversation with the team whose spend grew (showback, unit cost, not blame — module 06). Then note **where you stalled** — was it the amortized-vs-actual toggle? Why a bursty workload resists rightsizing? How to prove a budget fires? Whatever you couldn't reconstruct cold is exactly the module to redo. Rebuilding the whole loop from memory, and noticing precisely where it breaks down, is the truest retention check there is — far more than re-reading the prose.
+
+---
+
+> [!cheatsheet] FinOps Capstone — Master Cheat Sheet
+> ### 1. Five-Part Evidence Pipeline
+> - **Part 1 (Inform):** `az costmanagement query --type AmortizedCost --timeframe TheLastMonth --dataset-grouping type=Tag name=CostCenter ...` + `(untagged)%` + unit cost
+> - **Part 2 (Guardrail):** `az consumption budget create` (forecasted + actual) proven to fire by thresholding below `currentSpend`
+> - **Part 3 (Rightsize):** `az monitor metrics list --aggregation Average Maximum` + resize + 8–24h post-lag `AmortizedCost` delta
+> - **Part 4 (Orphans):** `az graph query` (`isempty(properties.managedBy)` / `isnull(properties.ipConfiguration)`) + `Owner` check + delete
+> - **Part 5 (Shift Left):** `infracost diff` PR comment + Rego threshold or Azure Policy `Deny` backstop
+>
+> ### 2. Capstone Sign-Off Checklist
+> - [ ] Captured baseline `AmortizedCost` export and unit denominator before making changes
+> - [ ] Saved real alert notification proving Action Group delivery works
+> - [ ] Verified `Maximum`/p95 headroom before downsizing; waited 8–24h for `$X/day → $Y/day` proof
+> - [ ] Confirmed `Owner` tag (and snapshotted if uncertain) before deleting any orphan
+> - [ ] Deleted all demo resource groups, budgets, and policy assignments after capturing evidence
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk me through how you investigate an unexpected 30% monthly Azure bill spike from scratch.**  
+> Start in **Inform**: run an `AmortizedCost` query grouped by `CostCenter` and `Environment`, check `(untagged)%`, and compute **unit cost** against business traffic to separate healthy growth from waste. Next, in **Optimize**, sweep for orphans (`Resource Graph`), inspect `Average` and `Maximum` CPU/memory distributions before rightsizing, and review commitment utilization. Finally, in **Operate**, close gaps with proven-to-fire budgets, showback, and PR-level `infracost diff` gates.
+
+> [!interview]
+> **Why does a FinOps capstone require waiting 8–24 hours after rightsizing a VM before recording savings?**  
+> Azure Cost Management usage ingestion lags roughly 8–24 hours. Querying the same afternoon only compares pre-change billing records; waiting a full cycle lets you verify the true `$X/day → $Y/day` `AmortizedCost` delta and confirm no emergency scale-out eroded the savings.
+
+> [!interview]
+> **How do you prove an Azure budget and Action Group actually protect your subscription?**  
+> Never stop at `az consumption budget create`. Scope a test budget threshold below `currentSpend`, wait for the periodic budget evaluation cycle, and capture the delivered email, Teams, or webhook notification—catching silent failures like expired webhook tokens or wrong Action Group IDs before a real spike hits.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question FinOps Capstone Project Quiz](/practice/quiz/learn-finops-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why must Part 1's `AmortizedCost` baseline be captured before Parts 3 and 4?</strong></summary>
+
+Once you resize a VM or delete an orphan, retroactive before-and-after comparison becomes guesswork; Part 1 provides the exact baseline numerator and `(untagged)` gap.
+</details>
+
+<details>
+<summary><strong>2. What two aggregations must you inspect in `az monitor metrics list` before downsizing compute?</strong></summary>
+
+Both **`Average` AND `Maximum`** (or p95) across at least one peak cycle, ensuring a low average isn't hiding high traffic bursts.
+</details>
+
+<details>
+<summary><strong>3. How do you prove a newly created budget and Action Group actually work?</strong></summary>
+
+Set a test budget amount below current spend, wait for the periodic evaluation cycle, and capture the real delivered alert notification.
+</details>
+
+<details>
+<summary><strong>4. Which Resource Graph filter finds unattached managed disks across a subscription?</strong></summary>
+
+`type == 'microsoft.compute/disks' and isempty(properties.managedBy)`.
+</details>
+
+<details>
+<summary><strong>5. What must you verify before deleting an unattached disk found in an orphan sweep?</strong></summary>
+
+Check its **`Owner` tag** (and `timeCreated`) to confirm it isn't awaiting re-attachment, and take a snapshot if uncertain.
+</details>
+
+<details>
+<summary><strong>6. What is the final mandatory step after capturing all five Capstone evidence artifacts?</strong></summary>
+
+Run **Final Cleanup**: delete demo resource groups, test budgets, and temporary Azure Policy assignments, and verify with `az group list` and a repeat orphan sweep.
+</details>
+
+---
+
+## Summary
+
+- **Execute Inform → Optimize → Operate as one loop:** Part 1's tag-grouped `AmortizedCost` baseline anchors every budget, optimization delta, and PR gate.
+- **Evidence over assumptions:** Wait 8–24h for post-resize cost deltas, capture real fired budget notifications, and demonstrate live PR `infracost diff` comments.
+- **Safety gates are non-negotiable:** Inspect `Average` + `Maximum` utilization before resizing and verify `Owner` tags before deleting orphans.
+- **Finish with clean state:** Tear down all temporary lab resources and verify zero lingering spend.
 
 ---
 

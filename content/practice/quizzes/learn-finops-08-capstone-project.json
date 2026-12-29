@@ -1,0 +1,213 @@
+{
+  "title": "FinOps Capstone Project",
+  "topic": "azure",
+  "difficulty": "advanced",
+  "module": "learn/21-cost-management-and-finops/08-capstone-project/README.md",
+  "description": "End-to-end closed-loop FinOps execution: AmortizedCost baseline, proven-to-fire budgets, safe post-lag rightsizing, Resource Graph orphan sweeps, and PR cost gates.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the five-part FinOps Capstone, why must Part 1 (`AmortizedCost` baseline) be completed before Parts 3 and 4?",
+      "options": [
+        { "id": "a", "text": "Part 1 establishes the reproducible baseline numerator, `(untagged)%`, and unit cost against which all later savings are measured" },
+        { "id": "b", "text": "Azure locks `az disk delete` until `az costmanagement query` runs" },
+        { "id": "c", "text": "Infracost requires Part 1's CSV as input" },
+        { "id": "d", "text": "Part 1 automatically deletes all untagged resources" }
+      ],
+      "answer": ["a"],
+      "explanation": "Without capturing the baseline before changing resources, before-and-after savings claims become guesswork."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you prove a Capstone budget and Action Group actually protect your subscription?",
+      "options": [
+        { "id": "a", "text": "Scope a test budget threshold below `currentSpend`, wait for evaluation, and capture the real delivered alert notification" },
+        { "id": "b", "text": "Run `az consumption budget list` immediately after creation" },
+        { "id": "c", "text": "Assume the webhook URL works without testing" },
+        { "id": "d", "text": "Set the budget amount to $1,000,000" }
+      ],
+      "answer": ["a"],
+      "explanation": "An unfired budget can hide silent webhook `401` errors or typos; watching it fire is the only proof."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must Part 3 (rightsizing) span two sessions separated by 8-24 hours?",
+      "options": [
+        { "id": "a", "text": "Azure Cost Management billing data lags 8-24 hours, so measuring the true `$X/day -> $Y/day` after-cost requires waiting a full lag window" },
+        { "id": "b", "text": "VM resizes take 24 hours to reboot" },
+        { "id": "c", "text": "Azure Advisor only runs once a year" },
+        { "id": "d", "text": "Terraform state locks for 24 hours" }
+      ],
+      "answer": ["a"],
+      "explanation": "Querying Cost Management the same afternoon compares two pre-change periods."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Before downsizing a VM that shows 9% 7-day average CPU, what metric check prevents an SLO outage?",
+      "options": [
+        { "id": "a", "text": "Inspect both `Average` AND `Maximum`/p95 (`az monitor metrics list --aggregation Average Maximum`) across at least one peak cycle" },
+        { "id": "b", "text": "Check only `Average` CPU over the last 15 minutes" },
+        { "id": "c", "text": "Check the storage account tier" },
+        { "id": "d", "text": "Convert the VM to Spot without taints" }
+      ],
+      "answer": ["a"],
+      "explanation": "Low averages often conceal high-peak bursts that would exhaust burstable CPU credits or cause 504 timeouts."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "When is overriding an Azure Advisor rightsizing recommendation the *correct* FinOps decision?",
+      "options": [
+        { "id": "a", "text": "When `Maximum`/p95 utilization shows peak bursts near 90% that would breach SLOs if downsized" },
+        { "id": "b", "text": "Whenever you want to spend more money without reason" },
+        { "id": "c", "text": "When the VM is completely deallocated for 6 months" },
+        { "id": "d", "text": "Never; Advisor recommendations are always safe" }
+      ],
+      "answer": ["a"],
+      "explanation": "FinOps maximizes business value per dollar—avoiding a peak outage outweighs saving a small monthly compute delta."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which Azure Resource Graph query finds orphaned managed disks across your subscription?",
+      "options": [
+        { "id": "a", "text": "`Resources | where type == 'microsoft.compute/disks' and isempty(properties.managedBy)`" },
+        { "id": "b", "text": "`Resources | where type == 'microsoft.compute/virtualmachines'`" },
+        { "id": "c", "text": "`Resources | where isnotnull(tags.Owner)`" },
+        { "id": "d", "text": "`Resources | where location == 'eastus'`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Unattached disks have an empty `managedBy` property while continuing to bill at provisioned tier rates."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Before running `az disk delete` on an unattached disk found in Part 4, what two safety checks apply?",
+      "options": [
+        { "id": "a", "text": "Verify the `Owner` tag to confirm it isn't awaiting re-attachment, and take a snapshot if uncertain" },
+        { "id": "b", "text": "Delete the entire resource group immediately" },
+        { "id": "c", "text": "Upgrade the disk to Ultra SSD first" },
+        { "id": "d", "text": "Remove all tags from the disk" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tag verification and snapshotting prevent accidental data loss on temporarily detached stateful volumes."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What evidence proves Part 5 (CI/CD cost gate) in the Capstone?",
+      "options": [
+        { "id": "a", "text": "A real PR showing the `infracost diff` monthly delta comment plus a demonstrated Rego threshold or Azure Policy guardrail" },
+        { "id": "b", "text": "Installing Infracost locally without running it" },
+        { "id": "c", "text": "Writing a monthly spreadsheet" },
+        { "id": "d", "text": "Creating a Spot VM" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both the PR feedback comment and the guardrail enforcement behavior must be demonstrated."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why might a newly created Capstone budget not fire within 10 minutes of setting a low threshold?",
+      "options": [
+        { "id": "a", "text": "Azure budget evaluations run asynchronously on a periodic billing ingestion cadence (up to 8-24 hours)" },
+        { "id": "b", "text": "Budgets only fire on January 1st" },
+        { "id": "c", "text": "Action Groups block all emails by default" },
+        { "id": "d", "text": "Budgets ignore `AmortizedCost`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Allow a full evaluation cycle before concluding a budget failed to trigger."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the blank-page FinOps loop review ('our bill jumped 30% last month—what do I do?'), what is your very first diagnostic step?",
+      "options": [
+        { "id": "a", "text": "Open `AmortizedCost` grouped by `CostCenter` and `Environment`, and pair spend with a unit-cost denominator to separate healthy growth from waste" },
+        { "id": "b", "text": "Immediately downsize all production VMs by 50%" },
+        { "id": "c", "text": "Buy a 3-year Reserved Instance" },
+        { "id": "d", "text": "Switch to `ActualCost` and delete `CostCenter` tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Always start in Inform (amortized, tag-grouped, unit economics) before taking any Optimize action."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "After capturing screenshots and outputs for all five Capstone parts, leaving demo VMs and test budgets running is acceptable.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Final cleanup is mandatory: delete demo resource groups, test budgets, and temporary policy assignments, and verify with `az group list`."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How do Part 1 and Part 5 form a closed calibration loop?",
+      "options": [
+        { "id": "a", "text": "Part 1's post-deploy actuals calibrate Part 5's `infracost-usage.yml` assumptions so plan-time PR estimates stay accurate" },
+        { "id": "b", "text": "Part 5 deletes Part 1's storage account" },
+        { "id": "c", "text": "Part 1 generates Terraform code automatically" },
+        { "id": "d", "text": "They are completely unrelated" }
+      ],
+      "answer": ["a"],
+      "explanation": "Comparing plan-time estimates against post-deploy actuals closes the Inform-Operate feedback loop."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which order of Optimize levers delivers the safest, highest-ROI sequence?",
+      "options": [
+        { "id": "a", "text": "Delete verified orphans -> rightsize compute safely -> tier storage/logs -> layer commitments (RI/Savings Plan) and Spot" },
+        { "id": "b", "text": "Buy 3-year RIs -> rightsize compute -> delete orphans" },
+        { "id": "c", "text": "Move production databases to Spot -> tier logs" },
+        { "id": "d", "text": "Skip all Optimize steps and jump to chargeback" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eliminate unused waste and rightsize first so you only commit to capacity you genuinely need."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which two Alert threshold types should a Capstone budget configure?",
+      "options": [
+        { "id": "a", "text": "Both a Forecasted threshold (early warning) and an Actual threshold (confirmed spend)" },
+        { "id": "b", "text": "Only a 100% Actual threshold" },
+        { "id": "c", "text": "Only a CPU percentage threshold" },
+        { "id": "d", "text": "Only a Spot eviction threshold" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forecasted alerts catch trajectory spikes early; actual alerts confirm crossed spend lines."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What confirms Part 4's orphan cleanup succeeded?",
+      "options": [
+        { "id": "a", "text": "A repeat Resource Graph / `az disk list --query \"[?managedBy==null]\"` sweep returns one fewer orphan than at the start" },
+        { "id": "b", "text": "The disk changes to `Premium_LRS`" },
+        { "id": "c", "text": "The `Owner` tag is removed" },
+        { "id": "d", "text": "Infracost prints `depends on usage`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verify both deletion and that the resource no longer appears in the orphan sweep."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "In the Capstone, resizing a `D4s_v5` VM to `B2s` based solely on a 9% 7-day average CPU chart is a safe optimization if you wait 24 hours afterward.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Waiting 24 hours does not prevent weekend/peak CPU credit exhaustion; you must inspect `Maximum`/p95 utilization before resizing."
+    }
+  ]
+}

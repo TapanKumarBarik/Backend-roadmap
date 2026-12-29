@@ -1,11 +1,34 @@
 # Platform Adoption and Measuring Success
 
-> **Prerequisites:** Platform as a Product, Golden Paths, Self-Service, and Platform SLOs (Modules 00–06), CI/CD & GitOps ([Track 10](../../10-cicd-and-gitops/README.md)), API Lifecycle ([Track 19](../../19-api-management/README.md)), SRE ([Track 20](../../20-sre-practices/README.md)), and FinOps ([Track 21](../../21-cost-management-and-finops/README.md)).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Platform Product Managers, Staff Platform Engineers, Engineering Leaders.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 8 of 9** · Prerequisites: Platform Concepts–Observability (`learn/24-platform-engineering`), CI/CD & GitOps (`learn/10-cicd-and-gitops`), API Management (`learn/19-api-management`), SRE (`learn/20-sre-practices`), FinOps (`learn/21-cost-management-and-finops`)
+
+> [!sixty]
+> 1. **Measure adoption, not platform output.** Shipping 50 Terraform modules or portal plugins is a vanity metric; success is the percentage of product teams actively deploying through the golden path.
+> 2. **Triangulate quantitative flow metrics with qualitative DX.** Pair DORA metrics, time-to-first-deploy (TTFD), and self-service rate with SPACE developer satisfaction surveys to spot Goodhart's-law gaming early.
+> 3. **Cross the chasm with product work, not executive mandates.** Mandates create empty catalog stubs and shadow Jenkins pipelines; earn the pragmatic majority through discovery interviews, migration tooling, and lighthouse teams.
+> 4. **Run the platform backlog as a product roadmap.** Drive priorities from customer friction data, enforce API-style versioned deprecation timelines, and avoid turning into a reactive Jira ticket queue.
+> 5. **Have the product maturity to pivot or sunset.** A capability with single-digit adoption after a year is data—interview non-adopters and fix, pivot, or retire it instead of defending sunk cost.
 
 > [!TIP]
 > **The Golden Rule of Platform Adoption:** Never mistake **output** (modules shipped) or **mandated compliance** (forced registrations) for genuine adoption—triangulate quantitative flow metrics (time-to-first-deploy, DORA, active self-service rate) with qualitative developer satisfaction to earn adoption across the pragmatic majority chasm.
+
+---
+
+## Roadmap
+
+Even a technically flawless platform with ironclad tenancy and sub-second provisioning fails if product teams quietly route around it. In this lesson you will turn platform-as-a-product into concrete telemetry—measuring Developer Experience honestly, crossing the adoption chasm without coercion, and running a discovery-driven roadmap.
+
+After this lecture you will be able to:
+- Distinguish vanity output metrics and mandated compliance theater from genuine active platform adoption.
+- Triangulate quantitative DORA/TTFD/self-service signals with qualitative SPACE satisfaction surveys while guarding against Goodhart's law.
+- Diagnose stalled adoption at the pragmatic-majority chasm and design discovery, migration, and lighthouse-team interventions.
+- Prioritize a platform roadmap by adoption impact, execute versioned deprecations, and sunset low-value capabilities objectively.
+
+> [!key]
+> Measure genuine active adoption and triangulated DX outcomes—earn the pragmatic majority across the chasm through discovery and migration support rather than mandates.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -77,6 +100,12 @@ Two product disciplines deserve special mention because they recur across this t
 Finally, a mature platform practice defines *success* explicitly and revisits it, including the humility to recognize failure. Success looks like: high and growing adoption, falling time-to-first-deploy and lead time, high self-service rate, falling platform ticket volume, and developers who — when surveyed — say the platform makes them faster and would miss it if it vanished. The last is the strongest single signal: a platform teams would fight to keep has genuinely become the paved road.
 
 The inverse discipline is knowing when a capability *isn't* working and having the product maturity to fix, pivot, or sunset it rather than defend sunk cost. A golden path only three teams use after a year is data, not a personal failure — the product response is to interview those who *didn't* adopt, fix the real friction, or retire the path and redirect effort. This is the same error-budget-style honesty from [track 20](../../20-sre-practices/README.md) and the cost-discipline from [track 21](../../21-cost-management-and-finops/README.md): a tracked number that forces a decision. The platform team's job is never "done" — it's a product under continuous discovery, and measuring success honestly is what keeps it pointed at value instead of at its own backlog.
+
+> [!model]
+> Think of **crossing the platform adoption chasm** like **growing a transit system**: early adopters ride the first rail line out of curiosity, but daily commuters (the pragmatic majority) only switch when the train beats driving on total door-to-door time and has painless transfers (brownfield migration); banning cars (an executive mandate) before the train works just creates illegal carpools (shadow pipelines).
+
+> [!pitfall]
+> **Mistaking mandated catalog registration for adoption.** Requiring every team to commit a `catalog-info.yaml` file produces a 100% adoption slide deck while hiding shadow Jenkins/Terraform scripts that teams still use for real production deploys—always measure *active production deployments* through the golden path alongside developer satisfaction.
 
 ---
 
@@ -518,6 +547,91 @@ Write down your answer to each question before expanding it — checking without
 7. The strongest signal: developers say they'd be upset / would miss the platform if it vanished (it's genuinely become the paved road). For a failing capability, the mature response is the tracked-number honesty of tracks 20/21 — interview the non-adopters, then fix, pivot, or sunset it rather than defend sunk cost.
 
 </details>
+
+---
+
+> [!cheatsheet] Platform Adoption & Measuring Success — Master Cheat Sheet
+> ### 1. Genuine Outcome vs. Vanity Signals
+> - **North-Star Adoption**: % of production deploys executed via golden-path GitOps in the last 30 days (not empty catalog YAML count).
+> - **Quantitative DX**: Time-to-first-deploy (TTFD), DORA four (lead time, deploy frequency, CFR, MTTR), self-service rate, falling ticket volume.
+> - **Qualitative DX (SPACE)**: Friction logs, discovery interviews, and the "would you be upset if the IDP vanished?" score.
+>
+> ### 2. Crossing the Adoption Chasm
+> - **Early Adopters (0–15%)**: Co-develop v1 and tighten feedback loops.
+> - **Pragmatic Majority (15–85%)**: Unblock via discovery interviews, automated brownfield migrators, and a lighthouse team case study.
+> - **Goodhart Guardrail**: Pair every activity target (deploy frequency) with quality and satisfaction counter-metrics (CFR + SPACE).
+>
+> ### 3. Product Governance Checklist
+> - [ ] Roadmap items trace directly to measured developer friction or adoption blockers
+> - [ ] Versioned template/API deprecations include migration tooling and clear end-of-support dates
+> - [ ] Low-adoption capabilities (<10% after 12 months) are reviewed for fix, pivot, or sunset
+
+---
+
+## Interview questions
+
+> [!interview]
+> **How do you tell the difference between real platform adoption and "mandated compliance theater"?**  
+> Compare **registration** against **active usage and shadow tooling**: check what percentage of production deployments actually run through golden-path CI/GitOps without parallel shadow scripts, track whether platform support tickets are falling, and run anonymous SPACE surveys asking whether developers would miss the platform if it disappeared.
+
+> [!interview]
+> **What is Goodhart's law in Developer Experience metrics, and how do you prevent it?**  
+> When a single metric becomes a target (e.g., deployment frequency), teams can game it by splitting commits or triggering trivial deploys, making numbers look green while real friction worsens. Prevent it by triangulating activity metrics with outcome quality (change failure rate) and qualitative developer satisfaction.
+
+> [!interview]
+> **Platform adoption has stalled at 20% after early adopters onboarded. What is your next move?**  
+> Do not issue a top-down mandate. Run discovery interviews with the non-adopting 80% to find the real blocker—usually brownfield migration effort or a missing stateful/DB capability—build an automated migration path, and partner with one lighthouse team to prove the time-to-first-deploy win.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Platform Adoption & Measuring Success Quiz](/practice/quiz/learn-plat-07-platform-adoption-metrics/).
+
+<details>
+<summary><strong>1. Why is "number of Terraform modules or portal plugins shipped" a vanity metric?</strong></summary>
+
+It measures platform team output (how busy the team was) rather than customer outcome (whether product teams actually adopt and ship faster using the platform).
+</details>
+
+<details>
+<summary><strong>2. Name three quantitative DX metrics and two qualitative DX signals.</strong></summary>
+
+Quantitative: time-to-first-deploy (TTFD), DORA lead time/deployment frequency/CFR/MTTR, self-service rate, and platform ticket volume. Qualitative: SPACE satisfaction surveys, developer friction logs, and discovery interviews with non-adopters.
+</details>
+
+<details>
+<summary><strong>3. What is the "adoption chasm" in platform engineering?</strong></summary>
+
+The gap between curious early adopters (0–15%) and the pragmatic majority (15–85%), who only adopt when the paved road is clearly easier than their status quo and offers a painless migration path.
+</details>
+
+<details>
+<summary><strong>4. Why does mandating Backstage catalog registration often backfire?</strong></summary>
+
+Teams commit empty `catalog-info.yaml` stubs to pass audits while continuing to deploy through shadow Jenkins or manual scripts, inflating paper adoption while hiding real friction.
+</details>
+
+<details>
+<summary><strong>5. What is the single strongest survey question for validating platform product-market fit?</strong></summary>
+
+Asking developers whether they would be upset / miss the platform if it vanished—a high score confirms the paved road is genuinely valued rather than merely tolerated.
+</details>
+
+<details>
+<summary><strong>6. True or False: Once a golden path is built, a platform team should keep supporting it indefinitely even if only two teams use it after a year.</strong></summary>
+
+False. Treat low adoption as product data—interview non-adopters and either fix the friction, pivot, or execute a versioned sunset to redirect engineering capacity.
+</details>
+
+---
+
+## Summary
+
+- **Adoption is the north-star outcome**, while shipped features and empty catalog registrations are vanity metrics.
+- **Triangulate quantitative and qualitative DX** (TTFD, DORA, self-service rate + SPACE surveys) to avoid Goodhart's-law blind spots.
+- **Cross the chasm** with discovery interviews, brownfield migration tooling, and lighthouse teams rather than premature mandates.
+- **Operate as a product team** with an impact-prioritized roadmap, Track 19-style versioned deprecations, and the discipline to sunset unused capabilities.
 
 ---
 

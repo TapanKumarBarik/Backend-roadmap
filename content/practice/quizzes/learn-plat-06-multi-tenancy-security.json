@@ -1,0 +1,213 @@
+{
+  "title": "Multi-Tenancy & Platform Security",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/06-multi-tenancy-and-platform-security/README.md",
+  "description": "Five-axis tenant isolation bundles, soft vs. hard multi-tenancy, OPA/Gatekeeper admission enforcement, defense-in-depth mesh/identity boundaries, and FinOps cost attribution.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What are the five axes of tenant isolation that a platform must apply together to every tenant?",
+      "options": [
+        { "id": "a", "text": "Resource, network, identity/access, data/secret, and cost attribution" },
+        { "id": "b", "text": "DNS, CSS, billing, documentation, and Slack" },
+        { "id": "c", "text": "Git branches, Docker tags, YAML linting, and CI runners" },
+        { "id": "d", "text": "Only Kubernetes namespaces and RBAC" }
+      ],
+      "answer": ["a"],
+      "explanation": "True multi-tenancy requires resource quotas, network/mesh policies, scoped identities, secret/data boundaries, and cost attribution working together."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which Kubernetes controls prevent a noisy-neighbor tenant from starving other tenants of CPU, memory, or pod slots?",
+      "options": [
+        { "id": "a", "text": "ResourceQuota and LimitRange" },
+        { "id": "b", "text": "ConfigMap and Secret" },
+        { "id": "c", "text": "Ingress and Service" },
+        { "id": "d", "text": "HorizontalPodAutoscaler alone" }
+      ],
+      "answer": ["a"],
+      "explanation": "ResourceQuota caps total namespace consumption, while LimitRange sets default per-pod requests and limits."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must a baseline tenant `NetworkPolicy` specify both `Ingress` and `Egress` in `policyTypes`?",
+      "options": [
+        { "id": "a", "text": "To block unauthorized inbound and outbound traffic by default until explicitly allowed" },
+        { "id": "b", "text": "Because Kubernetes rejects policies without both fields" },
+        { "id": "c", "text": "To encrypt pod-to-pod traffic with TLS" },
+        { "id": "d", "text": "To assign static public IPs to pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Default-deny on both Ingress and Egress prevents lateral movement into or out of a tenant namespace."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the key security limitation of **soft multi-tenancy** (namespace-per-tenant on shared nodes)?",
+      "options": [
+        { "id": "a", "text": "Tenants share the underlying Linux kernel and Kubernetes control plane, so a container escape can cross namespace boundaries" },
+        { "id": "b", "text": "Namespaces cannot use ResourceQuota" },
+        { "id": "c", "text": "Soft multi-tenancy cannot run HTTP services" },
+        { "id": "d", "text": "Soft multi-tenancy requires one Azure subscription per pod" }
+      ],
+      "answer": ["a"],
+      "explanation": "Soft multi-tenancy is a logical Kubernetes boundary suited for internal teams, not hostile or strictly regulated workloads."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Where on the isolation spectrum should regulated PII or untrusted external tenants be placed?",
+      "options": [
+        { "id": "a", "text": "Harder isolation—dedicated node pools with taints/tolerations or separate clusters/Azure landing zones" },
+        { "id": "b", "text": "Shared soft namespaces with no quotas" },
+        { "id": "c", "text": "The kube-system namespace" },
+        { "id": "d", "text": "A single shared service account" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matching isolation strength to trust and compliance prevents regulated tenants from sharing a kernel with general workloads."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why is stamping isolation controls only inside a Terraform/portal template insufficient without OPA/Gatekeeper?",
+      "options": [
+        { "id": "a", "text": "Someone bypassing the portal with `kubectl create namespace` can create an un-governed namespace with no quota, NetPol, or cost tags" },
+        { "id": "b", "text": "Terraform cannot create Kubernetes namespaces" },
+        { "id": "c", "text": "Gatekeeper is required to pull Docker images" },
+        { "id": "d", "text": "Without Gatekeeper, pods cannot resolve DNS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Admission control makes un-isolated namespaces impossible even when someone bypasses the golden path."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does a service-mesh `AuthorizationPolicy` (Track 13) complement Kubernetes `NetworkPolicy` (Track 11)?",
+      "options": [
+        { "id": "a", "text": "It enforces L7 identity-based mTLS authorization (`source.namespaces`), providing defense in depth if IP-based NetworkPolicy is misconfigured" },
+        { "id": "b", "text": "It replaces Azure Key Vault" },
+        { "id": "c", "text": "It allocates CPU quotas" },
+        { "id": "d", "text": "It disables mTLS between pods" }
+      ],
+      "answer": ["a"],
+      "explanation": "Layering NetworkPolicy and mTLS AuthorizationPolicy ensures one misconfiguration does not expose cross-tenant endpoints."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How does Entra Workload Identity (Track 16) enforce data and secret isolation between tenants?",
+      "options": [
+        { "id": "a", "text": "Each tenant gets its own federated identity scoped via RBAC only to its own Key Vault and databases, returning 403 on cross-tenant reads" },
+        { "id": "b", "text": "All tenants share one cluster-wide admin managed identity" },
+        { "id": "c", "text": "Secrets are stored in plain-text Git commits" },
+        { "id": "d", "text": "It blocks outbound internet traffic at the VNet" }
+      ],
+      "answer": ["a"],
+      "explanation": "Per-tenant scoped workload identities prevent one tenant's pods from reading another tenant's Azure resources."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why is attributing Azure VM costs on a shared AKS cluster harder than tagging standalone VMs?",
+      "options": [
+        { "id": "a", "text": "Multiple tenants share the same underlying node VMs, so usage-based allocation (OpenCost/Kubecost) is needed to split node spend by namespace" },
+        { "id": "b", "text": "AKS nodes are free of charge" },
+        { "id": "c", "text": "Azure Cost Management ignores Kubernetes" },
+        { "id": "d", "text": "Pods do not consume CPU or memory" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mandatory tenant labels plus usage-based allocation divide shared node bills fairly across tenants."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: Putting every internal product team in its own dedicated AKS cluster and Azure subscription is the ideal default for a platform.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Over-isolating trusted internal teams throws away the platform's sharing economics and multiplies operational overhead."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the war story 'The Un-Governed Namespace & Cross-Tenant Eviction', what triggered the SEV-1 outage?",
+      "options": [
+        { "id": "a", "text": "An ad-hoc namespace created via `kubectl` bypassed quotas, NetworkPolicy, and tags, leaking 48 GiB and evicting `tenant-payments` pods" },
+        { "id": "b", "text": "An expired TLS certificate on the public load balancer" },
+        { "id": "c", "text": "A planned AKS node upgrade" },
+        { "id": "d", "text": "Too many OpenCost labels on a namespace" }
+      ],
+      "answer": ["a"],
+      "explanation": "Isolation by convention without Gatekeeper admission control allowed an un-bounded namespace to cause resource, network, and FinOps failures."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does `kubectl auth can-i list secrets --namespace tenant-b --as system:serviceaccount:tenant-a:app-sa` verify?",
+      "options": [
+        { "id": "a", "text": "That tenant-a's service account is denied RBAC access (`no`) to tenant-b's Kubernetes secrets" },
+        { "id": "b", "text": "That tenant-a's pods have enough CPU" },
+        { "id": "c", "text": "That OpenCost is running" },
+        { "id": "d", "text": "That Calico is installed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Impersonation checks with `kubectl auth can-i` verify RBAC isolation across tenant namespaces."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What appears in monthly FinOps showback reports if tenants can deploy pods without `team` or `cost-center` labels?",
+      "options": [
+        { "id": "a", "text": "An `__unallocated__` spend bucket that hides who drove the cluster bill" },
+        { "id": "b", "text": "Automatic refunds from Azure" },
+        { "id": "c", "text": "Zero node cost for those pods" },
+        { "id": "d", "text": "Automatic deletion of the namespace" }
+      ],
+      "answer": ["a"],
+      "explanation": "Un-tagged workloads create attribution holes; admission policies should require tenant cost labels."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: If a `NetworkPolicy` is accidentally opened to all namespaces, strict mTLS `AuthorizationPolicy` and scoped Key Vault RBAC still provide defense in depth.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Independent L7 mesh identity and Azure RBAC layers continue protecting workloads and secrets."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why should tenant offboarding also be designed as a paved-road workflow?",
+      "options": [
+        { "id": "a", "text": "To cleanly reclaim the namespace, federated identity, Key Vaults, and cost tags without leaving orphaned resources or spend" },
+        { "id": "b", "text": "To keep orphaned Key Vaults running forever" },
+        { "id": "c", "text": "Because Kubernetes cannot delete namespaces" },
+        { "id": "d", "text": "To bypass GitOps reconciliation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clean offboarding closes the lifecycle loop for security, identity, and FinOps."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "When validating a tenant onboarding bundle before provisioning, which condition should trigger an immediate rejection for a `regulated-pii` workload?",
+      "options": [
+        { "id": "a", "text": "Placing it on shared soft-multi-tenant nodes without a dedicated node pool or landing zone" },
+        { "id": "b", "text": "Assigning it a dedicated Key Vault" },
+        { "id": "c", "text": "Enabling default-deny Ingress and Egress NetworkPolicy" },
+        { "id": "d", "text": "Setting `team` and `cost-center` labels" }
+      ],
+      "answer": ["a"],
+      "explanation": "Regulated PII workloads require harder isolation than shared soft-multi-tenant nodes."
+    }
+  ]
+}

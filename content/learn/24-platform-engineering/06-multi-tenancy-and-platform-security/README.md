@@ -1,11 +1,34 @@
 # Multi-Tenancy and Platform Security
 
-> **Prerequisites:** Kubernetes & Security ([Track 03](../../03-kubernetes/README.md), [Track 11](../../11-security-deep-dive/README.md)), AKS ([Track 07](../../07-aks/README.md)), Service Mesh ([Track 13](../../13-service-mesh/README.md)), Identity ([Track 16](../../16-identity-deep-dive/README.md)), Governance ([Track 17](../../17-governance-at-scale/README.md)), and FinOps ([Track 21](../../21-cost-management-and-finops/README.md)).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Platform Engineers, Security Architects, Kubernetes Administrators.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 7 of 9** · Prerequisites: Kubernetes & Security (`learn/03-kubernetes`, `learn/11-security-deep-dive`), AKS (`learn/07-aks`), Service Mesh (`learn/13-service-mesh`), Identity (`learn/16-identity-deep-dive`), Governance (`learn/17-governance-at-scale`), FinOps (`learn/21-cost-management-and-finops`)
+
+> [!sixty]
+> 1. **Stamp five isolation axes onto every tenant by default.** Resource (`ResourceQuota`/`LimitRange`), network (`NetworkPolicy` + mesh authz), identity (scoped RBAC + Entra workload identity), data (per-tenant Key Vault), and cost (`team`/`cost-center` tags) must travel together.
+> 2. **Enforce tenancy at admission time, not by convention.** An OPA/Gatekeeper policy must block un-labeled namespaces, missing quotas, or privileged pods so a rogue `kubectl create namespace` cannot form an open door.
+> 3. **Match soft vs. hard isolation to trust and compliance.** Internal teams fit soft namespace-per-tenant clusters; regulated PII or hostile tenants require dedicated node pools or separate Azure landing zones.
+> 4. **Layer network, mesh, and identity for defense in depth.** If a `NetworkPolicy` is accidentally opened, mTLS `AuthorizationPolicy` and Entra Key Vault RBAC still block cross-tenant lateral movement.
+> 5. **Bake FinOps cost attribution into tenancy.** Shared nodes require usage-based allocation (OpenCost/Kubecost) paired with mandatory admission-enforced tenant labels so showback has zero `__unallocated__` holes.
 
 > [!TIP]
 > **The Golden Rule of Platform Multi-Tenancy:** Tenancy must be an **enforced property of the paved road**, never a checklist teams follow manually—stamp every tenant namespace with the full five-axis isolation bundle (resource, network, identity, data, and cost) and block un-isolated namespaces at admission time.
+
+---
+
+## Roadmap
+
+Shared infrastructure is the economic engine of an internal platform, but sharing without deliberate boundaries turns one team's bug or breach into everyone's outage. In this lesson you will combine Kubernetes, service mesh, Entra workload identity, admission policy, and FinOps tagging into an enforced multi-tenant platform model.
+
+After this lecture you will be able to:
+- Stamp the five-axis isolation bundle (resource, network, identity, data, cost) onto every tenant namespace automatically.
+- Choose appropriately between soft namespace-per-tenant isolation, dedicated node pools, and hard landing-zone separation.
+- Layer OPA/Gatekeeper admission control, default-deny `NetworkPolicy`, mTLS `AuthorizationPolicy`, and Entra Workload Identity for defense in depth.
+- Attribute shared cluster node costs fairly back to tenants using mandatory tags and usage-based allocation.
+
+> [!key]
+> Tenancy is an enforced property of the paved road—combine five-axis namespace bundles with admission control, defense-in-depth identity/mesh layers, and usage-based cost attribution.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -82,6 +105,12 @@ Layered, these give **defense in depth**: even if one control fails (a network p
 A shared platform gets one bill, but the tenants caused it in different amounts — and if you can't split it, you can't do FinOps ([track 21](../../21-cost-management-and-finops/README.md)) and every team treats the platform as free (so nobody right-sizes). **Cost attribution** solves this by tagging every resource with its tenant (`team`, `cost-center`, `service`) — the tags the golden path applied automatically in module 01 and self-service enforced in module 03 — so Azure Cost Management can slice spend by tenant and *show each team what they cost*.
 
 The hard part on shared Kubernetes is that many tenants share the *same* nodes, so the node VM bill isn't tagged per tenant — you need **usage-based allocation** (tools like OpenCost/Kubecost, or namespace-level resource-usage metrics from track 12) to divide shared node cost by each tenant's actual consumption. The platform-engineering point is that attribution has to be *built into tenancy*: if a tenant can run workloads the platform can't attribute (an un-tagged namespace, a resource created outside the paved road), the cost model has a hole. This closes the loop with track 21 — showback/chargeback only works if tenancy and tagging were designed together from the start, which is why this module sits where it does.
+
+> [!model]
+> Think of **soft vs. hard multi-tenancy** like an **apartment building vs. detached houses**: soft namespace-per-tenant shares the building's foundation and utilities (shared nodes and control plane) with locked doors, metered breakers (`ResourceQuota`), and security cameras (`NetworkPolicy` + mTLS), whereas regulated PII or untrusted tenants get their own detached house (dedicated node pool or separate Azure landing zone) so a fire in one unit cannot cross a shared wall.
+
+> [!pitfall]
+> **Isolation by convention instead of admission control.** Stamping `ResourceQuota`, `NetworkPolicy`, and cost tags in your portal's Terraform template fails the moment someone runs `kubectl create namespace` directly—without an OPA/Gatekeeper policy blocking un-governed namespaces, a single bypassed namespace becomes a noisy-neighbor, lateral-movement, and unallocated-spend hole.
 
 ---
 
@@ -497,6 +526,93 @@ Write down your answer to each question before expanding it — checking without
 7. Over-isolating (a cluster/subscription per tenant) throws away the platform's entire sharing/cost benefit and adds operational overhead. Under-isolating a sensitive tenant (soft namespace isolation for regulated/hostile workloads) risks a real breach, since a container escape crosses a namespace boundary. The skill is matching isolation strength to actual trust/compliance.
 
 </details>
+
+---
+
+> [!cheatsheet] Multi-Tenancy & Platform Security — Master Cheat Sheet
+> ### 1. Five-Axis Tenant Isolation Bundle
+> - **Resource**: `ResourceQuota` (namespace caps) + `LimitRange` (default pod requests/limits) to stop noisy neighbors.
+> - **Network**: Default-deny `NetworkPolicy` (`Ingress` + `Egress`) layered with service-mesh `STRICT` mTLS `AuthorizationPolicy`.
+> - **Identity & Data**: Per-tenant federated Entra Workload Identity + scoped Key Vault RBAC (`403` across tenants).
+> - **Cost**: Mandatory `team` and `cost-center` labels + OpenCost/Kubecost usage-based node allocation.
+>
+> ### 2. Soft vs. Hard Isolation Spectrum
+> - **Soft (Namespace-per-Tenant)**: High efficiency for trusted internal teams; logical K8s boundary.
+> - **Intermediate (Dedicated Node Pool)**: Taints/tolerations + node selectors for noisy batch or sensitive workloads.
+> - **Hard (Dedicated Cluster / Landing Zone)**: Full control-plane, VNet, and subscription separation for regulated/hostile tenants.
+>
+> ### 3. Admission & Verification Checklist
+> - [ ] Gatekeeper/OPA blocks namespaces missing `team`/`cost-center` labels or pods without resource limits
+> - [ ] Cross-tenant `curl` times out and cross-tenant Key Vault read returns `403 Forbidden`
+> - [ ] Monthly showback reports zero `__unallocated__` tenant namespace spend
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why is namespace-per-tenant alone insufficient without admission control?**  
+> If isolation controls are only stamped by a Terraform template or portal scaffolder, anyone with cluster access who runs `kubectl create namespace` directly bypasses quotas, default-deny `NetworkPolicy`, and FinOps labels. Pairing the paved-road bundle with OPA/Gatekeeper admission policies guarantees that un-isolated namespaces cannot be created or populated.
+
+> [!interview]
+> **How do you decide when a tenant needs hard multi-tenancy instead of soft namespace isolation?**  
+> Match isolation strength to **trust and regulatory compliance**, not team size. Internal product teams sharing one trust boundary fit soft namespace-per-tenant isolation for cost efficiency, while PCI/PII workloads or untrusted external tenants require dedicated node pools or separate Azure landing zones because a container escape can cross a shared Linux kernel.
+
+> [!interview]
+> **How do you attribute shared Kubernetes node costs fairly to tenants?**  
+> Enforce mandatory `team` and `cost-center` labels at admission time so every pod maps to an owner, then run a usage-based allocator (OpenCost/Kubecost) that divides each shared node's VM bill across namespaces by actual CPU and memory requests/usage.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Multi-Tenancy & Platform Security Quiz](/practice/quiz/learn-plat-06-multi-tenancy-security/).
+
+<details>
+<summary><strong>1. What are the five axes of platform multi-tenancy isolation?</strong></summary>
+
+Resource isolation, network isolation, identity/access isolation, data/secret isolation, and cost isolation (attribution).
+</details>
+
+<details>
+<summary><strong>2. Why must a default-deny NetworkPolicy specify both Ingress and Egress in policyTypes?</strong></summary>
+
+Omitting `Egress` leaves outbound connections unrestricted, allowing compromised pods in one tenant namespace to probe other tenants or external endpoints.
+</details>
+
+<details>
+<summary><strong>3. What does layering NetworkPolicy with service-mesh mTLS AuthorizationPolicy achieve?</strong></summary>
+
+Defense in depth: even if an IP-based `NetworkPolicy` is accidentally opened, L7 identity-based mTLS `AuthorizationPolicy` still rejects unauthorized cross-tenant callers.
+</details>
+
+<details>
+<summary><strong>4. Why is soft multi-tenancy inappropriate for hostile or strictly regulated tenants?</strong></summary>
+
+Soft multi-tenancy shares the underlying node Linux kernel and Kubernetes control plane, so a container-escape vulnerability could cross the logical namespace boundary.
+</details>
+
+<details>
+<summary><strong>5. How does a LimitRange complement a ResourceQuota in a tenant namespace?</strong></summary>
+
+`ResourceQuota` caps total namespace consumption, while `LimitRange` injects default per-pod CPU/memory requests and limits so pods deployed without explicit bounds cannot bypass scheduling guards.
+</details>
+
+<details>
+<summary><strong>6. True or False: Tagging Azure node VMs with a single team tag is enough to attribute shared AKS cluster costs.</strong></summary>
+
+False. Many tenants share the same node VMs, so you need namespace-level labels plus usage-based allocation (such as OpenCost/Kubecost) to split shared node spend fairly.
+</details>
+
+---
+
+## Summary
+
+- **Five-axis isolation** (resource, network, identity, data, cost) must be stamped together as an automatic property of the paved road.
+- **Admission control (OPA/Gatekeeper)** prevents isolation gaps from ad-hoc `kubectl create namespace` or unbounded pod deployments.
+- **Defense in depth** layers `NetworkPolicy`, service-mesh mTLS `AuthorizationPolicy`, and per-tenant Entra Workload Identity Key Vault RBAC.
+- **Soft vs. hard isolation** balances cluster efficiency for internal teams against kernel/subscription boundaries for regulated or untrusted tenants.
+- **FinOps cost attribution** pairs mandatory admission-enforced tenant tags with usage-based node cost allocation.
 
 ---
 

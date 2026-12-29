@@ -1,11 +1,32 @@
 # Showback and Chargeback
 
-> **Prerequisites:** Cost allocation & amortized views (Module 01), alert action groups (Module 02), optimization levers (Modules 03–05), scoped RBAC (Track 16), and tagging taxonomy/policy (Track 17 Module 06).  
-> **Estimated Reading Time:** 30 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Engineering Managers, FinOps Practitioners.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 7 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [02-budgets-and-cost-alerts](../02-budgets-and-cost-alerts/README.md), [16-identity-and-access-management](../../16-identity-and-access-management/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+
+> [!sixty]
+> 1. **Start with showback; graduate to chargeback only after trust is proven.** Showback reports spend to change behavior with zero accounting friction, whereas premature chargeback on shaky tags triggers finance-vs-engineering disputes.
+> 2. **Showback runs on Track 17 tags.** `CostCenter` groups direct spend, `Environment` splits dev vs. prod, `Owner` identifies the recipient, and `Project`/`Application` slices features.
+> 3. **Never hide the `(untagged)` bucket.** Surface its exact percentage prominently at the top of every statement so it creates organizational pressure to enforce create-time `Deny` tagging policies.
+> 4. **Document and agree the shared-cost split.** Whether you use even, proportional-to-direct-spend, or usage-based allocation, consistency and transparency matter more than perfection.
+> 5. **Lead with unit economics and grant self-serve visibility.** Pair monthly `AmortizedCost` statements with `Cost Management Reader` access and unit-cost KPIs so teams own efficiency rather than resenting raw totals.
 
 > [!TIP]
 > **The Golden Rule of Showback and Chargeback:** Never graduate to **chargeback** while your `(untagged)` bucket is material or your shared-cost split is undocumented — prove allocation trust through repeatable **amortized showback** first, keep the `(untagged)` percentage explicitly visible rather than hiding it, and always pair cost statements with **unit economics** and scoped **Cost Management Reader** access so teams own efficiency rather than resenting raw totals.
+
+## Roadmap
+
+Visibility and optimization fail to stick if only the platform team looks at the bill. **Showback** and **chargeback** push cost ownership out to the product teams making daily architecture choices—turning month-end totals into actionable team efficiency statements.
+
+After this lecture you will be able to:
+- Distinguish **showback** from **chargeback** and apply the readiness criteria for moving between them.
+- Build a repeatable **AmortizedCost** showback pipeline grouped by `CostCenter` and `Environment`.
+- Compare **even**, **proportional**, and **usage-based** allocation methods for shared infrastructure and `(untagged)` spend.
+- Pair monthly statements with **unit economics** and scoped **Cost Management Reader** RBAC so teams can self-serve.
+
+> [!key]
+> Earn allocation trust through repeatable **AmortizedCost showback**—making `(untagged)` spend explicit, documenting shared-cost splits, and leading with **unit cost**—before ever moving real budget via chargeback.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -81,6 +102,12 @@ The right tool depends on scale: the portal's Cost Analysis with a `CostCenter` 
 ### The point is behavior change, not accounting
 
 The reason to do any of this is **module 00's culture shift**, made operational. A team that receives a monthly statement showing their dev environment costs more than their prod, or that their cost-per-customer is climbing, will **change its own behavior** — far more effectively than the platform team filing tickets. Showback works because it puts the number in front of the people who can act on it (the same principle as module 07's PR-time cost gate, just monthly instead of per-change). Two guardrails keep it healthy: **pair the report with the ability to act** (the team needs Cost Management Reader at their scope from module 01, and the optimization levers from modules 03–05, or the report is just blame), and **lead with unit economics, not raw totals** (module 00) — a team whose total grew because it doubled customers should be *celebrated*, and only a unit-cost view tells that story correctly. Showback done as "here's your bill, be cheaper" breeds resentment; showback done as "here's your efficiency, here's how to improve it, here's the lever" builds ownership.
+
+> [!model]
+> Think of **showback vs. chargeback like a restaurant receipt vs. an automatic payroll deduction**: showback hands each table a clear itemized receipt so everyone sees what they ordered and can adjust next time, while chargeback auto-debits their account—which only works without a fight once everyone trusts the itemization.
+
+> [!pitfall]
+> **Jumping straight to GL chargeback on `ActualCost` with a large hidden `(untagged)` pool.** Upfront RI spikes and unattributed legacy spend get billed to innocent teams, destroying credibility and stalling FinOps adoption for quarters.
 
 ---
 
@@ -768,6 +795,87 @@ Write down your answer to each question before expanding it — checking without
 8. Most likely **allocation quality** — a large untagged bucket or an undocumented/arbitrary shared-cost method, not a difficult team. The fix isn't to argue: shrink untagged going forward (track 17 `Deny`), **document and agree** the allocation method, stay at showback until trusted, and lead with unit cost.
 
 </details>
+
+---
+
+> [!cheatsheet] Showback and Chargeback — Master Cheat Sheet
+> ### 1. Showback Pipeline & Tag Roles
+> - **Query:** `az costmanagement query --type AmortizedCost --timeframe TheLastMonth` or scheduled `az costmanagement export`
+> - **Tags:** `CostCenter` (team attribution), `Environment` (`prod` vs. `dev`), `Owner` (report recipient), `Project` (service slice)
+> - **Shared Split Options:** Even (`Pool / N`), Proportional (`Pool * TeamDirect / TotalDirect`), Usage-Based (`Pool * TeamMetric / TotalMetric`)
+>
+> ### 2. Trust & Readiness Checklist
+> - [ ] Keep `(untagged)` percentage explicitly visible in every monthly statement (chargeback gate: `<5%`)
+> - [ ] Always use `AmortizedCost` so RI/Savings Plan purchases do not spike one team's month
+> - [ ] Grant each team `Cost Management Reader` at their resource group / subscription scope
+> - [ ] Lead every statement with unit economics (`$/1k requests`, `$/customer`) before raw dollar totals
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Why do most FinOps programs start with showback rather than jumping directly to chargeback?**  
+> Showback delivers most of the behavioral benefit—visibility and team ownership—with zero accounting overhead. Chargeback moves real budget/P&L money, so if `(untagged)` spend is high or shared-cost rules are disputed, teams spend energy fighting Finance over inaccurate bills instead of optimizing systems.
+
+> [!interview]
+> **How should you handle `(untagged)` and shared infrastructure costs in a monthly showback report?**  
+> Never silently hide `(untagged)` spend. Surface its exact percentage prominently at the top of the report to drive Track 17 `Deny` tag enforcement, and allocate genuinely shared infrastructure (e.g., shared AKS control planes or gateways) using a documented, agreed rule—such as **proportional to direct spend** or **usage-based** (pod CPU-hours / request counts).
+
+> [!interview]
+> **A product team's monthly spend jumped 40%, and leadership wants to flag them in showback. What must you check first?**  
+> Pair their `AmortizedCost` numerator with their business denominator (unit cost). If transactions doubled (+100%) while spend rose 40%, their unit cost actually dropped 30%—which should be celebrated as improved scaling efficiency rather than penalized.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Showback and Chargeback Quiz](/practice/quiz/learn-finops-06-showback-and-chargeback/).
+
+<details>
+<summary><strong>1. What is the core operational difference between showback and chargeback?</strong></summary>
+
+**Showback** reports each team's spend for transparency without moving money between budgets; **chargeback** actually bills the team's P&L/budget for their cloud usage.
+</details>
+
+<details>
+<summary><strong>2. Which Azure Cost Management billing type must showback exports use, and why?</strong></summary>
+
+**`AmortizedCost`**, so upfront Reserved Instance or Savings Plan purchases are distributed evenly across consuming hours rather than spiking one team's invoice day.
+</details>
+
+<details>
+<summary><strong>3. Which four Track 17 tags drive a complete showback report?</strong></summary>
+
+`CostCenter` (financial grouping), `Owner` (delivery target), `Environment` (`prod` vs. `dev` split), and `Project`/`Application` (workload sub-slicing).
+</details>
+
+<details>
+<summary><strong>4. Which shared-cost allocation method is fairest for a multi-tenant AKS cluster, and what telemetry does it require?</strong></summary>
+
+**Usage-based allocation**, which splits cluster cost proportionally by each namespace's pod CPU/memory requests or actual consumption from Track 12 observability.
+</details>
+
+<details>
+<summary><strong>5. Which Azure RBAC role gives a team self-serve visibility into their own scope without granting write/spend permissions?</strong></summary>
+
+**`Cost Management Reader`** assigned at the team's resource group or subscription scope.
+</details>
+
+<details>
+<summary><strong>6. What is the most common root cause when engineering teams dispute and ignore showback reports?</strong></summary>
+
+Poor **allocation quality**—a large `(untagged)` bucket or an undocumented, arbitrary shared-cost split that makes the numbers untrustworthy.
+</details>
+
+---
+
+## Summary
+
+- **Prove trust with showback first:** Start with informational monthly statements and defer GL chargeback until `(untagged)` spend is minimal (`<5%`) and allocation rules are agreed.
+- **Automate a repeatable `AmortizedCost` pipeline:** Use scheduled exports grouped by `CostCenter` and `Environment` so trends are consistent month over month.
+- **Confront shared and untagged spend openly:** Surface the `(untagged)` percentage explicitly and split shared pools using a documented proportional or usage-based rule.
+- **Empower teams to act:** Pair unit-cost framing with `Cost Management Reader` access and Module 03–05 optimization levers.
 
 ---
 

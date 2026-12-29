@@ -1,0 +1,213 @@
+{
+  "title": "Platform Engineering Capstone Synthesis",
+  "topic": "platform",
+  "difficulty": "advanced",
+  "module": "learn/24-platform-engineering/08-capstone-project/README.md",
+  "description": "End-to-end synthesis of all 24 tracks: landing-zone IaC, supply-chain gates, self-service portal, five-axis tenancy, platform self-SLOs, DR posture, and zero-leak teardown.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the recommended build strategy for the 24-track platform capstone?",
+      "options": [
+        { "id": "a", "text": "Build the smallest end-to-end vertical slice first (one HTTP service from portal to Healthy/Synced GitOps), then deepen layer by layer" },
+        { "id": "b", "text": "Write all 9 layers of YAML for 5 different languages before deploying anything" },
+        { "id": "c", "text": "Skip GitOps and deploy with manual `kubectl apply`" },
+        { "id": "d", "text": "Add security and observability only after onboarding 20 services" }
+      ],
+      "answer": ["a"],
+      "explanation": "Proving one complete vertical loop early catches integration issues before adding more complexity."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How do you prove that your landing-zone Azure Policy (Track 17) is actually enforced rather than merely assigned?",
+      "options": [
+        { "id": "a", "text": "Attempt to create a non-compliant resource (disallowed SKU, region, or public endpoint) and confirm it is denied" },
+        { "id": "b", "text": "Check that the Terraform file passes `terraform fmt`" },
+        { "id": "c", "text": "Read the policy JSON in Git" },
+        { "id": "d", "text": "Leave the policy in Audit mode" }
+      ],
+      "answer": ["a"],
+      "explanation": "Runtime negative testing proves the guardrail actively blocks non-compliant provisioning."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What must the golden-path CI pipeline do when a container image scan finds a HIGH or CRITICAL CVE?",
+      "options": [
+        { "id": "a", "text": "Fail the pipeline before pushing/signing so vulnerable images never reach deployment" },
+        { "id": "b", "text": "Log a warning and deploy to production anyway" },
+        { "id": "c", "text": "Delete the Git repository" },
+        { "id": "d", "text": "Disable Cosign signing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Security gates must be enforced automatically by the golden path, not treated as advisory."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How should the capstone prove supply-chain admission control (Track 18) at runtime?",
+      "options": [
+        { "id": "a", "text": "Attempt to deploy an unsigned image and verify the cluster admission webhook rejects it" },
+        { "id": "b", "text": "Only deploy signed images and assume unsigned ones would fail" },
+        { "id": "c", "text": "Check that Cosign is installed on your laptop" },
+        { "id": "d", "text": "Set Gatekeeper `enforcementAction: dryrun`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing an unsigned image against the admission controller proves `dryrun` wasn't accidentally left enabled."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What should happen when a developer submits a self-service request that violates a platform guardrail?",
+      "options": [
+        { "id": "a", "text": "Return a graceful rejection naming the violated policy, the plain-language reason, and the remediation path" },
+        { "id": "b", "text": "Dump a 300-line raw Terraform stack trace" },
+        { "id": "c", "text": "Silently ignore the request" },
+        { "id": "d", "text": "Provision the non-compliant resource anyway" }
+      ],
+      "answer": ["a"],
+      "explanation": "Graceful rejection (Module 03) turns policy enforcement into actionable Developer Experience."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "How do you prove Entra Workload Identity isolation (Track 16) between two scaffolded capstone services?",
+      "options": [
+        { "id": "a", "text": "Use Service A's federated identity to read Service B's Key Vault secret and verify it returns HTTP 403 Forbidden" },
+        { "id": "b", "text": "Share one Key Vault across all services" },
+        { "id": "c", "text": "Check that both pods are Running" },
+        { "id": "d", "text": "Store secrets in environment variables inside the Dockerfile" }
+      ],
+      "answer": ["a"],
+      "explanation": "A live 403 Forbidden on cross-tenant Key Vault access proves scoped identity boundaries."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which two distinct SLO sets must exist in a complete capstone IDP?",
+      "options": [
+        { "id": "a", "text": "A starter availability SLO for each hosted app (paging the app team) and a platform SLO for the scaffolder/portal (paging platform on-call)" },
+        { "id": "b", "text": "Two identical CPU usage alerts" },
+        { "id": "c", "text": "Only an SLO for AKS worker nodes" },
+        { "id": "d", "text": "Only an SLO for the Backstage UI CSS" }
+      ],
+      "answer": ["a"],
+      "explanation": "Dual-plane observability monitors both hosted workloads and the platform control plane itself."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "How should you verify the platform's own burn-rate alert during capstone acceptance?",
+      "options": [
+        { "id": "a", "text": "Intentionally break a platform component (e.g., scaffolder) and watch the fast-burn alert fire and route" },
+        { "id": "b", "text": "Read the YAML alert rule without running Prometheus" },
+        { "id": "c", "text": "Wait six months for a real outage" },
+        { "id": "d", "text": "Check `kubectl get pods` only" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forcing the alert to fire proves scrape labels, recording rules, and Alertmanager routing actually work."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the war story 'The All-Green Config Capstone That Failed Every Runtime Check', why did the platform burn-rate alert stay silent?",
+      "options": [
+        { "id": "a", "text": "The platform `ServiceMonitor` lacked the `release: prometheus` label required by Prometheus Operator's selector" },
+        { "id": "b", "text": "Prometheus cannot scrape Kubernetes services" },
+        { "id": "c", "text": "The scaffolder had 100% availability" },
+        { "id": "d", "text": "Alertmanager was deleted by Terraform" }
+      ],
+      "answer": ["a"],
+      "explanation": "A silent selector mismatch prevented Prometheus from scraping the platform SLI series."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: A capstone that renders clean YAML via `terraform validate` and Backstage without running negative runtime tests satisfies the acceptance checklist.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Config existence is not runtime enforcement; every guardrail, isolation boundary, and alert must be proven live."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "How does the capstone prove that un-isolated namespaces cannot be created on the shared cluster?",
+      "options": [
+        { "id": "a", "text": "Run a bare `kubectl create namespace rogue-ns` and confirm admission policy rejects it for missing required tenant labels/controls" },
+        { "id": "b", "text": "Ask developers politely not to run `kubectl create namespace`" },
+        { "id": "c", "text": "Delete `kube-apiserver`" },
+        { "id": "d", "text": "Only test namespace creation via Backstage" }
+      ],
+      "answer": ["a"],
+      "explanation": "Testing the bypass path directly proves Gatekeeper closes the un-governed namespace gap."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If the Backstage portal and its PostgreSQL database go down, what happens to already-running tenant microservices on AKS?",
+      "options": [
+        { "id": "a", "text": "Live tenant workloads keep running; only new self-service scaffolds and catalog lookups are impacted" },
+        { "id": "b", "text": "All AKS pods immediately crash" },
+        { "id": "c", "text": "Terraform deletes the resource group" },
+        { "id": "d", "text": "Argo CD uninstalls all applications" }
+      ],
+      "answer": ["a"],
+      "explanation": "Control-plane portal outages affect self-service onboarding, not the runtime data plane of deployed apps."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What must a platform DR posture (Track 22) document for Terraform state, GitOps repos, portal DB, and AKS?",
+      "options": [
+        { "id": "a", "text": "Failure blast radius, backup source of truth, target RTO/RPO, and concrete recovery method for each" },
+        { "id": "b", "text": "Only the Azure portal login URL" },
+        { "id": "c", "text": "A local `.tfstate` file on a laptop" },
+        { "id": "d", "text": "A promise that cloud regions never fail" }
+      ],
+      "answer": ["a"],
+      "explanation": "Because dozens of teams depend on the IDP, its own stateful components require explicit RTO/RPO recovery plans."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: If a public-facing service is scaffolded through the golden path, its Azure API Management route and default auth policy should be wired by the path rather than hand-built afterward.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "API gateway routing and baseline auth policies are part of the opinionated paved road."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why must final capstone cleanup sweep for APIM, Log Analytics workspaces, and `az keyvault list-deleted` after `az group delete`?",
+      "options": [
+        { "id": "a", "text": "Resources in other groups or soft-deleted Key Vaults can linger and keep accruing charges or block future names" },
+        { "id": "b", "text": "`az group delete` only deletes Kubernetes pods" },
+        { "id": "c", "text": "Azure charges extra for empty resource groups" },
+        { "id": "d", "text": "OpenCost requires deleted Key Vaults" }
+      ],
+      "answer": ["a"],
+      "explanation": "Verifying empty lists across groups and soft-delete states guarantees zero lingering Azure billing."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What proves that a service's cost is properly attributed on shared AKS nodes in the capstone?",
+      "options": [
+        { "id": "a", "text": "Mandatory `team`/`cost-center` tags combined with OpenCost/Kubecost usage-based breakdown per tenant namespace" },
+        { "id": "b", "text": "Dividing the total Azure bill equally by the number of employees" },
+        { "id": "c", "text": "Tagging only the ACR registry" },
+        { "id": "d", "text": "Running all services in the `default` namespace" }
+      ],
+      "answer": ["a"],
+      "explanation": "Tagging plus usage-based allocation closes the FinOps loop on shared Kubernetes clusters."
+    }
+  ]
+}

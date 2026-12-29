@@ -1,0 +1,213 @@
+{
+  "title": "Platform Adoption & Measuring Success",
+  "topic": "platform",
+  "difficulty": "intermediate",
+  "module": "learn/24-platform-engineering/07-platform-adoption-and-measuring-success/README.md",
+  "description": "Distinguishing vanity output metrics from genuine adoption, triangulating DORA/TTFD with SPACE surveys, crossing the adoption chasm, and running a discovery-driven roadmap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which metric is a **vanity output metric** rather than a genuine measure of platform success?",
+      "options": [
+        { "id": "a", "text": "Total number of Terraform modules and portal plugins shipped by the platform team" },
+        { "id": "b", "text": "Percentage of production deployments executed through the golden path in the last 30 days" },
+        { "id": "c", "text": "Time-to-first-deploy from service scaffold to production HTTP 200" },
+        { "id": "d", "text": "Self-service rate (requests completed without human tickets)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Output measures how busy the platform team was; adoption and DX outcomes measure whether developers actually get value."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why must quantitative flow metrics (DORA, TTFD) be paired with qualitative surveys (SPACE / DevEx)?",
+      "options": [
+        { "id": "a", "text": "Activity metrics miss developer satisfaction and surveys miss actual flow reality—triangulating both catches gaming and hidden friction" },
+        { "id": "b", "text": "DORA metrics cannot be computed from CI/GitOps data" },
+        { "id": "c", "text": "Surveys replace the need for monitoring" },
+        { "id": "d", "text": "Quantitative metrics are only useful for external marketing" }
+      ],
+      "answer": ["a"],
+      "explanation": "Triangulation prevents blind spots where numbers look green while developers hate using the platform."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "What is the **chasm** in a platform's adoption curve?",
+      "options": [
+        { "id": "a", "text": "The gap between curious early adopters and the pragmatic majority who only switch when the paved road clearly beats their status quo" },
+        { "id": "b", "text": "The network latency between two Azure regions" },
+        { "id": "c", "text": "The time between two Terraform applies" },
+        { "id": "d", "text": "A syntax error in `catalog-info.yaml`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Early adopters tolerate rough edges; the pragmatic majority requires low friction and a painless migration path."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why is an executive mandate forcing 100% portal registration often a dangerous anti-pattern?",
+      "options": [
+        { "id": "a", "text": "It creates compliance theater—empty catalog stubs on paper while teams keep shipping through shadow Jenkins/scripts" },
+        { "id": "b", "text": "It automatically deletes legacy pipelines" },
+        { "id": "c", "text": "It always improves developer satisfaction" },
+        { "id": "d", "text": "It eliminates the need for product discovery" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mandates mask an uncompetitive paved road and drive shadow infrastructure underground."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "What is Goodhart's law as applied to Developer Experience metrics?",
+      "options": [
+        { "id": "a", "text": "When a metric like deployment frequency becomes a target, teams can game it (e.g., trivial commits) while real delivery quality drops" },
+        { "id": "b", "text": "Deployment frequency always correlates 100% with happiness" },
+        { "id": "c", "text": "Metrics cannot be collected from Argo CD" },
+        { "id": "d", "text": "More Jira tickets always mean higher adoption" }
+      ],
+      "answer": ["a"],
+      "explanation": "Guard against Goodhart's law by pairing activity metrics with change failure rate and satisfaction counter-metrics."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which single survey question is the strongest qualitative signal of genuine platform product-market fit?",
+      "options": [
+        { "id": "a", "text": "'Would you be upset / miss the platform if it vanished tomorrow?'" },
+        { "id": "b", "text": "'How many YAML files did you edit this week?'" },
+        { "id": "c", "text": "'Do you know the names of all platform engineers?'" },
+        { "id": "d", "text": "'Have you read every line of the Terraform docs?'" }
+      ],
+      "answer": ["a"],
+      "explanation": "If developers would actively fight to keep the platform, it has genuinely become the path of least resistance."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which product actions help a platform cross the chasm to the pragmatic majority?",
+      "options": [
+        { "id": "a", "text": "Discovery interviews with non-adopters, automated brownfield migration tooling, and a lighthouse team case study" },
+        { "id": "b", "text": "Disabling SSH and banning all custom scripts immediately" },
+        { "id": "c", "text": "Building 15 new experimental plugins without talking to users" },
+        { "id": "d", "text": "Closing all support tickets as 'won't fix'" }
+      ],
+      "answer": ["a"],
+      "explanation": "Crossing the chasm is a product challenge focused on removing real migration and workflow friction."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What distinguishes a platform team's **product roadmap** from a **ticket queue**?",
+      "options": [
+        { "id": "a", "text": "A roadmap is prioritized by discovery data and adoption impact with versioned deprecations, whereas a ticket queue is reactive request servicing" },
+        { "id": "b", "text": "A roadmap never changes once written" },
+        { "id": "c", "text": "A ticket queue uses Git and a roadmap uses email" },
+        { "id": "d", "text": "Roadmaps forbid developer feedback" }
+      ],
+      "answer": ["a"],
+      "explanation": "Running a prioritized, discovery-driven roadmap keeps the platform team out of the service-desk trap."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How should a platform team retire an older golden-path template version without breaking product teams?",
+      "options": [
+        { "id": "a", "text": "Follow API-lifecycle discipline: publish a versioned deprecation timeline, provide migration tooling/docs, and support teams through the cutover" },
+        { "id": "b", "text": "Delete the old template repository on Friday afternoon" },
+        { "id": "c", "text": "Never deprecate anything and maintain 20 versions forever" },
+        { "id": "d", "text": "Force teams to rewrite their apps from scratch with no notice" }
+      ],
+      "answer": ["a"],
+      "explanation": "Versioned, migration-supported deprecation preserves developer trust."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "True or false: A golden path that only 2 of 40 teams use after 12 months should be investigated for fix, pivot, or sunset rather than defended as sunk cost.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Low adoption is objective product data—interview non-adopters and either fix the friction or sunset the capability."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the war story 'The 100% Mandated Platform That Nobody Used', what revealed the hidden failure?",
+      "options": [
+        { "id": "a", "text": "A SPACE survey and pipeline audit showed 54% of teams shipped real releases via shadow Jenkins while keeping empty catalog stubs" },
+        { "id": "b", "text": "The Backstage pod ran out of memory" },
+        { "id": "c", "text": "GitHub Actions was deprecated" },
+        { "id": "d", "text": "DORA change failure rate dropped to 0%" }
+      ],
+      "answer": ["a"],
+      "explanation": "Empty mandated `catalog-info.yaml` files masked widespread shadow pipelines and 3x ticket queues."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does **time-to-first-deploy (TTFD)** measure?",
+      "options": [
+        { "id": "a", "text": "Elapsed time from scaffolding a new service to its first successful production deployment" },
+        { "id": "b", "text": "How long `npm install` takes on a CI runner" },
+        { "id": "c", "text": "Time between two incident postmortems" },
+        { "id": "d", "text": "Duration of a quarterly roadmap meeting" }
+      ],
+      "answer": ["a"],
+      "explanation": "TTFD is the headline Developer Experience metric capturing end-to-end onboarding friction."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which DORA metrics can a platform's golden path most directly improve vs. those heavily influenced by app teams?",
+      "options": [
+        { "id": "a", "text": "Platform directly improves lead time and deployment frequency; change failure rate also depends heavily on app code and tests" },
+        { "id": "b", "text": "Platform only affects MTTR and never lead time" },
+        { "id": "c", "text": "Platform controls business logic bug rates" },
+        { "id": "d", "text": "DORA metrics do not apply to internal platforms" }
+      ],
+      "answer": ["a"],
+      "explanation": "Consistent CI/GitOps templates accelerate delivery flow, while app teams still own domain correctness."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "True or false: If deployment frequency doubles right after becoming an OKR while developer satisfaction drops, Goodhart's law gaming is likely occurring.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Diverging activity and satisfaction signals indicate teams may be splitting commits or gaming CI triggers."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "When conducting a discovery interview with a non-adopting team, what is the primary goal?",
+      "options": [
+        { "id": "a", "text": "Uncover their real delivery friction and migration blockers without pitching the platform" },
+        { "id": "b", "text": "Convince them to sign an audit compliance waiver" },
+        { "id": "c", "text": "Demo every feature in the portal" },
+        { "id": "d", "text": "Assign them a Jira ticket to migrate by Friday" }
+      ],
+      "answer": ["a"],
+      "explanation": "Listening to non-adopters reveals why the paved road is not yet the path of least resistance."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does a falling platform ticket volume paired with rising active golden-path deployments indicate?",
+      "options": [
+        { "id": "a", "text": "High self-service rate—teams are onboarding and shipping without waiting on human platform interventions" },
+        { "id": "b", "text": "The ticketing system is broken" },
+        { "id": "c", "text": "Developers stopped writing code" },
+        { "id": "d", "text": "The platform should be sunset immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Rising active adoption alongside falling support tickets is the hallmark of a healthy self-service product."
+    }
+  ]
+}

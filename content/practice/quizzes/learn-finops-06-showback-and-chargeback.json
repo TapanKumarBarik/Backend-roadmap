@@ -1,0 +1,213 @@
+{
+  "title": "Showback and Chargeback",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/21-cost-management-and-finops/06-showback-and-chargeback/README.md",
+  "description": "Showback vs. chargeback maturity, Track 17 tag-driven CostCenter grouping, shared/untagged pool allocation, AmortizedCost exports, and unit-cost framing.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the key difference between showback and chargeback?",
+      "options": [
+        { "id": "a", "text": "Showback reports spend to teams for visibility without moving budgets; chargeback actually bills each team's budget/P&L" },
+        { "id": "b", "text": "Showback uses ActualCost; chargeback uses Spot pricing" },
+        { "id": "c", "text": "Showback is only for storage; chargeback is only for VMs" },
+        { "id": "d", "text": "There is no difference; both move GL funds automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "Showback provides informational accountability with low friction, whereas chargeback executes internal financial billing."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why should almost every organization start with showback before attempting chargeback?",
+      "options": [
+        { "id": "a", "text": "Visibility alone drives behavior change while letting you prove tag allocation accuracy and shared-cost rules before moving real money" },
+        { "id": "b", "text": "Azure forbids chargeback during the first year" },
+        { "id": "c", "text": "Showback automatically deletes untagged resources" },
+        { "id": "d", "text": "Chargeback does not support `CostCenter` tags" }
+      ],
+      "answer": ["a"],
+      "explanation": "Moving real budget on shaky or disputed allocation triggers Finance-vs-Engineering conflict."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Which Track 17 tag serves as the primary group-by key attributing direct cloud spend to a team's financial code?",
+      "options": [
+        { "id": "a", "text": "CostCenter" },
+        { "id": "b", "text": "GitCommit" },
+        { "id": "c", "text": "DataClassification" },
+        { "id": "d", "text": "Region" }
+      ],
+      "answer": ["a"],
+      "explanation": "`CostCenter` maps spend to a team's financial code, while `Owner`, `Environment`, and `Project` add routing and sub-slicing."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the honest way to handle the `(untagged)` spend bucket in a monthly showback report?",
+      "options": [
+        { "id": "a", "text": "Surface its exact percentage prominently in the report and split it via an agreed rule while enforcing create-time `Deny` tagging going forward" },
+        { "id": "b", "text": "Silently drop untagged rows so the report totals 100% attributed" },
+        { "id": "c", "text": "Assign 100% of untagged spend to whichever team has the lowest bill" },
+        { "id": "d", "text": "Switch the report to `ActualCost`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Making `(untagged)` visible creates organizational pressure to shrink the allocation gap rather than hiding it."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which three methods are commonly used to allocate genuinely shared infrastructure costs (like a shared gateway or AKS control plane)?",
+      "options": [
+        { "id": "a", "text": "Even split, proportional to direct spend, and usage-based" },
+        { "id": "b", "text": "Random lottery, alphabetical order, and headcount" },
+        { "id": "c", "text": "ActualCost spike, Spot eviction, and Archive tiering" },
+        { "id": "d", "text": "Manual guesswork each month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Any of the three can work if agreed openly, documented, and applied consistently."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which shared-cost allocation method is fairest for a multi-tenant AKS cluster, and what telemetry does it require?",
+      "options": [
+        { "id": "a", "text": "Usage-based allocation, requiring per-namespace pod CPU/memory request or usage metrics from observability" },
+        { "id": "b", "text": "Even split, requiring zero telemetry" },
+        { "id": "c", "text": "Proportional to VM disk size" },
+        { "id": "d", "text": "Charging only the team that created the cluster" }
+      ],
+      "answer": ["a"],
+      "explanation": "Usage-based allocation ties shared cluster cost directly to each team's workload footprint and rightsizing discipline."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why must a monthly showback pipeline query `AmortizedCost` instead of `ActualCost`?",
+      "options": [
+        { "id": "a", "text": "AmortizedCost distributes RI and Savings Plan purchases evenly across consuming hours instead of spiking one team's bill on purchase day" },
+        { "id": "b", "text": "ActualCost excludes storage accounts" },
+        { "id": "c", "text": "AmortizedCost automatically adds a 20% discount" },
+        { "id": "d", "text": "ActualCost cannot group by `CostCenter`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Using ActualCost dumps upfront commitment purchases onto whichever month/team happened to carry the billing tag."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What does grouping a showback query by both `CostCenter` and `Environment` reveal?",
+      "options": [
+        { "id": "a", "text": "Each team's `prod` vs. `dev`/`staging` split, exposing oversized non-production environments" },
+        { "id": "b", "text": "Which Kubernetes pods lack liveness probes" },
+        { "id": "c", "text": "Whether Spot VMs were evicted" },
+        { "id": "d", "text": "The exact Terraform plan diff" }
+      ],
+      "answer": ["a"],
+      "explanation": "Seeing that `dev` costs nearly as much as `prod` immediately prompts scale-to-zero and cleanup actions."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Team A's monthly spend rose 40% ($10k -> $14k) while completed requests doubled (100M -> 200M). How should showback frame this?",
+      "options": [
+        { "id": "a", "text": "Celebrate a 30% improvement in unit cost ($0.10 -> $0.07 per 1k requests) rather than penalizing raw dollar growth" },
+        { "id": "b", "text": "Penalize Team A for exceeding last month's raw total" },
+        { "id": "c", "text": "Hide the request count from the statement" },
+        { "id": "d", "text": "Move Team A to chargeback immediately" }
+      ],
+      "answer": ["a"],
+      "explanation": "Leading with unit economics prevents punishing teams for healthy business growth."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which Azure CLI command schedules a recurring monthly CSV export of cost data to Blob storage for repeatable showback?",
+      "options": [
+        { "id": "a", "text": "az costmanagement export create --recurrence Monthly ..." },
+        { "id": "b", "text": "az consumption budget create" },
+        { "id": "c", "text": "az advisor recommendation list" },
+        { "id": "d", "text": "az graph query" }
+      ],
+      "answer": ["a"],
+      "explanation": "Scheduled exports feed automated scripts or BI dashboards identically every month."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Azure RBAC role should accompany showback statements so teams can inspect their own costs between monthly reports?",
+      "options": [
+        { "id": "a", "text": "Cost Management Reader at the team's resource group or subscription scope" },
+        { "id": "b", "text": "Subscription Owner" },
+        { "id": "c", "text": "Global Administrator" },
+        { "id": "d", "text": "Storage Blob Data Owner" }
+      ],
+      "answer": ["a"],
+      "explanation": "`Cost Management Reader` provides read-only cost visibility without granting resource modification rights."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Graduating to GL chargeback is safe when 25% of subscription spend is `(untagged)` as long as you split it evenly across all teams.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A 25% untagged bucket guarantees billing disputes because compliant teams end up paying for other teams' untagged resources."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why is repeatability more important than bespoke spreadsheet formatting in a showback pipeline?",
+      "options": [
+        { "id": "a", "text": "Regenerating statements identically every month builds trust so teams believe month-over-month trends are real" },
+        { "id": "b", "text": "Spreadsheets cannot sum decimal numbers" },
+        { "id": "c", "text": "Azure deletes Cost Management data after 24 hours" },
+        { "id": "d", "text": "Repeatability disables Azure Policy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Changing report definitions every month invites disputes; deterministic exports establish credibility."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which Track 17 tag tells your automated showback distribution script who should receive a team's monthly statement?",
+      "options": [
+        { "id": "a", "text": "Owner" },
+        { "id": "b", "text": "Environment" },
+        { "id": "c", "text": "Sku" },
+        { "id": "d", "text": "CreatedDate" }
+      ],
+      "answer": ["a"],
+      "explanation": "The `Owner` tag maps each `CostCenter` statement to an accountable person or team channel."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A team stops engaging with showback because 'half our stuff isn't in here and the shared fee feels arbitrary.' What is the right fix?",
+      "options": [
+        { "id": "a", "text": "Enforce create-time tags going forward, document/agree the shared split openly, stay at showback until trusted, and lead with unit cost" },
+        { "id": "b", "text": "Force immediate chargeback so they have to pay anyway" },
+        { "id": "c", "text": "Remove the `(untagged)` line from the report" },
+        { "id": "d", "text": "Stop sending cost data to engineering entirely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Showback fails on allocation trust, not math—fix tagging and agree the split before expecting behavior change."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Many mature FinOps organizations deliberately stay at showback permanently instead of moving to chargeback.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "If visibility and unit-cost ownership already drive the right engineering behavior, showback avoids internal accounting overhead."
+    }
+  ]
+}

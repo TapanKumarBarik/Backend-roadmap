@@ -1,11 +1,32 @@
 # Reservations, Savings Plans, and Spot
 
-> **Prerequisites:** Cost allocation and amortized vs. actual views (Module 01), rightsizing distributions (Module 03), cleanup (Module 04), and AKS node pools/autoscaler (Track 07).  
-> **Estimated Reading Time:** 35 minutes  
-> **Target Audience:** Backend Engineers, Platform Engineers, Cloud Architects, FinOps Practitioners.
+<!-- hero: hld -->
+**Track 21: Cost Management & FinOps · Lesson 6 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [03-rightsizing-compute-workloads](../03-rightsizing-compute-workloads/README.md), [04-storage-and-data-cost-optimization](../04-storage-and-data-cost-optimization/README.md), [07-kubernetes-and-aks](../../07-kubernetes-and-aks/README.md)
+
+> [!sixty]
+> 1. **Rightsize first, commit second.** Locking in a Reserved Instance before rightsizing strands your commitment on capacity you no longer run.
+> 2. **Reserved Instances trade shape flexibility for maximum discount.** Lock a 1–3 year RI (~40–60% off) only for workloads whose SKU family and region will stay fixed.
+> 3. **Savings Plans lock hourly spend, not resource shape.** Commit to `$X/hour` (~30–50% off) for steady workloads whose SKU, region, or compute service may evolve.
+> 4. **Spot trades reliability for 60–90% savings.** Use Spot with `NoSchedule` taints and a non-Spot baseline floor exclusively for stateless, interruptible, or re-runnable work.
+> 5. **Switch to Amortized Cost as soon as you commit.** Actual Cost spikes on purchase day and shows misleading zeros afterward; only Amortized Cost reflects true daily rate and utilization.
 
 > [!TIP]
 > **The Golden Rule of Commitments and Spot:** Always **rightsize first, then commit** (`Module 03` before `Module 05`), choose **Reserved Instances** only when a specific shape is locked for years, choose **Savings Plans** for steady spend whose SKU or region may evolve, run **Spot** exclusively for interruptible workloads behind a safe on-demand/reserved baseline floor, and analyze every commitment solely on the **amortized** cost view.
+
+## Roadmap
+
+Rightsizing and orphan cleanup eliminate wasted capacity, but you still pay full Pay-As-You-Go rates for the compute you genuinely need 24/7. Azure's rate instruments can cut that bill by 40–90%, yet picking the wrong commitment locks you into paying for unused capacity for years.
+
+After this lecture you will be able to:
+- Match workload stability and interruptibility to **Reserved Instances**, **Savings Plans**, **Spot**, or **PAYG**.
+- Sequence **rightsizing before committing** so shape changes do not strand multi-year reservations.
+- Design a **mixed AKS node-pool architecture** using Spot taints and an on-demand/reserved baseline floor.
+- Evaluate commitment break-even and utilization using the **Amortized Cost** view.
+
+> [!key]
+> Layer your compute rate instruments by stability: **RIs** for the immovable core, **Savings Plans** for the evolving baseline, **Spot** for interruptible bursts behind a safe floor, and **PAYG** for genuine spikes—always measured in **Amortized Cost**.
+
+<!-- play: learn-finops-unit-lab -->
 
 ---
 
@@ -72,6 +93,12 @@ The rule of thumb: **RI for a shape you're certain won't change (max discount); 
 Put the three on one axis of **how much you're willing to give up for the discount**.
 
 The decision procedure: (1) **rightsize first** (module 03) so you commit to the *correct* size; (2) identify your **always-on baseline** vs. your **variable** vs. your **interruptible** load; (3) cover the interruptible part with **Spot**, the stable-and-fixed part with **RIs**, and the stable-but-evolving remainder with a **Savings Plan**; (4) leave genuinely spiky/short-lived load on **PAYG**. Model the **break-even** before committing — a 1-year commitment only pays off if you'll actually run that workload for most of the term; if there's real doubt, a shorter term or a Savings Plan's flexibility is the safer bet. This is module 00's "value, not just savings" again: the biggest discount on capacity you won't use is negative value.
+
+> [!model]
+> Think of **commitment layering like leasing vs. ride-sharing a delivery fleet**: **Reserved Instances** are a multi-year lease on an exact truck model for a fixed route, a **Savings Plan** is a guaranteed monthly fleet spend across any vehicle type, **Spot** is cheap standby cargo space that can be bumped with 30 seconds' notice, and **PAYG** is an on-demand rental for holiday spikes.
+
+> [!pitfall]
+> **Buying a 3-year Reserved Instance before rightsizing (or putting critical APIs on an untainted Spot pool).** Reversing the Module 03 → Module 05 sequence strands commitments on oversized shapes, while untainted Spot pools cause simultaneous pod evictions during regional capacity reclaims.
 
 ---
 
@@ -641,6 +668,88 @@ Closed-book. Don't reopen modules 00–05 or earlier tracks while attempting the
 10. **Measurement:** module 01 (before/after amortized cost). **Change:** modules 03/04/05 (rightsize/cleanup/tier/commit/Spot). **Judgment:** module 03/00 (read the distribution and SLO so the change is safe, value not just savings). **Guardrail:** module 02 (a budget/alert that would catch it regressing). The sentence is only true when all four are present.
 
 </details>
+
+---
+
+> [!cheatsheet] Reservations, Savings Plans, and Spot — Master Cheat Sheet
+> ### 1. Commitment & Capacity Selection Rules
+> - **Reserved Instance (RI):** Lock 1–3 yr SKU + region (~40–60% off) for immovable 24/7 cores (production DBs, fixed baselines)
+> - **Savings Plan:** Lock 1–3 yr hourly spend (~30–50% off) across SKUs/regions/services for evolving steady baselines
+> - **Spot:** Spare capacity (~60–90% off, ~30s eviction) for stateless, batch, CI, or queue workers behind a safe floor
+> - **PAYG:** 0% commitment for unpredictable bursts below break-even months (`12 * (1 - discount)`)
+>
+> ### 2. Safe Commitment & Spot Checklist
+> - [ ] Complete Module 03 rightsizing *before* purchasing any RI or Savings Plan
+> - [ ] Switch all Cost Analysis and showback queries to `AmortizedCost` once commitments are active
+> - [ ] Taint AKS Spot node pools (`kubernetes.azure.com/scalesetpriority=spot:NoSchedule`) and maintain a non-Spot baseline pool
+> - [ ] Poll IMDS Scheduled Events (`169.254.169.254`) in Spot workloads to handle 30s `Preempt` graceful drains
+
+---
+
+## Interview questions
+
+> [!interview]
+> **When would you choose an Azure Savings Plan over a Reserved Instance, and how does this interact with rightsizing?**  
+> Choose a **Savings Plan** when your steady compute spend is predictable for 1–3 years but the underlying VM SKU family, region, or compute service may evolve. Unlike an RI (which locks a specific resource shape), a Savings Plan commits to an hourly dollar spend and automatically applies discounts across SKUs—meaning you can rightsize from `D4s_v5` to `D2s_v5` or shift families without stranding the commitment.
+
+> [!interview]
+> **How do you safely run production workloads alongside Spot VMs in AKS?**  
+> Use a **mixed node-pool architecture**: keep a dedicated on-demand or RI/Savings-Plan-backed baseline pool for system add-ons, stateful services, and critical API replicas, and add an autoscaled-from-zero (`min-count 0`) Spot pool tainted with `kubernetes.azure.com/scalesetpriority=spot:NoSchedule`. Only stateless, idempotent, or re-runnable pods carry the matching `toleration`, ensuring a regional Spot eviction storm cannot take down the critical floor.
+
+> [!interview]
+> **After purchasing a 3-year Reserved Instance, why does your daily Actual Cost chart show a massive spike followed by near-zero VM charges?**  
+> In `ActualCost`, Azure records the upfront commitment purchase on the invoice day and bills covered hourly usage at `$0`. You must switch Cost Analysis and showback exports to **`AmortizedCost`**, which spreads the commitment evenly across every consumed hour and surfaces any unused reservation capacity.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Reservations, Savings Plans, and Spot Quiz](/practice/quiz/learn-finops-05-reservations-savings-spot/).
+
+<details>
+<summary><strong>1. Why must you always rightsize workloads (Module 03) before purchasing a Reserved Instance?</strong></summary>
+
+RIs lock you into a specific resource shape and VM family for 1–3 years; if you rightsize afterward (especially across families), you can strand the commitment on capacity you no longer run.
+</details>
+
+<details>
+<summary><strong>2. What is the fundamental difference between what an RI commits to and what a Savings Plan commits to?</strong></summary>
+
+An RI commits to a **specific resource shape** (SKU family + region), whereas a Savings Plan commits to a **fixed hourly spend** across eligible SKUs, regions, and services.
+</details>
+
+<details>
+<summary><strong>3. Which Azure CLI flag on `az vm create --priority Spot` preserves the OS/data disk on eviction so a job can resume later?</strong></summary>
+
+`--eviction-policy Deallocate` (whereas `Delete` destroys the VM and disks).
+</details>
+
+<details>
+<summary><strong>4. Why does `max-price -1` reduce Spot evictions compared to a fixed low price cap?</strong></summary>
+
+Setting `--max-price -1` tells Azure you will pay up to the on-demand rate, so your Spot VM is only evicted for **capacity** pressure, not minor Spot price fluctuations.
+</details>
+
+<details>
+<summary><strong>5. How does RI instance-size flexibility help if you downsize a `D8s_v5` VM to `D2s_v5`?</strong></summary>
+
+Within the same VM series group and region, a `D8s_v5` RI can automatically cover smaller `Dv5` instances (e.g., four `D2s_v5`s), though changing VM families (`D` to `E`) or regions breaks the match.
+</details>
+
+<details>
+<summary><strong>6. Which metadata endpoint can a Spot VM poll to catch Azure's ~30-second eviction notice?</strong></summary>
+
+The Azure Instance Metadata Service (IMDS) Scheduled Events endpoint at `http://169.254.169.254/metadata/scheduledevents?api-version=2020-07-01` (looking for `Preempt`).
+</details>
+
+---
+
+## Summary
+
+- **Rightsize first, then layer commitments:** Eliminate over-provisioning in Module 03 before locking in 1–3 year rates.
+- **Match the instrument to stability:** Use **RIs** for fixed-shape 24/7 cores, **Savings Plans** for evolving steady spend, **Spot** (with taints and a safe floor) for interruptible work, and **PAYG** for unpredictable spikes.
+- **Model break-even honestly:** Never commit above your steady floor—unused commitment is negative value.
+- **Always use `AmortizedCost`:** Active commitments distort `ActualCost`; amortized views are mandatory for daily tracking and showback.
 
 ---
 

@@ -1,11 +1,34 @@
 # Capstone Project: Build a Golden-Path Internal Developer Platform
 
-> **Prerequisites:** All prior curriculum tracks ([Track 01](../../01-linux/README.md) through [Track 23](../../23-performance-and-load-testing/README.md)) and Platform Engineering Modules 00–07.  
-> **Estimated Reading Time:** 4–8 hours (end-to-end capstone build and verification)  
-> **Target Audience:** Graduating Platform Engineers, Cloud Architects, Senior SREs.
+<!-- hero: hld -->
+**Track 24: Platform Engineering · Lesson 9 of 9** · Prerequisites: All Curriculum Tracks (`learn/01-linux` through `learn/23-performance-and-load-testing`) and Platform Engineering Lessons 1–8 (`learn/24-platform-engineering`)
+
+> [!sixty]
+> 1. **Synthesize all 24 tracks into one self-service vertical slice.** Start with one HTTP service golden path flowing from portal form to `Healthy`/`Synced` GitOps deployment before adding deeper layers.
+> 2. **Prove runtime enforcement, never just clean config.** Test negative paths live: block a HIGH/CRITICAL CVE in CI, reject an unsigned image at admission, fail cross-tenant `curl` and Key Vault reads (`403`), and force the platform's own burn-rate alert to fire.
+> 3. **Bake security, identity, and FinOps tags into the template.** Entra Workload Identity, APIM auth policies, OTel, starter SLOs, and `team`/`cost-center` tags must arrive automatically—never bolted on manually afterward.
+> 4. **Monitor the platform itself and document its DR posture.** Maintain separate SLOs for the scaffolder/portal and state explicit RTO/RPO recovery steps for Terraform state, GitOps repos, portal DB, and AKS.
+> 5. **Execute a zero-leak Azure teardown.** Inventory and delete resource groups, APIM, Log Analytics, and soft-deleted Key Vaults once acceptance proofs are recorded.
 
 > [!TIP]
 > **The Golden Rule of the Platform Capstone:** Build the **smallest end-to-end vertical slice first**—one self-service HTTP golden path flowing cleanly from developer portal form to GitOps `Healthy`/`Synced` deployment with real admission guardrails, isolated tenancy, observability, and FinOps tags—and prove every control at runtime rather than accumulating unverified YAML.
+
+---
+
+## Roadmap
+
+Every prior track built one layer of a modern cloud stack in isolation; this capstone asks you to compose them into a single self-service Internal Developer Platform that another engineer can use without knowing all 23 tracks underneath. You will build one complete golden path on Azure (or kind + documented Azure design) and prove every security, tenancy, observability, and resilience control at runtime.
+
+After this lecture you will be able to:
+- Stand up a landing-zone-governed platform environment with remote Terraform state and enforcing Azure Policy guardrails.
+- Wire a self-service portal template that emits a hardened container, CVE-scanning/Cosign-signing CI, GitOps `Application`, Entra Workload Identity, APIM route, OTel, starter SLO, and FinOps tags.
+- Enforce five-axis multi-tenancy and graceful policy rejections at admission time, verified by live negative runtime tests.
+- Validate the platform's own self-monitoring SLOs, documented DR posture (RTO/RPO), and zero-leak cloud resource teardown.
+
+> [!key]
+> Build one vertical end-to-end golden path first, bake security/observability/tenancy into the defaults, and prove every control with live negative runtime tests.
+
+<!-- play: learn-container-scale-lab -->
 
 ---
 
@@ -51,6 +74,12 @@ flowchart TD
 
     Sources --> Argo --> Runtime --> Obs
 ```
+
+> [!model]
+> Think of **vertical-slice capstone delivery** like **building a working subway line between two stations before excavating the whole city**: one complete track with power, signaling, fare gates, and emergency brakes proves every system integrates end-to-end, whereas laying ten unpowered tunnels in parallel hides broken interfaces until the end.
+
+> [!pitfall]
+> **Equating `terraform apply` and `Synced` YAML with runtime enforcement.** Leaving Gatekeeper in `dryrun`, running on a CNI that ignores `NetworkPolicy`, or missing a Prometheus `ServiceMonitor` label produces an all-green dashboard while unsigned images, cross-tenant probes, and silent platform outages pass unnoticed—always execute negative runtime probes.
 
 ---
 
@@ -466,6 +495,92 @@ Verify that your platform has two clearly separated SLO sets (hosted service ava
 After running `az group delete --yes --no-wait`, verify `az group list -o table`, `az aks list -o table`, `az apim list -o table`, `az monitor log-analytics workspace list -o table`, and `az keyvault list-deleted -o table` all return clean/empty results so no lingering public IPs, nodes, or APIM gateways keep accruing charges.
 
 </details>
+
+---
+
+> [!cheatsheet] Platform Engineering Capstone — Master Cheat Sheet
+> ### 1. End-to-End Golden Path Layers
+> - **Landing Zone & IaC**: Remote Terraform state + Azure Policy (`Deny` non-compliant SKUs/regions/public endpoints).
+> - **Supply Chain & GitOps**: Multi-stage Dockerfile, Trivy CVE fail gate, SBOM, Cosign signing, Argo CD `Healthy`/`Synced`.
+> - **Front Door & Safety**: Backstage/CLI self-service form, catalog owner, TechDocs, graceful policy rejection messages.
+> - **Identity, Mesh & FinOps**: Federated Entra UAMI, APIM auth route, five-axis namespace bundle, OpenCost showback.
+>
+> ### 2. Mandatory Negative Runtime Proofs
+> - **Supply Chain**: CI fails on HIGH/CRITICAL CVE; admission rejects unsigned image.
+> - **Tenancy**: Bare `kubectl create namespace` blocked; cross-tenant `curl` times out; cross-vault read returns `403`.
+> - **Platform SRE**: Breaking scaffolder triggers platform fast-burn alert route in Alertmanager.
+>
+> ### 3. Resilience & Teardown Checklist
+> - [ ] DR runbook documents RTO/RPO and recovery steps for TF state, GitOps repo, portal DB, and AKS
+> - [ ] `az group delete --yes --no-wait` executed and soft-deleted Key Vaults purged
+> - [ ] `az group list`, `az aks list`, `az apim list`, and `az keyvault list` all return empty
+
+---
+
+## Interview questions
+
+> [!interview]
+> **Walk me through what happens under the hood when a developer clicks "Create Service" on your golden-path IDP.**  
+> The portal scaffolder validates inputs against guardrails, creates a Git repository from the template (hardened Dockerfile, OTel SDK, starter SLO, CI/CD, GitOps `Application`, Terraform tenant module), registers the service in the catalog, provisions a five-axis isolated namespace + Entra Workload Identity + APIM route, and hands off to CI (build, Trivy scan, SBOM, Cosign sign) and Argo CD for `Healthy`/`Synced` deployment.
+
+> [!interview]
+> **How do you prove during a capstone review that your platform security and observability controls actually work?**  
+> Run **negative runtime tests** rather than showing YAML: push a vulnerable image to verify CI fails, deploy an unsigned pod and a bare namespace to verify Gatekeeper denies both, run a cross-tenant `curl` and Key Vault read to verify timeout and `403 Forbidden`, and intentionally break the scaffolder to watch the platform's own burn-rate alert fire.
+
+> [!interview]
+> **How do you design disaster recovery for the IDP itself when dozens of teams depend on it?**  
+> Separate live workload availability from control-plane outages, then assign explicit RTO/RPO and recovery procedures to each stateful dependency: versioned remote Terraform state blobs, mirrored GitOps repositories, automated PITR backups for the Backstage catalog database, and declarative IaC + GitOps reconciliation to rebuild the AKS cluster.
+
+---
+
+## Quiz
+
+Test your understanding with these 6 quick questions, or take the full [16-question Platform Capstone Synthesis Quiz](/practice/quiz/learn-plat-08-capstone-project/).
+
+<details>
+<summary><strong>1. Why should you build a single vertical end-to-end slice before adding extra platform features?</strong></summary>
+
+One working golden path from portal form to `Healthy`/`Synced` runtime with real guardrails, SLOs, and tenancy proves all integration boundaries early instead of leaving ten half-wired layers.
+</details>
+
+<details>
+<summary><strong>2. Name three negative runtime tests required to prove capstone security and isolation.</strong></summary>
+
+(1) CI pipeline failing on a HIGH/CRITICAL CVE image, (2) admission control rejecting an unsigned image or bare `kubectl create namespace`, and (3) cross-tenant `curl` timing out and cross-tenant Key Vault read returning `403 Forbidden`.
+</details>
+
+<details>
+<summary><strong>3. What caused the "All-Green Config" capstone in the war story to fail runtime checks?</strong></summary>
+
+Gatekeeper was left in `enforcementAction: dryrun`, the CNI did not enforce `NetworkPolicy`, and the platform `ServiceMonitor` lacked the label required by Prometheus Operator's selector.
+</details>
+
+<details>
+<summary><strong>4. Why must the platform itself have a documented DR posture with RTO/RPO targets?</strong></summary>
+
+Because the platform's Terraform state, GitOps repository, portal database, and cluster are critical dependencies for every product team's delivery and recovery.
+</details>
+
+<details>
+<summary><strong>5. What is the difference between a hosted service's SLO and the platform's own SLO?</strong></summary>
+
+The hosted service's SLO tracks end-user availability/latency (paging the app team), while the platform's SLO tracks scaffolder/portal/provisioning outcomes (paging the platform on-call).
+</details>
+
+<details>
+<summary><strong>6. True or False: Running `az group delete` on the main platform resource group guarantees zero lingering Azure charges.</strong></summary>
+
+False. APIM instances, Log Analytics workspaces, tenant resource groups, and soft-deleted Key Vaults can survive or remain in other groups, so you must sweep and confirm empty resource lists.
+</details>
+
+---
+
+## Summary
+
+- **Synthesize vertically first**: prove one complete HTTP golden path from self-service portal to `Healthy`/`Synced` GitOps before expanding scope.
+- **Security, identity, and FinOps are path defaults**: automated Trivy/Cosign gates, Gatekeeper admission, Entra Workload Identity, APIM routes, and cost tags ship with every service.
+- **Verify negative runtime paths**: never trust `dryrun` configs or static YAML—prove every denial, `403`, timeout, and burn-rate alert live.
+- **Own platform resilience and cleanup**: document RTO/RPO recovery for platform state and verify an empty Azure subscription after teardown.
 
 ---
 

@@ -1,0 +1,213 @@
+{
+  "title": "Cost as a CI/CD Gate",
+  "topic": "azure",
+  "difficulty": "intermediate",
+  "module": "learn/21-cost-management-and-finops/07-cost-as-a-cicd-gate/README.md",
+  "description": "Shifting cost left into pull requests with Terraform plan JSON, Infracost diff, usage files, OPA/Rego threshold gates, and Azure Policy Deny backstops.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does 'shifting cost left' mean in a FinOps practice?",
+      "options": [
+        { "id": "a", "text": "Surfacing infrastructure cost deltas inside the pull request before merge, when SKU and count choices are still cheap to change" },
+        { "id": "b", "text": "Moving all cloud bills to the Finance department's spreadsheet" },
+        { "id": "c", "text": "Running `az costmanagement query` only at quarter-end" },
+        { "id": "d", "text": "Deleting production resources before testing" }
+      ],
+      "answer": ["a"],
+      "explanation": "PR-time feedback reaches engineers at the exact moment infrastructure decisions are being made."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which artifact does Infracost read to calculate a plan-time cost estimate without touching live cloud resources?",
+      "options": [
+        { "id": "a", "text": "A JSON-serialized Terraform plan (`terraform show -json tf.plan > plan.json`)" },
+        { "id": "b", "text": "Live Azure Monitor CPU metrics" },
+        { "id": "c", "text": "The monthly PDF invoice from Azure" },
+        { "id": "d", "text": "Kubernetes pod logs" }
+      ],
+      "answer": ["a"],
+      "explanation": "A Terraform plan declaratively specifies SKUs, disk sizes, counts, and regions, requiring zero Azure credentials to price."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why should a CI PR comment run `infracost diff --compare-to` rather than `infracost breakdown` alone?",
+      "options": [
+        { "id": "a", "text": "`infracost diff` isolates the net monthly cost delta introduced by that PR relative to the base branch" },
+        { "id": "b", "text": "`infracost breakdown` cannot read JSON files" },
+        { "id": "c", "text": "`infracost diff` automatically purchases Reserved Instances" },
+        { "id": "d", "text": "`infracost diff` hides cost increases" }
+      ],
+      "answer": ["a"],
+      "explanation": "Showing `+$210/mo` on the PR diff is immediately actionable, whereas a multi-thousand-dollar baseline hides the change."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Which types of cloud costs does Infracost estimate most accurately straight from a Terraform plan?",
+      "options": [
+        { "id": "a", "text": "Usage-independent costs such as VM hourly rates, fixed node counts, and provisioned disk sizes" },
+        { "id": "b", "text": "Actual outbound internet egress GB" },
+        { "id": "c", "text": "Future serverless function invocation counts" },
+        { "id": "d", "text": "Unpredictable Log Analytics debug log spikes" }
+      ],
+      "answer": ["a"],
+      "explanation": "Usage-independent resources are pinned down in the plan; consumption resources require an `infracost-usage.yml` file."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "How do you give Infracost realistic numbers for resources labeled `Monthly cost depends on usage`?",
+      "options": [
+        { "id": "a", "text": "Supply stated consumption assumptions in `infracost-usage.yml` via `--usage-file`" },
+        { "id": "b", "text": "Switch the Terraform backend to local state" },
+        { "id": "c", "text": "Disable Terraform plan" },
+        { "id": "d", "text": "Run `az disk list`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Providing usage assumptions turns unknown consumption lines into transparent projections that can be calibrated later."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which policy-as-code engine does Infracost evaluate when passed `--policy-path`?",
+      "options": [
+        { "id": "a", "text": "OPA / Rego" },
+        { "id": "b", "text": "SQL triggers" },
+        { "id": "c", "text": "Dockerfile instructions" },
+        { "id": "d", "text": "Helm values" }
+      ],
+      "answer": ["a"],
+      "explanation": "Infracost reuses OPA/Rego—the same policy engine taught in Track 11—to enforce threshold approval guardrails."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why do you need BOTH a CI cost gate (Infracost + Rego) AND an Azure Policy `Deny` backstop?",
+      "options": [
+        { "id": "a", "text": "CI gives fast PR-time feedback with diff context, while Azure Policy is an unbypassable ARM control-plane backstop against portal clicks or local applies" },
+        { "id": "b", "text": "Infracost cannot price VMs without Azure Policy" },
+        { "id": "c", "text": "Azure Policy posts GitHub PR comments automatically" },
+        { "id": "d", "text": "Using both gives a 50% Azure billing discount" }
+      ],
+      "answer": ["a"],
+      "explanation": "Defense-in-depth pairs shift-left review feedback with deploy-time enforcement."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "What typically happens when a team sets its blocking CI cost-gate threshold to `$5/month`?",
+      "options": [
+        { "id": "a", "text": "Trivial changes constantly fail CI, conditioning engineers to override or disable the check entirely" },
+        { "id": "b", "text": "Cloud spend drops to $0 within a week" },
+        { "id": "c", "text": "Azure waives all egress fees" },
+        { "id": "d", "text": "Engineers stop using Git" }
+      ],
+      "answer": ["a"],
+      "explanation": "Calibrate thresholds as guardrails (e.g., `>$200-$500/mo` requiring approval), not noisy tollbooths."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "An engineer notices Infracost estimated $400/mo for an autoscaled resource whose real Module 01 bill was $90/mo. How should you respond?",
+      "options": [
+        { "id": "a", "text": "Explain that plan-time estimates are directional signals under stated assumptions, and calibrate `infracost-usage.yml` using Modules 01-02 actuals" },
+        { "id": "b", "text": "Delete Infracost from CI immediately" },
+        { "id": "c", "text": "Claim Infracost guarantees exact invoice totals" },
+        { "id": "d", "text": "Force production traffic up until the bill reaches $400" }
+      ],
+      "answer": ["a"],
+      "explanation": "Closing the loop with post-deploy actuals keeps estimates honest while preserving the gate's ability to catch 10x typos."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How should the `INFRACOST_API_KEY` be handled in a GitHub Actions workflow?",
+      "options": [
+        { "id": "a", "text": "Stored as an encrypted CI secret and injected via environment variables—never committed to Git" },
+        { "id": "b", "text": "Hardcoded in `main.tf`" },
+        { "id": "c", "text": "Committed in `infracost-usage.yml`" },
+        { "id": "d", "text": "Printed in every PR comment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Follow Track 10/16 secrets hygiene for all CI API keys."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "Infracost requires Contributor or Owner RBAC permissions on your Azure subscription to price a Terraform plan.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Infracost prices the Terraform plan JSON against cloud pricing catalogs; it needs no Azure credentials."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Which `infracost` command posts the cost delta and policy check results directly onto a GitHub pull request?",
+      "options": [
+        { "id": "a", "text": "infracost comment github --path infracost.json ..." },
+        { "id": "b", "text": "infracost apply --github" },
+        { "id": "c", "text": "az costmanagement pr-comment" },
+        { "id": "d", "text": "terraform comment" }
+      ],
+      "answer": ["a"],
+      "explanation": "`infracost comment github` formats and posts the diff table and Rego policy results onto the PR."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Which Azure Policy rule best complements a CI cost gate for `Environment=dev` resource groups?",
+      "options": [
+        { "id": "a", "text": "A `Deny` policy blocking oversized VM SKUs and Premium SSD disks in `dev` scopes" },
+        { "id": "b", "text": "An `Audit` policy that runs once a year" },
+        { "id": "c", "text": "A policy that deletes all production databases" },
+        { "id": "d", "text": "Disabling `CostCenter` tags in `dev`" }
+      ],
+      "answer": ["a"],
+      "explanation": "Deploy-time `Deny` policies stop expensive dev choices even if someone bypasses CI via the portal."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the enterprise CI cost-gate evaluator, what should happen if a PR adds `+$650/mo` above a `$500/mo` approval threshold?",
+      "options": [
+        { "id": "a", "text": "Require human lead review (e.g., an explicit `cost-approved` PR label) before allowing merge" },
+        { "id": "b", "text": "Silently merge without notifying anyone" },
+        { "id": "c", "text": "Permanently ban the developer from the repository" },
+        { "id": "d", "text": "Destroy the base branch" }
+      ],
+      "answer": ["a"],
+      "explanation": "Guardrails make expensive paths conscious, approved decisions rather than silent merges or rigid blocks."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Why is a plan-time estimate alone only half of the FinOps cost-control loop?",
+      "options": [
+        { "id": "a", "text": "You must pair it with Modules 01-02 post-deploy actuals to measure real spend, runtime autoscaling, and reservation coverage" },
+        { "id": "b", "text": "Because Terraform plans cannot count VMs" },
+        { "id": "c", "text": "Because Infracost only works on Tuesdays" },
+        { "id": "d", "text": "Because Azure Policy deletes Infracost files" }
+      ],
+      "answer": ["a"],
+      "explanation": "Plan-time estimation catches regressions pre-merge; post-deploy actuals verify reality and calibrate assumptions."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "An Infracost diff can see existing Azure Reserved Instances and Spot eviction rates automatically from `plan.json` alone.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "`plan.json` only describes declared infrastructure resources, not account-level commitments or live Spot market dynamics."
+    }
+  ]
+}
