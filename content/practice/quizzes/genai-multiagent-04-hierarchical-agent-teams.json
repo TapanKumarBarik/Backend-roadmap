@@ -1,0 +1,508 @@
+{
+  "title": "Multi-Agent 04: Agent Teams",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/04-hierarchical-agent-teams/README.md",
+  "description": "Trees of supervisors: what they cost in calls, handoffs and latency, how a team subgraph is walled off from its parent (shared key against a wrapper), what a nested langgraph-supervisor hierarchy shows the top supervisor, budget slicing, rebuilding the call tree from callbacks, and whether two levels of choice route better.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's count, how many model calls do 16 workers need under one flat supervisor and under four team supervisors with a top supervisor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "33 under the flat supervisor and 41 under the tree of teams"
+        },
+        {
+          "id": "b",
+          "text": "17 under the flat supervisor and 21 under the tree of teams"
+        },
+        {
+          "id": "c",
+          "text": "41 under the flat supervisor and 33 under the tree of teams"
+        },
+        {
+          "id": "d",
+          "text": "16 under the flat supervisor and 20 under the tree of teams, with no finish calls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A supervisor makes one decision per child plus one to finish. Flat: 17 + 16 = 33. Tree: 5 + 4 x 5 + 16 = 41."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Which part of a hierarchy does the lesson say a tree reliably buys, rather than better routing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A guarantee that every worker is chosen correctly at the first level of the tree"
+        },
+        {
+          "id": "b",
+          "text": "A wall around each team's context and a budget slice for each team"
+        },
+        {
+          "id": "c",
+          "text": "A lower number of model calls than one supervisor makes for the same workers"
+        },
+        {
+          "id": "d",
+          "text": "A way to avoid the need for any tracing or logging of the agents"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Isolation and control: a private team state, a budget slice, a unit that can be owned and tested. The lesson measured no routing gain and found more calls."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With the made-up rates of the lesson (worker 0.95, handoff 0.97), what was the chance of a clean run for the flat 16-worker supervisor and for the 4 by 4 tree?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.801 for the flat supervisor and 0.628 for the tree of teams"
+        },
+        {
+          "id": "b",
+          "text": "0.440 for the flat supervisor and 0.440 for the tree of teams"
+        },
+        {
+          "id": "c",
+          "text": "0.414 for the flat supervisor and 0.325 for the tree of teams"
+        },
+        {
+          "id": "d",
+          "text": "0.325 for the flat supervisor and 0.414 for the tree of teams"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "0.95^16 x 0.97^2 = 0.414 for one supervisor, and 0.95^16 x 0.97^10 = 0.325 for five supervisors. The two rates are made up; the arithmetic is exact."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the success estimate fall for the tree even though the workers are the same?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The team supervisors use a different model that is less reliable than the workers"
+        },
+        {
+          "id": "b",
+          "text": "The workers inside a team are slower when they run below a team supervisor"
+        },
+        {
+          "id": "c",
+          "text": "Five supervisors mean ten handoffs instead of two, and each can lose information"
+        },
+        {
+          "id": "d",
+          "text": "The top supervisor has to choose among more workers than the flat supervisor has"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Each inner node adds a trip down and up, and the lesson's model charges 0.97 for each. The workers and their rate are the same in both."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Which tree shape had the highest number of calls per leaf in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fan 4 and depth 1, a flat supervisor over four workers, with 2.25 calls per leaf"
+        },
+        {
+          "id": "b",
+          "text": "Fan 2 and depth 4, a binary tree with 16 leaves and 15 supervisors, with 3.81"
+        },
+        {
+          "id": "c",
+          "text": "Fan 16 and depth 1, a flat supervisor over sixteen workers, with 2.06"
+        },
+        {
+          "id": "d",
+          "text": "Fan 4 and depth 3, a tree with 64 leaves and 21 supervisors, with 2.64"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Supervisors with only two children each pay the finishing call for every pair of workers, so thin deep trees are the most expensive per leaf."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "In Program 1, a parent that tells each of thirteen agents it may use 100,000 tokens has a worst-case spend of 1,300,000 tokens on a budget of 100,000.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "That is a bound, not a measured spend: it is what the unsliced system is allowed to do, which is what a budget is meant to prevent."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Program 1, what does a 25 percent reserve do for a parent with 100,000 tokens and 3 children?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It leaves 25,000 for each child, with the reserve of 25,000 kept by the parent"
+        },
+        {
+          "id": "b",
+          "text": "It leaves 33,333 for each child, since the reserve is taken from the last child"
+        },
+        {
+          "id": "c",
+          "text": "It leaves 75,000 for the first child and 12,500 for each of the other two children"
+        },
+        {
+          "id": "d",
+          "text": "It leaves 25,000 for each child and an extra 25,000 pool for any child that runs out"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The parent keeps 25,000 for its own final answer and divides the other 75,000 into three slices of 25,000. A child that is a parent itself repeats the rule."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 2, how many messages and tokens did the parent hold after one delegation when the compiled team was added as a node with a shared messages key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 messages and 24 tokens, which is only the team's final report"
+        },
+        {
+          "id": "b",
+          "text": "8 messages and 1,023 tokens, all of the team's traffic"
+        },
+        {
+          "id": "c",
+          "text": "15 messages and 2,038 tokens, which is what two delegations leave"
+        },
+        {
+          "id": "d",
+          "text": "3 messages and 40 tokens, which is a task and two short reports"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With the shared key everything the team wrote landed in the parent. The wrapper version held 2 messages and 24 tokens."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In Program 2, what did the parent hold after the same team was called twice in one run, with the wrapper and its own state?",
+      "options": [
+        {
+          "id": "a",
+          "text": "15 messages and 2,038 tokens, the same as with the shared key"
+        },
+        {
+          "id": "b",
+          "text": "8 messages and 1,023 tokens, because the second call replaced the first"
+        },
+        {
+          "id": "c",
+          "text": "3 messages and 40 tokens: the task and two short reports"
+        },
+        {
+          "id": "d",
+          "text": "2 messages and 24 tokens, because the wrapper kept only the latest report"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The wrapper writes back one short report per delegation, so growth is a few tokens per call, not a team's whole transcript per call."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Which statement about the two ways of connecting a subgraph matches the LangGraph documentation the lesson opened?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It can be added as a node when keys are shared, and called inside a node function when they differ"
+        },
+        {
+          "id": "b",
+          "text": "A compiled subgraph can only be called inside a node function, and never added directly as a node"
+        },
+        {
+          "id": "c",
+          "text": "A compiled subgraph must always share every state key with its parent, or the graph will not compile"
+        },
+        {
+          "id": "d",
+          "text": "A compiled subgraph can be added as a node only if it has no checkpointer of its own"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The documentation describes adding it directly for shared keys and invoking it inside a node function, mapping state in and out, for different schemas."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In Program 3, with output_mode last_message, which of the workers' own messages could the top supervisor see?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the researcher's search results, since that team ran first"
+        },
+        {
+          "id": "b",
+          "text": "Every search result and draft, as in the full history mode"
+        },
+        {
+          "id": "c",
+          "text": "The drafts but not the searches, because drafts are final messages"
+        },
+        {
+          "id": "d",
+          "text": "None: the list of messages written by the four workers was empty"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The top supervisor saw its own two transfers and each team's last message. The program printed an empty list for worker messages."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "How many messages did the top supervisor's final state hold in Program 3 with full_history and with last_message?",
+      "options": [
+        {
+          "id": "a",
+          "text": "40 with full history and 12 with last message"
+        },
+        {
+          "id": "b",
+          "text": "12 with full history and 40 with last message"
+        },
+        {
+          "id": "c",
+          "text": "17 with full history and 13 with last message"
+        },
+        {
+          "id": "d",
+          "text": "22 with full history and 6 with last message"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Full history carried the traffic of the whole tree; last message carried the transfers and each team's final message only."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In Program 4, how did the 17 model calls of the hierarchy divide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Five for the supervisors and twelve for the workers, with four workers per call"
+        },
+        {
+          "id": "b",
+          "text": "Nine for the three supervisors, three each, and eight for the four workers, two each"
+        },
+        {
+          "id": "c",
+          "text": "Eight for the supervisors and nine for the workers, since workers are called after every decision"
+        },
+        {
+          "id": "d",
+          "text": "Seventeen for the top supervisor alone, because teams only forward its calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The top supervisor and each team supervisor decided three times and each worker made two calls, so 3 + 3 + 3 + 8 = 17."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A flat supervisor over the same four workers made how many model calls in Program 4, and where did the difference come from?",
+      "options": [
+        {
+          "id": "a",
+          "text": "13 calls: the 4 extra calls in the tree were the team supervisors' extra decisions"
+        },
+        {
+          "id": "b",
+          "text": "13 calls: the 4 extra calls in the tree were extra worker calls made by the teams"
+        },
+        {
+          "id": "c",
+          "text": "17 calls, the same as the tree, because the workers made the same number of calls"
+        },
+        {
+          "id": "d",
+          "text": "9 calls, because a flat supervisor skips the finishing call"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Flat: 5 decisions and 8 worker calls. Tree: 9 supervisor calls and the same 8 worker calls."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What does the lesson use a callback handler for in Program 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To record each run with its parent run id so the call tree can be rebuilt afterwards"
+        },
+        {
+          "id": "b",
+          "text": "To stop a team from using more tokens than its slice by raising an error in the model"
+        },
+        {
+          "id": "c",
+          "text": "To send every message of the run to a hosted tracing service for later viewing"
+        },
+        {
+          "id": "d",
+          "text": "To replace the scripted model with a real one whenever a team supervisor is called"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The handler stored (parent, kind, name) for each run, and the program walked the parents to print the agents above each model call. Nothing left the machine."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 5, did two levels of choice route better than one flat list for the Qwen2.5-1.5B-Instruct model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Yes, it rose from 10 of 16 to 15 of 16 once the teams were introduced"
+        },
+        {
+          "id": "b",
+          "text": "No: 15 of 16 both ways at 8 workers, and 15 flat against 14 at 16"
+        },
+        {
+          "id": "c",
+          "text": "Yes, it rose from 14 of 16 to 16 of 16 at 16 workers and stayed flat at 8"
+        },
+        {
+          "id": "d",
+          "text": "No, it scored 8 of 16 both ways, which is no better than a coin flip over eight workers"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The result was no gain, and the extra misses at 16 workers happened at the team step. The sample is 16 requests, so it shows a pattern only."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why can the first level of a two-level router be the limit on the whole system's accuracy?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the first level always uses the larger model of the two that were tested"
+        },
+        {
+          "id": "b",
+          "text": "Because the second level is only called when the first level has failed"
+        },
+        {
+          "id": "c",
+          "text": "Because a wrong team choice is an error that the lower level cannot undo"
+        },
+        {
+          "id": "d",
+          "text": "Because the first level sees more of the request than the lower level does"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If the request goes to the wrong team, the worker choice inside that team can only pick among the wrong team's workers."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Program 5 showed that a flat supervisor never gets worse as the number of workers grows.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It was tested only at 8 and 16 workers, with two small models on requests the lesson's author wrote. The finding is that the claim 'flat routing is bad, so build a tree' has to be tested on your own workers."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which of these does the lesson say a team report should let the parent do? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check a status field, such as done or out of budget"
+        },
+        {
+          "id": "b",
+          "text": "Check whether required fields are missing"
+        },
+        {
+          "id": "c",
+          "text": "Check that the team stayed within its token slice"
+        },
+        {
+          "id": "d",
+          "text": "Read the team's whole internal conversation to decide whether to trust it"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The report has fixed fields so the parent can run cheap checks. Reading the team's whole conversation is what the boundary is meant to prevent."
+    }
+  ]
+}
