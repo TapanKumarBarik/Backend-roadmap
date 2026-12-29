@@ -1,0 +1,513 @@
+{
+  "title": "Multi-Agent 02: Orchestrator-Worker",
+  "topic": "genai",
+  "difficulty": "intermediate",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/02-the-orchestrator-worker-pattern/README.md",
+  "description": "The plan, validate, fan out, combine shape; wall time of a fan-out with waves, a straggler and a quorum; unbounded fan-out against a rate limit; what a small real model returns as a plan; a guarded orchestrator; and the Send API in LangGraph.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "When does the lesson say an orchestrator model is worth its planning call?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Whenever more than one tool is available to the agent in its loop"
+        },
+        {
+          "id": "b",
+          "text": "When the number and content of subtasks depend on the task itself"
+        },
+        {
+          "id": "c",
+          "text": "Whenever the user asks for a long answer, whatever the task is, since long answers need planning"
+        },
+        {
+          "id": "d",
+          "text": "When the provider charges less for planning calls than for the other calls"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If you can write the list of subtasks in advance, a loop or a pipeline does the job with one fewer model call and one fewer class of errors."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What does a worker see in the orchestrator-worker shape of this lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The whole task, the plan and the results of the other workers"
+        },
+        {
+          "id": "b",
+          "text": "The task and the whole plan, but not the other workers' results"
+        },
+        {
+          "id": "c",
+          "text": "Only its own brief, so the brief must carry what it needs"
+        },
+        {
+          "id": "d",
+          "text": "Only the final answer of the synthesizer, once that is available to it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Workers get short contexts that hold the brief and their tools. That keeps them cheap and makes the brief carry the whole load."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In Program 1, 16 workers ran with 1, 2, 4, 8 and 16 in flight and one worker eight times slower than the rest. How did the wall time behave?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fell in proportion to the number in flight, down to about 80 ms at sixteen"
+        },
+        {
+          "id": "b",
+          "text": "It stayed the same at about 1,200 ms, whatever the limit was set to"
+        },
+        {
+          "id": "c",
+          "text": "It fell to 484 ms at four in flight and flattened near 435 ms, the straggler's floor"
+        },
+        {
+          "id": "d",
+          "text": "It rose with more in flight, because the timer slowed down when many tasks ran"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The measured wall times were 1,231, 746, 484, 436 and 434 ms. No number of extra slots can beat the slowest worker, which took about 400 ms."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What did a quorum of 14 of 16 do in Program 1 with 16 workers in flight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It cut the wall time from 434 ms to 81 ms, leaving two results out"
+        },
+        {
+          "id": "b",
+          "text": "It had no effect on the wall time, but it doubled the number of results"
+        },
+        {
+          "id": "c",
+          "text": "It made the run fail, because 14 is below the number of workers started"
+        },
+        {
+          "id": "d",
+          "text": "It cut the wall time to zero by skipping every one of the slow workers"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 16 in flight, waiting for 14 of 16 took 81 ms against 434 ms. The report has to say that two sections are missing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why was the quorum column 373 ms and not about 81 ms with only 4 in flight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Quorums are only allowed for pools that have at least 8 slots in them"
+        },
+        {
+          "id": "b",
+          "text": "The straggler had already taken a slot before the others needed it"
+        },
+        {
+          "id": "c",
+          "text": "The timer on Windows cannot measure anything shorter than about 300 ms"
+        },
+        {
+          "id": "d",
+          "text": "A quorum of 14 needs 14 slots to be open before it can start waiting"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A small pool keeps the straggler in a slot while other briefs wait for the remaining slots, so the saving of the quorum is smaller than with a large pool."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 2 with 32 workers and no retry, how many requests succeeded against a provider that allows 4 in flight?",
+      "options": [
+        {
+          "id": "a",
+          "text": "32 of 32, because the provider queued the rest"
+        },
+        {
+          "id": "b",
+          "text": "16 of 32, since half of the requests are always served"
+        },
+        {
+          "id": "c",
+          "text": "28 of 32, with 4 refused"
+        },
+        {
+          "id": "d",
+          "text": "4 of 32, with 28 refused"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Only the first four requests arrived while slots were free; the other 28 were answered with 429 and, without a retry, lost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What did the instant-retry policy of Program 2 achieve at 32 workers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Still 4 successes of 32, and 168 refused calls"
+        },
+        {
+          "id": "b",
+          "text": "All 32 successes, in the shortest wall time of the four policies"
+        },
+        {
+          "id": "c",
+          "text": "28 successes of 32, with only 4 refused calls on the way"
+        },
+        {
+          "id": "d",
+          "text": "No refused calls at all, since each retry waits for a free slot to appear"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Every retry arrived while the same four slots were busy, so six instant retries made 168 refused calls and no more successes. It acts as a load generator."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Which client policy in Program 2 never received a 429, at any size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fan-out with backoff, jittered"
+        },
+        {
+          "id": "b",
+          "text": "Fan-out with six instant retries"
+        },
+        {
+          "id": "c",
+          "text": "Fan-out with no retry at all"
+        },
+        {
+          "id": "d",
+          "text": "A semaphore of 4 on the client"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A semaphore holds the number in flight at the provider's limit, so no request is refused. Backoff is a second line of defence for a limit shared with others."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is the purpose of the random part (jitter) of a backoff wait?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To make the waiting time shorter on average than a fixed wait"
+        },
+        {
+          "id": "b",
+          "text": "To stop many clients from retrying at the same instant again"
+        },
+        {
+          "id": "c",
+          "text": "To keep the provider from counting the retries as requests"
+        },
+        {
+          "id": "d",
+          "text": "To measure the latency of the provider"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Without jitter, 16 workers that were refused at the same time would retry at the same time again. Random waits spread the retries over time."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In Program 3, how many of the six plans from Qwen2.5-1.5B-Instruct fitted the schema, and how many passed every check?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6 fitted and 6 passed every check"
+        },
+        {
+          "id": "b",
+          "text": "4 fitted and 3 passed every check"
+        },
+        {
+          "id": "c",
+          "text": "2 fitted and 1 passed every check"
+        },
+        {
+          "id": "d",
+          "text": "5 fitted and 5 passed every check"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Four replies were valid JSON that fitted the schema, and one of those had 6 subtasks against a limit of 5, so three passed everything."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What caused the reply to the Python-project task to fail in Program 3?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model refused to write any JSON at all, for that task"
+        },
+        {
+          "id": "b",
+          "text": "The model answered in prose with no subtasks in it at all"
+        },
+        {
+          "id": "c",
+          "text": "The 220-token limit cut the reply off in the middle of a string"
+        },
+        {
+          "id": "d",
+          "text": "The reply used ids that were longer than the schema allows them to be"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The JSON was truncated while the model was still listing steps. The lesson says to size the token budget for the largest allowed plan and to detect truncation instead of parsing it."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "In Program 3, the dependency check that passed every plan proved that the briefs of those plans were independent of each other.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The check only looks for phrases such as 'as above' and 'step 2'. Briefs such as 'Analyze ... the selected databases' still lean on an earlier brief, so independence needs a real test."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why does Program 4 append 'NOT PLANNED (clamped)' to the report when the plan had 8 subtasks and the clamp allowed 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the reader would otherwise think the whole task was covered"
+        },
+        {
+          "id": "b",
+          "text": "Because the library requires every report to end with a warning line"
+        },
+        {
+          "id": "c",
+          "text": "Because the workers refuse to start unless the clause is present"
+        },
+        {
+          "id": "d",
+          "text": "Because the tokenizer would otherwise count the clause as one more brief"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A silent clamp produces a plausible but incomplete report. Naming what was not planned and what was not covered is what makes the system honest."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In Program 4, one worker takes 600 ms against a 250 ms deadline and the quorum is 80 percent. What is the outcome?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The run fails outright because every worker must finish in time"
+        },
+        {
+          "id": "b",
+          "text": "The run waits 600 ms and returns all five of the results in the end"
+        },
+        {
+          "id": "c",
+          "text": "The status is below quorum, because 4 of 5 is under 80 percent"
+        },
+        {
+          "id": "d",
+          "text": "Status ok with 4 of 5 answered, and NOT COVERED for that worker"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Four of five is 0.8, which meets the quorum, so the status is ok, and the missing worker is named in the report."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What happens in Program 4 when the planner returns prose instead of JSON?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The status is bad plan and no worker is started"
+        },
+        {
+          "id": "b",
+          "text": "The workers start with the prose as their briefs"
+        },
+        {
+          "id": "c",
+          "text": "The orchestrator clamps the prose to 5 words"
+        },
+        {
+          "id": "d",
+          "text": "The run continues with an empty plan and reports ok"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The schema check fails, the status is bad plan, and the sensible next step is one retry of the planner with the validation error appended."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Program 5, what is the role of the reducer on the completed key?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It lets parallel workers write to one key in the same step"
+        },
+        {
+          "id": "b",
+          "text": "It sorts the results by their length before the synthesizer reads them"
+        },
+        {
+          "id": "c",
+          "text": "It limits the number of workers that run at once to four"
+        },
+        {
+          "id": "d",
+          "text": "It validates each brief against a schema"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "operator.add on a list appends each worker's write, so parallel writes to one key do not conflict. The clamp is done in the function that returns the Send calls."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "What does the printed mermaid diagram of the compiled graph in Program 5 show about the workers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three worker nodes, one drawn for each of the briefs of the run"
+        },
+        {
+          "id": "b",
+          "text": "One worker node with a dotted edge, while the stream shows three runs"
+        },
+        {
+          "id": "c",
+          "text": "No worker node at all, because workers are created only at run time"
+        },
+        {
+          "id": "d",
+          "text": "Four worker nodes, one drawn for each slot that the clamp allows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The graph is drawn from the wiring and the number of workers is a run-time fact, so the update stream or a trace is what shows how many ran."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which of these does the lesson say a good brief for a worker should contain? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "An objective"
+        },
+        {
+          "id": "b",
+          "text": "An output format"
+        },
+        {
+          "id": "c",
+          "text": "The full conversation of the orchestrator"
+        },
+        {
+          "id": "d",
+          "text": "Guidance on tools and sources"
+        },
+        {
+          "id": "e",
+          "text": "Clear task boundaries"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d",
+        "e"
+      ],
+      "explanation": "The research-system write-up lists an objective, an output format, guidance on tools and sources, and clear task boundaries. Sending the orchestrator's whole conversation defeats the isolation."
+    },
+    {
+      "id": "q19",
+      "type": "truefalse",
+      "text": "The lesson says fan-out limits belong on the client side, and that backoff is only a second line of defence.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "The semaphore policy never saw a 429. Backoff with jitter helps when the limit is shared with traffic you do not control, but costs refused calls on the way."
+    }
+  ]
+}
