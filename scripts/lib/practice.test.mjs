@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { codeProblems, generatedText, loadPractice, quizProblems } from './practice.mjs';
+import { codeProblems, generatedModuleText, generatedText, loadPractice, moduleDataText, quizProblems } from './practice.mjs';
 import { isCase, testParts } from '../../webapp/src/lib/practice/validate.js';
 
 const question = (over = {}) => ({
@@ -107,4 +107,19 @@ test('the files of a content folder are read, checked, and written in a fixed or
   assert.match(bad, /broken.json/);
   assert.match(bad, /code wrong: tests must be a list|code wrong: needs at least 3 tests/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the module the Functions import carries the data gzipped, and gives back the same data, including quotes, backslashes, line separators and non-ASCII text', async () => {
+  const content = { quizzes: { q: { title: "It's a \\ test \u2028 \u2029 ü — 漢字 \u{1F600}", questions: [{ id: 'q1', text: 'x'.repeat(5000) }] } }, exercises: {} };
+  const text = generatedModuleText(content);
+  assert.equal(moduleDataText(text), JSON.stringify(content), 'what the check compares');
+  assert.ok(text.length < JSON.stringify(content).length, 'packed, it is smaller than the data');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'practice-module-')), 'content.mjs');
+  fs.writeFileSync(file, text);
+  const loaded = (await import(`file://${file.replace(/\\/g, '/')}`)).default;
+  assert.deepEqual(loaded, content, 'what a route reads');
+});
+
+test('a module that is not in the packed form is not read as data', () => {
+  assert.equal(moduleDataText("export default JSON.parse('{}');"), null);
 });
