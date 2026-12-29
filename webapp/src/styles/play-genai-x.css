@@ -1,0 +1,92 @@
+/* Four pieces of the embeddings and vector databases track (group "genaix": lib/play/widgets/genaiEmb{Metrics,Concentration,Overlap,Ivf}.js: three metrics on four documents, distances bunching with the
+   dimension, windows that overlap, and a toy IVF index probed list by list). The frame, buttons and the step bar are in play.css and play-pieces.css; the classes here start with gx__ so they
+   do not depend on any other genai sheet. */
+
+#content .lec-play { --gx-a: #1d4ed8; --gx-b: #a8400a; --gx-bad: #b3261e; --gx-ok: #1a7f37; }
+html[data-theme="dark"] #content .lec-play { --gx-a: #7aa2ff; --gx-b: #f0a35e; --gx-bad: #ff8a80; --gx-ok: #56d364; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gx-a: #7aa2ff; --gx-b: #f0a35e; --gx-bad: #ff8a80; --gx-ok: #56d364; }
+}
+
+#content .lec-play .gx__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gx__toy b { color: var(--fg); }
+#content .lec-play .gx__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gx__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gx__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gx__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gx__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .gx__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gx__slide { display: grid; gap: 4px; margin: 4px 0; }
+#content .lec-play .gx__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gx__slide b { color: var(--fg); }
+#content .lec-play .gx__slide input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+#content .lec-play .gx__slide--row { grid-template-columns: auto 90px; align-items: center; justify-content: start; gap: 10px; }
+#content .lec-play .gx__num { width: 100%; min-width: 0; box-sizing: border-box; padding: 4px 6px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--fg); font: 600 13px var(--mono); }
+#content .lec-play .gx__check { display: block; margin: 8px 0; font-size: 13.5px; line-height: 1.5; color: var(--fg); }
+#content .lec-play .gx__check input { margin-right: 4px; accent-color: var(--area); }
+
+/* the vectors you can edit: a name and two numbers on a row */
+#content .lec-play .gx__vecs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px 14px; margin: 8px 0; }
+#content .lec-play .gx__vec { display: grid; grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+#content .lec-play .gx__vname { font: 800 12px var(--mono); color: var(--fg-muted); }
+
+/* facts: a label, a number and how it was made */
+#content .lec-play .gx__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 8px 0; }
+#content .lec-play .gx__fact { display: grid; gap: 2px; margin: 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gx__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gx__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gx__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); overflow-wrap: anywhere; }
+
+/* tables: the labels in the first column wrap anywhere, the numbers stay on one line, the column heads wrap between words */
+#content .lec-play .gx__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gx__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gx__table th, #content .lec-play .gx__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; }
+#content .lec-play .gx__table td { white-space: nowrap; }
+#content .lec-play .gx__table thead th:first-child, #content .lec-play .gx__table tbody th { text-align: left; }
+#content .lec-play .gx__table thead th { white-space: normal; overflow-wrap: normal; word-break: normal; font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gx__table tbody th { font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gx__table tr.is-now th, #content .lec-play .gx__table tr.is-now td { background: var(--area-tint, color-mix(in srgb, var(--fg) 10%, transparent)); }
+#content .lec-play .gx__table tr.is-now th::before { content: "\25B8  "; }
+
+/* the three rankings, one line each */
+#content .lec-play .gx__ranks { display: grid; gap: 4px; margin: 8px 0; }
+#content .lec-play .gx__rank { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding: 6px 10px; border: 1px solid var(--border); border-left: 4px solid var(--area); background: var(--bg-sunken); }
+#content .lec-play .gx__ranklabel { flex: 1 1 200px; font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gx__rank b { font-size: 14px; color: var(--fg); }
+
+/* distances as ticks on a line, in multiples of their mean */
+#content .lec-play .gx__strip { display: grid; gap: 4px; margin: 10px 0 4px; }
+#content .lec-play .gx__stripcap { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gx__rail { position: relative; display: block; height: 44px; border: 1px solid var(--border-strong); background: var(--bg-sunken); }
+#content .lec-play .gx__tick { position: absolute; top: 8px; bottom: 8px; width: 2px; margin-left: -1px; background: color-mix(in srgb, var(--fg) 55%, transparent); }
+#content .lec-play .gx__tick.is-near { top: 2px; bottom: 2px; width: 3px; background: var(--gx-a); }
+#content .lec-play .gx__tick.is-far { top: 2px; bottom: 2px; width: 3px; background: var(--gx-b); }
+#content .lec-play .gx__axis { display: flex; justify-content: space-between; font: 600 11px var(--mono); color: var(--fg-muted); }
+
+/* windows over a run of tokens: one lane per overlapping window, the answer is a band across all of them */
+#content .lec-play .gx__windows { --lane: 18px; position: relative; display: block; height: calc(var(--lanes, 2) * var(--lane) + 6px); margin: 8px 0; padding: 3px 0; border: 1px solid var(--border-strong); background: var(--bg-sunken); overflow: hidden; }
+#content .lec-play .gx__win { position: absolute; box-sizing: border-box; height: 15px; margin-top: 3px; border: 1px solid var(--gx-a); background: color-mix(in srgb, var(--gx-a) 14%, var(--bg)); font: 800 10px/13px var(--mono); color: var(--fg); text-align: left; padding-left: 3px; overflow: hidden; }
+#content .lec-play .gx__win.is-holds { background: color-mix(in srgb, var(--gx-ok) 32%, var(--bg)); border-color: var(--gx-ok); border-width: 2px; }
+#content .lec-play .gx__answer { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border: 2px solid var(--fg); background: color-mix(in srgb, var(--fg) 12%, transparent); font: 800 10px var(--mono); color: var(--fg); text-align: center; overflow: hidden; }
+#content .lec-play .gx__answer.is-cut { border-style: dashed; border-color: var(--gx-bad); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--gx-bad) 30%, transparent) 0 5px, transparent 5px 9px); color: var(--gx-bad); }
+
+/* the lists of the toy index and the ten neighbours: a filled cell has been reached, a coloured one has found something */
+#content .lec-play .gx__slots { display: grid; gap: 3px; margin: 4px 0 10px; }
+#content .lec-play .gx__slots--10 { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+#content .lec-play .gx__slots--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#content .lec-play .gx__slot { display: grid; place-items: center; min-width: 0; height: 26px; border: 1px dashed var(--border-strong); font: 800 11px var(--mono); color: var(--fg-muted); background: transparent; overflow: hidden; }
+#content .lec-play .gx__slot.is-reached { border-style: solid; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+#content .lec-play .gx__slot.is-hit { background: color-mix(in srgb, var(--gx-a) 28%, var(--bg)); color: var(--fg); }
+#content .lec-play .gx__slot.is-now { outline: 2px solid var(--fg); outline-offset: 1px; }
+#content .lec-play .gx__slot--wide { font-size: 10.5px; white-space: nowrap; }
+
+#content .lec-play .gx__hint, #content .lec-play .gx__fact, #content .lec-play .gx__table, #content .lec-play .gx__rank, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gx__table { font-size: 11.5px; }
+  #content .lec-play .gx__table th, #content .lec-play .gx__table td { padding: 4px 3px; }
+  #content .lec-play .gx__table thead th { font-size: 10px; }
+  #content .lec-play .gx__slot { height: 24px; font-size: 10px; }
+  #content .lec-play .gx__slot--wide { font-size: 9.5px; }
+  #content .lec-play .gx__vec { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr); }
+}

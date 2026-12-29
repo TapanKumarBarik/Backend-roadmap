@@ -152,6 +152,8 @@ nprobe  mean recall@10 vectors scored  share of exact
 
 Read it as a curve. Scoring 5% of the vectors finds 27% of the true neighbours; 15% finds 62%; 29% finds 82%. The "vectors scored" column includes the 30 centroid comparisons made to pick the lists, which is why `nprobe = 1` costs 99 and not about 67. This toy is deliberately poor: its centres are random data points, not trained, so its lists are uneven (33 to 102 vectors), and a real IVF index (Lesson 15) trains its centres with k-means and does much better at the same scan share. Two things carry over to every real index. Cost and recall rise together as the search-time setting rises, and no setting below "scan everything" gives recall 1.0 on every query.
 
+<!-- play: genai-emb-ivf -->
+
 ---
 
 ## 5. Practical CLI Workflows: Measure the Scan, the Curve and the Gate
