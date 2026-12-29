@@ -157,6 +157,8 @@ where the one changing token sits in a 96-token prompt vs how many tokens the se
 
 Read the first two lines. Both layouts send the same 408 tokens in total across four requests, and the same text. With the timestamp first, nothing is ever reused (0 of 408). With the policy first, the first request is a miss (nothing is cached yet) and the next three reuse the 96 policy tokens each, 288 of 408 or 70.6%, and the made-up cost falls from 0.000816 to 0.000298 dollars. The second half shows the rule: a change at position $p$ keeps $\lfloor p/16 \rfloor$ blocks, so a change inside the first block (positions 0 to 15) loses everything, a change at position 47 keeps two blocks (32 tokens), and a change at position 95 still keeps five of six blocks (80 tokens). The block granularity also means the last partial block can never be reused, which is why real providers talk about minimum lengths and multiples of a block size.
 
+<!-- play: genai-prompt-prefix -->
+
 The second program is the cost formula from the worked example, plus the break-even question.
 
 ```python
