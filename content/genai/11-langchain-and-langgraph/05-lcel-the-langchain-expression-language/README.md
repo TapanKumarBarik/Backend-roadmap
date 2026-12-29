@@ -240,6 +240,8 @@ The model emits ten chunks 50 ms apart, so the whole reply takes about 0.5 s. Wi
 
 The last line shows a `RunnableParallel` streaming: it yielded dicts with **one key each** as each branch produced output (the fast branch `b` first, then the pieces of `a`). A UI that wants the final dict must merge them.
 
+<!-- play: genai-lc-stream -->
+
 ### Program 3: blocking work inside an async chain
 
 ```python
