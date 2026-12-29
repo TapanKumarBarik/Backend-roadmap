@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik', 'genaip', 'genair', 'genaiq', 'genais', 'genait', 'genaiu'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik', 'genaip', 'genair', 'genaiq', 'genais', 'genait', 'genaiu', 'genaiv', 'genaiw', 'genaix', 'genaiy'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -245,6 +245,22 @@ export const PIECES = {
   'genai-swiglu': () => import('./widgets/genaiSwiglu.js'),
   'genai-norm': () => import('./widgets/genaiNorm.js'),
   'genai-moe-router': () => import('./widgets/genaiMoeRouter.js'),
+  'genai-rag-bm25': () => import('./widgets/genaiRagBm25.js'),
+  'genai-rag-fusion': () => import('./widgets/genaiRagFusion.js'),
+  'genai-rag-budget': () => import('./widgets/genaiRagBudget.js'),
+  'genai-rag-metrics': () => import('./widgets/genaiRagMetrics.js'),
+  'genai-emb-metrics': () => import('./widgets/genaiEmbMetrics.js'),
+  'genai-emb-concentration': () => import('./widgets/genaiEmbConcentration.js'),
+  'genai-emb-overlap': () => import('./widgets/genaiEmbOverlap.js'),
+  'genai-emb-ivf': () => import('./widgets/genaiEmbIvf.js'),
+  'genai-prompt-prefix': () => import('./widgets/genaiPromptPrefix.js'),
+  'genai-prompt-vote': () => import('./widgets/genaiPromptVote.js'),
+  'genai-prompt-fence': () => import('./widgets/genaiPromptFence.js'),
+  'genai-prompt-chain': () => import('./widgets/genaiPromptChain.js'),
+  'genai-api-budget': () => import('./widgets/genaiApiBudget.js'),
+  'genai-api-stream': () => import('./widgets/genaiApiStream.js'),
+  'genai-api-route': () => import('./widgets/genaiApiRoute.js'),
+  'genai-api-bucket': () => import('./widgets/genaiApiBucket.js'),
   'genai-lc-crash': () => import('./widgets/genaiLcCrash.js'),
   'genai-lc-reducer': () => import('./widgets/genaiLcReducer.js'),
   'genai-lc-recursion': () => import('./widgets/genaiLcRecursion.js'),
