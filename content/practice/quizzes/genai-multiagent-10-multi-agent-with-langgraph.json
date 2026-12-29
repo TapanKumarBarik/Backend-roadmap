@@ -1,0 +1,507 @@
+{
+  "title": "Multi-Agent 10: LangGraph",
+  "topic": "genai",
+  "difficulty": "advanced",
+  "module": "genai/12-agent-orchestration-and-multi-agent-systems/10-multi-agent-with-langgraph/README.md",
+  "description": "LangGraph 1.3.6 measured: subgraph isolation for reading and storage, the recursion limit and handoff guards, Send fan-out and its empty case, the prebuilt supervisor and swarm, interrupts inside subgraphs, and routing quality of small models.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the default recursion limit in the LangGraph 1.3.6 run of the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "25 super-steps, as in earlier lessons and articles"
+        },
+        {
+          "id": "b",
+          "text": "100 super-steps unless you raise it"
+        },
+        {
+          "id": "c",
+          "text": "10,007 super-steps per invocation by default"
+        },
+        {
+          "id": "d",
+          "text": "No limit at all unless you set one yourself"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The graph API page says the default is 10,007 super-steps from version 1.1.4, and the unguarded loop of Program 2 ran 10,007 steps before GraphRecursionError."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many tokens did the next agent read from the flat message list, and from the subgraph summaries, in Program 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "7,918 against 43"
+        },
+        {
+          "id": "b",
+          "text": "43 against 7,918"
+        },
+        {
+          "id": "c",
+          "text": "7,918 against 7,918"
+        },
+        {
+          "id": "d",
+          "text": "1,200 against 600"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The parent state of the subgraph design held only the one-line summaries, a factor of 184 smaller in what the next agent reads."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "How did stored checkpoint bytes compare for the flat list, subgraphs that inherit the saver, and subgraphs with checkpointer False?",
+      "options": [
+        {
+          "id": "a",
+          "text": "57,465 for all three, because the saver stores every key"
+        },
+        {
+          "id": "b",
+          "text": "57,465, then 40,096, then 621"
+        },
+        {
+          "id": "c",
+          "text": "57,465, then 621, then 40,096"
+        },
+        {
+          "id": "d",
+          "text": "621, then 40,096, then 57,465"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "By default a subgraph inherits the parent's checkpointer, so its private scratch is saved under its own namespace. Only checkpointer False removed it."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "A subgraph compiled with the default setting keeps its private scratch out of the checkpoint storage.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The default inherits the parent's saver, so the scratch was stored under the subgraph's own namespace: 4 namespaces and 40,096 bytes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Why does the handoff inside the subgraph use graph equals Command.PARENT?",
+      "options": [
+        {
+          "id": "a",
+          "text": "goto then names a node of the parent graph, not of the subgraph"
+        },
+        {
+          "id": "b",
+          "text": "It makes the handoff run in a separate process from the rest of the graph"
+        },
+        {
+          "id": "c",
+          "text": "It makes the model call cheaper by skipping the history of the subgraph"
+        },
+        {
+          "id": "d",
+          "text": "It switches off the recursion limit for the handoff, so loops are allowed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Without it, goto would refer to a node inside the subgraph, where the other agent does not exist."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "In Program 2, what happened when a handoff counter limited the loop to 4 handoffs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The run raised GraphRecursionError after 4 steps, as the counter was ignored"
+        },
+        {
+          "id": "b",
+          "text": "The run produced 10,007 log lines and then stopped with an error"
+        },
+        {
+          "id": "c",
+          "text": "Tech took the request and answered it after the fourth handoff"
+        },
+        {
+          "id": "d",
+          "text": "Billing escalated on its third run and the log had six lines"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Billing, tech, billing, tech handed off, billing then saw a count of 4 and sent the request to the escalate node: five agent runs and one escalation."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "What does the mermaid drawing of the two-agent graph show about the handoffs between billing and tech?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Two arrows, one each way, between billing and tech, drawn from the Command"
+        },
+        {
+          "id": "b",
+          "text": "No arrow between them, because Command chooses the target at run time"
+        },
+        {
+          "id": "c",
+          "text": "A dotted arrow only for the escalation, drawn from the guard"
+        },
+        {
+          "id": "d",
+          "text": "One arrow from billing to escalate and none from tech to anything"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The drawing showed the start, the subgraphs and the end only. Handoff topology is invisible unless nodes declare their targets, for example in a Literal annotation."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In Program 3, 8 workers of 100 ms ran in about 105 ms. What happened with max_concurrency set to 2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It took about 800 ms, as if the workers had run one after another"
+        },
+        {
+          "id": "b",
+          "text": "It took about 205 ms, in two waves of four workers each"
+        },
+        {
+          "id": "c",
+          "text": "It took about 405 ms, in four waves of two"
+        },
+        {
+          "id": "d",
+          "text": "It failed with an error, because two is below the number of items"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Eight workers at two at a time is four waves of 100 ms, and the run measured 407 ms."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What happened in Program 3 when the routing function returned no Send objects?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The combine node never ran and the summary key was missing"
+        },
+        {
+          "id": "b",
+          "text": "The combine node ran with an empty list and raised an error about it"
+        },
+        {
+          "id": "c",
+          "text": "The workers ran once with empty input and returned empty results"
+        },
+        {
+          "id": "d",
+          "text": "The graph waited for a worker that was never started, until timeout"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With zero items no worker started, so the node after the workers was never reached. Handle the empty case with a conditional edge or a default."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "How many tokens did the supervisor's message list hold under full_history, the default last_message, and last_message with add_handoff_messages False?",
+      "options": [
+        {
+          "id": "a",
+          "text": "865, 99 and 51"
+        },
+        {
+          "id": "b",
+          "text": "99, 865 and 51"
+        },
+        {
+          "id": "c",
+          "text": "51, 99 and 865"
+        },
+        {
+          "id": "d",
+          "text": "865, 865 and 865"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Full history keeps each worker's tool call and the 40-row payload. The settings change what the next model call reads."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why did the first scripted supervisor loop to the recursion limit when add_handoff_messages was False?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The supervisor model refused to hand off to any worker at all"
+        },
+        {
+          "id": "b",
+          "text": "Its policy read progress from transfer records no longer present"
+        },
+        {
+          "id": "c",
+          "text": "The workers raised an exception that was retried until the limit"
+        },
+        {
+          "id": "d",
+          "text": "The option disables the final answer step of the supervisor graph"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Removing the handoff records removed the supervisor's evidence of what had already happened. A model reading that history would be in the same position."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What happened on the second turn of the swarm that had no checkpointer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Bob answered again, because he was the active agent before"
+        },
+        {
+          "id": "b",
+          "text": "Both agents answered together, in one combined reply to the user"
+        },
+        {
+          "id": "c",
+          "text": "The run raised an error about a missing thread identifier"
+        },
+        {
+          "id": "d",
+          "text": "Alice answered, because the active agent was forgotten"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The swarm README says that without a checkpointer the swarm forgets which agent was last active. With one, turn 2 was answered by Bob."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why did the outbox hold two notices after the pause and resume in Program 5?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The resume sent the notice again on purpose, as a reminder to the customer waiting"
+        },
+        {
+          "id": "b",
+          "text": "The subgraph ran twice because of a retry policy on the parent graph"
+        },
+        {
+          "id": "c",
+          "text": "The node reran from its first line, and the notice came before interrupt"
+        },
+        {
+          "id": "d",
+          "text": "The notice is queued by LangGraph and always flushed twice per pause"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Code before interrupt in the same node runs again on resume. Put side effects after the interrupt or make them idempotent."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Why did the log in Program 5 contain the triage entry twice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Triage was run twice because the recursion limit forced a second pass"
+        },
+        {
+          "id": "b",
+          "text": "Shared key and operator.add appended entries handed back"
+        },
+        {
+          "id": "c",
+          "text": "The checkpointer replayed the first node when the run resumed later"
+        },
+        {
+          "id": "d",
+          "text": "The interrupt duplicated the first update in the parent's saved state"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The subgraph's result included the entries the parent had passed in, and a plain list reducer does not deduplicate. add_messages merges by id, a plain list does not."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "How many of the 24 requests did Qwen2.5-0.5B-Instruct and Qwen2.5-1.5B-Instruct route correctly in Program 6?",
+      "options": [
+        {
+          "id": "a",
+          "text": "11 and 15"
+        },
+        {
+          "id": "b",
+          "text": "20 and 24"
+        },
+        {
+          "id": "c",
+          "text": "15 and 11"
+        },
+        {
+          "id": "d",
+          "text": "6 and 12"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The prompt had no examples and was written once before running. The 1.5B model put four of the six policy questions into orders."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "What does the guard in Program 6 do with a router output that is not a worker name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It retries the model until the output is valid"
+        },
+        {
+          "id": "b",
+          "text": "It sends the request to human"
+        },
+        {
+          "id": "c",
+          "text": "It picks the worker with the most requests"
+        },
+        {
+          "id": "d",
+          "text": "It drops the request"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Anything outside math, orders, policy and human goes to a person, and the raw output is stored next to the route taken."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "The LangChain multi-agent guide lists supervisor and swarm among its five patterns.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It names subagents, handoffs, skills, router and custom workflow. Subagents as tools is closest to a supervisor and handoffs to a swarm."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "What does the langgraph-supervisor README now recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Building the supervisor pattern directly with tools"
+        },
+        {
+          "id": "b",
+          "text": "Never using a supervisor in production, whatever the use case is"
+        },
+        {
+          "id": "c",
+          "text": "Replacing every supervisor with a swarm of peer agents"
+        },
+        {
+          "id": "d",
+          "text": "Always using the full_history output mode, to keep every message"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The package still works and is measured in Program 4, but its maintainers recommend building the pattern directly with tools."
+    },
+    {
+      "id": "q19",
+      "type": "multiple",
+      "text": "Which changes fixed the two surprises of Program 5 in Lab step 1?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A reducer that appends only entries not already present"
+        },
+        {
+          "id": "b",
+          "text": "Compiling the subgraph with checkpointer False"
+        },
+        {
+          "id": "c",
+          "text": "Moving the fake email to after the interrupt call"
+        },
+        {
+          "id": "d",
+          "text": "Raising the recursion limit to 10,007"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The reducer removed the duplicated log entries and moving the side effect after the interrupt left one notice in the outbox. The other two changes do not address either surprise."
+    }
+  ]
+}
