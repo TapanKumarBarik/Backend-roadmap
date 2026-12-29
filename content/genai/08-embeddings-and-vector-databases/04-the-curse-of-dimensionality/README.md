@@ -68,6 +68,8 @@ flowchart TD
 
 **What this does to search.** If every point in the collection is within a few percent of the same distance from the query, "nearest" is decided by small differences that noise can overturn, and the *contrast*, defined as (farthest - nearest) / nearest, collapses: the program measures 37.5 at $d = 2$, 0.31 at 128 and 0.10 at 1,024. This is the first of the three symptoms. The measurement that matters is the last section of the program: points with only 5 degrees of freedom stored in 512 numbers kept a contrast of 4.17, against 0.14 for random points at the same 512. The curse is about random-looking data. Structured data escapes it.
 
+<!-- play: genai-emb-concentration -->
+
 ---
 
 ## 4. Runnable Python Example: Volume, Concentration, Hubs
