@@ -361,6 +361,8 @@ trim 6  : ['System', 'Human', 'AI[c2]', 'Tool[c2]', 'AI'] | orphans: []
 
 Read the rows. `naive -2` ("the system message and the last two") leaves `Tool[c2]` with no call before it: `orphans: ['c2']`, which is the request that the provider refuses in Program 3. `naive -3` happens to be valid here because the cut falls on the call, but it is valid by luck: it starts with an `AI` message and not with a human question, and a slightly different history would cut in the middle. `trim_messages` with `start_on="human"` always starts the kept part on a human message, so a turn is kept whole or dropped whole, and `include_system=True` keeps the system message at index 0. With `max_tokens=4` (counted in messages because `token_counter=len`) only the system message fits, because the last turn needs four messages: the function never returns half a turn, and that is a result you need to expect and to handle (a single turn longer than the budget). With 5 or 6 the last turn fits. For real budgets use `token_counter="approximate"` (a fast estimate the reference recommends for the hot path) or a model's own counter.
 
+<!-- play: genai-lc-trim -->
+
 ### Program 6: concurrency, usage and fallbacks against a stand-in
 
 A stand-in that takes 150 ms per request and records how many requests are in flight at once. The program runs `batch` with different `max_concurrency` values, sums usage with `UsageMetadataCallbackHandler`, and tests `with_fallbacks` against a server that answers 500.
