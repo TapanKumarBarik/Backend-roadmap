@@ -82,6 +82,8 @@ Two legs are two dependencies. A hybrid that waits for both has the latency of t
 
 **What goes wrong, and the fix.** Add one outlier to the keyword list, a chunk F with a BM25 score of 40 (say, a page stuffed with the keyword). Min-max scales by the highest score, so A's rescaled BM25 drops from 1.0 to 0.35 and F, which the embedding put at 0.52, wins the merge (0.5476) ahead of B (0.5387) and A (0.2940). A single extreme score changed the whole ranking. The checks that catch it are to print the per-query minimum and maximum of each list before merging (Section 5, Step 2 does), to clip or use z-score instead (Step 3 compares), and to measure the merge on queries with known answers, which is the rest of this lesson.
 
+<!-- play: genai-rag-fusion -->
+
 ---
 
 ## 4. Runnable Python Example: Merging Two Lists
