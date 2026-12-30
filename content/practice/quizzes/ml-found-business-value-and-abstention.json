@@ -1,0 +1,434 @@
+{
+  "title": "Cost, abstention and offline metrics",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/05-offline-metrics-business-value-and-when-to-abstain/README.md",
+  "description": "Break-even chance from a cost matrix, why accuracy and cost disagree, when a model should hand a case to a person (reject option, coverage), the price of a review, and why a better offline score may not move the business number.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A clinic's cost matrix says a wasted follow-up call costs 1 unit and a missed patient costs 5. What is the break-even chance above which the call is worth making?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.500"
+        },
+        {
+          "id": "b",
+          "text": "1/6, about 0.167"
+        },
+        {
+          "id": "c",
+          "text": "5/6, about 0.833"
+        },
+        {
+          "id": "d",
+          "text": "0.200 exactly, because 1 call is 20% of 5"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Phone when p x 5 is larger than (1 - p) x 1, which gives p above 1 / (1 + 5) = 0.167. (a) is the break-even only when both mistakes cost the same, (c) swaps the two costs in the formula, and (d) is not what the algebra gives."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Patient C has a chance of 0.20 of needing a follow-up, a wasted call costs 1 and a miss costs 5. What should the cost rule do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Phone, because any chance above zero is worth a call"
+        },
+        {
+          "id": "b",
+          "text": "Leave alone, because the cost of phoning is 1"
+        },
+        {
+          "id": "c",
+          "text": "Leave alone, because 0.20 is below 0.5"
+        },
+        {
+          "id": "d",
+          "text": "Phone, because phoning costs 0.80 on average and leaving alone costs 1.00"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Phoning costs (1 - 0.20) x 1 = 0.80 on average and leaving alone costs 0.20 x 5 = 1.00, so phone. (c) applies the default cut of 0.5, which ignores the costs. (a) is not a rule: the chance of 0.05 in the lesson's table is not worth a call. (b) forgets the cost of leaving alone."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If a wasted call and a missed patient cost the same, the break-even chance is 0.5.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True: c / (c + c) = 0.5. The usual default cut of 0.5 is the right answer only for equal costs, which is why it is not a safe default when the costs differ."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On the 442 diabetes patients (miss 5, false alarm 1, invented units), the cut at 0.5 had accuracy 0.813 and the cut at 1/6 had accuracy 0.708. Which cost less per patient?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both cost the same, because they use one model"
+        },
+        {
+          "id": "b",
+          "text": "The cut at 0.5, because accuracy and cost always agree"
+        },
+        {
+          "id": "c",
+          "text": "The cut at 0.5, at 0.654, because its accuracy is higher"
+        },
+        {
+          "id": "d",
+          "text": "The cut at 1/6, at 0.434, although its accuracy is lower"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The cut at 1/6 cost 0.434 per patient against 0.654, about a third less. (c) and (b) assume that accuracy and cost agree, which the measurement contradicts. (a) is false: the same model gives different decisions at different cuts."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which statements about the five policies on the diabetes rows are supported by the printed results? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cut at 1/6 had a lower accuracy (0.708) than never phoning anybody (0.712)"
+        },
+        {
+          "id": "b",
+          "text": "The lowest cost on the test rows, 0.401 at 0.12, is a sound way to choose the threshold"
+        },
+        {
+          "id": "c",
+          "text": "Always phoning cost more than the cut at 0.5"
+        },
+        {
+          "id": "d",
+          "text": "The cut from the cost matrix (0.434) and the cut chosen on validation rows (0.436) cost about the same"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "(d) and (a) are in the printed table. (c) is false: always phoning cost 0.712 against 0.654. (b) is false: that low point is a look-back at the test rows, and a threshold chosen on the rows you report on gives a flattering number."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "What is a reject option?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A way to refuse to train on a class"
+        },
+        {
+          "id": "b",
+          "text": "A rule that deletes rows the model gets wrong from the data"
+        },
+        {
+          "id": "c",
+          "text": "Letting the model decline a case and hand it to a person or safer process"
+        },
+        {
+          "id": "d",
+          "text": "A penalty added to the loss"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A classifier with a reject option can abstain; coverage is the share it answers alone. (b), (a) and (d) describe other things: removing data, skipping a class and changing the loss do not decide, case by case, whether to answer."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A wrong automatic answer costs 10 and a review costs 1, with a reviewer who is wrong 1% of the time. From what confidence should the model answer alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.89"
+        },
+        {
+          "id": "b",
+          "text": "0.99"
+        },
+        {
+          "id": "c",
+          "text": "0.10"
+        },
+        {
+          "id": "d",
+          "text": "0.50"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A review costs 1 + 0.01 x 10 = 1.1, and answering alone costs (1 - c) x 10, so answer alone when (1 - c) is below 0.11, that is c above 0.89. (d) is the default cut for two classes, (b) is much stricter than the costs ask for, and (c) is the review price as a share of a wrong answer, without the reviewer's own error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's table of eight constructed cases, why did a threshold of 0.92 cost more (5.5) than a threshold of 0.85 (4.4)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three wrong answers were let through"
+        },
+        {
+          "id": "b",
+          "text": "The model became less accurate"
+        },
+        {
+          "id": "c",
+          "text": "Reviews became more expensive"
+        },
+        {
+          "id": "d",
+          "text": "A case the model had right (confidence 0.90) was sent to a person for nothing"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Raising the threshold to 0.92 sends the right case at 0.90 to a person, one more review at 1.1 and no mistake avoided. (b) and (c) are not so, and (a) is false: at 0.85 all three wrong answers were already handed on."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the 1,097 test digits, answering every image gave accuracy 0.928. What happened when the model answered only the 80% it was surest of?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy fell, because there were fewer images"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy on those stayed 0.928"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy on those rose to 0.989, with 10 wrong among 878 answered"
+        },
+        {
+          "id": "d",
+          "text": "Accuracy rose to 1.000 with no wrong answers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At 80% coverage the printed accuracy is 0.989 with 10 wrong among 878. (b) is what dropping cases at random gives, (d) happens only at 60% coverage and on these images, and (a) has the direction backwards."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does the lesson drop images at random as a control in the coverage curve?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To check the labels are right"
+        },
+        {
+          "id": "b",
+          "text": "To show that having fewer cases is not what raises accuracy; the model's confidence is"
+        },
+        {
+          "id": "c",
+          "text": "To make the curve smoother"
+        },
+        {
+          "id": "d",
+          "text": "To measure how fast the model is"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Random dropping left accuracy at 0.928 at every coverage, so the rise from 0.928 to 0.989 comes from the confidence ranking the mistakes. (c), (d) and (a) are not what the control tests."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The reject threshold chosen on validation images was 0.74 and the formula gave 0.89. On the test images they cost 0.352 and 0.335 per image, and sent 12.1% and 22.2% to a person. What does this suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The formula is wrong"
+        },
+        {
+          "id": "b",
+          "text": "The cost curve is shallow near its low point, so a roughly right threshold costs little"
+        },
+        {
+          "id": "c",
+          "text": "The validation images were leaked into training"
+        },
+        {
+          "id": "d",
+          "text": "A person is cheaper than the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Very different thresholds gave nearly the same cost, which is what a wide shallow minimum looks like (the lesson measured one split, not the spread). (a) overstates it, (c) has no support: the validation rows were held out, and (d) contradicts the 0.720 cost of never sending."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "When the review price rises from 1 to 3 (reviewer wrong 1% of the time, a wrong answer costing 10), what happens to the confidence from which the model answers alone?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It becomes 0.50"
+        },
+        {
+          "id": "b",
+          "text": "It falls from 0.89 to 0.69"
+        },
+        {
+          "id": "c",
+          "text": "It stays at 0.89"
+        },
+        {
+          "id": "d",
+          "text": "It rises from 0.89 to 0.99"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A costlier review means the model's own answers are preferred more often: the break-even chance of being wrong rises to (3 + 0.1) / 10 = 0.31, so the model answers alone from a confidence of 0.69. (d) has the direction backwards, (c) ignores the price, and (a) is the equal-cost default."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On 60 splits of the diabetes data, the model with the higher ROC AUC had the lower cost on 40 splits. What does this say about choosing a model by AUC?",
+      "options": [
+        {
+          "id": "a",
+          "text": "AUC and cost never disagree"
+        },
+        {
+          "id": "b",
+          "text": "The model with the lower AUC is the better one"
+        },
+        {
+          "id": "c",
+          "text": "AUC is useless"
+        },
+        {
+          "id": "d",
+          "text": "AUC usually points the right way but did not on a third of the splits, so check cost on the decision itself"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On 20 of 60 splits the higher AUC had the higher cost. AUC ranks all pairs of patients; the cost depends on the patients near the cut (the two models made the same decision for 89.1% of them). (a) and (b) are contradicted by the counts, and (c) overstates them."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "After moving to a 5% share of high-risk patients, the fixed threshold of 1/6 cost 0.373 per patient and never phoning cost 0.251. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model got worse"
+        },
+        {
+          "id": "b",
+          "text": "The cost matrix was wrong"
+        },
+        {
+          "id": "c",
+          "text": "A threshold derived at one share of positives can stop being right when the share moves"
+        },
+        {
+          "id": "d",
+          "text": "Phoning is always a bad policy"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The model and the costs were unchanged (a re-weighting of the test rows), yet the fixed threshold cost more than doing nothing, while a threshold moved to match the share cost 0.181. (d) and (a) do not follow, and (b) is not what changed."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A random forest and a logistic regression both reach about 0.99 on the 80% of digits they are surest of. At the formula threshold of 0.89 the forest sent 90.3% of images to a person. What is the cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The forest's confidences sit on a lower scale, so a formula that assumes confidence is a chance does not fit them"
+        },
+        {
+          "id": "b",
+          "text": "The forest cannot abstain"
+        },
+        {
+          "id": "c",
+          "text": "The forest's confidences rank mistakes badly"
+        },
+        {
+          "id": "d",
+          "text": "The formula only works for linear models"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Both rank the mistakes well (0.990 and 0.989); the forest's mean confidence is 0.634 against 0.911, so the formula's cut is in the wrong place for it. (c) is contradicted by the printed accuracy, (b) is false, and (d) overstates: the formula works for any confidence that is a real chance. Choosing the threshold on validation rows fixed it (cost 0.321)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A program reports accuracy on the answered images that gets worse as coverage falls (0.928, 0.910, 0.880). Which line is the likely bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "confidence = chance.max(axis=1)"
+        },
+        {
+          "id": "b",
+          "text": "order = np.argsort(-confidence)"
+        },
+        {
+          "id": "c",
+          "text": "right = predicted == truth"
+        },
+        {
+          "id": "d",
+          "text": "confidence = chance[:, 1]"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "chance[:, 1] is the model's chance that the image is a 1, not its confidence in its own answer, so sorting by it says nothing about the answer being right. (a) is the correct confidence; (b) and (c) are the sort and the comparison, which were fine."
+    }
+  ]
+}
