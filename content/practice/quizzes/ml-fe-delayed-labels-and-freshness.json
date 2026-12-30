@@ -1,0 +1,420 @@
+{
+  "title": "Delayed labels and feature freshness",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/06-delayed-labels-and-feature-freshness/README.md",
+  "description": "A fraud label that arrives after a delay, the rate the labels show for new payments, the wait before a row is used, building a training table as of a date, the cost of waiting, stale features at serving, freshness and availability checks, and monitoring label delay, all measured on seeded constructed data.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On day 150 a model is trained on the last 30 days of payments. The fraud labels show 48% of the true fraud rate. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many fraud payments of the last weeks have no chargeback yet, so they carry the label 0 like a good payment"
+        },
+        {
+          "id": "b",
+          "text": "Fraud is rarer in recent weeks"
+        },
+        {
+          "id": "c",
+          "text": "Thirty days is too short for the model to fit"
+        },
+        {
+          "id": "d",
+          "text": "The chargebacks of recent payments arrive first"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A chargeback arrives after a delay (median 14 days in the lesson's data), so the newest payments are missing most of their positive labels; a missing chargeback looks like a good payment. (b) the true rate was higher in the newest weeks, not lower. (c) the window holds 30,000 payments; the problem is the labels, not the amount. (d) the opposite: the quick ones arrive first, which is why the newest weeks keep only their quickest chargebacks."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the 12-payment table, the payments paid on days 15 to 29 have a true fraud rate of 3 of 7 and the labels on day 30 show 2 of 7. What is the share F of the eventual chargebacks that had arrived?",
+      "options": [
+        {
+          "id": "a",
+          "text": "2 of 3, which is 0.667"
+        },
+        {
+          "id": "b",
+          "text": "2 of 7, which is 0.286"
+        },
+        {
+          "id": "c",
+          "text": "3 of 7, which is 0.429"
+        },
+        {
+          "id": "d",
+          "text": "1, since the rate seen is not zero"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Rate seen = true rate x F, so F = 0.286 / 0.429 = 0.667: of the three fraud payments, two had arrived. (b) is the rate the labels show, not the share of labels. (c) is the true rate. (d) F is 1 only when every chargeback has arrived, which would show 3 of 7."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A fraud payment whose chargeback has not arrived yet has the same label as a good payment in the training table.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True. The label is 1 only if a chargeback has arrived by the build day, so a payment with no chargeback yet is 0, exactly like a good payment. That is why the table must be built as of a date, and why 'no chargeback yet' should be read as unknown, not as not fraud."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The delay law in the lesson has a median of 14 days and a spread of 0.7. By roughly which age have 95% of the labels arrived?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 44 days, from 14 x e^(1.645 x 0.7)"
+        },
+        {
+          "id": "b",
+          "text": "About 28 days, twice the median"
+        },
+        {
+          "id": "c",
+          "text": "About 14 days, the median"
+        },
+        {
+          "id": "d",
+          "text": "About 100 days, the longest delay seen"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For a lognormal delay the age by which a share q has arrived is median x e^(z x spread), and the 95% quantile z is 1.645: 14 x 3.163 = 44.3 days, and the program measured 45.4. (b) twice the median is not a property of the law; 28 days is the age of about 86% of the labels. (c) the median is the age of 50%. (d) the longest delay (158 days) is an extreme, not the 95th percentile."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which statements about the model trained on the last 30 days are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its mean predicted probability on the next 14 days was 0.0143 against a true rate of 0.0269"
+        },
+        {
+          "id": "b",
+          "text": "Its test AUC was about 0.73, so the AUC did not show the problem"
+        },
+        {
+          "id": "c",
+          "text": "Its probabilities were too high, because recent payments are riskier"
+        },
+        {
+          "id": "d",
+          "text": "A decision threshold set at a fixed probability would flag too few payments"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The model followed the rate it saw: 0.0143 against 0.0269, with an AUC of 0.727, because the AUC compares only the order of scores. A fixed threshold on probabilities that are too low flags too few payments. (c) is the wrong direction: the probabilities were too low."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A table is built on day 100 and a back-test then uses today's labels for those rows. In the lesson what did that hide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The model of day 100 predicted 0.0151 where the true rate was 0.0187, and the back-test model predicted 0.0210"
+        },
+        {
+          "id": "b",
+          "text": "Nothing: the AUC was 0.686 and 0.685, so the two models were equal"
+        },
+        {
+          "id": "c",
+          "text": "That the model had no skill at all"
+        },
+        {
+          "id": "d",
+          "text": "That the test days were too few"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The hindsight labels make the training table complete, so the back-test model's level looks fine (0.0210) while the model that really existed on day 100 was 19% too low (0.0151). The AUC cannot tell them apart. (b) is the trap: the AUC is the same and the level is not. (c) both AUCs were 0.69. (d) the problem is the labels, not the number of test days."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Which filter keeps the payments whose label window could have closed on the build day?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tx['t'] < as_of - maturity: filter on the event time"
+        },
+        {
+          "id": "b",
+          "text": "tx['t'] + tx['delay'] <= as_of: keep rows whose chargeback has arrived"
+        },
+        {
+          "id": "c",
+          "text": "tx['is_fraud'] == True"
+        },
+        {
+          "id": "d",
+          "text": "tx['delay'].notna()"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Whether a row may be in the table depends on how old the payment is. Filtering on the chargeback date (b, d) drops every good payment, because it has none: the lesson's buggy version kept 2,916 rows with a positive rate of 1.0000. (c) uses the final label, which nobody had on the build day."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "In the lesson, the longer the wait before a payment is used for training, the better the model scores on the next 14 days.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. The bias of the label rate shrinks with the wait (0.66 of the true rate with no wait, 0.97 at 30 days), but the log loss was lowest at 7 to 14 days (0.1167) and worse from 30 days (0.1200 to 0.1208), because the training window then ended before the change of pattern on day 120."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "How did the lesson choose the wait M without looking at the future?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By building the table as of several past days, training, and scoring on the 14 days after each"
+        },
+        {
+          "id": "b",
+          "text": "By taking the age at which 99% of the labels have arrived"
+        },
+        {
+          "id": "c",
+          "text": "By picking the M with the highest training AUC"
+        },
+        {
+          "id": "d",
+          "text": "By using the labels as they are today"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A rolling back-test: for each build day the table is built as of that day, and the next 14 days, whose labels are by now mostly known, are the test. The averages were nearly flat from 7 to 60 days (0.1131 to 0.1135) and the best M changed from day to day. (b) is the longest wait, not the best. (c) the training AUC rewards memorisation. (d) is the hindsight that hides the bias."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A model is trained on 'payments by this card in the last 24 hours' counted at the moment of each payment. At serving the value comes from a store refreshed every 24 hours. What happened to the AUC in the lesson's burst data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It fell from 0.972 to 0.528, with no error"
+        },
+        {
+          "id": "b",
+          "text": "It stayed near 0.97, because the weights did not change"
+        },
+        {
+          "id": "c",
+          "text": "It rose, because the feature is smoother"
+        },
+        {
+          "id": "d",
+          "text": "The program raised an error for the stale feature"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Nothing in the model changes; its inputs change meaning. A stolen card's burst lasts about 100 minutes, and a count taken at midnight does not see it: the mean feature of fraud payments fell from 3.29 to 0.40. (b) the weights are right and the inputs are wrong. (c) a stale count loses the burst. (d) a stale value is a valid number, which is why nothing fails."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The same data, trained and served on the 24-hour-stale feature, gave an AUC of 0.528. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Training on the stale feature does not bring back a signal that the stale count does not contain"
+        },
+        {
+          "id": "b",
+          "text": "The model needs more trees"
+        },
+        {
+          "id": "c",
+          "text": "Consistency between training and serving is enough to fix freshness"
+        },
+        {
+          "id": "d",
+          "text": "The label delay is too long"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A feature that is the same in both paths removes the skew but not the loss: a count taken at midnight cannot see a burst of the afternoon. The fix is a fresher feature for a fast signal. (b) a logistic regression on one feature has nothing to add trees to. (c) refuted by the 0.528. (d) this part of the lesson has no label delay problem."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "A feature table carries valid_at (when the value describes) and available_at (when it became readable). Which checks does the lesson run on it? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "At serving: the value must not be older than the age the model was trained with"
+        },
+        {
+          "id": "b",
+          "text": "At training: the value must have been readable when the event it is joined to happened"
+        },
+        {
+          "id": "c",
+          "text": "At training: valid_at must be on a weekday"
+        },
+        {
+          "id": "d",
+          "text": "At serving: available_at must equal valid_at"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "The lesson's check_freshness found two stale values (10 hours and 1 day 10 hours old) and check_available found two values that became readable 20 and 3 minutes after the payment. (c) and (d) are not checks of the lesson; a value is allowed to become readable after the time it describes, as long as it is not used before it was readable."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The median delay of the chargebacks that have arrived, by week of payment, fell from 21.0 to 6.8 days for the newest weeks, while the true delays had doubled. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A recent payment can only have a label that arrived within its short age: the slow labels are not counted yet"
+        },
+        {
+          "id": "b",
+          "text": "The newest payments really are resolved faster"
+        },
+        {
+          "id": "c",
+          "text": "The median is a poor statistic for any delay"
+        },
+        {
+          "id": "d",
+          "text": "The slowdown ended on day 140"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The delays you can see are those of the labels that arrived, so recent cohorts show only short ones: right-censoring. (b) the delays doubled, as constructed. (c) the median is fine on finished cohorts; the problem is who is in the sample. (d) the slowdown lasted to the end of the data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "What monitor of label delay does the lesson use instead, and when did it first fire?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The share of chargebacks arriving within 21 days, for weeks at least 21 days old; it fired for the week of days 98 to 104, visible on day 126"
+        },
+        {
+          "id": "b",
+          "text": "The mean delay of all labels; it fired on day 100"
+        },
+        {
+          "id": "c",
+          "text": "The count of chargebacks per day; it fired on day 101"
+        },
+        {
+          "id": "d",
+          "text": "The AUC of the model; it fired on day 110"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The share within a fixed horizon is computed for finished cohorts on equal terms. It fell from 0.84 to 0.44 and crossed the alert level of 0.55 in the week of days 98 to 104, which was measurable only 21 days after that week ended: 26 days after the slowdown began at day 100. (b) and (c) are not what the lesson used. (d) the AUC does not see the level of the labels."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A churn label is 'no login in the 30 days after the snapshot'. On build day 15 June (snapshots every 7 days, the newest labelable one was 14 May), which snapshots can be labelled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Those taken on or before 16 May: snapshot date plus 30 days must be on or before the build day"
+        },
+        {
+          "id": "b",
+          "text": "All snapshots taken before 15 June"
+        },
+        {
+          "id": "c",
+          "text": "Only snapshots taken before 1 June"
+        },
+        {
+          "id": "d",
+          "text": "Only the newest snapshot"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A snapshot's label needs its 30 days to have passed: the 14 May snapshot's window ended on 13 June, the 21 May one's on 20 June. The lesson's program found 20 labelable snapshots and 4 not yet. (b) includes snapshots whose window is still open. (c) is not the rule. (d) the newest snapshot is the one that cannot be labelled."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A feature value that was corrected after the event it describes should be joined to training rows by the time it describes, valid_at, rather than the time it became available.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Joining on the time a value describes lets a correction that nobody could read at the event enter the training table. Feast's documentation says that by default a point-in-time join constrains only the feature's event timestamp, so a backfilled or corrected value can be returned, and it offers filtering on the created timestamp to keep such values out."
+    }
+  ]
+}
