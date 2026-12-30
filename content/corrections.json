@@ -1,6 +1,104 @@
 {
   "corrections": [
     {
+      "date": "2026-12-30",
+      "page": "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap",
+      "title": "Capstone: Churn Prediction with XGBoost and SHAP",
+      "wrong": "The lesson fitted the scaler and encoder on all training rows before the cross-validation, used the test set both for early stopping and for choosing the decision threshold, and promised a Platt calibration step that the code never ran. The output block in the lesson (ROC-AUC 0.9521, a \"148.5% Boost\") was not produced by any run: the code printed 0.9995 and different dollar figures. The threshold formula tau = C / (LTV (1 + p_save)) counted the lifetime value twice, because a missed churner was charged the whole LTV while a caught one was credited only p_save times LTV (3.57% and 2.86% in the lesson, where the consistent rule gives 12.5% and 10%).",
+      "changed": "The pipeline now uses four separate partitions (train, validation, calibration, test). The preprocessing sits inside a Pipeline under cross-validation, early stopping and the threshold use the validation set only, Platt calibration is fitted on its own partition, and the test set is scored once. All four payoffs are measured against doing nothing, so the rule is to contact when p times p_save times LTV is at least C, and tau = C / (p_save LTV). Every printed number comes from a run (scikit-learn 1.10.0, xgboost 3.5.0). The lesson also says that on this nearly separable synthetic data neither calibration nor the tuned threshold beats the default on the test set."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/09-reinforcement-learning-and-bandits/08-capstone-contextual-bandit-routing-engine",
+      "title": "Capstone: Contextual Bandit Routing Engine",
+      "wrong": "The router chose its action deterministically (argmax) but logged softmax probabilities as if it had sampled, and impressions that expired without a conversion were given a hardcoded probability of 0.25, so the off-policy estimates were not valid. Cost was subtracted twice (in the reward and again in the score), the lesson named classes the code did not have, conversions were applied at once although they were stamped 10 to 600 seconds later, and the fatigue counters never reset, so there was no real 24-hour window.",
+      "changed": "The router logs the probability it actually used (1.0 for the deterministic policy, an epsilon mixture when it explores), stored at decision time and carried by expired impressions too. Cost enters once, conversions arrive through a delay queue, the guardrail keeps timestamps for a rolling window, and the class names match the code. A new comparison shows that a deterministic logger gives badly wrong estimates with small standard errors (always-SMS +0.0045 against a true +0.2026), while an exploring logger lands within about 1.6 standard errors."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/10-mlops-serving-drift-and-experimentation/09-capstone-production-ml-pipeline-and-drift-monitor",
+      "title": "Capstone: Production ML Inference and Drift Monitor",
+      "wrong": "The introduction described ONNX inference and Parquet storage, but the program is a NumPy simulation that writes JSON. A print said feature 2 shifts to N(16, 5) while the code shifts it to N(17.5, 4), and 99.99998% was called \"four-nines\" and \"five-nines\" availability although it is modelled availability for one failure class, not a measured service level.",
+      "changed": "A note and a table near the top say which parts are the intended production design and which are the educational simulation. The print matches the code, the availability figure is explained as MTBF over MTBF plus MTTR with its assumptions (720 hours, one failure class), and the lesson shows the real output of the program (drift trips on features 0 and 2, PSI 1.119 and 1.196)."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/11-probability-and-statistics-for-ml/08-capstone-analyse-an-experiment-end-to-end",
+      "title": "Capstone: Analyse an Experiment End to End",
+      "wrong": "The lesson described six evaluation gates, its diagram showed five and then a decision node, and the code ran four checks numbered differently (its \"Gate 3\" was the bootstrap, not the guardrails). The next-track link pointed at a folder that does not exist.",
+      "changed": "The diagram, the walkthrough, the cheat sheet, the program and the quiz now use the same six gates in the same order, with the program output pasted from a run. The link points to the Optimisation for ML track."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/13-explainability-and-fairness/07-capstone-audit-a-model-for-explainability-and-fairness",
+      "title": "Capstone: Audit a Model for Explainability and Fairness",
+      "wrong": "The lesson said a model is approved on discrimination, calibration, the true-positive-rate gap and recourse, but the code approved it on accuracy and the gap alone. It also said the permutation-importance stage revealed reliance on a proxy feature; in the run the proxy ranked last of three, and a worked example with a proxy feature at the top was not program output.",
+      "changed": "The verdict now checks all four conditions on the test split (AUC 0.873, worst per-group calibration error 0.055, TPR gap 0.035, recourse 0.928) and implements the conditional-go outcome the table already described; two variants (a stricter recourse limit, a stricter calibration limit) show it returning CONDITIONAL GO and NO-GO. The worked example is labelled illustrative."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/12-optimisation-for-ml/00-optimisation-problems-and-what-makes-them-hard",
+      "title": "Optimisation Problems and What Makes Them Hard",
+      "wrong": "The lesson called linear regression strongly convex without condition, and its table called the hard-margin SVM primal strongly convex.",
+      "changed": "Least squares is always convex, and strongly convex only when X transposed times X is positive definite (full column rank). With a duplicated column the minimiser is not unique: a worked example, run for the lesson, shows four different parameter vectors with the same loss. The SVM objective is strongly convex in w but not in (w, b)."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/07-time-series-forecasting/09-capstone-demand-and-traffic-forecasting-service",
+      "title": "Capstone: Demand and Traffic Forecasting Service",
+      "wrong": "A diagram called the same demand spike an 850% increase in one place and an 8.5x volume in another. An 850% increase is 9.5 times the original demand.",
+      "changed": "The diagram now reads \"9.5x volume spike (+850%)\"."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/04-decision-trees-and-gradient-boosting",
+      "title": "Machine Learning, 04-decision-trees-and-gradient-boosting: invented production incidents",
+      "wrong": "11 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/05-feature-engineering-and-feature-stores",
+      "title": "Machine Learning, 05-feature-engineering-and-feature-stores: invented production incidents",
+      "wrong": "10 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/06-unsupervised-learning-and-anomaly-detection",
+      "title": "Machine Learning, 06-unsupervised-learning-and-anomaly-detection: invented production incidents",
+      "wrong": "10 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/07-time-series-forecasting",
+      "title": "Machine Learning, 07-time-series-forecasting: invented production incidents",
+      "wrong": "10 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/08-recommender-systems-and-ranking",
+      "title": "Machine Learning, 08-recommender-systems-and-ranking: invented production incidents",
+      "wrong": "10 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/09-reinforcement-learning-and-bandits",
+      "title": "Machine Learning, 09-reinforcement-learning-and-bandits: invented production incidents",
+      "wrong": "9 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/10-mlops-serving-drift-and-experimentation",
+      "title": "Machine Learning, 10-mlops-serving-drift-and-experimentation: invented production incidents",
+      "wrong": "10 lessons of this track told a production incident as if it had happened: a company type, an incident number, a timeline with timestamps, and money, latency or percentage figures, under headings such as \"Real-World Production Incident Post-Mortem\" or in sentences such as \"Consider this actual post-mortem from a tier-1 payment processor\". None had a source, and the lessons did not say the scenario was made up.",
+      "changed": "Each such section now carries a plain note that it is a constructed scenario and not a documented incident, that its company, system, dates, figures and quotes are invented, and that no source backs them. The headings no longer say \"Real-World\", and \"actual post-mortem\" now reads \"constructed post-mortem\". The failure mechanisms are kept as teaching examples; the lessons will be rebuilt one by one, replacing each with a measured run or a sourced case."
+    },
+    {
       "date": "2026-12-29",
       "page": "genai/08-embeddings-and-vector-databases/03-cosine-similarity-and-distance-metrics",
       "title": "Cosine Similarity and Distance Metrics: Measuring Closeness in Vector Space",
