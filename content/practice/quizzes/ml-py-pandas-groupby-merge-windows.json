@@ -1,0 +1,242 @@
+{
+  "title": "Pandas groupby, merge and windows",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows/README.md",
+  "description": "What one row and one group weigh in an average, missing keys and size against count, joins that multiply or drop rows, long and wide reshaping, and window features that use only the past of each entity.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Four of the first 12 diabetes patients are in their 20s, with ages 24, 23, 29 and 22 and bmi 25.3, 22.6, 30.0 and 18.6. What is the mean bmi of the 20s?",
+      "options": [
+        { "id": "a", "text": "24.125" },
+        { "id": "b", "text": "26.000" },
+        { "id": "c", "text": "96.5" },
+        { "id": "d", "text": "23.95" }
+      ],
+      "answer": ["a"],
+      "explanation": "The group total is 25.3 + 22.6 + 30.0 + 18.6 = 96.5, and 96.5 / 4 = 24.125. (b) is the mean of all 12 patients, not of this group. (c) is the group total, not divided by the four rows. (d) is the median of the four values, a different statistic."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "For the 12 patients, the mean of all 12 bmi values is 26.000 and the mean of the six decade means is 25.846. Why do they differ, and when would they agree?",
+      "options": [
+        { "id": "a", "text": "The mean of group means counts each group once, whatever its size; they agree only when every group has the same number of rows (or the same mean)" },
+        { "id": "b", "text": "One of them is wrong and must be corrected to match the other" },
+        { "id": "c", "text": "They differ only because of floating-point rounding" },
+        { "id": "d", "text": "The mean of the rows weighs the largest group too little, so it is biased" }
+      ],
+      "answer": ["a"],
+      "explanation": "The one patient in his 30s counts as much as the four in their 20s in the mean of group means, while the mean of the rows weighs each patient equally. Weighting the group means by their sizes gives back 26.000. Neither is wrong in general; the choice must be deliberate and stated. (b) and (d) call a legitimate average wrong. (c) is false: the gap of 0.154 is far above rounding error."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "orders has 7 rows and the amounts total 64.0, but one order has no store (amount 7.0). What does orders.groupby(\"store\")[\"amount\"].sum().sum() give, and why?",
+      "options": [
+        { "id": "a", "text": "57.0: groupby drops rows whose key is missing, so that order is in no group (dropna=False keeps it as a group of its own)" },
+        { "id": "b", "text": "64.0: groupby keeps every row" },
+        { "id": "c", "text": "An error, because a group key cannot be missing" },
+        { "id": "d", "text": "50.0: the missing amount (NaN) also removes the order that has no store" }
+      ],
+      "answer": ["a"],
+      "explanation": "By default a missing group key drops its rows from every group, so the group sums add up to 57.0 of 64.0, without any error. With dropna=False they add up to 64.0. (b) assumes the opposite default. (c) is false: pandas does not raise. (d) mixes up two different problems: the NaN amount belongs to a south order and is skipped by sum, while the order with no store holds 7.0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the orders table, south has two rows and one of them has a missing amount (the other is 5.0). What do agg(rows=(\"amount\", \"size\"), values=(\"amount\", \"count\"), mean=(\"amount\", \"mean\")) give for south?",
+      "options": [
+        { "id": "a", "text": "rows 2, values 1, mean 5.0: size counts rows, count counts non-missing values, and the mean is over one order" },
+        { "id": "b", "text": "rows 1, values 1, mean 5.0, because a row with a missing value is dropped before size" },
+        { "id": "c", "text": "rows 2, values 2, mean 2.5, because the missing value counts as 0" },
+        { "id": "d", "text": "rows 2, values 1, mean 2.5, because the mean divides by the number of rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "size counts rows (2), count counts non-missing values (1), and mean skips the missing value, so it is 5.0 / 1. (b) is wrong: size counts the row. (c) and (d) treat the missing value as 0, which pandas does not do, so the mean would be misreported."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The north store has orders of 4.0, 6.0 and 12.0. After orders[\"share\"] = orders[\"amount\"] / orders.groupby(\"store\")[\"amount\"].transform(\"sum\"), what is the share of the 12.0 order?",
+      "options": [
+        { "id": "a", "text": "About 0.545, from 12 / 22" },
+        { "id": "b", "text": "About 0.188, from 12 / 64" },
+        { "id": "c", "text": "About 1.636, from 12 / 7.333" },
+        { "id": "d", "text": "1.0, because transform gives each row its own value" }
+      ],
+      "answer": ["a"],
+      "explanation": "transform returns the group's sum (4 + 6 + 12 = 22) on every row of the group, so the share is 12 / 22 = 0.545. (b) divides by the total of all orders, which is a share of the company and not of the store. (c) divides by the store mean (7.333). (d) misdescribes transform: it broadcasts the group value, not the row's own value."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "orders has 5 rows (amounts 10, 20, 30, 40, 50, total 150) and customer c2 owns the orders with amounts 20 and 30. customers has 4 rows and lists c2 twice. What does orders.merge(customers, on=\"customer_id\", how=\"left\") return?",
+      "options": [
+        { "id": "a", "text": "7 rows with a total amount of 200, because each c2 order matches both c2 rows" },
+        { "id": "b", "text": "5 rows with a total of 150, because a left join keeps the left rows once" },
+        { "id": "c", "text": "6 rows with a total of 200" },
+        { "id": "d", "text": "A MergeError, because the right keys repeat" }
+      ],
+      "answer": ["a"],
+      "explanation": "The two c2 orders each match two right rows, so they become four rows: 3 other orders plus 4 = 7 rows, and the amounts 20 and 30 are counted twice, 150 + 50 = 200. (b) is what validate=\"many_to_one\" would insist on. (c) miscounts. (d) is what happens only if you pass validate; without it pandas multiplies the rows silently."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Four countries in the over-90%-debt group: the UK (19 years, mean growth 2.4), Greece (19 years, 2.9), the United States (4 years, mean -1.975) and New Zealand (1 year, -7.6). What is the average of the four country averages, and how does it compare with the average of the country-years (1.981)?",
+      "options": [
+        { "id": "a", "text": "About -1.069: each country counts once, so New Zealand's single year weighs as much as 19 years of the UK" },
+        { "id": "b", "text": "About 1.981: the two averages are the same thing" },
+        { "id": "c", "text": "About 1.108: the average of the first three countries" },
+        { "id": "d", "text": "About -4.275: the sum of the four averages" }
+      ],
+      "answer": ["a"],
+      "explanation": "(2.4 + 2.9 - 1.975 - 7.6) / 4 = -1.069, while the average over the 43 country-years is 85.2 / 43 = 1.981. The weighting alone flips the sign. (b) assumes group size does not matter. (c) leaves out New Zealand. (d) forgets to divide by the number of countries."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "visits is indexed by the days 1, 2, 3, 10, 11 and 12 March with values 10, 12, 11, 40, 42 and 41. What are visits.rolling(3).mean() and visits.rolling(\"3D\").mean() on 10 March?",
+      "options": [
+        { "id": "a", "text": "21.0 and 40.0: three rows reach back to 2 and 3 March, while three days hold only 10 March" },
+        { "id": "b", "text": "40.0 and 21.0" },
+        { "id": "c", "text": "21.0 and 21.0, because both look at three values" },
+        { "id": "d", "text": "NaN and 40.0, because the first window with a gap is incomplete" }
+      ],
+      "answer": ["a"],
+      "explanation": "rolling(3) is the last 3 rows: (12 + 11 + 40) / 3 = 21.0, which mixes in March 2 and 3 after a week with no data. rolling(\"3D\") is the last 3 days of the time index, which contain only 10 March, so the mean is 40.0. (b) swaps them. (c) treats the two windows as the same. (d) is wrong: the 3-row window has three rows by then."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After a left join the total revenue rose from 150 to 200 and the row count from 5 to 7. Which change to the merge call makes the pipeline fail loudly instead?",
+      "options": [
+        { "id": "a", "text": "validate=\"many_to_one\", which raises MergeError when the right keys are not unique" },
+        { "id": "b", "text": "how=\"inner\", which removes the extra rows" },
+        { "id": "c", "text": "indicator=True, which stops the duplication" },
+        { "id": "d", "text": "sort=True, which orders the keys before matching" }
+      ],
+      "answer": ["a"],
+      "explanation": "validate states the relationship you expect and raises when the data breaks it. (b) can drop rows and does not tell you about the duplicate: the repeated keys still match. (c) adds a _merge column to look at, but changes nothing about the row count. (d) only sorts the output."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A species lookup is missing virginica. flowers.merge(lookup, on=\"species_id\", how=\"inner\") returns 100 rows of 150 with no error, and the mean sepal length is 5.4710 instead of 5.8433. Which tool shows what was lost?",
+      "options": [
+        { "id": "a", "text": "An outer join with indicator=True: its _merge column counts 100 both, 50 left_only and 0 right_only" },
+        { "id": "b", "text": "validate=\"many_to_one\", which raises because a key is missing" },
+        { "id": "c", "text": "dropna=False, which restores the 50 flowers" },
+        { "id": "d", "text": "Nothing: an inner join always loses rows and the loss cannot be seen" }
+      ],
+      "answer": ["a"],
+      "explanation": "indicator=True labels each row as both, left_only or right_only, so the 50 unmatched flowers can be named and counted. (b) is false: validate checks uniqueness of keys, not that every key is present. (c) is a groupby option, not a merge option. (d) is wrong, since the loss is visible when you ask for it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "spaced has the customer_id values \"c1 \" (with a trailing space) and \"c2\". Merged with the 5 orders (customers c1, c2, c2, c3, c9) it matches 2 orders. After spaced[\"customer_id\"].str.strip() it matches 3. Why?",
+      "options": [
+        { "id": "a", "text": "\"c1 \" is a different string from \"c1\", so the c1 order did not match until the space was stripped" },
+        { "id": "b", "text": "merge ignores case and spaces by default, so the extra match comes from c3" },
+        { "id": "c", "text": "str.strip() adds a new row to spaced" },
+        { "id": "d", "text": "The match count depends on the order of the rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "Keys are compared exactly, so \"c1 \" matched nothing: only the two c2 orders matched. After stripping, the c1 order matches as well, giving 3. (b) is false: nothing is normalised for you. (c) is false: strip changes values, not the number of rows. (d) is false: the row order does not decide whether keys match."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "sales.pivot(index=\"day\", columns=\"store\", values=\"units\") raises ValueError: Index contains duplicate entries, cannot reshape. The table has two rows for the pair (2 March, south) with units 2 and 4. What is the right next step?",
+      "options": [
+        { "id": "a", "text": "Decide how repeats combine and use pivot_table(..., aggfunc=\"sum\"), which gives 6 for that cell" },
+        { "id": "b", "text": "Drop one of the two rows at random so that pivot works" },
+        { "id": "c", "text": "Use melt first, since it removes duplicates" },
+        { "id": "d", "text": "Catch the ValueError and continue with an empty table" }
+      ],
+      "answer": ["a"],
+      "explanation": "pivot refuses a repeated (index, column) pair; pivot_table aggregates the repeats, and whether to sum, average or something else is a decision about what one row stands for. (b) throws data away. (c) is wrong: melt goes from wide to long and keeps all rows. (d) hides the failure."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "history has the rows customer a (weeks 1, 2, 3) with spend 10, 20, 30 followed by customer b (weeks 1, 2, 3) with spend 100, 200, 300. history[\"spend\"].shift(1) is used as \"last week's spend\". What does it give for customer b in week 1?",
+      "options": [
+        { "id": "a", "text": "30.0, which is customer a's week-3 spend: shift without groupby crosses the entities" },
+        { "id": "b", "text": "NaN, because week 1 has no previous week" },
+        { "id": "c", "text": "100.0, the customer's own spend" },
+        { "id": "d", "text": "0.0, because there is nothing to shift" }
+      ],
+      "answer": ["a"],
+      "explanation": "shift(1) moves the whole column one row down, so the first row of b receives the last row of a. history.groupby(\"customer\")[\"spend\"].shift(1) gives the NaN in (b) that you actually want. (c) would be a leak of the value itself. (d) invents a fill value."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For customer a (spend 10, 20, 30 in weeks 1 to 3) the feature is the mean of the previous 2 weeks: s.shift(1).rolling(2, min_periods=1).mean() inside groupby. What is it in week 3, and what does the leaky version s.rolling(2, min_periods=1).mean() give?",
+      "options": [
+        { "id": "a", "text": "15.0 for the honest feature (mean of 10 and 20); the leaky one is 25.0 because it includes week 3's own 30" },
+        { "id": "b", "text": "25.0 for the honest feature; the leaky one is 15.0" },
+        { "id": "c", "text": "20.0 for both, because the window covers two weeks" },
+        { "id": "d", "text": "10.0 for the honest feature (week 1 only); the leaky one is 20.0" }
+      ],
+      "answer": ["a"],
+      "explanation": "After shift(1) the values are NaN, 10, 20, so the window ending in week 3 holds 10 and 20: mean 15.0. Without the shift the window holds 20 and 30: mean 25.0, which includes the very value you want to predict. (b) swaps them. (c) is not the value of either window. (d) uses a window of one."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "df.groupby(\"store\") raises an error when some rows have a missing store, so you cannot lose rows from group totals without noticing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The rows are dropped from every group by default and nothing is raised: the group totals simply fall short of the column total (57.0 against 64.0 in the lesson). Use dropna=False or repair the key, and compare the sum of the group totals with the column total."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about groupby(...).transform(...) are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "It returns one value per original row, aligned with the original rows" },
+        { "id": "b", "text": "It can compute a share of the group total, such as x / groupby(k)[x].transform(\"sum\")" },
+        { "id": "c", "text": "A z-score computed with transform inside each group has mean 0 in every group by construction" },
+        { "id": "d", "text": "It returns one row per group, like agg" },
+        { "id": "e", "text": "It changes the number of rows in the frame to the number of groups" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "transform broadcasts a group value back to every row (442 rows kept where agg returned 7, in the lesson's diabetes run), which is how shares, deviations from the group mean and group-normalised features are built. (d) and (e) describe agg."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A dashboard averages monthly churn rates per plan. A small new plan, with only a few months of a few customers each, shows 40% churn and leadership wants to act. What do you do first?",
+      "options": [
+        { "id": "a", "text": "Show churned and total customers next to the rate, pool the counts (weight by customer-months) and add an interval, before reading anything into 40%" },
+        { "id": "b", "text": "Act at once, because 40% is far above every other plan" },
+        { "id": "c", "text": "Remove the new plan from the dashboard so that the average is stable" },
+        { "id": "d", "text": "Switch to the median of the monthly rates, which fixes the weighting" }
+      ],
+      "answer": ["a"],
+      "explanation": "An average of monthly rates gives a month with 20 customers the weight of one with 20,000, and a rate from a handful of customers (the lesson's example: 5 of 12) is not a finding. Counts next to each rate and a pooled, weighted rate with an interval show what the data can support. (b) acts on noise. (c) hides the plan. (d) is another unweighted summary of the same small numbers."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "On 198 quarters of US real GDP growth, a feature built as growth.rolling(4).mean() correlates 0.625 with growth, while growth.shift(1).rolling(4).mean() correlates 0.284. A teammate says the first model is better. What is going on?",
+      "options": [
+        { "id": "a", "text": "The first window includes the current quarter, which makes up a quarter of the feature's value, so the higher correlation is a leak and not skill" },
+        { "id": "b", "text": "The first feature uses more data, so it is a better predictor and should be used" },
+        { "id": "c", "text": "Correlation cannot be compared between two features" },
+        { "id": "d", "text": "The shifted feature is wrong because it has missing values at the start" }
+      ],
+      "answer": ["a"],
+      "explanation": "At prediction time the current quarter's growth is not known, so a feature that contains it cannot be built when it is needed; its weight of 1/4 in the mean is what inflates the correlation. The honest version uses only the previous four quarters. (b) mistakes leakage for information. (c) is false. (d) confuses a few NaN rows at the start with an error."
+    }
+  ]
+}

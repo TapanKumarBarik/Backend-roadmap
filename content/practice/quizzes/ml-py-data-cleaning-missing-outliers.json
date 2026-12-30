@@ -1,0 +1,240 @@
+{
+  "title": "Cleaning data: missing values and outliers",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers/README.md",
+  "description": "Missingness mechanisms and what dropping or filling does, sentinels and text keys, dates and clock changes, and outlier rules (range, z-score, IQR, robust z) judged by where their flags fall.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The bmi values of the first ten patients average 26.54. The two largest values (both 32.1) are left blank and you average the eight that remain. What happens?",
+      "options": [
+        { "id": "a", "text": "The mean falls to 25.15, a drop with a direction, because the values left out were the largest ones" },
+        { "id": "b", "text": "The mean stays at 26.54, because removing values never moves an average" },
+        { "id": "c", "text": "The mean rises to about 27.9, because fewer values make the average larger" },
+        { "id": "d", "text": "The mean changes only by rounding error" }
+      ],
+      "answer": ["a"],
+      "explanation": "The ten values add up to 265.4, the two blanks hold 64.2, and the remaining eight give 201.2 / 8 = 25.15. The error has a direction because it is which values are missing, not how many, that matters. (b) and (d) assume that blanks are random. (c) has the sign backwards."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A table has ten feature columns, and 5% of the cells in each column are blank, at random and independently. About what share of the rows survive dropna()?",
+      "options": [
+        { "id": "a", "text": "About 60%, because a row survives only if all ten values are present: 0.95 to the power 10" },
+        { "id": "b", "text": "About 95%, because 5% of the cells are blank" },
+        { "id": "c", "text": "About 50%, because 10 x 5% of the rows lose a value" },
+        { "id": "d", "text": "About 80%, because 2 x 10% is a typical loss" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.95^10 = 0.599; the lesson's seeded run kept 268 of 442 rows (60.6%). At 10% blank per column only 0.9^10 = 34.9% survive. (b) forgets that the chance compounds over ten columns. (c) adds the ten 5% losses as if no row ever had two blanks, which gives 50% lost; the exact survival is 60% because rows with two blanks are counted once. (d) is not derived from anything."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In a survey the people with the highest incomes skip the income question more often than others. What does that mean for the average of the answers, and what does filling the blanks with the mean do?",
+      "options": [
+        { "id": "a", "text": "The blanks depend on the missing value itself (not at random), so the mean of the answers is too low, and mean-filling keeps that wrong mean" },
+        { "id": "b", "text": "The blanks are missing completely at random, so dropping them does not bias the mean" },
+        { "id": "c", "text": "Mean-filling removes the bias, because the filled values equal the average" },
+        { "id": "d", "text": "The bias exists, but a model-based fill cannot reduce it at all, so it makes no difference what you do" }
+      ],
+      "answer": ["a"],
+      "explanation": "This is missing not at random: in the lesson's simulation dropping the blanks gave 50,153 against a true 55,932, and filling with the mean gave 50,153 again. (b) describes a different mechanism. (c) is false: the filled values are the biased mean of the answers. (d) overstates: other columns can help in some cases, but no filling rule fixes it without outside information, and the choice should be reported."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Filling every blank of a column with the column mean leaves the mean unchanged but makes the standard deviation smaller.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "The filled values sit exactly at the mean of the answers, so the mean does not move, while the extra points at the centre shrink the spread (29,768 fell to 22,065 in the lesson's simulation, and in the diabetes bmi run 4.418 fell to 3.968). It also weakens correlations with other columns. That is why a was_missing indicator is kept next to any fill."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The income column is [52000, 61000, -999, 48000, 75000, -999], where -999 is a placeholder for a blank. After mask() turns the two -999 values into missing, what is the mean income?",
+      "options": [
+        { "id": "a", "text": "59,000 (the mean of the four real values)" },
+        { "id": "b", "text": "39,000 (the mean with the placeholders)" },
+        { "id": "c", "text": "78,667 (the real total divided by 3)" },
+        { "id": "d", "text": "47,200 (the real total divided by 5)" }
+      ],
+      "answer": ["a"],
+      "explanation": "52,000 + 61,000 + 48,000 + 75,000 = 236,000, and mean skips missing values, so it divides by 4: 59,000. (b) is the mean before the replacement, which two -999 values dragged down by 20,000. (c) and (d) divide by the wrong number of values."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "survey.isna().sum() prints 0 for every column, yet age has -1 and 0, income has -999 and city has \"unknown\", \"\" and \"N/A\". What is going on?",
+      "options": [
+        { "id": "a", "text": "Those are sentinels: ordinary values that mean \"missing\" to a person, so isna() cannot see them until they are replaced (for example with mask(isin(...)))" },
+        { "id": "b", "text": "isna() is broken for integer columns" },
+        { "id": "c", "text": "pandas treats -999 and \"unknown\" as missing only after a groupby" },
+        { "id": "d", "text": "The columns need to be converted to float before isna() works" }
+      ],
+      "answer": ["a"],
+      "explanation": "isna() looks for NaN, None and NaT, not for the values people use as placeholders. After replacing the sentinels the counts became 2, 2 and 3. Look for them with value_counts() and the minimum and maximum of each column. (b), (c) and (d) are not how isna works."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two city values both display as São Paulo, but a == b is False and their lengths are 9 and 10. What explains it, and what makes them equal?",
+      "options": [
+        { "id": "a", "text": "One uses a single composed character for ã and the other an \"a\" plus a combining tilde; unicodedata.normalize(\"NFC\", text) gives both the same code points" },
+        { "id": "b", "text": "One of them has a trailing space; strip() makes them equal" },
+        { "id": "c", "text": "The strings differ in case; casefold() alone makes them equal" },
+        { "id": "d", "text": "Python compares strings by their pronunciation, so they are not equal" }
+      ],
+      "answer": ["a"],
+      "explanation": "The decomposed form has one more code point (10 against 9), and a == b compares code points. NFC composes them. (b) and (c) are separate causes that the full key (NFC, strip, casefold) also handles, but they would not explain the length difference of a visually identical pair. (d) is nonsense."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "customers has 7 rows. Two emails differ from earlier ones only by case or trailing space (\"Ana@Example.com \" and ana@example.com), and chen@example.com and zoe@example.com each appear twice. After building a normalized email key and keeping one row per key, how many customers remain?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "5" },
+        { "id": "c", "text": "6" },
+        { "id": "d", "text": "7" }
+      ],
+      "answer": ["a"],
+      "explanation": "Normalising (NFC, strip, casefold) finds 3 rows whose key was seen before: ana (case and space), chen and zoe. 7 - 3 = 4 customers: ana, ben, chen and zoe. (b) is the answer if you only deduplicate the raw text (2 repeats: chen and zoe). (c) and (d) deduplicate less."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "raw = pd.Series([\"03/04/2026\", \"13/04/2026\"]) is parsed with pd.to_datetime(raw, format=\"%m/%d/%Y\", errors=\"coerce\"). What do you get?",
+      "options": [
+        { "id": "a", "text": "4 March for the first value and NaT for the second, because month 13 does not exist" },
+        { "id": "b", "text": "3 April and 13 April" },
+        { "id": "c", "text": "4 March and 13 April" },
+        { "id": "d", "text": "An error, because the two dates are in different formats" }
+      ],
+      "answer": ["a"],
+      "explanation": "With a month-first format, 03/04 is March 4, and 13 cannot be a month, so coerce turns it into NaT instead of raising: count the NaT afterwards. (b) is the day-first reading (%d/%m/%Y). (c) mixes the two. (d) is what errors=\"raise\" would give, not coerce."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "pd.Series(pd.to_datetime([\"2026-03-29 02:30\"])).dt.tz_localize(\"Europe/Berlin\") raises ValueError: nonexistent time due to daylight savings. What is the best way to avoid the problem in a pipeline?",
+      "options": [
+        { "id": "a", "text": "Store timestamps in UTC and convert for display; where local text must be parsed, choose nonexistent and ambiguous handling deliberately and count what it refuses" },
+        { "id": "b", "text": "Subtract an hour from every timestamp in March" },
+        { "id": "c", "text": "Catch the error and replace the value with the previous row" },
+        { "id": "d", "text": "Ignore it: such times never happen in real data" }
+      ],
+      "answer": ["a"],
+      "explanation": "At the spring clock change 02:30 on 29 March 2026 does not exist in Berlin, and 02:30 on 25 October exists twice, so local clock times can be nonexistent or ambiguous. UTC has neither problem. (b) corrupts every other March value. (c) invents data silently. (d) is false: events do arrive in local time."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A column has median 10 and median absolute deviation (MAD) 2. By the lesson's rule, is the value 24 an outlier? (robust z = |x - median| / (1.4826 x MAD), flagged above 3.5)",
+      "options": [
+        { "id": "a", "text": "Yes: its robust z is about 4.72, above 3.5" },
+        { "id": "b", "text": "No: its robust z is 7, below the limit" },
+        { "id": "c", "text": "No: its robust z is about 1.2" },
+        { "id": "d", "text": "Yes: its robust z is exactly 14" }
+      ],
+      "answer": ["a"],
+      "explanation": "|24 - 10| = 14 and 1.4826 x 2 = 2.965, so the robust z is 14 / 2.965 = 4.72 and the value is flagged. (b) divides by the MAD alone and (d) skips the division; both use the wrong scale. (c) is not the arithmetic of this rule. The 1.4826 factor scales the MAD to a standard deviation for normal data."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "A column has first quartile Q1 = 10 and third quartile Q3 = 20. By the IQR rule (outside Q1 - 1.5 IQR and Q3 + 1.5 IQR), which of these values are flagged? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "36" },
+        { "id": "b", "text": "34" },
+        { "id": "c", "text": "-6" },
+        { "id": "d", "text": "-4" }
+      ],
+      "answer": ["a", "c"],
+      "explanation": "IQR = 20 - 10 = 10, so the fences are 10 - 15 = -5 and 20 + 15 = 35. 36 is above 35 and -6 is below -5, so both are flagged. 34 and -4 lie inside the fences. In a skewed column this rule also flags many ordinary values, which is why the lesson says to look at what was flagged before deleting."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Which statements about outlier rules match the lesson? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The z-score uses the mean and standard deviation, which the outliers themselves inflate" },
+        { "id": "b", "text": "A fixed range rejects real values that fall outside what was expected" },
+        { "id": "c", "text": "The IQR rule can flag many valid values in a skewed column" },
+        { "id": "d", "text": "The robust z-score uses the median and MAD, which a few extreme values cannot move much" },
+        { "id": "e", "text": "Clipping (winsorizing) removes the extreme values and so changes the row count" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "(a) to (d) are the weaknesses and strengths listed for each rule. (e) is wrong: clipping caps the extremes and keeps every row, which changes values and hides how many were extreme."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A fixed range of 200 to 650 DU is used to clean simulated ozone readings. It removes 188 of the 200 October readings, and October's mean rises from 160.5 to 207.0 DU. What should the cleaning step do?",
+      "options": [
+        { "id": "a", "text": "Report the removals by month, look at a sample of the removed readings, and flag instead of dropping, because the rejections cluster where the data really differ" },
+        { "id": "b", "text": "Accept the cleaned mean: removing outliers always gives a better estimate" },
+        { "id": "c", "text": "Report only the total of 409 removed values" },
+        { "id": "d", "text": "Widen the range until no value is removed in any month" }
+      ],
+      "answer": ["a"],
+      "explanation": "Of the 409 readings removed, 393 fall in September to November, and the cleaned data says the opposite of the raw data. A range encodes what you expected, not what is possible. The per-month counts are the finding; (c) hides them. (b) is false here. (d) is tuning the rule to the data without looking at it, which can hide real errors; the point is to count and inspect first."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the 569 breast-cancer tumours, the IQR rule flags 65 values of area error and all 65 are malignant. Dropping them lowers the malignant share from 37.3% to 29.2%. What does this show?",
+      "options": [
+        { "id": "a", "text": "The flags sit on one class, so dropping them removes the signal a model would use, not just noise; look at flags by group before deleting" },
+        { "id": "b", "text": "The IQR rule is accurate, since it finds the malignant tumours" },
+        { "id": "c", "text": "Outliers are always errors, which is why they cluster in one class" },
+        { "id": "d", "text": "The data set is unbalanced and should be oversampled" }
+      ],
+      "answer": ["a"],
+      "explanation": "The median area error is 58.46 for malignant tumours and 19.63 for benign ones, so large values are a property of the class, not measurement noise. Nothing in the run says the flagged values are errors. (b) misreads a flag as a diagnosis. (c) is the assumption the lesson warns against. (d) is a different issue that the run does not address."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "30% of days_since_last_login is blank because those users never logged in. How should the blanks be handled?",
+      "options": [
+        { "id": "a", "text": "Keep the information: add a never_logged_in flag (from days.isna()) and leave the days missing or fill with a value outside the normal range, for models that need a number" },
+        { "id": "b", "text": "Fill with the mean, so the column has no blanks" },
+        { "id": "c", "text": "Fill with the median, which is robust to outliers" },
+        { "id": "d", "text": "Drop the 30% of rows that are blank" }
+      ],
+      "answer": ["a"],
+      "explanation": "Here a blank is information (not applicable), not a measurement that failed. A mean or median fill makes never-logged-in users look like average users, and dropping the rows removes a whole kind of user, possibly the one the model cares about most. (b) and (c) invent a typical login gap that never happened. (d) throws away a third of the data."
+    },
+    {
+      "id": "q17",
+      "type": "multiple",
+      "text": "A fraud pipeline drops transactions above the 99.9th percentile of amount as errors, fills missing merchant categories with the most common one, and deduplicates on (card, amount, timestamp). After deployment it misses a new fraud pattern of many identical small charges and a few very large ones. Which rules most likely hurt? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Dropping the largest amounts, which removes the rare extreme transactions a fraud model must learn from" },
+        { "id": "b", "text": "Filling a missing merchant category with the mode, which erases a signal (incomplete merchant records)" },
+        { "id": "c", "text": "Deduplicating on (card, amount, timestamp), which merges repeated identical small charges, the pattern itself" },
+        { "id": "d", "text": "Logging how many rows each rule touched per day and segment" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "Each of (a), (b) and (c) removes or hides something that the fraud pattern depends on. (d) is the remedy the lesson recommends: every rule reports how many rows it touched by day, merchant and segment, and a change in those counts is monitored like any metric. Deduplicate on a transaction id from the source system instead."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Rows 101 and 142 of the iris table are identical in all four measurements, so they are a duplicated row and should be dropped.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Two flowers can have equal measurements to the recorded precision, and the table has no identifier, so it cannot tell a duplicated row from a coincidence. Dropping one moves the mean petal width from 1.1993 to 1.1946, which is the cost of the decision. Decide with an identifier or the data owner, and log it."
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "title": "Pandas Series, DataFrames and CSV types",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing/README.md",
+  "description": "How read_csv guesses types and what that does to identifiers, alignment on labels, .loc against .iloc after a sort, chained assignment under Copy-on-Write, and why Parquet keeps its types.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "a = pd.Series([1, 2, 3], index=[\"x\", \"y\", \"z\"]) and b = pd.Series([10, 20, 30], index=[\"z\", \"y\", \"x\"]). What is a + b?",
+      "options": [
+        { "id": "a", "text": "x: 31, y: 22, z: 13, because values are matched by label" },
+        { "id": "b", "text": "x: 11, y: 22, z: 33, because values are matched by position" },
+        { "id": "c", "text": "NaN for every row, because the two indexes are in a different order" },
+        { "id": "d", "text": "An error, because the indexes are not identical" }
+      ],
+      "answer": ["a"],
+      "explanation": "Arithmetic aligns on the index labels, so x pairs 1 with 30, y pairs 2 with 20, z pairs 3 with 10. (b) is the positional sum, which you only get with .to_numpy(). (c) is wrong: the same labels are on both sides, only the order differs. (d) is wrong: pandas aligns instead of raising."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A DataFrame df has the integer index [10, 20, 30, 40]. How many rows do df.loc[20:40] and df.iloc[1:3] return?",
+      "options": [
+        { "id": "a", "text": "3 rows and 2 rows" },
+        { "id": "b", "text": "2 rows and 2 rows" },
+        { "id": "c", "text": "3 rows and 3 rows" },
+        { "id": "d", "text": "2 rows and 3 rows" }
+      ],
+      "answer": ["a"],
+      "explanation": "A .loc slice includes its end label, so 20, 30 and 40 give three rows. A .iloc slice excludes its end position, so positions 1 and 2 give two rows. (b), (c) and (d) apply the Python rule or the label rule to both."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the sample file, the gene column (SEPT2, MARCH1, DEC1, TP53) came back unchanged from pd.read_csv, but a spreadsheet turned three of its cells into dates. What explains the difference?",
+      "options": [
+        { "id": "a", "text": "read_csv guesses one type per column and TP53 is neither a number nor a date, so the whole column stays text; a spreadsheet guesses cell by cell" },
+        { "id": "b", "text": "read_csv recognises gene names from a built-in dictionary" },
+        { "id": "c", "text": "read_csv converts dates only when the month name is written in full" },
+        { "id": "d", "text": "A spreadsheet reads the file twice and keeps the later guess" }
+      ],
+      "answer": ["a"],
+      "explanation": "A column becomes numeric only if every non-missing value looks like a number, and without parse_dates dates stay text, so a single non-numeric cell protects the whole column. A spreadsheet decides for each cell, which is how SEPT2 became 2-Sep. (b), (c) and (d) are not how either tool works."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A CSV column zip holds 02134, 10001, 94103 and 60601, and pd.read_csv(path) is called with no arguments. What does the first value become, and what is the remedy?",
+      "options": [
+        { "id": "a", "text": "The integer 2134, because every cell is a whole number; declare the column with dtype={\"zip\": \"string\"}" },
+        { "id": "b", "text": "The text 02134, because read_csv keeps leading zeros" },
+        { "id": "c", "text": "The float 2134.0, and the remedy is astype(float) after loading" },
+        { "id": "d", "text": "A missing value, because 02134 is not a valid integer" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every ZIP code is a whole number, so the column is int64 and a number has no leading zero. Declaring it as text before it is parsed keeps 02134. (b) is the thing that does not happen by default. (c) is wrong: the column has no gap, so it stays int64. (d) is invented. Converting afterwards cannot restore the lost zero."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "pd.read_csv reads a column whose four cells are 1, 2, 3 and null, with default settings. What are the dtype and the first value?",
+      "options": [
+        { "id": "a", "text": "float64 and 1.0, because null is read as missing and int64 cannot hold a missing value" },
+        { "id": "b", "text": "int64 and 1, because the missing cell is ignored" },
+        { "id": "c", "text": "str and the text \"1\", because one cell is not a number" },
+        { "id": "d", "text": "Int64 and 1, because pandas picks the nullable integer type automatically" }
+      ],
+      "answer": ["a"],
+      "explanation": "null is one of the 19 default missing-value strings, and a whole-number column with a gap has to be float64. (b) cannot be: int64 has no missing value. (c) would be the result with keep_default_na=False, where null stays text. (d) is wrong: Int64 has to be requested with dtype."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "bmi is a Series indexed by patient number 0 to 441. group1 holds the 235 patients with sex 1 and group2 the 207 patients with sex 2, so no patient is in both. How many of the rows of group1 - group2 are not NaN?",
+      "options": [
+        { "id": "a", "text": "None: the result has 442 rows and every one is NaN, because no label appears on both sides" },
+        { "id": "b", "text": "207, because the smaller group sets the number of pairs" },
+        { "id": "c", "text": "235, because the first operand sets the rows" },
+        { "id": "d", "text": "442, because the difference is computed for every patient" }
+      ],
+      "answer": ["a"],
+      "explanation": "Alignment takes the union of the labels (235 + 207 = 442 rows) and a label present on one side only gives NaN. Subtracting by position instead would have paired 207 unrelated patients, which is not the comparison you meant. The comparison you meant is the difference of the group means. (b) describes the positional version. (c) and (d) ignore that each label is missing from one side."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "ranked holds six patients in the order of their labels [1, 5, 4, 3, 2, 0] after a sort. What do ranked.loc[1:4] and ranked.iloc[1:4] return?",
+      "options": [
+        { "id": "a", "text": "loc: patients 1, 5 and 4. iloc: patients 5, 4 and 3" },
+        { "id": "b", "text": "loc: patients 5, 4 and 3. iloc: patients 1, 5 and 4" },
+        { "id": "c", "text": "Both return patients 5, 4 and 3" },
+        { "id": "d", "text": "loc: patients 1, 2, 3 and 4. iloc: patients 5, 4 and 3" }
+      ],
+      "answer": ["a"],
+      "explanation": ".loc[1:4] runs from the row labelled 1 (position 0) to the row labelled 4 (position 2), end included. .iloc[1:4] takes positions 1, 2 and 3, end excluded, which are patients 5, 4 and 3. (b) swaps the two. (c) treats .loc as positional. (d) sorts the labels, but .loc follows the rows as they are arranged."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With the default settings, what does read_csv return for the cell 2310009E13 in a column where every cell looks like it, such as 4930430E12?",
+      "options": [
+        { "id": "a", "text": "A float64: 2.310009e+19, with the identifier's letters gone" },
+        { "id": "b", "text": "The text 2310009E13, because E is not a digit" },
+        { "id": "c", "text": "An int64 of 23100090000000" },
+        { "id": "d", "text": "A date in the year 2310009" }
+      ],
+      "answer": ["a"],
+      "explanation": "Exponent notation is a valid number, so a column of such cells is float64 and 2310009E13 is 2310009 x 10^13 = 2.310009e19. That is how the RIKEN clone identifiers were damaged in the genomics case. (b) is the result with a declared string dtype. (c) misplaces the exponent, which is 13 not 6. (d) is not how read_csv works: dates stay text without parse_dates."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The column country holds NA, US, IN, NA (NA is the country code for Namibia). After pd.read_csv(path) with default settings, how many missing values does it have, and how do you stop it?",
+      "options": [
+        { "id": "a", "text": "2; pass keep_default_na=False (and na_values for the markers you do want)" },
+        { "id": "b", "text": "0, because NA is a valid country code and pandas can tell" },
+        { "id": "c", "text": "4, because the column is text" },
+        { "id": "d", "text": "2; pass dtype=\"string\", which stops NA being read as missing" }
+      ],
+      "answer": ["a"],
+      "explanation": "NA is one of the 19 default strings read as missing, so both Namibia cells become NaN. Only keep_default_na=False (with per-column na_values) stops that: a dtype does not, because the missing-value decision happens before the type is applied. (b) overestimates pandas. (c) miscounts. (d) has the right count and the wrong remedy."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "orders[big][\"amount\"] = 0.0, with big a boolean mask, leaves the amounts unchanged and raises ChainedAssignmentError. What is the correct assignment?",
+      "options": [
+        { "id": "a", "text": "orders.loc[big, \"amount\"] = 0.0, a single .loc call with the row mask and the column" },
+        { "id": "b", "text": "orders[\"amount\"][big] = 0.0" },
+        { "id": "c", "text": "orders[big].amount = 0.0" },
+        { "id": "d", "text": "Ignore the warning: the assignment succeeds in the temporary and is copied back later" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under Copy-on-Write (the only mode in pandas 3) the first [] returns a new object, the assignment goes into it and is discarded. (b) and (c) are also chained assignments and never work. (d) is false: nothing is copied back, which is why the lesson calls chained assignment silently lost."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "countdown = pd.Series([\"c\", \"b\", \"a\"], index=[2, 1, 0]). What do countdown[0] and countdown.iloc[0] return in pandas 3?",
+      "options": [
+        { "id": "a", "text": "'a' and 'c': s[0] is the label 0, .iloc[0] is the first position" },
+        { "id": "b", "text": "'c' and 'c': both mean the first element" },
+        { "id": "c", "text": "'a' and 'a': both mean the label 0" },
+        { "id": "d", "text": "A KeyError for countdown[0], because the index does not start at 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "In pandas 3, s[0] on a Series is always a label lookup, and the label 0 sits at the last position here, holding 'a'. .iloc[0] is positional and returns 'c'. (b) and (c) treat the two as the same thing. (d) is wrong: the label 0 exists in this index. A KeyError only appears when the label is missing, as with named[0] on the index a, b, c."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You save a 442 x 11 frame with frame.to_csv(path) and read it back with pd.read_csv(path). The result has 12 columns, the first named 'Unnamed: 0' and holding 0, 1, 2, 3, 4 ... What happened?",
+      "options": [
+        { "id": "a", "text": "to_csv wrote the index as an extra column; use index=False when the index carries no meaning" },
+        { "id": "b", "text": "read_csv adds a row-number column to every file it reads" },
+        { "id": "c", "text": "The file is corrupt and must be rewritten" },
+        { "id": "d", "text": "The original frame had 12 columns, one of them empty" }
+      ],
+      "answer": ["a"],
+      "explanation": "to_csv writes the index by default, and the unnamed header becomes 'Unnamed: 0' on reading. (b) is false: read_csv does not add columns. (c) is wrong: the file is valid, it just has one more column than you meant. (d) is contradicted by the original shape (442, 11)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A column of whole numbers 1 and 2 has three blank cells in the CSV (lines such as 24,). pd.read_csv gives dtype float64 with values 2.0, 1.0, 2.0, nan. How do you keep integers and the three gaps?",
+      "options": [
+        { "id": "a", "text": "Declare the column as the nullable Int64: dtype={\"sex\": \"Int64\"}" },
+        { "id": "b", "text": "Declare it as int64, which stores a missing value as 0" },
+        { "id": "c", "text": "Call fillna(0) and then cast to int, so that no gaps remain" },
+        { "id": "d", "text": "Nothing: float64 is the only way to hold a gap" }
+      ],
+      "answer": ["a"],
+      "explanation": "The capital-I Int64 dtype has its own missing value (pd.NA), so the values stay integers and the three gaps stay gaps (counts 232, 207 and 3 missing in the lesson). (b) is false: int64 has no missing value. (c) invents a value that was never measured. (d) is wrong: Int64 and Parquet both hold integers with gaps."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "After by_bmi = diabetes.sort_values(\"bmi\", ascending=False), the expression by_bmi.loc[:4] returns the five rows with the highest bmi.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Sorting moves the rows and keeps their labels, and .loc[:4] runs up to the row labelled 4, which sits at position 338 in the sorted table. The lesson's run returned 339 rows with a mean target of 167.3 instead of the 5 highest-bmi patients (mean 277.6). Use .iloc[:5], or reset_index(drop=True) so that labels are positions again."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "A product file has columns sku (00123, 4E10), region (NA for North America, EU, APAC), price and launched (dates). Which read_csv arguments help the values arrive as written? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "dtype={\"sku\": \"string\", \"region\": \"string\"}" },
+        { "id": "b", "text": "keep_default_na=False" },
+        { "id": "c", "text": "na_values={\"price\": [\"\"]}" },
+        { "id": "d", "text": "parse_dates=[\"launched\"]" },
+        { "id": "e", "text": "nrows=1000" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "(a) keeps 00123 and 4E10 as text, (b) stops NA (North America) being read as missing, (c) says that only an empty price is missing, and (d) turns the dates into datetimes, which otherwise stay text. (e) reads only a sample: useful to inspect the guesses first, but it does not change how a value is read."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A daily job writes a 30-column table, and three later jobs each use only 4 of the columns. Which storage format should the table use between the jobs?",
+      "options": [
+        { "id": "a", "text": "Parquet: the types are stored in the file, it is smaller, and each job reads only its 4 columns" },
+        { "id": "b", "text": "CSV, because every tool can read it and the types will be guessed the same way each time" },
+        { "id": "c", "text": "CSV with the index written, so that the row order is kept" },
+        { "id": "d", "text": "Parquet only for the first job and CSV for the others, to reduce the load" }
+      ],
+      "answer": ["a"],
+      "explanation": "CSV has no types, so every read guesses again, and a reader must parse every row even for 4 columns. Parquet keeps dtypes, is columnar and compressed (12.6 MB against 46.9 MB in the lesson's run) and supports columns= and filters=. (b) is the trap: a guess that is stable is not the same as correct. (c) adds an Unnamed column to every job. (d) throws away the types after the first job."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A weekly CRM export trains a churn model. After a CRM release the accuracy drops, and account_id values no longer join to the billing table although they look the same. What is the most likely cause, and the design that prevents it?",
+      "options": [
+        { "id": "a", "text": "read_csv guessed a different type for the id column (for example integers that lost leading zeros); declare a schema with dtype, keep_default_na and na_values, and check the join rate after loading" },
+        { "id": "b", "text": "The billing table is stored in Parquet; convert it to CSV" },
+        { "id": "c", "text": "Pandas randomly reorders rows on read; sort both tables first" },
+        { "id": "d", "text": "The CRM added a column; drop all columns you do not recognise" }
+      ],
+      "answer": ["a"],
+      "explanation": "If an id column starts to look all-numeric, read_csv turns 000123 into 123 and it no longer matches 000123 in billing, with no error. A declared schema in one configuration file plus checks right after loading (patterns, missing share, join rate) stops it from being silent. (b) would make things worse by guessing types on both sides. (c) is false. (d) does not address the dtype."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "A column expression holds 12.5, 3.25, an empty cell and 0.75. You read it with keep_default_na=False and no na_values. What do you get?",
+      "options": [
+        { "id": "a", "text": "A text column: the empty cell is an empty string, so the numbers are strings too" },
+        { "id": "b", "text": "float64 with NaN for the empty cell, as before" },
+        { "id": "c", "text": "int64, because the empty cell is dropped" },
+        { "id": "d", "text": "An error, because an empty field cannot be parsed" }
+      ],
+      "answer": ["a"],
+      "explanation": "keep_default_na=False switches off every default missing marker, including the empty field, so the column contains the string \"\" and the whole column is read as text. Pass na_values={\"expression\": [\"\"]} to name the markers you do want. (b) is the result with the defaults. (c) is not possible with decimals and a gap. (d) is false: the read succeeds with the wrong type."
+    }
+  ]
+}
