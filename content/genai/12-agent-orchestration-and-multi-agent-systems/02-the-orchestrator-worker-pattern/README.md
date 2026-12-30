@@ -142,7 +142,7 @@ Read down the first timing column: 1,231 ms with one in flight (this is the seri
 
 The results column prints `16/14`: all 16 came back when waiting for all, 14 under the quorum. In a real system the two missing sections are the price of the 350 ms you saved, and the code has to tell the user.
 
-<!-- play: genai-ma-fanout -->
+<!-- play: genai-ma-waves -->
 
 ### Program 2: unbounded fan-out against a rate-limited provider
 

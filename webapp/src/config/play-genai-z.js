@@ -26,7 +26,7 @@ export const PLAY_GENAI_Z = {
     checkRow: (v) => (v === 0 ? 'never (v = 0.0)' : `${v.toFixed(1)} of the time`),
     checkNote: 'The check is assumed to be independent of the error it checks. The lesson cites a study that found many real verifiers do shallow checks, so a high v has to be earned by a check that runs the work, not assumed.'
   },
-  fanout: {
+  waves: {
     toy: 'Program 1 of lesson 02. Each worker is a sleep standing in for a model call: 15 workers of about 50 ms and one straggler of 400 ms (worker 5), run with at most the chosen number in flight. The times in the first tables are computed from the lesson\'s own latencies and a first-free-slot queue, so they carry no timer slack. The lesson\'s measured times, taken on one Windows machine with a timer of about 15 ms, are the recorded run in the last table; they are not re-run.',
     limitLabel: 'Workers in flight at once (the limit)',
     quorumLabel: 'Results to wait for (16 is all)',
@@ -75,5 +75,22 @@ export const PLAY_GENAI_Z = {
     seenNote: 'The program stores a short hash of the pair. Asking billing twice is fine when the input changed; the pair is what makes "changed" precise. The action on a trip is a choice: escalate to a human, return a partial result with the open question stated, or switch to a different worker.',
     tripped: 'second time: escalate',
     naiveNote: 'Nothing in this loop is wrong by itself: each worker is right that it needs the other. What is missing is a progress check.'
+  },
+  handoff: {
+    toy: 'Program 1 of lesson 05, computed here. A conversation is one letter per user turn, A, B or C for the specialist whose topic it is, and A is active at the start. These are the lesson\'s own counting rules, stated there so that you can change them: they count calls and the tokens read by the answering calls, not a provider\'s bill, and the tokens the supervisor itself reads (which grow too) are left out, so its figure is what the specialists read, not the total cost of the design.',
+    textLabel: 'Conversation (letters A, B, C, up to 24 turns)',
+    userLabel: 'Tokens in each user message',
+    answerLabel: 'Tokens in each answer',
+    presetsLabel: 'The lesson\'s six conversations',
+    caption: (conv, switches, s, v, ratio) => `${conv.length} turn${conv.length === 1 ? '' : 's'}, ${switches} switch${switches === 1 ? '' : 'es'}. Swarm: ${s.calls} calls, and the answering calls read ${s.ctx} tokens in all. Supervisor with specialists as tools: ${v.calls} calls, and the specialists read ${v.ctx}. ${ratio === null ? '' : `The swarm makes ${s.calls < v.calls ? 'fewer' : s.calls > v.calls ? 'more' : 'as many'} calls and reads ${ratio} times the tokens.`}`,
+    empty: 'Type up to 24 letters, each A, B or C, to see what the conversation costs.',
+    ledgerTitle: 'Your conversation, turn by turn',
+    ledgerHead: ['Turn', 'Swarm', 'Calls', 'Reads', 'Sup. calls', 'Sup. reads'],
+    answers: (topic) => `${topic} answers`,
+    hands: (from, topic) => `${from} hands to ${topic}, ${topic} answers`,
+    ledgerNote: 'Calls and Reads are the swarm\'s running totals; Sup. calls and Sup. reads are the supervisor\'s. A handoff turn costs two calls in the swarm. Every answering call in the swarm reads the whole shared history before it, which is why its reads grow by the user and answer tokens at every turn; under the supervisor a specialist reads only its task.',
+    tableTitle: 'The lesson\'s six conversations at these token sizes',
+    tableHead: ['Conversation', 'Switches', 'Swarm calls', 'Swarm reads', 'Sup. calls', 'Sup. reads'],
+    tableNote: 'At the lesson\'s 100 and 200 tokens the swarm\'s reads are 21,000 in every row, because the model reads the whole shared history whichever agent is active: the cost is in the tokens its agents read, and it does not depend on the topic pattern. Its calls grow by one for each switch. The last two rows are the same count. Neither number says which design is better: the swarm saves decision calls and spends context, the supervisor spends calls and saves context.'
   }
 };

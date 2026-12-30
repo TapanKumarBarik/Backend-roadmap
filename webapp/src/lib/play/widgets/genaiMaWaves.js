@@ -1,9 +1,9 @@
 import { h, whole } from '../dom.js';
 import { PLAY_GENAI_Z } from '../../../config/play-genai-z.js';
-import { LIMITS, QUORUM, RECORDED, STRAGGLER, SUM, WORKERS, endedByStraggler, fanout } from '../traces/genaiMaFanout.js';
+import { LIMITS, QUORUM, RECORDED, STRAGGLER, SUM, WORKERS, endedByStraggler, fanout } from '../traces/genaiMaWaves.js';
 
 export const SHEET = 'genaiz';
-const T = PLAY_GENAI_Z.fanout;
+const T = PLAY_GENAI_Z.waves;
 const LABEL_MIN = 0.035; // a bar narrower than this share of the chart has no number written on it (the table below has every worker)
 const ms0 = (v) => String(Math.round(v));
 const ms1 = (v) => (Math.round(v * 10) / 10).toFixed(1);

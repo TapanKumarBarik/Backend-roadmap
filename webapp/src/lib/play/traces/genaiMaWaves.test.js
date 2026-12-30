@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LAT, LIMITS, QUORUM, RECORDED, RECORDED_SUM, STRAGGLER, SUM, WORKERS, endedByStraggler, fanout, latencies, recordedFor } from './genaiMaFanout.js';
+import { LAT, LIMITS, QUORUM, RECORDED, RECORDED_SUM, STRAGGLER, SUM, WORKERS, endedByStraggler, fanout, latencies, recordedFor } from './genaiMaWaves.js';
 
 // The sum of the latencies, the straggler, the waves and the measured columns are what lesson 02's Program 1 printed (copied from the lesson text). The ideal walls were computed by running the lesson's own
 // latency code (random.seed(4)) in CPython and scheduling it with the same first-free-slot rule.
