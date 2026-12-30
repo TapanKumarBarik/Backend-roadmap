@@ -10,39 +10,39 @@
       "type": "single",
       "text": "Two lines both separate the same six training flowers. A perceptron's line passes 0.3506 cm from its nearest flower, the maximum-margin line 0.6519 cm. What does the SVM optimise to get the second line?",
       "options": [
-        { "id": "a", "text": "It minimises (1/2)||w||^2 subject to y_i (w . x_i + b) >= 1, which makes the street 2/||w|| as wide as possible" },
-        { "id": "b", "text": "It maximises ||w|| subject to the points being classified correctly" },
-        { "id": "c", "text": "It stops at the first line with zero training errors, as the perceptron does" },
-        { "id": "d", "text": "It minimises the number of misclassified points only" }
+        { "id": "a", "text": "It stops at the first line with zero training errors, as the perceptron does" },
+        { "id": "b", "text": "It minimises (1/2)||w||^2 subject to y_i (w . x_i + b) >= 1, which makes the street 2/||w|| as wide as possible" },
+        { "id": "c", "text": "It minimises the number of misclassified points only" },
+        { "id": "d", "text": "It maximises ||w|| subject to the points being classified correctly" }
       ],
-      "answer": ["a"],
-      "explanation": "With the edges scaled to w . x + b = +-1, the street is 2/||w|| wide, so the widest street is the smallest ||w|| that still keeps every point on its side of its edge. (b) a large ||w|| makes the street narrow. (c) stopping at the first separating line is exactly what the perceptron does and why its line can pass close to a point. (d) any separating line has zero errors; the SVM picks among them by the margin."
+      "answer": ["b"],
+      "explanation": "With the edges scaled to w . x + b = +-1, the street is 2/||w|| wide, so the widest street is the smallest ||w|| that still keeps every point on its side of its edge. (d) a large ||w|| makes the street narrow. (a) stopping at the first separating line is exactly what the perceptron does and why its line can pass close to a point. (c) any separating line has zero errors; the SVM picks among them by the margin."
     },
     {
       "id": "q2",
       "type": "single",
       "text": "A linear classifier has w = (5, 12) and b = -13. What is the distance from the point (3, 4) to the line, and what is w . x + b at that point?",
       "options": [
-        { "id": "a", "text": "Distance 50 / 13 = 3.85; the score w . x + b is 50" },
-        { "id": "b", "text": "Distance 50; the score is 50" },
-        { "id": "c", "text": "Distance 50 / 169 = 0.30; the score is 50" },
-        { "id": "d", "text": "Distance 63 / 13 = 4.85; the score is 63" }
+        { "id": "a", "text": "Distance 50 / 169 = 0.30; the score is 50" },
+        { "id": "b", "text": "Distance 63 / 13 = 4.85; the score is 63" },
+        { "id": "c", "text": "Distance 50 / 13 = 3.85; the score w . x + b is 50" },
+        { "id": "d", "text": "Distance 50; the score is 50" }
       ],
-      "answer": ["a"],
-      "explanation": "w . x + b = 15 + 48 - 13 = 50 and ||w|| = sqrt(25 + 144) = 13, so the distance is |50| / 13 = 3.846. (b) forgets to divide by ||w||: the score is not a distance unless ||w|| = 1. (c) divides by ||w||^2. (d) leaves out the intercept -13."
+      "answer": ["c"],
+      "explanation": "w . x + b = 15 + 48 - 13 = 50 and ||w|| = sqrt(25 + 144) = 13, so the distance is |50| / 13 = 3.846. (d) forgets to divide by ||w||: the score is not a distance unless ||w|| = 1. (a) divides by ||w||^2. (b) leaves out the intercept -13."
     },
     {
       "id": "q3",
       "type": "single",
       "text": "For a point with w = (3, 4), b = -5, the functional margin y(w . x + b) is 10. You multiply w and b by 10 (the line itself does not move). What happens to the functional margin and the geometric margin?",
       "options": [
-        { "id": "a", "text": "Functional margin becomes 100; geometric margin stays 2 (10 / 5)" },
+        { "id": "a", "text": "Both stay the same" },
         { "id": "b", "text": "Both become 10 times larger" },
-        { "id": "c", "text": "Both stay the same" },
-        { "id": "d", "text": "Functional margin stays 10; geometric margin becomes 20" }
+        { "id": "c", "text": "Functional margin stays 10; geometric margin becomes 20" },
+        { "id": "d", "text": "Functional margin becomes 100; geometric margin stays 2 (10 / 5)" }
       ],
-      "answer": ["a"],
-      "explanation": "The functional margin scales with w and b, so it goes from 10 to 100; the geometric margin y(w . x + b) / ||w|| is 10 / 5 = 2 before and 100 / 50 = 2 after, because ||w|| also grows 10 times. That is why the SVM fixes the scale by requiring the closest point to have functional margin exactly 1. (b) the geometric margin is a physical distance and cannot change when the line does not move. (c) the functional margin is arbitrary in scale. (d) reverses which margin is invariant."
+      "answer": ["d"],
+      "explanation": "The functional margin scales with w and b, so it goes from 10 to 100; the geometric margin y(w . x + b) / ||w|| is 10 / 5 = 2 before and 100 / 50 = 2 after, because ||w|| also grows 10 times. That is why the SVM fixes the scale by requiring the closest point to have functional margin exactly 1. (b) the geometric margin is a physical distance and cannot change when the line does not move. (a) the functional margin is arbitrary in scale. (c) reverses which margin is invariant."
     },
     {
       "id": "q4",
@@ -50,12 +50,12 @@
       "text": "On the 569 breast tumours a linear SVM at C = 1 has 40 support vectors. Keeping only those 40 rows and deleting the other 529 changes w by about 1.5e-9; deleting one support vector changes it by 22% to 31%. What does this show?",
       "options": [
         { "id": "a", "text": "The line is a weighted sum of the support vectors only (w = sum of alpha_i y_i x_i with alpha_i > 0 only for points on or inside the edge), so the other rows play no role and the support vectors carry the model" },
-        { "id": "b", "text": "The 529 other rows are noise and should be removed from the data" },
-        { "id": "c", "text": "The model is stable: deleting any row changes it by less than 1e-9" },
-        { "id": "d", "text": "The SVM only uses 7% of the features" }
+        { "id": "b", "text": "The SVM only uses 7% of the features" },
+        { "id": "c", "text": "The 529 other rows are noise and should be removed from the data" },
+        { "id": "d", "text": "The model is stable: deleting any row changes it by less than 1e-9" }
       ],
       "answer": ["a"],
-      "explanation": "By complementary slackness alpha_i = 0 for every point strictly beyond its edge, so those rows do not enter w; deleting a support vector, on the other hand, changes the solution a lot (the lesson also warns that the model is sensitive to those few rows). (b) the rows are valid data; they simply are not needed for this particular line. (c) the change is large for a support vector. (d) support vectors are rows, not features."
+      "explanation": "By complementary slackness alpha_i = 0 for every point strictly beyond its edge, so those rows do not enter w; deleting a support vector, on the other hand, changes the solution a lot (the lesson also warns that the model is sensitive to those few rows). (c) the rows are valid data; they simply are not needed for this particular line. (d) the change is large for a support vector. (b) support vectors are rows, not features."
     },
     {
       "id": "q5",
@@ -64,38 +64,38 @@
       "options": [
         { "id": "a", "text": "xi_i = 0 means the point is correctly classified and on or beyond its edge" },
         { "id": "b", "text": "0 < xi_i <= 1 means the point is still on the right side of the line but inside the street" },
-        { "id": "c", "text": "xi_i > 1 means the point is on the wrong side of the line" },
-        { "id": "d", "text": "xi_i > 1 means the point is correctly classified, far outside the street" },
-        { "id": "e", "text": "The best slack is xi_i = min(0, 1 - y_i f(x_i)), which is negative for points beyond the edge" }
+        { "id": "c", "text": "The best slack is xi_i = min(0, 1 - y_i f(x_i)), which is negative for points beyond the edge" },
+        { "id": "d", "text": "xi_i > 1 means the point is on the wrong side of the line" },
+        { "id": "e", "text": "xi_i > 1 means the point is correctly classified, far outside the street" }
       ],
-      "answer": ["a", "b", "c"],
-      "explanation": "The smallest slack that satisfies the constraint is xi_i = max(0, 1 - y_i f(x_i)), the hinge loss: 0 beyond the edge, between 0 and 1 inside the street on the right side, above 1 once y_i f(x_i) < 0. (d) gets the last case backwards: a large slack is a large violation. (e) uses min instead of max; slack is never negative."
+      "answer": ["a","b","d"],
+      "explanation": "The smallest slack that satisfies the constraint is xi_i = max(0, 1 - y_i f(x_i)), the hinge loss: 0 beyond the edge, between 0 and 1 inside the street on the right side, above 1 once y_i f(x_i) < 0. (e) gets the last case backwards: a large slack is a large violation. (c) uses min instead of max; slack is never negative."
     },
     {
       "id": "q6",
       "type": "single",
       "text": "The hinge loss is max(0, 1 - y f(x)). What is it for (y = -1, f = 0.4), (y = +1, f = 0.6) and (y = +1, f = 3)?",
       "options": [
-        { "id": "a", "text": "1.4, 0.4 and 0" },
-        { "id": "b", "text": "0.6, 0.4 and 0" },
-        { "id": "c", "text": "0.4, 0.6 and 3" },
-        { "id": "d", "text": "1.4, 0.4 and -2" }
+        { "id": "a", "text": "1.4, 0.4 and -2" },
+        { "id": "b", "text": "0.4, 0.6 and 3" },
+        { "id": "c", "text": "1.4, 0.4 and 0" },
+        { "id": "d", "text": "0.6, 0.4 and 0" }
       ],
-      "answer": ["a"],
-      "explanation": "The margins y f are -0.4, 0.6 and 3, so the losses are 1 - (-0.4) = 1.4 (wrong side), 1 - 0.6 = 0.4 (right side but inside the street) and max(0, 1 - 3) = 0 (beyond the edge). (b) forgets the sign of y for the first point. (c) uses f itself. (d) lets the loss go negative; the max with 0 prevents that."
+      "answer": ["c"],
+      "explanation": "The margins y f are -0.4, 0.6 and 3, so the losses are 1 - (-0.4) = 1.4 (wrong side), 1 - 0.6 = 0.4 (right side but inside the street) and max(0, 1 - 3) = 0 (beyond the edge). (d) forgets the sign of y for the first point. (b) uses f itself. (a) lets the loss go negative; the max with 0 prevents that."
     },
     {
       "id": "q7",
       "type": "single",
       "text": "On the standardised breast-cancer data, as C grows from 0.001 to 100 the street 2/||w|| goes from 5.63 to 0.096 and the support vectors from 252 to 31. What does C control?",
       "options": [
-        { "id": "a", "text": "The price of margin violations: a small C tolerates many violations (wide street, many support vectors, more regularisation); a large C punishes them (narrow street, fewer support vectors, a tighter fit)" },
-        { "id": "b", "text": "The strength of the penalty on ||w||: a larger C means more regularisation" },
+        { "id": "a", "text": "The strength of the penalty on ||w||: a larger C means more regularisation" },
+        { "id": "b", "text": "The learning rate of the solver" },
         { "id": "c", "text": "The number of features used" },
-        { "id": "d", "text": "The learning rate of the solver" }
+        { "id": "d", "text": "The price of margin violations: a small C tolerates many violations (wide street, many support vectors, more regularisation); a large C punishes them (narrow street, fewer support vectors, a tighter fit)" }
       ],
-      "answer": ["a"],
-      "explanation": "In (1/2)||w||^2 + C sum(xi_i), C multiplies the slack, so a small C lets the penalty on ||w|| dominate. (b) has the direction reversed (and is what the lesson calls confusing C with a penalty strength). (c) C does not select features. (d) C is a modelling parameter, not a step size."
+      "answer": ["d"],
+      "explanation": "In (1/2)||w||^2 + C sum(xi_i), C multiplies the slack, so a small C lets the penalty on ||w|| dominate. (a) has the direction reversed (and is what the lesson calls confusing C with a penalty strength). (c) C does not select features. (b) C is a modelling parameter, not a step size."
     },
     {
       "id": "q8",
@@ -103,51 +103,51 @@
       "text": "A linear SVM has training accuracy 0.9965 and five-fold cross-validated accuracy 0.9613 at C = 100, while at C = 0.1 the cross-validated accuracy is 0.9772. What should you do?",
       "options": [
         { "id": "a", "text": "Choose C by cross-validation over a log-spaced grid (0.001 to 100), not by the training accuracy; here C near 0.1 is better and the large C fits the training rows too tightly" },
-        { "id": "b", "text": "Keep C = 100 because the training accuracy is highest" },
+        { "id": "b", "text": "Set C to infinity so there are no violations at all" },
         { "id": "c", "text": "Pick the C with the best accuracy on the test set after seeing the final scores" },
-        { "id": "d", "text": "Set C to infinity so there are no violations at all" }
+        { "id": "d", "text": "Keep C = 100 because the training accuracy is highest" }
       ],
       "answer": ["a"],
-      "explanation": "The gap between training and validation accuracy grows with C (0.9438 train and 0.9385 validation at C = 0.001, 0.9965 and 0.9613 at C = 100), and the validation score peaks in the middle. (b) training accuracy rewards overfitting. (c) C is a hyperparameter and must not be chosen on the test rows. (d) a hard margin is only possible for separable data."
+      "explanation": "The gap between training and validation accuracy grows with C (0.9438 train and 0.9385 validation at C = 0.001, 0.9965 and 0.9613 at C = 100), and the validation score peaks in the middle. (d) training accuracy rewards overfitting. (c) C is a hyperparameter and must not be chosen on the test rows. (b) a hard margin is only possible for separable data."
     },
     {
       "id": "q9",
       "type": "single",
       "text": "A teammate fits SVC(kernel='linear', C=1) on the raw breast-cancer features (ranges from 0.03 to over 4,000). It takes long, the solver reports it stopped at its iteration limit, and the accuracy is 0.935 against 0.975 for logistic regression on standardised data. What do you do first?",
       "options": [
-        { "id": "a", "text": "Put a StandardScaler in a pipeline in front of the SVM (fitted on training rows only); the penalty on ||w|| and the solver follow the units of the features" },
-        { "id": "b", "text": "Raise max_iter until the warning goes away and keep the raw features" },
-        { "id": "c", "text": "Switch to a smaller C only" },
-        { "id": "d", "text": "Remove the largest feature" }
+        { "id": "a", "text": "Switch to a smaller C only" },
+        { "id": "b", "text": "Put a StandardScaler in a pipeline in front of the SVM (fitted on training rows only); the penalty on ||w|| and the solver follow the units of the features" },
+        { "id": "c", "text": "Remove the largest feature" },
+        { "id": "d", "text": "Raise max_iter until the warning goes away and keep the raw features" }
       ],
-      "answer": ["a"],
-      "explanation": "||w||^2 penalises every weight equally, but a feature measured in thousands needs a tiny weight and one measured in hundredths a huge one, so units rule the answer; with scaling the accuracy was 0.9754 at C = 1. (b) may let the solver finish, but the model is still decided by the units. (c) C does not fix scale. (d) deleting a feature loses information and treats the symptom."
+      "answer": ["b"],
+      "explanation": "||w||^2 penalises every weight equally, but a feature measured in thousands needs a tiny weight and one measured in hundredths a huge one, so units rule the answer; with scaling the accuracy was 0.9754 at C = 1. (d) may let the solver finish, but the model is still decided by the units. (a) C does not fix scale. (c) deleting a feature loses information and treats the symptom."
     },
     {
       "id": "q10",
       "type": "single",
       "text": "decision_function returns 6 for a sample and the fitted SVM has ||w|| = 2. A colleague reports that the sample is '6 units from the decision boundary'. What is right?",
       "options": [
-        { "id": "a", "text": "The score is w . x + b = 6 and the distance is 6 / 2 = 3; the two agree only when ||w|| = 1" },
-        { "id": "b", "text": "The distance is 6 x 2 = 12" },
-        { "id": "c", "text": "The distance is 6 and decision_function is always the distance" },
-        { "id": "d", "text": "The value 6 is a probability of 600%, which must be clipped" }
+        { "id": "a", "text": "The distance is 6 x 2 = 12" },
+        { "id": "b", "text": "The value 6 is a probability of 600%, which must be clipped" },
+        { "id": "c", "text": "The score is w . x + b = 6 and the distance is 6 / 2 = 3; the two agree only when ||w|| = 1" },
+        { "id": "d", "text": "The distance is 6 and decision_function is always the distance" }
       ],
-      "answer": ["a"],
-      "explanation": "decision_function is w . x + b; dividing by ||w|| gives the Euclidean distance (the lesson's tumour 0: score -13.45, distance -4.39 with ||w|| = 3.066). (b) multiplies instead of dividing. (c) is the misconception. (d) it is not a probability at all: an SVM returns scores that need calibration if you want probabilities."
+      "answer": ["c"],
+      "explanation": "decision_function is w . x + b; dividing by ||w|| gives the Euclidean distance (the lesson's tumour 0: score -13.45, distance -4.39 with ||w|| = 3.066). (a) multiplies instead of dividing. (d) is the misconception. (b) it is not a probability at all: an SVM returns scores that need calibration if you want probabilities."
     },
     {
       "id": "q11",
       "type": "single",
       "text": "A product needs calibrated fraud probabilities from a linear classifier, and the team likes the SVM's accuracy. Which approach does the lesson support?",
       "options": [
-        { "id": "a", "text": "Calibrate the SVM scores on held-out data (CalibratedClassifierCV), or use logistic regression, which models the probability directly (log-loss 0.0738 against 0.1071 for the sigmoid-calibrated SVM on the tumour data)" },
+        { "id": "a", "text": "SVMs cannot be used when probabilities are needed, under any circumstances" },
         { "id": "b", "text": "Use the decision_function values as probabilities after clipping to [0, 1]" },
         { "id": "c", "text": "Divide the scores by ||w|| and read them as probabilities" },
-        { "id": "d", "text": "SVMs cannot be used when probabilities are needed, under any circumstances" }
+        { "id": "d", "text": "Calibrate the SVM scores on held-out data (CalibratedClassifierCV), or use logistic regression, which models the probability directly (log-loss 0.0738 against 0.1071 for the sigmoid-calibrated SVM on the tumour data)" }
       ],
-      "answer": ["a"],
-      "explanation": "SVM scores are margins, not probabilities, but they can be calibrated on held-out rows; logistic regression optimises a probabilistic loss directly and had the better log-loss here. (b) clipping scores gives numbers with no calibration. (c) that gives a distance, not a probability. (d) calibration makes them usable, just at some extra cost."
+      "answer": ["d"],
+      "explanation": "SVM scores are margins, not probabilities, but they can be calibrated on held-out rows; logistic regression optimises a probabilistic loss directly and had the better log-loss here. (b) clipping scores gives numbers with no calibration. (c) that gives a distance, not a probability. (a) calibration makes them usable, just at some extra cost."
     },
     {
       "id": "q12",
@@ -165,39 +165,39 @@
       "type": "single",
       "text": "The soft-margin objective (1/2)||w||^2 + C sum(hinge) is rewritten as (lambda/2)||w||^2 + (1/N) sum(hinge) with lambda = 1 / (N C). For N = 200 rows and C = 0.5, what is lambda, and what happens to lambda when C grows?",
       "options": [
-        { "id": "a", "text": "lambda = 0.01; a larger C means a smaller lambda, so less regularisation" },
-        { "id": "b", "text": "lambda = 100; a larger C means a larger lambda" },
-        { "id": "c", "text": "lambda = 0.01; a larger C means a larger lambda, so more regularisation" },
+        { "id": "a", "text": "lambda = 0.01; a larger C means a larger lambda, so more regularisation" },
+        { "id": "b", "text": "lambda = 0.01; a larger C means a smaller lambda, so less regularisation" },
+        { "id": "c", "text": "lambda = 100; a larger C means a larger lambda" },
         { "id": "d", "text": "lambda = 0.5; it does not depend on N" }
       ],
-      "answer": ["a"],
-      "explanation": "lambda = 1 / (200 x 0.5) = 0.01. Because lambda is the inverse of N C, raising C lowers lambda and the penalty on ||w||: the same direction as a narrower street. (b) inverts the formula. (c) has the right number but the wrong direction. (d) ignores N, which is part of the definition."
+      "answer": ["b"],
+      "explanation": "lambda = 1 / (200 x 0.5) = 0.01. Because lambda is the inverse of N C, raising C lowers lambda and the penalty on ||w||: the same direction as a narrower street. (c) inverts the formula. (a) has the right number but the wrong direction. (d) ignores N, which is part of the definition."
     },
     {
       "id": "q14",
       "type": "single",
       "text": "One Pegasos step with lambda = 0.01 at iteration t = 50 (learning rate eta = 1 / (lambda t) = 2), current w = (1, 1), b ignored, and a sample x = (0.5, -0.5) with y = +1. The sample's margin y w . x is 0, below 1, so it violates the street. What is the new w = (1 - eta lambda) w + eta y x?",
       "options": [
-        { "id": "a", "text": "(1.98, -0.02)" },
-        { "id": "b", "text": "(1.0, 1.0), because the sample is correctly classified" },
-        { "id": "c", "text": "(0.98, 0.98), only the shrink" },
+        { "id": "a", "text": "(1.0, 1.0), because the sample is correctly classified" },
+        { "id": "b", "text": "(0.98, 0.98), only the shrink" },
+        { "id": "c", "text": "(1.98, -0.02)" },
         { "id": "d", "text": "(2.0, 0.0), without the shrink factor" }
       ],
-      "answer": ["a"],
-      "explanation": "eta lambda = 0.02, so the shrink gives 0.98 (1, 1) = (0.98, 0.98), and the correction eta y x = 2 (0.5, -0.5) = (1, -1) is added: (1.98, -0.02). (b) a margin of 0 is below 1, so the update applies. (c) is the update for a point that satisfies y f >= 1. (d) leaves out the (1 - eta lambda) factor that Pegasos applies at every step."
+      "answer": ["c"],
+      "explanation": "eta lambda = 0.02, so the shrink gives 0.98 (1, 1) = (0.98, 0.98), and the correction eta y x = 2 (0.5, -0.5) = (1, -1) is added: (1.98, -0.02). (a) a margin of 0 is below 1, so the update applies. (b) is the update for a point that satisfies y f >= 1. (d) leaves out the (1 - eta lambda) factor that Pegasos applies at every step."
     },
     {
       "id": "q15",
       "type": "single",
       "text": "A hard-margin SVM has exactly two support vectors: (0, 0) in class -1 and (2, 0) in class +1. Using w = sum of alpha_i y_i x_i with sum of alpha_i y_i = 0, what are alpha, w, b and the width of the street?",
       "options": [
-        { "id": "a", "text": "alpha = 0.5 for both, w = (1, 0), b = -1, street width 2" },
+        { "id": "a", "text": "alpha = 0.5 for both, w = (1, 0), b = 0, street width 2" },
         { "id": "b", "text": "alpha = 1 for both, w = (2, 0), b = -2, street width 1" },
-        { "id": "c", "text": "alpha = 0.5 for both, w = (1, 0), b = 0, street width 2" },
-        { "id": "d", "text": "alpha = 2 for both, w = (4, 0), b = -4, street width 0.5" }
+        { "id": "c", "text": "alpha = 2 for both, w = (4, 0), b = -4, street width 0.5" },
+        { "id": "d", "text": "alpha = 0.5 for both, w = (1, 0), b = -1, street width 2" }
       ],
-      "answer": ["a"],
-      "explanation": "sum of alpha_i y_i = 0 forces equal alphas, so w = alpha (2, 0) - alpha (0, 0) = (2 alpha, 0); the point (2, 0) must have y f = 1: 2 alpha x 2 + b = 1 and the midpoint (1, 0) must be on the line: 2 alpha + b = 0, giving alpha = 0.5, b = -1, w = (1, 0) and a street 2/||w|| = 2 wide (equal to the distance between the points). (b) gives y f = 3 at (2, 0), not 1. (c) puts the line through the origin, which is a support vector. (d) is far too steep."
+      "answer": ["d"],
+      "explanation": "sum of alpha_i y_i = 0 forces equal alphas, so w = alpha (2, 0) - alpha (0, 0) = (2 alpha, 0); the point (2, 0) must have y f = 1: 2 alpha x 2 + b = 1 and the midpoint (1, 0) must be on the line: 2 alpha + b = 0, giving alpha = 0.5, b = -1, w = (1, 0) and a street 2/||w|| = 2 wide (equal to the distance between the points). (b) gives y f = 3 at (2, 0), not 1. (a) puts the line through the origin, which is a support vector. (c) is far too steep."
     },
     {
       "id": "q16",
