@@ -6,7 +6,7 @@
 > [!sixty]
 > 1. **Decouple synchronous inference from async telemetry.** FastAPI + ONNX Runtime serves Champion responses in <10ms while Shadow mirroring and Parquet lakehouse logging run off the critical path.
 > 2. **Size telemetry buffers with Little's Law.** $B_{\text{queue}} \ge \lambda_{\text{peak}} \cdot T_{\text{flush}}$ ($50,000$ records / $12.8\text{MB}$ at $10\text{k}$ QPS, $5\text{s}$ flush)—always use bounded queues with `put_nowait()` and drop-counter alerts, never silent `except QueueFull: pass`.
-> 3. **Automated circuit breakers slash MTTR for five-nines availability.** Dropping $\text{MTTR}$ from $4\text{h}$ to $500\text{ms}$ raises availability $A = \text{MTBF}/(\text{MTBF}+\text{MTTR})$ to $99.99998\%$.
+> 3. **Automated circuit breakers slash MTTR.** In the model $A = \text{MTBF}/(\text{MTBF}+\text{MTTR})$ with an assumed $\text{MTBF} = 720\text{h}$, dropping $\text{MTTR}$ from $4\text{h}$ to $500\text{ms}$ moves availability from $99.45\%$ to $99.99998\%$. That is design arithmetic for one failure class (a degraded model), not a measured SLA.
 > 4. **Gate multi-feature drift with Bonferroni + PSI.** Testing $d=20$ features at $\alpha=0.01$ inflates system false alarms to $18.2\%$; require both $p_{\text{KS}} < \alpha/d$ and $\text{PSI}(x_j) \ge 0.20$.
 > 5. **Distinguish upstream bugs from organic drift before retraining.** If Pandera integrity contracts fail (nulls, negative prices), **hard-stop retraining** and page Data Engineering; only trigger CT when contracts pass and statistical shift holds.
 
@@ -180,7 +180,7 @@ By introducing an automated circuit-breaker controller that detects statistical 
 
 $$\text{MTTR}_{\text{manual}} \approx 4 \text{ hours} \quad \longrightarrow \quad \text{MTTR}_{\text{automated}} \approx 500 \text{ milliseconds}$$
 
-This reduction increases the effective four-nines availability of the ML subsystem:
+With an assumed $\text{MTBF} = 720$ h between degraded-model incidents, this reduction raises the *modelled* availability of the ML subsystem with respect to that one failure class (no other outages are counted) from $\frac{720}{720 + 4} \approx 99.45\%$ with manual recovery to:
 
 $$A_{\text{automated}} = \frac{720 \text{ h}}{720 \text{ h} + 0.00014 \text{ h}} \approx 99.99998\%$$
 
@@ -660,7 +660,7 @@ async def run_capstone_demonstration():
         # Stage 2: Simulate Sudden Covariate Shift in Live Ingress Traffic
         # --------------------------------------------------------------------
         print("\n--- 2. Injecting Severe Covariate Shift into Ingress Stream ---")
-        print("Feature 0 and Feature 2 shifting from N(10, 2) to N(16, 5)...")
+        print("Feature 0: N(10, 2) -> N(16, 5); Feature 2: N(10, 2) -> N(17.5, 4)...")
         for i in range(100, 250):
             # Severe mean shift on features 0 and 2
             drifted_features = [
@@ -709,16 +709,16 @@ CAPSTONE: FULL PRODUCTION MLOPS PLATFORM & SENTINEL DEMONSTRATION
 ================================================================================
 
 --- 1. Streaming Stable Production Requests (Matching Baseline) ---
-Request 0: Status=200, Model=fraud_xgb_champion_v1, Prob=0.01234, Latency=0.13ms
-Request 25: Status=200, Model=fraud_xgb_champion_v1, Prob=0.0471, Latency=0.01ms
-Request 50: Status=200, Model=fraud_xgb_champion_v1, Prob=0.01357, Latency=0.01ms
-Request 75: Status=200, Model=fraud_xgb_champion_v1, Prob=0.02548, Latency=0.01ms
+Request 0: Status=200, Model=fraud_xgb_champion_v1, Prob=0.87334, Latency=0.13ms
+Request 25: Status=200, Model=fraud_xgb_champion_v1, Prob=0.93956, Latency=0.01ms
+Request 50: Status=200, Model=fraud_xgb_champion_v1, Prob=0.23698, Latency=0.04ms
+Request 75: Status=200, Model=fraud_xgb_champion_v1, Prob=0.16269, Latency=0.01ms
 
 Executing Scheduled Background Drift Scan (Clean State)...
 Drift Scan Result: Drift Detected = False | Circuit Open = False
 
 --- 2. Injecting Severe Covariate Shift into Ingress Stream ---
-Feature 0 and Feature 2 shifting from N(10, 2) to N(16, 5)...
+Feature 0: N(10, 2) -> N(16, 5); Feature 2: N(10, 2) -> N(17.5, 4)...
 
 --- 3. Executing Drift Scan on Shifted Telemetry Data ---
 
@@ -961,7 +961,7 @@ While both systems execute high-performance inference, they are optimized for fu
 > [!cheatsheet] Capstone Production MLOps Platform — Master Cheat Sheet
 > ### 1. Queueing, Availability & Joint Drift Equations
 > - **Little's Law Buffer:** $B_{\text{queue}} \ge \lambda_{\text{peak}} \cdot T_{\text{flush}}$; $M_{\text{queue}} = B_{\text{queue}} \cdot S_{\text{record}}$.
-> - **Availability:** $A = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$ ($\text{MTTR}: 4\text{h} \to 500\text{ms} \implies 99.99998\%$).
+> - **Availability:** $A = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}}$ (assumed $\text{MTBF} = 720\text{h}$; $\text{MTTR}: 4\text{h} \to 500\text{ms}$ moves modelled availability $99.45\% \to 99.99998\%$).
 > - **Bonferroni Joint Drift:** Trigger iff $\exists j: p_{\text{KS}}(x_j) < \frac{\alpha}{d} \land \text{PSI}(x_j) \ge 0.20$.
 >
 > ### 2. Two-Tier Drift Triage & Serving Engines
@@ -1073,7 +1073,7 @@ Blocking disk/S3 I/O and $O(N\log N)$ sorting starve the single-threaded async e
 ## Summary
 
 - **Latency-Isolated Serving:** Keep inference <10ms on ONNX/Triton, run Shadow mirroring asynchronously, and size ring-buffered telemetry via Little's Law with explicit `QueueFull` drop alerts.
-- **Five-Nines Self-Healing:** Automated circuit breakers with bidirectional Envoy hash verification cut MTTR from hours to ~500ms, raising availability to ~99.99998%.
+- **Self-Healing Recovery:** Automated circuit breakers with bidirectional Envoy hash verification cut MTTR from hours to ~500ms, which in the model (assumed 720 h MTBF, degraded-model incidents only) raises availability from 99.45% to ~99.99998%.
 - **Contract-First Drift Triage:** Separate upstream pipeline bugs (Pandera failures $\to$ hard-stop CT) from organic covariate shifts (valid contracts + Bonferroni $p_{\text{KS}} < \alpha/d \land \text{PSI} \ge 0.20 \to$ trigger CT).
 - **Up Next:** [Track 11: Probability & Statistics for ML — From Samples to Populations](../../11-probability-and-statistics-for-ml/00-from-samples-to-populations/README.md) deepens the statistical foundations behind experimentation, drift tests, and uncertainty quantification.
 
