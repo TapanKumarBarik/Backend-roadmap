@@ -207,7 +207,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Split, Apply, Combine
+## 1. How it works: Split, Apply, Combine
 
 ### groupby
 
@@ -272,7 +272,7 @@ flowchart TD
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Aggregations
 
@@ -1195,7 +1195,7 @@ An illustrative scenario (the company is invented): a subscription company's chu
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: After a left join, the total revenue went up. What happened?</strong></summary>
 
@@ -1235,7 +1235,7 @@ Whether the features use data from the prediction period or later: windows that 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > A stakeholder asks for "the average order value per country". What questions do you ask, and what do you deliver?
@@ -1258,8 +1258,6 @@ Whether the features use data from the prediction period or later: windows that 
 - Test it: assert that each feature's source timestamps are before the label's, and compare offline features with those logged at serving time.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

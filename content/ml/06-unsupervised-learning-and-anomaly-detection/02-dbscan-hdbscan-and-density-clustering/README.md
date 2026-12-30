@@ -750,7 +750,7 @@ print("Cluster labels:", labels)
 
 ---
 
-## 7. Systematic Reference & Failure Modes
+## 7. Reference and common mistakes
 
 ### 7.1 Algorithmic Comparison Grid
 
@@ -781,9 +781,25 @@ In DBSCAN, while core point assignments and noise classifications are determinis
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Question 1: Contrast direct density-reachability, density-reachability, and density-connectivity. Why is density-reachability non-symmetric, and why is density-connectivity required to formally define a cluster?
+### Core questions
+
+> [!interview]
+> **Why is density-reachability asymmetric in DBSCAN, and why must clusters be defined using density-connectivity?**  
+> If $p$ is a Core point and $b$ is a Border point in $N_\epsilon(p)$, $b$ is directly density-reachable from $p$, but $p$ is not reachable from $b$ because $|N_\epsilon(b)| < \text{MinPts}$. Two border points on opposite sides of a cluster are unreachable from each other directly; defining clusters via symmetric density-connectivity through a shared Core point $o$ ensures every pair in a cluster is mutually connected.
+
+> [!interview]
+> **How does HDBSCAN's mutual reachability distance $d_{mreach-k}(a, b)$ prevent sparse-bridge chaining?**  
+> $d_{mreach-k}(a, b) = \max\{\text{core}_k(a), \text{core}_k(b), d(a, b)\}$. Any sparse noise or bridge point $x$ has a large $k$-NN core distance $\text{core}_k(x)$, so its edges to dense clusters are inflated to at least $\text{core}_k(x)$—pushing sparse bridges away in the MST and severing them early at low $\lambda$.
+
+> [!interview]
+> **Why does DBSCAN's $\mathcal{O}(N \log N)$ spatial-tree performance collapse to $\mathcal{O}(N^2)$ when $d > 20$?**  
+> As dimensionality grows, the volume ratio of an inscribed hypersphere to its bounding hypercube vanishes exponentially ($\to 0$ at $d=20$) and pairwise distances concentrate. KD-Tree/BallTree bounding boxes overlap almost completely, defeating branch pruning and forcing a full linear scan per point.
+
+### Advanced: senior drills
+
+#### Question 1: Contrast direct density-reachability, density-reachability, and density-connectivity. Why is density-reachability non-symmetric, and why is density-connectivity required to formally define a cluster?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -809,7 +825,7 @@ Density-connectivity solves this by establishing a **symmetric equivalence relat
 
 ---
 
-### Question 2: In HDBSCAN, define mutual reachability distance mathematically and explain how it prevents the chaining effect that plagues standard DBSCAN.
+#### Question 2: In HDBSCAN, define mutual reachability distance mathematically and explain how it prevents the chaining effect that plagues standard DBSCAN.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -834,7 +850,7 @@ In HDBSCAN:
 
 ---
 
-### Question 3: How does HDBSCAN's cluster stability metric $\sum_{p \in C} (\lambda_p - \lambda_{birth})$ operate, and why is it superior to taking a flat horizontal slice across a dendrogram?
+#### Question 3: How does HDBSCAN's cluster stability metric $\sum_{p \in C} (\lambda_p - \lambda_{birth})$ operate, and why is it superior to taking a flat horizontal slice across a dendrogram?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -864,7 +880,7 @@ This selects clusters at variable heights across the tree, allowing the algorith
 
 ---
 
-### Question 4: Analyze the computational complexity of DBSCAN with and without spatial indexing, and explain why spatial indexing fails in spaces with $d > 20$ dimensions.
+#### Question 4: Analyze the computational complexity of DBSCAN with and without spatial indexing, and explain why spatial indexing fails in spaces with $d > 20$ dimensions.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -894,8 +910,6 @@ Spatial trees partition data using orthogonal hyperplanes (KD-Tree) or bounding 
 
 </details>
 
----
-
 ## Module Summary & Key Takeaways
 
 1. **Topological Freedom:** Density-based clustering identifies arbitrary non-convex manifolds (rings, curves, river networks) where centroid-based algorithms like K-Means fail.
@@ -917,22 +931,6 @@ Spatial trees partition data using orthogonal hyperplanes (KD-Tree) or bounding 
 > - [ ] Select DBSCAN $\epsilon$ from the knee of the sorted $(k = \text{MinPts} - 1)$-NN distance curve
 > - [ ] Switch to HDBSCAN (`min_cluster_size`) when clusters have heterogeneous local densities
 > - [ ] Handle `-1` noise labels explicitly in downstream routing rather than forcing every point into a cluster
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why is density-reachability asymmetric in DBSCAN, and why must clusters be defined using density-connectivity?**  
-> If $p$ is a Core point and $b$ is a Border point in $N_\epsilon(p)$, $b$ is directly density-reachable from $p$, but $p$ is not reachable from $b$ because $|N_\epsilon(b)| < \text{MinPts}$. Two border points on opposite sides of a cluster are unreachable from each other directly; defining clusters via symmetric density-connectivity through a shared Core point $o$ ensures every pair in a cluster is mutually connected.
-
-> [!interview]
-> **How does HDBSCAN's mutual reachability distance $d_{mreach-k}(a, b)$ prevent sparse-bridge chaining?**  
-> $d_{mreach-k}(a, b) = \max\{\text{core}_k(a), \text{core}_k(b), d(a, b)\}$. Any sparse noise or bridge point $x$ has a large $k$-NN core distance $\text{core}_k(x)$, so its edges to dense clusters are inflated to at least $\text{core}_k(x)$—pushing sparse bridges away in the MST and severing them early at low $\lambda$.
-
-> [!interview]
-> **Why does DBSCAN's $\mathcal{O}(N \log N)$ spatial-tree performance collapse to $\mathcal{O}(N^2)$ when $d > 20$?**  
-> As dimensionality grows, the volume ratio of an inscribed hypersphere to its bounding hypercube vanishes exponentially ($\to 0$ at $d=20$) and pairwise distances concentrate. KD-Tree/BallTree bounding boxes overlap almost completely, defeating branch pruning and forcing a full linear scan per point.
 
 ---
 

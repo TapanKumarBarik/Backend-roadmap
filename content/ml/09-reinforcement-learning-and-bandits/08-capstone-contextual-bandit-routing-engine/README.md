@@ -646,7 +646,7 @@ What the run above shows:
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## 4. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Acquiring mutex locks on $A_a^{-1}$ in the scoring path or treating un-attributed impressions as instant zero rewards.** Lock contention blows P99 latency SLAs under traffic spikes, while premature negative updates kill high-value channels with multi-hour conversion delays.
@@ -720,9 +720,25 @@ attribution_pipeline:
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## 6. Interview practice
 
-### Drill 1: Handling Non-Stationary Delayed Attribution in Streaming Bandits
+### Core questions
+
+> [!interview]
+> **How do you serve LinUCB under a strict 10ms P99 latency SLA when thousands of concurrent threads score requests?**  
+> Decouple scoring from learning: edge worker threads read from immutable, thread-local parameter snapshots (`theta_hat`, `A_inv`) with zero locks or DB calls, while an asynchronous trainer applies Sherman-Morrison updates and publishes new snapshots via atomic pointer swaps.
+
+> [!interview]
+> **Why does optimizing raw click/open probability instead of net economic margin fail in multi-channel notification routing?**  
+> Channels have asymmetric costs (e.g., \$0.03 for SMS vs. \$0.001 for Email). Optimizing raw CTR floods expensive channels for tiny conversion lifts, destroying net profit; formulating reward as $R(a) = \text{ConversionValue} - \text{Cost}(a)$ aligns the bandit with unit economics.
+
+> [!interview]
+> **How do you prevent attribution delays (e.g., 4-hour email opens) from killing high-value channels in an online bandit?**  
+> Buffer un-attributed impressions in a Delayed Feedback Expectation Buffer until a conversion arrives or the attribution window $\tau_{\max}$ expires (or apply importance/survival-weighted updates), rather than immediately logging $R_t = 0$.
+
+### Advanced: senior drills
+
+#### Drill 1: Handling Non-Stationary Delayed Attribution in Streaming Bandits
 **Question:** In streaming contextual bandits where rewards arrive with stochastic delays $d \sim p(D)$, explain the mathematical breakdown of naive online updates. How does the "Faking It" expectation-imputation approach (Chapelle, 2014) resolve the bias without waiting for the full attribution window to close?
 
 <details>
@@ -752,7 +768,7 @@ When an impression occurs:
 
 ---
 
-### Drill 2: Scaling LinUCB to 100,000 Requests/Second across Distributed Pods
+#### Drill 2: Scaling LinUCB to 100,000 Requests/Second across Distributed Pods
 **Question:** How do you architect a LinUCB contextual bandit engine to serve 100,000 inferences per second with sub-5ms P99 latency across a Kubernetes cluster of 50 stateless microservice pods? How are online updates synchronized across pods without distributed deadlocks?
 
 <details>
@@ -779,7 +795,7 @@ When an impression occurs:
 
 ---
 
-### Drill 3: Cold-Start Arm Onboarding Guardrails in Production LinUCB
+#### Drill 3: Cold-Start Arm Onboarding Guardrails in Production LinUCB
 **Question:** When a new creative or channel $a_{\text{new}}$ is introduced into a live LinUCB bandit engine, its initial matrix is $\mathbf{A}_{\text{new}}^{-1} = \frac{1}{\lambda} \mathbf{I}_d$. Explain why naive LinUCB will aggressively over-allocate traffic to this new arm, and specify two production guardrails to regulate cold-start exploration.
 
 <details>
@@ -808,7 +824,7 @@ If the LinUCB argmax selects $a_{\text{new}}$ but the hourly traffic cap has bee
 
 ---
 
-### Drill 4: Statistical Validity of Off-Policy Replay with Non-Uniform Propensities
+#### Drill 4: Statistical Validity of Off-Policy Replay with Non-Uniform Propensities
 **Question:** Li et al. (2011) proved that offline policy evaluation via Replay is strictly unbiased if logging policy $\pi_0$ is uniform random ($p_0(a) = 1/K$). Prove that if $\pi_0$ is non-uniform or contextual, naive Replay is mathematically biased, and show how the Doubly Robust estimator eliminates this confounding.
 
 <details>
@@ -857,7 +873,7 @@ As proven in Module 02 Drill 2, multiplying by $\frac{1}{p_0(a_i \mid x_i)}$ str
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate a cost-aware, circuit-breaker-guarded 3-channel routing engine (Email, Push, SMS) in pure Python:
 
@@ -892,24 +908,6 @@ print(f"Total Net Margin (300 dispatches, SMS masked): ${total_margin:.2f}")
 for c, (a, b) in posteriors.items():
     print(f"  {c:>5} | pulls: {int(a + b - 2):>3} | est_conv: {a / (a + b):.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How do you serve LinUCB under a strict 10ms P99 latency SLA when thousands of concurrent threads score requests?**  
-> Decouple scoring from learning: edge worker threads read from immutable, thread-local parameter snapshots (`theta_hat`, `A_inv`) with zero locks or DB calls, while an asynchronous trainer applies Sherman-Morrison updates and publishes new snapshots via atomic pointer swaps.
-
-> [!interview]
-> **Why does optimizing raw click/open probability instead of net economic margin fail in multi-channel notification routing?**  
-> Channels have asymmetric costs (e.g., \$0.03 for SMS vs. \$0.001 for Email). Optimizing raw CTR floods expensive channels for tiny conversion lifts, destroying net profit; formulating reward as $R(a) = \text{ConversionValue} - \text{Cost}(a)$ aligns the bandit with unit economics.
-
-> [!interview]
-> **How do you prevent attribution delays (e.g., 4-hour email opens) from killing high-value channels in an online bandit?**  
-> Buffer un-attributed impressions in a Delayed Feedback Expectation Buffer until a conversion arrives or the attribution window $\tau_{\max}$ expires (or apply importance/survival-weighted updates), rather than immediately logging $R_t = 0$.
-
----
 
 ## Quiz
 

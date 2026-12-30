@@ -117,7 +117,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Selecting and Aligning Data
+## 1. How it works: Selecting and Aligning Data
 
 ### Four Kinds of Indexing, Two Results
 
@@ -168,7 +168,7 @@ A Python loop pays the interpreter's cost for every element; a vectorized expres
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Indexing Reference
 
@@ -1040,7 +1040,7 @@ A feature pipeline standardizes 30 columns of a 5-million-row table with `(X - X
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A cleaning step "replaces negative prices with zero" but the negative prices are still there. What do you look for?</strong></summary>
 
@@ -1080,7 +1080,7 @@ With repeated indices, `+=` reads each position once, adds one, and writes it ba
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Explain the difference between a view and a copy in NumPy, and give a bug that comes from confusing them.
@@ -1103,8 +1103,6 @@ With repeated indices, `+=` reads each position once, adds one, and writes it ba
 - Mention float32 versus float64, numerical care (clip small negatives from rounding), and approximate nearest-neighbour indexes when exact search is too slow.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

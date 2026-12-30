@@ -727,7 +727,7 @@ for label, q in [("on-axis (5,5)", (5.0, 5.0)), ("off-axis (1,4)", (1.0, 4.0))]:
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+## 7. Common mistakes and how to fix them
 
 ### 1. The Ill-Conditioned / Singular Covariance Matrix ($\det(\Sigma) = 0$)
 In high-dimensional feature spaces ($p > N$) or when features are perfectly collinear:
@@ -794,9 +794,25 @@ The mathematical audit proved that a multivariate Mahalanobis monitor would have
 
 ---
 
-## 9. Senior Technical Interview Questions & In-Depth Model Answers
+## 9. Interview practice
 
-### Question 1: Prove that under the assumption of multivariate normality $X \sim \mathcal{N}_p(\mu, \Sigma)$, the squared Mahalanobis distance $D_M^2(X)$ follows a Chi-squared distribution with $p$ degrees of freedom.
+### Core questions
+
+> [!interview]
+> **Why can an observation pass every 1D univariate threshold (e.g., Z-score and MAD) yet still be a catastrophic multivariate anomaly?**  
+> Univariate checks ignore feature correlation. If $X_1$ and $X_2$ are strongly positively correlated, a point with normal individual values (e.g., high $X_1$ and low $X_2$) sits off the correlation ellipsoid in a region of near-zero joint density. Euclidean distance also misses this, whereas Mahalanobis distance whitens the covariance ($z = \Lambda^{-1/2} V^T (x - \mu)$) and immediately exposes the off-axis violation.
+
+> [!interview]
+> **Why does sample covariance fail on contaminated datasets, and how does FastMCD achieve a 50% breakdown point?**  
+> Sample covariance has a 0% breakdown point: even a small outlier cluster pulls $\hat{\mu}$ and inflates $\hat{\Sigma}$ along the outlier axis, masking the outliers themselves. FastMCD seeks the subset $H$ of $h = \lfloor \frac{N+p+1}{2} \rfloor$ points minimizing $\det(\hat{\Sigma}_H)$ via C-steps (sorting by $D_M$, taking the $h$ closest points, recomputing $(\hat{\mu}, \hat{\Sigma})$), guaranteeing $\det(\hat{\Sigma}_2) \le \det(\hat{\Sigma}_1)$ and a 50% breakdown point.
+
+> [!interview]
+> **What happens to Mahalanobis distance when feature dimensionality $p$ exceeds sample count $N$ ($p > N$), and how do you fix it?**  
+> $\hat{\Sigma}$ has rank at most $N - 1 < p$, so $\det(\hat{\Sigma}) = 0$ and $\hat{\Sigma}^{-1}$ does not exist. Fix it with (1) Ledoit-Wolf shrinkage toward $\frac{\text{Tr}(\hat{\Sigma})}{p}I_p$ so all eigenvalues are strictly positive, or (2) truncated PCA ($k < N$) combining Hotelling's $T^2 = D_{M, k}^2 \sim \chi^2_k$ in the principal subspace with the orthogonal $Q$-statistic $\|x - \hat{x}_{\text{PCA}}\|^2$.
+
+### Advanced: senior drills
+
+#### Question 1: Prove that under the assumption of multivariate normality $X \sim \mathcal{N}_p(\mu, \Sigma)$, the squared Mahalanobis distance $D_M^2(X)$ follows a Chi-squared distribution with $p$ degrees of freedom.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -832,7 +848,7 @@ $$\boxed{D_M^2(X) \sim \chi^2_p} \quad \blacksquare$$
 
 ---
 
-### Question 2: Why does the classical sample covariance matrix fail in the presence of leverage points? Explain the Minimum Covariance Determinant (MCD) objective and why minimizing the determinant isolates outliers.
+#### Question 2: Why does the classical sample covariance matrix fail in the presence of leverage points? Explain the Minimum Covariance Determinant (MCD) objective and why minimizing the determinant isolates outliers.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -863,7 +879,7 @@ Therefore, minimizing $\det(\hat{\Sigma}_H)$ finds the subset of $h$ observation
 
 ---
 
-### Question 3: In an embedded IoT system with $p=8$ sensors sampling at 1 kHz, computing the exact FastMCD algorithm on every sample violates the real-time compute budget. Design a two-tier streaming architecture that provides robust Mahalanobis distance detection within 50 microseconds.
+#### Question 3: In an embedded IoT system with $p=8$ sensors sampling at 1 kHz, computing the exact FastMCD algorithm on every sample violates the real-time compute budget. Design a two-tier streaming architecture that provides robust Mahalanobis distance detection within 50 microseconds.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -901,7 +917,7 @@ To achieve robust multivariate anomaly detection within a 50-microsecond budget 
 
 ---
 
-### Question 4: Under what conditions does the Median Absolute Deviation (MAD) consistency constant equal $1.4826$? Derive this constant from first principles.
+#### Question 4: Under what conditions does the Median Absolute Deviation (MAD) consistency constant equal $1.4826$? Derive this constant from first principles.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -947,7 +963,7 @@ This multiplier holds strictly for normally distributed data. If the population 
 
 ---
 
-### Question 5: When feature dimensionality $p$ exceeds the number of observations $N$ ($p > N$), what happens to the Mahalanobis distance calculation? How do you architect a mathematically valid detector in this regime?
+#### Question 5: When feature dimensionality $p$ exceeds the number of observations $N$ ($p > N$), what happens to the Mahalanobis distance calculation? How do you architect a mathematically valid detector in this regime?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -989,24 +1005,6 @@ When $p > N$:
 > - [ ] Fit FastMCD offline (never raw $\hat{\Sigma}_{\text{MLE}}$) to prevent multivariate masking
 > - [ ] Apply Ledoit-Wolf shrinkage $(1-\lambda)\hat{\Sigma} + \lambda \frac{\text{Tr}(\hat{\Sigma})}{p}I_p$ or PCA $T^2 + Q$ when $p > N$
 > - [ ] Score streaming vectors in $< 2\ \mu\text{s}$ using precomputed $\hat{\Sigma}_{\text{MCD}}^{-1}$
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why can an observation pass every 1D univariate threshold (e.g., Z-score and MAD) yet still be a catastrophic multivariate anomaly?**  
-> Univariate checks ignore feature correlation. If $X_1$ and $X_2$ are strongly positively correlated, a point with normal individual values (e.g., high $X_1$ and low $X_2$) sits off the correlation ellipsoid in a region of near-zero joint density. Euclidean distance also misses this, whereas Mahalanobis distance whitens the covariance ($z = \Lambda^{-1/2} V^T (x - \mu)$) and immediately exposes the off-axis violation.
-
-> [!interview]
-> **Why does sample covariance fail on contaminated datasets, and how does FastMCD achieve a 50% breakdown point?**  
-> Sample covariance has a 0% breakdown point: even a small outlier cluster pulls $\hat{\mu}$ and inflates $\hat{\Sigma}$ along the outlier axis, masking the outliers themselves. FastMCD seeks the subset $H$ of $h = \lfloor \frac{N+p+1}{2} \rfloor$ points minimizing $\det(\hat{\Sigma}_H)$ via C-steps (sorting by $D_M$, taking the $h$ closest points, recomputing $(\hat{\mu}, \hat{\Sigma})$), guaranteeing $\det(\hat{\Sigma}_2) \le \det(\hat{\Sigma}_1)$ and a 50% breakdown point.
-
-> [!interview]
-> **What happens to Mahalanobis distance when feature dimensionality $p$ exceeds sample count $N$ ($p > N$), and how do you fix it?**  
-> $\hat{\Sigma}$ has rank at most $N - 1 < p$, so $\det(\hat{\Sigma}) = 0$ and $\hat{\Sigma}^{-1}$ does not exist. Fix it with (1) Ledoit-Wolf shrinkage toward $\frac{\text{Tr}(\hat{\Sigma})}{p}I_p$ so all eigenvalues are strictly positive, or (2) truncated PCA ($k < N$) combining Hotelling's $T^2 = D_{M, k}^2 \sim \chi^2_k$ in the principal subspace with the orthogonal $Q$-statistic $\|x - \hat{x}_{\text{PCA}}\|^2$.
-
----
 
 ## Quiz
 

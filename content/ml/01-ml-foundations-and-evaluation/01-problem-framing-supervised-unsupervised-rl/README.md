@@ -162,7 +162,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: From a Decision to a Task
+## 1. How it works: From a Decision to a Task
 
 ### The Framing Chain
 
@@ -243,7 +243,7 @@ In supervised learning the data is a table that exists before you begin: someone
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### The Framing Checklist
 
@@ -997,7 +997,7 @@ A news app has click logs from its current feed, which is sorted by recency. The
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: The search team improved the RMSE of their relevance model by 10%, and click-through fell. How can that be?</strong></summary>
 
@@ -1037,7 +1037,7 @@ What will be done with them, and how many people can be contacted (a ranking wit
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > A stakeholder says "build a model to predict churn". Walk me through how you would frame it before writing any code.
@@ -1062,8 +1062,6 @@ What will be done with them, and how many people can be contacted (a ranking wit
 - Use a ranking objective and metric (NDCG at the displayed cut-off), compare with a popularity baseline, and note exposure and position bias in the logs.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

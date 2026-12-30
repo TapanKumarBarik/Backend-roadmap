@@ -534,7 +534,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Running too many PPO epochs ($K > 20$) without `approx_kl` early stopping or KL-regularized rewards in RLHF.** Unbounded probability ratios $r_t(\theta) \gg 1$ shatter pre-trained weights in one step, causing irreversible alignment collapse.
@@ -609,9 +609,25 @@ An engineer had accidentally omitted the reference model KL penalty term in the 
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: Generalized Advantage Estimation (GAE) Derivation and Limiting Cases
+### Core questions
+
+> [!interview]
+> **How does Generalized Advantage Estimation (GAE) balance bias and variance via $\lambda \in [0, 1]$?**  
+> GAE computes an exponentially weighted average of $k$-step TD residuals $\hat{A}_t^{\text{GAE}} = \sum_{l=0}^\infty (\gamma\lambda)^l \delta_{t+l}$. Setting $\lambda = 0$ yields 1-step TD ($\delta_t$, low variance, critic-biased), while $\lambda = 1$ recovers the Monte Carlo advantage $G_t - V(s_t)$ (zero bias, high variance). Typical values $\lambda \in [0.92, 0.97]$ achieve the best trade-off in $O(T)$ time.
+
+> [!interview]
+> **Why does PPO take the $\min\big(r_t(\theta)\hat{A}_t, \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t\big)$ rather than just clipping $r_t(\theta)$?**  
+> Taking the minimum forms a pessimistic lower bound on policy improvement. When $\hat{A}_t > 0$, the objective caps upside once $r_t > 1 + \epsilon$; when $\hat{A}_t < 0$, the minimum still penalizes $r_t > 1 + \epsilon$ (it doesn't cap the penalty) while capping downside if $r_t < 1 - \epsilon$. This keeps gradient incentives strictly conservative outside $[1-\epsilon, 1+\epsilon]$.
+
+> [!interview]
+> **In LLM RLHF fine-tuning with PPO, why is a KL-divergence penalty against $\pi_{\text{ref}}$ added to the reward?**  
+> Without anchoring to the pre-trained reference model $\pi_{\text{ref}}$, PPO can exploit reward-model hacks by drifting far from natural language distributions, collapsing into repetitive gibberish or refusal loops. Subtracting $\beta \mathbb{D}_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})$ keeps outputs fluent and aligned.
+
+### Advanced: senior drills
+
+#### Drill 1: Generalized Advantage Estimation (GAE) Derivation and Limiting Cases
 **Question:** Derive the GAE formulation $\hat{A}_t^{\text{GAE}(\gamma, \lambda)} = \sum_{l=0}^\infty (\gamma \lambda)^l \delta_{t+l}^V$. Explicitly analyze the bias and variance behavior at the two extreme limits: $\lambda = 0$ and $\lambda = 1$.
 
 <details>
@@ -650,7 +666,7 @@ $$\hat{A}_t^{\text{GAE}(\gamma, 1)} = \sum_{l=0}^\infty \gamma^l R_{t+l+1} - V(S
 
 ---
 
-### Drill 2: Why the Minimum in the PPO Clipped Objective is Strictly Necessary
+#### Drill 2: Why the Minimum in the PPO Clipped Objective is Strictly Necessary
 **Question:** The PPO objective is defined as $\mathcal{L}^{\text{CLIP}}(\theta) = \hat{\mathbb{E}} \left[ \min\left( r_t(\theta) \hat{A}_t, \, \operatorname{clip}(r_t(\theta), 1 - \epsilon, 1 + \epsilon) \hat{A}_t \right) \right]$. Why is the outer $\min$ operator required? What catastrophic failure mode would occur if an engineer implemented simply $\hat{\mathbb{E}} \left[ \operatorname{clip}(r_t(\theta), 1 - \epsilon, 1 + \epsilon) \hat{A}_t \right]$?
 
 <details>
@@ -683,7 +699,7 @@ The algorithm retains the full, unclipped penalty of $-15.0$ and propagates a la
 
 ---
 
-### Drill 3: TRPO vs. PPO: Natural Policy Gradients and Computational Complexity
+#### Drill 3: TRPO vs. PPO: Natural Policy Gradients and Computational Complexity
 **Question:** Compare Trust Region Policy Optimization (TRPO) and Proximal Policy Optimization (PPO). How does TRPO enforce the trust region mathematically, why does it require conjugate gradient iterations, and how does PPO achieve comparable stability in $O(N)$ first-order operations?
 
 <details>
@@ -710,7 +726,7 @@ $$\mathbf{F} = \mathbb{E}_{s \sim \rho, a \sim \pi} \left[ \nabla_\theta \ln \pi
 
 ---
 
-### Drill 4: The Role of Entropy Regularization in PPO
+#### Drill 4: The Role of Entropy Regularization in PPO
 **Question:** Why is the policy entropy bonus $\mathcal{S}[\pi_\theta](s_t) = - \sum_a \pi_\theta(a \mid s_t) \ln \pi_\theta(a \mid s_t)$ added to the PPO loss? What happens to training dynamics if the entropy coefficient $c_2$ is set to zero vs. set too high?
 
 <details>
@@ -753,7 +769,7 @@ Adding the entropy term $-\sum_a \pi \ln \pi$ maximizes policy Shannon entropy, 
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Compute Generalized Advantage Estimation (GAE) and the PPO clipped surrogate objective on a 5-step rollout in pure Python:
 
@@ -791,24 +807,6 @@ unclipped = sum(r * a for r, a in zip(ratios, advs)) / len(advs)
 clipped = ppo_clipped_surrogate(ratios, advs, eps=0.2)
 print(f"Unclipped surrogate: {unclipped:.3f} | PPO clipped surrogate: {clipped:.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does Generalized Advantage Estimation (GAE) balance bias and variance via $\lambda \in [0, 1]$?**  
-> GAE computes an exponentially weighted average of $k$-step TD residuals $\hat{A}_t^{\text{GAE}} = \sum_{l=0}^\infty (\gamma\lambda)^l \delta_{t+l}$. Setting $\lambda = 0$ yields 1-step TD ($\delta_t$, low variance, critic-biased), while $\lambda = 1$ recovers the Monte Carlo advantage $G_t - V(s_t)$ (zero bias, high variance). Typical values $\lambda \in [0.92, 0.97]$ achieve the best trade-off in $O(T)$ time.
-
-> [!interview]
-> **Why does PPO take the $\min\big(r_t(\theta)\hat{A}_t, \operatorname{clip}(r_t(\theta), 1-\epsilon, 1+\epsilon)\hat{A}_t\big)$ rather than just clipping $r_t(\theta)$?**  
-> Taking the minimum forms a pessimistic lower bound on policy improvement. When $\hat{A}_t > 0$, the objective caps upside once $r_t > 1 + \epsilon$; when $\hat{A}_t < 0$, the minimum still penalizes $r_t > 1 + \epsilon$ (it doesn't cap the penalty) while capping downside if $r_t < 1 - \epsilon$. This keeps gradient incentives strictly conservative outside $[1-\epsilon, 1+\epsilon]$.
-
-> [!interview]
-> **In LLM RLHF fine-tuning with PPO, why is a KL-divergence penalty against $\pi_{\text{ref}}$ added to the reward?**  
-> Without anchoring to the pre-trained reference model $\pi_{\text{ref}}$, PPO can exploit reward-model hacks by drifting far from natural language distributions, collapsing into repetitive gibberish or refusal loops. Subtracting $\beta \mathbb{D}_{\text{KL}}(\pi_\theta \,\|\, \pi_{\text{ref}})$ keeps outputs fluent and aligned.
-
----
 
 ## Quiz
 

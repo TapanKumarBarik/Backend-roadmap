@@ -534,7 +534,7 @@ print(f"CUPED variance remaining (rho={rho}): {var_ratio:.2%} (speedup={1/var_ra
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 The Offline-to-Online Correlation Gap
 * **Symptom**: An offline model achieves $+5.2\%$ higher NDCG@10 on historical validation logs, but loses decisively in an online A/B test ($-4.1\%$ CTR, $-7.8\%$ revenue).
@@ -594,9 +594,25 @@ Churned subscriber surveys revealed universal dissatisfaction: the personalized 
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: What is the mathematical formulation of NDCG@K, why is the logarithmic discount factor $\log_2(i + 1)$ chosen, and under what conditions does NDCG fail as an evaluation metric?
+### Core questions
+
+> [!interview]
+> **Why can a $+4\%$ offline `NDCG@10` improvement cause an online retention drop?**  
+> Offline test sets are logged under the legacy policy, so novel items never shown are labeled $0$. A model can inflate offline `NDCG` by over-recommending popular blockbusters that happened to be exposed in the past, collapsing diversity (`ILD`) and catalog coverage in production.
+
+> [!interview]
+> **Why does Team Draft Interleaving (`TDI`) reach statistical significance $50\text{--}100\times$ faster than split-bucket A/B testing?**  
+> Standard A/B tests compare disjoint user buckets, so cross-user, query-difficulty, and time-of-day variance dominate. `TDI` interleaves Model A and Model B into a single slate for the exact same user query, cancelling user-level variance via a within-subject paired comparison.
+
+> [!interview]
+> **How does the Doubly Robust (`DR`) estimator improve upon pure `IPS` and Direct Method (`DM`) in Off-Policy Evaluation?**  
+> `DM` has low variance but high bias if reward model $\hat{Q}$ is wrong; `IPS` is unbiased but has huge variance when $\pi_e / \pi_0$ spikes. `DR` uses $\hat{Q}$ as a baseline plus an `IPS`-weighted residual $(r_i - \hat{Q})$, remaining unbiased if *either* $\pi_0$ *or* $\hat{Q}$ is accurate while reducing variance.
+
+### Advanced: senior drills
+
+#### Question 1: What is the mathematical formulation of NDCG@K, why is the logarithmic discount factor $\log_2(i + 1)$ chosen, and under what conditions does NDCG fail as an evaluation metric?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -623,7 +639,7 @@ The discount term $\frac{1}{\log_2(i + 1)}$ models user visual scanning behavior
 
 ---
 
-### Question 2: Why does Team Draft Interleaving provide up to $100\times$ faster statistical significance than traditional independent-bucket A/B testing?
+#### Question 2: Why does Team Draft Interleaving provide up to $100\times$ faster statistical significance than traditional independent-bucket A/B testing?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -650,7 +666,7 @@ Empirical research by Netflix, Microsoft, and Google demonstrates that interleav
 
 ---
 
-### Question 3: How do you mathematically measure Catalog Coverage and Gini Inequality in recommendations, and what architectural mechanisms prevent Gini inflation?
+#### Question 3: How do you mathematically measure Catalog Coverage and Gini Inequality in recommendations, and what architectural mechanisms prevent Gini inflation?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -658,11 +674,11 @@ Empirical research by Netflix, Microsoft, and Google demonstrates that interleav
 **Model Answer:**
 Catalog Coverage and Gini Inequality measure the macro-distributional health of recommendation algorithms:
 
-#### 1. Catalog Coverage
+##### 1. Catalog Coverage
 The fraction of distinct items in catalog $\mathcal{I}$ recommended to at least one user across a test window:
 $$\text{Coverage} = \frac{|\bigcup_{u \in \mathcal{U}} \text{TopK}(u)|}{|\mathcal{I}|}$$
 
-#### 2. Gini Coefficient
+##### 2. Gini Coefficient
 Given total accumulated impression counts across all $N$ items, sorted in ascending order $C_1 \le C_2 \le \dots \le C_N$:
 $$G = \frac{2 \sum_{i=1}^N i \cdot C_i}{N \sum_{i=1}^N C_i} - \frac{N + 1}{N}$$
 * $G = 0$: Perfect equality (all items receive identical impression share).
@@ -681,7 +697,7 @@ $$G = \frac{2 \sum_{i=1}^N i \cdot C_i}{N \sum_{i=1}^N C_i} - \frac{N + 1}{N}$$
 
 ---
 
-### Question 4: How does Counterfactual Off-Policy Evaluation (OPE) via Doubly Robust Estimators bridge the gap between offline historical logs and live online A/B testing?
+#### Question 4: How does Counterfactual Off-Policy Evaluation (OPE) via Doubly Robust Estimators bridge the gap between offline historical logs and live online A/B testing?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -701,7 +717,7 @@ Production teams use Doubly Robust OPE to screen hundreds of candidate rankers o
 
 ---
 
-### Question 5: In an enterprise recommender deployment with heterogeneous surfaces (e.g., Homepage Hero vs. Post-Checkout Carousel), how do you structure statistical power calculations and sample size requirements for online A/B testing?
+#### Question 5: In an enterprise recommender deployment with heterogeneous surfaces (e.g., Homepage Hero vs. Post-Checkout Carousel), how do you structure statistical power calculations and sample size requirements for online A/B testing?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -709,18 +725,18 @@ Production teams use Doubly Robust OPE to screen hundreds of candidate rankers o
 **Model Answer:**
 Structuring an enterprise A/B test across heterogeneous surfaces requires calculating surface-specific Minimum Detectable Effects (MDE) and adjusting for sample size variance:
 
-#### 1. Sample Size Formula for Binary Conversion Metrics
+##### 1. Sample Size Formula for Binary Conversion Metrics
 For a two-tailed hypothesis test comparing baseline conversion rate $p_1$ against treatment $p_2 = p_1 (1 + \delta)$ with statistical significance $\alpha$ (e.g., $0.05 \implies Z_{\alpha/2} = 1.96$) and statistical power $1 - \beta$ (e.g., $0.80 \implies Z_{\beta} = 0.84$):
 
 $$N_{\text{per\_variant}} = \frac{\left(Z_{\alpha/2} \sqrt{2 \bar{p}(1 - \bar{p})} + Z_{\beta} \sqrt{p_1(1 - p_1) + p_2(1 - p_2)}\right)^2}{(p_1 - p_2)^2}$$
 
-#### 2. Surface-Specific Operational Divergence
+##### 2. Surface-Specific Operational Divergence
 * **Homepage Hero Feed**: High traffic ($10^7\text{ impressions/day}$), moderate baseline CTR ($p \approx 4\%$). Detecting a relative $+2\%$ lift requires relatively modest sample sizes ($\sim 400,000$ users per variant, achieved in $< 24\text{ hours}$).
 * **Post-Checkout Carousel**: Low traffic ($2\times 10^5\text{ impressions/day}$), low baseline conversion ($p \approx 0.5\%$). Detecting a $+2\%$ lift requires:
   $$N \approx \frac{16 \times 0.005}{(0.005 \times 0.02)^2} \approx 8,000,000 \text{ users per variant}$$
   Achieving statistical power on post-checkout requires $> 40$ days of testing, exposing the experiment to seasonal drift and user contamination.
 
-#### 3. Mitigation Strategies
+##### 3. Mitigation Strategies
 * **Interleaving for Pre-Screening**: Run Team Draft Interleaving on the post-checkout surface first to detect ranking preference with $100\times$ fewer sessions.
 * **Variance Reduction via CUPED (Controlled-experiment Using Pre-Experiment Data)**: Use pre-experiment user spend and historical click covariates to reduce outcome variance:
   $$\tilde{Y}_i = Y_i - \theta (X_i - \mathbb{E}[X])$$
@@ -746,24 +762,6 @@ $$N_{\text{per\_variant}} = \frac{\left(Z_{\alpha/2} \sqrt{2 \bar{p}(1 - \bar{p}
 > - [ ] Filter trivial queries ($|\text{Relevant}| \le 1$) so `NDCG` isn't artificially inflated
 > - [ ] Pre-screen rankers with 5% traffic Team Draft Interleaving (`TDI`) with balanced odd/even slot fairness
 > - [ ] Apply `CUPED` pre-experiment covariates to cut A/B runtime by $30\text{--}50\%$
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why can a $+4\%$ offline `NDCG@10` improvement cause an online retention drop?**  
-> Offline test sets are logged under the legacy policy, so novel items never shown are labeled $0$. A model can inflate offline `NDCG` by over-recommending popular blockbusters that happened to be exposed in the past, collapsing diversity (`ILD`) and catalog coverage in production.
-
-> [!interview]
-> **Why does Team Draft Interleaving (`TDI`) reach statistical significance $50\text{--}100\times$ faster than split-bucket A/B testing?**  
-> Standard A/B tests compare disjoint user buckets, so cross-user, query-difficulty, and time-of-day variance dominate. `TDI` interleaves Model A and Model B into a single slate for the exact same user query, cancelling user-level variance via a within-subject paired comparison.
-
-> [!interview]
-> **How does the Doubly Robust (`DR`) estimator improve upon pure `IPS` and Direct Method (`DM`) in Off-Policy Evaluation?**  
-> `DM` has low variance but high bias if reward model $\hat{Q}$ is wrong; `IPS` is unbiased but has huge variance when $\pi_e / \pi_0$ spikes. `DR` uses $\hat{Q}$ as a baseline plus an `IPS`-weighted residual $(r_i - \hat{Q})$, remaining unbiased if *either* $\pi_0$ *or* $\hat{Q}$ is accurate while reducing variance.
-
----
 
 ## Quiz
 

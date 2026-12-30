@@ -694,7 +694,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Unbiased Autocovariance & Small Trend Windows:** Dividing sample autocovariance by $N - k$ instead of $N$ breaks Toeplitz positive semi-definiteness and can drive $|\phi_{k,k}| > 1$ in Durbin-Levinson, while setting STL's `trend_window` $\le \text{period}$ causes seasonal oscillations to leak straight into the trend component.
@@ -718,15 +718,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Durbin-Levinson Algorithm vs. Direct Matrix Inversion
+### Core questions
+
+> [!interview]
+> **How do you tell an AR($p$) process apart from an MA($q$) process using ACF and PACF plots?**  
+> An AR($p$) process has an ACF that decays geometrically (or with damped oscillations) and a PACF that cuts off sharply to zero after lag $p$. Conversely, an MA($q$) process has an ACF that cuts off sharply after lag $q$ and a PACF that decays geometrically forever because an invertible MA($q$) expands into an AR($\infty$) process.
+
+> [!interview]
+> **Why must sample autocovariance divide by $N$ rather than $N - k$ when running Durbin-Levinson?**  
+> Dividing by $N - k$ is unbiased element-wise but destroys positive semi-definiteness of the Toeplitz covariance matrix $\hat{\Gamma}_k$ at large lags. Negative eigenvalues can then push $|\phi_{k,k}| \ge 1$ and produce negative prediction variances $v_k < 0$, crashing the recursion.
+
+> [!interview]
+> **How does STL's inner loop keep low-frequency trend from leaking into the seasonal component?**  
+> After smoothing each cycle subseries with Loess, STL passes the concatenated seasonal estimate $C_t$ through a low-pass filter ($\text{Loess}(\text{MA}_3(\text{MA}_m(\text{MA}_m(C_t))))$) to extract any remaining trend $L_t$, and subtracts it ($S_t = C_t - L_t$) so the seasonal profile sums to roughly zero per cycle.
+
+### Advanced: senior drills
+
+#### Question 1: Durbin-Levinson Algorithm vs. Direct Matrix Inversion
 **Prompt:** "Why do production statistical systems use the Durbin-Levinson recurrence relation to compute PACF coefficients rather than inverting the Yule-Walker matrix directly via LU decomposition or Cholesky factorization?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Directly inverting the $k \times k$ Yule-Walker autocorrelation matrix $R_k \boldsymbol{\phi}_k = \boldsymbol{\rho}_k$ presents two significant disadvantages in production:
 
 1. **Computational Complexity:** Standard matrix inversion via LU decomposition requires $\mathcal{O}(k^3)$ operations. If an automated lag-selection pipeline searches over $K=100$ candidate lags across 10,000 distinct time series, direct inversion requires $\sum_{k=1}^K \mathcal{O}(k^3) \approx \mathcal{O}(K^4)$ operations, causing severe latency bottlenecks. The Durbin-Levinson algorithm exploits the **Toeplitz symmetry** (invariance along diagonals: $R_{i,j} = \rho_{|i-j|}$), updating solution vectors recursively in $\mathcal{O}(k)$ per step, leading to total time complexity of $\mathcal{O}(K^2)$—a speedup of two orders of magnitude.
@@ -739,13 +755,13 @@ if __name__ == "__main__":
 
 ---
 
-### Question 2: Geometric PACF Cutoff in Moving Average (MA) Processes
+#### Question 2: Geometric PACF Cutoff in Moving Average (MA) Processes
 **Prompt:** "A candidate claims: 'For an $\text{MA}(1)$ process $Y_t = \epsilon_t + \theta \epsilon_{t-1}$, the ACF cuts off at lag 1, and the PACF cuts off at lag 1.' Is this statement correct? Derive the mathematical behavior of the PACF for an $\text{MA}(1)$ process."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "The candidate's statement is incorrect. While the ACF of an $\text{MA}(1)$ process indeed cuts off cleanly at lag 1 ($\rho_1 = \frac{\theta}{1 + \theta^2}$ and $\rho_k = 0$ for all $k \ge 2$), the **PACF does not cut off**; it decays **infinitely** as a damped geometric progression.
 
 **Mathematical Derivation:**
@@ -775,13 +791,13 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
 
 ---
 
-### Question 3: Loess Smoothing Mechanics in STL Inner Loop
+#### Question 3: Loess Smoothing Mechanics in STL Inner Loop
 **Prompt:** "Explain how STL decomposition isolates the seasonal component without allowing low-frequency macroeconomic trends to contaminate seasonal indices."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "STL prevents trend contamination of seasonal indices through a multi-stage filtering sequence in its **inner loop**:
 
 1. **Cycle-Subseries Partitioning:** The detrended series $Y_t - \hat{T}_t$ is partitioned into $m$ distinct subseries, where $m$ is the seasonal period (e.g., for monthly data with $m=12$, all January values form subseries 1, all February values form subseries 2).
@@ -797,13 +813,13 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
 
 ---
 
-### Question 4: Quenouille vs. Bartlett Confidence Intervals
+#### Question 4: Quenouille vs. Bartlett Confidence Intervals
 **Prompt:** "In an automated pipeline, an engineer tests whether lag 7 is a candidate autoregressive feature. Why must they use Quenouille's confidence bounds instead of Bartlett's formula when inspecting the PACF plot?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Bartlett's formula and Quenouille's formula address two fundamentally distinct statistical estimators under different sampling distributions:
 
 1. **Bartlett's Formula applies strictly to the Autocorrelation Function (ACF):**
@@ -820,7 +836,7 @@ As $k$ grows, $\phi_{k,k}$ decays geometrically at rate $\theta^k$, oscillating 
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -856,24 +872,6 @@ print(f"95% white-noise bound: +/-{bound:.3f}")
 > - [ ] Enforce `trend_window >= 1.5 * period / (1 - 1.5 / seasonal_window)` in STL to prevent spectral leakage
 > - [ ] Enable outer-loop bi-square robustness weights when series contain outages or holiday spikes
 > - [ ] Prune candidate GBDT lags with conservative PACF thresholds ($\alpha = 0.001$)
-
----
-
-## Interview questions
-
-> [!interview]
-> **How do you tell an AR($p$) process apart from an MA($q$) process using ACF and PACF plots?**  
-> An AR($p$) process has an ACF that decays geometrically (or with damped oscillations) and a PACF that cuts off sharply to zero after lag $p$. Conversely, an MA($q$) process has an ACF that cuts off sharply after lag $q$ and a PACF that decays geometrically forever because an invertible MA($q$) expands into an AR($\infty$) process.
-
-> [!interview]
-> **Why must sample autocovariance divide by $N$ rather than $N - k$ when running Durbin-Levinson?**  
-> Dividing by $N - k$ is unbiased element-wise but destroys positive semi-definiteness of the Toeplitz covariance matrix $\hat{\Gamma}_k$ at large lags. Negative eigenvalues can then push $|\phi_{k,k}| \ge 1$ and produce negative prediction variances $v_k < 0$, crashing the recursion.
-
-> [!interview]
-> **How does STL's inner loop keep low-frequency trend from leaking into the seasonal component?**  
-> After smoothing each cycle subseries with Loess, STL passes the concatenated seasonal estimate $C_t$ through a low-pass filter ($\text{Loess}(\text{MA}_3(\text{MA}_m(\text{MA}_m(C_t))))$) to extract any remaining trend $L_t$, and subtracts it ($S_t = C_t - L_t$) so the seasonal profile sums to roughly zero per cycle.
-
----
 
 ## Quiz
 

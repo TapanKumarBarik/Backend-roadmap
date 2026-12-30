@@ -180,7 +180,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Figure, Axes, Artists
+## 1. How it works: Figure, Axes, Artists
 
 ```mermaid
 flowchart TD
@@ -207,7 +207,7 @@ flowchart TD
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Defaults Worth Checking
 
@@ -1072,7 +1072,7 @@ Your team reviews a weekly chart of "incidents by service" before deciding where
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A chart shows that most security incidents happen on Linux servers. What do you ask?</strong></summary>
 
@@ -1114,7 +1114,7 @@ More bins, an ECDF, a log-scaled x-axis, and splitting by a variable that might 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > You are asked to present the results of an experiment to leadership in one chart. How do you design it?
@@ -1139,8 +1139,6 @@ More bins, an ECDF, a log-scaled x-axis, and splitting by a variable that might 
 - Include the groups and periods with zero events.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

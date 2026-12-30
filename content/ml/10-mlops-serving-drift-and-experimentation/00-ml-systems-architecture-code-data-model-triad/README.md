@@ -678,7 +678,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **The "Global Accuracy" Illusion & Silent Config Fallbacks:** Never promote a model using a single aggregate metric or unvalidated `os.getenv("FLAG", "False")` defaults. Aggregate metrics mask catastrophic degradation on minority/cold-start slices, and silent environment fallbacks can disable risk guardrails in production while passing mocked CI tests.
@@ -747,9 +747,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How does Continuous Integration and Continuous Delivery (CI/CD) in traditional software differ from Continuous Training (CT) and CD in MLOps?
+### Core questions
+
+> [!interview]
+> **Why does Sculley et al.'s "Hidden Technical Debt" paper argue that ML systems are fundamentally harder to maintain than traditional software?**  
+> Traditional software encapsulates logic behind clean module boundaries ($\partial f_i / \partial x_j = 0$), whereas ML systems entangle Code, Data, and Model weights. Under the CACE principle, changing any single feature, imputation rule, or hyperparameter alters the entire learned weight vector, while 95% of the codebase is fragile glue, configuration, and data-verification infrastructure.
+
+> [!interview]
+> **How do you distinguish MLOps Level 0, Level 1, and Level 2 in an architectural review?**  
+> Level 0 relies on manual notebook experimentation and ad-hoc `.pkl` handoffs with no automated retraining. Level 1 automates Continuous Training (CT) pipelines when new data or drift arrives, deploying trained models automatically. Level 2 adds full CI/CD for the training pipeline code itself plus Continuous Monitoring (CM) with automated shadow/canary promotion and rollback gates.
+
+> [!interview]
+> **What are hidden feedback loops in ML systems, and how do you break them in production?**  
+> A hidden feedback loop occurs when a model's own predictions $\hat{Y}_t$ shape future training labels or features $X_{t+k}$ (e.g., a recommender only logs clicks on items it chose to show), causing the model to reinforce its own biases. You break them by reserving a 1–5% randomized exploration holdout (or epsilon-greedy/bandit policy) to collect unbiased counterfactual ground truth.
+
+### Advanced: senior drills
+
+#### Question 1: How does Continuous Integration and Continuous Delivery (CI/CD) in traditional software differ from Continuous Training (CT) and CD in MLOps?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -771,7 +787,7 @@ In MLOps, software stability is multi-dimensional across Code, Data, and Model:
 
 ---
 
-### Question 2: Explain the CACE principle ("Changing Anything Changes Everything") in ML systems. Provide a concrete architectural pattern to mitigate it.
+#### Question 2: Explain the CACE principle ("Changing Anything Changes Everything") in ML systems. Provide a concrete architectural pattern to mitigate it.
 <details>
 <summary>Show Model Answer</summary>
 
@@ -795,7 +811,7 @@ This can silently degrade the importance and predictive power of previously stab
 
 ---
 
-### Question 3: What is "Glue Code" and "Pipeline Jungle" technical debt, and why is it dangerous in enterprise ML?
+#### Question 3: What is "Glue Code" and "Pipeline Jungle" technical debt, and why is it dangerous in enterprise ML?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -816,7 +832,7 @@ This can silently degrade the importance and predictive power of previously stab
 
 ---
 
-### Question 4: An ML system in production shows acceptable aggregate accuracy, but business stakeholders complain that recommendations for new users are degraded. How do you diagnose and resolve this from an MLOps systems perspective?
+#### Question 4: An ML system in production shows acceptable aggregate accuracy, but business stakeholders complain that recommendations for new users are degraded. How do you diagnose and resolve this from an MLOps systems perspective?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -843,7 +859,7 @@ If the challenger model passes global metrics but fails the cold-start slice gat
 
 ---
 
-### Question 5: How do you design an automated Model Registry promotion gate that guarantees zero downtime and prevents silent model corruption?
+#### Question 5: How do you design an automated Model Registry promotion gate that guarantees zero downtime and prevents silent model corruption?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -903,7 +919,7 @@ A production-grade Model Registry promotion gate must operate as a strictly auto
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate the **CACE Principle** and **Technical Debt Compounding** $K(t)$ across unmanaged vs. contract-enforced MLOps pipelines using pure Python:
 
@@ -934,24 +950,6 @@ print("Level 2 debt (0..12m):", debt_trajectory(1.0, 0.01, 0.005, 0.005, 12))
 triad = "git:8a7c1b|data:sha256:9f2e|cfg:risk_clamp=True"
 print("Triad manifest hash:", hashlib.sha256(triad.encode()).hexdigest()[:16])
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Sculley et al.'s "Hidden Technical Debt" paper argue that ML systems are fundamentally harder to maintain than traditional software?**  
-> Traditional software encapsulates logic behind clean module boundaries ($\partial f_i / \partial x_j = 0$), whereas ML systems entangle Code, Data, and Model weights. Under the CACE principle, changing any single feature, imputation rule, or hyperparameter alters the entire learned weight vector, while 95% of the codebase is fragile glue, configuration, and data-verification infrastructure.
-
-> [!interview]
-> **How do you distinguish MLOps Level 0, Level 1, and Level 2 in an architectural review?**  
-> Level 0 relies on manual notebook experimentation and ad-hoc `.pkl` handoffs with no automated retraining. Level 1 automates Continuous Training (CT) pipelines when new data or drift arrives, deploying trained models automatically. Level 2 adds full CI/CD for the training pipeline code itself plus Continuous Monitoring (CM) with automated shadow/canary promotion and rollback gates.
-
-> [!interview]
-> **What are hidden feedback loops in ML systems, and how do you break them in production?**  
-> A hidden feedback loop occurs when a model's own predictions $\hat{Y}_t$ shape future training labels or features $X_{t+k}$ (e.g., a recommender only logs clicks on items it chose to show), causing the model to reinforce its own biases. You break them by reserving a 1–5% randomized exploration holdout (or epsilon-greedy/bandit policy) to collect unbiased counterfactual ground truth.
-
----
 
 ## Quiz
 

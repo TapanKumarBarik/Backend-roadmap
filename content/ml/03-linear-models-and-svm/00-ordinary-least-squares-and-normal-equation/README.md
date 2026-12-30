@@ -1008,7 +1008,7 @@ A coefficient says how $y$ differs between rows that differ in $x$ with the othe
 
 ---
 
-## 9. Operational Validation Checkpoints and Checkpoint Quiz
+## 9. Check your understanding
 
 <details><summary><strong>Checkpoint 1: You fitted a line, $R^2 = 0.83$, and a colleague says "good model". What do you do before you agree?</strong></summary>
 
@@ -1048,7 +1048,7 @@ $X^T X$ would be a dense $100{,}000 \times 100{,}000$ matrix: $8 \times 10^{10}$
 
 ---
 
-## 10. Interview Practice
+## 10. Interview practice
 
 > [!interview]
 > Explain to a product manager what a linear regression does, and what $R^2 = 0.83$ does and does not tell them.
@@ -1161,8 +1161,6 @@ The fitted predictions and residuals are strictly orthogonal in $\mathbb{R}^n$, 
    - Apply Ridge regularization (Module 03), or
    - Identify and eliminate the collinear features causing $\sigma_{\min} = 10^{-4}$.
 </details>
-
----
 
 ## Further Reading and Sources
 

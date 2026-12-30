@@ -264,7 +264,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: A Matrix Is a Function
+## 1. How it works: A Matrix Is a Function
 
 ### Vectors Are Coordinates With a Meaning
 
@@ -336,7 +336,7 @@ A linear map always sends $\mathbf{0}$ to $\mathbf{0}$, so a model with an inter
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### NumPy Operations
 
@@ -1341,7 +1341,7 @@ A recommendation team computes item embeddings in one service and user embedding
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: You are handed a 3 by 3 matrix and told it "rotates the features". How do you check what it really does?</strong></summary>
 
@@ -1383,7 +1383,7 @@ The mean prediction is a projection of the predictions onto one direction (the a
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Explain what a matrix multiplication does, without using the formula.
@@ -1418,8 +1418,6 @@ The mean prediction is a projection of the predictions onto one direction (the a
 - Remedies: remove or combine collinear features, regularize (ridge), and solve with least squares or QR rather than inverting $X^\top X$.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

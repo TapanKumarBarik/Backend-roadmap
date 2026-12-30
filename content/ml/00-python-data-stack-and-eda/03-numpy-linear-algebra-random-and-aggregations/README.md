@@ -92,7 +92,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Reduce, Multiply, Sample
+## 1. How it works: Reduce, Multiply, Sample
 
 ### Reductions and the Axis
 
@@ -141,7 +141,7 @@ The **condition number** $\kappa(A)$ measures how much relative errors in $b$ (i
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Reductions
 
@@ -922,7 +922,7 @@ A monitoring service keeps a running total of request latencies in float32 to re
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A daily total computed with cumsum differs from one computed with sum. Which is right?</strong></summary>
 
@@ -962,7 +962,7 @@ Some code after the seed (a library, a parallel worker, another module) reseeds 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Why might a sum computed in production differ from the same sum computed in a notebook?
@@ -985,8 +985,6 @@ Some code after the seed (a library, a parallel worker, another module) reseeds 
 - Fix library-level randomness too (`random_state` in scikit-learn); note that some parallel or GPU operations are nondeterministic in reduction order and need their own settings.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

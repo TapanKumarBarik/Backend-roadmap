@@ -223,7 +223,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Scores, Probabilities and Mistakes
+## 1. How it works: Scores, Probabilities and Mistakes
 
 ### What Calibrated Means
 
@@ -290,7 +290,7 @@ flowchart TD
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### How Common Models Behave Before Calibration
 
@@ -1691,7 +1691,7 @@ An illustrative scenario (invented for this exercise, not a reported case): a lo
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your model's predictions of 0.9 are right only 70% of the time. What do you do, and what do you not do?</strong></summary>
 
@@ -1731,7 +1731,7 @@ Isotonic regression is flexible and overfits small calibration sets: its stairca
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Your model's probabilities are used to price insurance. How do you make sure they mean what they say?
@@ -1756,8 +1756,6 @@ Isotonic regression is flexible and overfits small calibration sets: its stairca
 - Mention that a good average can hide a failing subset (hidden stratification).
 
 </details>
-
----
 
 ## Further Reading and Sources
 

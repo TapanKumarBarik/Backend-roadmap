@@ -737,7 +737,7 @@ A scaler or an expansion with a data-dependent part (a spline's knots) belongs i
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A degree-6 fit has a smaller training error than degree 2 and a much larger test error. Is it overfitting?</strong></summary>
 
@@ -771,7 +771,7 @@ The range. Compare the new segment's inputs with the minimum and maximum of the 
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > Polynomial regression is "linear regression". Explain, and say what goes wrong as the degree grows.
@@ -830,8 +830,6 @@ The range. Compare the new segment's inputs with the minimum and maximum of the 
 3. A column is a monomial $x_1^{a_1}\cdots x_d^{a_d}$ with $a_1 + \dots + a_d \le k$. Add a slack exponent $a_0 = k - \sum a_i \ge 0$: columns correspond to non-negative integer solutions of $a_0 + a_1 + \dots + a_d = k$, of which there are $\binom{k + d}{d} = \binom{d + k}{k}$ (stars and bars).
 
 </details>
-
----
 
 ## Further Reading and Sources
 

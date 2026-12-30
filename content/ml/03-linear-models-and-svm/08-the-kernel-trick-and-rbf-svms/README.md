@@ -767,7 +767,7 @@ About four to five times as long: 33.84 s was measured, a factor of 4.8.
 
 ---
 
-## 10. Interview Practice
+## 10. Interview practice
 
 > [!interview]
 > Explain the kernel trick to a colleague who knows linear models.
@@ -812,8 +812,6 @@ About four to five times as long: 33.84 s was measured, a factor of 4.8.
 - Decide with cross-validation on your data and include the cost.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

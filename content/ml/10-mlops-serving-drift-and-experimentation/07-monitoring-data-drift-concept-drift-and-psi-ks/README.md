@@ -487,7 +487,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Zero-Bin $\ln(0)$ Crashes & Micro-Window Alert Fatigue:** Never compute PSI without additive $\epsilon$-smoothing ($10^{-4}$), or production bins with zero samples will crash your monitor with `math domain error`. Likewise, never run KS-tests on tiny rolling windows ($N < 100$) or compare Monday morning traffic to weekend baselines.
@@ -561,9 +561,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How do you mathematically differentiate between Covariate Shift and Concept Drift? Why can an MLOps platform detect one immediately while the other is delayed?
+### Core questions
+
+> [!interview]
+> **What is the difference between Covariate Shift and Concept Drift, and why did input PSI miss the \$8.5M lending collapse?**  
+> Covariate shift changes $P(X)$ while $P(Y \mid X)$ stays constant, so input PSI/KS detects it immediately without labels. Concept drift changes $P(Y \mid X)$ while $P(X)$ can stay unchanged. In the lending post-mortem, borrowers still had the same incomes and FICO scores ($\text{PSI}=0.042$), but rapid 500 bps rate hikes inverted default risk $P(Y \mid X)$, which was hidden for months by 90–180 day charge-off label delays.
+
+> [!interview]
+> **How do you monitor drift on 768-dimensional text or image embeddings without running 768 separate KS tests?**  
+> Running 768 univariate tests ignores spatial covariance and creates severe multiple-testing false positives. Instead: (1) fit PCA/UMAP on the reference embeddings and track PSI/Wasserstein on the top 5–10 components; (2) compute multivariate Frechet Distance $d^2$ between $\mathcal{N}(\mu_{ref}, \Sigma_{ref})$ and $\mathcal{N}(\mu_{prod}, \Sigma_{prod})$; or (3) train a Domain Discriminator classifier where $\text{AUC} > 0.75$ signals significant shift.
+
+> [!interview]
+> **When ground-truth labels are delayed by 6 months, what label-free early-warning sentinels can you deploy?**  
+> Track rolling **Prediction Probability Entropy** $H(\hat{\mathbf{y}}) = -\sum \hat{y}_k \ln \hat{y}_k$ (rising entropy means the model is falling into uncertain sparse regions), **Autoencoder Reconstruction Error** $\mathcal{L}_{recon}(x) = \|x - g(x)\|_2^2$ trained on golden inputs, and fast-maturing **surrogate proxy labels** (e.g., 15-day late payments instead of 180-day charge-offs).
+
+### Advanced: senior drills
+
+#### Question 1: How do you mathematically differentiate between Covariate Shift and Concept Drift? Why can an MLOps platform detect one immediately while the other is delayed?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -588,7 +604,7 @@ Because ground-truth labels do not exist at inference time, concept drift cannot
 
 ---
 
-### Question 2: Why can the Kolmogorov-Smirnov (KS) test become unreliable on big data streams ($N > 500,000$)? How does an MLOps architect adapt it?
+#### Question 2: Why can the Kolmogorov-Smirnov (KS) test become unreliable on big data streams ($N > 500,000$)? How does an MLOps architect adapt it?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -617,7 +633,7 @@ $$\text{Drift Alert} = (p_{\text{KS}} < 0.01) \land (D_{\text{KS}} > 0.05) \land
 
 ---
 
-### Question 3: How should an MLOps team select the binning strategy for Population Stability Index (PSI)? What are the dangers of equal-width vs. equal-frequency binning?
+#### Question 3: How should an MLOps team select the binning strategy for Population Stability Index (PSI)? What are the dangers of equal-width vs. equal-frequency binning?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -638,7 +654,7 @@ PSI calculation requires discretizing continuous feature distributions into $B$ 
 
 ---
 
-### Question 4: How do you design an automated drift monitoring sentinel for multi-dimensional embedding vectors (e.g., 768-dimensional text or image embeddings)?
+#### Question 4: How do you design an automated drift monitoring sentinel for multi-dimensional embedding vectors (e.g., 768-dimensional text or image embeddings)?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -664,7 +680,7 @@ $$d^2 = \|\mu_{ref} - \mu_{prod}\|_2^2 + \text{Tr}\left( \Sigma_{ref} + \Sigma_{
 
 ---
 
-### Question 5: When ground-truth labels are delayed by 6 months, how do you construct a "Confidence-Based" or "Reconstruction-Based" early warning drift indicator?
+#### Question 5: When ground-truth labels are delayed by 6 months, how do you construct a "Confidence-Based" or "Reconstruction-Based" early warning drift indicator?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -708,7 +724,7 @@ $$\mathcal{L}_{\text{recon}}(x) = \|x_{\text{prod}} - g(x_{\text{prod}})\|_2^2$$
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Compute **$\epsilon$-smoothed Population Stability Index (PSI)**, **Two-Sample KS Statistic ($D_{m,n}$)**, and **Prediction Entropy Drift** in pure Python:
 
@@ -757,24 +773,6 @@ def pred_entropy(p):
 
 print(f"Confident p=0.95 entropy={pred_entropy(0.95):.3f} | Uncertain p=0.52 entropy={pred_entropy(0.52):.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the difference between Covariate Shift and Concept Drift, and why did input PSI miss the \$8.5M lending collapse?**  
-> Covariate shift changes $P(X)$ while $P(Y \mid X)$ stays constant, so input PSI/KS detects it immediately without labels. Concept drift changes $P(Y \mid X)$ while $P(X)$ can stay unchanged. In the lending post-mortem, borrowers still had the same incomes and FICO scores ($\text{PSI}=0.042$), but rapid 500 bps rate hikes inverted default risk $P(Y \mid X)$, which was hidden for months by 90–180 day charge-off label delays.
-
-> [!interview]
-> **How do you monitor drift on 768-dimensional text or image embeddings without running 768 separate KS tests?**  
-> Running 768 univariate tests ignores spatial covariance and creates severe multiple-testing false positives. Instead: (1) fit PCA/UMAP on the reference embeddings and track PSI/Wasserstein on the top 5–10 components; (2) compute multivariate Frechet Distance $d^2$ between $\mathcal{N}(\mu_{ref}, \Sigma_{ref})$ and $\mathcal{N}(\mu_{prod}, \Sigma_{prod})$; or (3) train a Domain Discriminator classifier where $\text{AUC} > 0.75$ signals significant shift.
-
-> [!interview]
-> **When ground-truth labels are delayed by 6 months, what label-free early-warning sentinels can you deploy?**  
-> Track rolling **Prediction Probability Entropy** $H(\hat{\mathbf{y}}) = -\sum \hat{y}_k \ln \hat{y}_k$ (rising entropy means the model is falling into uncertain sparse regions), **Autoencoder Reconstruction Error** $\mathcal{L}_{recon}(x) = \|x - g(x)\|_2^2$ trained on golden inputs, and fast-maturing **surrogate proxy labels** (e.g., 15-day late payments instead of 180-day charge-offs).
-
----
 
 ## Quiz
 

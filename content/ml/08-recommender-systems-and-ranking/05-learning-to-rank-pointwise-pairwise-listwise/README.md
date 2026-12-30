@@ -533,7 +533,7 @@ print(f"Listwise CE loss:       {listwise_ce:.4f}")
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 The Pointwise "Clickbait Trap"
 * **Symptom**: Pointwise binary cross-entropy (BCE) models exhibit high offline validation AUC ($> 0.85$), but deployment causes customer dissatisfaction, immediate bounce rates, and subscriber churn.
@@ -592,9 +592,25 @@ Pointwise Loss: L = -y_click * log(p_click) - (1 - y_click) * log(1 - p_click)
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: What is the fundamental mathematical difference between Pointwise, Pairwise, and Listwise Learning to Rank, and why does Listwise consistently yield superior online ranking metrics?
+### Core questions
+
+> [!interview]
+> **How does `LambdaMART` optimize `NDCG` when `NDCG` is non-differentiable?**  
+> Sorting scores into discrete ranks is a step function with zero derivative almost everywhere. `LambdaRank`/`LambdaMART` bypasses this by scaling the smooth `RankNet` pairwise logistic gradient by $|\Delta \text{NDCG}_{ij}|$—the exact change in `NDCG` from swapping items $i$ and $j$—and fitting GBDT regression trees directly to these virtual gradients $\lambda_i$.
+
+> [!interview]
+> **Why does Bayesian Personalized Ranking (`BPR`) handle implicit feedback better than pointwise `BCE`?**  
+> Pointwise `BCE` treats sampled unobserved items as hard negatives ($y=0$), penalizing relevant items the user simply never saw. `BPR` only asserts a relative preference $i \succ_u j$ between an observed positive $i$ and an unobserved item $j$, never forcing $\mathbf{u}_u^T \mathbf{v}_j \to 0$.
+
+> [!interview]
+> **When should a team choose `LambdaMART` over a deep neural ranker like `DLRM`?**  
+> Choose `LambdaMART` for sub-$5\text{ ms}$ CPU serving (e.g., Treelite/C++), dense tabular features, and candidate pools $\le 1,000$. Choose `DLRM` when you have high-cardinality sparse IDs ($> 10^4$), multimodal embeddings (text/image), or streaming online SGD updates.
+
+### Advanced: senior drills
+
+#### Question 1: What is the fundamental mathematical difference between Pointwise, Pairwise, and Listwise Learning to Rank, and why does Listwise consistently yield superior online ranking metrics?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -617,7 +633,7 @@ The distinction lies in the **loss domain** and its alignment with permutation m
 
 ---
 
-### Question 2: In LambdaMART, the target ranking metric (NDCG) is non-differentiable. How does LambdaRank bypass this theoretical limitation to compute virtual gradients?
+#### Question 2: In LambdaMART, the target ranking metric (NDCG) is non-differentiable. How does LambdaRank bypass this theoretical limitation to compute virtual gradients?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -646,7 +662,7 @@ LambdaMART then treats these $\lambda_i$ values as pseudo-residuals and fits reg
 
 ---
 
-### Question 3: How does Bayesian Personalized Ranking (BPR) prevent negative sampling degradation in implicit feedback datasets?
+#### Question 3: How does Bayesian Personalized Ranking (BPR) prevent negative sampling degradation in implicit feedback datasets?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -673,7 +689,7 @@ This weaker, strictly relative assumption prevents the model from crushing laten
 
 ---
 
-### Question 4: Under what production latency constraints would an engineering team choose LambdaMART over a Deep Learning Recommendation Model (e.g., DLRM), and vice versa?
+#### Question 4: Under what production latency constraints would an engineering team choose LambdaMART over a Deep Learning Recommendation Model (e.g., DLRM), and vice versa?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -681,12 +697,12 @@ This weaker, strictly relative assumption prevents the model from crushing laten
 **Model Answer:**
 The choice between LambdaMART (GBDT) and Deep Learning (DLRM / Transformers) is governed by latency budgets, feature modalities, and infrastructure complexity:
 
-#### Choose LambdaMART (GBDT) when:
+##### Choose LambdaMART (GBDT) when:
 1. **Ultra-Low Serving Latency on CPU ($\le 5\text{ ms}$)**: Compiled tree ensembles (e.g., using Treelite, QuickScorer, or Native C++) evaluate hundreds of trees across 500 candidates in under $2\text{ ms}$ on standard multi-core CPUs without requiring GPU acceleration.
 2. **Dense Tabular Features**: GBDT handles numerical features, non-linear thresholds, missing value imputations, and feature scaling natively without hyperparameter sensitivity.
 3. **Candidate Pool Size $\le 1,000$**: For scoring hundreds to low thousands of candidates in Stage 2, LambdaMART provides near-optimal NDCG with minimal operational footprint.
 
-#### Choose Deep Learning (DLRM / Two-Tower) when:
+##### Choose Deep Learning (DLRM / Two-Tower) when:
 1. **High-Cardinality Sparse Categorical IDs**: Deep models utilize dynamic embedding tables (e.g., millions of user IDs, item IDs, search terms) that can be trained end-to-end via gradient descent. Tree models choke on categorical features with cardinality $> 10^4$.
 2. **Multimodal Inputs**: The ranking stage must consume dense unstructured data (product image vectors, BERT text embeddings, real-time audio features).
 3. **Continuous Streaming Updates**: Deep models can be updated incrementally online via single-batch SGD passes as clicks stream in via Kafka. Retraining GBDTs incrementally is structurally difficult and typically requires periodic batch refits.
@@ -710,24 +726,6 @@ The choice between LambdaMART (GBDT) and Deep Learning (DLRM / Transformers) is 
 > - [ ] Normalize query groups by `IDCG` so large queries don't dominate gradients
 > - [ ] Truncate pairwise updates when $N > 100$ to avoid $\mathcal{O}(N^2)$ memory blowups
 > - [ ] Gate canary rollouts on Search Success Rate (dwell $> 60\text{s}$ or purchase), never raw CTR
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does `LambdaMART` optimize `NDCG` when `NDCG` is non-differentiable?**  
-> Sorting scores into discrete ranks is a step function with zero derivative almost everywhere. `LambdaRank`/`LambdaMART` bypasses this by scaling the smooth `RankNet` pairwise logistic gradient by $|\Delta \text{NDCG}_{ij}|$—the exact change in `NDCG` from swapping items $i$ and $j$—and fitting GBDT regression trees directly to these virtual gradients $\lambda_i$.
-
-> [!interview]
-> **Why does Bayesian Personalized Ranking (`BPR`) handle implicit feedback better than pointwise `BCE`?**  
-> Pointwise `BCE` treats sampled unobserved items as hard negatives ($y=0$), penalizing relevant items the user simply never saw. `BPR` only asserts a relative preference $i \succ_u j$ between an observed positive $i$ and an unobserved item $j$, never forcing $\mathbf{u}_u^T \mathbf{v}_j \to 0$.
-
-> [!interview]
-> **When should a team choose `LambdaMART` over a deep neural ranker like `DLRM`?**  
-> Choose `LambdaMART` for sub-$5\text{ ms}$ CPU serving (e.g., Treelite/C++), dense tabular features, and candidate pools $\le 1,000$. Choose `DLRM` when you have high-cardinality sparse IDs ($> 10^4$), multimodal embeddings (text/image), or streaming online SGD updates.
-
----
 
 ## Quiz
 

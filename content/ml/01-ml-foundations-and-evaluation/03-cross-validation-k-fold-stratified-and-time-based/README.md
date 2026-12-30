@@ -202,7 +202,7 @@ Things to try:
 - **Push k to 30 with shuffled folds.** Each fold holds five flowers, so a bar can only be 0.00, 0.20, 0.40 and so on: one fold reads 0.60 and the spread of the folds is 0.097, while the usual bar stays at plus or minus 0.035. More folds give coarser bars, and the usual formula still divides by the square root of k.
 - **Most common species, stratified, 5 folds.** Every fold scores 0.333 and the spread is 0.000: this is the floor to beat on a data set that is a third of each species. The 5 nearest flowers reach 0.967.
 
-## 1. Architectural Mental Model: Many Splits, One Estimate
+## 1. How it works: Many Splits, One Estimate
 
 ### K-Fold in One Picture
 
@@ -276,7 +276,7 @@ flowchart TD
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Splitters, and What Each One Guarantees
 
@@ -1431,7 +1431,7 @@ You have 2,000 labelled images from 180 patients collected over 18 months. The p
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your 5-fold accuracy is 0.94 with a standard deviation of 0.01, and production gives 0.88. Where do you look first?</strong></summary>
 
@@ -1473,7 +1473,7 @@ Assume it is optimistic (Workflow 3). Re-estimate the chosen setting with nested
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Explain k-fold cross-validation, what it is for, and two situations where a plain k-fold is wrong.
@@ -1497,8 +1497,6 @@ Assume it is optimistic (Workflow 3). Re-estimate the chosen setting with nested
 - Mention that the optimism grows with the number of candidates and shrinks with the amount of data, and quote a measurement if you have one.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

@@ -241,7 +241,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Length and Direction
+## 1. How it works: Length and Direction
 
 Every vector has two properties that a measure can look at: its **length** (how large it is) and its **direction** (what it points at). Each way of comparing two vectors keeps one, the other or both:
 
@@ -301,7 +301,7 @@ Draw 1,000 points uniformly in the unit cube and one query. Define the **relativ
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Choosing the Measure
 
@@ -641,7 +641,7 @@ A recommender stores user and item embeddings and ranks items for a user by the 
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A semantic search returns the same few long documents for every query. What do you check?</strong></summary>
 
@@ -683,7 +683,7 @@ Not necessarily: distances concentrate as dimensions grow. Measure the relative 
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > When would you use cosine similarity instead of Euclidean distance, and how are they related?
@@ -717,8 +717,6 @@ Not necessarily: distances concentrate as dimensions grow. Measure the relative 
 - Remedies: reduce dimensions (PCA or learned embeddings), try $L_1$ or a normalized dot product, learn a metric, and measure the contrast on your data before choosing.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

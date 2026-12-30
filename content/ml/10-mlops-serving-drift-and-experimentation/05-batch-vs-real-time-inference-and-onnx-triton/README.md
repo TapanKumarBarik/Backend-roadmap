@@ -480,7 +480,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Bufferbloat & Unwarmed CUDA Kernels:** Never run a dynamic batcher with an unbounded queue or expose a fresh Triton/TensorRT pod to live traffic without warmup. Unbounded queues cause OOMs and multi-second SLA timeouts under spikes, while cold pods trigger 15-second JIT CUDA compilation stalls on the first 100 requests.
@@ -547,9 +547,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How does Dynamic Batching in Triton Inference Server work under the hood, and how do you tune `max_batch_size` vs `max_queue_delay` for a strict 20ms SLA?
+### Core questions
+
+> [!interview]
+> **Why does a FastAPI + PyTorch CPU microservice fail at 5,000+ QPS, and how do Triton + ONNX/TensorRT solve it?**  
+> Python's GIL serializes multi-threaded inference on a single core, while unbatched $B=1$ forward passes pay full kernel-launch overhead $\alpha$ and leave GPU Tensor Cores ~95% idle. Triton executes compiled ONNX/TensorRT graphs in C++ worker threads outside the GIL and groups concurrent requests via bounded dynamic batching, multiplying throughput while keeping P99 latency under SLA.
+
+> [!interview]
+> **What is Kernel Fusion, and why does it speed up Transformer inference by $2\times$–$4\times$?**  
+> Modern GPUs are often HBM memory-bandwidth bound rather than FLOP bound. Unfused `Gemm -> BiasAdd -> GELU` writes and reads intermediate activation tensors across slow global HBM three times. Kernel fusion compiles them into a single CUDA kernel that keeps intermediate values in on-chip SRAM/registers, eliminating redundant HBM round-trips and kernel launch overhead.
+
+> [!interview]
+> **How do you serve 50 fine-tuned LLM variants on a single GPU without triggering CUDA OOM?**  
+> Use **Multi-LoRA serving** (e.g., vLLM/Triton Multi-LoRA): keep one shared FP16/INT8 base model in VRAM (~16GB) and hold all 50 lightweight LoRA adapter pairs ($20\text{–}50\text{MB}$ each) in RAM/VRAM, routing each request via `X-Model-ID` header. For distinct model architectures, use an LRU GPU cache with non-blocking `cudaMemcpyAsync` host-to-device paging over PCIe.
+
+### Advanced: senior drills
+
+#### Question 1: How does Dynamic Batching in Triton Inference Server work under the hood, and how do you tune `max_batch_size` vs `max_queue_delay` for a strict 20ms SLA?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -587,7 +603,7 @@ $$\Delta t_{\text{max}} = 16\text{ms} - 8.5\text{ms} = 7.5\text{ms} \quad (7,500
 
 ---
 
-### Question 2: What is the architectural difference between Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT)? When is PTQ insufficient?
+#### Question 2: What is the architectural difference between Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT)? When is PTQ insufficient?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -614,7 +630,7 @@ $$\frac{\partial \text{clip}(x)}{\partial x} \approx 1$$
 
 ---
 
-### Question 3: How do you choose between gRPC and REST (HTTP/JSON) for high-throughput production ML serving?
+#### Question 3: How do you choose between gRPC and REST (HTTP/JSON) for high-throughput production ML serving?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -636,7 +652,7 @@ While REST with JSON is common for external public APIs, internal microservice c
 
 ---
 
-### Question 4: What is "Kernel Fusion," and why does it produce dramatic speedups on modern GPU architectures?
+#### Question 4: What is "Kernel Fusion," and why does it produce dramatic speedups on modern GPU architectures?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -663,7 +679,7 @@ A compiler (TensorRT, PyTorch 2.0 `torch.compile`, XLA) fuses these three operat
 
 ---
 
-### Question 5: How do you design an inference service that supports Multi-Model Serving (e.g., serving 50 distinct fine-tuned models) on a single GPU without crashing VRAM?
+#### Question 5: How do you design an inference service that supports Multi-Model Serving (e.g., serving 50 distinct fine-tuned models) on a single GPU without crashing VRAM?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -703,7 +719,7 @@ Serving 50 distinct full-parameter deep models simultaneously on a single GPU wi
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate **Dynamic Batching Latency vs. Throughput** and **INT8 Uniform Affine Quantization Error** ($|x - \hat{x}| \le S/2$) in pure Python:
 
@@ -730,24 +746,6 @@ deq = [scale * (max(0, min(255, round(x / scale) + zero_pt)) - zero_pt) for x in
 max_err = max(abs(x - xh) for x, xh in zip(weights, deq))
 print(f"\nINT8 Scale={scale:.5f}, Z={zero_pt}, Max Error={max_err:.5f} <= S/2={scale/2:.5f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does a FastAPI + PyTorch CPU microservice fail at 5,000+ QPS, and how do Triton + ONNX/TensorRT solve it?**  
-> Python's GIL serializes multi-threaded inference on a single core, while unbatched $B=1$ forward passes pay full kernel-launch overhead $\alpha$ and leave GPU Tensor Cores ~95% idle. Triton executes compiled ONNX/TensorRT graphs in C++ worker threads outside the GIL and groups concurrent requests via bounded dynamic batching, multiplying throughput while keeping P99 latency under SLA.
-
-> [!interview]
-> **What is Kernel Fusion, and why does it speed up Transformer inference by $2\times$–$4\times$?**  
-> Modern GPUs are often HBM memory-bandwidth bound rather than FLOP bound. Unfused `Gemm -> BiasAdd -> GELU` writes and reads intermediate activation tensors across slow global HBM three times. Kernel fusion compiles them into a single CUDA kernel that keeps intermediate values in on-chip SRAM/registers, eliminating redundant HBM round-trips and kernel launch overhead.
-
-> [!interview]
-> **How do you serve 50 fine-tuned LLM variants on a single GPU without triggering CUDA OOM?**  
-> Use **Multi-LoRA serving** (e.g., vLLM/Triton Multi-LoRA): keep one shared FP16/INT8 base model in VRAM (~16GB) and hold all 50 lightweight LoRA adapter pairs ($20\text{–}50\text{MB}$ each) in RAM/VRAM, routing each request via `X-Model-ID` header. For distinct model architectures, use an LRU GPU cache with non-blocking `cudaMemcpyAsync` host-to-device paging over PCIe.
-
----
 
 ## Quiz
 

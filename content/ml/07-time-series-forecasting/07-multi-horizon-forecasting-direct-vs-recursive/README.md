@@ -489,7 +489,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Evaluating Recursive Models on 1-Step Loss & Horizon Crossing:** Optimizing a recursive model only on $h=1$ masks compounding non-linear bias at $h=14$, while training $H$ independent Direct models with zero cross-horizon regularization can produce jagged, non-smooth trajectories across adjacent horizons.
@@ -511,15 +511,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Mathematical Proof of Compounding Non-Linear Error
+### Core questions
+
+> [!interview]
+> **Why does recursive forecasting work unbiasedly for linear AR($p$) models yet fail for LightGBM over a 14-day horizon?**  
+> For linear $f$, $\mathbb{E}[f(y_{t+1})] = f(\mathbb{E}[y_{t+1}])$ because expectation commutes with linear operators. For non-linear GBDTs or neural nets, Taylor expansion around $f(y_t)$ gives $\mathbb{E}[f(u_0 + \epsilon)] \approx f(u_0) + \frac{1}{2}f''(u_0)\sigma^2$ (Jensen's Inequality), so feeding $\hat{y}_{t+1}$ back as an input injects systematic bias and variance drift at every step.
+
+> [!interview]
+> **When would you pick a Direct GBDT fleet over a Joint MIMO neural network, and vice versa?**  
+> Pick Direct GBDTs when $H \le 14$, tabular covariates (SKUs, promos, price elasticity) dominate, and early vs. late horizons rely on different features ($h=1$ on immediate lags vs. $h=24$ on weather). Pick Joint MIMO when $H \ge 30$ (where 90 separate models are too costly) or when cumulative trajectory covariance $\boldsymbol{\Sigma}_H$ matters (e.g., total quarterly cash flow).
+
+> [!interview]
+> **If memory constraints force you to deploy a single recursive model, how do you prevent runaway feedback loops?**  
+> Inject realistic prediction noise into training lags (DAgger / Professor Forcing) so trees don't overfit pristine ground-truth lags, train with an unrolled multi-step loss $\sum_{k=1}^K \gamma^k \|y_{t+k} - f^{(k)}(\mathbf{x}_t)\|^2$, and wrap recursive outputs in domain clamps like $[\text{P05}_{30\text{d}}, \text{P95}_{30\text{d}}]$.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Proof of Compounding Non-Linear Error
 **Prompt:** "In non-linear time series forecasting, explain why recursive forecasting $\hat{y}_{t+2} = f(f(y_t))$ produces a biased estimate of the true conditional expectation $\mathbb{E}[y_{t+2} \mid y_t]$, even when the 1-step model $f$ is perfectly unbiased. Use a Taylor series expansion to prove your answer."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Let the true stochastic process be:
 
 $$y_{t+1} = f(y_t) + \epsilon_{t+1}$$
@@ -564,13 +580,13 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
 
 ---
 
-### Question 2: Trade-Off Analysis: Direct vs. MIMO Strategies
+#### Question 2: Trade-Off Analysis: Direct vs. MIMO Strategies
 **Prompt:** "Under what operational constraints would you choose a Direct Forecasting fleet over a single Joint MIMO Neural Network, and vice versa?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "The choice between Direct Forecasting and Joint MIMO represents a fundamental architectural tradeoff:
 
 **Choose Direct Forecasting When:**
@@ -589,13 +605,13 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
 
 ---
 
-### Question 3: Mitigating Feedback Loops in Recursive Tree Ensembles
+#### Question 3: Mitigating Feedback Loops in Recursive Tree Ensembles
 **Prompt:** "If you are strictly forced to use a Recursive forecasting architecture due to serving memory limits, what techniques can you use during offline training to prevent compounding error drift?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "To make recursive models robust against their own error feedback, we apply three industrial techniques:
 
 1. **Scheduled Error Injection during Training (DAgger / Professor Forcing):**
@@ -615,7 +631,7 @@ Unless $f$ is strictly linear ($f'' = 0$), the recursive forecast is systematica
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -653,24 +669,6 @@ print("Direct    h=1..4:", direct_forecast(10.0, 0.8, 1.5, 4))
 > - [ ] Use Direct GBDT fleets for tabular problems with $H \le 14$ and horizon-specific features
 > - [ ] Use Joint MIMO when $H \ge 30$ or cumulative sum / trajectory covariance matters
 > - [ ] Add forecast-horizon smoothing or shared global features if Direct trajectories look jagged
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does recursive forecasting work unbiasedly for linear AR($p$) models yet fail for LightGBM over a 14-day horizon?**  
-> For linear $f$, $\mathbb{E}[f(y_{t+1})] = f(\mathbb{E}[y_{t+1}])$ because expectation commutes with linear operators. For non-linear GBDTs or neural nets, Taylor expansion around $f(y_t)$ gives $\mathbb{E}[f(u_0 + \epsilon)] \approx f(u_0) + \frac{1}{2}f''(u_0)\sigma^2$ (Jensen's Inequality), so feeding $\hat{y}_{t+1}$ back as an input injects systematic bias and variance drift at every step.
-
-> [!interview]
-> **When would you pick a Direct GBDT fleet over a Joint MIMO neural network, and vice versa?**  
-> Pick Direct GBDTs when $H \le 14$, tabular covariates (SKUs, promos, price elasticity) dominate, and early vs. late horizons rely on different features ($h=1$ on immediate lags vs. $h=24$ on weather). Pick Joint MIMO when $H \ge 30$ (where 90 separate models are too costly) or when cumulative trajectory covariance $\boldsymbol{\Sigma}_H$ matters (e.g., total quarterly cash flow).
-
-> [!interview]
-> **If memory constraints force you to deploy a single recursive model, how do you prevent runaway feedback loops?**  
-> Inject realistic prediction noise into training lags (DAgger / Professor Forcing) so trees don't overfit pristine ground-truth lags, train with an unrolled multi-step loss $\sum_{k=1}^K \gamma^k \|y_{t+k} - f^{(k)}(\mathbf{x}_t)\|^2$, and wrap recursive outputs in domain clamps like $[\text{P05}_{30\text{d}}, \text{P95}_{30\text{d}}]$.
-
----
 
 ## Quiz
 

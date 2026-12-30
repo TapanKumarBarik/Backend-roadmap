@@ -39,7 +39,7 @@ The **Enterprise Feature Store** (exemplified by open-source systems like **Feas
 
 ---
 
-## 1. Architectural Mental Model: The Dual-Store System
+## 1. How it works: The Dual-Store System
 
 ```mermaid
 flowchart TD
@@ -546,8 +546,7 @@ print("Naive latest-value join (LEAKED t=35):  ", naive_value)
 
 ---
 
-## 6. Common Pitfalls, Failure Modes & Antipatterns
-
+## 6. Common mistakes and how to fix them
 > [!pitfall]
 > **Using Redis hardware `EXPIRE` for entity state or setting `ttl = None` on FeatureViews.** Hard Redis key expiration deletes active entities when a stream stalls (triggering 0.0 fallback spikes), while infinite TTLs bloat RAM with dormant users and match 5-year-old stale offline records.
 
@@ -568,9 +567,25 @@ Running batch materialization once every 24 hours while serving high-velocity dy
 
 ---
 
-## 7. Senior Technical Interview Scenarios & Worked Solutions
+## 7. Interview practice
 
-### Question 1: Scaling Point-in-Time Joins over 100 Million Rows in Distributed Engines
+### Core questions
+
+> [!interview]
+> **How did Redis `EXPIRE 3600` cause a \$3.1M ride-hailing dispatch outage when a stream worker stalled?**  
+> When Flink stalled at 19:00, driver keys expired from Redis at 20:00. The dispatch service received `NaN` from `get_online_features()`, and the downstream imputer filled `driver_acceptance_rate` with `0.0`—making available drivers look like they were rejecting rides and triggering 4.5x surge. Using soft-TTL metadata inside hashes prevents hard key deletion.
+
+> [!interview]
+> **What is the formal Point-in-Time (ASOF) join condition, and why does `WHERE is_latest = true` fail?**  
+> An ASOF join selects the latest feature timestamp $t_{f,j}$ satisfying $t_{o,i} - \text{TTL} \le t_{f,j} \le t_{o,i}$ per entity. Filtering `is_latest = true` joins 2026 current state onto 2023 historical labels, injecting maximum future leakage.
+
+> [!interview]
+> **How do you prevent OOMs when running a Point-in-Time join between 50M observations and 2B feature rows in Spark or BigQuery?**  
+> Whale entities with millions of rows cause partition skew on `user_id`. Composite-partition by `(user_id, year_month)` (bounded by TTL lookback) and salt high-volume keys across $K$ parallel partitions before reducing.
+
+### Advanced: senior drills
+
+#### Question 1: Scaling Point-in-Time Joins over 100 Million Rows in Distributed Engines
 **Scenario:** *"You need to perform a Point-in-Time join between an observation table of 50 million transaction labels and a feature table containing 2 billion historical balance updates. Running a naive window function in Apache Spark or BigQuery triggers severe memory spill to disk, OOM executors, and takes 6 hours to run. How do you optimize the distributed execution plan?"*
 
 <details>
@@ -589,7 +604,7 @@ Running batch materialization once every 24 hours while serving high-velocity dy
 
 ---
 
-### Question 2: Handling Out-of-Order Events in Streaming Materialization
+#### Question 2: Handling Out-of-Order Events in Streaming Materialization
 **Scenario:** *"Your feature store online layer is backed by Redis. An Apache Flink streaming pipeline consumes transaction events from Kafka and updates an entity's feature hash in Redis. Due to mobile network disconnections, a transaction that occurred at 10:00:00 AM arrives at Kafka at 10:45:00 AM, arriving AFTER transactions that occurred at 10:30:00 AM have already updated Redis. How do you prevent out-of-order events from overwriting newer state?"*
 
 <details>
@@ -620,7 +635,7 @@ Running batch materialization once every 24 hours while serving high-velocity dy
 
 ---
 
-### Question 3: Redis Memory Sizing, Topology, and Eviction Policies for 100M Entities
+#### Question 3: Redis Memory Sizing, Topology, and Eviction Policies for 100M Entities
 **Scenario:** *"You are architecting the online feature store for a fintech serving 100 million active users. Each user has 20 features (a mix of floats, integers, and short strings). What is your Redis memory sizing calculation, cluster topology, and cache eviction configuration?"*
 
 <details>
@@ -663,24 +678,6 @@ Running batch materialization once every 24 hours while serving high-velocity dy
 > - [ ] Alert on materialization lag $\Delta t_{\text{lag}} = t_{\text{now}} - t_{\text{latest\_in\_redis}}$
 > - [ ] Use `PushSource` for real-time signals (e.g., 10-min clicks) instead of 24h batch materialization
 > - [ ] Bucket by `(user_id, year_month)` and salt whale keys in distributed ASOF joins
-
----
-
-## Interview questions
-
-> [!interview]
-> **How did Redis `EXPIRE 3600` cause a \$3.1M ride-hailing dispatch outage when a stream worker stalled?**  
-> When Flink stalled at 19:00, driver keys expired from Redis at 20:00. The dispatch service received `NaN` from `get_online_features()`, and the downstream imputer filled `driver_acceptance_rate` with `0.0`—making available drivers look like they were rejecting rides and triggering 4.5x surge. Using soft-TTL metadata inside hashes prevents hard key deletion.
-
-> [!interview]
-> **What is the formal Point-in-Time (ASOF) join condition, and why does `WHERE is_latest = true` fail?**  
-> An ASOF join selects the latest feature timestamp $t_{f,j}$ satisfying $t_{o,i} - \text{TTL} \le t_{f,j} \le t_{o,i}$ per entity. Filtering `is_latest = true` joins 2026 current state onto 2023 historical labels, injecting maximum future leakage.
-
-> [!interview]
-> **How do you prevent OOMs when running a Point-in-Time join between 50M observations and 2B feature rows in Spark or BigQuery?**  
-> Whale entities with millions of rows cause partition skew on `user_id`. Composite-partition by `(user_id, year_month)` (bounded by TTL lookback) and salt high-volume keys across $K$ parallel partitions before reducing.
-
----
 
 ## Quiz
 

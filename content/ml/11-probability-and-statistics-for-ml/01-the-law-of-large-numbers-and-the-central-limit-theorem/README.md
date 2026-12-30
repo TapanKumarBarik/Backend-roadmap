@@ -42,7 +42,7 @@ Two theorems do the work. The **law of large numbers** says where an average end
 
 ---
 
-## 1. Architectural Mental Model: Where an Average Settles, and How It Wobbles
+## 1. How it works: Where an Average Settles, and How It Wobbles
 
 > [!model]
 > Think of the LLN and CLT as **two gears in a clock**: the LLN is the hour hand that points the sample average steadily toward the true mean $\mu$, while the CLT is the balance wheel that shapes the random jitter around $\mu$ into a bell curve of width $\sigma/\sqrt{n}$. Remove independence or finite variance, and one or both gears slip.
@@ -109,7 +109,7 @@ For a **proportion** the data are zeros and ones, so $\hat{p} \approx N\bigl(p,\
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### What an Average Does for Different Distributions
 
@@ -794,7 +794,7 @@ lognormal sigma 1.5: skewness 33.5
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your A/B test on revenue per user is "significant" with a normal-based interval, but a handful of orders above $10,000 account for a third of the revenue. What do you do?</strong></summary>
 
@@ -834,7 +834,24 @@ It helps when the models' errors are partly independent, because they cancel in 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
+
+### Core questions
+
+> [!interview]
+> **What is the difference between the Law of Large Numbers and the Central Limit Theorem?**  
+> LLN states that as $n \to \infty$, the sample mean $\bar{X}_n$ converges to the true population mean $\mu$ (requiring finite mean). CLT goes further: provided variance $\sigma^2$ is finite, the standardized error $\sqrt{n}(\bar{X}_n - \mu)/\sigma$ converges in distribution to $\mathcal{N}(0, 1)$, giving both the bell shape and the $1/\sqrt{n}$ rate needed for confidence intervals.
+
+> [!interview]
+> **Why does the "$n \ge 30$" rule fail on revenue-per-user or latency metrics, and how do you handle it?**  
+> Revenue and latency are strongly right-skewed ($\gamma_1 \gg 0$). Because the skewness of $\bar{X}_n$ shrinks only as $\gamma_1/\sqrt{n}$, $n=30$ still leaves a lopsided sampling distribution where symmetric $\pm 1.96\,SE$ intervals under-cover. Fix it by using larger $n$, bootstrapping, or reporting medians/trimmed means.
+
+> [!interview]
+> **If you have 1,000,000 click events from 5,000 users, why is $\sigma/\sqrt{1{,}000{,}000}$ wrong?**  
+> Events from the same user are positively correlated, so they are not 1,000,000 independent draws. The effective sample size is governed by the number of users (5,000) and intra-user correlation $\rho$, making the true standard error much larger. Aggregate to one metric per user (or use cluster-robust standard errors).
+
+### Advanced: senior drills
+
 
 > [!interview]
 > Explain the central limit theorem to someone who knows what a mean is, and say when it fails.
@@ -879,7 +896,7 @@ It helps when the models' errors are partly independent, because they cancel in 
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python simulation demonstrating CLT convergence for an Exponential(1) distribution vs. non-convergence of the sample mean (and stability of the median) for a Cauchy distribution:
 
@@ -914,24 +931,6 @@ for n in (10, 100, 1000):
     iqr_med = c_meds[300] - c_meds[100]
     print(f"Cauchy n={n:4d} | IQR(mean)={iqr_mean:.3f} | IQR(median)={iqr_med:.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the difference between the Law of Large Numbers and the Central Limit Theorem?**  
-> LLN states that as $n \to \infty$, the sample mean $\bar{X}_n$ converges to the true population mean $\mu$ (requiring finite mean). CLT goes further: provided variance $\sigma^2$ is finite, the standardized error $\sqrt{n}(\bar{X}_n - \mu)/\sigma$ converges in distribution to $\mathcal{N}(0, 1)$, giving both the bell shape and the $1/\sqrt{n}$ rate needed for confidence intervals.
-
-> [!interview]
-> **Why does the "$n \ge 30$" rule fail on revenue-per-user or latency metrics, and how do you handle it?**  
-> Revenue and latency are strongly right-skewed ($\gamma_1 \gg 0$). Because the skewness of $\bar{X}_n$ shrinks only as $\gamma_1/\sqrt{n}$, $n=30$ still leaves a lopsided sampling distribution where symmetric $\pm 1.96\,SE$ intervals under-cover. Fix it by using larger $n$, bootstrapping, or reporting medians/trimmed means.
-
-> [!interview]
-> **If you have 1,000,000 click events from 5,000 users, why is $\sigma/\sqrt{1{,}000{,}000}$ wrong?**  
-> Events from the same user are positively correlated, so they are not 1,000,000 independent draws. The effective sample size is governed by the number of users (5,000) and intra-user correlation $\rho$, making the true standard error much larger. Aggregate to one metric per user (or use cluster-robust standard errors).
-
----
 
 ## Quiz
 

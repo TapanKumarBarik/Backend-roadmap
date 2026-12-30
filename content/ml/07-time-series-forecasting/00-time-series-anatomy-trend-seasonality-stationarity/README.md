@@ -821,7 +821,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## 4. Common mistakes and how to fix them
 
 > [!pitfall]
 > **The Spurious Regression & Over-Differencing Trap:** Regressing two independent $I(1)$ random walks yields artificially high $R^2$ and $t$-statistics ($> 15$) with Durbin-Watson $DW \to 0$, while blindly differencing an already stationary $I(0)$ series injects a non-invertible unit root ($\theta = 1$) into the moving-average polynomial and doubles noise variance ($\text{Var}(\Delta Y_t) = 2\sigma^2$).
@@ -853,15 +853,31 @@ where $D_t(\lambda) = 1$ if $t > T\lambda$ and 0 otherwise.
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: ADF vs. KPSS Discrepancy
+### Core questions
+
+> [!interview]
+> **Why does regressing two independent random walks produce $R^2 > 0.95$ and huge $t$-statistics, and how do you catch it in production?**  
+> Under $I(1)$ unit roots, error variance grows with $T$ instead of converging, so $\hat{\beta}$ converges to a non-degenerate random variable and $t$-stats diverge at $\mathcal{O}(\sqrt{T})$ (Granger-Newbold spurious regression). In production, flag any regression where $R^2 > DW$, run ADF + KPSS unit-root checks on both target and features, and require first differencing or Johansen cointegration before allowing level regressions.
+
+> [!interview]
+> **How do you decide whether to detrend a series with a time regressor versus taking first differences $\Delta Y_t$?**  
+> Use the joint ADF + KPSS outcome. If the series is trend-stationary (deterministic trend around $I(0)$ noise), regressing on time $t$ removes the trend cleanly without inflating variance. If the series has a stochastic unit root ($I(1)$), detrending leaves a non-stationary random walk in the residuals—you must take first differences $\Delta Y_t = Y_t - Y_{t-1}$ (and avoid over-differencing $I(0)$ series, which introduces a non-invertible MA unit root).
+
+> [!interview]
+> **Why can't you use $-1.96$ as the 5% critical value in a Dickey-Fuller test?**  
+> Under $H_0: \gamma = 0$, $Y_{t-1}$ is $I(1)$, so $\sum Y_{t-1}^2$ diverges at $\mathcal{O}(T^2)$ rather than $\mathcal{O}(T)$ and the $t$-ratio converges to a skewed functional of Brownian motion. Using $-1.96$ instead of the left-skewed MacKinnon critical value ($\approx -2.86$ with intercept) causes false rejections of the unit root.
+
+### Advanced: senior drills
+
+#### Question 1: ADF vs. KPSS Discrepancy
 **Prompt:** "In our automated ETL pipeline, an ADF test on a server memory consumption metric yields $p = 0.01$ (rejecting the unit root null), while a KPSS test on the exact same metric yields $p = 0.01$ (rejecting the stationarity null). How do you interpret this contradictory diagnosis, and what concrete engineering actions do you take before feeding this series into a forecasting engine?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "When ADF rejects its unit root null ($p < 0.05$) and KPSS simultaneously rejects its stationarity null ($p < 0.05$), the process is neither a simple $I(0)$ stationary series nor a standard $I(1)$ difference-stationary random walk. This empirical contradiction typically indicates one of two structural phenomena:
 
 1. **Fractional Integration ($0 < d < 1$):** The series possesses long memory. Autocovariances decay hyperbolically ($\gamma(k) \sim k^{2d-1}$) rather than exponentially. The standard integer differencing operator $\Delta^1$ over-differences the series, while $\Delta^0$ under-differences it.
@@ -877,13 +893,13 @@ where $D_t(\lambda) = 1$ if $t > T\lambda$ and 0 otherwise.
 
 ---
 
-### Question 2: Mathematical Dangers of Detrending a Random Walk
+#### Question 2: Mathematical Dangers of Detrending a Random Walk
 **Prompt:** "A junior engineer suggests fitting a linear regression $Y_t = \alpha + \beta t + \epsilon_t$ on a stock's raw cumulative volume, subtracting the trend line, and training an ARMA model on the residuals. Why is this mathematically flawed, and what happens to the residual variance?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "This approach commits the classic error of treating a **Difference-Stationary Process (DSP)** as a **Trend-Stationary Process (TSP)**.
 
 Cumulative volume is a stochastic process with permanent memory: $Y_t = Y_{t-1} + \mu + \eta_t$, which unrolls into $Y_t = Y_0 + \mu t + \sum_{i=1}^t \eta_i$.
@@ -904,13 +920,13 @@ Even if $\hat{\beta} \xrightarrow{p} \mu$, the residual retains the un-differenc
 
 ---
 
-### Question 3: MacKinnon Critical Value Asymptotics
+#### Question 3: MacKinnon Critical Value Asymptotics
 **Prompt:** "Why can't we use standard Student's $t$-critical values (e.g., $-1.96$ for $\alpha = 0.05$) to evaluate the significance of $\hat{\gamma}$ in the Dickey-Fuller regression $\Delta Y_t = \gamma Y_{t-1} + \epsilon_t$?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Under the null hypothesis of a unit root ($H_0: \gamma = 0$, implying $\rho = 1$), the regressor $Y_{t-1}$ is non-stationary ($I(1)$). Standard asymptotic distribution theory—such as the Central Limit Theorem and the Law of Large Numbers—relies on stationary regressors where sample moments converge to deterministic population constants:
 
 $$\frac{1}{T} \sum_{t=1}^T X_t^2 \xrightarrow{p} \mathbb{E}[X_t^2]$$
@@ -929,13 +945,13 @@ For a unit root process where $Y_t = \sum_{i=1}^t \epsilon_i$:
 
 ---
 
-### Question 4: Additive vs. Multiplicative Decomposition in Production
+#### Question 4: Additive vs. Multiplicative Decomposition in Production
 **Prompt:** "Suppose you are designing an automated forecasting microservice ingesting 100,000 heterogeneous metrics from different microservices. How do you programmatically select between Additive and Multiplicative decomposition without human visual inspection?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Programmatic selection requires an automated statistical test evaluating whether the amplitude of seasonal variations scales as a function of the local trend level.
 
 **Production Decision Algorithm:**
@@ -957,13 +973,13 @@ For a unit root process where $Y_t = \sum_{i=1}^t \epsilon_i$:
 
 ---
 
-### Question 5: Invertibility and Over-Differencing Dynamics
+#### Question 5: Invertibility and Over-Differencing Dynamics
 **Prompt:** "Why does over-differencing a series make it difficult to estimate an ARMA model, and how does the invertibility condition manifest in the presence of an artificial unit root?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "An ARMA process $\Phi(B)Y_t = \Theta(B)\epsilon_t$ is **invertible** if and only if all roots of the Moving Average characteristic polynomial:
 
 $$\Theta(z) = 1 + \theta_1 z + \theta_2 z^2 + \dots + \theta_q z^q = 0$$
@@ -988,7 +1004,7 @@ The MA polynomial is $\Theta(z) = 1 - z$. Setting $\Theta(z) = 0$ yields root $z
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -1020,24 +1036,6 @@ print(f"1st diff   -> mean={statistics.mean(diff1):.2f}, stdev={statistics.stdev
 > - [ ] Run both ADF and KPSS on target and all exogenous features; difference $I(1)$ series or verify Johansen cointegration
 > - [ ] Check for $R^2 > DW$ as an immediate red flag for Granger-Newbold spurious regression
 > - [ ] Screen for structural breaks (Zivot-Andrews) when ADF fails to reject despite regime shifts
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does regressing two independent random walks produce $R^2 > 0.95$ and huge $t$-statistics, and how do you catch it in production?**  
-> Under $I(1)$ unit roots, error variance grows with $T$ instead of converging, so $\hat{\beta}$ converges to a non-degenerate random variable and $t$-stats diverge at $\mathcal{O}(\sqrt{T})$ (Granger-Newbold spurious regression). In production, flag any regression where $R^2 > DW$, run ADF + KPSS unit-root checks on both target and features, and require first differencing or Johansen cointegration before allowing level regressions.
-
-> [!interview]
-> **How do you decide whether to detrend a series with a time regressor versus taking first differences $\Delta Y_t$?**  
-> Use the joint ADF + KPSS outcome. If the series is trend-stationary (deterministic trend around $I(0)$ noise), regressing on time $t$ removes the trend cleanly without inflating variance. If the series has a stochastic unit root ($I(1)$), detrending leaves a non-stationary random walk in the residuals—you must take first differences $\Delta Y_t = Y_t - Y_{t-1}$ (and avoid over-differencing $I(0)$ series, which introduces a non-invertible MA unit root).
-
-> [!interview]
-> **Why can't you use $-1.96$ as the 5% critical value in a Dickey-Fuller test?**  
-> Under $H_0: \gamma = 0$, $Y_{t-1}$ is $I(1)$, so $\sum Y_{t-1}^2$ diverges at $\mathcal{O}(T^2)$ rather than $\mathcal{O}(T)$ and the $t$-ratio converges to a skewed functional of Brownian motion. Using $-1.96$ instead of the left-skewed MacKinnon critical value ($\approx -2.86$ with intercept) causes false rejections of the unit root.
-
----
 
 ## Quiz
 

@@ -428,7 +428,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Shadow Side-Effects & HTTP-Only Canary Gates:** Never mirror live traffic to a shadow pod that can mutate databases or share the Champion's Redis connection pool, and never gate a canary solely on HTTP 500s—a broken model returning `0.0` with `HTTP 200 OK` will ramp to 100% unless PSI and prediction-shift circuit breakers are wired in.
@@ -503,9 +503,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How do you design an automated Canary Release system that detects model behavioral degradation when ground-truth labels take 30 days to arrive?
+### Core questions
+
+> [!interview]
+> **Why did the Blue/Green cutover in the Black Friday post-mortem cause a 44-minute outage despite `/healthz` returning `200 OK`?**  
+> `/healthz` only checked HTTP server liveness without executing a GPU forward pass, so it missed a CUDA 12.4 vs. host Driver 525/CUDA 12.0 mismatch. When live traffic hit Green, every pod segfaulted into `CrashLoopBackOff`, and the CD script had already terminated the warm Blue cluster—forcing a 12-minute cold image pull.
+
+> [!interview]
+> **How does Wald's Sequential Probability Ratio Test (SPRT) improve Canary rollbacks over fixed-window alerting?**  
+> Fixed-window hypothesis tests wait for a predetermined sample size $N$ before deciding, exposing users to a broken model for the entire window. SPRT updates the cumulative log-likelihood ratio $\Lambda_n$ after every request and triggers an immediate rollback the moment $\Lambda_n \ge A = \ln((1-\beta)/\alpha)$, minimizing blast radius while bounding false positives.
+
+> [!interview]
+> **How do you prevent user-experience whiplash during a Canary rollout of a personalized ranker or pricing model?**  
+> Solve the Sticky Session Problem with deterministic consistent hashing: compute $h = \text{Murmur3}(U \parallel E) \bmod 10000$ and route to Challenger iff $h < W_{canary}$. Every user stays on the same variant across refreshes, and ramping $W_{canary}$ from 5% to 10% expands the cohort monotonically without flipping existing canary users.
+
+### Advanced: senior drills
+
+#### Question 1: How do you design an automated Canary Release system that detects model behavioral degradation when ground-truth labels take 30 days to arrive?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -535,7 +551,7 @@ $$\text{PSI}(Y_{\text{canary}}, Y_{\text{champ}}) < 0.10$$
 
 ---
 
-### Question 2: In Shadow Deployments, what is "State Leakage" and how do you mathematically and architecturally isolate candidate models from production side-effects?
+#### Question 2: In Shadow Deployments, what is "State Leakage" and how do you mathematically and architecturally isolate candidate models from production side-effects?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -562,7 +578,7 @@ $$\text{PSI}(Y_{\text{canary}}, Y_{\text{champ}}) < 0.10$$
 
 ---
 
-### Question 3: How does Thompson Sampling for model routing compare to standard $\epsilon$-Greedy routing and A/B testing? When is it optimal?
+#### Question 3: How does Thompson Sampling for model routing compare to standard $\epsilon$-Greedy routing and A/B testing? When is it optimal?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -587,7 +603,7 @@ These three strategies represent different trade-offs along the exploration-expl
 
 ---
 
-### Question 4: How do you configure Envoy proxy to execute Header-Based Routing for internal Canary and Dogfooding rollouts?
+#### Question 4: How do you configure Envoy proxy to execute Header-Based Routing for internal Canary and Dogfooding rollouts?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -633,7 +649,7 @@ This guarantees that QA automation suites can execute deep end-to-end integratio
 
 ---
 
-### Question 5: What is the "Sticky Session Problem" in ML Canary Deployments, and how do you resolve it mathematically?
+#### Question 5: What is the "Sticky Session Problem" in ML Canary Deployments, and how do you resolve it mathematically?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -682,7 +698,7 @@ $$\text{Target} = \begin{cases} \text{Challenger} & \text{if } h < W_{canary} \\
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate **Wald's SPRT Canary Rollback Controller** and **Monotonic Consistent Hashing** in pure Python:
 
@@ -715,24 +731,6 @@ for idx, x in enumerate(stream, 1):
         print(f"SPRT tripped ROLLBACK at request #{idx} (LLR={llr:.2f} >= A={A:.2f})")
         break
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why did the Blue/Green cutover in the Black Friday post-mortem cause a 44-minute outage despite `/healthz` returning `200 OK`?**  
-> `/healthz` only checked HTTP server liveness without executing a GPU forward pass, so it missed a CUDA 12.4 vs. host Driver 525/CUDA 12.0 mismatch. When live traffic hit Green, every pod segfaulted into `CrashLoopBackOff`, and the CD script had already terminated the warm Blue cluster—forcing a 12-minute cold image pull.
-
-> [!interview]
-> **How does Wald's Sequential Probability Ratio Test (SPRT) improve Canary rollbacks over fixed-window alerting?**  
-> Fixed-window hypothesis tests wait for a predetermined sample size $N$ before deciding, exposing users to a broken model for the entire window. SPRT updates the cumulative log-likelihood ratio $\Lambda_n$ after every request and triggers an immediate rollback the moment $\Lambda_n \ge A = \ln((1-\beta)/\alpha)$, minimizing blast radius while bounding false positives.
-
-> [!interview]
-> **How do you prevent user-experience whiplash during a Canary rollout of a personalized ranker or pricing model?**  
-> Solve the Sticky Session Problem with deterministic consistent hashing: compute $h = \text{Murmur3}(U \parallel E) \bmod 10000$ and route to Challenger iff $h < W_{canary}$. Every user stays on the same variant across refreshes, and ramping $W_{canary}$ from 5% to 10% expands the cohort monotonically without flipping existing canary users.
-
----
 
 ## Quiz
 

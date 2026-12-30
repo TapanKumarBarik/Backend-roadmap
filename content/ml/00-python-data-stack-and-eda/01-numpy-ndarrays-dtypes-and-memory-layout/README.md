@@ -290,7 +290,7 @@ What to notice:
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Numeric `dtype` Specifications and ML Precision Traps
 
@@ -883,7 +883,7 @@ A colleague proposes storing `user_id` (10,000,000 to 95,000,000) beside 90 norm
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 ### Operational Validation Checkpoints
 
@@ -931,7 +931,7 @@ An engineer stores session length in milliseconds, items in cart and revenue as 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 **Q1. What is the difference between a view and a copy in NumPy, and how do you tell which you have?**
 A view is a new header (shape, strides, offset) on the same buffer; a copy has its own buffer. `np.shares_memory(a, b)` answers exactly; `b.base is a` is a quick hint. Basic slices, transposes and compatible reshapes are views; integer-array and boolean indexing, `flatten` and `np.array(x)` are copies; `ravel` and `ascontiguousarray` depend on the strides.
@@ -947,8 +947,6 @@ It stores integers exactly only up to 2²⁴ = 16,777,216; above that distinct i
 
 **Q5. What changed for Python scalars in NumPy 2 (NEP 50)?**
 Python `int` and `float` no longer look at their value to decide the result dtype. They are *weak*: `float32` array + `3.0` is `float32`, and an out-of-range Python integer for the array's dtype raises `OverflowError`.
-
----
 
 ## Further Reading and Sources
 

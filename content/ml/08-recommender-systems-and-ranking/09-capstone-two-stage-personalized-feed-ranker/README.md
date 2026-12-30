@@ -635,7 +635,7 @@ print("Final diversified slate:", [(x["id"], round(x["score"], 3)) for x in slat
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 Real-Time Candidate Generation Starvation
 * **Symptom**: Stage 1 returns only 15 candidates instead of the requested 500, starving the heavy ranker of diversity.
@@ -689,9 +689,25 @@ During the fourth quarter of the Super Bowl broadcast, a premier social sports a
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: How do you design an end-to-end multi-stage recommender system to guarantee a 40ms P99 latency SLA at 50,000 QPS over a catalog of 10 million items?
+### Core questions
+
+> [!interview]
+> **Why does Greedy `DPP` outperform `MMR` for Stage 3 slate diversification?**  
+> `MMR` is a pairwise heuristic that only checks similarity against the single closest already-selected item. `DPP` maximizes $\det(L_{\mathcal{S}}) = (\prod q_i^2) \text{Vol}^2(\{\phi_i\})$, which measures the full subspace hyper-volume; any item linearly dependent on a combination of selected items collapses the volume toward zero.
+
+> [!interview]
+> **How do you prevent live catalog uploads from stalling `HNSW` feed reads during traffic spikes?**  
+> Enforce `CQRS` read/write separation: ingest new item vectors into an isolated asynchronous write buffer, rate-limit mutations, and atomically swap immutable read-replica index snapshots via blue/green directory switching so read pods never contend on graph write-locks.
+
+> [!interview]
+> **How do you inject sponsored items into a `DPP`-diversified feed without ruining organic relevance?**  
+> Price ads by $\text{eCPM} = \hat{p}_{\text{CTR}} \times \hat{p}_{\text{CVR}} \times \text{Bid}$, enforce a minimum relevance floor ($\hat{p}_{\text{CTR}}^{\text{ad}} \ge 0.60 \times \hat{p}_{\text{CTR}}^{\text{organic}}$) at fixed anchor slots (e.g., Pos 3, Pos 7), and condition `DPP` on the sponsored vectors first so organic items maximize orthogonal diversity around them.
+
+### Advanced: senior drills
+
+#### Question 1: How do you design an end-to-end multi-stage recommender system to guarantee a 40ms P99 latency SLA at 50,000 QPS over a catalog of 10 million items?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -719,7 +735,7 @@ Total Budget: 40ms
 
 ---
 
-### Question 2: Why is Fast Greedy DPP superior to Maximal Marginal Relevance (MMR) for stage-3 slate diversification?
+#### Question 2: Why is Fast Greedy DPP superior to Maximal Marginal Relevance (MMR) for stage-3 slate diversification?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -727,12 +743,12 @@ Total Budget: 40ms
 **Model Answer:**
 While both algorithms diversify recommendation slates, their theoretical foundations and mathematical behaviors differ fundamentally:
 
-#### 1. Maximal Marginal Relevance (MMR)
+##### 1. Maximal Marginal Relevance (MMR)
 * **Objective**:
   $$i^* = \arg\max_{i \in \mathcal{C} \setminus \mathcal{S}} \left[ \lambda \cdot \text{Rel}(u, i) - (1 - \lambda) \max_{j \in \mathcal{S}} \text{Sim}(i, j) \right]$$
 * **Limitation**: MMR is a **pairwise heuristic**. It evaluates candidate $i$ only against its *single closest neighbor* in $\mathcal{S}$. It is blind to the global geometric structure of the slate. If $\mathcal{S}$ already contains three items that together span an entire semantic plane, MMR may still select a fourth item that lies entirely within that same redundant subspace if its maximum pairwise similarity to any single item is moderate.
 
-#### 2. Determinantal Point Processes (DPP)
+##### 2. Determinantal Point Processes (DPP)
 * **Objective**: Maximizes the determinant of the positive semi-definite kernel matrix:
   $$\mathcal{P}(\mathcal{S}) \propto \det(L_{\mathcal{S}}) = \left(\prod_{i \in \mathcal{S}} q_i^2\right) \cdot \text{Vol}^2\left(\{\phi_i\}_{i \in \mathcal{S}}\right)$$
 * **Mathematical Superiority**: The determinant measures the **hyper-volume** of the subspace spanned by all item feature vectors in $\mathcal{S}$. 
@@ -744,7 +760,7 @@ While both algorithms diversify recommendation slates, their theoretical foundat
 
 ---
 
-### Question 3: How do you handle cold-start items and real-time user intent updates simultaneously in this production pipeline?
+#### Question 3: How do you handle cold-start items and real-time user intent updates simultaneously in this production pipeline?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -765,7 +781,7 @@ We address this via a **Dual-Path Retrieval and Dynamic User Tower** architectur
 
 ---
 
-### Question 4: How do you mathematically guarantee that sponsored or commercial advertising constraints do not destroy organic recommendation relevance and diversity?
+#### Question 4: How do you mathematically guarantee that sponsored or commercial advertising constraints do not destroy organic recommendation relevance and diversity?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -809,24 +825,6 @@ $$\text{ILD}(\mathcal{S}) \ge \tau_{\text{diversity}}, \quad \text{AdCount}(\mat
 > - [ ] Use payload-filtered `ANN` bitmasks so stock/geo filters never starve Stage 1
 > - [ ] Pad Stage 2 batches to fixed powers of two (`512`) for deterministic CUDA kernels
 > - [ ] Configure Stage 1 circuit breaker ($> 12\text{ ms}$) to fall back to Top-100 trending cache
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Greedy `DPP` outperform `MMR` for Stage 3 slate diversification?**  
-> `MMR` is a pairwise heuristic that only checks similarity against the single closest already-selected item. `DPP` maximizes $\det(L_{\mathcal{S}}) = (\prod q_i^2) \text{Vol}^2(\{\phi_i\})$, which measures the full subspace hyper-volume; any item linearly dependent on a combination of selected items collapses the volume toward zero.
-
-> [!interview]
-> **How do you prevent live catalog uploads from stalling `HNSW` feed reads during traffic spikes?**  
-> Enforce `CQRS` read/write separation: ingest new item vectors into an isolated asynchronous write buffer, rate-limit mutations, and atomically swap immutable read-replica index snapshots via blue/green directory switching so read pods never contend on graph write-locks.
-
-> [!interview]
-> **How do you inject sponsored items into a `DPP`-diversified feed without ruining organic relevance?**  
-> Price ads by $\text{eCPM} = \hat{p}_{\text{CTR}} \times \hat{p}_{\text{CVR}} \times \text{Bid}$, enforce a minimum relevance floor ($\hat{p}_{\text{CTR}}^{\text{ad}} \ge 0.60 \times \hat{p}_{\text{CTR}}^{\text{organic}}$) at fixed anchor slots (e.g., Pos 3, Pos 7), and condition `DPP` on the sponsored vectors first so organic items maximize orthogonal diversity around them.
-
----
 
 ## Quiz
 

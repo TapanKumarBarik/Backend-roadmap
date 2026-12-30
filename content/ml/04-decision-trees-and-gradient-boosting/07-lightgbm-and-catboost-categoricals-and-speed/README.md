@@ -92,7 +92,7 @@ The infrastructure team:
 
 ---
 
-## 1. Architectural Mental Model: LightGBM Speed Innovations
+## 1. How it works: LightGBM Speed Innovations
 
 > [!model]
 > Think of LightGBM vs. CatBoost like **two specialized assembly lines**: LightGBM quantizes every measurement onto a 256-slot pegboard (`uint8` histograms) and subtracts the small bin from the parent so it never scans the large side twice, whereas CatBoost deals cards in a strict sequential order (Ordered Target Statistics) so no card peeks at its own label and stamps every tree level with a uniform bitmask (Oblivious Trees) for branch-free CPU execution.
@@ -195,7 +195,7 @@ High-dimensional sparse features (e.g., one-hot encodings) rarely take non-zero 
 
 ---
 
-## 2. Architectural Mental Model: CatBoost Innovations
+## 2. How it works: CatBoost Innovations
 
 ### 2.1 The Prediction Shift & Target Leakage Problem
 
@@ -264,7 +264,7 @@ This eliminates conditional branches (`JMP`/`JNE`), completely preventing CPU br
 
 ---
 
-## 3. Systematic Reference & Comparison Grids
+## 3. Comparing the approaches
 
 ### 3.1 Master Comparison: XGBoost vs. LightGBM vs. CatBoost
 
@@ -596,8 +596,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Common Pitfalls, Failure Modes & Antipatterns
-
+## 5. Common mistakes and how to fix them
 > [!pitfall]
 > **Setting high `num_leaves` (e.g., 256) with `max_depth = -1` in LightGBM, or using naive in-fold target encoding.** Unbounded leaf-wise growth creates deep, skinny spires that overfit rare slices and blow past p99 latency SLAs, while greedy target encoding leaks target labels into training features and causes severe prediction shift at inference time.
 
@@ -625,9 +624,25 @@ Using `iterations = 1` or a single random permutation during offline exploratory
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## 6. Interview practice
 
-### Question 1: The LightGBM Histogram Subtraction Trick
+### Core questions
+
+> [!interview]
+> **How does LightGBM's Histogram Subtraction Trick cut split-finding compute in half?**  
+> After splitting a parent node into a smaller child and a larger child, LightGBM builds the gradient/hessian histogram only for the smaller child ($n_{\text{small}}$ rows). Because histogram bin sums are linear, it obtains the larger child's histogram via $H_{\text{Large}} = H_{\text{Parent}} - H_{\text{Small}}$ in $O(K)$ vector operations ($K \le 256$), avoiding scanning the larger child completely.
+
+> [!interview]
+> **What is "prediction shift" in greedy target encoding, and how does CatBoost's Ordered Target Statistics (OTS) eliminate it?**  
+> Greedy target encoding computes a category's mean target using all training rows—including row $i$'s own label $y_i$—causing a distribution shift between training features (correlated with $y_i$) and test features (computed without $y_i$). CatBoost assigns a random permutation and encodes row $k$ using strictly prior rows ($j < k$) with Bayesian prior smoothing $a \cdot p$, eliminating label leakage.
+
+> [!interview]
+> **Why do CatBoost's Symmetric Oblivious Trees achieve faster, more predictable p99 inference latency than deep LightGBM trees?**  
+> An oblivious tree of depth $D$ uses the exact same `(feature, threshold)` split across every node at level $d$. Evaluating $D$ independent comparisons produces a $D$-bit integer index into a contiguous $2^D$ leaf array—eliminating pointer chasing and CPU branch mispredictions—whereas LightGBM's leaf-wise growth can create unbalanced 30-level pointer paths.
+
+### Advanced: senior drills
+
+#### Question 1: The LightGBM Histogram Subtraction Trick
 *Explain the mathematical and systems architecture reasons why the Histogram Subtraction Trick ($H_{\text{Right}} = H_{\text{Parent}} - H_{\text{Left}}$) provides an order-of-magnitude training speedup compared to standard split search.*
 
 <details>
@@ -652,7 +667,7 @@ $$H_{P, k} = H_{L, k} + H_{R, k} \implies H_{R, k} = H_{P, k} - H_{L, k}$$
 
 ---
 
-### Question 2: Mathematical Proof of GOSS Unbiasedness
+#### Question 2: Mathematical Proof of GOSS Unbiasedness
 *Prove that Gradient-based One-Side Sampling (GOSS) produces an unbiased estimate of the gradient sum, despite discarding a substantial fraction of small-gradient training samples.*
 
 <details>
@@ -682,7 +697,7 @@ Because $\mathbb{E}[\tilde{G}_I] = G_I$, GOSS is an **unbiased estimator** of th
 
 ---
 
-### Question 3: Prediction Shift and CatBoost's Ordered Boosting
+#### Question 3: Prediction Shift and CatBoost's Ordered Boosting
 *What is "prediction shift" in gradient boosting on high-cardinality categorical data, and how do CatBoost's Ordered Target Statistics (OTS) and Ordered Boosting solve it?*
 
 <details>
@@ -708,7 +723,7 @@ suffer from bias: $F_{m-1}(x_i)$ is already overfitted to $y_i$.
 
 ---
 
-### Question 4: Branch-Free Inference in Oblivious Trees
+#### Question 4: Branch-Free Inference in Oblivious Trees
 *Why do Symmetric Oblivious Decision Trees (ODTs) in CatBoost evaluate faster than asymmetric CART trees during real-time CPU scoring? Describe the underlying hardware mechanism.*
 
 <details>
@@ -735,8 +750,6 @@ An Oblivious Tree of depth $D$ uses the exact same split condition $(x_{f_d} > \
 3. **SIMD Vectorization:** Because split conditions are identical across all samples, an AVX-512 register can load 16 continuous samples simultaneously and compute 16 leaf indices in parallel. This drives single-sample inference latency below $1.0\ \mu\text{s}$.
 
 </details>
-
----
 
 ## Module Summary & Key Takeaways
 
@@ -785,22 +798,6 @@ for idx, (cat, y) in enumerate(stream):
     counts[cat] = c_prev + 1
     sums[cat] = s_prev + y
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does LightGBM's Histogram Subtraction Trick cut split-finding compute in half?**  
-> After splitting a parent node into a smaller child and a larger child, LightGBM builds the gradient/hessian histogram only for the smaller child ($n_{\text{small}}$ rows). Because histogram bin sums are linear, it obtains the larger child's histogram via $H_{\text{Large}} = H_{\text{Parent}} - H_{\text{Small}}$ in $O(K)$ vector operations ($K \le 256$), avoiding scanning the larger child completely.
-
-> [!interview]
-> **What is "prediction shift" in greedy target encoding, and how does CatBoost's Ordered Target Statistics (OTS) eliminate it?**  
-> Greedy target encoding computes a category's mean target using all training rows—including row $i$'s own label $y_i$—causing a distribution shift between training features (correlated with $y_i$) and test features (computed without $y_i$). CatBoost assigns a random permutation and encodes row $k$ using strictly prior rows ($j < k$) with Bayesian prior smoothing $a \cdot p$, eliminating label leakage.
-
-> [!interview]
-> **Why do CatBoost's Symmetric Oblivious Trees achieve faster, more predictable p99 inference latency than deep LightGBM trees?**  
-> An oblivious tree of depth $D$ uses the exact same `(feature, threshold)` split across every node at level $d$. Evaluating $D$ independent comparisons produces a $D$-bit integer index into a contiguous $2^D$ leaf array—eliminating pointer chasing and CPU branch mispredictions—whereas LightGBM's leaf-wise growth can create unbalanced 30-level pointer paths.
 
 ---
 

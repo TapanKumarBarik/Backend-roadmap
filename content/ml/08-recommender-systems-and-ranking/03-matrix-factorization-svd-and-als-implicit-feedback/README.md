@@ -524,7 +524,7 @@ print("Predicted scores:   ", preds)
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 Ill-Conditioned Gramian Matrices and Numerical Instability
 * **Symptom**: During ALS training, factor matrices suddenly produce `NaN` or `Inf` values, spreading across epochs and destroying the model.
@@ -595,9 +595,25 @@ Due to low user count in that 1-hour slice, $A_i$ had rank $r < k$ (deficient ra
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: How does the Hu-Koren-Volinsky iALS algorithm reduce the computational complexity of each user update from $O(N \cdot k^2)$ to $O(k^3 + k^2 |R_u|)$?
+### Core questions
+
+> [!interview]
+> **How does iALS reduce per-user update complexity from $\mathcal{O}(N k^2)$ to $\mathcal{O}(k^2 |\mathcal{R}_u| + k^3)$?**  
+> By decomposing the diagonal confidence matrix $C^u = I_N + (C^u - I_N)$, the dense term $V^T C^u V$ splits into $\Gamma_V + \sum_{i \in \mathcal{R}_u} (c_{ui} - 1)\mathbf{v}_i\mathbf{v}_i^T$. The Global Gramian $\Gamma_V = V^T V$ is computed once per epoch, so each user only sums outer products over their $|\mathcal{R}_u|$ observed items and solves a $k \times k$ Cholesky system.
+
+> [!interview]
+> **Why is ALS preferred over SGD for implicit feedback matrix factorization?**  
+> Implicit feedback treats all $M \times N$ unobserved pairs as $p_{ui}=0$ negatives. SGD must either scan $M \times N$ pairs or rely on noisy negative sampling, and distributed SGD suffers from lock contention. ALS evaluates all unobserved pairs in closed form via the Gramian trick with zero negative sampling and embarrassingly parallel worker updates.
+
+> [!interview]
+> **How can a batch-trained iALS model react to a user's clicks in real time between nightly training runs?**  
+> Using **Online Factor Folding-In**: hold the batch item matrix $V$ and Gramian $\Gamma_V$ fixed in memory, and solve the single $k \times k$ Cholesky linear system for $\mathbf{u}_u^{\text{realtime}}$ over the user's recent clicks in $< 1\text{ ms}$, then query the ANN index with the updated vector.
+
+### Advanced: senior drills
+
+#### Question 1: How does the Hu-Koren-Volinsky iALS algorithm reduce the computational complexity of each user update from $O(N \cdot k^2)$ to $O(k^3 + k^2 |R_u|)$?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -631,7 +647,7 @@ This makes the entire epoch scale linearly with observed interactions $|\Omega|$
 
 ---
 
-### Question 2: Why is Stochastic Gradient Descent (SGD) rarely used over Alternating Least Squares (ALS) for implicit feedback matrix factorization?
+#### Question 2: Why is Stochastic Gradient Descent (SGD) rarely used over Alternating Least Squares (ALS) for implicit feedback matrix factorization?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -647,7 +663,7 @@ While SGD is widely used for explicit ratings (e.g., FunkSVD), it encounters sev
 
 ---
 
-### Question 3: How do you select the hyperparameter $\alpha$ in $c_{ui} = 1 + \alpha r_{ui}$, and what are the empirical consequences of setting it too high or too low?
+#### Question 3: How do you select the hyperparameter $\alpha$ in $c_{ui} = 1 + \alpha r_{ui}$, and what are the empirical consequences of setting it too high or too low?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -667,7 +683,7 @@ In production, $\alpha$ is tuned via Bayesian Optimization or Grid Search over a
 
 ---
 
-### Question 4: How can an ALS model handle real-time candidate retrieval for a user who registers new interactions between scheduled batch training runs?
+#### Question 4: How can an ALS model handle real-time candidate retrieval for a user who registers new interactions between scheduled batch training runs?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -704,24 +720,6 @@ This hybrid architecture gives the system the global semantic structure of matri
 > - [ ] Compress extreme repeat counts with logarithmic confidence $c_{ui} = 1 + \alpha \ln(1 + r_{ui}/\epsilon)$
 > - [ ] Validate `not np.isnan(U).any()` and `not np.isinf(V).any()` before publishing embeddings
 > - [ ] Route zero-interaction items ($|\mathcal{R}_i| = 0$) to content-based retrieval instead of ALS
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does iALS reduce per-user update complexity from $\mathcal{O}(N k^2)$ to $\mathcal{O}(k^2 |\mathcal{R}_u| + k^3)$?**  
-> By decomposing the diagonal confidence matrix $C^u = I_N + (C^u - I_N)$, the dense term $V^T C^u V$ splits into $\Gamma_V + \sum_{i \in \mathcal{R}_u} (c_{ui} - 1)\mathbf{v}_i\mathbf{v}_i^T$. The Global Gramian $\Gamma_V = V^T V$ is computed once per epoch, so each user only sums outer products over their $|\mathcal{R}_u|$ observed items and solves a $k \times k$ Cholesky system.
-
-> [!interview]
-> **Why is ALS preferred over SGD for implicit feedback matrix factorization?**  
-> Implicit feedback treats all $M \times N$ unobserved pairs as $p_{ui}=0$ negatives. SGD must either scan $M \times N$ pairs or rely on noisy negative sampling, and distributed SGD suffers from lock contention. ALS evaluates all unobserved pairs in closed form via the Gramian trick with zero negative sampling and embarrassingly parallel worker updates.
-
-> [!interview]
-> **How can a batch-trained iALS model react to a user's clicks in real time between nightly training runs?**  
-> Using **Online Factor Folding-In**: hold the batch item matrix $V$ and Gramian $\Gamma_V$ fixed in memory, and solve the single $k \times k$ Cholesky linear system for $\mathbf{u}_u^{\text{realtime}}$ over the user's recent clicks in $< 1\text{ ms}$, then query the ANN index with the updated vector.
-
----
 
 ## Quiz
 

@@ -619,7 +619,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Deploying stationary UCB1 or un-discounted Thompson Sampling in drifting or adversarial traffic.** Because $N_a(t)$ grows monotonically, $\sqrt{2\ln t / N_a(t)} \to 0$ permanently freezes exploration after a burst of bot clicks or seasonal shift, locking traffic onto a dead arm.
@@ -694,9 +694,25 @@ During the 28-minute attack:
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: Mathematical Proof of the Lai-Robbins Lower Bound Intuition
+### Core questions
+
+> [!interview]
+> **Why does fixed $\epsilon$-greedy incur linear regret $\mathcal{O}(T)$ while UCB1 achieves $\mathcal{O}(\log T)$?**  
+> Fixed $\epsilon$-greedy allocates $\frac{\epsilon}{K} T$ uniform random pulls to suboptimal arms forever, so regret grows linearly as $\Omega(\epsilon T)$. UCB1 shrinks each arm's exploration bonus as $\sqrt{\frac{2 \ln t}{N_a(t)}}$, pulling suboptimal arm $a$ only $\mathcal{O}(\frac{\ln T}{\Delta_a^2})$ times and achieving logarithmic regret.
+
+> [!interview]
+> **Why does Thompson Sampling outperform UCB1 in low-CTR (e.g., $\mu = 0.001$ vs $0.05$) ad-tech environments?**  
+> UCB1 relies on Hoeffding's Inequality, which assumes worst-case variance $\sigma_{\max}^2 = 0.25$ on $[0, 1]$ regardless of the empirical mean, creating huge confidence radii on rare-click arms. Beta-Bernoulli Thompson Sampling's posterior variance scales as $\approx \frac{\hat{p}}{\alpha + \beta}$, shrinking orders of magnitude faster when $\hat{p} \ll 1$.
+
+> [!interview]
+> **How do you prevent a bandit from permanently locking onto an arm after a temporary bot-click spike?**  
+> Use a non-stationary forgetting mechanism—such as Discounted Thompson Sampling ($\gamma \in [0.99, 0.999]$) or Sliding-Window UCB—so effective sample size is capped at $\frac{1}{1-\gamma}$ and stale fraud counts decay exponentially, paired with anomaly/bot filtering upstream of posterior updates.
+
+### Advanced: senior drills
+
+#### Drill 1: Mathematical Proof of the Lai-Robbins Lower Bound Intuition
 **Question:** Explain the information-theoretic intuition behind the Lai-Robbins lower bound $\Omega(\log T)$. Why does Kullback-Leibler (KL) divergence appear in the denominator, and why must the bound scale with $\ln T$ rather than a constant?
 
 <details>
@@ -723,7 +739,7 @@ If $N_a$ were bounded by a finite constant $C$ as $T \to \infty$, the probabilit
 
 ---
 
-### Drill 2: Comparing UCB1 and Thompson Sampling in Extreme Asymmetric Noise
+#### Drill 2: Comparing UCB1 and Thompson Sampling in Extreme Asymmetric Noise
 **Question:** Compare UCB1 and Thompson Sampling in a 100-arm environment where 99 arms have $\mu = 0.001$ and 1 arm has $\mu = 0.05$ (typical click-through rate distribution). Why does UCB1 suffer significantly worse practical regret during cold start than Thompson Sampling?
 
 <details>
@@ -747,7 +763,7 @@ Thompson Sampling naturally leverages the small empirical variance without requi
 
 ---
 
-### Drill 3: Deriving the Non-Stationary Discounted UCB Horizon
+#### Drill 3: Deriving the Non-Stationary Discounted UCB Horizon
 **Question:** In Discounted UCB (D-UCB), historical pulls are discounted geometrically by $\gamma \in (0, 1)$, with effective counts $N_a(\gamma, t) = \sum_{s=1}^t \gamma^{t-s} \mathbb{I}(A_s = a)$. Derive the asymptotic effective sample size of an arm pulled constantly, and explain how this prevents permanent confidence bound collapse.
 
 <details>
@@ -774,7 +790,7 @@ This guarantees that the algorithm never loses its ability to explore. If the en
 
 ---
 
-### Drill 4: Adversarial Bandits vs Stochastic Bandits: EXP3 Mechanics
+#### Drill 4: Adversarial Bandits vs Stochastic Bandits: EXP3 Mechanics
 **Question:** When is the stochastic bandit assumption invalidated, and what algorithm is mathematically guaranteed to achieve sub-linear regret against an arbitrary adversarial opponent?
 
 <details>
@@ -823,7 +839,7 @@ EXP3 guarantees an expected regret of $\mathbb{E}[R_T] \le 2 \sqrt{e - 1} \sqrt{
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Compare fixed $\epsilon$-greedy ($\epsilon = 0.1$) vs. UCB1 on a 3-arm Bernoulli bandit in pure Python:
 
@@ -863,24 +879,6 @@ for name in ("eps", "ucb1"):
     reg, cnt = run_bandit(name)
     print(f"{name:>4} | Cumulative Regret (T=2000): {reg:6.2f} | Pulls: {cnt}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does fixed $\epsilon$-greedy incur linear regret $\mathcal{O}(T)$ while UCB1 achieves $\mathcal{O}(\log T)$?**  
-> Fixed $\epsilon$-greedy allocates $\frac{\epsilon}{K} T$ uniform random pulls to suboptimal arms forever, so regret grows linearly as $\Omega(\epsilon T)$. UCB1 shrinks each arm's exploration bonus as $\sqrt{\frac{2 \ln t}{N_a(t)}}$, pulling suboptimal arm $a$ only $\mathcal{O}(\frac{\ln T}{\Delta_a^2})$ times and achieving logarithmic regret.
-
-> [!interview]
-> **Why does Thompson Sampling outperform UCB1 in low-CTR (e.g., $\mu = 0.001$ vs $0.05$) ad-tech environments?**  
-> UCB1 relies on Hoeffding's Inequality, which assumes worst-case variance $\sigma_{\max}^2 = 0.25$ on $[0, 1]$ regardless of the empirical mean, creating huge confidence radii on rare-click arms. Beta-Bernoulli Thompson Sampling's posterior variance scales as $\approx \frac{\hat{p}}{\alpha + \beta}$, shrinking orders of magnitude faster when $\hat{p} \ll 1$.
-
-> [!interview]
-> **How do you prevent a bandit from permanently locking onto an arm after a temporary bot-click spike?**  
-> Use a non-stationary forgetting mechanism—such as Discounted Thompson Sampling ($\gamma \in [0.99, 0.999]$) or Sliding-Window UCB—so effective sample size is capped at $\frac{1}{1-\gamma}$ and stale fraud counts decay exponentially, paired with anomaly/bot filtering upstream of posterior updates.
-
----
 
 ## Quiz
 

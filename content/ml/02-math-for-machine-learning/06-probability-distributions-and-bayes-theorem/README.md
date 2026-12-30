@@ -173,7 +173,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 Probability theory provides the formal mathematical language for reasoning about uncertainty. In backend and machine learning systems, we model data generation and inference as a hierarchy of probabilistic operations:
 
@@ -1042,7 +1042,7 @@ Information never increases uncertainty: observing evidence can only reduce or m
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your classifier has 95% recall and a 2% false positive rate. A manager says "so 98% of alerts are real". What do you answer?</strong></summary>
 
@@ -1076,7 +1076,7 @@ Yes. For a calibrated probability p the cost-minimising rule is to act when p is
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > A fraud model has 99% recall and a 1% false positive rate. Fraud is 0.1% of transactions. What fraction of its alerts are fraud, and what do you do about it?
@@ -1111,8 +1111,6 @@ Yes. For a calibrated probability p the cost-minimising rule is to act when p is
 - This is MAP estimation with a Beta prior: the next module.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

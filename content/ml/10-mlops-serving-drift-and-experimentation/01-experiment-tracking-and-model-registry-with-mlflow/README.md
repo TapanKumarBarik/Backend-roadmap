@@ -592,7 +592,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Raw `pickle` & Floating `requirements.txt`:** Serializing full Python objects with `torch.save(model)` or `pickle.dump` embeds fragile module paths and `__reduce__` security exploits, while unpinned `scikit-learn>=1.3` breaks reproducibility when minor versions shift tree-splitting defaults. Always log `state_dict`/ONNX + `ModelSignature` + hash-locked dependencies.
@@ -662,9 +662,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How do you design an MLflow tracking architecture that scales to 1,000 concurrent distributed training nodes without crashing the backend database?
+### Core questions
+
+> [!interview]
+> **Why does MLflow separate the Backend Store from the Artifact Store, and what happens if you use SQLite in distributed training?**  
+> The Backend Store handles high-frequency, small relational queries (runs, parameters, step metrics, tags) requiring ACID transactions, while the Artifact Store handles multi-gigabyte binary weights and plots on cheap object storage (S3/GCS). Using SQLite in distributed or multi-worker training causes `OperationalError: database is locked` crashes because SQLite acquires a file-level write lock.
+
+> [!interview]
+> **How do you select a single Production Champion when one model has higher AUC and another has lower P99 latency?**  
+> Formulate selection as Multi-Objective Pareto Optimization over $\mathbf{J}(m) = [-f_{acc}(m), f_{lat}(m), f_{mem}(m)]^T$. Discard all Pareto-dominated candidates, filter the Pareto Frontier $\mathcal{P}$ by hard serving SLAs ($f_{lat} \le \tau_{latency}, f_{mem} \le \tau_{RAM}$), and promote the remaining candidate with the highest accuracy.
+
+> [!interview]
+> **Why is `torch.save(model, path)` dangerous in production, and how does MLflow's `pyfunc` + `ModelSignature` solve it?**  
+> `torch.save(model)` uses Python `pickle`, which hardcodes module paths (breaking on code refactors), binds to CUDA device topologies, and exposes `__reduce__` arbitrary code execution vulnerabilities. MLflow logs `state_dict` or ONNX weights alongside an `MLmodel` manifest, pinned `conda.yaml`/`requirements.txt`, and a strict `ModelSignature` schema exposed uniformly via `mlflow.pyfunc.load_model()`.
+
+### Advanced: senior drills
+
+#### Question 1: How do you design an MLflow tracking architecture that scales to 1,000 concurrent distributed training nodes without crashing the backend database?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -685,7 +701,7 @@ A naive MLflow architecture where 1,000 distributed training workers log paramet
 
 ---
 
-### Question 2: What is the difference between an MLflow Model Signature and standard Python type hints? Why is the signature critical for production serving?
+#### Question 2: What is the difference between an MLflow Model Signature and standard Python type hints? Why is the signature critical for production serving?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -705,7 +721,7 @@ A naive MLflow architecture where 1,000 distributed training workers log paramet
 
 ---
 
-### Question 3: Why is saving a PyTorch model via `torch.save(model, path)` considered an antipattern in production MLOps, and how does MLflow solve this?
+#### Question 3: Why is saving a PyTorch model via `torch.save(model, path)` considered an antipattern in production MLOps, and how does MLflow solve this?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -728,7 +744,7 @@ A naive MLflow architecture where 1,000 distributed training workers log paramet
 
 ---
 
-### Question 4: How would you prevent "Model Hoarding" and manage automated archival of obsolete model versions in an enterprise Model Registry?
+#### Question 4: How would you prevent "Model Hoarding" and manage automated archival of obsolete model versions in an enterprise Model Registry?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -751,7 +767,7 @@ Model hoarding occurs when data scientists register dozens of experimental model
 
 ---
 
-### Question 5: In a regulated industry, what concrete metadata must be logged alongside a model to satisfy strict governance and explainability audits?
+#### Question 5: In a regulated industry, what concrete metadata must be logged alongside a model to satisfy strict governance and explainability audits?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -797,7 +813,7 @@ To satisfy stringent regulatory standards (e.g., EU AI Act, US Federal Reserve S
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python **Pareto Frontier & SLA Constraint Filter** to select the winning model candidate from MLflow experiment runs:
 
@@ -825,24 +841,6 @@ eligible = [r for r in pareto if r[2] <= LAT_SLA_MS and r[3] <= VRAM_SLA_MB]
 winner = max(eligible, key=lambda r: r[1])
 print(f"Promoted Champion: {winner[0]} (AUC={winner[1]}, P99={winner[2]}ms, VRAM={winner[3]}MB)")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does MLflow separate the Backend Store from the Artifact Store, and what happens if you use SQLite in distributed training?**  
-> The Backend Store handles high-frequency, small relational queries (runs, parameters, step metrics, tags) requiring ACID transactions, while the Artifact Store handles multi-gigabyte binary weights and plots on cheap object storage (S3/GCS). Using SQLite in distributed or multi-worker training causes `OperationalError: database is locked` crashes because SQLite acquires a file-level write lock.
-
-> [!interview]
-> **How do you select a single Production Champion when one model has higher AUC and another has lower P99 latency?**  
-> Formulate selection as Multi-Objective Pareto Optimization over $\mathbf{J}(m) = [-f_{acc}(m), f_{lat}(m), f_{mem}(m)]^T$. Discard all Pareto-dominated candidates, filter the Pareto Frontier $\mathcal{P}$ by hard serving SLAs ($f_{lat} \le \tau_{latency}, f_{mem} \le \tau_{RAM}$), and promote the remaining candidate with the highest accuracy.
-
-> [!interview]
-> **Why is `torch.save(model, path)` dangerous in production, and how does MLflow's `pyfunc` + `ModelSignature` solve it?**  
-> `torch.save(model)` uses Python `pickle`, which hardcodes module paths (breaking on code refactors), binds to CUDA device topologies, and exposes `__reduce__` arbitrary code execution vulnerabilities. MLflow logs `state_dict` or ONNX weights alongside an `MLmodel` manifest, pinned `conda.yaml`/`requirements.txt`, and a strict `ModelSignature` schema exposed uniformly via `mlflow.pyfunc.load_model()`.
-
----
 
 ## Quiz
 

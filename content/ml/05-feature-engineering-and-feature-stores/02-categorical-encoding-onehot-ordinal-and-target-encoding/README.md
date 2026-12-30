@@ -566,8 +566,7 @@ for fold in range(2):
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **In-sample target encoding or unguarded dictionary lookups in serving.** Fitting target means on the full training set turns $n_k = 1$ categories into exact label copies ($S_i = y_i$), while raw `encoding_dict[key]` lookups throw `KeyError` HTTP 500s on the first unseen merchant or user ID.
 
@@ -593,9 +592,25 @@ for fold in range(2):
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: Mathematical Proof of In-Sample Target Leakage
+### Core questions
+
+> [!interview]
+> **Why does in-sample target encoding fail on rare categories, and how do OOF + $m$-estimate smoothing fix it?**  
+> In-sample target encoding includes $y_i$ in its own mean $\hat{S}_{\text{in}}(X_i)$, giving $\operatorname{Cov}(\hat{S}_{\text{in}}, Y_i) = \frac{p(1-p)}{N_k} > 0$; when $N_k = 1$, $\hat{S}_{\text{in}} = y_i$ exactly. Out-of-Fold encoding computes means from $K-1$ other folds so $i \notin \mathcal{F}_{\text{train}}$, and $m$-estimate smoothing shrinks small-$n_k$ estimates toward the global prior $\bar{y}_{\text{global}}$.
+
+> [!interview]
+> **How does LightGBM split a categorical feature with $K = 50$ levels without evaluating $2^{49} - 1$ subsets?**  
+> Generalizing Fisher's Exact Theorem, LightGBM accumulates first- and second-order gradients $(G_k, H_k)$ per category, sorts categories by $G_k / (H_k + \lambda)$ in $\mathcal{O}(K \log K)$ time, and scans only the $K - 1$ linear thresholds along that sorted order.
+
+> [!interview]
+> **How does the signed Hashing Trick preserve inner products, and when does it break?**  
+> Using a bucket hash $h(s) \in \{0, \dots, B-1\}$ and an independent sign hash $\xi(s) \in \{-1, +1\}$, cross-term collisions have $\mathbb{E}[\xi(s)\xi(t)] = 0$, making $\mathbb{E}[\langle \phi(u), \phi(v) \rangle] = \langle u, v \rangle$ unbiased. It breaks when $B$ is too small (e.g., $B=100$ for $10^6$ IDs), causing high collision variance $\propto 1/B$ and signal cancellation.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Proof of In-Sample Target Leakage
 **Scenario:** "Formulate mathematically why in-sample mean target encoding causes overfitting on rare categories. Prove why an Out-of-Fold (OOF) cross-validation scheme eliminates this bias."
 
 <details>
@@ -630,7 +645,7 @@ The artificial covariance is mathematically zero. The feature cannot leak the ob
 
 ---
 
-### Question 2: CatBoost Ordered Target Encoding vs Standard Target Encoding
+#### Question 2: CatBoost Ordered Target Encoding vs Standard Target Encoding
 **Scenario:** "Why does CatBoost implement Ordered Target Encoding instead of standard K-fold Out-of-Fold Target Encoding? What theoretical flaw does OOF target encoding exhibit when used inside a gradient boosted decision tree?"
 
 <details>
@@ -673,7 +688,7 @@ flowchart TD
 
 ---
 
-### Question 3: Feature Hashing vs Target Encoding in Real-Time Recommenders
+#### Question 3: Feature Hashing vs Target Encoding in Real-Time Recommenders
 **Scenario:** "You are designing a click-through rate (CTR) prediction engine for an e-commerce platform processing 100,000 queries per second. Two features are `search_query` (50 million distinct strings) and `user_id` (120 million distinct users). Compare Feature Hashing with Target Encoding across memory consumption, latency, cold-start handling, and concept drift."
 
 <details>
@@ -713,7 +728,7 @@ Use a **hybrid architecture**:
 
 ---
 
-### Question 4: LightGBM's Native Categorical Histogram Sorting
+#### Question 4: LightGBM's Native Categorical Histogram Sorting
 **Scenario:** "LightGBM can split categorical features natively without one-hot encoding or pre-computed target encoding. Derive the mathematical algorithm it uses to find the optimal categorical partition among $K$ unordered levels in $\mathcal{O}(K \log K)$ time instead of $\mathcal{O}(2^K)$."
 
 <details>
@@ -769,24 +784,6 @@ LightGBM (Ke et al., 2017) generalizes Fisher's theorem to arbitrary gradient-bo
 > - [ ] Default unseen serving categories to `global_prior` (never crash with `KeyError`)
 > - [ ] Size `FeatureHasher(n_features=B)` well above Birthday Paradox collision threshold
 > - [ ] Never one-hot encode $K > 10^4$ columns into a GBDT
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does in-sample target encoding fail on rare categories, and how do OOF + $m$-estimate smoothing fix it?**  
-> In-sample target encoding includes $y_i$ in its own mean $\hat{S}_{\text{in}}(X_i)$, giving $\operatorname{Cov}(\hat{S}_{\text{in}}, Y_i) = \frac{p(1-p)}{N_k} > 0$; when $N_k = 1$, $\hat{S}_{\text{in}} = y_i$ exactly. Out-of-Fold encoding computes means from $K-1$ other folds so $i \notin \mathcal{F}_{\text{train}}$, and $m$-estimate smoothing shrinks small-$n_k$ estimates toward the global prior $\bar{y}_{\text{global}}$.
-
-> [!interview]
-> **How does LightGBM split a categorical feature with $K = 50$ levels without evaluating $2^{49} - 1$ subsets?**  
-> Generalizing Fisher's Exact Theorem, LightGBM accumulates first- and second-order gradients $(G_k, H_k)$ per category, sorts categories by $G_k / (H_k + \lambda)$ in $\mathcal{O}(K \log K)$ time, and scans only the $K - 1$ linear thresholds along that sorted order.
-
-> [!interview]
-> **How does the signed Hashing Trick preserve inner products, and when does it break?**  
-> Using a bucket hash $h(s) \in \{0, \dots, B-1\}$ and an independent sign hash $\xi(s) \in \{-1, +1\}$, cross-term collisions have $\mathbb{E}[\xi(s)\xi(t)] = 0$, making $\mathbb{E}[\langle \phi(u), \phi(v) \rangle] = \langle u, v \rangle$ unbiased. It breaks when $B$ is too small (e.g., $B=100$ for $10^6$ IDs), causing high collision variance $\propto 1/B$ and signal cancellation.
-
----
 
 ## Quiz
 

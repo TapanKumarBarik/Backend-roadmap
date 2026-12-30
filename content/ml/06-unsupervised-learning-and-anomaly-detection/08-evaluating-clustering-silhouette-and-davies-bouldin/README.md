@@ -667,7 +667,7 @@ print(f"Mean Silhouette: {statistics.mean(sils):.4f}")
 
 ---
 
-## 8. Failure Modes, Edge Cases & Antipatterns
+## 8. Common mistakes and how to fix them
 
 ### 1. The $O(N^2)$ Pairwise Distance Trap in Production Silhouette Jobs
 Computing the exact Silhouette Coefficient requires constructing an $N \times N$ distance matrix.
@@ -735,9 +735,25 @@ K = 12  | 380,000      | 0.142           | 1.890          | 38.6%  <- PRODUCTION
 
 ---
 
-## 10. Senior Technical Interview Questions & In-Depth Model Answers
+## 10. Interview practice
 
-### Question 1: Provide the exact mathematical derivation of the Silhouette Coefficient $s(i)$. Why is the denominator normalized by $\max(a(i), b(i))$, and what happens mathematically when a cluster consists of a single point?
+### Core questions
+
+> [!interview]
+> **Why is maximizing global mean Silhouette score alone insufficient for selecting $K$ in production?**  
+> A high global mean (e.g., $\bar{s} = 0.62$) can mask an entire sub-cluster of negative silhouette scores ($s(i) < 0$), and Silhouette's Euclidean centroid-gap bias often peaks at $K=2$ by splitting data into two giant hemispheres. Production validation requires checking per-cluster silhouette plots (negative fraction $\le 5\%$), minimum cohort size, and cross-seed ARI stability.
+
+> [!interview]
+> **When should you use Davies-Bouldin and Calinski-Harabasz instead of Silhouette, and when do all three fail?**  
+> Use $DB$ and $CH$ for fast $\mathcal{O}(ND)$ hyperparameter sweeps over large $N$ ($10^6+$ rows) before running subsampled Silhouette on top candidates. However, because both $DB$ and $CH$ measure distances to cluster centroids $\mu_k$, they assume convex spherical clusters and will fail on non-convex manifolds (e.g., concentric rings from DBSCAN/HDBSCAN).
+
+> [!interview]
+> **What is the difference between Homogeneity, Completeness, and V-Measure, and why does ARI subtract an expected value?**  
+> Homogeneity ($1 - H(C|K)/H(C)$) checks that each cluster contains only one true class; Completeness ($1 - H(K|C)/H(K)$) checks that all members of a class land in the same cluster; V-Measure is their harmonic mean. Unadjusted Rand Index stays artificially high for random partitions as $K$ grows, so ARI normalizes by $\mathbb{E}[\text{RI}]$ so random labeling scores $0.0$.
+
+### Advanced: senior drills
+
+#### Question 1: Provide the exact mathematical derivation of the Silhouette Coefficient $s(i)$. Why is the denominator normalized by $\max(a(i), b(i))$, and what happens mathematically when a cluster consists of a single point?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -768,7 +784,7 @@ When a cluster contains only a single point, the denominator of $a(i)$ contains 
 
 ---
 
-### Question 2: Why does the Calinski-Harabasz Index exhibit a bias toward favoring spherical, convex clusters? Under what data topologies does this metric systematically fail?
+#### Question 2: Why does the Calinski-Harabasz Index exhibit a bias toward favoring spherical, convex clusters? Under what data topologies does this metric systematically fail?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -790,7 +806,7 @@ $$CH = \frac{\text{SSB} / (k - 1)}{\text{SSW} / (N - k)} = \frac{\sum_{j=1}^k n_
 
 ---
 
-### Question 3: In an offline ETL job clustering 5,000,000 customer records, computing the full Silhouette Coefficient is computationally infeasible. Detail the mathematical principles and architecture of an approximation scheme that scales to 5M records.
+#### Question 3: In an offline ETL job clustering 5,000,000 customer records, computing the full Silhouette Coefficient is computationally infeasible. Detail the mathematical principles and architecture of an approximation scheme that scales to 5M records.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -834,7 +850,7 @@ Compute 95% Confidence Interval: s_mean ± 1.96 * (sigma / sqrt(B))
 
 ---
 
-### Question 4: Compare Adjusted Rand Index (ARI) and Normalized Mutual Information (NMI) for external cluster evaluation. When is ARI preferred over NMI, and vice versa?
+#### Question 4: Compare Adjusted Rand Index (ARI) and Normalized Mutual Information (NMI) for external cluster evaluation. When is ARI preferred over NMI, and vice versa?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -864,7 +880,7 @@ Both metrics evaluate the agreement between predicted clusters $K$ and true clas
 
 ---
 
-### Question 5: You are designing an automated AutoML clustering service for a multi-tenant SaaS platform. Write the architectural specification and objective decision rules for selecting the optimal $K$.
+#### Question 5: You are designing an automated AutoML clustering service for a multi-tenant SaaS platform. Write the architectural specification and objective decision rules for selecting the optimal $K$.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -926,24 +942,6 @@ This multi-gated architecture ensures:
 > - [ ] Gate 2: Require subsampled mean Silhouette $\bar{s} \ge 0.35$ and negative-bar fraction $\le 5\%$
 > - [ ] Gate 3: Verify cross-seed / bootstrap stability $\text{ARI} \ge 0.85$
 > - [ ] Gate 4: Rank surviving $K$ via composite z-scored MCDA (`+0.50*Sil - 0.30*DB + 0.20*CH`)
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why is maximizing global mean Silhouette score alone insufficient for selecting $K$ in production?**  
-> A high global mean (e.g., $\bar{s} = 0.62$) can mask an entire sub-cluster of negative silhouette scores ($s(i) < 0$), and Silhouette's Euclidean centroid-gap bias often peaks at $K=2$ by splitting data into two giant hemispheres. Production validation requires checking per-cluster silhouette plots (negative fraction $\le 5\%$), minimum cohort size, and cross-seed ARI stability.
-
-> [!interview]
-> **When should you use Davies-Bouldin and Calinski-Harabasz instead of Silhouette, and when do all three fail?**  
-> Use $DB$ and $CH$ for fast $\mathcal{O}(ND)$ hyperparameter sweeps over large $N$ ($10^6+$ rows) before running subsampled Silhouette on top candidates. However, because both $DB$ and $CH$ measure distances to cluster centroids $\mu_k$, they assume convex spherical clusters and will fail on non-convex manifolds (e.g., concentric rings from DBSCAN/HDBSCAN).
-
-> [!interview]
-> **What is the difference between Homogeneity, Completeness, and V-Measure, and why does ARI subtract an expected value?**  
-> Homogeneity ($1 - H(C|K)/H(C)$) checks that each cluster contains only one true class; Completeness ($1 - H(K|C)/H(K)$) checks that all members of a class land in the same cluster; V-Measure is their harmonic mean. Unadjusted Rand Index stays artificially high for random partitions as $K$ grows, so ARI normalizes by $\mathbb{E}[\text{RI}]$ so random labeling scores $0.0$.
-
----
 
 ## Quiz
 

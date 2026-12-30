@@ -758,7 +758,7 @@ Not necessarily. The scaler fitted before the split cost 0.541 against 0.540; it
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > You have a first credit-risk model. How do you decide whether it is good enough to ship?
@@ -803,8 +803,6 @@ Not necessarily. The scaler fitted before the split cost 0.541 against 0.540; it
 - An SVM with 558 support vectors has no such sum over columns; you would need a separate explanation method, which is another thing to validate.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

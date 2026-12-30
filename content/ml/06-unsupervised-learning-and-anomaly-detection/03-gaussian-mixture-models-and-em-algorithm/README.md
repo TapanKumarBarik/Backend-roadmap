@@ -887,7 +887,7 @@ for it in range(1, 4):
 
 ---
 
-## 7. Systematic Reference & Failure Modes
+## 7. Reference and common mistakes
 
 ### 7.1 Algorithmic Comparison Grid
 
@@ -917,9 +917,25 @@ In high-dimensional spaces ($d > 50$), the probability density $\mathcal{N}(x \m
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Question 1: Prove mathematically using Jensen's Inequality that the EM algorithm guarantees non-decreasing incomplete log-likelihood $\ln p(X \mid \theta)$ at every step.
+### Core questions
+
+> [!interview]
+> **Prove why the EM algorithm never decreases the incomplete log-likelihood $\ln p(X \mid \theta)$.**  
+> By Jensen's Inequality, $\ln p(X \mid \theta) = \mathcal{L}(q, \theta) + D_{KL}(q(Z) \parallel p(Z \mid X, \theta))$. In the E-step, setting $q^{(t+1)}(Z) = p(Z \mid X, \theta^{(t)})$ zeros out the KL divergence so $\mathcal{L}(q^{(t+1)}, \theta^{(t)}) = \ln p(X \mid \theta^{(t)})$. In the M-step, maximizing $\mathcal{L}(q^{(t+1)}, \theta)$ ensures $\mathcal{L}(q^{(t+1)}, \theta^{(t+1)}) \ge \mathcal{L}(q^{(t+1)}, \theta^{(t)})$, and since $\ln p(X \mid \theta^{(t+1)}) \ge \mathcal{L}(q^{(t+1)}, \theta^{(t+1)})$, the log-likelihood is monotonically non-decreasing.
+
+> [!interview]
+> **How does K-Means emerge as a limiting case of a Gaussian Mixture Model?**  
+> Constrain all mixing weights to $\pi_k = 1/K$ and all covariances to $\Sigma_k = \sigma^2 \mathbf{I}_d$, then take the zero-variance limit $\sigma^2 \to 0$. In the E-step, the softmax over $-\frac{1}{2\sigma^2}\|x_i - \mu_k\|^2$ collapses to $1$ for the nearest centroid and $0$ for all others, turning the M-step mean update into Lloyd's centroid mean and the log-likelihood into negative WCSS.
+
+> [!interview]
+> **Why does unregularized GMM MLE suffer from singularities, and how do you prevent both singularities and `NaN` responsibilities in production?**  
+> If a component centers on a single isolated point ($\mu_k = x_n$) and $\sigma^2 \to 0$, $|\Sigma_k| \to 0$ and the likelihood explodes to $+\infty$. Adding a covariance ridge floor $\Sigma_k + \epsilon \mathbf{I}$ or a Normal-Inverse-Wishart MAP prior prevents zero eigenvalues, while computing E-step responsibilities in the log domain using the Log-Sum-Exp trick prevents `0/0 = NaN` underflow in high dimensions.
+
+### Advanced: senior drills
+
+#### Question 1: Prove mathematically using Jensen's Inequality that the EM algorithm guarantees non-decreasing incomplete log-likelihood $\ln p(X \mid \theta)$ at every step.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -978,7 +994,7 @@ The incomplete log-likelihood is guaranteed to be monotonically non-decreasing a
 
 ---
 
-### Question 2: Explain how K-Means emerges as a mathematically degenerate limiting case of Gaussian Mixture Models.
+#### Question 2: Explain how K-Means emerges as a mathematically degenerate limiting case of Gaussian Mixture Models.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1021,7 +1037,7 @@ Maximizing log-likelihood under vanishing isotropic variance is mathematically e
 
 ---
 
-### Question 3: How does Bayesian Maximum A Posteriori (MAP) estimation resolve the singularity problem of GMM Maximum Likelihood, and what conjugate prior is used?
+#### Question 3: How does Bayesian Maximum A Posteriori (MAP) estimation resolve the singularity problem of GMM Maximum Likelihood, and what conjugate prior is used?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1068,7 +1084,7 @@ Even if an isolated point has $N_k \to 1$, the covariance matrix retains the pri
 
 ---
 
-### Question 4: Detail the numerical execution of the E-step using the Log-Sum-Exp identity. Why does direct calculation fail in high-dimensional feature spaces?
+#### Question 4: Detail the numerical execution of the E-step using the Log-Sum-Exp identity. Why does direct calculation fail in high-dimensional feature spaces?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1108,8 +1124,6 @@ We evaluate calculations strictly in the log-domain:
 
 </details>
 
----
-
 ## Module Summary & Key Takeaways
 
 1. **Probabilistic Soft Partitioning:** Gaussian Mixture Models frame clustering as latent categorical variable modeling, learning non-spherical ellipsoidal cluster shapes and providing calibrated posterior responsibilities $\gamma_{ik} \in [0, 1]$.
@@ -1130,22 +1144,6 @@ We evaluate calculations strictly in the log-domain:
 > - [ ] Compute log-responsibilities via `logsumexp` ($m_i + \ln \sum_k \exp(a_{ik} - m_i)$) to prevent float64 underflow
 > - [ ] Add ridge regularization ($\Sigma_k + \epsilon \mathbf{I}$) or Normal-Inverse-Wishart MAP priors to block $\det \Sigma_k \to 0$
 > - [ ] Use BIC over AIC for selecting $(K, \text{covariance\_type})$ on large $N$
-
----
-
-## Interview questions
-
-> [!interview]
-> **Prove why the EM algorithm never decreases the incomplete log-likelihood $\ln p(X \mid \theta)$.**  
-> By Jensen's Inequality, $\ln p(X \mid \theta) = \mathcal{L}(q, \theta) + D_{KL}(q(Z) \parallel p(Z \mid X, \theta))$. In the E-step, setting $q^{(t+1)}(Z) = p(Z \mid X, \theta^{(t)})$ zeros out the KL divergence so $\mathcal{L}(q^{(t+1)}, \theta^{(t)}) = \ln p(X \mid \theta^{(t)})$. In the M-step, maximizing $\mathcal{L}(q^{(t+1)}, \theta)$ ensures $\mathcal{L}(q^{(t+1)}, \theta^{(t+1)}) \ge \mathcal{L}(q^{(t+1)}, \theta^{(t)})$, and since $\ln p(X \mid \theta^{(t+1)}) \ge \mathcal{L}(q^{(t+1)}, \theta^{(t+1)})$, the log-likelihood is monotonically non-decreasing.
-
-> [!interview]
-> **How does K-Means emerge as a limiting case of a Gaussian Mixture Model?**  
-> Constrain all mixing weights to $\pi_k = 1/K$ and all covariances to $\Sigma_k = \sigma^2 \mathbf{I}_d$, then take the zero-variance limit $\sigma^2 \to 0$. In the E-step, the softmax over $-\frac{1}{2\sigma^2}\|x_i - \mu_k\|^2$ collapses to $1$ for the nearest centroid and $0$ for all others, turning the M-step mean update into Lloyd's centroid mean and the log-likelihood into negative WCSS.
-
-> [!interview]
-> **Why does unregularized GMM MLE suffer from singularities, and how do you prevent both singularities and `NaN` responsibilities in production?**  
-> If a component centers on a single isolated point ($\mu_k = x_n$) and $\sigma^2 \to 0$, $|\Sigma_k| \to 0$ and the likelihood explodes to $+\infty$. Adding a covariance ridge floor $\Sigma_k + \epsilon \mathbf{I}$ or a Normal-Inverse-Wishart MAP prior prevents zero eigenvalues, while computing E-step responsibilities in the log domain using the Log-Sum-Exp trick prevents `0/0 = NaN` underflow in high dimensions.
 
 ---
 

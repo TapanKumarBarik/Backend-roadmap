@@ -492,7 +492,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Deploying unguarded off-policy Q-Learning directly on physical hardware or live capital.** Because Q-Learning assumes future optimal actions ($\max_a Q$) and ignores $\epsilon$-greedy exploration noise, it routes right along physical cliffs or risk limits—causing catastrophic crashes during online exploration.
@@ -563,9 +563,25 @@ The engineering team maintained an exploration parameter $\epsilon = 0.05$ to al
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: The Bias-Variance Trade-off across MC, TD(0), and TD($\lambda$)
+### Core questions
+
+> [!interview]
+> **What is the core difference between Monte Carlo and TD(0) updates, and when do you prefer each?**  
+> Monte Carlo waits until episode termination to update toward the full empirical return $G_t$ (unbiased, high variance, cannot run on continuing tasks). TD(0) updates immediately at every step toward the bootstrapped target $R_{t+1} + \gamma V(S_{t+1})$ (slightly biased initially, much lower variance, works online and in non-terminating MDPs).
+
+> [!interview]
+> **Why does SARSA outperform Q-Learning during online $\epsilon$-greedy training on Cliff Walking?**  
+> Q-Learning updates toward $\max_{a'} Q(S_{t+1}, a')$, assuming greedy future execution, so it learns the shortest path right along the cliff edge. Because the behavior policy still explores with probability $\epsilon$, it periodically steps off the cliff ($-100$). SARSA updates toward $Q(S_{t+1}, A_{t+1})$ using the actual exploratory action, baking exploration risk into its values and choosing the safer inland route.
+
+> [!interview]
+> **How does Double Q-Learning eliminate maximization bias?**  
+> Standard Q-Learning uses the same table for both action selection and value evaluation, causing positive bias since $\mathbb{E}[\max_a Q] \ge \max_a \mathbb{E}[Q]$ on noisy rewards. Double Q-Learning maintains two tables $Q_A$ and $Q_B$: it selects $a^* = \operatorname{argmax}_a Q_A(S_{t+1}, a)$ and evaluates $Q_B(S_{t+1}, a^*)$ (symmetrically swapping roles), decoupling selection noise from evaluation.
+
+### Advanced: senior drills
+
+#### Drill 1: The Bias-Variance Trade-off across MC, TD(0), and TD($\lambda$)
 **Question:** Rigorously analyze the bias and variance characteristics of Monte Carlo (MC), TD(0), and the $\lambda$-return in TD($\lambda$). Explain how the eligibility trace parameter $\lambda \in [0, 1]$ interpolates between them.
 
 <details>
@@ -594,7 +610,7 @@ The engineering team maintained an exploration parameter $\epsilon = 0.05$ to al
 
 ---
 
-### Drill 2: Mathematical Proof of Maximization Bias in Q-Learning
+#### Drill 2: Mathematical Proof of Maximization Bias in Q-Learning
 **Question:** Prove mathematically why the $\max$ operator in Q-Learning introduces a systematic positive overestimation bias ($\mathbb{E}[\max_a Q(s, a)] \ge \max_a \mathbb{E}[Q(s, a)]$). How does Double Q-Learning resolve this?
 
 <details>
@@ -634,7 +650,7 @@ Because $Q^B$ is statistically independent of $Q^A$, $\mathbb{E}[Q^B(s', a^*)] =
 
 ---
 
-### Drill 3: Deriving Eligibility Traces: Forward View vs. Backward View
+#### Drill 3: Deriving Eligibility Traces: Forward View vs. Backward View
 **Question:** Explain the mathematical equivalence between the theoretical "Forward View" of TD($\lambda$) (averaging future $n$-step returns) and the practical "Backward View" using eligibility traces $e_t(s)$.
 
 <details>
@@ -665,7 +681,7 @@ The backward view converts an intractable requirement for future information int
 
 ---
 
-### Drill 4: SARSA vs. Q-Learning Policy Convergence Conditions
+#### Drill 4: SARSA vs. Q-Learning Policy Convergence Conditions
 **Question:** Under what exact conditions will the policies learned by SARSA and Q-Learning be identical? When will they diverge, and how can an engineer force SARSA to converge to the optimal policy $\pi^*$?
 
 <details>
@@ -713,7 +729,7 @@ If training online in a simulator or sandbox where failures have zero cost, use 
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate Cliff Walking in pure Python to observe SARSA learning the safer inland path while Q-Learning learns the cliff-edge path:
 
@@ -757,24 +773,6 @@ def train_cliff(algo, episodes=400, eps=0.1, alpha=0.5, gamma=0.99, seed=42):
 print(f"SARSA avg return (last 100 eps, eps=0.1):      {train_cliff('sarsa'):.2f}")
 print(f"Q-Learning avg return (last 100 eps, eps=0.1): {train_cliff('qlearning'):.2f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the core difference between Monte Carlo and TD(0) updates, and when do you prefer each?**  
-> Monte Carlo waits until episode termination to update toward the full empirical return $G_t$ (unbiased, high variance, cannot run on continuing tasks). TD(0) updates immediately at every step toward the bootstrapped target $R_{t+1} + \gamma V(S_{t+1})$ (slightly biased initially, much lower variance, works online and in non-terminating MDPs).
-
-> [!interview]
-> **Why does SARSA outperform Q-Learning during online $\epsilon$-greedy training on Cliff Walking?**  
-> Q-Learning updates toward $\max_{a'} Q(S_{t+1}, a')$, assuming greedy future execution, so it learns the shortest path right along the cliff edge. Because the behavior policy still explores with probability $\epsilon$, it periodically steps off the cliff ($-100$). SARSA updates toward $Q(S_{t+1}, A_{t+1})$ using the actual exploratory action, baking exploration risk into its values and choosing the safer inland route.
-
-> [!interview]
-> **How does Double Q-Learning eliminate maximization bias?**  
-> Standard Q-Learning uses the same table for both action selection and value evaluation, causing positive bias since $\mathbb{E}[\max_a Q] \ge \max_a \mathbb{E}[Q]$ on noisy rewards. Double Q-Learning maintains two tables $Q_A$ and $Q_B$: it selects $a^* = \operatorname{argmax}_a Q_A(S_{t+1}, a)$ and evaluates $Q_B(S_{t+1}, a^*)$ (symmetrically swapping roles), decoupling selection noise from evaluation.
-
----
 
 ## Quiz
 

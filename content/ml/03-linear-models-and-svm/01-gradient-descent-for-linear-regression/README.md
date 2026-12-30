@@ -1244,7 +1244,7 @@ With a constant step the last iterate sits somewhere in the noise ball (the red 
 
 ---
 
-## 9. Operational Validation Checkpoints and Checkpoint Quiz
+## 9. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A training job's loss goes to NaN within the first epoch. What do you check, in order?</strong></summary>
 
@@ -1284,7 +1284,7 @@ How many features? The normal equations stream: $X^T X$ is a sum over chunks, so
 
 ---
 
-## 10. Interview Practice
+## 10. Interview practice
 
 > [!interview]
 > Why do you scale features before gradient descent, but not before solving the normal equations?
@@ -1341,8 +1341,6 @@ How many features? The normal equations stream: $X^T X$ is a sum over chunks, so
 2. With the mean removed and the variance 1, $H = 2\,\mathrm{diag}(1, 1) = 2I$ and $\nabla J(w) = H(w - w^*) = 2(w - w^*)$. With $\eta = 1/2$: $w - \tfrac12 \cdot 2(w - w^*) = w^*$. The best step $2/(\lambda_{\max} + \lambda_{\min}) = 2/4 = 1/2$ is exactly this case, and $\rho^* = (1 - 1)/(1 + 1) = 0$.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

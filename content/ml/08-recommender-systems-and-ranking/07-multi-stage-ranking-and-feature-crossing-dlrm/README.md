@@ -502,7 +502,7 @@ print(f"pCTR={p_ctr:.4f}, pCVR={p_cvr:.2f}, eCPM=${ecpm:.2f}")
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## 4. Common mistakes and how to fix them
 
 ### 4.1 Embedding Table OOM on GPU During Training
 * **Symptom**: Model training crashes instantly with `CUDA out of memory` during table allocation.
@@ -570,9 +570,25 @@ eCPM = item.bid_price * dlrm_model.predict_ctr(user, item)
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## 6. Interview practice
 
-### Question 1: How does DLRM's feature interaction layer differ from the cross layers in Deep & Cross Network (DCN-v2), and what are their respective computational trade-offs?
+### Core questions
+
+> [!interview]
+> **How does `DLRM`'s interaction layer differ from `DCN-v2` cross layers?**  
+> `DLRM` computes parameter-free degree-2 pairwise dot products ($\text{vech}_{\text{lower}}(V V^T)$) over $S+1$ embeddings, delegating non-linearity to the Top MLP. `DCN-v2` stacks $L$ parameterized cross layers with low-rank $U_l V_l^T$ matrices to learn explicit polynomial crosses up to degree $L+1$ in $\mathcal{O}(2 D r)$ FLOPs.
+
+> [!interview]
+> **Why do Stage 2 heavy rankers train on unclicked impressions instead of Stage 1's in-batch negatives?**  
+> Stage 1 must separate relevant items from $10^8$ random catalog items, where in-batch negatives work well. Stage 2 only scores candidates that *already passed* Stage 1; training on random negatives leaves it unable to make fine-grained trade-offs (e.g., price vs. brand) among closely matched candidates.
+
+> [!interview]
+> **How does Hybrid Parallelism train `DLRM` models whose embedding tables exceed GPU HBM capacity?**  
+> Sparse embedding tables are sharded across GPUs via Model Parallelism while Bottom/Top MLPs are replicated via Data Parallelism; an `All-to-All` collective redistributes looked-up embeddings across GPUs before the interaction layer and routes gradients back.
+
+### Advanced: senior drills
+
+#### Question 1: How does DLRM's feature interaction layer differ from the cross layers in Deep & Cross Network (DCN-v2), and what are their respective computational trade-offs?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -580,14 +596,14 @@ eCPM = item.bid_price * dlrm_model.predict_ctr(user, item)
 **Model Answer:**
 The architectural difference centers on **interaction order, parameterization, and algebraic form**:
 
-#### 1. DLRM Interaction Layer
+##### 1. DLRM Interaction Layer
 * **Mechanics**: DLRM stacks all dense and sparse embeddings into $V \in \mathbb{R}^{(S+1) \times d}$ and calculates the explicit Gramian matrix $I = V V^T$. It extracts strictly the lower triangular elements:
   $$\text{Interactions} = \text{vech}_{\text{lower}}(V V^T)$$
 * **Interaction Order**: Strictly **degree-2** pairwise interactions ($\langle \mathbf{v}_i, \mathbf{v}_j \rangle$).
 * **Parameters**: **Zero learnable parameters** in the interaction layer itself. Non-linearity and feature weighting are delegated entirely to the subsequent Top MLP.
 * **Complexity**: $\mathcal{O}\left(S^2 \cdot d\right)$ FLOPs and $\mathcal{O}\left(S^2\right)$ output dimensions.
 
-#### 2. DCN-v2 Cross Layers
+##### 2. DCN-v2 Cross Layers
 * **Mechanics**: Computes explicit polynomial crosses via recursive rank-factored layers:
   $$\mathbf{x}_{l+1} = \mathbf{x}_0 \odot \left(U_l V_l^T \mathbf{x}_l + \mathbf{b}_l\right) + \mathbf{x}_l$$
 * **Interaction Order**: Stacking $L$ layers produces explicit feature crosses up to **degree $L + 1$**.
@@ -602,7 +618,7 @@ The architectural difference centers on **interaction order, parameterization, a
 
 ---
 
-### Question 2: Why do production recommendation rankers use Multi-gate Mixture-of-Experts (MMoE) instead of standard hard-parameter shared multi-task networks?
+#### Question 2: Why do production recommendation rankers use Multi-gate Mixture-of-Experts (MMoE) instead of standard hard-parameter shared multi-task networks?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -628,7 +644,7 @@ $$\mathbf{h}^k(x) = \sum_{i=1}^E g_i^k(x) f_i(x)$$
 
 ---
 
-### Question 3: Why is probability calibration essential in stage-2 ranking, and how does Platt Scaling differ from Isotonic Regression?
+#### Question 3: Why is probability calibration essential in stage-2 ranking, and how does Platt Scaling differ from Isotonic Regression?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -641,13 +657,13 @@ If $\hat{p}$ is overconfident (e.g., model predicts $0.20$ but empirical rate is
 
 **Comparison of Calibration Techniques**:
 
-#### 1. Platt Scaling
+##### 1. Platt Scaling
 * **Methodology**: Parametric. Fits a two-parameter logistic sigmoid on model logits:
   $$P(y=1 \mid z) = \frac{1}{1 + \exp(A z + B)}$$
 * **Advantages**: Fast to train, robust to overfitting, requires small calibration datasets ($< 1,000$ samples), preserves ranking order strictly.
 * **Limitations**: Assumes the calibration error follows a sigmoidal distribution. Cannot fix non-monotonic or multi-modal distortion.
 
-#### 2. Isotonic Regression
+##### 2. Isotonic Regression
 * **Methodology**: Non-parametric. Fits a monotonic step-function $\hat{m}(s)$ minimizing squared error via the Pool Adjacent Violators Algorithm (PAVA).
 * **Advantages**: Extremely flexible; can fit any monotonic non-linear mapping without distributional assumptions.
 * **Limitations**: High risk of overfitting on small calibration sets; produces discrete step-values (ties) where continuous probability distinctions are lost.
@@ -656,7 +672,7 @@ If $\hat{p}$ is overconfident (e.g., model predicts $0.20$ but empirical rate is
 
 ---
 
-### Question 4: How does Hybrid Parallelism (Model Parallelism + Data Parallelism) solve the distributed training bottleneck of DLRM with terabyte-scale embedding tables?
+#### Question 4: How does Hybrid Parallelism (Model Parallelism + Data Parallelism) solve the distributed training bottleneck of DLRM with terabyte-scale embedding tables?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -684,7 +700,7 @@ This architecture decouples memory capacity constraints from compute scaling, en
 
 ---
 
-### Question 5: Why do stage-2 heavy rankers train on un-sampled or exposure-stratified logs, unlike stage-1 retrieval models that rely on in-batch negative sampling?
+#### Question 5: Why do stage-2 heavy rankers train on un-sampled or exposure-stratified logs, unlike stage-1 retrieval models that rely on in-batch negative sampling?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -692,12 +708,12 @@ This architecture decouples memory capacity constraints from compute scaling, en
 **Model Answer:**
 The divergence in negative sampling strategies stems from the **operational scope and decision boundary** of each stage:
 
-#### 1. Stage 1 (Retrieval): Global Catalog Discrimination
+##### 1. Stage 1 (Retrieval): Global Catalog Discrimination
 Retrieval models must distinguish a tiny handful of relevant items ($10^3$) from the entire catalog of $10^8$ items. The vast majority of random items in the catalog are completely irrelevant.
 * In-batch negative sampling draws random items consumed by other users as negatives.
 * This is statistically valid for Stage 1 because distinguishing a tennis racket from an automotive battery or a cooking recipe requires only coarse, broad semantic discrimination.
 
-#### 2. Stage 2 (Heavy Ranking): Fine-Grained Intra-Candidate Discrimination
+##### 2. Stage 2 (Heavy Ranking): Fine-Grained Intra-Candidate Discrimination
 The heavy ranker never sees random items from the catalog. It evaluates **only the candidates that already passed Stage 1 retrieval**.
 * Every single item reaching Stage 2 is already topically relevant, plausible, and high-quality.
 * If a heavy ranker were trained on random in-batch negatives, it would learn only coarse category distinctions. When presented with 500 candidate smartphones at inference time, it would have no discriminative capability to rank an iPhone 15 Pro above an iPhone 14, because its training never forced it to discriminate between subtle feature trade-offs among relevant items.
@@ -729,24 +745,6 @@ Training on unclicked impressions forces the heavy ranker to learn fine-grained 
 > - [ ] Combine `pCTR` and `pCVR` in auction/ranking formulas ($\text{Bid} \times \hat{p}_{\text{CTR}} \times \hat{p}_{\text{CVR}}^\gamma$)
 > - [ ] Recalibrate logits on hourly sliding windows after UI/position changes
 > - [ ] Use Hybrid Parallelism (Model Parallel embeddings + Data Parallel MLPs + `All-to-All`) for terabyte tables
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does `DLRM`'s interaction layer differ from `DCN-v2` cross layers?**  
-> `DLRM` computes parameter-free degree-2 pairwise dot products ($\text{vech}_{\text{lower}}(V V^T)$) over $S+1$ embeddings, delegating non-linearity to the Top MLP. `DCN-v2` stacks $L$ parameterized cross layers with low-rank $U_l V_l^T$ matrices to learn explicit polynomial crosses up to degree $L+1$ in $\mathcal{O}(2 D r)$ FLOPs.
-
-> [!interview]
-> **Why do Stage 2 heavy rankers train on unclicked impressions instead of Stage 1's in-batch negatives?**  
-> Stage 1 must separate relevant items from $10^8$ random catalog items, where in-batch negatives work well. Stage 2 only scores candidates that *already passed* Stage 1; training on random negatives leaves it unable to make fine-grained trade-offs (e.g., price vs. brand) among closely matched candidates.
-
-> [!interview]
-> **How does Hybrid Parallelism train `DLRM` models whose embedding tables exceed GPU HBM capacity?**  
-> Sparse embedding tables are sharded across GPUs via Model Parallelism while Bottom/Top MLPs are replicated via Data Parallelism; an `All-to-All` collective redistributes looked-up embeddings across GPUs before the interaction layer and routes gradients back.
-
----
 
 ## Quiz
 

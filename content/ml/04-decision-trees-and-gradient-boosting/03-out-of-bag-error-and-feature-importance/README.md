@@ -651,8 +651,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Common Pitfalls, Failure Modes & Antipatterns
-
+## 6. Common mistakes and how to fix them
 > [!pitfall]
 > **Pruning features with `feature_importances_` (MDI) or running ungrouped OOB on entity/time-series data.** MDI systematically promotes high-cardinality IDs and timestamps over true causal predictors, while ungrouped OOB leaks future timestamps or duplicate user histories across in-bag and out-of-bag sets.
 
@@ -708,9 +707,25 @@ During clinical deployment in Hospital Wing C, 4 patients suffered septic shock 
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Drill 1: Full Mathematical Proof of the $36.8\%$ OOB Limit
+### Core questions
+
+> [!interview]
+> **Why does Scikit-Learn's default `feature_importances_` (MDI) rank random continuous noise or IDs higher than true binary predictors?**  
+> MDI sums in-sample impurity reductions across all training splits. A high-cardinality continuous feature or random ID offers $O(n)$ candidate split points at every node versus just 1 split point for a binary feature. By multiple-testing chance alone, deep tree nodes repeatedly split on high-cardinality noise to memorize training labels, inflating its MDI score even though it has zero out-of-sample predictive power.
+
+> [!interview]
+> **How does Out-of-Bag (OOB) error work, and when is it statistically invalid?**  
+> Each bootstrap tree trains on $\approx 63.2\%$ of the dataset and omits $\approx 36.8\%$. OOB error evaluates each sample $i$ using only the subset of trees where $i$ was omitted, giving a nearly unbiased generalization estimate without a separate validation split. It becomes invalid on **time-series data** (random row sampling leaks future observations into past training bags) and **grouped data** (multiple rows per user/patient leak entity traits across bags).
+
+> [!interview]
+> **Two features `monthly_income` and `annual_income` have correlation $0.99$. Both show near-zero Permutation Feature Importance—why, and how do you fix it?**  
+> When you permute `monthly_income` alone, the trees still have exact income information available in `annual_income` (or only slightly degraded splits), so validation error barely changes and PFI reports near-zero importance for both. Fix this with **Grouped PFI** (permuting the entire collinear cluster simultaneously) or by clustering/removing redundant features first.
+
+### Advanced: senior drills
+
+#### Drill 1: Full Mathematical Proof of the $36.8\%$ OOB Limit
 **Question:** Prove rigorously using limits and calculus that the probability of an observation being Out-of-Bag in bootstrap sampling converges to $1/e$. What is the finite sample error at $n = 100$?
 
 <details>
@@ -745,7 +760,7 @@ Convergence to $1/e$ occurs rapidly; for all practical tabular sample sizes ($n 
 
 ---
 
-### Drill 2: Root-Cause Analysis of Cardinality Bias in MDI
+#### Drill 2: Root-Cause Analysis of Cardinality Bias in MDI
 **Question:** Explain mathematically why Mean Decrease in Impurity (MDI) assigns artificially high importance to high-cardinality noise features, whereas Permutation Feature Importance (PFI) does not.
 
 <details>
@@ -769,7 +784,7 @@ PFI grounds importance in true predictive generalization, completely neutralizin
 
 ---
 
-### Drill 3: The Multicollinearity Dilution Trap in PFI
+#### Drill 3: The Multicollinearity Dilution Trap in PFI
 **Question:** Suppose features $A$ and $B$ are perfectly correlated ($A = B$). How does this affect their individual Permutation Feature Importance? How does Grouped Permutation Feature Importance resolve this?
 
 <details>
@@ -792,7 +807,7 @@ PFI grounds importance in true predictive generalization, completely neutralizin
 
 ---
 
-### Drill 4: OOB Error vs 10-Fold Cross-Validation Systems Trade-Off
+#### Drill 4: OOB Error vs 10-Fold Cross-Validation Systems Trade-Off
 **Question:** Compare Out-of-Bag (OOB) error estimation with 10-fold Cross-Validation (CV) across computational complexity, sample efficiency, and variance of error estimates. When is OOB invalid?
 
 <details>
@@ -829,7 +844,7 @@ PFI grounds importance in true predictive generalization, completely neutralizin
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Verify the $1/e \approx 36.8\%$ Out-of-Bag limit via bootstrap simulation, then compare MDI vs Permutation Importance when a noisy high-cardinality feature is present:
 
@@ -866,24 +881,6 @@ acc_no_noise = model_acc([(r[0], pn, r[2]) for pn, r in zip(perm_noise, rows)])
 
 print(f"Baseline Acc: {base_acc:.3f} | PFI(signal): {base_acc - acc_no_x1:.3f} | PFI(noise): {base_acc - acc_no_noise:.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Scikit-Learn's default `feature_importances_` (MDI) rank random continuous noise or IDs higher than true binary predictors?**  
-> MDI sums in-sample impurity reductions across all training splits. A high-cardinality continuous feature or random ID offers $O(n)$ candidate split points at every node versus just 1 split point for a binary feature. By multiple-testing chance alone, deep tree nodes repeatedly split on high-cardinality noise to memorize training labels, inflating its MDI score even though it has zero out-of-sample predictive power.
-
-> [!interview]
-> **How does Out-of-Bag (OOB) error work, and when is it statistically invalid?**  
-> Each bootstrap tree trains on $\approx 63.2\%$ of the dataset and omits $\approx 36.8\%$. OOB error evaluates each sample $i$ using only the subset of trees where $i$ was omitted, giving a nearly unbiased generalization estimate without a separate validation split. It becomes invalid on **time-series data** (random row sampling leaks future observations into past training bags) and **grouped data** (multiple rows per user/patient leak entity traits across bags).
-
-> [!interview]
-> **Two features `monthly_income` and `annual_income` have correlation $0.99$. Both show near-zero Permutation Feature Importance—why, and how do you fix it?**  
-> When you permute `monthly_income` alone, the trees still have exact income information available in `annual_income` (or only slightly degraded splits), so validation error barely changes and PFI reports near-zero importance for both. Fix this with **Grouped PFI** (permuting the entire collinear cluster simultaneously) or by clustering/removing redundant features first.
-
----
 
 ## Quiz
 

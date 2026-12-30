@@ -801,7 +801,7 @@ while len(nodes) > 1:
 
 ---
 
-## 7. Systematic Reference & Failure Modes
+## 7. Reference and common mistakes
 
 ### 7.1 Linkage Criteria Trade-Off Grid
 
@@ -834,9 +834,25 @@ Because Ward's criterion minimizes squared Euclidean variance from the centroid,
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Question 1: Derive the Lance-Williams recurrence formula parameters for Ward's Minimum Variance method from first principles.
+### Core questions
+
+> [!interview]
+> **Why did calling `scipy.cluster.hierarchy.linkage()` on 100,000 customer profiles crash a 32 GB container with OOM, and how do you fix it?**  
+> A condensed pairwise distance matrix has $\frac{N(N-1)}{2} \approx 5 \times 10^9$ float64 entries, consuming $\sim 40\text{ GB}$ of RAM before clustering even starts. Fix it by running BIRCH (Balanced Iterative Reducing and Clustering using Hierarchies) in $\mathcal{O}(N)$ streaming time to compress the 100K profiles into $M \ll N$ micro-cluster centroids (e.g., $M = 2{,}000$), then running Ward/Average linkage on the $M$ centroids.
+
+> [!interview]
+> **What is the chaining phenomenon in Single Linkage, and when is Single Linkage still the right choice?**  
+> Because Single Linkage defines cluster distance as $\min_{x \in A, y \in B} d(x, y)$, a sparse bridge of noisy points between two dense clusters causes them to merge prematurely into a long chain. However, when data is clean and forms non-convex manifolds (e.g., concentric rings or elongated filaments), Single Linkage recovers the exact Minimum Spanning Tree structure where Ward's or Complete linkage would slice the manifold.
+
+> [!interview]
+> **What causes dendrogram inversions, and which linkages are immune to them?**  
+> In Centroid (UPGMC) and Median (WPGMC) linkages, the Lance-Williams parameter $\beta$ is negative, so merging two clusters can shift the new centroid closer to a third cluster than either parent was—causing $D(A \cup B, C) < D(A, B)$ and backward-hooking branches. Single, Complete, Average, and Ward linkages satisfy monotonicity ($\alpha_i + \alpha_j + \beta \ge 1$) and never invert.
+
+### Advanced: senior drills
+
+#### Question 1: Derive the Lance-Williams recurrence formula parameters for Ward's Minimum Variance method from first principles.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -890,7 +906,7 @@ $$\alpha_i = \frac{n_i + n_k}{n_i + n_j + n_k}, \quad \alpha_j = \frac{n_j + n_k
 
 ---
 
-### Question 2: Explain the ultrametric inequality and how it relates to dendrogram distances and cophenetic correlation.
+#### Question 2: Explain the ultrametric inequality and how it relates to dendrogram distances and cophenetic correlation.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -920,7 +936,7 @@ The **Cophenetic Correlation Coefficient** measures how much distortion this ult
 
 ---
 
-### Question 3: Why does the Nearest-Neighbor Chain algorithm fail for Centroid Linkage (UPGMC), and under what mathematical condition is it guaranteed to succeed?
+#### Question 3: Why does the Nearest-Neighbor Chain algorithm fail for Centroid Linkage (UPGMC), and under what mathematical condition is it guaranteed to succeed?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -957,7 +973,7 @@ This holds for Ward's method, Complete linkage, and Average linkage, but fails f
 
 ---
 
-### Question 4: How would you architect a production hierarchical clustering pipeline for 2,000,000 items given strict latency ($\le 2$ minutes) and memory ($\le 16$ GB) limits?
+#### Question 4: How would you architect a production hierarchical clustering pipeline for 2,000,000 items given strict latency ($\le 2$ minutes) and memory ($\le 16$ GB) limits?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1012,8 +1028,6 @@ flowchart TD
 
 </details>
 
----
-
 ## Module Summary & Key Takeaways
 
 1. **Structural Paradigms:** Agglomerative (bottom-up) clustering iteratively merges pairs via Lance-Williams updates; Divisive (top-down) clustering recursively bi-partitions clusters but is combinatorially hard without heuristics.
@@ -1035,22 +1049,6 @@ flowchart TD
 > - [ ] Choose Ward, Average (UPGMA), or Complete linkage to guarantee monotonic merge heights (avoid Centroid/Median inversions)
 > - [ ] Validate dendrogram fidelity with Cophenetic Correlation Coefficient ($c > 0.80$ target)
 > - [ ] Slice either by horizontal distance threshold $\tau$ or fixed cardinality $K$ depending on taxonomy requirements
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why did calling `scipy.cluster.hierarchy.linkage()` on 100,000 customer profiles crash a 32 GB container with OOM, and how do you fix it?**  
-> A condensed pairwise distance matrix has $\frac{N(N-1)}{2} \approx 5 \times 10^9$ float64 entries, consuming $\sim 40\text{ GB}$ of RAM before clustering even starts. Fix it by running BIRCH (Balanced Iterative Reducing and Clustering using Hierarchies) in $\mathcal{O}(N)$ streaming time to compress the 100K profiles into $M \ll N$ micro-cluster centroids (e.g., $M = 2{,}000$), then running Ward/Average linkage on the $M$ centroids.
-
-> [!interview]
-> **What is the chaining phenomenon in Single Linkage, and when is Single Linkage still the right choice?**  
-> Because Single Linkage defines cluster distance as $\min_{x \in A, y \in B} d(x, y)$, a sparse bridge of noisy points between two dense clusters causes them to merge prematurely into a long chain. However, when data is clean and forms non-convex manifolds (e.g., concentric rings or elongated filaments), Single Linkage recovers the exact Minimum Spanning Tree structure where Ward's or Complete linkage would slice the manifold.
-
-> [!interview]
-> **What causes dendrogram inversions, and which linkages are immune to them?**  
-> In Centroid (UPGMC) and Median (WPGMC) linkages, the Lance-Williams parameter $\beta$ is negative, so merging two clusters can shift the new centroid closer to a third cluster than either parent was—causing $D(A \cup B, C) < D(A, B)$ and backward-hooking branches. Single, Complete, Average, and Ward linkages satisfy monotonicity ($\alpha_i + \alpha_j + \beta \ge 1$) and never invert.
 
 ---
 

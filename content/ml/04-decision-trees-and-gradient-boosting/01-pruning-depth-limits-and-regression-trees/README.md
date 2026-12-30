@@ -630,7 +630,7 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## 6. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Deploying unpruned regression trees or expecting extrapolation on trending targets.** Unpruned trees isolate extreme outliers into single-sample leaves and thrash CPU caches with deep pointer chasing, while all CART regression trees flatline at $[\min y_{\text{train}}, \max y_{\text{train}}]$ whenever inference inputs exceed training ranges.
@@ -714,9 +714,25 @@ Because the external OpenRTB exchange enforced a strict **$25\text{ ms}$ socket 
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Drill 1: Derivation of the $O(1)$ Between-Group SSE Shortcut
+### Core questions
+
+> [!interview]
+> **Why does greedy pre-pruning (`min_impurity_decrease`) fail on XOR-like feature interactions, and how does post-pruning solve it?**  
+> On an XOR manifold, the first split along $x_1$ or $x_2$ yields balanced positive and negative outcomes in both halves, producing near-zero impurity or variance reduction. Pre-pruning halts immediately at the root. Post-pruning grows $T_0$ past the myopic first split so the second-level splits expose the pure quadrants, and then retains the subtree because the combined error reduction outweighs $\alpha (|T_t| - 1)$.
+
+> [!interview]
+> **How does Minimal Cost-Complexity Pruning ($\alpha$-pruning) select the weakest link to collapse?**  
+> For every internal node $t$ with subtree $T_t$, it computes the effective complexity threshold $g(t) = \frac{R(t) - R(T_t)}{|T_t| - 1}$, which is the error increase per removed leaf. At each step, it prunes the node with the smallest $g(t)$, generating a finite sequence of nested subtrees $T_0 \succ T_1 \succ \dots \succ \{t_0\}$ evaluated via cross-validation.
+
+> [!interview]
+> **Why do CART regression trees flatline when a financial or demand metric breaks an all-time high, and how do you fix it?**  
+> Each leaf outputs the sample average of training targets in that region, so predictions can never leave $[\min y_{\text{train}}, \max y_{\text{train}}]$. To extrapolate trends, either transform the target into stationary differences/returns ($r_t = (y_t - y_{t-1})/y_{t-1}$) or fit localized linear models inside the leaves (Linear Model Trees).
+
+### Advanced: senior drills
+
+#### Drill 1: Derivation of the $O(1)$ Between-Group SSE Shortcut
 **Question:** Prove that minimizing the weighted child sum of squared errors $\text{SSE}(S_L) + \text{SSE}(S_R)$ is mathematically identical to maximizing $\frac{n_L \, n_R}{n} (\bar{y}_L - \bar{y}_R)^2$. Explain why this allows evaluating continuous split points in $O(1)$ time after sorting.
 
 <details>
@@ -749,7 +765,7 @@ Given a sorted column, maintain a running scalar sum $S_L = \sum_{i \in S_L} y_i
 
 ---
 
-### Drill 2: Optimal Leaf Predictions Under $L_1$, $L_2$, and Huber Loss
+#### Drill 2: Optimal Leaf Predictions Under $L_1$, $L_2$, and Huber Loss
 **Question:** Derive the optimal terminal leaf prediction value $\hat{c}$ for a node $S$ under:
 1. Mean Squared Error ($L_2$ Loss).
 2. Mean Absolute Error ($L_1$ Loss).
@@ -776,7 +792,7 @@ Under $L_2$ loss, moving a boundary sample increments the scalar mean in $O(1)$ 
 
 ---
 
-### Drill 3: Derivation of Effective Alpha in Cost-Complexity Pruning
+#### Drill 3: Derivation of Effective Alpha in Cost-Complexity Pruning
 **Question:** Derive the mathematical expression for the effective alpha $g(t) = \frac{R(t) - R(T_t)}{|T_t| - 1}$ in Minimal Cost-Complexity Pruning. Why does weakest-link pruning collapse only one branch at a time?
 
 <details>
@@ -804,7 +820,7 @@ The node $t^* = \arg\min_{t} g(t)$ reaches this threshold first as $\alpha$ incr
 
 ---
 
-### Drill 4: Extrapolation Failure and Production Mitigation
+#### Drill 4: Extrapolation Failure and Production Mitigation
 **Question:** A quantitative trading team builds an automated crypto asset pricing model using a CART regression tree. When Bitcoin breaks its historical all-time high of \$69,000, the model's predictions flatline at \$68,450 despite soaring trading volume. Explain mathematically why this occurs and propose two production-ready architectural solutions.
 
 <details>
@@ -845,7 +861,7 @@ Regression trees are bounded within the convex hull of training target labels: $
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python regression split finder (Variance Reduction) and Breiman's cost-complexity $\alpha$ calculation for pruning a subtree:
 
@@ -876,24 +892,6 @@ print(f"Parent SSE: {parent_sse:.3f}")
 print(f"Best split: x <= {theta:.2f} | Child SSEs: {sse_l:.3f} + {sse_r:.3f}")
 print(f"Variance reduction: {best_red:.3f} | Effective pruning alpha: {alpha_eff:.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does greedy pre-pruning (`min_impurity_decrease`) fail on XOR-like feature interactions, and how does post-pruning solve it?**  
-> On an XOR manifold, the first split along $x_1$ or $x_2$ yields balanced positive and negative outcomes in both halves, producing near-zero impurity or variance reduction. Pre-pruning halts immediately at the root. Post-pruning grows $T_0$ past the myopic first split so the second-level splits expose the pure quadrants, and then retains the subtree because the combined error reduction outweighs $\alpha (|T_t| - 1)$.
-
-> [!interview]
-> **How does Minimal Cost-Complexity Pruning ($\alpha$-pruning) select the weakest link to collapse?**  
-> For every internal node $t$ with subtree $T_t$, it computes the effective complexity threshold $g(t) = \frac{R(t) - R(T_t)}{|T_t| - 1}$, which is the error increase per removed leaf. At each step, it prunes the node with the smallest $g(t)$, generating a finite sequence of nested subtrees $T_0 \succ T_1 \succ \dots \succ \{t_0\}$ evaluated via cross-validation.
-
-> [!interview]
-> **Why do CART regression trees flatline when a financial or demand metric breaks an all-time high, and how do you fix it?**  
-> Each leaf outputs the sample average of training targets in that region, so predictions can never leave $[\min y_{\text{train}}, \max y_{\text{train}}]$. To extrapolate trends, either transform the target into stationary differences/returns ($r_t = (y_t - y_{t-1})/y_{t-1}$) or fit localized linear models inside the leaves (Linear Model Trees).
-
----
 
 ## Quiz
 

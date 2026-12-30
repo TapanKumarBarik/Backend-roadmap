@@ -245,7 +245,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 To understand multivariable calculus in machine learning, we categorize functions by their input and output dimensionalities. Each combination produces a specific derivative object:
 
@@ -1246,7 +1246,7 @@ Not necessarily: standardising removes units, not correlation. Radius, perimeter
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > Your training loss stalls and the gradient norm is tiny. How do you tell a minimum from a saddle or a plateau?
@@ -1280,8 +1280,6 @@ Not necessarily: standardising removes units, not correlation. Radius, perimeter
 - Newton's method removes the dependence on $\kappa$ for a quadratic (one step) at the price of solving a linear system.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

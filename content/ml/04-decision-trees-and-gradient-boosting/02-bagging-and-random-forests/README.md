@@ -605,7 +605,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Scaling `n_estimators` into the thousands without profiling memory and p99 latency.** While adding trees does not cause Random Forests to overfit in generalization error, each tree adds linear heap footprint and pointer-traversal latency, often triggering GC pauses and SLA breaches for $<0.2\%$ AUC gain.
@@ -670,9 +670,25 @@ During an off-season retraining cycle, an ML engineer noticed that increasing th
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: Full Mathematical Proof of the Variance Reduction Theorem
+### Core questions
+
+> [!interview]
+> **Why does a Random Forest outperform standard Bagged Decision Trees when a dataset has one or two dominant predictors?**  
+> Under standard Bagging ($m = d$), every bootstrap tree repeatedly chooses the same dominant predictors near the root, yielding structurally similar trees with high pairwise correlation $\rho$. By the variance theorem $\rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$, ensemble variance stalls at $\rho \sigma^2$. Random Forests sample $m \approx \sqrt{d}$ features per split, forcing some trees to split on secondary predictors, driving $\rho \to 0$ and collapsing variance.
+
+> [!interview]
+> **If Random Forests don't overfit as `n_estimators` grows large, why shouldn't you always deploy 2,000 trees in production?**  
+> Generalization error converges asymptotically as $B$ increases, giving diminishing returns past ~100–300 trees, whereas memory footprint, GC pressure, and p99 inference latency grow linearly with $B$. In latency-sensitive microservices, 1,500+ trees can cause multi-gigabyte heaps and SLA timeouts for negligible AUC lift.
+
+> [!interview]
+> **Can averaging 500 Random Forest regression trees extrapolate a trending time series beyond historical maxima?**  
+> No. Every tree's leaf outputs the mean of training targets in that leaf, bounded within $[\min y_{\text{train}}, \max y_{\text{train}}]$. A convex combination (average) of 500 bounded predictions remains strictly bounded in the exact same interval and flatlines outside the training domain.
+
+### Advanced: senior drills
+
+#### Drill 1: Full Mathematical Proof of the Variance Reduction Theorem
 **Question:** Derive from first principles the variance of the average of $B$ identically distributed random variables with variance $\sigma^2$ and pairwise correlation $\rho$. Show the exact behavior as $B \to \infty$.
 
 <details>
@@ -704,7 +720,7 @@ This proves that Bagging cannot reduce variance below $\rho \sigma^2$ without de
 
 ---
 
-### Drill 2: Theoretical Justification of $m = \sqrt{d}$ vs $m = d/3$
+#### Drill 2: Theoretical Justification of $m = \sqrt{d}$ vs $m = d/3$
 **Question:** Why do Random Forests use $m = \lfloor \sqrt{d} \rfloor$ for classification but $m = \lfloor d/3 \rfloor$ for regression? Explain the underlying theoretical trade-off between individual tree strength and inter-tree correlation.
 
 <details>
@@ -728,7 +744,7 @@ The optimal $m^*$ minimizes the ratio $\frac{\rho}{s^2}$.
 
 ---
 
-### Drill 3: Bagging vs Boosting Across Bias, Variance, and Systems Architecture
+#### Drill 3: Bagging vs Boosting Across Bias, Variance, and Systems Architecture
 **Question:** Compare Bagging (Random Forests) and Boosting (GBDT) across:
 1. Bias-variance reduction mechanisms.
 2. Sensitivity to label noise and outliers.
@@ -749,7 +765,7 @@ The optimal $m^*$ minimizes the ratio $\frac{\rho}{s^2}$.
 
 ---
 
-### Drill 4: Extrapolation and Variance in Random Forests
+#### Drill 4: Extrapolation and Variance in Random Forests
 **Question:** A software engineer claims: *"A Random Forest of 500 regression trees can extrapolate non-linear trends outside the training domain because averaging smooths the step boundaries."* Refute this statement mathematically and describe the exact geometric bounding box of a Random Forest regressor.
 
 <details>
@@ -793,7 +809,7 @@ For any test point $x$ lying outside the convex hull of the training feature spa
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate the ensemble variance formula $\mathrm{Var}(\bar{X}) = \rho\sigma^2 + \frac{1 - \rho}{B}\sigma^2$ for correlated Bagged trees ($\rho = 0.65$) vs decorrelated Random Forest trees ($\rho = 0.20$):
 
@@ -823,24 +839,6 @@ for _ in range(trials):
 emp_var = sum(m ** 2 for m in means) / len(means)
 print(f"\nMonte Carlo RF variance (B={B}, rho={rho}): {emp_var:.4f} (theory: {ensemble_var(1.0, rho, B):.4f})")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does a Random Forest outperform standard Bagged Decision Trees when a dataset has one or two dominant predictors?**  
-> Under standard Bagging ($m = d$), every bootstrap tree repeatedly chooses the same dominant predictors near the root, yielding structurally similar trees with high pairwise correlation $\rho$. By the variance theorem $\rho \sigma^2 + \frac{1-\rho}{B}\sigma^2$, ensemble variance stalls at $\rho \sigma^2$. Random Forests sample $m \approx \sqrt{d}$ features per split, forcing some trees to split on secondary predictors, driving $\rho \to 0$ and collapsing variance.
-
-> [!interview]
-> **If Random Forests don't overfit as `n_estimators` grows large, why shouldn't you always deploy 2,000 trees in production?**  
-> Generalization error converges asymptotically as $B$ increases, giving diminishing returns past ~100–300 trees, whereas memory footprint, GC pressure, and p99 inference latency grow linearly with $B$. In latency-sensitive microservices, 1,500+ trees can cause multi-gigabyte heaps and SLA timeouts for negligible AUC lift.
-
-> [!interview]
-> **Can averaging 500 Random Forest regression trees extrapolate a trending time series beyond historical maxima?**  
-> No. Every tree's leaf outputs the mean of training targets in that leaf, bounded within $[\min y_{\text{train}}, \max y_{\text{train}}]$. A convex combination (average) of 500 bounded predictions remains strictly bounded in the exact same interval and flatlines outside the training domain.
-
----
 
 ## Quiz
 

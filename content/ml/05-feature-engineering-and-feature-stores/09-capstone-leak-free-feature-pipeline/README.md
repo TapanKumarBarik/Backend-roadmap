@@ -688,8 +688,7 @@ print(f"Max L-inf skew: {max_skew} (Zero-Skew Invariant: {max_skew == 0.0})")
 
 ---
 
-## 5. Common Pitfalls, Failure Modes & Antipatterns in Capstone Deployments
-
+## 5. Common mistakes and how to fix them
 > [!pitfall]
 > **Anchoring joins on client `device_timestamp` or sharing mutable DataFrames across worker threads.** Unsynchronized device clocks fabricate future timestamps, while global/class-level DataFrames in FastAPI workers mix User A's transaction with User B's credit profile under concurrency.
 
@@ -707,9 +706,25 @@ print(f"Max L-inf skew: {max_skew} (Zero-Skew Invariant: {max_skew == 0.0})")
 
 ---
 
-## 6. Senior Technical Interview Scenarios & Worked Solutions
+## 6. Interview practice
 
-### Question 1: Designing an Online Feature Store Serving 100,000 Requests/Sec at Sub-15ms p99 Latency
+### Core questions
+
+> [!interview]
+> **In the \$6.5M global payments chargeback cascade, why did a 0.978 offline AUC collapse to 0.541 in production?**  
+> `merchant_historical_chargeback_rate` was computed as a static all-time SQL aggregate through 2025 and joined onto 2024 transactions without a Point-in-Time filter. Compromised merchants accumulate chargebacks *after* an attack, so the model relied on a post-event rate that is `0.0` when a new merchant is first attacked live.
+
+> [!interview]
+> **How do you upgrade a production feature pipeline from `v1` to `v2` (e.g., changing a 7-day rolling window to 14-day + new features) with zero downtime?**  
+> Version the `FeatureView` and `FeatureService` (`v1`, `v2`), dual-materialize both key sets into Redis simultaneously for 7 days, deploy `v2` in Shadow Mode (mirroring 100% traffic asynchronously to verify latency and distributions), then execute a weighted canary rollout ($5\% \to 25\% \to 50\% \to 100\%$) before retiring `v1`.
+
+> [!interview]
+> **How should a real-time fraud gateway handle a brand-new user whose `user:999` key does not exist in Redis?**  
+> Never replace missing Redis keys with `0.0` (which turns `user_credit_score` into extreme subprime risk). Return `NaN` so the Scikit-learn pipeline's `SimpleImputer` substitutes population or geographic cohort medians, and include an explicit `is_new_user` indicator so the model routes cold-start users to step-up verification (e.g., 2FA) rather than false declines.
+
+### Advanced: senior drills
+
+#### Question 1: Designing an Online Feature Store Serving 100,000 Requests/Sec at Sub-15ms p99 Latency
 **Scenario:** *"You are the Lead Systems Architect designing the real-time feature retrieval layer for an international payments processor. The system must support 100,000 scoring requests per second with a p99 latency SLA under 15ms. Each request requires 50 features fetched from Redis, 10 request-level features, and evaluation through a Scikit-learn gradient-boosted tree. How do you design the network topology, caching strategy, and scoring infrastructure?"*
 
 <details>
@@ -730,7 +745,7 @@ print(f"Max L-inf skew: {max_skew} (Zero-Skew Invariant: {max_skew == 0.0})")
 
 ---
 
-### Question 2: Zero-Downtime Pipeline Migrations and Feature Deprecation
+#### Question 2: Zero-Downtime Pipeline Migrations and Feature Deprecation
 **Scenario:** *"A data science team trains a new model (`v2`) that replaces 10 existing features with 15 engineered embeddings and alters the imputation strategy. How do you execute a zero-downtime rolling deployment of the new feature pipeline and model without disrupting active client microservices?"*
 
 <details>
@@ -762,7 +777,7 @@ print(f"Max L-inf skew: {max_skew} (Zero-Skew Invariant: {max_skew == 0.0})")
 
 ---
 
-### Question 3: Cold-Start Strategy for Missing Feature Store Entities
+#### Question 3: Cold-Start Strategy for Missing Feature Store Entities
 **Scenario:** *"A brand new user downloads the mobile banking app and immediately attempts a \$500 transaction. When the inference gateway queries Redis for `user:999`, the key does not exist. How should the feature pipeline handle cold-start entities without crashing or causing false fraud declines?"*
 
 <details>
@@ -795,24 +810,6 @@ print(f"Max L-inf skew: {max_skew} (Zero-Skew Invariant: {max_skew == 0.0})")
 > - [ ] Anchor all Point-in-Time joins on UTC server ingestion timestamps (never client `device_timestamp`)
 > - [ ] Set `OneHotEncoder(handle_unknown='ignore')` + `ProductionSchemaValidator`
 > - [ ] Keep FastAPI inference paths strictly stateless and thread-local
-
----
-
-## Interview questions
-
-> [!interview]
-> **In the \$6.5M global payments chargeback cascade, why did a 0.978 offline AUC collapse to 0.541 in production?**  
-> `merchant_historical_chargeback_rate` was computed as a static all-time SQL aggregate through 2025 and joined onto 2024 transactions without a Point-in-Time filter. Compromised merchants accumulate chargebacks *after* an attack, so the model relied on a post-event rate that is `0.0` when a new merchant is first attacked live.
-
-> [!interview]
-> **How do you upgrade a production feature pipeline from `v1` to `v2` (e.g., changing a 7-day rolling window to 14-day + new features) with zero downtime?**  
-> Version the `FeatureView` and `FeatureService` (`v1`, `v2`), dual-materialize both key sets into Redis simultaneously for 7 days, deploy `v2` in Shadow Mode (mirroring 100% traffic asynchronously to verify latency and distributions), then execute a weighted canary rollout ($5\% \to 25\% \to 50\% \to 100\%$) before retiring `v1`.
-
-> [!interview]
-> **How should a real-time fraud gateway handle a brand-new user whose `user:999` key does not exist in Redis?**  
-> Never replace missing Redis keys with `0.0` (which turns `user_credit_score` into extreme subprime risk). Return `NaN` so the Scikit-learn pipeline's `SimpleImputer` substitutes population or geographic cohort medians, and include an explicit `is_new_user` indicator so the model routes cold-start users to step-up verification (e.g., 2FA) rather than false declines.
-
----
 
 ## Quiz
 

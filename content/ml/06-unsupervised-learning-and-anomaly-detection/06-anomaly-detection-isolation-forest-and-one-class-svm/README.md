@@ -710,7 +710,7 @@ for val in [1.5, 15.0]:
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## 6. Common mistakes and how to fix them
 
 ### 1. Slicing Artifacts with Axis-Aligned Splits
 Because vanilla Isolation Forests split strictly parallel to coordinate axes ($x_q < p$):
@@ -772,9 +772,25 @@ A post-incident audit analyzed why the forest failed to isolate the botnet trans
 
 ---
 
-## 8. Senior Technical Interview Questions & In-Depth Model Answers
+## 8. Interview practice
 
-### Question 1: Provide the complete mathematical derivation for $c(n)$, the average path length of an unsuccessful search in a Binary Search Tree. Why is it used as the denominator in the Isolation Forest anomaly score?
+### Core questions
+
+> [!interview]
+> **Why does subsampling ($\psi = 256$) improve Isolation Forest accuracy compared to training on the full dataset ($N = 10^6$)?**  
+> Full-dataset training suffers from *swamping* (dense clusters overlapping sparse normal points) and *masking* (dense clusters of coordinated anomalies hiding each other, increasing their path length $\mathbb{E}(h(x))$). Subsampling $\psi = 256$ points reduces local noise and breaks up anomaly clusters so rare points are isolated in 1–2 splits near the root, while keeping training $\mathcal{O}(T \psi \log \psi)$ independent of $N$.
+
+> [!interview]
+> **What does the hyperparameter $\nu \in (0, 1]$ control in a One-Class SVM?**  
+> $\nu$ simultaneously acts as an **upper bound** on the fraction of training points allowed to fall outside the margin ($\xi_i > 0$, training outliers) and a **lower bound** on the fraction of training points that become support vectors ($\alpha_i > 0$). Setting $\nu = 0.05$ encodes a prior of at most $5\%$ training outliers.
+
+> [!interview]
+> **You need to score 50,000 API requests/sec with a P99 latency SLA under 10ms. Compare Isolation Forest vs. One-Class SVM.**  
+> Isolation Forest ($T=100$, $\psi=256$, $h_{\text{max}}=8$) requires at most $800$ float comparisons per request ($< 15\ \mu\text{s}$ compiled via `treelite`), easily meeting 50K RPS. One-Class SVM with $N_{SV}=5{,}000$ and $D=30$ requires $150{,}000$ MACs plus $5{,}000$ `exp()` calls per request ($\sim 2.5$–$5\text{ ms}$), making it architecturally infeasible at 50K RPS.
+
+### Advanced: senior drills
+
+#### Question 1: Provide the complete mathematical derivation for $c(n)$, the average path length of an unsuccessful search in a Binary Search Tree. Why is it used as the denominator in the Isolation Forest anomaly score?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -817,7 +833,7 @@ The raw path length $h(x)$ depends directly on the sample size $n$. Without norm
 
 ---
 
-### Question 2: In One-Class SVM, what is the geometric and statistical meaning of the parameter $\nu \in (0, 1]$? How does changing $\nu$ affect the dual optimization problem and the number of support vectors?
+#### Question 2: In One-Class SVM, what is the geometric and statistical meaning of the parameter $\nu \in (0, 1]$? How does changing $\nu$ affect the dual optimization problem and the number of support vectors?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -850,7 +866,7 @@ Increasing $\nu$ forces the optimizer to treat a larger fraction of training poi
 
 ---
 
-### Question 3: Explain the concepts of "swamping" and "masking" in anomaly detection. How does the subsampling mechanism in Isolation Forest address both problems simultaneously?
+#### Question 3: Explain the concepts of "swamping" and "masking" in anomaly detection. How does the subsampling mechanism in Isolation Forest address both problems simultaneously?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -871,7 +887,7 @@ Isolation Forest resolves both phenomena by constructing each tree on a small ra
 
 ---
 
-### Question 4: An engineer suggests replacing the axis-aligned splits in Isolation Forest with PCA projections prior to tree construction. Will this solve the "slicing artifact" problem along diagonal manifolds? Compare this to Extended Isolation Forest (EIF).
+#### Question 4: An engineer suggests replacing the axis-aligned splits in Isolation Forest with PCA projections prior to tree construction. Will this solve the "slicing artifact" problem along diagonal manifolds? Compare this to Extended Isolation Forest (EIF).
 
 <details>
 <summary>Show Model Answer</summary>
@@ -897,7 +913,7 @@ Because hyperplanes are oriented at arbitrary continuous angles at every interna
 
 ---
 
-### Question 5: You are tasked with architecting a real-time anomaly detection engine for an API handling 50,000 requests per second with a P99 latency SLA of 10ms. Evaluate the architectural feasibility of Isolation Forest vs One-Class SVM for this requirement.
+#### Question 5: You are tasked with architecting a real-time anomaly detection engine for an API handling 50,000 requests per second with a P99 latency SLA of 10ms. Evaluate the architectural feasibility of Isolation Forest vs One-Class SVM for this requirement.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -939,24 +955,6 @@ For an SLA of 10ms at 50,000 RPS, **Isolation Forest is architecturally feasible
 > - [ ] Switch to Extended Isolation Forest (EIF) with random oblique hyperplanes $(x - p) \cdot n < 0$ if axis-aligned ghost artifacts appear
 > - [ ] Standardize all features (`StandardScaler`) before fitting OC-SVM, and cap $N \le 50\text{K}$
 > - [ ] Compile iForest ensembles with `treelite` / ONNX for sub-millisecond high-RPS API scoring
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does subsampling ($\psi = 256$) improve Isolation Forest accuracy compared to training on the full dataset ($N = 10^6$)?**  
-> Full-dataset training suffers from *swamping* (dense clusters overlapping sparse normal points) and *masking* (dense clusters of coordinated anomalies hiding each other, increasing their path length $\mathbb{E}(h(x))$). Subsampling $\psi = 256$ points reduces local noise and breaks up anomaly clusters so rare points are isolated in 1–2 splits near the root, while keeping training $\mathcal{O}(T \psi \log \psi)$ independent of $N$.
-
-> [!interview]
-> **What does the hyperparameter $\nu \in (0, 1]$ control in a One-Class SVM?**  
-> $\nu$ simultaneously acts as an **upper bound** on the fraction of training points allowed to fall outside the margin ($\xi_i > 0$, training outliers) and a **lower bound** on the fraction of training points that become support vectors ($\alpha_i > 0$). Setting $\nu = 0.05$ encodes a prior of at most $5\%$ training outliers.
-
-> [!interview]
-> **You need to score 50,000 API requests/sec with a P99 latency SLA under 10ms. Compare Isolation Forest vs. One-Class SVM.**  
-> Isolation Forest ($T=100$, $\psi=256$, $h_{\text{max}}=8$) requires at most $800$ float comparisons per request ($< 15\ \mu\text{s}$ compiled via `treelite`), easily meeting 50K RPS. One-Class SVM with $N_{SV}=5{,}000$ and $D=30$ requires $150{,}000$ MACs plus $5{,}000$ `exp()` calls per request ($\sim 2.5$–$5\text{ ms}$), making it architecturally infeasible at 50K RPS.
-
----
 
 ## Quiz
 

@@ -244,7 +244,7 @@ Things to try:
 - **Make malignant tumours 1% of those tested, threshold 0.50.** Recall is still 0.958, but precision is 0.535: 96 caught for 83 false alarms. At threshold 0.10 precision is 0.106.
 - **At 0.1% malignant,** threshold 0.50 gives 10 caught and 84 false alarms, a precision of 0.102.
 
-## 1. Architectural Mental Model: From Predictions to a Number
+## 1. How it works: From Predictions to a Number
 
 ### The Confusion Matrix
 
@@ -310,7 +310,7 @@ $$\mathrm{MAE}=\frac{1}{n}\sum|e_i|,\qquad \mathrm{RMSE}=\sqrt{\frac{1}{n}\sum e
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Choosing the Metric From the Decision
 
@@ -1260,7 +1260,7 @@ A payments company has 100,000 transactions a day, about 0.2% of them fraudulent
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A model has accuracy 0.998 on a data set with 0.2% positives. What is your first question?</strong></summary>
 
@@ -1302,7 +1302,7 @@ It reduced a few large errors at the cost of slightly larger typical errors (or 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Your fraud model has 99.7% accuracy. Is that good?
@@ -1325,8 +1325,6 @@ It reduced a few large errors at the cost of slightly larger typical errors (or 
 - Either way, say which you quote, and report the base rate and a baseline.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

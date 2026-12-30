@@ -429,7 +429,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Peeking & Sample Ratio Mismatch (SRM):** Never terminate a fixed-horizon A/B test early when a live dashboard hits $p < 0.05$, and never analyze results from an imbalanced split (e.g., 48,000 vs. 52,000 on a 50/50 test, $p_{\text{SRM}} < 0.001$). Peeking turns noise into \$14M false positives, while SRM means selection bias has already corrupted both arms.
@@ -499,9 +499,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: What is a Sample Ratio Mismatch (SRM), how do you detect it mathematically, and what are its most common root causes in ML systems?
+### Core questions
+
+> [!interview]
+> **Why does continuous peeking at live A/B test $p$-values cause false positives, and how do you fix it?**  
+> Classical fixed-horizon $p$-values are valid only when evaluated once at the pre-computed sample size $N$. Inspecting daily as data streams in tests repeated random fluctuations, inflating Type I error from 5% to 35–40%. Fix it using Sequential Testing (Wald's SPRT) or Alpha Spending Functions (O'Brien-Fleming / Pocock), which adjust stopping boundaries so overall $\alpha \le 0.05$.
+
+> [!interview]
+> **What is a SUTVA violation in two-sided marketplaces (like ride-hailing or food delivery), and how do you experiment safely?**  
+> SUTVA assumes one unit's treatment doesn't affect another unit's outcome. In a two-sided marketplace, an aggressive treatment dispatch model consumes shared drivers and starves nearby control users, artificially deflating control conversion and creating a fake lift ($\hat{\tau} = \tau_{true} + \Delta_{interference}$). Resolve it with **Geo-Cluster Randomization** (city-level) or **Switchback Testing** (alternating time blocks with buffer periods).
+
+> [!interview]
+> **When should an experimentation platform use Bonferroni (FWER) vs. Benjamini-Hochberg (FDR)?**  
+> Bonferroni ($\alpha^* = \alpha / M$) controls Family-Wise Error Rate—the probability of *even one* false positive—making it very conservative; use it for high-stakes medical, legal, or safety-critical gates. Benjamini-Hochberg ($p_{(k)} \le \frac{k}{M}Q$) controls the expected *proportion* of false discoveries, preserving statistical power for MLOps dashboards tracking dozens of engagement and slice metrics.
+
+### Advanced: senior drills
+
+#### Question 1: What is a Sample Ratio Mismatch (SRM), how do you detect it mathematically, and what are its most common root causes in ML systems?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -527,7 +543,7 @@ If the resulting $p\text{-value} < 0.001$ (corresponding to $\chi^2 > 10.83$), a
 
 ---
 
-### Question 2: In a two-sided marketplace (e.g., Uber, DoorDash), how do you design an online experiment that eliminates SUTVA interference bias?
+#### Question 2: In a two-sided marketplace (e.g., Uber, DoorDash), how do you design an online experiment that eliminates SUTVA interference bias?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -549,7 +565,7 @@ In two-sided marketplaces, standard user-level randomization violates SUTVA beca
 
 ---
 
-### Question 3: How does Wald's Sequential Probability Ratio Test (SPRT) solve the "Peeking Problem" in continuous A/B testing?
+#### Question 3: How does Wald's Sequential Probability Ratio Test (SPRT) solve the "Peeking Problem" in continuous A/B testing?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -576,7 +592,7 @@ This guarantees that product teams can inspect the sequential likelihood ratio c
 
 ---
 
-### Question 4: What is the difference between Family-Wise Error Rate (FWER) and False Discovery Rate (FDR)? When should an MLOps platform use Bonferroni vs Benjamini-Hochberg?
+#### Question 4: What is the difference between Family-Wise Error Rate (FWER) and False Discovery Rate (FDR)? When should an MLOps platform use Bonferroni vs Benjamini-Hochberg?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -604,7 +620,7 @@ $$\text{FDR} = \mathbb{E}\left[ \frac{V}{\max(R, 1)} \right]$$
 
 ---
 
-### Question 5: How do you design an automated Experimentation Circuit Breaker that protects downstream microservices from model latency degradation?
+#### Question 5: How do you design an automated Experimentation Circuit Breaker that protects downstream microservices from model latency degradation?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -651,7 +667,7 @@ An Experimentation Circuit Breaker operates at the ingress proxy / service mesh 
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python **A/B Power Calculator, SRM Chi-Square Check, and Benjamini-Hochberg FDR Filter**:
 
@@ -679,24 +695,6 @@ for k, p in enumerate(p_vals, 1):
         max_k = k
 print(f"BH FDR discoveries (Q={Q}): {max_k}/{M} metrics significant (threshold={p_vals[max_k-1] if max_k else None})")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does continuous peeking at live A/B test $p$-values cause false positives, and how do you fix it?**  
-> Classical fixed-horizon $p$-values are valid only when evaluated once at the pre-computed sample size $N$. Inspecting daily as data streams in tests repeated random fluctuations, inflating Type I error from 5% to 35–40%. Fix it using Sequential Testing (Wald's SPRT) or Alpha Spending Functions (O'Brien-Fleming / Pocock), which adjust stopping boundaries so overall $\alpha \le 0.05$.
-
-> [!interview]
-> **What is a SUTVA violation in two-sided marketplaces (like ride-hailing or food delivery), and how do you experiment safely?**  
-> SUTVA assumes one unit's treatment doesn't affect another unit's outcome. In a two-sided marketplace, an aggressive treatment dispatch model consumes shared drivers and starves nearby control users, artificially deflating control conversion and creating a fake lift ($\hat{\tau} = \tau_{true} + \Delta_{interference}$). Resolve it with **Geo-Cluster Randomization** (city-level) or **Switchback Testing** (alternating time blocks with buffer periods).
-
-> [!interview]
-> **When should an experimentation platform use Bonferroni (FWER) vs. Benjamini-Hochberg (FDR)?**  
-> Bonferroni ($\alpha^* = \alpha / M$) controls Family-Wise Error Rate—the probability of *even one* false positive—making it very conservative; use it for high-stakes medical, legal, or safety-critical gates. Benjamini-Hochberg ($p_{(k)} \le \frac{k}{M}Q$) controls the expected *proportion* of false discoveries, preserving statistical power for MLOps dashboards tracking dozens of engagement and slice metrics.
-
----
 
 ## Quiz
 

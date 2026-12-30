@@ -228,7 +228,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Labels on Top of Arrays
+## 1. How it works: Labels on Top of Arrays
 
 ### Series and DataFrame
 
@@ -284,7 +284,7 @@ flowchart TD
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Reading CSV Safely
 
@@ -1334,7 +1334,7 @@ A churn model's training data arrives every week as a CSV export from a CRM. Aft
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: After a join, many rows have NaN in the joined columns although the ids look the same. What do you check first?</strong></summary>
 
@@ -1374,7 +1374,7 @@ A missing value cannot be stored in `int64`, so a column of integers with gaps i
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > You are handed a CSV export to train a model on. What do you do before any modelling?
@@ -1397,8 +1397,6 @@ A missing value cannot be stored in `int64`, so a column of integers with gaps i
 - Assignment should go through one `.loc` call; chained assignment does nothing under Copy-on-Write.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

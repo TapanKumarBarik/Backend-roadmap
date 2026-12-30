@@ -735,7 +735,7 @@ CAPSTONE PLATFORM DEMONSTRATION COMPLETED SUCCESSFULLY
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Silent `QueueFull` Drops & Blocking Disk I/O:** Never swallow `QueueFull` with `pass` without incrementing a Prometheus drop counter, and never run synchronous file/S3 writes or $O(N\log N)$ KS-tests inside the FastAPI inference event loop. Decouple telemetry I/O to background threads/daemons and verify Envoy config hashes via bidirectional webhooks on rollback.
@@ -818,9 +818,25 @@ $$\text{Completeness Ratio} = \frac{N_{\text{observed}}}{\lambda_{\text{expected
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How do you architect an end-to-end MLOps serving and monitoring platform that achieves sub-10ms P99 inference while logging 100% of rich feature telemetry to a data lakehouse?
+### Core questions
+
+> [!interview]
+> **How do you size an asynchronous telemetry ring buffer for a 10,000 QPS serving tier, and what happens when S3 slows down?**  
+> By Little's Law ($L = \lambda W$), with $\lambda_{\text{peak}} = 10,000$ QPS and flush interval $T_{\text{flush}} = 5\text{s}$, you need at least $B_{\text{queue}} = 50,000$ slots ($\approx 12.8\text{MB}$ at 256 bytes/record). If S3 stalls, $W$ grows and the bounded queue fills; use non-blocking `put_nowait()` to drop excess telemetry, increment a Prometheus `telemetry_dropped_total` alert counter, and never block inference or OOM the pod.
+
+> [!interview]
+> **How does your drift sentinel decide between triggering automated retraining vs. blocking retraining and paging Data Engineering?**  
+> Run a two-tier diagnostic: first evaluate Pandera data integrity contracts (null rates, domain bounds like `price >= 0`, registered categorical tokens). If any contract fails, classify it as an **upstream pipeline bug**, hard-stop retraining so corrupted data isn't baked into weights, and page Data Engineering. Only when 100% of integrity contracts pass AND Bonferroni-corrected drift breaches ($p_{\text{KS}} < \alpha/d \land \text{PSI} \ge 0.20$) do you trigger Continuous Training.
+
+> [!interview]
+> **When should you deploy NVIDIA Triton Inference Server vs. vLLM / TensorRT-LLM?**  
+> Triton excels at stateless vision, tabular, embedding, and multi-model ensembles using request-level dynamic batching. vLLM / TensorRT-LLM is purpose-built for stateful autoregressive LLMs using **continuous (iteration-level) batching** and **PagedAttention** to cut KV-cache fragmentation by ~96%. In enterprise fleets, you can unify both by running vLLM as a Triton backend.
+
+### Advanced: senior drills
+
+#### Question 1: How do you architect an end-to-end MLOps serving and monitoring platform that achieves sub-10ms P99 inference while logging 100% of rich feature telemetry to a data lakehouse?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -846,7 +862,7 @@ Achieving sub-10ms P99 inference while capturing full telemetry requires **compl
 
 ---
 
-### Question 2: In an automated continuous retraining architecture, how do you prevent the "Retraining Feedback Cascade" where a retrained model destabilizes downstream systems?
+#### Question 2: In an automated continuous retraining architecture, how do you prevent the "Retraining Feedback Cascade" where a retrained model destabilizes downstream systems?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -871,7 +887,7 @@ $$\mathcal{L}_{\text{prox}}(\theta) = \mathcal{L}(D; \theta) + \frac{\lambda_{\t
 
 ---
 
-### Question 3: How do you design a graceful degradation strategy when the primary real-time ML feature store (e.g., Feast / Redis) suffers a complete network outage?
+#### Question 3: How do you design a graceful degradation strategy when the primary real-time ML feature store (e.g., Feast / Redis) suffers a complete network outage?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -894,7 +910,7 @@ A resilient MLOps serving engine must never allow an external database dependenc
 
 ---
 
-### Question 4: How do you mathematically and architecturally determine whether an observed statistical drift requires immediate automated retraining versus manual data engineering investigation?
+#### Question 4: How do you mathematically and architecturally determine whether an observed statistical drift requires immediate automated retraining versus manual data engineering investigation?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -936,7 +952,7 @@ $$\text{PSI}(X_j) > 0.20 \quad \text{and} \quad p_{\text{KS}} < \frac{\alpha}{D}
 
 ---
 
-### Question 5: What are the trade-offs of deploying Triton Inference Server with dynamic batching versus deploying specialized LLM serving engines like vLLM / TensorRT-LLM?
+#### Question 5: What are the trade-offs of deploying Triton Inference Server with dynamic batching versus deploying specialized LLM serving engines like vLLM / TensorRT-LLM?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -979,7 +995,7 @@ While both systems execute high-performance inference, they are optimized for fu
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python **Little's Law Buffer Sizer, Availability Calculator, and Two-Tier Drift Triage Engine**:
 
@@ -1013,24 +1029,6 @@ print("Case A (nulls=True):", triage(False, 0.0001, 0.54))
 print("Case B (valid, shifted):", triage(True, 0.0002, 0.28))
 print("Case C (valid, mild):", triage(True, 0.0020, 0.12))
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How do you size an asynchronous telemetry ring buffer for a 10,000 QPS serving tier, and what happens when S3 slows down?**  
-> By Little's Law ($L = \lambda W$), with $\lambda_{\text{peak}} = 10,000$ QPS and flush interval $T_{\text{flush}} = 5\text{s}$, you need at least $B_{\text{queue}} = 50,000$ slots ($\approx 12.8\text{MB}$ at 256 bytes/record). If S3 stalls, $W$ grows and the bounded queue fills; use non-blocking `put_nowait()` to drop excess telemetry, increment a Prometheus `telemetry_dropped_total` alert counter, and never block inference or OOM the pod.
-
-> [!interview]
-> **How does your drift sentinel decide between triggering automated retraining vs. blocking retraining and paging Data Engineering?**  
-> Run a two-tier diagnostic: first evaluate Pandera data integrity contracts (null rates, domain bounds like `price >= 0`, registered categorical tokens). If any contract fails, classify it as an **upstream pipeline bug**, hard-stop retraining so corrupted data isn't baked into weights, and page Data Engineering. Only when 100% of integrity contracts pass AND Bonferroni-corrected drift breaches ($p_{\text{KS}} < \alpha/d \land \text{PSI} \ge 0.20$) do you trigger Continuous Training.
-
-> [!interview]
-> **When should you deploy NVIDIA Triton Inference Server vs. vLLM / TensorRT-LLM?**  
-> Triton excels at stateless vision, tabular, embedding, and multi-model ensembles using request-level dynamic batching. vLLM / TensorRT-LLM is purpose-built for stateful autoregressive LLMs using **continuous (iteration-level) batching** and **PagedAttention** to cut KV-cache fragmentation by ~96%. In enterprise fleets, you can unify both by running vLLM as a Triton backend.
-
----
 
 ## Quiz
 

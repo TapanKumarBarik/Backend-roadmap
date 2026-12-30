@@ -299,7 +299,7 @@ At each iteration $m$, a random subsample of the training data $\tilde{\mathcal{
 
 ---
 
-## 2. Systematic Reference & Comparison Grids
+## 2. Comparing the approaches
 
 ### 2.1 Loss Functions in GBDT
 
@@ -662,8 +662,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Using raw pseudo-residual leaf means for classification or updating raw probabilities directly.** Raw leaf means of $y_i - p_i$ ignore the logistic Hessian $\sum p_i(1-p_i)$, severely under-stepping updates near $p \in (0, 1)$ and miscalibrating predicted probabilities, while additive updates in $[0, 1]$ probability space violate convexity and boundary constraints.
 
@@ -694,9 +693,25 @@ When implementing custom feature generation (e.g., using out-of-fold GBDT leaf i
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: MSE Split Criterion for Arbitrary Loss Functions
+### Core questions
+
+> [!interview]
+> **Why does GBDT fit a regression tree to pseudo-residuals $y_i - p_i$ in binary classification, and why must the raw leaf means be replaced?**  
+> The CART regression tree uses MSE variance reduction on $r_{im} = y_i - p_i$ purely to partition the feature space into regions $R_{jm}$. However, the raw leaf mean $\frac{1}{|R_{jm}|}\sum r_i$ is only a first-order gradient step without curvature scaling. Replacing it with the Newton-Raphson step $\gamma_{jm} = \frac{\sum (y_i - p_i)}{\sum p_i(1-p_i)}$ scales the log-odds update by the inverse Hessian, ensuring proper probability calibration and fast convergence.
+
+> [!interview]
+> **Why do binary classification GBDTs operate in log-odds space $F(x) \in \mathbb{R}$ instead of directly adding trees in probability space $[0, 1]$?**  
+> Probabilities are constrained to $[0, 1]$, so adding tree outputs directly can push predictions above $1$ or below $0$ and makes the objective non-convex. Parameterizing logits $F(x) \in \mathbb{R}$ and mapping via $\sigma(F(x))$ keeps the additive space unconstrained and makes the Log-Loss strictly convex in $F(x)$.
+
+> [!interview]
+> **What is the role of the shrinkage parameter $\nu$ (learning rate) in GBDT, and how does it interact with `n_estimators`?**  
+> Shrinkage scales each tree's leaf update by $\nu \in (0, 1]$ (typically $0.01$–$0.1$), preventing any single tree from overshooting along noisy gradient directions. Smaller $\nu$ requires proportionally more trees $M$ to reach the minimum validation loss, but consistently yields lower generalization error.
+
+### Advanced: senior drills
+
+#### Question 1: MSE Split Criterion for Arbitrary Loss Functions
 *When optimizing binary classification under Log-Loss or robust regression under Huber loss, why does Friedman's GBDT use Mean Squared Error (MSE) to find tree split thresholds, rather than the true loss function?*
 
 <details>
@@ -715,7 +730,7 @@ Decoupling the search enables $O(d \cdot N \log N)$ fast CART splitting algorith
 
 ---
 
-### Question 2: Derivation of the Binary Classification Leaf Update
+#### Question 2: Derivation of the Binary Classification Leaf Update
 *Derive the Newton-Raphson one-step leaf update formula $\gamma_{jm} = \frac{\sum r_i}{\sum p_i(1 - p_i)}$ from a second-order Taylor expansion of Bernoulli deviance.*
 
 <details>
@@ -749,7 +764,7 @@ $$\gamma \sum_{x_i \in R_{jm}} p_i(1 - p_i) = \sum_{x_i \in R_{jm}} r_i \implies
 
 ---
 
-### Question 3: Shrinkage as Functional $L_2$ Regularization
+#### Question 3: Shrinkage as Functional $L_2$ Regularization
 *Why does multiplying tree leaf outputs by shrinkage parameter $\nu \in (0, 1]$ reduce overfitting? How does it differ fundamentally from post-hoc $L_2$ weight regularization?*
 
 <details>
@@ -772,7 +787,7 @@ Unlike post-hoc $L_2$ weight decay (which penalizes large coefficient magnitudes
 
 ---
 
-### Question 4: Stochastic Gradient Boosting vs. Bagging
+#### Question 4: Stochastic Gradient Boosting vs. Bagging
 *Explain the differences between Stochastic Gradient Boosting (row subsampling without replacement) and Bagging (Random Forest bootstrap sampling with replacement). Why does row subsampling in GBDT typically cause divergence if shrinkage $\nu$ is set to 1.0?*
 
 <details>
@@ -790,8 +805,6 @@ If $\nu = 1.0$, tree $m$ updates predictions to eliminate residuals completely o
 Setting $\nu \le 0.1$ dampens this stochastic shock, ensuring that the ensemble only absorbs the expectation of the gradient across random subsamples rather than overfitting individual batch noise.
 
 </details>
-
----
 
 ## Module Summary & Key Takeaways
 
@@ -852,22 +865,6 @@ for m in range(1, 4):
             F[i] += lr * gamma
     print(f"Iter {m}: LogLoss={log_loss(ys, F):.4f}, probs={[round(sigmoid(f), 3) for f in F]}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does GBDT fit a regression tree to pseudo-residuals $y_i - p_i$ in binary classification, and why must the raw leaf means be replaced?**  
-> The CART regression tree uses MSE variance reduction on $r_{im} = y_i - p_i$ purely to partition the feature space into regions $R_{jm}$. However, the raw leaf mean $\frac{1}{|R_{jm}|}\sum r_i$ is only a first-order gradient step without curvature scaling. Replacing it with the Newton-Raphson step $\gamma_{jm} = \frac{\sum (y_i - p_i)}{\sum p_i(1-p_i)}$ scales the log-odds update by the inverse Hessian, ensuring proper probability calibration and fast convergence.
-
-> [!interview]
-> **Why do binary classification GBDTs operate in log-odds space $F(x) \in \mathbb{R}$ instead of directly adding trees in probability space $[0, 1]$?**  
-> Probabilities are constrained to $[0, 1]$, so adding tree outputs directly can push predictions above $1$ or below $0$ and makes the objective non-convex. Parameterizing logits $F(x) \in \mathbb{R}$ and mapping via $\sigma(F(x))$ keeps the additive space unconstrained and makes the Log-Loss strictly convex in $F(x)$.
-
-> [!interview]
-> **What is the role of the shrinkage parameter $\nu$ (learning rate) in GBDT, and how does it interact with `n_estimators`?**  
-> Shrinkage scales each tree's leaf update by $\nu \in (0, 1]$ (typically $0.01$–$0.1$), preventing any single tree from overshooting along noisy gradient directions. Smaller $\nu$ requires proportionally more trees $M$ to reach the minimum validation loss, but consistently yields lower generalization error.
 
 ---
 

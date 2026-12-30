@@ -610,7 +610,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Non-Invertible MA Roots & Common Factor Cancellation:** Disabling root-checking constraints allows $|\theta_1| > 1$ (causing recursive innovation estimates $\hat{\epsilon}_t$ to diverge with alternating signs), while fitting excessive $(p, q)$ orders introduces nearly identical AR/MA factors that cancel out and flatten the log-likelihood Hessian.
@@ -635,15 +635,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Mathematical Invertibility and Historical Shock Recovery
+### Core questions
+
+> [!interview]
+> **What does it mean for an MA(1) model to be non-invertible, and what breaks in production if you deploy one?**  
+> An $\text{MA}(1)$ model $Y_t = (1 + \theta B)\epsilon_t$ is non-invertible when $|\theta| \ge 1$ (root $z = -1/\theta$ lies inside or on the unit circle). Reconstructing unobserved shocks $\epsilon_t = \sum_{j=0}^\infty (-\theta)^j Y_{t-j}$ then fails to converge, causing historical errors to receive exponentially growing alternating weights—producing violent forecast oscillations in multi-step serving.
+
+> [!interview]
+> **Why does the Ljung-Box test subtract $p + q$ from the degrees of freedom?**  
+> We test estimated residuals $\hat{\epsilon}_t$ rather than true innovations $\epsilon_t$. Fitting $(p + q)$ ARMA parameters by MLE/CSS imposes $p + q$ linear constraints that force early residual autocorrelations toward zero, restricting $[\sqrt{N}\hat{r}_1, \dots, \sqrt{N}\hat{r}_K]^T$ to a $(K - p - q)$-dimensional subspace. Using $\chi^2(K)$ instead of $\chi^2(K - p - q)$ inflates $p$-values and hides under-fitting.
+
+> [!interview]
+> **How do you diagnose and fix common root cancellation in an $\text{ARMA}(2, 2)$ fit?**  
+> Factor both $\Phi(B)$ and $\Theta(B)$ into linear roots $(1 - r_i B)$. If an AR root and an MA root nearly match (e.g., $(1 - 0.22 B)$ and $(1 - 0.20 B)$), they cancel in $\Phi(B)^{-1}\Theta(B)$, creating a flat likelihood ridge and huge parameter standard errors. Reduce the order to $\text{ARMA}(1, 1)$ and verify the information matrix condition number drops sharply.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Invertibility and Historical Shock Recovery
 **Prompt:** "What is the exact mathematical definition of invertibility for an $\text{ARMA}(p, q)$ model? What practical computational disaster happens inside a Kalman filter or Conditional Sum of Squares routine if the moving average polynomial has a root $|z| < 1$?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "An $\text{ARMA}(p, q)$ process $\Phi(B)Y_t = \Theta(B)\epsilon_t$ is **invertible** if and only if all complex roots of the Moving Average characteristic polynomial:
 
 $$\Theta(z) = 1 + \theta_1 z + \theta_2 z^2 + \dots + \theta_q z^q = 0$$
@@ -670,13 +686,13 @@ Consider an $\text{MA}(1)$ component with $\theta = 2.0$. The root is $z = -1/2 
 
 ---
 
-### Question 2: Why Ljung-Box Portmanteau Test Adjusts Degrees of Freedom
+#### Question 2: Why Ljung-Box Portmanteau Test Adjusts Degrees of Freedom
 **Prompt:** "In the Ljung-Box test statistic $Q^* = N(N+2)\sum_{k=1}^K \frac{r_k^2}{N-k}$, why must the degrees of freedom for the reference Chi-Square distribution be adjusted to $K - p - q$ instead of $K$?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "The degrees of freedom adjustment directly accounts for the fact that the test is evaluated on **estimated residuals $\hat{\epsilon}_t$**, rather than true unobserved white noise shocks $\epsilon_t$.
 
 1. **True Innovations vs. Fitted Residuals:**
@@ -694,7 +710,7 @@ Consider an $\text{MA}(1)$ component with $\theta = 2.0$. The root is $z = -1/2 
 
 ---
 
-### Question 3: Common Root Cancellation in ARMA Parameter Estimation
+#### Question 3: Common Root Cancellation in ARMA Parameter Estimation
 **Prompt:** "An automated AutoML system fits an $\text{ARMA}(2, 2)$ model to a daily CPU utilization metric and converges on:
 $$(1 - 0.85 B + 0.14 B^2) Y_t = (1 - 0.70 B + 0.10 B^2) \epsilon_t$$
 How do you diagnose and refactor this model before deploying it to production?"
@@ -702,7 +718,7 @@ How do you diagnose and refactor this model before deploying it to production?"
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "This is a classic manifestation of **Polynomial Redundancy (Common Root Cancellation)**.
 
 **Step 1: Factor the AR Polynomial $\Phi(B)$:**
@@ -735,7 +751,7 @@ $$\frac{\Phi(B)}{\Theta(B)} \approx \frac{(1 - 0.626 B)(1 - 0.20 B)}{(1 - 0.50 B
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -770,24 +786,6 @@ print(f"Asymptotic mean mu = c/(1-phi) = {long_run_mean:.2f}")
 > - [ ] Verify $d + D \le 2$ in practice to prevent over-differencing and MA unit roots
 > - [ ] Run Ljung-Box at multiple lags ($K = 10, 20$) with $\text{df} = K - p - q - P - Q$
 > - [ ] Gate deep-learning models against a regularized SARIMA baseline in walk-forward CV
-
----
-
-## Interview questions
-
-> [!interview]
-> **What does it mean for an MA(1) model to be non-invertible, and what breaks in production if you deploy one?**  
-> An $\text{MA}(1)$ model $Y_t = (1 + \theta B)\epsilon_t$ is non-invertible when $|\theta| \ge 1$ (root $z = -1/\theta$ lies inside or on the unit circle). Reconstructing unobserved shocks $\epsilon_t = \sum_{j=0}^\infty (-\theta)^j Y_{t-j}$ then fails to converge, causing historical errors to receive exponentially growing alternating weights—producing violent forecast oscillations in multi-step serving.
-
-> [!interview]
-> **Why does the Ljung-Box test subtract $p + q$ from the degrees of freedom?**  
-> We test estimated residuals $\hat{\epsilon}_t$ rather than true innovations $\epsilon_t$. Fitting $(p + q)$ ARMA parameters by MLE/CSS imposes $p + q$ linear constraints that force early residual autocorrelations toward zero, restricting $[\sqrt{N}\hat{r}_1, \dots, \sqrt{N}\hat{r}_K]^T$ to a $(K - p - q)$-dimensional subspace. Using $\chi^2(K)$ instead of $\chi^2(K - p - q)$ inflates $p$-values and hides under-fitting.
-
-> [!interview]
-> **How do you diagnose and fix common root cancellation in an $\text{ARMA}(2, 2)$ fit?**  
-> Factor both $\Phi(B)$ and $\Theta(B)$ into linear roots $(1 - r_i B)$. If an AR root and an MA root nearly match (e.g., $(1 - 0.22 B)$ and $(1 - 0.20 B)$), they cancel in $\Phi(B)^{-1}\Theta(B)$, creating a flat likelihood ridge and huge parameter standard errors. Reduce the order to $\text{ARMA}(1, 1)$ and verify the information matrix condition number drops sharply.
-
----
 
 ## Quiz
 

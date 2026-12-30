@@ -577,7 +577,7 @@ print(f"Mean In-Batch InfoNCE Loss: {total_loss / len(users):.4f}")
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 The "False Negatives" Curse in Dense In-Batch Sampling
 * **Symptom**: Model training stalls; embeddings collapse onto low-dimensional planar manifolds, failing to recommend complementary products.
@@ -649,9 +649,25 @@ This brute-force linear search exhausted CPU memory bus bandwidth and L3 caches,
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: Why must the User Tower and Item Tower representations decouple into a strict inner product $\langle u(x), v(y) \rangle$ rather than feeding both feature sets into a unified deep neural network?
+### Core questions
+
+> [!interview]
+> **Why must User and Item Towers communicate only via a final inner product $\langle \mathbf{u}(x), \mathbf{v}(y) \rangle$?**  
+> Feeding user and item features into a joint MLP would require running $N = 10^8$ neural forward passes per query. Restricting the interaction to an inner product lets all item vectors $\mathbf{v}(y)$ be precomputed offline into an `ANN` index, so online serving runs only one User Tower pass plus an $\mathcal{O}(\log N)$ vector lookup.
+
+> [!interview]
+> **Why is log-frequency correction ($-\log p_j$) critical in in-batch negative sampling?**  
+> In-batch negatives are drawn proportional to streaming item frequency $p_j$. Without correction, popular items appear as negatives in nearly every batch and receive massive negative gradients, pushing them away from all users. Subtracting $\log p_j$ from the logits debias the softmax toward true pointwise mutual information.
+
+> [!interview]
+> **How do you choose between `HNSW` and `IVF-PQ` for a production vector store?**  
+> Use `HNSW` when the catalog fits in RAM ($\le 10^7$ items), sub-$5\text{ ms}$ P99 latency is required, and $>95\%$ recall is critical. Use `IVF-PQ` when scaling to $10^8\text{--}10^9$ vectors under tight RAM budgets, trading $5\%$ quantization recall loss for $8\text{--}32\times$ memory compression.
+
+### Advanced: senior drills
+
+#### Question 1: Why must the User Tower and Item Tower representations decouple into a strict inner product $\langle u(x), v(y) \rangle$ rather than feeding both feature sets into a unified deep neural network?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -673,7 +689,7 @@ the scoring function becomes an inner product in a metric vector space. This yie
 
 ---
 
-### Question 2: In Two-Tower models trained with in-batch negatives, why is log-frequency correction mathematically necessary, and how does it prevent popularity bias?
+#### Question 2: In Two-Tower models trained with in-batch negatives, why is log-frequency correction mathematically necessary, and how does it prevent popularity bias?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -706,7 +722,7 @@ This correction guarantees that the learned vector dot products approximate the 
 
 ---
 
-### Question 3: What are the fundamental differences between HNSW and IVF-PQ vector indexes, and how do you choose between them for production retrieval?
+#### Question 3: What are the fundamental differences between HNSW and IVF-PQ vector indexes, and how do you choose between them for production retrieval?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -730,7 +746,7 @@ HNSW and IVF-PQ represent distinct engineering trade-offs between search latency
 
 ---
 
-### Question 4: How do you handle real-time contextual features (e.g., current device, battery level, local weather, immediate session query) in a Two-Tower retrieval architecture?
+#### Question 4: How do you handle real-time contextual features (e.g., current device, battery level, local weather, immediate session query) in a Two-Tower retrieval architecture?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -770,24 +786,6 @@ Real-time contextual features represent dynamic variables that cannot be precomp
 > - [ ] Strip all brute-force debug fallbacks from production runtime binaries
 > - [ ] Defragment HNSW indexes periodically if items are dynamically tombstoned/deleted
 > - [ ] Enforce strict Stage 1 RPC timeouts ($\le 15\text{ ms}$) with cached fallback
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why must User and Item Towers communicate only via a final inner product $\langle \mathbf{u}(x), \mathbf{v}(y) \rangle$?**  
-> Feeding user and item features into a joint MLP would require running $N = 10^8$ neural forward passes per query. Restricting the interaction to an inner product lets all item vectors $\mathbf{v}(y)$ be precomputed offline into an `ANN` index, so online serving runs only one User Tower pass plus an $\mathcal{O}(\log N)$ vector lookup.
-
-> [!interview]
-> **Why is log-frequency correction ($-\log p_j$) critical in in-batch negative sampling?**  
-> In-batch negatives are drawn proportional to streaming item frequency $p_j$. Without correction, popular items appear as negatives in nearly every batch and receive massive negative gradients, pushing them away from all users. Subtracting $\log p_j$ from the logits debias the softmax toward true pointwise mutual information.
-
-> [!interview]
-> **How do you choose between `HNSW` and `IVF-PQ` for a production vector store?**  
-> Use `HNSW` when the catalog fits in RAM ($\le 10^7$ items), sub-$5\text{ ms}$ P99 latency is required, and $>95\%$ recall is critical. Use `IVF-PQ` when scaling to $10^8\text{--}10^9$ vectors under tight RAM budgets, trading $5\%$ quantization recall loss for $8\text{--}32\times$ memory compression.
-
----
 
 ## Quiz
 

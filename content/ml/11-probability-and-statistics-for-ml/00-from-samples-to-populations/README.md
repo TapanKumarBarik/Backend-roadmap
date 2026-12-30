@@ -44,7 +44,7 @@ This module separates the two, gives you the formula for the noise, and uses a f
 
 ---
 
-## 1. Architectural Mental Model: Population, Frame, Sample, Estimate
+## 1. How it works: Population, Frame, Sample, Estimate
 
 > [!model]
 > Think of sampling as **casting a net into a lake**: the *population* is every fish in the lake, the *sampling frame* is the depth where your net can reach, and *non-response* is the fish that slip through the mesh. Making the net bigger (more rows) only reduces luck-of-the-draw noise; it never catches fish swimming outside the net's reach.
@@ -92,7 +92,7 @@ A rough **95% range** for the truth is the estimate plus or minus $1.96\,SE$. It
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Noise Against Bias
 
@@ -749,7 +749,7 @@ people whose outcome is seen: 43.0%
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A dashboard shows 4.1% conversion from 2 million sessions, with a tiny error bar. Do you trust it?</strong></summary>
 
@@ -789,7 +789,24 @@ The noise is small, but the test set may not represent the future: customers, pr
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
+
+### Core questions
+
+> [!interview]
+> **A dashboard reports a 4.1% conversion rate across 2 million sessions with a tiny error bar ($\pm 0.03\%$). Why might this number still be untrustworthy?**  
+> Sampling error shrinks with $1/\sqrt{n}$, so 2 million rows produce a tiny standard error, but the error bar only measures random draw variation. If the tracking script missed ad-blocker users, mobile webview traffic, or bounced sessions before firing, the 4.1% suffers from coverage/measurement bias that no increase in $n$ can fix.
+
+> [!interview]
+> **When can post-stratification weights rescue a biased survey, and when do they fail?**  
+> Post-stratification reweights observed groups by $w_g = P_{\text{pop}}(g)/P_{\text{sample}}(g)$. It repairs known demographic/segment imbalance *if* every segment has non-zero representation and respondents within each group are representative of non-respondents. It fails completely if a segment has zero observations or if non-response depends on the outcome itself within a stratum.
+
+> [!interview]
+> **How do you evaluate a credit-approval or fraud model when outcomes are only observed for approved/investigated cases?**  
+> This is the selective-labels problem. Evaluating only on accepted cases yields biased metrics with range restriction. The principled fix is to route a small, fixed random exploration slice (e.g., 1–2%) through without model gating so ground-truth labels are observed unbiasedly, using inverse propensity weighting if sampling probabilities vary.
+
+### Advanced: senior drills
+
 
 > [!interview]
 > A product manager says "we have 10 million rows, so the average is accurate". How do you respond?
@@ -834,7 +851,7 @@ The noise is small, but the test set may not represent the future: customers, pr
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python simulation comparing a biased large sample against a smaller simple random sample and post-stratification reweighting:
 
@@ -876,24 +893,6 @@ print(f"Biased large sample (n=10k): {p_biased:.4f} +/- {1.96*se_biased:.4f} (of
 print(f"Random small sample (n=500): {p_rand:.4f} +/- {1.96*se_rand:.4f} (off by {p_rand - true_rate:+.4f})")
 print(f"Post-stratified biased:     {p_weighted:.4f} (off by {p_weighted - true_rate:+.4f})")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **A dashboard reports a 4.1% conversion rate across 2 million sessions with a tiny error bar ($\pm 0.03\%$). Why might this number still be untrustworthy?**  
-> Sampling error shrinks with $1/\sqrt{n}$, so 2 million rows produce a tiny standard error, but the error bar only measures random draw variation. If the tracking script missed ad-blocker users, mobile webview traffic, or bounced sessions before firing, the 4.1% suffers from coverage/measurement bias that no increase in $n$ can fix.
-
-> [!interview]
-> **When can post-stratification weights rescue a biased survey, and when do they fail?**  
-> Post-stratification reweights observed groups by $w_g = P_{\text{pop}}(g)/P_{\text{sample}}(g)$. It repairs known demographic/segment imbalance *if* every segment has non-zero representation and respondents within each group are representative of non-respondents. It fails completely if a segment has zero observations or if non-response depends on the outcome itself within a stratum.
-
-> [!interview]
-> **How do you evaluate a credit-approval or fraud model when outcomes are only observed for approved/investigated cases?**  
-> This is the selective-labels problem. Evaluating only on accepted cases yields biased metrics with range restriction. The principled fix is to route a small, fixed random exploration slice (e.g., 1–2%) through without model gating so ground-truth labels are observed unbiasedly, using inverse propensity weighting if sampling probabilities vary.
-
----
 
 ## Quiz
 

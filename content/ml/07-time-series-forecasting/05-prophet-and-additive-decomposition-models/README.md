@@ -550,7 +550,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Additive Holidays Under Rapid Growth & Unconstrained Changepoints:** Leaving `seasonality_mode="additive"` on a fast-growing e-commerce series freezes Black Friday surges at historical dollar averages instead of scaling with $g(t)$, while setting the changepoint prior scale $\tau$ too high lets the trend overfit transient noise right before the forecast horizon.
@@ -573,15 +573,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Mathematical Continuity in Piecewise Linear Models
+### Core questions
+
+> [!interview]
+> **Why did an additive Prophet model severely under-predict Black Friday after 3.5x baseline growth, and how do you fix it?**  
+> In additive mode, $h(t)$ learns a fixed absolute dollar offset (e.g., $+\$150\text{K}$) averaged over historical years. When baseline daily sales grow from $\$50\text{K}$ to $\$175\text{K}$, a $3\times$ holiday multiplier should add $+\$525\text{K}$, not $+\$150\text{K}$. Switching to `seasonality_mode="multiplicative"` (so $y(t) = g(t)(1 + s(t) + h(t))$) or modeling $\ln y(t)$ scales holiday surges proportionally with $g(t)$.
+
+> [!interview]
+> **Why does Prophet use a Laplace prior on changepoint deltas $\boldsymbol{\delta}$ instead of a Gaussian prior?**  
+> A Gaussian prior corresponds to $L_2$ regularization, whose gradient $2\delta_j$ vanishes near zero—leaving small non-zero slope wiggles at every candidate changepoint. A Laplace prior corresponds to $L_1$ regularization with constant subgradient magnitude, driving irrelevant $\delta_j$ values to **exact zero** so only genuine structural trend shifts remain active.
+
+> [!interview]
+> **Why use a truncated Fourier series instead of 365 daily dummy variables for annual seasonality?**  
+> 365 daily dummies explode parameter count and treat adjacent days (Dec 24 vs. Dec 25) as independent, causing high variance on 2–3 years of data. A Fourier basis of order $N=10$ uses only $20$ smooth $C^\infty$ sinusoidal coefficients, sharing statistical strength across neighboring days and filtering high-frequency noise.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Continuity in Piecewise Linear Models
 **Prompt:** "In Prophet's piecewise linear trend equation $g(t) = (k + \mathbf{a}(t)^T \boldsymbol{\delta}) t + (m + \mathbf{a}(t)^T \boldsymbol{\gamma})$, derive the exact formula for the continuity offset $\gamma_j$ at changepoint $s_j$. What physical defect occurs if $\boldsymbol{\gamma}$ is omitted?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Let changepoints occur at discrete timestamps $0 < s_1 < s_2 < \dots < s_S$. The slope adjustment indicator vector is:
 
 $$a_j(t) = \mathbb{I}(t \ge s_j)$$
@@ -623,13 +639,13 @@ This guarantees that while the first derivative $g'(t)$ undergoes discrete step 
 
 ---
 
-### Question 2: Sparse Laplace Prior vs. Gaussian Prior on Changepoints
+#### Question 2: Sparse Laplace Prior vs. Gaussian Prior on Changepoints
 **Prompt:** "Why does Prophet place a Laplace prior on the changepoint parameter vector $\boldsymbol{\delta} \sim \text{Laplace}(0, \tau)$ rather than a standard Gaussian prior $\boldsymbol{\delta} \sim \mathcal{N}(0, \sigma^2)$? What is the impact on model sparsity?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "The choice of prior distribution directly dictates whether the resulting parameter estimates are **sparse** (many parameters exactly zero) or **dense** (many parameters small but non-zero).
 
 1. **Maximum A Posteriori (MAP) with Gaussian Prior ($L_2$ Regularization):**
@@ -647,13 +663,13 @@ This guarantees that while the first derivative $g'(t)$ undergoes discrete step 
 
 ---
 
-### Question 3: Fourier Harmonics vs. Seasonal Dummies in High-Frequency Data
+#### Question 3: Fourier Harmonics vs. Seasonal Dummies in High-Frequency Data
 **Prompt:** "Why is a Fourier series expansion superior to categorical dummy variables when modeling annual seasonality in daily time series?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Modeling annual seasonality using categorical indicator dummies requires defining a binary flag for each day of the year (365 separate dummy variables $D_1, \dots, D_{365}$). This approach suffers from two severe mathematical deficiencies:
 
 1. **Parameter Explosion and Sample Inefficiency:**
@@ -674,7 +690,7 @@ $$s(t) = \sum_{n=1}^{10} \left[ a_n \cos\left( \frac{2\pi n t}{365.25} \right) +
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -710,24 +726,6 @@ for t in [8, 10, 12, 14]:
 > - [ ] Tune `changepoint_prior_scale` ($\tau$) and `seasonality_prior_scale` via walk-forward CV
 > - [ ] Use logistic growth $g(t) = \frac{C(t)}{1 + \exp(-k(t-m))}$ when capacity ceilings exist
 > - [ ] Add AR residual or hybrid GBDT layer if strong short-term autocorrelation remains in $\epsilon_t$
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why did an additive Prophet model severely under-predict Black Friday after 3.5x baseline growth, and how do you fix it?**  
-> In additive mode, $h(t)$ learns a fixed absolute dollar offset (e.g., $+\$150\text{K}$) averaged over historical years. When baseline daily sales grow from $\$50\text{K}$ to $\$175\text{K}$, a $3\times$ holiday multiplier should add $+\$525\text{K}$, not $+\$150\text{K}$. Switching to `seasonality_mode="multiplicative"` (so $y(t) = g(t)(1 + s(t) + h(t))$) or modeling $\ln y(t)$ scales holiday surges proportionally with $g(t)$.
-
-> [!interview]
-> **Why does Prophet use a Laplace prior on changepoint deltas $\boldsymbol{\delta}$ instead of a Gaussian prior?**  
-> A Gaussian prior corresponds to $L_2$ regularization, whose gradient $2\delta_j$ vanishes near zero—leaving small non-zero slope wiggles at every candidate changepoint. A Laplace prior corresponds to $L_1$ regularization with constant subgradient magnitude, driving irrelevant $\delta_j$ values to **exact zero** so only genuine structural trend shifts remain active.
-
-> [!interview]
-> **Why use a truncated Fourier series instead of 365 daily dummy variables for annual seasonality?**  
-> 365 daily dummies explode parameter count and treat adjacent days (Dec 24 vs. Dec 25) as independent, causing high variance on 2–3 years of data. A Fourier basis of order $N=10$ uses only $20$ smooth $C^\infty$ sinusoidal coefficients, sharing statistical strength across neighboring days and filtering high-frequency noise.
-
----
 
 ## Quiz
 

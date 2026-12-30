@@ -602,7 +602,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Undamped Trend Runaway & Multiplicative Zero-Crossing:** Fitting undamped Holt's linear trend on a transient traffic spike projects $l_t + h b_t$ indefinitely into runaway capacity reservations, while applying multiplicative seasonality ($\text{ETS}(\cdot, \cdot, M)$) to series containing zeros or negative values causes division-by-zero and numerical blowups.
@@ -624,15 +624,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Mathematical Behavior of Damped Trend vs. Linear Trend
+### Core questions
+
+> [!interview]
+> **Why did an undamped Holt Linear model cause runaway cloud autoscaling after a 4-hour traffic spike, and how does damping fix it?**  
+> Holt's undamped model forecasts $\hat{y}_{t+h|t} = l_t + h \cdot b_t$. A brief viral spike inflates the local slope $b_t$, which is then multiplied linearly by $h$ across a 72-hour horizon. Adding a damping parameter $\phi \in (0, 1)$ makes the cumulative trend contribution a geometric series bounded by $\frac{\phi}{1-\phi} b_t$, preventing unbounded extrapolation.
+
+> [!interview]
+> **How does Hyndman's Single Source of Error (SSOE) differ from classical Kalman Filter MSOE, and why does it matter at scale?**  
+> Classical MSOE assigns independent noise terms to the observation and each latent state, requiring $\mathcal{O}(d^3)$ covariance matrix multiplications and inversions per step. SSOE drives the observation and all state updates with a single 1-step error $\epsilon_t$, reducing likelihood evaluation to $\mathcal{O}(N)$ scalar operations and avoiding non-identifiable noise covariance matrices.
+
+> [!interview]
+> **If traffic triples over three years and the Sunday dip grows from 20,000 to 60,000 visits, should you use additive or multiplicative Holt-Winters?**  
+> Multiplicative seasonality ($\text{ETS}(\cdot, A_d, M)$), because the Sunday dip stays a constant 20% relative contraction of the underlying level. An additive model would lock in a fixed $-40,000$ offset—over-subtracting in Year 1, under-subtracting in Year 3, and inducing heteroskedastic residuals.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Behavior of Damped Trend vs. Linear Trend
 **Prompt:** "Derive the multi-step ahead forecast equation for Holt's linear trend versus Gardner's damped trend. What is the limit of the forecast as horizon $h \to \infty$, and why is this critical for infrastructure capacity planning?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "For Holt's Additive Linear Trend, the level and trend states advance as:
 
 $$\hat{y}_{t+h|t} = l_t + h \cdot b_t$$
@@ -665,13 +681,13 @@ $$\lim_{h \to \infty} \hat{y}_{t+h|t} = l_t + \frac{\phi}{1 - \phi} b_t$$
 
 ---
 
-### Question 2: Single Source of Error (SSOE) vs. Multiple Sources of Error (MSOE)
+#### Question 2: Single Source of Error (SSOE) vs. Multiple Sources of Error (MSOE)
 **Prompt:** "Hyndman's ETS models use a 'Single Source of Error' (SSOE) state-space representation. How does SSOE differ mathematically from classical Kalman Filter 'Multiple Sources of Error' (MSOE) models, and what computational advantages does SSOE provide in high-scale production systems?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "In classical engineering state-space formulations (such as Kalman filtering), models use **Multiple Sources of Error (MSOE)**. Each state equation contains an independent, mutually orthogonal white noise innovation:
 
 - **MSOE Formulation:**
@@ -700,13 +716,13 @@ where $\epsilon_t = y_t - (l_{t-1} + b_{t-1})$ is the 1-step-ahead forecast erro
 
 ---
 
-### Question 3: Additive vs. Multiplicative Holt-Winters Selection Under Volatility
+#### Question 3: Additive vs. Multiplicative Holt-Winters Selection Under Volatility
 **Prompt:** "Suppose an e-commerce platform's traffic triples from 100,000 to 300,000 visits over 3 years. If the Sunday traffic dip expanded from 20,000 visits in Year 1 to 60,000 visits in Year 3, which Holt-Winters model should be deployed, and what would happen if the wrong model were selected?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "The correct model is **Multiplicative Seasonality** ($\text{ETS}(A, A_d, M)$ or $\text{ETS}(M, A_d, M)$).
 
 **Mathematical Justification:**
@@ -726,7 +742,7 @@ If an **Additive Seasonality** model were deployed:
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -767,24 +783,6 @@ print(f"Damped h=1..4 forecasts: {forecasts}")
 > - [ ] Enforce $y_t > 0$ before enabling multiplicative error (`M`) or multiplicative seasonality (`M`)
 > - [ ] Bound smoothing parameters $\alpha, \beta, \gamma \in (0, 1)$ and check stability constraints ($\beta \le \alpha$)
 > - [ ] Select across candidate ETS topologies using AICc on small-to-medium sample sizes
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why did an undamped Holt Linear model cause runaway cloud autoscaling after a 4-hour traffic spike, and how does damping fix it?**  
-> Holt's undamped model forecasts $\hat{y}_{t+h|t} = l_t + h \cdot b_t$. A brief viral spike inflates the local slope $b_t$, which is then multiplied linearly by $h$ across a 72-hour horizon. Adding a damping parameter $\phi \in (0, 1)$ makes the cumulative trend contribution a geometric series bounded by $\frac{\phi}{1-\phi} b_t$, preventing unbounded extrapolation.
-
-> [!interview]
-> **How does Hyndman's Single Source of Error (SSOE) differ from classical Kalman Filter MSOE, and why does it matter at scale?**  
-> Classical MSOE assigns independent noise terms to the observation and each latent state, requiring $\mathcal{O}(d^3)$ covariance matrix multiplications and inversions per step. SSOE drives the observation and all state updates with a single 1-step error $\epsilon_t$, reducing likelihood evaluation to $\mathcal{O}(N)$ scalar operations and avoiding non-identifiable noise covariance matrices.
-
-> [!interview]
-> **If traffic triples over three years and the Sunday dip grows from 20,000 to 60,000 visits, should you use additive or multiplicative Holt-Winters?**  
-> Multiplicative seasonality ($\text{ETS}(\cdot, A_d, M)$), because the Sunday dip stays a constant 20% relative contraction of the underlying level. An additive model would lock in a fixed $-40,000$ offset—over-subtracting in Year 1, under-subtracting in Year 3, and inducing heteroskedastic residuals.
-
----
 
 ## Quiz
 

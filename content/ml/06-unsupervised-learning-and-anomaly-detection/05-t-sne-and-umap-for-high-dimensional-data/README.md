@@ -758,7 +758,7 @@ print("Conditional probabilities p_{j|0}:", [round(pi, 3) for pi in p])
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## 6. Common mistakes and how to fix them
 
 ### 1. Misinterpreting Cluster Size and Density in 2D Space
 In t-SNE, the variance parameter $\sigma_i$ adapts dynamically to the local high-dimensional neighborhood density. Consequently:
@@ -858,9 +858,25 @@ By decoupling manifold estimation into an offline deep parametric encoder, onlin
 
 ---
 
-## 8. Senior Technical Interview Questions & In-Depth Model Answers
+## 8. Interview practice
 
-### Question 1: Why does t-SNE use a Gaussian distribution in high-dimensional space but a Student-t distribution in low-dimensional space? What would happen if we used a Gaussian distribution in both?
+### Core questions
+
+> [!interview]
+> **What is the "crowding problem" in dimensionality reduction, and how does t-SNE's Student-t kernel solve it?**  
+> In $D=100$, sphere volume scales as $r^{100}$, so many points can sit mutually equidistant on the outer shell; in $d=2$, area scales only as $r^2$, leaving insufficient room for moderately distant points. Under SNE's fast-decaying Gaussian kernel $\exp(-r^2)$, distant clusters get pulled together into an overlapping clump. t-SNE replaces it with a heavy-tailed Student-t ($df=1$) Cauchy kernel $(1 + r^2)^{-1}$, allowing moderate high-D distances to map to much larger 2D gaps.
+
+> [!interview]
+> **Why does UMAP preserve global inter-cluster structure better than t-SNE?**  
+> Two reasons: (1) UMAP optimizes Fuzzy Set Cross-Entropy, whose $(1 - p_{ij})\log\frac{1-p_{ij}}{1-q_{ij}}$ term explicitly penalizes placing non-neighbors close together, whereas t-SNE's $\text{KL}(P \parallel Q)$ vanishes when $p_{ij} \approx 0$; (2) UMAP initializes coordinates using Normalized Graph Laplacian eigenvectors (spectral init) rather than random Gaussian noise.
+
+> [!interview]
+> **An engineer put `TSNE(n_components=2, method='exact')` in an API endpoint for 512,000 customer profiles and crashed the 128 GB server. Why, and how do you architect it properly?**  
+> Exact t-SNE materializes a $512{,}000 \times 512{,}000$ float64 pairwise matrix ($\sim 2.1\text{ TB}$), exhausting RAM immediately, and cannot transform new points at inference time. Replace it with PCA-50D pre-reduction, train a Parametric UMAP neural encoder offline (exported to ONNX for sub-15ms streaming inference), and serve 2D zoomable views via hierarchical quadtree tiles.
+
+### Advanced: senior drills
+
+#### Question 1: Why does t-SNE use a Gaussian distribution in high-dimensional space but a Student-t distribution in low-dimensional space? What would happen if we used a Gaussian distribution in both?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -882,7 +898,7 @@ The low-dimensional kernel possesses **heavy, power-law tails** decaying as $r^{
 
 ---
 
-### Question 2: A Junior MLE proposes replacing PCA with t-SNE for feature extraction upstream of a real-time fraud classification model. Explain why this proposal will fail in production.
+#### Question 2: A Junior MLE proposes replacing PCA with t-SNE for feature extraction upstream of a real-time fraud classification model. Explain why this proposal will fail in production.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -905,7 +921,7 @@ The proposal will fail due to four fundamental mathematical and systems-engineer
 
 ---
 
-### Question 3: Mathematically derive why UMAP preserves global topological structure significantly better than t-SNE.
+#### Question 3: Mathematically derive why UMAP preserves global topological structure significantly better than t-SNE.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -940,7 +956,7 @@ The objective inflicts an **infinite penalty** when non-neighbors are placed tog
 
 ---
 
-### Question 4: How does Barnes-Hut t-SNE accelerate gradient computation from $O(N^2)$ to $O(N \log N)$? At what parameter setting does Barnes-Hut break down?
+#### Question 4: How does Barnes-Hut t-SNE accelerate gradient computation from $O(N^2)$ to $O(N \log N)$? At what parameter setting does Barnes-Hut break down?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -969,7 +985,7 @@ Because tree depth is $O(\log N)$, evaluating the quadtree for each point requir
 
 ---
 
-### Question 5: In an enterprise setting with 10 million rows, even UMAP's $O(N \log N)$ runtime is too slow for synchronous processing. Outline the architectural design of a production-grade visualization service that scales to 10M+ rows.
+#### Question 5: In an enterprise setting with 10 million rows, even UMAP's $O(N \log N)$ runtime is too slow for synchronous processing. Outline the architectural design of a production-grade visualization service that scales to 10M+ rows.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1028,24 +1044,6 @@ This architecture ensures:
 > - [ ] Sweep perplexity across `{5, 30, 50, 100}` in t-SNE to verify clusters are not artifacts
 > - [ ] Never run `method='exact'` t-SNE for $N > 10{,}000$ (risks multi-TB pairwise matrix OOM)
 > - [ ] Use Parametric UMAP (ONNX encoder) + quadtree tiles when serving real-time out-of-sample streams
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the "crowding problem" in dimensionality reduction, and how does t-SNE's Student-t kernel solve it?**  
-> In $D=100$, sphere volume scales as $r^{100}$, so many points can sit mutually equidistant on the outer shell; in $d=2$, area scales only as $r^2$, leaving insufficient room for moderately distant points. Under SNE's fast-decaying Gaussian kernel $\exp(-r^2)$, distant clusters get pulled together into an overlapping clump. t-SNE replaces it with a heavy-tailed Student-t ($df=1$) Cauchy kernel $(1 + r^2)^{-1}$, allowing moderate high-D distances to map to much larger 2D gaps.
-
-> [!interview]
-> **Why does UMAP preserve global inter-cluster structure better than t-SNE?**  
-> Two reasons: (1) UMAP optimizes Fuzzy Set Cross-Entropy, whose $(1 - p_{ij})\log\frac{1-p_{ij}}{1-q_{ij}}$ term explicitly penalizes placing non-neighbors close together, whereas t-SNE's $\text{KL}(P \parallel Q)$ vanishes when $p_{ij} \approx 0$; (2) UMAP initializes coordinates using Normalized Graph Laplacian eigenvectors (spectral init) rather than random Gaussian noise.
-
-> [!interview]
-> **An engineer put `TSNE(n_components=2, method='exact')` in an API endpoint for 512,000 customer profiles and crashed the 128 GB server. Why, and how do you architect it properly?**  
-> Exact t-SNE materializes a $512{,}000 \times 512{,}000$ float64 pairwise matrix ($\sim 2.1\text{ TB}$), exhausting RAM immediately, and cannot transform new points at inference time. Replace it with PCA-50D pre-reduction, train a Parametric UMAP neural encoder offline (exported to ONNX for sub-15ms streaming inference), and serve 2D zoomable views via hierarchical quadtree tiles.
-
----
 
 ## Quiz
 

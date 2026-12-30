@@ -146,7 +146,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 Information theory quantifies uncertainty, surprise, and information transmission through communication channels. In machine learning, we treat data generation as a message sent across a noisy channel, and our model as a compression code.
 
@@ -1099,7 +1099,7 @@ $$= 0.17549 - 0.11699 - 0.10 + 0.16602 = 0.1245 \text{ bits}$$
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your classifier's log loss is 0.35 on validation and 0.05 on training. What does the number mean in bits, and what does the gap say?</strong></summary>
 
@@ -1133,7 +1133,7 @@ The lower cross-entropy one is better calibrated in the sense that it assigns mo
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > Why do we train classifiers with cross-entropy rather than accuracy or squared error?
@@ -1169,8 +1169,6 @@ The lower cross-entropy one is better calibrated in the sense that it assigns mo
 - MI is symmetric and detects non-linear dependence that Pearson misses (correlation -0.0173 for y = x squared), but it does not say the direction or the shape.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

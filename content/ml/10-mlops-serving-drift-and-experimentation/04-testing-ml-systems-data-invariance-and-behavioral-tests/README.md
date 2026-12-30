@@ -443,7 +443,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Tautological Tests & Exact Float Assertions:** Never validate a model against a heuristic whose rules generated the training labels, and never use `assert y_pred == expected` across CPU/GPU runners. Always test against independent human-curated golden suites using bounded tolerances (`math.isclose(..., abs_tol=1e-5)`).
@@ -508,9 +508,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How do you design an automated Behavioral Testing suite for a large-scale Tabular Gradient Boosted Decision Tree (GBDT) model? What tools and test types would you use?
+### Core questions
+
+> [!interview]
+> **How does CheckList behavioral testing complement aggregate holdout metrics like F1 or AUC?**  
+> Aggregate metrics average over the majority distribution and hide targeted regressions or bias. CheckList decouples evaluation into Invariance tests (non-causal perturbations shouldn't change predictions), Directional Expectation tests (monotonicity on causal features), and Minimum Functionality Tests (crisp edge cases), exposing failures like a 24% gender pronoun penalty even at 0.92 F1.
+
+> [!interview]
+> **What is Counterfactual Fairness ($\Delta_{CF}$), and how do you automate it in CI/CD?**  
+> A model is counterfactually fair if swapping a protected attribute $A \to A'$ while holding non-descendant causal factors fixed leaves the prediction unchanged. In CI, we evaluate paired counterfactual twins across a sealed golden audit set, compute $\Delta_{CF} = \frac{1}{N}\sum |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})|$, and block deployment if $\Delta_{CF} \ge \epsilon$ or $\max_i |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})| \ge 0.02$.
+
+> [!interview]
+> **How do you test an LLM serving system against prompt injection and hallucination regressions before release?**  
+> Combine three automated checks: (1) an adversarial jailbreak invariance suite of ~1,000 injection/base64 bypass prompts asserting 100% standardized refusals through guardrail classifiers; (2) deterministic closed-context Minimum Functionality Tests for entity extraction; and (3) an LLM-as-a-Judge (e.g., `temperature=0` G-Eval) scoring Faithfulness, Relevance, and Negative Constraints against a 500-question benchmark, blocking release if Faithfulness drops $>2\%$.
+
+### Advanced: senior drills
+
+#### Question 1: How do you design an automated Behavioral Testing suite for a large-scale Tabular Gradient Boosted Decision Tree (GBDT) model? What tools and test types would you use?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -535,7 +551,7 @@ $$\frac{f(x + \Delta e_j) - f(x)}{\Delta} \ge -\epsilon$$
 
 ---
 
-### Question 2: What is the difference between Data Validation (Pandera/Great Expectations) and Data Drift Monitoring (Evidently/PSI)? At what stages of the MLOps lifecycle does each operate?
+#### Question 2: What is the difference between Data Validation (Pandera/Great Expectations) and Data Drift Monitoring (Evidently/PSI)? At what stages of the MLOps lifecycle does each operate?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -556,7 +572,7 @@ Data validation catches acute, human-introduced bugs (e.g., an upstream software
 
 ---
 
-### Question 3: How do you mathematically guarantee and enforce monotonicity in deep neural networks versus decision tree models?
+#### Question 3: How do you mathematically guarantee and enforce monotonicity in deep neural networks versus decision tree models?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -587,7 +603,7 @@ $$f(x) = f_{mono}(x_m) + f_{unconstrained}(x_u)$$
 
 ---
 
-### Question 4: What is "Counterfactual Fairness," and how do you implement it as an automated test in an MLOps pipeline?
+#### Question 4: What is "Counterfactual Fairness," and how do you implement it as an automated test in an MLOps pipeline?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -613,7 +629,7 @@ $$\Delta_{CF} = \frac{1}{N} \sum_{i=1}^N \left| f(\mathbf{x}_i^{(A)}) - f(\mathb
 
 ---
 
-### Question 5: How do you design tests for Large Language Model (LLM) serving systems to prevent prompt injection and hallucination regressions in production?
+#### Question 5: How do you design tests for Large Language Model (LLM) serving systems to prevent prompt injection and hallucination regressions in production?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -658,7 +674,7 @@ Testing LLM serving systems requires combining deterministic invariant tests wit
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python **CheckList Invariance (INV), Directional Monotonicity (DIR), and Counterfactual Disparity ($\Delta_{CF}$) Gate**:
 
@@ -689,24 +705,6 @@ print(f"INV fail rate={inv_fail_rate:.2f}, Delta_CF={delta_cf:.4f} (limit={eps})
 print(f"DIR monotonicity violations={dir_fails}")
 print("CI Release Gate:", "PASS" if inv_fail_rate <= 0.01 and dir_fails == 0 else "BLOCKED (Bias Detected)")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does CheckList behavioral testing complement aggregate holdout metrics like F1 or AUC?**  
-> Aggregate metrics average over the majority distribution and hide targeted regressions or bias. CheckList decouples evaluation into Invariance tests (non-causal perturbations shouldn't change predictions), Directional Expectation tests (monotonicity on causal features), and Minimum Functionality Tests (crisp edge cases), exposing failures like a 24% gender pronoun penalty even at 0.92 F1.
-
-> [!interview]
-> **What is Counterfactual Fairness ($\Delta_{CF}$), and how do you automate it in CI/CD?**  
-> A model is counterfactually fair if swapping a protected attribute $A \to A'$ while holding non-descendant causal factors fixed leaves the prediction unchanged. In CI, we evaluate paired counterfactual twins across a sealed golden audit set, compute $\Delta_{CF} = \frac{1}{N}\sum |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})|$, and block deployment if $\Delta_{CF} \ge \epsilon$ or $\max_i |f(\mathbf{x}_i^{(A)}) - f(\mathbf{x}_i^{(A')})| \ge 0.02$.
-
-> [!interview]
-> **How do you test an LLM serving system against prompt injection and hallucination regressions before release?**  
-> Combine three automated checks: (1) an adversarial jailbreak invariance suite of ~1,000 injection/base64 bypass prompts asserting 100% standardized refusals through guardrail classifiers; (2) deterministic closed-context Minimum Functionality Tests for entity extraction; and (3) an LLM-as-a-Judge (e.g., `temperature=0` G-Eval) scoring Faithfulness, Relevance, and Negative Constraints against a 500-question benchmark, blocking release if Faithfulness drops $>2\%$.
-
----
 
 ## Quiz
 

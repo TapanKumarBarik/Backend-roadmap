@@ -725,7 +725,7 @@ Probably the scale and not the rate: in the lab the unscaled run alone does that
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > You have reimplemented Adam for an internal training library. How do you convince a reviewer it is correct?
@@ -770,8 +770,6 @@ Probably the scale and not the rate: in the lab the unscaled run alone does that
 - Thresholds set from a known-good run, then measured against deliberately broken runs, as in this module's 64 combinations.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

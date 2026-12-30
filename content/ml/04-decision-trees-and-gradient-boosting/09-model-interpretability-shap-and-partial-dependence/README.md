@@ -98,7 +98,7 @@ The system was rebuilt with strict Explainable AI (XAI) CI/CD gates:
 
 ---
 
-## 1. Architectural Mental Model: The XAI Landscape
+## 1. How it works: The XAI Landscape
 
 > [!model]
 > Think of SHAP values like **splitting a restaurant bill fairly among diners who arrived in every possible order**: each feature's Shapley value is its average marginal contribution to the model's prediction across all coalitions, ensuring the individual shares sum exactly to $f(x) - \mathbb{E}[f(X)]$—while ICE curves plot how each individual diner's bill changes as you vary one dish alone.
@@ -607,7 +607,7 @@ PRODUCTION REGULATORY ADVERSE ACTION NOTICE (JSON EXPORT)
 
 ---
 
-## 5. Common Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Treating SHAP values as causal interventions or relying on PDP alone under correlated features.** SHAP attributes credit within the *trained model* (including spurious proxies), and PDP/interventional SHAP evaluate synthetic off-manifold feature combinations that can be physically impossible—always check ICE curves for subgroup cancellation and ALE for correlated predictors.
@@ -653,9 +653,25 @@ Such houses do not exist in reality (they are **off the data manifold**). The tr
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## 6. Interview practice
 
-### Question 1: Mathematical Foundations of the Shapley Axioms
+### Core questions
+
+> [!interview]
+> **What four axioms uniquely define Shapley values, and why does MDI violate Consistency?**  
+> Shapley values are the unique additive attribution satisfying **Local Accuracy**, **Missingness**, **Symmetry**, and **Consistency**. MDI violates Consistency: if you modify a tree so a feature contributes *more* to the prediction, its MDI importance can paradoxically *drop* if it appears deeper in the tree where node sample weights are smaller.
+
+> [!interview]
+> **How does TreeSHAP compute exact Shapley values in polynomial time $O(T L D^2)$ instead of exponential time $O(2^d)$?**  
+> Instead of evaluating all $2^d$ feature subsets separately, TreeSHAP pushes the subset-size combinatorics down every root-to-leaf path of a tree in a single recursive pass, tracking the exact proportion of coalitions covered by each split feature in $O(L D^2)$ per tree.
+
+> [!interview]
+> **When can a Partial Dependence Plot (PDP) be dangerously misleading, and what should you plot instead?**  
+> First, if half of your users have a $+0.4$ response and the other half have a $-0.4$ response to a feature, averaging them in a PDP shows a flat $0.0$ line—plotting **ICE** curves exposes the opposing subgroups. Second, when features are strongly correlated, PDP evaluates impossible off-manifold combinations—plotting **ALE (Accumulated Local Effects)** restricts evaluations to realistic conditional neighborhoods.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Foundations of the Shapley Axioms
 **Interviewer Prompt**: *"State the four fundamental axioms of Shapley values. Why can Mean Decrease in Impurity (Gini importance) violate the Monotonicity/Consistency axiom while Shapley values cannot?"*
 
 <details>
@@ -681,7 +697,7 @@ Shapley values mathematically prevent this: by the **Consistency Theorem** (Lund
 
 ---
 
-### Question 2: TreeSHAP Algorithmic Complexity Reduction
+#### Question 2: TreeSHAP Algorithmic Complexity Reduction
 **Interviewer Prompt**: *"How does the TreeSHAP algorithm reduce the computational complexity of exact Shapley values from $O(2^M)$ to $O(T L D^2)$?"*
 
 <details>
@@ -707,7 +723,7 @@ For $T = 200$, $L = 64$, $D = 6$, this requires $\approx 460{,}000$ operations (
 
 ---
 
-### Question 3: The Off-Manifold Extrapolation Hazard: PDP vs. ALE
+#### Question 3: The Off-Manifold Extrapolation Hazard: PDP vs. ALE
 **Interviewer Prompt**: *"Explain why Partial Dependence Plots produce invalid explanations in the presence of strong multicollinearity, and how Accumulated Local Effects (ALE) resolves this issue."*
 
 <details>
@@ -733,7 +749,7 @@ Because ALE never evaluates points outside the empirical conditional distributio
 
 ---
 
-### Question 4: Architecting Low-Latency Real-Time XAI Serving
+#### Question 4: Architecting Low-Latency Real-Time XAI Serving
 **Interviewer Prompt**: *"You are tasked with deploying a fraud detection service with a strict 15-millisecond p99 SLA. Business stakeholders require both the fraud probability and the top 3 SHAP explanation drivers in every API response. TreeExplainer takes 65 milliseconds per inference. How do you re-architect the system to satisfy the latency budget without sacrificing explanation validity?"*
 
 <details>
@@ -788,7 +804,7 @@ Client Request ---> API Gateway ---> Fast Scoring Engine (C++ / Treelite) ---> R
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Compute exact Shapley values $\phi_1, \phi_2$ for a non-additive 2-feature model $f(x_1, x_2) = 10 x_1 + 5 x_2 + 20 x_1 x_2$ at $(x_1=1, x_2=1)$ over a 4-point uniform background, and verify the Efficiency axiom:
 
@@ -824,24 +840,6 @@ print(f"Baseline E[f(X)] = {base:.2f}, Prediction f(1,1) = {pred:.2f}")
 print(f"SHAP phi_1 = {phi[0]:.2f}, phi_2 = {phi[1]:.2f}")
 print(f"Efficiency check: base + phi_1 + phi_2 = {base + sum(phi):.2f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What four axioms uniquely define Shapley values, and why does MDI violate Consistency?**  
-> Shapley values are the unique additive attribution satisfying **Local Accuracy**, **Missingness**, **Symmetry**, and **Consistency**. MDI violates Consistency: if you modify a tree so a feature contributes *more* to the prediction, its MDI importance can paradoxically *drop* if it appears deeper in the tree where node sample weights are smaller.
-
-> [!interview]
-> **How does TreeSHAP compute exact Shapley values in polynomial time $O(T L D^2)$ instead of exponential time $O(2^d)$?**  
-> Instead of evaluating all $2^d$ feature subsets separately, TreeSHAP pushes the subset-size combinatorics down every root-to-leaf path of a tree in a single recursive pass, tracking the exact proportion of coalitions covered by each split feature in $O(L D^2)$ per tree.
-
-> [!interview]
-> **When can a Partial Dependence Plot (PDP) be dangerously misleading, and what should you plot instead?**  
-> First, if half of your users have a $+0.4$ response and the other half have a $-0.4$ response to a feature, averaging them in a PDP shows a flat $0.0$ line—plotting **ICE** curves exposes the opposing subgroups. Second, when features are strongly correlated, PDP evaluates impossible off-manifold combinations—plotting **ALE (Accumulated Local Effects)** restricts evaluations to realistic conditional neighborhoods.
-
----
 
 ## Quiz
 

@@ -551,7 +551,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Quantile Crossing & Exchangeability Violations:** Training independent GBDTs for $\text{P10}$, $\text{P50}$, and $\text{P90}$ can produce inverted bounds ($\hat{q}_{0.10} > \hat{q}_{0.50}$), while applying static split-conformal quantiles to non-stationary time series without ACI causes coverage to collapse during volatility regimes.
@@ -573,15 +573,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Mathematical Derivation of the Pinball Loss Minimizer
+### Core questions
+
+> [!interview]
+> **Why does $\hat{\mu} \pm 1.96\hat{\sigma}$ fail in operational forecasting, and how does Pinball Loss solve it?**  
+> $\hat{\mu} \pm 1.96\hat{\sigma}$ assumes homoskedastic, symmetric Gaussian residuals. Real operational series (no-shows, traffic bursts, retail demand) are skewed, heteroskedastic, and fat-tailed, causing severe under-coverage in the tails. Pinball loss $\rho_\tau(y, \hat{y})$ tilts the gradient asymmetrically ($\tau$ above, $1-\tau$ below) to learn any conditional quantile directly without distributional assumptions.
+
+> [!interview]
+> **In Split Conformal Prediction, why is the calibration quantile taken at $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$ instead of $1-\alpha$?**  
+> Under exchangeability, the test non-conformity score $S_{n+1}$ is equally likely to fall at any rank $\{1, \dots, n+1\}$ among the $n$ calibration scores plus itself. Requiring $P(S_{n+1} \le \hat{q}) \ge 1 - \alpha$ means the rank threshold must be at least $\lceil (n+1)(1-\alpha) \rceil$, inflating the empirical quantile by $\frac{n+1}{n}$ to account for finite calibration sample size.
+
+> [!interview]
+> **Volatility doubles overnight and static conformal intervals start missing 80% of outcomes. How does Adaptive Conformal Inference (ACI) recover?**  
+> ACI replaces fixed $\alpha$ with a dynamic state $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \text{err}_t)$. Whenever an observation falls outside the interval ($\text{err}_t = 1$), $\alpha_t$ drops by $\gamma(1 - \alpha)$, raising the target quantile $1 - \alpha_{t+1}$ and widening the interval until empirical coverage converges back to $1 - \alpha$.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Derivation of the Pinball Loss Minimizer
 **Prompt:** "Derive from first principles why minimizing the pinball check loss $\mathcal{L}_\tau(y, \hat{y}) = \max(\tau(y - \hat{y}), (1 - \tau)(\hat{y} - y))$ yields the exact conditional $\tau$-quantile $F^{-1}(\tau)$."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Let $Y$ be a continuous random variable with cumulative distribution function $F(y)$ and probability density function $f(y)$. We seek the point $\hat{y}$ that minimizes the expected loss:
 
 $$\mathbb{E}[\mathcal{L}_\tau(Y, \hat{y})] = \int_{-\infty}^\infty \rho_\tau(y - \hat{y}) f(y) dy$$
@@ -623,13 +639,13 @@ $$\hat{y}^* = F^{-1}(\tau)$$
 
 ---
 
-### Question 2: Conformal Prediction Finite-Sample Coverage Proof
+#### Question 2: Conformal Prediction Finite-Sample Coverage Proof
 **Prompt:** "State the exact mathematical theorem behind Split-Conformal Prediction's coverage guarantee $P(Y_{n+1} \in \hat{C}(X_{n+1})) \ge 1 - \alpha$, and explain why the threshold uses $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$ rather than $1 - \alpha$."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "**The Conformal Coverage Theorem:**
 Let $(X_1, Y_1), \dots, (X_n, Y_n), (X_{n+1}, Y_{n+1})$ be $n+1$ exchangeable random variables. For any arbitrary model $\hat{\mu}$ trained on independent data and non-conformity score function $s(x, y) = |y - \hat{\mu}(x)|$, define the calibrated prediction set:
 
@@ -657,13 +673,13 @@ The factor $\frac{n+1}{n} > 1$ directly inflates the quantile threshold to accou
 
 ---
 
-### Question 3: Adaptive Conformal Inference (ACI) for Non-Stationary Signals
+#### Question 3: Adaptive Conformal Inference (ACI) for Non-Stationary Signals
 **Prompt:** "In a live trading system, stock return volatility doubles overnight. Standard split-conformal intervals immediately experience an 80% error rate. How does Gibbs and Candès' Adaptive Conformal Inference (ACI) automatically recover target coverage, and what governs its convergence rate?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Standard conformal prediction breaks down under regime shifts because the assumption of exchangeability between the calibration period and the production period is violated.
 
 **Adaptive Conformal Inference (ACI) Mechanism:**
@@ -699,7 +715,7 @@ The learning rate $\gamma$ governs the adaptation velocity:
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -737,24 +753,6 @@ print(f"Covered={lo <= y_true <= hi}, Winkler Score={winkler:.2f}")
 > - [ ] Calibrate conformal scores on a strictly chronological held-out calibration window
 > - [ ] Monitor rolling empirical coverage (e.g., 30-day window) and enable ACI when volatility shifts
 > - [ ] Evaluate full distributions with Pinball Loss, Winkler Score, and CRPS rather than RMSE alone
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does $\hat{\mu} \pm 1.96\hat{\sigma}$ fail in operational forecasting, and how does Pinball Loss solve it?**  
-> $\hat{\mu} \pm 1.96\hat{\sigma}$ assumes homoskedastic, symmetric Gaussian residuals. Real operational series (no-shows, traffic bursts, retail demand) are skewed, heteroskedastic, and fat-tailed, causing severe under-coverage in the tails. Pinball loss $\rho_\tau(y, \hat{y})$ tilts the gradient asymmetrically ($\tau$ above, $1-\tau$ below) to learn any conditional quantile directly without distributional assumptions.
-
-> [!interview]
-> **In Split Conformal Prediction, why is the calibration quantile taken at $\frac{\lceil (n+1)(1-\alpha) \rceil}{n}$ instead of $1-\alpha$?**  
-> Under exchangeability, the test non-conformity score $S_{n+1}$ is equally likely to fall at any rank $\{1, \dots, n+1\}$ among the $n$ calibration scores plus itself. Requiring $P(S_{n+1} \le \hat{q}) \ge 1 - \alpha$ means the rank threshold must be at least $\lceil (n+1)(1-\alpha) \rceil$, inflating the empirical quantile by $\frac{n+1}{n}$ to account for finite calibration sample size.
-
-> [!interview]
-> **Volatility doubles overnight and static conformal intervals start missing 80% of outcomes. How does Adaptive Conformal Inference (ACI) recover?**  
-> ACI replaces fixed $\alpha$ with a dynamic state $\alpha_{t+1} = \alpha_t + \gamma(\alpha - \text{err}_t)$. Whenever an observation falls outside the interval ($\text{err}_t = 1$), $\alpha_t$ drops by $\gamma(1 - \alpha)$, raising the target quantile $1 - \alpha_{t+1}$ and widening the interval until empirical coverage converges back to $1 - \alpha$.
-
----
 
 ## Quiz
 

@@ -47,7 +47,7 @@ Four things you will meet again and again come from this one idea:
 
 ---
 
-## 1. Architectural Mental Model: A Procedure Repeated Many Times
+## 1. How it works: A Procedure Repeated Many Times
 
 > [!model]
 > Think of a confidence interval as **tossing a ring at a fixed peg**: the peg ($\theta$) never moves, and each sample throws a new ring ($\hat{\theta} \pm m \cdot SE$). "95% confidence" means 95 out of 100 throws land around the peg—not that the peg has a 95% chance of jumping inside the ring already on the ground.
@@ -124,7 +124,7 @@ The product $p(1-p)$ is largest at $p = 0.5$, where it is $0.25$ and the formula
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Reading an Interval: Right and Wrong Sentences
 
@@ -1091,7 +1091,7 @@ small group is the quiet one   10, 1  100, 5         100.0       95.0
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your report says "conversion rate 4.8%, 95% interval 4.4% to 5.2%". A colleague says "so there is a 95% chance the true rate is between 4.4% and 5.2%". How do you respond?</strong></summary>
 
@@ -1131,7 +1131,24 @@ Not necessarily. Overlapping intervals are compatible with a significant differe
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
+
+### Core questions
+
+> [!interview]
+> **What is wrong with saying "there is a 95% probability that the true parameter lies inside this specific confidence interval"?**  
+> In frequentist statistics, the true parameter $\theta$ is fixed (not random), and the observed interval $[L, U]$ is now fixed as well—so $\theta$ is either inside it (probability 1) or outside it (probability 0). "95% confidence" refers to the *long-run frequency*: if you repeated the sampling and interval construction indefinitely, 95% of those intervals would contain $\theta$. (A Bayesian credible interval is what makes a probability statement about $\theta$ given the data.)
+
+> [!interview]
+> **Why does the textbook Wald interval $\hat{p} \pm 1.96\sqrt{\hat{p}(1-\hat{p})/n}$ fail for rare events, and what should you use instead?**  
+> When $p$ is near $0$ or $1$ (or $k = 0$), $\hat{p}(1-\hat{p})$ collapses toward zero, shrinking the interval to zero width (or producing impossible bounds outside $[0, 1]$) and causing actual coverage to drop far below 95%. Use the **Wilson score interval**, which keeps bounds inside $[0, 1]$ and maintains near-nominal coverage even for small counts.
+
+> [!interview]
+> **Two model accuracy 95% CIs overlap (`[0.81, 0.87]` vs `[0.85, 0.91]`). Does that mean the difference is not statistically significant?**  
+> No. Comparing individual 95% CIs for overlap is overly conservative (roughly equivalent to testing at $\alpha \approx 0.005$ when SEs are equal) because $SE_{\text{diff}} = \sqrt{SE_1^2 + SE_2^2} < SE_1 + SE_2$. Always compute the confidence interval of the difference $\hat{\theta}_2 - \hat{\theta}_1$ directly.
+
+### Advanced: senior drills
+
 
 > [!interview]
 > What does a 95% confidence interval mean, and what is the common wrong reading?
@@ -1185,7 +1202,7 @@ Not necessarily. Overlapping intervals are compatible with a significant differe
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python script comparing Wald vs. Wilson 95% confidence interval coverage on a rare conversion rate ($p = 0.02, n = 50$), and demonstrating two overlapping individual CIs whose difference CI excludes zero:
 
@@ -1231,24 +1248,6 @@ ci_diff = (diff - 1.96 * se_diff, diff + 1.96 * se_diff)
 print(f"CI 1: ({ci1[0]:.2f}, {ci1[1]:.2f}) | CI 2: ({ci2[0]:.2f}, {ci2[1]:.2f}) -> Overlap? {ci1[1] > ci2[0]}")
 print(f"CI of difference (m2 - m1): ({ci_diff[0]:.2f}, {ci_diff[1]:.2f}) -> Excludes 0? {ci_diff[0] > 0}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is wrong with saying "there is a 95% probability that the true parameter lies inside this specific confidence interval"?**  
-> In frequentist statistics, the true parameter $\theta$ is fixed (not random), and the observed interval $[L, U]$ is now fixed as well—so $\theta$ is either inside it (probability 1) or outside it (probability 0). "95% confidence" refers to the *long-run frequency*: if you repeated the sampling and interval construction indefinitely, 95% of those intervals would contain $\theta$. (A Bayesian credible interval is what makes a probability statement about $\theta$ given the data.)
-
-> [!interview]
-> **Why does the textbook Wald interval $\hat{p} \pm 1.96\sqrt{\hat{p}(1-\hat{p})/n}$ fail for rare events, and what should you use instead?**  
-> When $p$ is near $0$ or $1$ (or $k = 0$), $\hat{p}(1-\hat{p})$ collapses toward zero, shrinking the interval to zero width (or producing impossible bounds outside $[0, 1]$) and causing actual coverage to drop far below 95%. Use the **Wilson score interval**, which keeps bounds inside $[0, 1]$ and maintains near-nominal coverage even for small counts.
-
-> [!interview]
-> **Two model accuracy 95% CIs overlap (`[0.81, 0.87]` vs `[0.85, 0.91]`). Does that mean the difference is not statistically significant?**  
-> No. Comparing individual 95% CIs for overlap is overly conservative (roughly equivalent to testing at $\alpha \approx 0.005$ when SEs are equal) because $SE_{\text{diff}} = \sqrt{SE_1^2 + SE_2^2} < SE_1 + SE_2$. Always compute the confidence interval of the difference $\hat{\theta}_2 - \hat{\theta}_1$ directly.
-
----
 
 ## Quiz
 

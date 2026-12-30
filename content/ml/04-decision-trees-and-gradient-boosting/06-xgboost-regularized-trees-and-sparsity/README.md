@@ -279,7 +279,7 @@ At inference time, if an unseen instance has a missing value for feature $k$, it
 
 ---
 
-## 2. Systematic Reference & Comparison Grids
+## 2. Comparing the approaches
 
 ### 2.1 Standard GBDT vs. XGBoost Architectural Comparison
 
@@ -676,8 +676,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Setting `reg_lambda = 0` and `min_child_weight = 0` on sparse features, or treating `min_child_weight` as a row count.** Under binary Log-Loss, $h_i = p_i(1 - p_i) \le 0.25$, so `min_child_weight` bounds total Hessian curvature rather than sample count; setting $\lambda = 0$ and `min_child_weight = 0` lets rare sparse leaves explode in weight and spawn deep latency-killing spires.
 
@@ -713,9 +712,25 @@ Calling `.toarray()` on a high-dimensional `scipy.sparse.csr_matrix` before feed
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: Derivation of Split Gain and Optimal Leaf Weight
+### Core questions
+
+> [!interview]
+> **How does XGBoost's split criterion differ from standard Friedman GBDT, and why does it matter?**  
+> Standard GBDT fits a regression tree to first-order pseudo-residuals using MSE, then computes Newton-Raphson leaf values afterward. XGBoost embeds the second-order Taylor expansion ($\sum [g_i f_t(x_i) + \frac{1}{2} h_i f_t(x_i)^2]$) plus $L_2$ ($\lambda$) and leaf-count ($\gamma$) penalties directly into the split gain formula, so tree topology and curvature-regularized leaf weights are optimized jointly.
+
+> [!interview]
+> **What does `min_child_weight = 10` mean in XGBoost binary classification vs. MSE regression?**  
+> `min_child_weight` constrains the minimum sum of Hessians $\sum h_i$ in a leaf. Under MSE regression, $h_i = 1$, so `10` means at least $10$ samples. Under binary Log-Loss, $h_i = p_i(1 - p_i) \le 0.25$, so `min_child_weight = 10` requires at least $40$ maximally uncertain samples ($p=0.5$)—or over $1,000$ confident samples ($p=0.01$).
+
+> [!interview]
+> **How does XGBoost handle missing values (`NaN`) at training and inference time without imputation?**  
+> During split finding on feature $j$, XGBoost sorts only non-missing entries, then evaluates two passes: assigning all missing entries to the Left child vs. the Right child. It stores whichever default direction maximizes Gain right inside the tree node, giving zero-overhead native routing at inference time.
+
+### Advanced: senior drills
+
+#### Question 1: Derivation of Split Gain and Optimal Leaf Weight
 *Starting from the second-order Taylor expansion of empirical loss, derive the optimal leaf weight formula $w_j^* = -\frac{G_j}{H_j + \lambda}$ and the split gain formula. Why is $\gamma$ subtracted from the gain?*
 
 <details>
@@ -744,7 +759,7 @@ The term $\gamma$ represents the cost of adding one additional leaf node ($2\gam
 
 ---
 
-### Question 2: The Role of the Hessian in Approximate Split Finding
+#### Question 2: The Role of the Hessian in Approximate Split Finding
 *Why does XGBoost formulate continuous feature quantile sketch bucketing using the second-order hessian $h_i$ as a sample weight, rather than uniform weighting?*
 
 <details>
@@ -767,7 +782,7 @@ Using $h_i$ as the rank weight in the **Weighted Quantile Sketch** ensures that 
 
 ---
 
-### Question 3: Sparsity-Aware Split Algorithm Mechanics
+#### Question 3: Sparsity-Aware Split Algorithm Mechanics
 *Walk through the exact sparsity-aware split finding algorithm in XGBoost. How does it handle unseen missing value patterns during inference with zero latency overhead?*
 
 <details>
@@ -796,7 +811,7 @@ This executes in a single branch instruction ($O(1)$) with zero imputation compu
 
 ---
 
-### Question 4: XGBoost vs. Exact Newton Optimization
+#### Question 4: XGBoost vs. Exact Newton Optimization
 *Why is XGBoost referred to as an exact second-order method during split evaluation, yet it is not a pure Newton-Raphson optimization in function space?*
 
 <details>
@@ -812,8 +827,6 @@ However, it is **not a pure Newton-Raphson optimization** in function space for 
 2. **Greedy Induction:** Finding the globally optimal tree structure $q$ that minimizes $\tilde{\mathcal{L}}^*(q)$ over all possible binary partitions is an NP-hard combinatorial problem. XGBoost uses a greedy, top-down split finding heuristic that maximizes split gain locally at each node, rather than globally optimizing the tree topology.
 
 </details>
-
----
 
 ## Module Summary & Key Takeaways
 
@@ -877,22 +890,6 @@ print(f"Gain (missing -> RIGHT): {gain_right:.4f}")
 print(f"Learned default direction: {default_dir}")
 print(f"Left weight: {leaf_weight(GL_obs + (miss_g if default_dir=='LEFT' else 0), HL_obs + (miss_h if default_dir=='LEFT' else 0), lam):.4f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does XGBoost's split criterion differ from standard Friedman GBDT, and why does it matter?**  
-> Standard GBDT fits a regression tree to first-order pseudo-residuals using MSE, then computes Newton-Raphson leaf values afterward. XGBoost embeds the second-order Taylor expansion ($\sum [g_i f_t(x_i) + \frac{1}{2} h_i f_t(x_i)^2]$) plus $L_2$ ($\lambda$) and leaf-count ($\gamma$) penalties directly into the split gain formula, so tree topology and curvature-regularized leaf weights are optimized jointly.
-
-> [!interview]
-> **What does `min_child_weight = 10` mean in XGBoost binary classification vs. MSE regression?**  
-> `min_child_weight` constrains the minimum sum of Hessians $\sum h_i$ in a leaf. Under MSE regression, $h_i = 1$, so `10` means at least $10$ samples. Under binary Log-Loss, $h_i = p_i(1 - p_i) \le 0.25$, so `min_child_weight = 10` requires at least $40$ maximally uncertain samples ($p=0.5$)—or over $1,000$ confident samples ($p=0.01$).
-
-> [!interview]
-> **How does XGBoost handle missing values (`NaN`) at training and inference time without imputation?**  
-> During split finding on feature $j$, XGBoost sorts only non-missing entries, then evaluates two passes: assigning all missing entries to the Left child vs. the Right child. It stores whichever default direction maximizes Gain right inside the tree node, giving zero-overhead native routing at inference time.
 
 ---
 

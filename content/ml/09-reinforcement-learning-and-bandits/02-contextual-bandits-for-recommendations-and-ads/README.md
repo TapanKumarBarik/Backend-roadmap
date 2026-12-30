@@ -587,7 +587,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Calling `np.linalg.inv(A_a)` in the online scoring path or feeding thousands of sparse one-hot features into LinUCB.** Naive inversion costs $\mathcal{O}(d^3)$ per request and blows p99 SLAs, while $d \gg 1{,}000$ inflates $\sqrt{x^T A_a^{-1} x}$ so the bandit never stops exploring noise.
@@ -659,9 +659,25 @@ At 08:00 UTC, the morning traffic spike hit the edge gateways:
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: Derivation of the Sherman-Morrison Formula
+### Core questions
+
+> [!interview]
+> **How does the Sherman-Morrison formula eliminate the $\mathcal{O}(d^3)$ matrix inversion bottleneck in LinUCB?**  
+> Each observation updates $A_a \leftarrow A_a + x_t x_t^T$, which is a rank-1 modification. Sherman-Morrison computes $(A_a + x_t x_t^T)^{-1}$ directly from $A_a^{-1}$ in $\mathcal{O}(d^2)$ time using matrix-vector products, avoiding $\mathcal{O}(d^3)$ Gaussian elimination on every request.
+
+> [!interview]
+> **Why is standard supervised cross-validation invalid on historical bandit logs, and how does Doubly Robust (DR) estimation fix it?**  
+> Historical logs only record rewards for actions chosen by the logging policy $\pi_0$, introducing selection bias. DR combines a reward model $\hat{r}(x, a)$ with an Inverse Propensity Scoring (IPS) residual correction $\frac{\mathbb{I}(\pi(x)=a)}{p_0(a \mid x)}(r - \hat{r}(x, a))$, remaining unbiased if either $\hat{r}$ or $p_0$ is accurate while cutting IPS variance.
+
+> [!interview]
+> **Why does Linear Thompson Sampling (LinTS) handle high-concurrency serving better than deterministic LinUCB?**  
+> Deterministic LinUCB routes 100 concurrent workers with identical contexts to the exact same arm before parameter updates sync, causing traffic spikes. LinTS samples $\tilde{\theta}_a \sim \mathcal{N}(\hat{\theta}_a, v^2 A_a^{-1})$ independently per query, naturally diversifying traffic across promising arms.
+
+### Advanced: senior drills
+
+#### Drill 1: Derivation of the Sherman-Morrison Formula
 **Question:** Prove the Sherman-Morrison formula rigorously:
 $$(\mathbf{A} + u v^T)^{-1} = \mathbf{A}^{-1} - \frac{\mathbf{A}^{-1} u v^T \mathbf{A}^{-1}}{1 + v^T \mathbf{A}^{-1} u}$$
 Assuming $\mathbf{A} \in \mathbb{R}^{d \times d}$ is invertible and $1 + v^T \mathbf{A}^{-1} u \ne 0$.
@@ -698,7 +714,7 @@ By identical algebraic expansion, $\mathbf{B} (\mathbf{A} + u v^T) = \mathbf{I}_
 
 ---
 
-### Drill 2: Unbiasedness Proof of the Doubly Robust Estimator
+#### Drill 2: Unbiasedness Proof of the Doubly Robust Estimator
 **Question:** Prove that the Doubly Robust (DR) off-policy estimator:
 $$\hat{V}_{\text{DR}}(\pi) = \frac{1}{T} \sum_{t=1}^T \left[ \hat{r}(x_t, \pi(x_t)) + \frac{\mathbb{I}(A_t = \pi(x_t))}{p(A_t \mid x_t)} \left( R_t - \hat{r}(x_t, A_t) \right) \right]$$
 is strictly unbiased for $V(\pi) = \mathbb{E}_{x \sim \mathcal{D}}[r(x, \pi(x))]$ if the propensity scores $p(a \mid x)$ are known and strictly positive, even if the reward model $\hat{r}(x, a)$ is completely arbitrarily misspecified.
@@ -737,7 +753,7 @@ The DR estimator is strictly unbiased regardless of the error in $\hat{r}$. Furt
 
 ---
 
-### Drill 3: Handling Feature Explosion in LinUCB: Random Projections vs. Factorization
+#### Drill 3: Handling Feature Explosion in LinUCB: Random Projections vs. Factorization
 **Question:** In an e-commerce catalog with $d = 50,000$ sparse features, running LinUCB directly is computationally impossible. Propose and analyze two distinct architectural techniques to compress the context space while preserving theoretical regret guarantees.
 
 <details>
@@ -759,7 +775,7 @@ The DR estimator is strictly unbiased regardless of the error in $\hat{r}$. Furt
 
 ---
 
-### Drill 4: LinUCB vs. Linear Thompson Sampling (LinTS)
+#### Drill 4: LinUCB vs. Linear Thompson Sampling (LinTS)
 **Question:** Compare LinUCB and Linear Thompson Sampling (LinTS - Agrawal & Goyal, 2013). How does LinTS generate actions, what distribution does it sample from, and why is LinTS preferred in batched distributed serving architectures?
 
 <details>
@@ -804,7 +820,7 @@ $$A_t = \operatorname{argmax}_{a \in \mathcal{A}} x_t^T \tilde{\theta}_a$$
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run a pure-Python 2-arm LinUCB simulation using Sherman-Morrison rank-1 updates (no `numpy` required):
 
@@ -852,24 +868,6 @@ print(f"LinUCB 2-arm cumulative regret over 400 rounds: {regret:.2f}")
 print("Learned theta_0:", [round(v, 3) for v in matvec(A_inv[0], b[0])])
 print("Learned theta_1:", [round(v, 3) for v in matvec(A_inv[1], b[1])])
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does the Sherman-Morrison formula eliminate the $\mathcal{O}(d^3)$ matrix inversion bottleneck in LinUCB?**  
-> Each observation updates $A_a \leftarrow A_a + x_t x_t^T$, which is a rank-1 modification. Sherman-Morrison computes $(A_a + x_t x_t^T)^{-1}$ directly from $A_a^{-1}$ in $\mathcal{O}(d^2)$ time using matrix-vector products, avoiding $\mathcal{O}(d^3)$ Gaussian elimination on every request.
-
-> [!interview]
-> **Why is standard supervised cross-validation invalid on historical bandit logs, and how does Doubly Robust (DR) estimation fix it?**  
-> Historical logs only record rewards for actions chosen by the logging policy $\pi_0$, introducing selection bias. DR combines a reward model $\hat{r}(x, a)$ with an Inverse Propensity Scoring (IPS) residual correction $\frac{\mathbb{I}(\pi(x)=a)}{p_0(a \mid x)}(r - \hat{r}(x, a))$, remaining unbiased if either $\hat{r}$ or $p_0$ is accurate while cutting IPS variance.
-
-> [!interview]
-> **Why does Linear Thompson Sampling (LinTS) handle high-concurrency serving better than deterministic LinUCB?**  
-> Deterministic LinUCB routes 100 concurrent workers with identical contexts to the exact same arm before parameter updates sync, causing traffic spikes. LinTS samples $\tilde{\theta}_a \sim \mathcal{N}(\hat{\theta}_a, v^2 A_a^{-1})$ independently per query, naturally diversifying traffic across promising arms.
-
----
 
 ## Quiz
 

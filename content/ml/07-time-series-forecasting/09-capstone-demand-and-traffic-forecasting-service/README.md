@@ -591,7 +591,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## 4. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Flash-Sale Lag Poisoning & Synchronous Pandas Overhead:** Feeding raw un-damped viral spikes directly into lag buffers tricks forecasting pipelines into ordering at peak flash-sale levels for weeks, while running Pandas rolling aggregations inside a synchronous FastAPI request handler blows past sub-100ms P99 latency SLAs.
@@ -616,15 +616,31 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: WAPE vs. MAPE in Retail Demand Forecasting
+### Core questions
+
+> [!interview]
+> **How do you choose the single optimal quantile $\tau^*$ when stockout costs \$45/unit and spoilage costs \$5/unit?**  
+> By the Newsvendor optimality condition $F(Q^*) = \frac{c_u}{c_u + c_o}$. Substituting $c_u = 45$ and $c_o = 5$ gives $\tau^* = \frac{45}{45 + 5} = 0.90$, so optimizing Pinball Loss at $\text{P90}$ minimizes expected total cost.
+
+> [!interview]
+> **Walk through how you serve 14-day probabilistic forecasts for 100,000 tenants at $< 100\text{ms}$ P99 latency.**  
+> Pre-materialize 95% of forecasts via a nightly Spark/Ray batch job and bulk-load $[\text{P10}, \text{P50}, \text{P90}]_{1:14}$ into Redis Enterprise for $< 4\text{ms}$ $\mathcal{O}(1)$ lookups. For the remaining 5% interactive what-if overrides, compile GBDTs to ONNX Runtime/Treelite cached in FastAPI worker memory and compute features in vectorized NumPy without Pandas, achieving $< 30\text{ms}$ P99 total latency.
+
+> [!interview]
+> **Why combine a damped Holt-Winters anchor with a quantile GBDT rather than deploying a pure deep transformer or pure GBDT?**  
+> Pure GBDTs cannot extrapolate trends beyond historical leaf bounds, and complex transformers can invert or blow up on sudden structural breaks like unannounced flash sales. Pairing a damped ETS baseline with quantile GBDT residuals gives bounded, interpretable trend extrapolation plus nonlinear covariate modeling and calibrated uncertainty.
+
+### Advanced: senior drills
+
+#### Question 1: WAPE vs. MAPE in Retail Demand Forecasting
 **Prompt:** "Why is Mean Absolute Percentage Error (MAPE) considered fundamentally flawed for retail demand forecasting, and why do enterprise supply chain systems enforce Weighted Absolute Percentage Error (WAPE) instead?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "While MAPE is mathematically intuitive, it exhibits two structural mathematical flaws that make it hazardous for enterprise inventory planning:
 
 1. **Division by Zero and Instability Near Zero:**
@@ -648,13 +664,13 @@ $$\text{WAPE} = \frac{\sum_{i=1}^N |y_i - \hat{y}_i|}{\sum_{i=1}^N y_i}$$
 
 ---
 
-### Question 2: Designing an Asymmetric Cost-Utility Forecasting Layer
+#### Question 2: Designing an Asymmetric Cost-Utility Forecasting Layer
 **Prompt:** "In a grocery supply chain, the cost of an out-of-stock event (lost margin + customer churn penalty) is \$45 per unit, whereas the cost of holding unsold perishable inventory that spoils is \$5 per unit. If your forecasting team can only provide a single point forecast, what quantile $\tau^*$ should your model optimize for?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "This is the classical **Newsvendor Problem** of operations research. When loss costs are asymmetric, predicting the conditional mean $\mathbb{E}[Y]$ or median is economically sub-optimal.
 
 Let:
@@ -686,13 +702,13 @@ To minimize expected commercial cost, the model must not output the mean or medi
 
 ---
 
-### Question 3: Real-Time Serving Architecture for 100,000 Time Series
+#### Question 3: Real-Time Serving Architecture for 100,000 Time Series
 **Prompt:** "You must design a microservice serving 14-day forward forecasts for 100,000 enterprise tenants with an end-to-end P99 latency SLA of $< 100\text{ms}$. Walk through the caching, compute, and model serialization architecture."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Serving multi-horizon probabilistic forecasts across 100,000 series within a 100ms P99 SLA requires decoupling real-time feature computation from online serving:
 
 **1. Architectural Topology: Pre-Materialized Serving with On-Demand Fallback**
@@ -716,7 +732,7 @@ When an interactive user overrides assumptions (e.g., simulating an ad-hoc promo
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -751,24 +767,6 @@ print("Stale feature:  ", serve_forecast(None, 110.0, None))
 > - [ ] Route cold-start entities ($< m$ observations) to global hierarchical category priors
 > - [ ] Enforce $\text{P10} \le \text{P50} \le \text{P90}$ monotonicity in response serialization
 > - [ ] Benchmark P99 end-to-end latency under concurrent load with Redis cache hit & miss paths
-
----
-
-## Interview questions
-
-> [!interview]
-> **How do you choose the single optimal quantile $\tau^*$ when stockout costs \$45/unit and spoilage costs \$5/unit?**  
-> By the Newsvendor optimality condition $F(Q^*) = \frac{c_u}{c_u + c_o}$. Substituting $c_u = 45$ and $c_o = 5$ gives $\tau^* = \frac{45}{45 + 5} = 0.90$, so optimizing Pinball Loss at $\text{P90}$ minimizes expected total cost.
-
-> [!interview]
-> **Walk through how you serve 14-day probabilistic forecasts for 100,000 tenants at $< 100\text{ms}$ P99 latency.**  
-> Pre-materialize 95% of forecasts via a nightly Spark/Ray batch job and bulk-load $[\text{P10}, \text{P50}, \text{P90}]_{1:14}$ into Redis Enterprise for $< 4\text{ms}$ $\mathcal{O}(1)$ lookups. For the remaining 5% interactive what-if overrides, compile GBDTs to ONNX Runtime/Treelite cached in FastAPI worker memory and compute features in vectorized NumPy without Pandas, achieving $< 30\text{ms}$ P99 total latency.
-
-> [!interview]
-> **Why combine a damped Holt-Winters anchor with a quantile GBDT rather than deploying a pure deep transformer or pure GBDT?**  
-> Pure GBDTs cannot extrapolate trends beyond historical leaf bounds, and complex transformers can invert or blow up on sudden structural breaks like unannounced flash sales. Pairing a damped ETS baseline with quantile GBDT residuals gives bounded, interpretable trend extrapolation plus nonlinear covariate modeling and calibrated uncertainty.
-
----
 
 ## Quiz
 

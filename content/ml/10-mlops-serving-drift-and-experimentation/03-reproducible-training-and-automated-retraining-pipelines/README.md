@@ -513,7 +513,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **Runaway Drift Loops & Temporal Leakage:** Never wire a 1-minute sliding drift sentinel directly to a GPU retraining trigger without a distributed mutex and cooldown hysteresis (e.g., max 1 retrain per 24h), and never use random $k$-fold splits on time-series retraining data—always enforce strict temporal cutoffs ($t_{train} < t_{cutoff} < t_{val}$).
@@ -590,9 +590,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How do you design an automated Continuous Training pipeline that avoids train-test contamination and temporal lookahead bias?
+### Core questions
+
+> [!interview]
+> **Why is a simple mean accuracy comparison insufficient for a Champion-Challenger promotion gate?**  
+> Small mean improvements can come from random validation noise or huge gains on easy samples paired with regressions on critical cohorts. A production gate combines a paired Student's t-test ($t > t_{crit}$), a minimum practical effect size ($\bar{d} \ge \delta_{practical}$), slice-level non-regression assertions, and positive net economic utility ($U_{retrain} > 0$).
+
+> [!interview]
+> **How do you prevent a drift-triggered Continuous Training pipeline from causing a \$200k+ GPU billing spike?**  
+> Deduplicate alerts with a distributed mutex (Redis/ZooKeeper) per model namespace, enforce a strict cooldown hysteresis window (e.g., max 1 retrain per 24h), halt automated triggers after $K$ consecutive failed retrains, and run schema validation *before* provisioning GPU nodes so malformed features fail fast on CPU.
+
+> [!interview]
+> **How do Pipeline Orchestrators (Airflow/KFP) differ from Distributed Training Frameworks (PyTorch DDP/Ray), and how do they work together?**  
+> Orchestrators manage macro-level DAG scheduling, retries, and S3 artifact handoffs across isolated containers, whereas distributed training frameworks manage micro-level tensor synchronization (AllReduce/AllGather) over NVLink/InfiniBand inside a single step. In production, the orchestrator's `train_step` submits a `RayJob` or `PyTorchJob` CRD, awaits convergence, and passes the output S3 URI to the evaluation gate.
+
+### Advanced: senior drills
+
+#### Question 1: How do you design an automated Continuous Training pipeline that avoids train-test contamination and temporal lookahead bias?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -613,7 +629,7 @@ Temporal lookahead bias occurs when information from the future is inadvertently
 
 ---
 
-### Question 2: Why is a paired t-test superior to an independent two-sample t-test when evaluating Champion vs. Challenger models in an automated deployment gate?
+#### Question 2: Why is a paired t-test superior to an independent two-sample t-test when evaluating Champion vs. Challenger models in an automated deployment gate?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -635,7 +651,7 @@ By testing whether the mean differential $\bar{d}$ is significantly greater than
 
 ---
 
-### Question 3: How do you handle cold-start models or features in an automated retraining pipeline where fresh labels have high observation delay?
+#### Question 3: How do you handle cold-start models or features in an automated retraining pipeline where fresh labels have high observation delay?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -660,7 +676,7 @@ Even if inference inputs are available from yesterday, only cohorts whose label 
 
 ---
 
-### Question 4: What is the difference between Pipeline Orchestration (Airflow/KFP) and Distributed Training Frameworks (Ray/PyTorch DDP)? How do they interface?
+#### Question 4: What is the difference between Pipeline Orchestration (Airflow/KFP) and Distributed Training Frameworks (Ray/PyTorch DDP)? How do they interface?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -682,7 +698,7 @@ The Pipeline Orchestrator executes a task node: `train_step`. This task invokes 
 
 ---
 
-### Question 5: How do you design an automated retraining pipeline for an NLP LLM fine-tuning task versus a tabular XGBoost ranking model? What architectural changes are required?
+#### Question 5: How do you design an automated retraining pipeline for an NLP LLM fine-tuning task versus a tabular XGBoost ranking model? What architectural changes are required?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -719,7 +735,7 @@ The architectural requirements diverge dramatically across compute intensity, va
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python **Paired Champion-Challenger Tournament & Economic Utility Gate**:
 
@@ -748,24 +764,6 @@ promote = (t_stat > T_CRIT) and (d_bar >= DELTA_PRACTICAL) and (u_retrain > 0)
 print(f"mean_diff={d_bar:.4f}, s_d={s_d:.4f}, t={t_stat:.3f} (crit={T_CRIT})")
 print(f"Net Retraining Utility: ${u_retrain:.2f} | Promote Challenger: {promote}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why is a simple mean accuracy comparison insufficient for a Champion-Challenger promotion gate?**  
-> Small mean improvements can come from random validation noise or huge gains on easy samples paired with regressions on critical cohorts. A production gate combines a paired Student's t-test ($t > t_{crit}$), a minimum practical effect size ($\bar{d} \ge \delta_{practical}$), slice-level non-regression assertions, and positive net economic utility ($U_{retrain} > 0$).
-
-> [!interview]
-> **How do you prevent a drift-triggered Continuous Training pipeline from causing a \$200k+ GPU billing spike?**  
-> Deduplicate alerts with a distributed mutex (Redis/ZooKeeper) per model namespace, enforce a strict cooldown hysteresis window (e.g., max 1 retrain per 24h), halt automated triggers after $K$ consecutive failed retrains, and run schema validation *before* provisioning GPU nodes so malformed features fail fast on CPU.
-
-> [!interview]
-> **How do Pipeline Orchestrators (Airflow/KFP) differ from Distributed Training Frameworks (PyTorch DDP/Ray), and how do they work together?**  
-> Orchestrators manage macro-level DAG scheduling, retries, and S3 artifact handoffs across isolated containers, whereas distributed training frameworks manage micro-level tensor synchronization (AllReduce/AllGather) over NVLink/InfiniBand inside a single step. In production, the orchestrator's `train_step` submits a `RayJob` or `PyTorchJob` CRD, awaits convergence, and passes the output S3 URI to the evaluation gate.
-
----
 
 ## Quiz
 

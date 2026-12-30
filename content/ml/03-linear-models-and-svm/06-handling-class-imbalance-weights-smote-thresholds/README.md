@@ -213,7 +213,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 Addressing class imbalance requires intervention across three distinct stages of the machine learning pipeline:
 
@@ -978,7 +978,7 @@ It moved to a different operating point: at 0.5 recall went from 0.64 to 0.92 an
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Your fraud model has 99.8% accuracy in validation and the business says it catches nothing. What went wrong and how do you fix it?
@@ -1011,8 +1011,6 @@ It moved to a different operating point: at 0.5 recall went from 0.64 to 0.92 an
 - The consequence: weights change the probabilities; if you need them, repair or calibrate.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

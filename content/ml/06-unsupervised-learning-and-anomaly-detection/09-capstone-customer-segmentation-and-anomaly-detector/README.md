@@ -420,7 +420,7 @@ sequenceDiagram
 
 ---
 
-## 4. Failure Modes, Edge Cases & Antipatterns
+## 4. Common mistakes and how to fix them
 
 ### 1. Training GMMs on Contaminated Datasets Without an Outlier Sieve
 - **The Anti-Pattern:** Fitting a Gaussian Mixture Model directly on uncleaned financial data containing fraudulent transaction spikes or system data-entry errors.
@@ -439,9 +439,25 @@ sequenceDiagram
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: Mathematical Foundations of the Isolation Forest Path Length
+### Core questions
+
+> [!interview]
+> **Why must you run an Isolation Forest outlier sieve before fitting a Gaussian Mixture Model on financial telemetry?**  
+> Because GMM maximizes $\sum \ln p(x_i)$, even 10 extreme bot-attack vectors (e.g., \$50,000 spend spikes) exert huge leverage on the likelihood, causing EM either to dedicate an entire component to fraud or stretch legitimate cluster covariances $\Sigma_k$ to absorb them. Sieving out top anomalies first keeps customer personas clean and calibrated.
+
+> [!interview]
+> **How did a neo-bank lose \$14.2M to silent persona drift, and what three controls prevent it?**  
+> Inflation shifted nominal transaction amounts upward over 8 months against a frozen 9-month-old GMM, pushing 840,000 low-income users across static VIP boundaries and triggering \$100 cashback offers. Prevent it with: (1) daily Population Stability Index ($\text{PSI} > 0.2$ circuit breaker), (2) bi-weekly rolling retraining, and (3) a $> 3.5\sigma$ Mahalanobis outlier quarantine gate instead of blind `argmax` assignment.
+
+> [!interview]
+> **Why is `reg_covar=1e-5` mandatory on `GaussianMixture(covariance_type='full')` in production?**  
+> When features are collinear or a component has fewer assigned samples than dimensions ($N_k < D$), $\Sigma_k$ becomes rank-deficient ($\det \Sigma_k = 0$), causing matrix inversion to divide by zero and emit `NaN` log-likelihoods. Adding $\epsilon \mathbf{I}$ (`reg_covar`) guarantees strict positive definiteness.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Foundations of the Isolation Forest Path Length
 **Scenario:** "Explain why the average path length of an unsuccessful search in a Binary Search Tree (BST) is used as the normalization factor $c(n)$ in the Isolation Forest anomaly score. Derive the intuition behind the anomaly score formula."
 
 <details>
@@ -472,7 +488,7 @@ sequenceDiagram
 
 ---
 
-### Question 2: GMM vs. K-Means: Covariance Geometries and Soft Responsibilities
+#### Question 2: GMM vs. K-Means: Covariance Geometries and Soft Responsibilities
 **Scenario:** "Under what mathematical conditions does a Gaussian Mixture Model simplify to standard K-Means clustering? What distinct architectural capabilities does GMM provide that K-Means fundamentally lacks?"
 
 <details>
@@ -499,7 +515,7 @@ sequenceDiagram
 
 ---
 
-### Question 3: Metric Selection for Unsupervised Clustering Validation
+#### Question 3: Metric Selection for Unsupervised Clustering Validation
 **Scenario:** "In an enterprise environment without ground truth labels, why is the Silhouette Score alone insufficient for selecting the optimal number of clusters K? What multi-metric audit protocol should be implemented?"
 
 <details>
@@ -537,24 +553,6 @@ Relying solely on the global mean Silhouette Score $S = \frac{1}{N} \sum s(i)$ i
 > - [ ] Enforce `reg_covar >= 1e-5` on full-covariance GMMs to prevent rank-deficient `NaN` crashes
 > - [ ] Quarantine online vectors with Mahalanobis distance $> 3.5\sigma$ from all centroids
 > - [ ] Run daily PSI checks ($\text{PSI} > 0.2$ circuit breaker) and bi-weekly rolling retraining
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why must you run an Isolation Forest outlier sieve before fitting a Gaussian Mixture Model on financial telemetry?**  
-> Because GMM maximizes $\sum \ln p(x_i)$, even 10 extreme bot-attack vectors (e.g., \$50,000 spend spikes) exert huge leverage on the likelihood, causing EM either to dedicate an entire component to fraud or stretch legitimate cluster covariances $\Sigma_k$ to absorb them. Sieving out top anomalies first keeps customer personas clean and calibrated.
-
-> [!interview]
-> **How did a neo-bank lose \$14.2M to silent persona drift, and what three controls prevent it?**  
-> Inflation shifted nominal transaction amounts upward over 8 months against a frozen 9-month-old GMM, pushing 840,000 low-income users across static VIP boundaries and triggering \$100 cashback offers. Prevent it with: (1) daily Population Stability Index ($\text{PSI} > 0.2$ circuit breaker), (2) bi-weekly rolling retraining, and (3) a $> 3.5\sigma$ Mahalanobis outlier quarantine gate instead of blind `argmax` assignment.
-
-> [!interview]
-> **Why is `reg_covar=1e-5` mandatory on `GaussianMixture(covariance_type='full')` in production?**  
-> When features are collinear or a component has fewer assigned samples than dimensions ($N_k < D$), $\Sigma_k$ becomes rank-deficient ($\det \Sigma_k = 0$), causing matrix inversion to divide by zero and emit `NaN` log-likelihoods. Adding $\epsilon \mathbf{I}$ (`reg_covar`) guarantees strict positive definiteness.
-
----
 
 ## Quiz
 

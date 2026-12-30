@@ -146,7 +146,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 To master parameter estimation, one must clearly separate two opposing operational directions: forward probability and inverse statistical inference.
 

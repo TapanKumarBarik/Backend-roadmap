@@ -480,7 +480,7 @@ print(f"Predicted rating for u1 on target: {num / den:.3f}")
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 The "Super-User" / Bot Pollution Antipattern
 * **Symptom**: Item similarity matrices suddenly report bizarre, nonsensical connections across unrelated categories (e.g., Industrial Welding Torches linked to Baby Diapers).
@@ -543,9 +543,25 @@ For a normal user where $|\mathcal{I}_u| \approx 10$, the candidate neighbor poo
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: Why does Item-Item Collaborative Filtering scale significantly better than User-User Collaborative Filtering in real-world consumer platforms?
+### Core questions
+
+> [!interview]
+> **Why does Item-Item CF scale vastly better than User-User CF in consumer platforms?**  
+> First, cardinality: $M \gg N$ ($10^8$ users vs. $10^5$ items), making the user similarity matrix $10^6\times$ larger. Second, stationarity: item relationships are static and can be precomputed offline into top-$K$ Redis lists, whereas user tastes shift every click. Third, statistical support: items accumulate far more ratings per column than individual users do per row.
+
+> [!interview]
+> **What failure mode does significance shrinkage ($\beta$) prevent in Item-kNN?**  
+> Two obscure items that happen to be co-rated once by the same user yield a raw cosine similarity of $1.0$, outranking established pairs with 5,000 co-occurrences and $0.88$ similarity. Multiplying by $\frac{\min(|\mathcal{U}_{ij}|, \beta)}{\beta}$ discounts low-support pairs (e.g., $1/50 = 0.02$) so recommendations reflect genuine statistical confidence.
+
+> [!interview]
+> **How do you serve Item-kNN under a 5 ms SLA when a user has thousands of historical interactions?**  
+> Truncate online history to the most recent $W = 30$ interactions, issue a single pipelined Redis `MGET` for their precomputed top-100 neighbor lists ($3,000$ max candidates), accumulate weighted scores in a local hash map, and extract the top 20 with a min-heap (`heapq.nlargest`) in $< 0.5\text{ ms}$.
+
+### Advanced: senior drills
+
+#### Question 1: Why does Item-Item Collaborative Filtering scale significantly better than User-User Collaborative Filtering in real-world consumer platforms?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -561,7 +577,7 @@ The superiority of Item-Item CF over User-User CF stems from three structural as
 
 ---
 
-### Question 2: What is the mathematical formulation of significance shrinkage in neighborhood models, and what failure mode does it prevent?
+#### Question 2: What is the mathematical formulation of significance shrinkage in neighborhood models, and what failure mode does it prevent?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -589,7 +605,7 @@ The shrinkage multiplier penalizes small sample sizes, ensuring recommendations 
 
 ---
 
-### Question 3: How do you design an Item-kNN inference pipeline to serve real-time recommendations under a 5ms SLA when a user has thousands of historical interactions?
+#### Question 3: How do you design an Item-kNN inference pipeline to serve real-time recommendations under a 5ms SLA when a user has thousands of historical interactions?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -597,18 +613,18 @@ The shrinkage multiplier penalizes small sample sizes, ensuring recommendations 
 **Model Answer:**
 Serving Item-kNN in $< 5\text{ ms}$ for heavy users requires three architectural optimizations:
 
-#### 1. User History Truncation (Recent Session Windowing)
+##### 1. User History Truncation (Recent Session Windowing)
 Real-time intent is dominated by recent actions. Scoring an interaction from three years ago adds latency while degrading relevance. We truncate the user history $\mathcal{I}_u$ to the most recent $W$ items (e.g., $W = 30$):
 $$\mathcal{I}_u^{\text{recent}} = \text{SortByTimestampDesc}(\mathcal{I}_u)[:30]$$
 
-#### 2. Precomputed Neighbor KV Lookups (Redis Pipeline / MGET)
+##### 2. Precomputed Neighbor KV Lookups (Redis Pipeline / MGET)
 The Item-Item similarity matrix $S$ is precomputed offline, truncated to top-$K$ neighbors ($K = 100$ per item), and stored in Redis:
 * Key: `item_neighbors:{item_id}`
 * Value: Binary packed array or Redis Hash of `[(neighbor_id, similarity_weight), ...]`
 
 At query time, the orchestrator issues a single asynchronous multi-key fetch (`MGET`) across the 30 recent item IDs, taking $< 2\text{ ms}$ over internal datacenter networks.
 
-#### 3. In-Memory Sparse Accumulation & Min-Heap Selection
+##### 3. In-Memory Sparse Accumulation & Min-Heap Selection
 The scoring formula is:
 $$\hat{r}_{u, j} = \sum_{i \in \mathcal{I}_u^{\text{recent}}} r_{u, i} \cdot S_{i, j}$$
 
@@ -627,7 +643,7 @@ The maximum candidate pool size is bounded by $30 \times 100 = 3,000$ items. Ext
 
 ---
 
-### Question 4: How does Adjusted Cosine Similarity resolve the rating scale heterogeneity problem across users?
+#### Question 4: How does Adjusted Cosine Similarity resolve the rating scale heterogeneity problem across users?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -669,24 +685,6 @@ If two items are rated above the mean by the same users and below the mean by th
 > - [ ] Truncate online user history to the most recent $W \le 30\text{--}50$ items
 > - [ ] Quarantine bot accounts ($> 3\sigma$ daily interactions) from offline similarity jobs
 > - [ ] Seed cold items with content-based neighbors until support crosses $\beta$
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Item-Item CF scale vastly better than User-User CF in consumer platforms?**  
-> First, cardinality: $M \gg N$ ($10^8$ users vs. $10^5$ items), making the user similarity matrix $10^6\times$ larger. Second, stationarity: item relationships are static and can be precomputed offline into top-$K$ Redis lists, whereas user tastes shift every click. Third, statistical support: items accumulate far more ratings per column than individual users do per row.
-
-> [!interview]
-> **What failure mode does significance shrinkage ($\beta$) prevent in Item-kNN?**  
-> Two obscure items that happen to be co-rated once by the same user yield a raw cosine similarity of $1.0$, outranking established pairs with 5,000 co-occurrences and $0.88$ similarity. Multiplying by $\frac{\min(|\mathcal{U}_{ij}|, \beta)}{\beta}$ discounts low-support pairs (e.g., $1/50 = 0.02$) so recommendations reflect genuine statistical confidence.
-
-> [!interview]
-> **How do you serve Item-kNN under a 5 ms SLA when a user has thousands of historical interactions?**  
-> Truncate online history to the most recent $W = 30$ interactions, issue a single pipelined Redis `MGET` for their precomputed top-100 neighbor lists ($3,000$ max candidates), accumulate weighted scores in a local hash map, and extract the top 20 with a min-heap (`heapq.nlargest`) in $< 0.5\text{ ms}$.
-
----
 
 ## Quiz
 

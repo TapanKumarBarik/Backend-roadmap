@@ -665,8 +665,7 @@ print(f"Serving PSI: {psi:.4f} (threshold > 0.25 -> significant drift)")
 
 ---
 
-## 5. Common Pitfalls, Failure Modes & Antipatterns
-
+## 5. Common mistakes and how to fix them
 > [!pitfall]
 > **Joining current mutable tables (`users`) onto historical events or splitting repeat entities randomly.** Joining `transactions_2024` to today's `users` table leaks future `kyc_status = 'REVOKED'` flags, while random `train_test_split` across repeat customer rows leaks user idiosyncrasies across folds.
 
@@ -688,9 +687,25 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
 
 ---
 
-## 6. Senior Technical Interview Scenarios & Worked Solutions
+## 6. Interview practice
 
-### Question 1: Programmatic Detection of Multi-Feature Latent Target Leakage
+### Core questions
+
+> [!interview]
+> **In the hospital sepsis post-mortem, how did a 0.992 offline ROC-AUC collapse to 0.528 in the ICU?**  
+> The offline SQL query joined `medication_administrations` and `blood_cultures` without enforcing `admin_time <= observation_timestamp`. Clinicians order broad-spectrum antibiotics and blood cultures *after* suspecting sepsis (reverse causality + temporal smearing), so the model relied on `received_antibiotics = 1`, which is always `0` before a doctor intervenes in live serving.
+
+> [!interview]
+> **How can target leakage hide from univariate AUC scans while giving a Random Forest 0.991 CV AUC?**  
+> Combinatorial leakage: two individually benign features like `total_claim_amount_requested` and `payout_balance_remaining` can each have univariate AUC $\le 0.72$, yet their difference or ratio directly encodes whether a claim was already rejected or settled. Tree ensembles discover that interaction across splits.
+
+> [!interview]
+> **How do you eliminate skew between a BigQuery batch feature and a Flink + Redis streaming feature?**  
+> Log the exact feature vector served by Flink/Redis at inference time ("log what you see") for future training, and run continuous shadow parity validation comparing Flink vs. BigQuery on a 1% user sample to catch window-alignment, deduplication, or bot-filtering divergence.
+
+### Advanced: senior drills
+
+#### Question 1: Programmatic Detection of Multi-Feature Latent Target Leakage
 **Scenario:** *"You are auditing an insurance claim fraud detection model. Univariate correlation scans show that no individual feature has an AUC above 0.72. However, when you train a Random Forest on all 80 features, it achieves an AUC of 0.995 on the training set and 0.991 on the 5-fold cross-validation test set. When deployed to production, the true positive rate falls below 40%. How could target leakage exist across multiple features without appearing in univariate scans, and how do you isolate it?"*
 
 <details>
@@ -713,7 +728,7 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
 
 ---
 
-### Question 2: Mathematical Derivation and Production Application of Population Stability Index (PSI)
+#### Question 2: Mathematical Derivation and Production Application of Population Stability Index (PSI)
 **Scenario:** *"Explain the mathematical formulation of the Population Stability Index (PSI). Why is it preferred over raw KL-divergence for monitoring training-serving skew, and what are the production operational thresholds?"*
 
 <details>
@@ -739,7 +754,7 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
 
 ---
 
-### Question 3: Real-Time Streaming vs Offline Batch Divergence
+#### Question 3: Real-Time Streaming vs Offline Batch Divergence
 **Scenario:** *"An e-commerce platform computes a feature `user_items_viewed_last_24h`. In offline training, it is computed via an hourly SQL query over BigQuery clickstream tables. In online serving, it is computed in real time using Apache Flink aggregating a Kafka topic into Redis. Production monitoring reveals that the online model under-predicts purchase likelihood by 35%. How do you diagnose and resolve this training-serving skew?"*
 
 <details>
@@ -773,24 +788,6 @@ An engineer trains a fraud detection model using transactions from 2024. To fetc
 > - [ ] Use `GroupKFold` on `user_id` / `patient_id` when entities have multiple rows
 > - [ ] Audit suspiciously high univariate AUC ($> 0.88$) and combinatorial feature differences
 > - [ ] Never reimplement Python preprocessing by hand in Go/C++/SQL without parity tests
-
----
-
-## Interview questions
-
-> [!interview]
-> **In the hospital sepsis post-mortem, how did a 0.992 offline ROC-AUC collapse to 0.528 in the ICU?**  
-> The offline SQL query joined `medication_administrations` and `blood_cultures` without enforcing `admin_time <= observation_timestamp`. Clinicians order broad-spectrum antibiotics and blood cultures *after* suspecting sepsis (reverse causality + temporal smearing), so the model relied on `received_antibiotics = 1`, which is always `0` before a doctor intervenes in live serving.
-
-> [!interview]
-> **How can target leakage hide from univariate AUC scans while giving a Random Forest 0.991 CV AUC?**  
-> Combinatorial leakage: two individually benign features like `total_claim_amount_requested` and `payout_balance_remaining` can each have univariate AUC $\le 0.72$, yet their difference or ratio directly encodes whether a claim was already rejected or settled. Tree ensembles discover that interaction across splits.
-
-> [!interview]
-> **How do you eliminate skew between a BigQuery batch feature and a Flink + Redis streaming feature?**  
-> Log the exact feature vector served by Flink/Redis at inference time ("log what you see") for future training, and run continuous shadow parity validation comparing Flink vs. BigQuery on a 1% user sample to catch window-alignment, deduplication, or bot-filtering divergence.
-
----
 
 ## Quiz
 

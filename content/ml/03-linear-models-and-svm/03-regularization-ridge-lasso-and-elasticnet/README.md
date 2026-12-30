@@ -690,7 +690,7 @@ A zero means "not needed *given the other columns that were kept*, at this penal
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: The lasso keeps different columns every time you retrain on fresh data. Is something wrong?</strong></summary>
 
@@ -724,7 +724,7 @@ On this table, yes: with 442 rows and 10 well-conditioned columns the variance i
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > Explain ridge and lasso to a colleague who knows least squares, and say when you would use each.
@@ -783,8 +783,6 @@ On this table, yes: with 442 rows and 10 well-conditioned columns the variance i
 3. At $w = 0$ the condition is $|c_j - (C\cdot 0)_j| = |c_j| \le \lambda$ for every $j$, with $c_j = X_j^Ty/n$. Since the objective is convex, the optimality condition is also sufficient, so $w = 0$ is a minimiser iff $\lambda \ge \max_j|c_j|$.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

@@ -493,7 +493,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Silent Preprocessing & Hyperparameter Leakage:** Even with a strict walk-forward splitter, fitting a `StandardScaler`, target encoder, or PCA on the full dataset before splitting—or tuning hundreds of Optuna trials against only the final test fold—reintroduces lookahead bias and single-fold overfitting.
@@ -516,15 +516,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: Mathematical Mechanism of Lookahead Bias in Shuffled CV
+### Core questions
+
+> [!interview]
+> **What is the difference between Purging and Embargoing, and when do you need both?**  
+> Purging removes training observations whose forward-looking label evaluation span $[t_{j,0}, t_{j,1}]$ overlaps the test window, preventing direct target leakage (e.g., 10-day forward returns). Embargoing drops training observations immediately *after* a test block $[T_{\text{test,end}}, T_{\text{test,end}} + h_{\text{embargo}}]$ because $\text{AR}(p)$ and $\text{GARCH}$ processes carry serial shock memory across the right-hand boundary. You need both whenever non-contiguous blocks (like CPCV) place training data after test blocks on multi-horizon or autocorrelated series.
+
+> [!interview]
+> **When would you choose a fixed-width rolling window over an expanding window in walk-forward validation?**  
+> Choose a rolling window when the data-generating process undergoes structural drift or regime shifts (e.g., post-pandemic consumer demand or new pricing tiers), because older data introduces bias that outweighs lower variance. Choose an expanding window when the process is stationary and more history strictly improves parameter estimation.
+
+> [!interview]
+> **Why does Combinatorial Purged Cross-Validation (CPCV) beat single-path walk-forward validation for model selection?**  
+> Single-path walk-forward yields only one historical trajectory and mixes training-set size effects across early vs. late folds. CPCV evaluates $\binom{N}{k}$ purged and embargoed block combinations, generating a full distribution of out-of-sample backtest paths so you can quantify backtest overfitting (PBO) across regimes.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Mechanism of Lookahead Bias in Shuffled CV
 **Prompt:** "A machine learning engineer presents a customer churn model trained on weekly server telemetry with an extraordinary out-of-sample $R^2 = 0.96$ achieved via 10-fold shuffled cross-validation. The model is deployed to production and immediately collapses to $R^2 = 0.12$. Explain mathematically why this discrepancy occurred."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "The collapse occurred because shuffled cross-validation on time-series telemetry transforms an extrapolation task into a trivial interpolation task through **two-sided information conditioning**.
 
 Let server telemetry metric $Y_t$ follow a persistent autoregressive process with autocorrelation $\rho_1 \approx 0.95$:
@@ -546,13 +562,13 @@ When 10-fold cross-validation shuffles the dataset randomly:
 
 ---
 
-### Question 2: Purging vs. Embargoing Distinctions
+#### Question 2: Purging vs. Embargoing Distinctions
 **Prompt:** "In Marcos López de Prado's cross-validation framework, what is the precise mathematical difference between 'Purging' and 'Embargoing'? Under what conditions is Embargoing necessary if Purging has already been applied?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Purging and Embargoing address two fundamentally different sources of temporal information leakage across train/test boundaries:
 
 1. **Purging Addresses Overlapping Label Support:**
@@ -567,13 +583,13 @@ When 10-fold cross-validation shuffles the dataset randomly:
 
 ---
 
-### Question 3: Combinatorial Purged Cross-Validation (CPCV) vs. Walk-Forward
+#### Question 3: Combinatorial Purged Cross-Validation (CPCV) vs. Walk-Forward
 **Prompt:** "Walk-forward validation generates only a single historical path of out-of-sample predictions. What is Combinatorial Purged Cross-Validation (CPCV), and why does it produce more reliable out-of-sample backtest distributions than simple expanding-window walk-forward validation?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Simple expanding-window walk-forward validation suffers from two major structural weaknesses:
 1. **Single Historical Path:** It evaluates the model across only one historical trajectory. If that specific period happened to be a sustained bull market or an unusual macroeconomic regime, the reported performance metrics (Sharpe ratio, WAPE) represent a single sample drawn from a non-stationary distribution.
 2. **Unequal Training Set Sizes:** Early test folds are evaluated on small training sets, while late folds are evaluated on large training sets, confounding model evaluation with sample size effects.
@@ -593,13 +609,13 @@ CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** 
 
 ---
 
-### Question 4: Hyperparameter Optimization on Non-Stationary Temporal Folds
+#### Question 4: Hyperparameter Optimization on Non-Stationary Temporal Folds
 **Prompt:** "When running Bayesian hyperparameter optimization (e.g., Optuna) over temporal walk-forward cross-validation folds, should you optimize for the average validation score across all folds, or the score of the most recent fold? What are the risks of each?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "This presents a fundamental bias-variance and non-stationarity tradeoff in production ML platforms:
 
 1. **Option A: Optimizing the Mean Score Across All Folds ($\frac{1}{K} \sum_{k=1}^K \text{Score}_k$)**
@@ -617,7 +633,7 @@ CPCV produces a **distribution of $\binom{N}{k}$ historical performance paths** 
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -656,24 +672,6 @@ print(f"Mean Purged CV MAE: {statistics.mean(maes):.2f}")
 > - [ ] Purge overlapping multi-horizon target windows at every train/test boundary
 > - [ ] Add an embargo buffer when training folds follow test blocks (e.g., CPCV)
 > - [ ] Use exponentially-weighted fold scoring ($w_k \propto \lambda^{K-k}$) for hyperparameter tuning
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the difference between Purging and Embargoing, and when do you need both?**  
-> Purging removes training observations whose forward-looking label evaluation span $[t_{j,0}, t_{j,1}]$ overlaps the test window, preventing direct target leakage (e.g., 10-day forward returns). Embargoing drops training observations immediately *after* a test block $[T_{\text{test,end}}, T_{\text{test,end}} + h_{\text{embargo}}]$ because $\text{AR}(p)$ and $\text{GARCH}$ processes carry serial shock memory across the right-hand boundary. You need both whenever non-contiguous blocks (like CPCV) place training data after test blocks on multi-horizon or autocorrelated series.
-
-> [!interview]
-> **When would you choose a fixed-width rolling window over an expanding window in walk-forward validation?**  
-> Choose a rolling window when the data-generating process undergoes structural drift or regime shifts (e.g., post-pandemic consumer demand or new pricing tiers), because older data introduces bias that outweighs lower variance. Choose an expanding window when the process is stationary and more history strictly improves parameter estimation.
-
-> [!interview]
-> **Why does Combinatorial Purged Cross-Validation (CPCV) beat single-path walk-forward validation for model selection?**  
-> Single-path walk-forward yields only one historical trajectory and mixes training-set size effects across early vs. late folds. CPCV evaluates $\binom{N}{k}$ purged and embargoed block combinations, generating a full distribution of out-of-sample backtest paths so you can quantify backtest overfitting (PBO) across regimes.
-
----
 
 ## Quiz
 

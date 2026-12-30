@@ -254,7 +254,7 @@ Things to try:
 - **Now raise the sample to 100 patients at degree 5.** The average falls to 90.3 and the spread to 55.9; at 200 patients they are 64.6 and 13.8. More data cuts variance and does not change the best degree here.
 - **Degree 0.** The flat line cannot follow anything: error 67.8 on the sample and 77.8 outside, spread only 12.3. Low variance, high bias, and no amount of data repairs it.
 
-## 1. Architectural Mental Model: Where Error Comes From
+## 1. How it works: Where Error Comes From
 
 ### The Decomposition
 
@@ -317,7 +317,7 @@ A **learning curve** trains the same model on larger and larger parts of the dat
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Symptoms and Their Usual Causes
 
@@ -1454,7 +1454,7 @@ A team's classifier has a training AUC of 0.99 and a validation AUC of 0.71. A m
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: The validation score stopped improving as you made the model bigger, but the training score keeps climbing. What now?</strong></summary>
 
@@ -1496,7 +1496,7 @@ Size is not the same as capacity in use, and the picture changes with how the mo
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Your model has 99% training accuracy and 70% validation accuracy. Walk me through what you do.
@@ -1520,8 +1520,6 @@ Size is not the same as capacity in use, and the picture changes with how the mo
 - Double descent: with very flexible models that interpolate the training data, the error peaks at the interpolation threshold and can fall again beyond it; the classical curve is the first part of a longer story, and the practical advice (validate, regularize) still stands.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

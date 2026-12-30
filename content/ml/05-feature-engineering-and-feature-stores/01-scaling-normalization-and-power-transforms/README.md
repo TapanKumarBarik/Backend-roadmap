@@ -558,8 +558,7 @@ print("log1p:       ", log1p_vals)
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Applying `MinMaxScaler` to unbounded financial or traffic metrics.** When a Black Friday surge exceeds the training maximum, clipping maps all high-value users to `1.0`, erasing top-end variance and saturating downstream activations.
 
@@ -581,9 +580,25 @@ print("log1p:       ", log1p_vals)
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: Condition Number of the Hessian and Gradient Descent Convergence
+### Core questions
+
+> [!interview]
+> **Why does Ridge/Lasso regularization fail without feature scaling?**  
+> Regularization applies a single scalar $\lambda$ across all coefficients. If one feature is in dollars and another is in millions of dollars, their weights differ by $10^6$ for the same physical effect, causing the $L_1$/$L_2$ penalty to crush one feature while leaving the other virtually unregularized.
+
+> [!interview]
+> **Do XGBoost or LightGBM benefit from `StandardScaler` or Yeo-Johnson transforms?**  
+> No. By the Monotonic Invariance Theorem, strictly increasing transforms preserve sorted order statistics, so every candidate split threshold partitions samples identically and produces the exact same impurity reduction.
+
+> [!interview]
+> **Why is `StandardScaler(with_mean=True)` dangerous on TF-IDF or One-Hot matrices?**  
+> Subtracting the mean vector $\mu$ turns every structural zero into $-\mu_j$, densifying a sparse CSR matrix in memory and often triggering immediate OOM crashes. Set `with_mean=False` for sparse inputs.
+
+### Advanced: senior drills
+
+#### Question 1: Condition Number of the Hessian and Gradient Descent Convergence
 **Scenario:** "Prove mathematically how feature standardization alters the condition number of the Hessian matrix in unregularized Ordinary Least Squares regression. Why does an ill-conditioned Hessian cause gradient descent to oscillate, and how does this relate to the optimal learning rate?"
 
 <details>
@@ -621,7 +636,7 @@ Unless features are perfectly collinear, the eigenvalues are clustered near $1.0
 
 ---
 
-### Question 2: Invariance of Tree Splits vs Regularized Models
+#### Question 2: Invariance of Tree Splits vs Regularized Models
 **Scenario:** "A junior engineer argues: 'We should always run RobustScaler and PowerTransformer on all numerical features before training our LightGBM model to improve performance and prevent outliers from distorting tree splits.' How do you evaluate this statement theoretically and operationally?"
 
 <details>
@@ -651,7 +666,7 @@ The only exception where scaling aids trees is if the pipeline uses downstream d
 
 ---
 
-### Question 3: Choosing Transformations for Ultra Heavy-Tailed Financial Regimes
+#### Question 3: Choosing Transformations for Ultra Heavy-Tailed Financial Regimes
 **Scenario:** "You are designing a fraud scoring model where the transaction feature `transfer_amount` follows a Pareto distribution with shape parameter $\alpha = 1.15$ (infinite variance). Explain why standard Z-score scaling will fail catastrophically, and compare the suitability of RobustScaler, Log1p, and QuantileTransformer."
 
 <details>
@@ -702,7 +717,7 @@ flowchart TD
 
 ---
 
-### Question 4: Streaming Feature Scaling in High-Throughput Online Inference Services
+#### Question 4: Streaming Feature Scaling in High-Throughput Online Inference Services
 **Scenario:** "In an online feature store serving a deep learning ranking model at 50,000 queries per second (QPS), how do you implement feature standardization without introducing training-serving skew, memory leaks, or running global distributed aggregations on every request?"
 
 <details>
@@ -757,24 +772,6 @@ sequenceDiagram
 > - [ ] Wrap continuous target scaling in `TransformedTargetRegressor`
 > - [ ] Freeze $\mu, \sigma, \lambda$, and quantiles alongside model weights for online serving
 > - [ ] Alert when $>1\%$ of streaming inputs hit clipping bounds
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Ridge/Lasso regularization fail without feature scaling?**  
-> Regularization applies a single scalar $\lambda$ across all coefficients. If one feature is in dollars and another is in millions of dollars, their weights differ by $10^6$ for the same physical effect, causing the $L_1$/$L_2$ penalty to crush one feature while leaving the other virtually unregularized.
-
-> [!interview]
-> **Do XGBoost or LightGBM benefit from `StandardScaler` or Yeo-Johnson transforms?**  
-> No. By the Monotonic Invariance Theorem, strictly increasing transforms preserve sorted order statistics, so every candidate split threshold partitions samples identically and produces the exact same impurity reduction.
-
-> [!interview]
-> **Why is `StandardScaler(with_mean=True)` dangerous on TF-IDF or One-Hot matrices?**  
-> Subtracting the mean vector $\mu$ turns every structural zero into $-\mu_j$, densifying a sparse CSR matrix in memory and often triggering immediate OOM crashes. Set `with_mean=False` for sparse inputs.
-
----
 
 ## Quiz
 

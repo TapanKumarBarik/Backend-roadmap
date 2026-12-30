@@ -129,7 +129,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Profile, Relate, Audit
+## 1. How it works: Profile, Relate, Audit
 
 **Step 1: Profile and Relate**
 
@@ -175,7 +175,7 @@ Anscombe built four data sets in 1973 to show that identical summary statistics 
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### The EDA Checklist
 
@@ -1170,7 +1170,7 @@ A hospital network gives you five years of patient records to build a model that
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A model scores 0.99 AUC on its test split in the first week of a project. What do you do next?</strong></summary>
 
@@ -1214,7 +1214,7 @@ Not necessarily: Anscombe's quartet has identical summaries and different shapes
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Walk me through what you do in the first day with a new data set before building a model.
@@ -1240,8 +1240,6 @@ Not necessarily: Anscombe's quartet has identical summaries and different shapes
 - Is there a plausible mechanism, confirmed with someone who knows how the data is recorded?
 
 </details>
-
----
 
 ## Further Reading and Sources
 

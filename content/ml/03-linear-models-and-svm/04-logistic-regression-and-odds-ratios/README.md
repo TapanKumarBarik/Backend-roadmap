@@ -686,7 +686,7 @@ A sigmoid is flat and confident far from the data (0.9996 at 31 °F). Check the 
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your logistic regression has a weight of 38 and a standard error of 5,000. What do you do?</strong></summary>
 
@@ -720,7 +720,7 @@ Only when the event is rare. At a starting probability of 0.5 the probability go
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > Explain logistic regression to someone who knows linear regression. Why not just use linear regression on 0 and 1?
@@ -779,8 +779,6 @@ Only when the event is rare. At a starting probability of 0.5 the probability go
 3. $\sigma' = \sigma(1 - \sigma)$ is a product $u(1 - u)$ with $u \in (0, 1)$, maximised at $u = 1/2$ where it is $1/4$. So $S \preceq \frac{1}{4}I$ and $H = \frac{1}{n}X^TSX \preceq \frac{1}{4n}X^TX$: the largest eigenvalue of the Hessian is at most $\lambda_{\max}(X^TX)/(4n)$. Gradient descent with a step below $2/\lambda_{\max}(H)$ converges (Module 01), so a step of $4n/\lambda_{\max}(X^TX)$ or less is safe whatever the weights are.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

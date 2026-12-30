@@ -99,7 +99,7 @@ The infrastructure was refactored with the following production constraints:
 
 ---
 
-## 1. Architectural Mental Model: Search Paradigms Compared
+## 1. How it works: Search Paradigms Compared
 
 > [!model]
 > Think of Grid Search, Random Search, and TPE like **prospecting for gold in an 8-dimensional mountain range**: Grid Search walks a rigid rectangular fence and checks the same 5 elevations repeatedly; Random Search scatters probes across unique elevations; and TPE (Optuna) tracks where previous probes struck gold ($\ell(x)$) vs. barren rock ($g(x)$) while calling off underperforming drills halfway down (Pruning).
@@ -702,7 +702,7 @@ FINAL HELD-OUT PRODUCTION GENERALIZATION PERFORMANCE
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Fitting preprocessors outside the CV loop or optimizing directly on the test set.** Pre-fitting target encoders, SMOTE, or scalers before cross-validation leaks fold information and inflates trial scores, while running hundreds of Optuna trials against a single holdout set overfits the validation split itself.
@@ -764,9 +764,25 @@ When an engineer runs 5,000 Optuna trials against a single, static validation se
 
 ---
 
-## 6. Senior Technical Interview Questions & Model Answers
+## 6. Interview practice
 
-### Question 1: Theoretical Derivation of Random Search vs. Grid Search
+### Core questions
+
+> [!interview]
+> **Why does Random Search consistently outperform Grid Search when tuning an 8-parameter GBDT model under a fixed budget of 64 trials?**  
+> In 8 dimensions, 64 grid trials only allow $64^{1/8} \approx 1.68$ (at most 2) distinct values per parameter—so if only 2 hyperparameters (`learning_rate` and `max_depth`) truly matter, Grid Search only tests 2 values of each. Random Search tests 64 distinct values along every single axis simultaneously, exploiting low effective dimensionality (Bergstra & Bengio, 2012).
+
+> [!interview]
+> **How does Optuna's Tree-structured Parzen Estimator (TPE) differ from Gaussian Process Bayesian Optimization?**  
+> Gaussian Processes model $P(y \mid x)$ directly, which scales cubically $O(n^3)$ in trial count and struggles with conditional/categorical parameters. TPE reverses Bayes' rule to model $P(x \mid y)$ via two kernel density estimators—$\ell(x)$ for top-performing trials and $g(x)$ for the rest—and proposes candidates maximizing $\ell(x)/g(x)$, scaling linearly and handling conditional tree spaces natively.
+
+> [!interview]
+> **How do you prevent validation overfitting and data leakage when running 500 Optuna trials?**  
+> First, fit all preprocessing (imputers, scalers, target encoders) strictly inside each CV training fold via `Pipeline` so no validation statistics leak into training. Second, use nested cross-validation (or a strictly locked final holdout test set never touched by Optuna) so the 500-trial selection bias is measured honestly out-of-sample.
+
+### Advanced: senior drills
+
+#### Question 1: Theoretical Derivation of Random Search vs. Grid Search
 **Interviewer Prompt**: *"Prove mathematically why Random Search is more sample-efficient than Grid Search when tuning a machine learning model whose objective function has a low effective dimensionality."*
 
 <details>
@@ -793,7 +809,7 @@ This proof shows that $N$ depends solely on the desired confidence level $P$ and
 
 ---
 
-### Question 2: Mathematical Inversion in Tree-Structured Parzen Estimators (TPE)
+#### Question 2: Mathematical Inversion in Tree-Structured Parzen Estimators (TPE)
 **Interviewer Prompt**: *"Why does Optuna use Tree-structured Parzen Estimators instead of standard Gaussian Process regression for tree-based ensemble optimization?"*
 
 <details>
@@ -819,7 +835,7 @@ Because $\ell(\theta)$ and $g(\theta)$ are constructed via univariate Parzen win
 
 ---
 
-### Question 3: Pruning Mechanics and Statistical Biases
+#### Question 3: Pruning Mechanics and Statistical Biases
 **Interviewer Prompt**: *"How does Optuna's MedianPruner decide when to abort an XGBoost trial? Under what conditions can aggressive pruning discard the true global optimum?"*
 
 <details>
@@ -843,7 +859,7 @@ Configure a warmup buffer: `n_warmup_steps = 50` (prohibits pruning during early
 
 ---
 
-### Question 4: Multi-Objective Pareto Optimization in Serving Systems
+#### Question 4: Multi-Objective Pareto Optimization in Serving Systems
 **Interviewer Prompt**: *"In a high-throughput recommendation backend, maximizing ROC-AUC is insufficient; model inference latency must remain strictly below 8 milliseconds. How do you formulate and execute this as a multi-objective hyperparameter optimization problem in Optuna?"*
 
 <details>
@@ -901,7 +917,7 @@ The study computes the **Pareto Efficient Frontier**: the set of model configura
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Demonstrate Bergstra & Bengio's insight: on a 2D validation surface dominated by one sensitive parameter (`lr`), Random Search ($4 \times 4 = 16$ unique `lr` values) finds a better optimum than a $4 \times 4$ Grid Search (only 4 unique `lr` values):
 
@@ -931,24 +947,6 @@ best_rand = min(rand_trials)
 print(f"Grid Search (16 evals):   best loss={best_grid[0]:.6f} at lr={best_grid[1]:.4f}, col={best_grid[2]:.2f}")
 print(f"Random Search (16 evals): best loss={best_rand[0]:.6f} at lr={best_rand[1]:.4f}, col={best_rand[2]:.2f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Random Search consistently outperform Grid Search when tuning an 8-parameter GBDT model under a fixed budget of 64 trials?**  
-> In 8 dimensions, 64 grid trials only allow $64^{1/8} \approx 1.68$ (at most 2) distinct values per parameter—so if only 2 hyperparameters (`learning_rate` and `max_depth`) truly matter, Grid Search only tests 2 values of each. Random Search tests 64 distinct values along every single axis simultaneously, exploiting low effective dimensionality (Bergstra & Bengio, 2012).
-
-> [!interview]
-> **How does Optuna's Tree-structured Parzen Estimator (TPE) differ from Gaussian Process Bayesian Optimization?**  
-> Gaussian Processes model $P(y \mid x)$ directly, which scales cubically $O(n^3)$ in trial count and struggles with conditional/categorical parameters. TPE reverses Bayes' rule to model $P(x \mid y)$ via two kernel density estimators—$\ell(x)$ for top-performing trials and $g(x)$ for the rest—and proposes candidates maximizing $\ell(x)/g(x)$, scaling linearly and handling conditional tree spaces natively.
-
-> [!interview]
-> **How do you prevent validation overfitting and data leakage when running 500 Optuna trials?**  
-> First, fit all preprocessing (imputers, scalers, target encoders) strictly inside each CV training fold via `Pipeline` so no validation statistics leak into training. Second, use nested cross-validation (or a strictly locked final holdout test set never touched by Optuna) so the 500-trial selection bias is measured honestly out-of-sample.
-
----
 
 ## Quiz
 

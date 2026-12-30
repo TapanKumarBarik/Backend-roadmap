@@ -584,7 +584,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Deploying $\gamma = 1.0$ in non-terminating continuous control loops.** Without a terminal absorbing state or $\gamma < 1$, the Bellman operator ceases to be a contraction; cyclic rewards accumulate unboundedly until FP32/FP64 values overflow to `+Inf` and `NaN`, triggering unsafe fallback actions.
@@ -661,9 +661,25 @@ During online Value Iteration and Q-value policy evaluation:
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: Rigorous Proof of the Contraction Mapping Property
+### Core questions
+
+> [!interview]
+> **Why does setting $\gamma = 1.0$ break infinite-horizon MDPs, and how do you handle truly undiscounted continuing tasks?**  
+> With $\gamma = 1.0$, the Bellman operator is no longer a strict contraction ($\| \mathcal{T} U - \mathcal{T} V \|_\infty \le \|U - V\|_\infty$), so cyclic positive or negative rewards sum to $\pm \infty$ and numerical solvers diverge. For truly undiscounted continuing control, you reformulate the objective as an **Average-Reward MDP** optimizing differential returns relative to the average reward rate $\rho^\pi$.
+
+> [!interview]
+> **When does raw sensor telemetry violate the Markov property, and how do you restore it in production?**  
+> Whenever hidden dynamics (such as velocity, thermal inertia, or queue backlog) affect future transitions but are missing from $S_t$, $\mathbb{P}(S_{t+1} \mid S_t, A_t) \ne \mathbb{P}(S_{t+1} \mid H_t, A_t)$. You restore Markov sufficiency via **state augmentation** (appending finite differences or $k$-frame stacks) or **recurrent belief filtering** (LSTM/GRU latent state over observations).
+
+> [!interview]
+> **What is the only form of reward shaping guaranteed not to change the optimal policy $\pi^*$?**  
+> **Potential-based reward shaping**, $F(s, a, s') = \gamma \Phi(s') - \Phi(s)$ for a bounded potential $\Phi(s)$. The shaping terms telescope along trajectories, shifting $Q^*(s, a)$ by $-\Phi(s)$ (independent of $a$), so $\operatorname{argmax}_a Q^*(s, a)$ remains identical.
+
+### Advanced: senior drills
+
+#### Drill 1: Rigorous Proof of the Contraction Mapping Property
 **Question:** Prove that the Bellman Expectation Operator $\mathcal{T}^\pi: \mathbb{R}^{|\mathcal{S}|} \to \mathbb{R}^{|\mathcal{S}|}$ defined by:
 $$(\mathcal{T}^\pi v)(s) = \sum_{a \in \mathcal{A}} \pi(a \mid s) \left[ \mathcal{R}(s, a) + \gamma \sum_{s' \in \mathcal{S}} \mathcal{P}(s' \mid s, a) v(s') \right]$$
 is a $\gamma$-contraction mapping under the $\ell_\infty$ norm for any policy $\pi$. Why does this guarantee that iterative policy evaluation converges to a unique solution?
@@ -705,7 +721,7 @@ Since $0 \le \gamma < 1$, $\mathcal{T}^\pi$ is a strict contraction mapping on a
 
 ---
 
-### Drill 2: Resolving the Markov Violation in Non-Markovian Systems
+#### Drill 2: Resolving the Markov Violation in Non-Markovian Systems
 **Question:** Suppose an autonomous vehicle control system observes only the scalar distance $d_t$ to the leading vehicle as its state $S_t = [d_t]$. Explain why this system violates the Markov Property. Derive the mathematical formulation of the failure, and provide two distinct engineering methodologies to restore Markovian dynamics.
 
 <details>
@@ -738,7 +754,7 @@ The transition probability is a function of historical states $S_{t-1}$, violati
 
 ---
 
-### Drill 3: Reward Shaping Invariance Theorem
+#### Drill 3: Reward Shaping Invariance Theorem
 **Question:** An engineer wants to accelerate training by adding an auxiliary reward function $F(s, a, s')$ to the environment reward $\mathcal{R}(s, a, s')$, yielding transformed reward $\mathcal{R}' = \mathcal{R} + F$. State and prove the exact condition under which the optimal policy $\pi^*$ in the transformed MDP is guaranteed to be identical to the optimal policy in the original MDP (Ng, Harada, & Russell, 1999).
 
 <details>
@@ -777,7 +793,7 @@ Any shaping reward not reducible to potential differences $\gamma \Phi(s') - \Ph
 
 ---
 
-### Drill 4: Computational Complexity: Exact Matrix Inversion vs. Value Iteration
+#### Drill 4: Computational Complexity: Exact Matrix Inversion vs. Value Iteration
 **Question:** Compare the time and memory complexities of solving a discrete MDP with $|\mathcal{S}|$ states and $|\mathcal{A}|$ actions using exact analytical matrix inversion versus iterative Value Iteration. At what state-space threshold does analytical solution become computationally intractable?
 
 <details>
@@ -832,7 +848,7 @@ Any shaping reward not reducible to potential differences $\gamma \Phi(s') - \Ph
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run a pure-Python Value Iteration solver on a 4-state deterministic chain MDP with $\gamma = 0.9$ and verify contraction convergence:
 
@@ -869,24 +885,6 @@ policy = [max(actions, key=lambda a: step(s, a)[1] + gamma * V[step(s, a)[0]]) f
 print("Optimal V*:", [round(v, 4) for v in V])
 print("Optimal policy (states 0..2):", policy)
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does setting $\gamma = 1.0$ break infinite-horizon MDPs, and how do you handle truly undiscounted continuing tasks?**  
-> With $\gamma = 1.0$, the Bellman operator is no longer a strict contraction ($\| \mathcal{T} U - \mathcal{T} V \|_\infty \le \|U - V\|_\infty$), so cyclic positive or negative rewards sum to $\pm \infty$ and numerical solvers diverge. For truly undiscounted continuing control, you reformulate the objective as an **Average-Reward MDP** optimizing differential returns relative to the average reward rate $\rho^\pi$.
-
-> [!interview]
-> **When does raw sensor telemetry violate the Markov property, and how do you restore it in production?**  
-> Whenever hidden dynamics (such as velocity, thermal inertia, or queue backlog) affect future transitions but are missing from $S_t$, $\mathbb{P}(S_{t+1} \mid S_t, A_t) \ne \mathbb{P}(S_{t+1} \mid H_t, A_t)$. You restore Markov sufficiency via **state augmentation** (appending finite differences or $k$-frame stacks) or **recurrent belief filtering** (LSTM/GRU latent state over observations).
-
-> [!interview]
-> **What is the only form of reward shaping guaranteed not to change the optimal policy $\pi^*$?**  
-> **Potential-based reward shaping**, $F(s, a, s') = \gamma \Phi(s') - \Phi(s)$ for a bounded potential $\Phi(s)$. The shaping terms telescope along trajectories, shifting $Q^*(s, a)$ by $-\Phi(s)$ (independent of $a$), so $\operatorname{argmax}_a Q^*(s, a)$ remains identical.
-
----
 
 ## Quiz
 

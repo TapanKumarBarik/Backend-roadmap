@@ -624,7 +624,7 @@ print("Stage 3 MMR Slate:", [x["id"] for x in slate])
 
 ---
 
-## 6. Failure Modes, Edge Cases & Antipatterns
+## 6. Common mistakes and how to fix them
 
 ### 6.1 The "Funnel Inversion" Antipattern
 * **Symptom**: Engineering teams attempt to push heavy ranking features (e.g., cross-network attention, real-time user-item interaction histories) into the candidate retrieval stage.
@@ -693,9 +693,25 @@ The Heavy Ranker, designed to score at most $1,500$ candidates per request withi
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Question 1: Why is a single-stage end-to-end neural network infeasible for industrial recommendation, and what mathematical trade-offs define the multi-stage funnel?
+### Core questions
+
+> [!interview]
+> **Why can't we run a single-stage DLRM or Transformer ranker directly over a 100-million-item catalog?**  
+> Evaluating non-linear cross-features across $10^8$ items at $50,000\text{ QPS}$ requires $\sim 10^{14}\text{ FLOPs/sec}$, blowing past both GPU budgets and $50\text{--}100\text{ ms}$ P99 SLAs. Decoupling Stage 1 into separable inner products $\langle \psi(u), \phi(i) \rangle$ lets us precompute item vectors offline and query an ANN index in $\mathcal{O}(\log N)$, reserving heavy cross-network compute for the top $\sim 1,000$ candidates.
+
+> [!interview]
+> **In implicit feedback logs, what goes wrong if you treat every $y_{ui} = 0$ as a hard negative?**  
+> Most $y_{ui} = 0$ entries are unobserved items the user was never exposed to, not true dislikes. Treating all zeros as hard negatives causes negative collapse—penalizing relevant niche items simply for low exposure. Using Hu-Koren-Volinsky confidence weights ($c_{ui} = 1 + \alpha r_{ui}$, where unobserved items have minimal weight $c_{ui}=1$) or Inverse Propensity Scoring (IPS) prevents this collapse.
+
+> [!interview]
+> **Why does greedy top-$N$ sorting by Stage 2 $\hat{p}_{\text{CTR}}$ hurt engagement, and how does Stage 3 fix it?**  
+> Greedy top-$N$ assumes slate utility is strictly additive, ignoring redundancy and diminishing marginal returns (e.g., showing five near-identical products). Stage 3 applies Maximal Marginal Relevance (MMR) or Determinantal Point Processes (DPP) to penalize intra-list similarity, while enforcing category caps and exploration slots.
+
+### Advanced: senior drills
+
+#### Question 1: Why is a single-stage end-to-end neural network infeasible for industrial recommendation, and what mathematical trade-offs define the multi-stage funnel?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -716,7 +732,7 @@ The multi-stage funnel resolves this via a cascaded trade-off between **recall**
 
 ---
 
-### Question 2: In implicit feedback systems, unobserved interactions ($y_{ui} = 0$) are ambiguous. How do you mathematically formulate the loss function to prevent negative collapse while accounting for exposure bias?
+#### Question 2: In implicit feedback systems, unobserved interactions ($y_{ui} = 0$) are ambiguous. How do you mathematically formulate the loss function to prevent negative collapse while accounting for exposure bias?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -730,13 +746,13 @@ Treating all unobserved interactions as hard negatives ($y_{ui} = 0$) causes **n
 
 To resolve this, we employ two primary formulations:
 
-#### 1. Confidence-Weighted Matrix Factorization (Hu-Koren-Volinsky)
+##### 1. Confidence-Weighted Matrix Factorization (Hu-Koren-Volinsky)
 We map binary feedback to preferences $p_{ui}$ and assign continuous confidence weights $c_{ui}$:
 $$p_{ui} = \mathbb{I}(r_{ui} > 0), \qquad c_{ui} = 1 + \alpha r_{ui}$$
 $$\mathcal{L} = \sum_{u, i} c_{ui} (p_{ui} - \mathbf{u}_u^T \mathbf{v}_i)^2 + \lambda \sum_u \|\mathbf{u}_u\|_2^2 + \lambda \sum_i \|\mathbf{v}_i\|_2^2$$
 For unobserved items ($r_{ui} = 0$), $p_{ui} = 0$ but confidence is minimal ($c_{ui} = 1$). For observed interactions, $c_{ui} \gg 1$. The system avoids collapse because thousands of weak zero-signals are balanced against strong positive signals.
 
-#### 2. Inverse Propensity Scoring (IPS) for Exposure Debiasing
+##### 2. Inverse Propensity Scoring (IPS) for Exposure Debiasing
 Let $O_{ui} \in \{0, 1\}$ denote the observation variable indicating whether item $i$ was displayed to user $u$. The true relevance is $R_{ui}$. The observed click is $Y_{ui} = O_{ui} \cdot R_{ui}$. The empirical loss weighted by the propensity score $P(O_{ui} = 1 \mid x_u, x_i)$ is an unbiased estimator of the true risk:
 $$\mathcal{L}_{\text{IPS}} = \sum_{(u, i) : O_{ui}=1} \frac{\ell(R_{ui}, \hat{R}_{ui})}{P(O_{ui} = 1 \mid x_u, x_i)}$$
 Propensities are estimated via historical position-bias models or randomized traffic buckets.
@@ -745,7 +761,7 @@ Propensities are estimated via historical position-bias models or randomized tra
 
 ---
 
-### Question 3: How do you design and enforce a 50ms P99 latency SLA across a distributed recommender system featuring asynchronous fan-out?
+#### Question 3: How do you design and enforce a 50ms P99 latency SLA across a distributed recommender system featuring asynchronous fan-out?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -753,7 +769,7 @@ Propensities are estimated via historical position-bias models or randomized tra
 **Model Answer:**
 Guaranteeing a $50\text{ ms}$ P99 SLA requires a combination of strict sub-budgeting, asynchronous execution, hedging, and aggressive deadline propagation.
 
-#### 1. Distributed Latency Budgeting
+##### 1. Distributed Latency Budgeting
 ```
 Total SLA: 50ms
 ├── Network Ingress / Gateway: 3ms
@@ -764,7 +780,7 @@ Total SLA: 50ms
 └── Egress Serialization: 2ms
 ```
 
-#### 2. Technical Mechanisms
+##### 2. Technical Mechanisms
 * **Context Deadlines (gRPC Deadlines / Distributed Tracing)**: Every incoming request carries a remaining time budget in its metadata context:
   $$\Delta t_{\text{remaining}} = T_{\text{start}} + 50\text{ ms} - T_{\text{now}}$$
   If a downstream microservice (e.g., Feature Store) detects $\Delta t_{\text{remaining}} < 15\text{ ms}$, it immediately cancels the RPC to avoid wasting compute on a response that will miss the gateway deadline.
@@ -775,7 +791,7 @@ Total SLA: 50ms
 
 ---
 
-### Question 4: What is the mathematical justification for using Maximal Marginal Relevance (MMR) or Determinantal Point Processes (DPP) over naive greedy top-N scoring?
+#### Question 4: What is the mathematical justification for using Maximal Marginal Relevance (MMR) or Determinantal Point Processes (DPP) over naive greedy top-N scoring?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -785,12 +801,12 @@ Naive greedy top-$N$ scoring assumes that the total utility of a recommendation 
 $$\text{Utility}(\mathcal{S}) = \sum_{i \in \mathcal{S}} \hat{y}_{ui}$$
 This assumption is fundamentally false in real-world consumption due to **diminishing marginal returns** and **item redundancy**. If a user is predicted to have a $0.92$ probability of clicking on an iPhone 15 Pro, their probability of clicking on an iPhone 15 Pro Max placed immediately next to it is severely depressed because their intent is already satisfied. Five near-identical items waste valuable screen real estate.
 
-#### Maximal Marginal Relevance (MMR)
+##### Maximal Marginal Relevance (MMR)
 MMR models slate construction as an iterative greedy pursuit that trades off marginal relevance against maximum similarity to already selected items:
 $$i^* = \arg\max_{i \in \mathcal{C} \setminus \mathcal{S}} \left[ \lambda \cdot \text{Rel}(u, i) - (1 - \lambda) \max_{j \in \mathcal{S}} \text{Sim}(i, j) \right]$$
 While effective and $\mathcal{O}(K \cdot |\mathcal{C}|)$ in runtime, MMR is a heuristic that only considers pairwise max-similarity.
 
-#### Determinantal Point Processes (DPP)
+##### Determinantal Point Processes (DPP)
 DPP provides a rigorous probabilistic foundation where the probability of selecting a subset $\mathcal{S}$ is proportional to the determinant of a positive semi-definite kernel matrix $L_{\mathcal{S}}$:
 $$\mathcal{P}(\mathcal{S}) \propto \det(L_{\mathcal{S}})$$
 The kernel matrix decomposes into item quality scores $q_i \in \mathbb{R}^+$ and similarity features $\phi_i \in \mathbb{R}^D$:
@@ -803,7 +819,7 @@ If two items in $\mathcal{S}$ are highly correlated, their feature vectors are n
 
 ---
 
-### Question 5: How does candidate generation quality bound the theoretical performance of the downstream ranking stage?
+#### Question 5: How does candidate generation quality bound the theoretical performance of the downstream ranking stage?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -843,24 +859,6 @@ Consequently, engineering efforts in Stage 1 must focus exclusively on maximizin
 > - [ ] Propagate gRPC deadlines across retrieval, feature store, and ranker
 > - [ ] Configure circuit-breaker fallback to cached popularity or Stage 1 scores
 > - [ ] Keep Stage 1 representations strictly separable; never push heavy crosses into retrieval
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why can't we run a single-stage DLRM or Transformer ranker directly over a 100-million-item catalog?**  
-> Evaluating non-linear cross-features across $10^8$ items at $50,000\text{ QPS}$ requires $\sim 10^{14}\text{ FLOPs/sec}$, blowing past both GPU budgets and $50\text{--}100\text{ ms}$ P99 SLAs. Decoupling Stage 1 into separable inner products $\langle \psi(u), \phi(i) \rangle$ lets us precompute item vectors offline and query an ANN index in $\mathcal{O}(\log N)$, reserving heavy cross-network compute for the top $\sim 1,000$ candidates.
-
-> [!interview]
-> **In implicit feedback logs, what goes wrong if you treat every $y_{ui} = 0$ as a hard negative?**  
-> Most $y_{ui} = 0$ entries are unobserved items the user was never exposed to, not true dislikes. Treating all zeros as hard negatives causes negative collapse—penalizing relevant niche items simply for low exposure. Using Hu-Koren-Volinsky confidence weights ($c_{ui} = 1 + \alpha r_{ui}$, where unobserved items have minimal weight $c_{ui}=1$) or Inverse Propensity Scoring (IPS) prevents this collapse.
-
-> [!interview]
-> **Why does greedy top-$N$ sorting by Stage 2 $\hat{p}_{\text{CTR}}$ hurt engagement, and how does Stage 3 fix it?**  
-> Greedy top-$N$ assumes slate utility is strictly additive, ignoring redundancy and diminishing marginal returns (e.g., showing five near-identical products). Stage 3 applies Maximal Marginal Relevance (MMR) or Determinantal Point Processes (DPP) to penalize intra-list similarity, while enforcing category caps and exploration slots.
-
----
 
 ## Quiz
 

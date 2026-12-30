@@ -177,7 +177,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: What a Split Is For
+## 1. How it works: What a Split Is For
 
 ### Three Sets, Three Jobs
 
@@ -243,7 +243,7 @@ For an accuracy of 0.90, that is 3.0 points at $n = 100$ and 0.95 points at $n =
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Which Split in scikit-learn
 
@@ -1185,7 +1185,7 @@ Expect the score to fall a lot. That is the point: the honest estimate is what y
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your cross-validated accuracy is 0.95 but a hold-out from next month gives 0.78. What do you check?</strong></summary>
 
@@ -1225,7 +1225,7 @@ The test score is no longer an unbiased estimate; it is a validation score. Coll
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > A model scores 99% in cross-validation and 70% in production. List the first five things you check.
@@ -1251,8 +1251,6 @@ The test score is no longer an unbiased estimate; it is a validation score. Coll
 - Compare against a seasonal-naive baseline and report an error with the size of the test period in mind.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

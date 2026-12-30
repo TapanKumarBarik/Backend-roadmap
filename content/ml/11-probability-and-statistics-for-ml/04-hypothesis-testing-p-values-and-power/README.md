@@ -47,7 +47,7 @@ Four things you will meet again and again come from this one idea:
 
 ---
 
-## 1. Architectural Mental Model: A Question Asked of the Data, with Chance as the Reference
+## 1. How it works: A Question Asked of the Data, with Chance as the Reference
 
 > [!model]
 > Think of a hypothesis test as **a smoke alarm calibrated to a silent room ($H_0$)**: the $p$-value tells you how unlikely the current smoke reading is *if there is no fire*, not the probability that your house is safe. If you install 20 alarms or check the sensor every minute, you will hear false alarms.
@@ -144,7 +144,7 @@ Looking at the same experiment repeatedly is the same problem in time: each look
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### What a p-Value Is and Is Not
 
@@ -1181,7 +1181,7 @@ real uplift to 5.5%, half the planned size (15,616 per arm)                    5
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your A/B test ran for two weeks and shows $p = 0.08$. The product manager says "let's give it another week and see if it gets significant". What do you say?</strong></summary>
 
@@ -1221,7 +1221,24 @@ How big is the difference, and what is its interval? A tiny $p$ means the differ
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
+
+### Core questions
+
+> [!interview]
+> **Explain what a $p$-value is—and what it is NOT—to a non-technical stakeholder.**  
+> A $p$-value is the probability of observing a result at least as extreme as yours *assuming there is truly no effect* ($H_0$). It is **not** the probability that $H_0$ is true, **not** the probability that the result was a fluke, and **not** a measure of how large or valuable the effect is. Always pair it with the estimated effect size and its confidence interval.
+
+> [!interview]
+> **Why do underpowered studies exaggerate the size of effects they discover?**  
+> This is the *significance filter* (Gelman & Carlin's Type M error). When standard error $SE$ is large relative to the true effect $\delta$, an estimate can only clear $| \hat{\delta} / SE | > 1.96$ when random noise happens to push $\hat{\delta}$ far above $\delta$. Consequently, conditional on $p < 0.05$, the reported effect size is systematically inflated.
+
+> [!interview]
+> **You ran an A/B test on 20 secondary metrics and found one with $p = 0.03$. Should you ship?**  
+> Probably not as a confirmed win. Under $H_0$, testing 20 independent metrics gives $1 - 0.95^{20} \approx 64\%$ chance of at least one $p < 0.05$. Unless that metric was the pre-registered primary endpoint, treat it as exploratory: apply Bonferroni ($\alpha/20 = 0.0025$) or Benjamini-Hochberg FDR, and replicate it in a dedicated follow-up test.
+
+### Advanced: senior drills
+
 
 > [!interview]
 > Explain a p-value to a product manager, and say what it is not.
@@ -1276,7 +1293,7 @@ How big is the difference, and what is its interval? A tiny $p$ means the differ
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python simulation demonstrating (1) the significance filter (Type M exaggeration) in a low-power study and (2) false-positive inflation from 20 tests and from peeking 5 times:
 
@@ -1322,24 +1339,6 @@ for _ in range(3000):
             break
 print(f"Peeking {peeks} times under H0: false-positive rate={fp_peek/3000:.3f} (vs 0.050 fixed)")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Explain what a $p$-value is—and what it is NOT—to a non-technical stakeholder.**  
-> A $p$-value is the probability of observing a result at least as extreme as yours *assuming there is truly no effect* ($H_0$). It is **not** the probability that $H_0$ is true, **not** the probability that the result was a fluke, and **not** a measure of how large or valuable the effect is. Always pair it with the estimated effect size and its confidence interval.
-
-> [!interview]
-> **Why do underpowered studies exaggerate the size of effects they discover?**  
-> This is the *significance filter* (Gelman & Carlin's Type M error). When standard error $SE$ is large relative to the true effect $\delta$, an estimate can only clear $| \hat{\delta} / SE | > 1.96$ when random noise happens to push $\hat{\delta}$ far above $\delta$. Consequently, conditional on $p < 0.05$, the reported effect size is systematically inflated.
-
-> [!interview]
-> **You ran an A/B test on 20 secondary metrics and found one with $p = 0.03$. Should you ship?**  
-> Probably not as a confirmed win. Under $H_0$, testing 20 independent metrics gives $1 - 0.95^{20} \approx 64\%$ chance of at least one $p < 0.05$. Unless that metric was the pre-registered primary endpoint, treat it as exploratory: apply Bonferroni ($\alpha/20 = 0.0025$) or Benjamini-Hochberg FDR, and replicate it in a dedicated follow-up test.
-
----
 
 ## Quiz
 

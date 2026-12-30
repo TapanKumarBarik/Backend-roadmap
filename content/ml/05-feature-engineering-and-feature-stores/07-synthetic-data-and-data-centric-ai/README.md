@@ -598,8 +598,7 @@ print(f"DCR = {dcr:.3f} | Passes privacy gate (tau=0.1): {dcr > 0.1}")
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Oversampling before `train_test_split` or applying linear SMOTE to integer-encoded categories.** Pre-split SMOTE leaks synthetic neighbors of test points into training, while linear interpolation between `HighSchool (1)` and `PhD (3)` manufactures nonsensical `1.8 -> Bachelors` hybrids.
 
@@ -639,9 +638,25 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
 
 ---
 
-## 5. Senior Technical Interview Scenarios & Worked Solutions
+## 5. Interview practice
 
-### Question 1: Mathematical Contrast of SMOTE vs Borderline-SMOTE vs ADASYN
+### Core questions
+
+> [!interview]
+> **Why does oversampling with SMOTE before `train_test_split` invalidate cross-validation metrics?**  
+> Pre-split SMOTE interpolates between neighboring minority rows across the entire dataset. When you later split into train and test, synthetic points generated from test-fold rows land in the training fold (and vice versa), leaking test geometry into training and inflating validation scores.
+
+> [!interview]
+> **Why is Confident Learning safer than sorting training rows by highest cross-entropy loss and dropping the top 5%?**  
+> High loss conflates true label errors with hard, ambiguous, legitimate boundary examples. Confident Learning uses out-of-fold probabilities and class-specific thresholds $t_j$: hard boundary points have diffuse probabilities (~0.51/0.49) below $t_k$ and are preserved, while confident off-diagonal mismatches are flagged.
+
+> [!interview]
+> **How did an unregularized CTGAN leak 42 real borrowers' identities, and how do you prevent it?**  
+> Without Differential Privacy, CTGAN memorized rare long-tail income outliers ($>\$1.5\text{M}$), allowing reconstruction queries to recover exact debt balances and employers. Prevent it with $(\epsilon, \delta)$-DP (DP-SGD), 1st–99th percentile tail clipping, and a Distance-to-Closest-Record (DCR) release gate.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Contrast of SMOTE vs Borderline-SMOTE vs ADASYN
 **Scenario:** *"Compare the mathematical formulation and generation mechanisms of standard SMOTE, Borderline-SMOTE, and ADASYN. Under what real-world data topology does ADASYN degrade model performance compared to Borderline-SMOTE?"*
 
 <details>
@@ -663,7 +678,7 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
 
 ---
 
-### Question 2: Trade-Offs in $(\epsilon, \delta)$-Differential Privacy for Tabular Generation
+#### Question 2: Trade-Offs in $(\epsilon, \delta)$-Differential Privacy for Tabular Generation
 **Scenario:** *"An ML platform is evaluating a Differentially Private Tabular GAN (DP-CTGAN) to share synthetic medical records with external academic researchers. The researchers complain that a downstream XGBoost model trained on the synthetic data achieves 12% lower F1-score than when trained on real data. How do you analyze the privacy-utility trade-off, and what architectural adjustments can recover utility without breaching privacy?"*
 
 <details>
@@ -684,7 +699,7 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
 
 ---
 
-### Question 3: Confident Learning vs Loss-Based Sample Pruning
+#### Question 3: Confident Learning vs Loss-Based Sample Pruning
 **Scenario:** *"Why can't we simply identify label errors by sorting training samples by cross-entropy loss and removing the top 5% highest-loss samples? What mathematical flaw makes loss-based pruning dangerous compared to Confident Learning?"*
 
 <details>
@@ -721,24 +736,6 @@ When running Confident Learning or Cleanlab on severely imbalanced datasets, rar
 > - [ ] Calibrate label-error pruning per class so rare minority positives aren't purged
 > - [ ] Clip extreme continuous tails (1st–99th percentile) and enforce DP-SGD + DCR gates before sharing synthetic tables
 > - [ ] Validate synthetic utility with 2-Wasserstein distance and Frobenius correlation divergence
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does oversampling with SMOTE before `train_test_split` invalidate cross-validation metrics?**  
-> Pre-split SMOTE interpolates between neighboring minority rows across the entire dataset. When you later split into train and test, synthetic points generated from test-fold rows land in the training fold (and vice versa), leaking test geometry into training and inflating validation scores.
-
-> [!interview]
-> **Why is Confident Learning safer than sorting training rows by highest cross-entropy loss and dropping the top 5%?**  
-> High loss conflates true label errors with hard, ambiguous, legitimate boundary examples. Confident Learning uses out-of-fold probabilities and class-specific thresholds $t_j$: hard boundary points have diffuse probabilities (~0.51/0.49) below $t_k$ and are preserved, while confident off-diagonal mismatches are flagged.
-
-> [!interview]
-> **How did an unregularized CTGAN leak 42 real borrowers' identities, and how do you prevent it?**  
-> Without Differential Privacy, CTGAN memorized rare long-tail income outliers ($>\$1.5\text{M}$), allowing reconstruction queries to recover exact debt balances and employers. Prevent it with $(\epsilon, \delta)$-DP (DP-SGD), 1st–99th percentile tail clipping, and a Distance-to-Closest-Record (DCR) release gate.
-
----
 
 ## Quiz
 

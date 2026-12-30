@@ -278,7 +278,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 When mapping an input vector $x \in \mathbb{R}^D$ to one of $K$ discrete classes $\mathcal{Y} = \{0, 1, \dots, K-1\}$, machine learning architectures choose between three primary strategies.
 
@@ -903,7 +903,7 @@ No: the scores come from separate binary models and nothing forces them to add u
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Your multiclass service occasionally returns `NaN` confidences. What are the likely causes and how do you fix it for good?
@@ -936,8 +936,6 @@ No: the scores come from separate binary models and nothing forces them to add u
 - State the consequences: the gradient adds to zero over the classes, and the loss is linear in the gap for a badly wrong example, which is why softmax cross-entropy trains stably.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

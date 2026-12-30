@@ -215,7 +215,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 **Step 1: Select the margin formulation**
 
@@ -882,7 +882,7 @@ Standardise the features. On the breast-cancer data the solver stopped at its it
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > Why do only some training points matter in an SVM, and how would you show it?
@@ -916,8 +916,6 @@ Standardise the features. On the breast-cancer data the solver stopped at its it
 - Choose logistic regression when you need probabilities, an SVM when you want a margin or a kernel.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

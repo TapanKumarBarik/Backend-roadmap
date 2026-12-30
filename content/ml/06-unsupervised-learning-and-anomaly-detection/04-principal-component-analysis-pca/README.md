@@ -895,7 +895,7 @@ print(f"PC1 unit vector: ({pc1[0]:.3f}, {pc1[1]:.3f})")
 
 ---
 
-## 7. Systematic Reference & Failure Modes
+## 7. Reference and common mistakes
 
 ### 7.1 Linear vs. Non-Linear Dimensionality Reduction
 
@@ -923,9 +923,25 @@ In supervised machine learning, variance does not necessarily equal predictive r
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Question 1: Provide the complete mathematical derivation showing why the maximum variance formulation of PCA yields the eigenvectors of the sample covariance matrix.
+### Core questions
+
+> [!interview]
+> **Why is computing PCA via thin SVD of $X$ numerically superior to eigendecomposition of $X^T X$?**  
+> Forming $X^T X$ squares the matrix condition number ($\kappa(X^T X) = \kappa(X)^2$) and introduces catastrophic cancellation in dot products. If $\kappa(X) = 10^8$, $\kappa(X^T X) = 10^{16}$ exceeds float64 precision ($\epsilon_{mach} \approx 2.2 \times 10^{-16}$), corrupting small eigenvalues and eigenvectors. Thin SVD ($X = U \mathbf{S} V^T$) operates directly on $X$ via orthogonal Householder reflections, keeping $\kappa(X)$ intact.
+
+> [!interview]
+> **How do you center data in Kernel PCA when the RKHS feature map $\Phi(x)$ is infinite-dimensional?**  
+> You cannot materialize $\Phi(x)$ or its mean, so you implicitly double-center the $N \times N$ Gram matrix $K_{ij} = k(x_i, x_j)$ via $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$ (where $\mathbf{1}_N = \frac{1}{N}\mathbf{J}_N$), then solve $\tilde{K}\alpha = \lambda N \alpha$ and normalize $\|\alpha^{(k)}\|_2 = 1/\sqrt{\tilde{\lambda}_k}$.
+
+> [!interview]
+> **Can dropping the bottom 5% of PCA variance hurt a downstream fraud or anomaly classifier?**  
+> Yes. PCA is unsupervised and ranks directions by total input variance, not label correlation. If rare fraud signals or subtle sensor faults exhibit small variance compared to dominant normal operating modes, pruning the bottom 5% variance discards the exact signal the downstream model needs.
+
+### Advanced: senior drills
+
+#### Question 1: Provide the complete mathematical derivation showing why the maximum variance formulation of PCA yields the eigenvectors of the sample covariance matrix.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -964,7 +980,7 @@ The projected variance along direction $u$ equals the eigenvalue $\lambda$. Ther
 
 ---
 
-### Question 2: Prove why computing PCA via Singular Value Decomposition (SVD) of the centered data matrix is numerically superior to computing the eigendecomposition of the covariance matrix $X^T X$.
+#### Question 2: Prove why computing PCA via Singular Value Decomposition (SVD) of the centered data matrix is numerically superior to computing the eigendecomposition of the covariance matrix $X^T X$.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -998,7 +1014,7 @@ When large positive and negative numbers are summed, catastrophic cancellation o
 
 ---
 
-### Question 3: In Kernel PCA, explain why we cannot explicitly center the feature vectors $\Phi(x)$ in Hilbert space, and derive the implicit centering equation for the Gram matrix $\tilde{K}$.
+#### Question 3: In Kernel PCA, explain why we cannot explicitly center the feature vectors $\Phi(x)$ in Hilbert space, and derive the implicit centering equation for the Gram matrix $\tilde{K}$.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1039,7 +1055,7 @@ This enables us to compute the exact centered Gram matrix using only matrix mult
 
 ---
 
-### Question 4: State the Eckart-Young-Mirsky Theorem and explain how it proves that PCA provides the optimal low-rank linear matrix approximation.
+#### Question 4: State the Eckart-Young-Mirsky Theorem and explain how it proves that PCA provides the optimal low-rank linear matrix approximation.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1076,8 +1092,6 @@ This proves that PCA is not merely a heuristic; it is the unique, mathematically
 
 </details>
 
----
-
 ## Module Summary & Key Takeaways
 
 1. **Dual Equivalence:** PCA maximizes projected variance while minimizing squared reconstruction error; both formulations yield the exact same orthogonal eigenvectors of the sample covariance matrix $\Sigma$.
@@ -1099,22 +1113,6 @@ This proves that PCA is not merely a heuristic; it is the unique, mathematically
 > - [ ] Use thin SVD directly on centered $X$ (never form $X^T X$) to preserve $\kappa(X)$
 > - [ ] Choose $k$ via cumulative EVR ($\ge 0.95$), Kaiser-Guttman ($\lambda_j > 1$), or Scree elbow
 > - [ ] Verify downstream supervised performance before dropping low-variance components (fraud/rare signals may live in small PCs)
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why is computing PCA via thin SVD of $X$ numerically superior to eigendecomposition of $X^T X$?**  
-> Forming $X^T X$ squares the matrix condition number ($\kappa(X^T X) = \kappa(X)^2$) and introduces catastrophic cancellation in dot products. If $\kappa(X) = 10^8$, $\kappa(X^T X) = 10^{16}$ exceeds float64 precision ($\epsilon_{mach} \approx 2.2 \times 10^{-16}$), corrupting small eigenvalues and eigenvectors. Thin SVD ($X = U \mathbf{S} V^T$) operates directly on $X$ via orthogonal Householder reflections, keeping $\kappa(X)$ intact.
-
-> [!interview]
-> **How do you center data in Kernel PCA when the RKHS feature map $\Phi(x)$ is infinite-dimensional?**  
-> You cannot materialize $\Phi(x)$ or its mean, so you implicitly double-center the $N \times N$ Gram matrix $K_{ij} = k(x_i, x_j)$ via $\tilde{K} = K - \mathbf{1}_N K - K \mathbf{1}_N + \mathbf{1}_N K \mathbf{1}_N$ (where $\mathbf{1}_N = \frac{1}{N}\mathbf{J}_N$), then solve $\tilde{K}\alpha = \lambda N \alpha$ and normalize $\|\alpha^{(k)}\|_2 = 1/\sqrt{\tilde{\lambda}_k}$.
-
-> [!interview]
-> **Can dropping the bottom 5% of PCA variance hurt a downstream fraud or anomaly classifier?**  
-> Yes. PCA is unsupervised and ranks directions by total input variance, not label correlation. If rare fraud signals or subtle sensor faults exhibit small variance compared to dominant normal operating modes, pruning the bottom 5% variance discards the exact signal the downstream model needs.
 
 ---
 

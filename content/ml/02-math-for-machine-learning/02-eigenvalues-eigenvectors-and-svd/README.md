@@ -278,7 +278,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Eigenvectors, Singular Vectors and What Each Is For
+## 1. How it works: Eigenvectors, Singular Vectors and What Each Is For
 
 | | Eigendecomposition | Singular value decomposition |
 | :--- | :--- | :--- |
@@ -323,7 +323,7 @@ A condition number is a **worst-case bound**, not a forecast of how many digits 
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Which Call
 
@@ -651,7 +651,7 @@ A team computes PCA on 200,000 samples of 4,000 features by forming the covarian
 
 ---
 
-## 7. Operational Validation Checkpoints and Checkpoint Quiz
+## 7. Check your understanding
 
 <details><summary><strong>Checkpoint 1: Your PCA reports three components explaining 99.9% of the variance. How do you check it is not an artefact?</strong></summary>
 
@@ -693,7 +693,7 @@ Compute the singular values (a randomized or truncated SVD for a matrix this siz
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > How are PCA, eigendecomposition and SVD related, and which would you call?
@@ -727,8 +727,6 @@ Compute the singular values (a randomized or truncated SVD for a matrix this siz
 - Limits: energy is not error (0.8288 of the energy is an error of 0.4138), small matrices do not save space, and low rank is an assumption about the data to be validated on the task.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

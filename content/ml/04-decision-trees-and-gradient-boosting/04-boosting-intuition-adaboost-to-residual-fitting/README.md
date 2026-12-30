@@ -237,7 +237,7 @@ These values are termed **pseudo-residuals**. Rather than reweighting samples, g
 
 ---
 
-## 2. Systematic Reference & Comparison Grids
+## 2. Comparing the approaches
 
 ### 2.1 Bagging vs. Boosting: Fundamental Architectural Divergence
 
@@ -504,8 +504,7 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Using AdaBoost on datasets with label noise or uncleaned outliers.** Because Exponential Loss multiplies misclassified sample weights by $\exp(+\alpha_t)$ at every round, even a small batch of mislabeled records quickly dominates total sample weight and forces late stumps to overfit noise.
 
@@ -535,9 +534,25 @@ In naive AdaBoost implementations, calculating $Z_t = \sum w_t(i) \exp(-\alpha_t
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: The Margin Generalization Paradox
+### Core questions
+
+> [!interview]
+> **Prove that AdaBoost is Forward Stagewise Additive Modeling minimizing Exponential Loss, and explain why it breaks on noisy labels.**  
+> Minimizing $\sum_{i=1}^N \exp(-y_i (F_{t-1}(x_i) + \alpha_t h_t(x_i)))$ with $w_i^{(t)} = \exp(-y_i F_{t-1}(x_i))$ shows that the optimal $h_t$ minimizes weighted classification error $\epsilon_t$, and setting $\partial/\partial \alpha_t = 0$ yields $\alpha_t = \frac{1}{2}\ln\frac{1 - \epsilon_t}{\epsilon_t}$. Because misclassified points grow in weight by $\exp(+\alpha_t)$ every round, permanently mislabeled outliers receive exponentially huge weights and distort the decision boundary.
+
+> [!interview]
+> **Why can AdaBoost's test error continue to drop even after its training error reaches 0%?**  
+> Zero training error only requires the margin $y_i F(x_i) > 0$. Subsequent boosting rounds continue minimizing the exponential loss by pushing positive margins further away from zero, increasing ensemble confidence and generalization margin (Schapire et al., 1998).
+
+> [!interview]
+> **How does fitting trees to residuals $y_i - F_{t-1}(x_i)$ connect AdaBoost to Gradient Boosted Decision Trees?**  
+> Under squared error $L(y, F) = \frac{1}{2}(y - F)^2$, the negative gradient $-\frac{\partial L}{\partial F}$ is literally the residual $y - F$. Generalizing residual fitting to $-\frac{\partial L}{\partial F}$ for any differentiable loss (such as Log-Loss or Huber) eliminates AdaBoost's exponential outlier sensitivity and defines Friedman's GBDT.
+
+### Advanced: senior drills
+
+#### Question 1: The Margin Generalization Paradox
 *In classical statistical learning theory, adding parameters to a model after driving training error to zero inevitably causes overfitting. Yet in empirical experiments (Schapire et al., 1998), AdaBoost frequently continues to decrease test error long after the training error has hit zero ($T > 100$). How do you explain this mathematically?*
 
 <details>
@@ -559,7 +574,7 @@ for any margin threshold $\theta > 0$. Because the bound depends inversely on th
 
 ---
 
-### Question 2: Distribution Equalization Property of AdaBoost
+#### Question 2: Distribution Equalization Property of AdaBoost
 *Prove that under AdaBoost's sample weight update rule, the error of the current weak learner $h_t$ evaluated on the newly updated distribution $D_{t+1}$ is identically equal to 0.5.*
 
 <details>
@@ -588,7 +603,7 @@ This proves that AdaBoost completely neutralizes the current weak learner on the
 
 ---
 
-### Question 3: Functional Gradient Descent vs. Pointwise Updating
+#### Question 3: Functional Gradient Descent vs. Pointwise Updating
 *In standard gradient descent on parameter vectors $\theta \in \mathbb{R}^p$, we update $\theta^{(m)} = \theta^{(m-1)} - \eta \nabla_\theta L$. In Friedman's Gradient Boosting, why can we not simply update our predictions directly as $F_m(x_i) = F_{m-1}(x_i) - \eta g_i$ on the training samples? Why do we need to fit a decision tree to the gradient values?*
 
 <details>
@@ -608,7 +623,7 @@ The fitted tree $h_m(x)$ acts as a function approximator that generalizes the ne
 
 ---
 
-### Question 4: Multi-Class Boosting (SAMME vs. SAMME.R)
+#### Question 4: Multi-Class Boosting (SAMME vs. SAMME.R)
 *Standard AdaBoost.M1 requires $\epsilon_t < 0.5$. In a $K$-class classification problem with $K = 10$, a random guess has error $\frac{K-1}{K} = 0.9$. A weak learner with error $\epsilon_t = 0.4$ is substantially better than random guessing, yet AdaBoost.M1 would reject it because $\epsilon_t \ge 0.5$. How does the SAMME algorithm resolve this?*
 
 <details>
@@ -632,8 +647,6 @@ $$f_k^{(t)}(x) = f_k^{(t-1)}(x) + (K - 1)\left( \ln p_k(x) - \frac{1}{K}\sum_{j=
 SAMME.R converges significantly faster than discrete SAMME because continuous probabilities convey confidence margins, eliminating sensitivity to hard 0-1 misclassification thresholds.
 
 </details>
-
----
 
 ## Module Summary & Key Takeaways
 
@@ -685,22 +698,6 @@ for t in range(1, 4):
     w = [wi / z for wi in w]
     print(f"Round {t}: eps={eps:.4f}, alpha={alpha:.4f}, outlier_weight={w[1]:.4f}, max_other={max(w[0], *w[2:]):.4f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Prove that AdaBoost is Forward Stagewise Additive Modeling minimizing Exponential Loss, and explain why it breaks on noisy labels.**  
-> Minimizing $\sum_{i=1}^N \exp(-y_i (F_{t-1}(x_i) + \alpha_t h_t(x_i)))$ with $w_i^{(t)} = \exp(-y_i F_{t-1}(x_i))$ shows that the optimal $h_t$ minimizes weighted classification error $\epsilon_t$, and setting $\partial/\partial \alpha_t = 0$ yields $\alpha_t = \frac{1}{2}\ln\frac{1 - \epsilon_t}{\epsilon_t}$. Because misclassified points grow in weight by $\exp(+\alpha_t)$ every round, permanently mislabeled outliers receive exponentially huge weights and distort the decision boundary.
-
-> [!interview]
-> **Why can AdaBoost's test error continue to drop even after its training error reaches 0%?**  
-> Zero training error only requires the margin $y_i F(x_i) > 0$. Subsequent boosting rounds continue minimizing the exponential loss by pushing positive margins further away from zero, increasing ensemble confidence and generalization margin (Schapire et al., 1998).
-
-> [!interview]
-> **How does fitting trees to residuals $y_i - F_{t-1}(x_i)$ connect AdaBoost to Gradient Boosted Decision Trees?**  
-> Under squared error $L(y, F) = \frac{1}{2}(y - F)^2$, the negative gradient $-\frac{\partial L}{\partial F}$ is literally the residual $y - F$. Generalizing residual fitting to $-\frac{\partial L}{\partial F}$ for any differentiable loss (such as Log-Loss or Huber) eliminates AdaBoost's exponential outlier sensitivity and defines Friedman's GBDT.
 
 ---
 

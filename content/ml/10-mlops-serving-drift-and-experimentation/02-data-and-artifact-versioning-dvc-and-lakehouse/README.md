@@ -593,7 +593,7 @@ if __name__ == "__main__":
 
 ---
 
-## Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and how to fix them
 
 > [!pitfall]
 > **In-Place S3 Overwrites & Git/DVC Pointer Desync:** Overwriting `s3://data/train.parquet` in-place destroys historical lineage and makes emergency rollbacks impossible if the serving pod reads dynamic embeddings. Likewise, running `dvc push` without committing the updated `.dvc` pointer to Git silently trains teammates' models on stale partitions.
@@ -664,9 +664,25 @@ flowchart TD
 
 ---
 
-## Senior Technical Interview Questions & Model Answers
+## Interview practice
 
-### Question 1: How does an MLOps platform choose between using DVC versus a Lakehouse table format (Delta Lake / Apache Iceberg) for data versioning?
+### Core questions
+
+> [!interview]
+> **Why do Git and Git LFS break down for enterprise ML datasets compared to DVC and Lakehouse formats?**  
+> Git stores full binary history in `.git/objects/`, causing $O(N)$ packfile delta-compression thrashing and massive clone downloads, and cannot 3-way merge binaries. Git LFS offloads blobs to a centralized LFS server but lacks pipeline DAG lineage and costs more than native S3/GCS. DVC adds CAS + `.dvc` Git pointers + pipeline caching, while Lakehouse formats (Iceberg/Delta) add ACID SQL transactions and time-travel over Parquet.
+
+> [!interview]
+> **Explain how Lakehouse time-travel reconstructs historical table state $S_k$ without duplicating unchanged Parquet files.**  
+> Each commit $t$ records only the newly added files $\mathcal{A}_t$ and logically tombstoned files $\mathcal{R}_t$, forming $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$. Time-travel to version $k$ simply replays the metadata log up to $k$ without copying any unchanged Parquet bytes.
+
+> [!interview]
+> **If two training runs have the exact same dataset Merkle hash $H(D_1) = H(D_2)$, why might they still produce different validation metrics?**  
+> Input byte immutability does not control async `DataLoader` worker shuffling, non-deterministic CUDA atomic kernels, hardware instruction differences (AVX-512 vs TF32), unseeded stochastic data augmentation, or underlying CUDA/cuDNN/MKL library skew.
+
+### Advanced: senior drills
+
+#### Question 1: How does an MLOps platform choose between using DVC versus a Lakehouse table format (Delta Lake / Apache Iceberg) for data versioning?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -690,7 +706,7 @@ In modern enterprise architectures, both tools coexist:
 
 ---
 
-### Question 2: In Delta Lake and Apache Iceberg, what is the difference between Copy-on-Write (CoW) and Merge-on-Read (MoR)? When should each be chosen for ML feature stores?
+#### Question 2: In Delta Lake and Apache Iceberg, what is the difference between Copy-on-Write (CoW) and Merge-on-Read (MoR)? When should each be chosen for ML feature stores?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -710,7 +726,7 @@ In modern enterprise architectures, both tools coexist:
 
 ---
 
-### Question 3: How does DVC achieve zero-copy data switching when checking out different dataset versions in a local workspace?
+#### Question 3: How does DVC achieve zero-copy data switching when checking out different dataset versions in a local workspace?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -733,7 +749,7 @@ By defaulting to reflinks or hardlinks, running `git checkout experiment-b && dv
 
 ---
 
-### Question 4: How do you design an automated data garbage collection policy that prevents cloud storage exhaustion while guaranteeing regulatory audit compliance?
+#### Question 4: How do you design an automated data garbage collection policy that prevents cloud storage exhaustion while guaranteeing regulatory audit compliance?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -762,7 +778,7 @@ $$\mathcal{S}_{active} = \mathcal{S}_{prod\_models} \cup \mathcal{S}_{git\_relea
 
 ---
 
-### Question 5: Why can a dataset hash match exactly between two runs, yet the resulting model training produces different validation metrics? What hidden variables must be captured?
+#### Question 5: Why can a dataset hash match exactly between two runs, yet the resulting model training produces different validation metrics? What hidden variables must be captured?
 <details>
 <summary>Show Model Answer</summary>
 
@@ -803,7 +819,7 @@ Matching dataset hashes ($H(D_1) = H(D_2)$) proves content immutability of the r
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Simulate a **Content-Addressable Merkle Tree** and **Lakehouse Time-Travel Snapshot Engine** ($S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$) in pure Python:
 
@@ -842,24 +858,6 @@ for v in (1, 2, 3):
     snap_hash = merkle_dataset_hash({f: all_blobs[f] for f in files_v})
     print(f"Snapshot v{v}: files={files_v} | merkle={snap_hash}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why do Git and Git LFS break down for enterprise ML datasets compared to DVC and Lakehouse formats?**  
-> Git stores full binary history in `.git/objects/`, causing $O(N)$ packfile delta-compression thrashing and massive clone downloads, and cannot 3-way merge binaries. Git LFS offloads blobs to a centralized LFS server but lacks pipeline DAG lineage and costs more than native S3/GCS. DVC adds CAS + `.dvc` Git pointers + pipeline caching, while Lakehouse formats (Iceberg/Delta) add ACID SQL transactions and time-travel over Parquet.
-
-> [!interview]
-> **Explain how Lakehouse time-travel reconstructs historical table state $S_k$ without duplicating unchanged Parquet files.**  
-> Each commit $t$ records only the newly added files $\mathcal{A}_t$ and logically tombstoned files $\mathcal{R}_t$, forming $S_t = (S_{t-1} \setminus \mathcal{R}_t) \cup \mathcal{A}_t$. Time-travel to version $k$ simply replays the metadata log up to $k$ without copying any unchanged Parquet bytes.
-
-> [!interview]
-> **If two training runs have the exact same dataset Merkle hash $H(D_1) = H(D_2)$, why might they still produce different validation metrics?**  
-> Input byte immutability does not control async `DataLoader` worker shuffling, non-deterministic CUDA atomic kernels, hardware instruction differences (AVX-512 vs TF32), unseeded stochastic data augmentation, or underlying CUDA/cuDNN/MKL library skew.
-
----
 
 ## Quiz
 

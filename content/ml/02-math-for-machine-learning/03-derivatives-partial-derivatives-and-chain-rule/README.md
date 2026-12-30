@@ -268,7 +268,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How it works
 
 To understand multivariable calculus, we must move past high-school heuristics of "derivatives as slopes" and adopt the modern geometric view: **a derivative is the best local linear approximation of a function**.
 
@@ -1006,7 +1006,7 @@ They cost 80,000 multiplications per gradient against 400 for one forward and on
 
 ---
 
-## 8. Interview Practice
+## 8. Interview practice
 
 > [!interview]
 > You wrote a custom backward pass and the loss goes up. How do you find the bug?
@@ -1039,8 +1039,6 @@ They cost 80,000 multiplications per gradient against 400 for one forward and on
 - Check it with a central difference (Exercise 4 does for the Jacobian).
 
 </details>
-
----
 
 ## Further Reading and Sources
 

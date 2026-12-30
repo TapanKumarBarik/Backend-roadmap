@@ -504,7 +504,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Running global double-buffered synchronous sweeps or exact $O(|\mathcal{S}|^3)$ matrix inversions when $|\mathcal{S}| > 10^5$.** Synchronous double-buffering thrashes CPU L3 caches, and local obstacle changes waste compute re-evaluating unaffected states instead of using Prioritized Sweeping.
@@ -575,9 +575,25 @@ $$\text{Total States: } |\mathcal{S}| = 1,440,000, \quad |\mathcal{A}| = 4 \text
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: Rigorous Proof of the Policy Improvement Theorem
+### Core questions
+
+> [!interview]
+> **Why does Policy Iteration typically take far fewer outer iterations than Value Iteration, yet sometimes cost more wall-clock time on large MDPs?**  
+> Policy Iteration evaluates each policy completely before improving it, converging in very few outer steps (often 5–15). However, each Policy Evaluation phase costs $O(|\mathcal{S}|^3)$ via exact matrix inversion or many inner sweeps, whereas Value Iteration executes a single $O(|\mathcal{S}|^2 |\mathcal{A}|)$ backup per step. Modified Policy Iteration bridges both by running only $m$ inner sweeps.
+
+> [!interview]
+> **What does the Policy Improvement Theorem guarantee when you act greedily with respect to $V^\pi$?**  
+> If $\pi'(s) = \operatorname{argmax}_a Q^\pi(s, a)$ satisfies $Q^\pi(s, \pi'(s)) \ge V^\pi(s)$ for all $s$, then $V^{\pi'}(s) \ge V^\pi(s)$ everywhere. If strict inequality holds for at least one state, $\pi'$ is strictly better than $\pi$; if $V^{\pi'} = V^\pi$, both policies are already optimal ($V^*$).
+
+> [!interview]
+> **When a single obstacle changes in a 1-million-state warehouse grid, why should you use Prioritized Sweeping instead of synchronous Value Iteration?**  
+> Synchronous Value Iteration wastes a full $O(|\mathcal{S}|^2 |\mathcal{A}|)$ sweep over 99.9% of states whose values did not change. Prioritized Sweeping seeds a max-heap with states adjacent to the changed obstacle and propagates Bellman backups only along the active residual wavefront.
+
+### Advanced: senior drills
+
+#### Drill 1: Rigorous Proof of the Policy Improvement Theorem
 **Question:** Prove that if deterministic policy $\pi'$ satisfies $Q^\pi(s, \pi'(s)) \ge V^\pi(s)$ for all $s \in \mathcal{S}$, then $V^{\pi'}(s) \ge V^\pi(s)$ for all $s \in \mathcal{S}$. Under what condition does this hold with strict inequality?
 
 <details>
@@ -617,7 +633,7 @@ If there exists at least one state $s_0$ reachable under policy $\pi'$ where $Q^
 
 ---
 
-### Drill 2: Comparing Convergence Rates: Policy Iteration vs. Value Iteration
+#### Drill 2: Comparing Convergence Rates: Policy Iteration vs. Value Iteration
 **Question:** Compare the theoretical convergence rates of Policy Iteration versus Value Iteration. Why does Policy Iteration exhibit superlinear/quadratic-like empirical convergence while Value Iteration is strictly linear?
 
 <details>
@@ -640,7 +656,7 @@ $$F(V) \doteq \mathcal{T}^* V - V = 0$$
 
 ---
 
-### Drill 3: Prioritized Sweeping Priority Invariant
+#### Drill 3: Prioritized Sweeping Priority Invariant
 **Question:** In Prioritized Sweeping, explain why states must be updated based on the Bellman residual $\Delta(s) = |\max_a Q(s, a) - V(s)|$. If an engineer mistakenly prioritized states by the absolute magnitude of their value $|V(s)|$, how would the algorithm fail?
 
 <details>
@@ -661,7 +677,7 @@ If priority is set to $|V(s)|$:
 
 ---
 
-### Drill 4: Modified Policy Iteration (MPI)
+#### Drill 4: Modified Policy Iteration (MPI)
 **Question:** What is Modified Policy Iteration (Puterman & Shin, 1978), and how does it dynamically bridge the gap between Policy Iteration and Value Iteration to achieve optimal computational efficiency?
 
 <details>
@@ -706,7 +722,7 @@ MPI replaces exact policy evaluation with a fixed number $m$ of iterative evalua
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Compare Synchronous Value Iteration vs. In-Place Gauss-Seidel Value Iteration on a 6-state corridor MDP in pure Python:
 
@@ -745,24 +761,6 @@ s_gs, V_gs = run_vi(in_place=True)
 print(f"Synchronous VI sweeps:  {s_sync} | V: {[round(v, 3) for v in V_sync]}")
 print(f"Gauss-Seidel VI sweeps: {s_gs} | V: {[round(v, 3) for v in V_gs]}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Policy Iteration typically take far fewer outer iterations than Value Iteration, yet sometimes cost more wall-clock time on large MDPs?**  
-> Policy Iteration evaluates each policy completely before improving it, converging in very few outer steps (often 5–15). However, each Policy Evaluation phase costs $O(|\mathcal{S}|^3)$ via exact matrix inversion or many inner sweeps, whereas Value Iteration executes a single $O(|\mathcal{S}|^2 |\mathcal{A}|)$ backup per step. Modified Policy Iteration bridges both by running only $m$ inner sweeps.
-
-> [!interview]
-> **What does the Policy Improvement Theorem guarantee when you act greedily with respect to $V^\pi$?**  
-> If $\pi'(s) = \operatorname{argmax}_a Q^\pi(s, a)$ satisfies $Q^\pi(s, \pi'(s)) \ge V^\pi(s)$ for all $s$, then $V^{\pi'}(s) \ge V^\pi(s)$ everywhere. If strict inequality holds for at least one state, $\pi'$ is strictly better than $\pi$; if $V^{\pi'} = V^\pi$, both policies are already optimal ($V^*$).
-
-> [!interview]
-> **When a single obstacle changes in a 1-million-state warehouse grid, why should you use Prioritized Sweeping instead of synchronous Value Iteration?**  
-> Synchronous Value Iteration wastes a full $O(|\mathcal{S}|^2 |\mathcal{A}|)$ sweep over 99.9% of states whose values did not change. Prioritized Sweeping seeds a max-heap with states adjacent to the changed obstacle and propagates Bellman backups only along the active residual wavefront.
-
----
 
 ## Quiz
 

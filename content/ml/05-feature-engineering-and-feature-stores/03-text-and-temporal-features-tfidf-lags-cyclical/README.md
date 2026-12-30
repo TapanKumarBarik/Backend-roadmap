@@ -593,8 +593,7 @@ print("Doc 0 TF-IDF:", tfidf_d0)
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Unshifted rolling windows and single-component sine encoding.** Omitting `.shift(1)` before `.rolling(w)` leaks $X_t$ into the prediction of $Y_t$, while encoding hour of day with $\sin$ alone makes 02:00 and 10:00 mathematically indistinguishable ($0.5$).
 
@@ -619,9 +618,25 @@ print("Doc 0 TF-IDF:", tfidf_d0)
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: Topological Invariance of Cyclical Projections in Linear vs Tree Models
+### Core questions
+
+> [!interview]
+> **Why does an unshifted `.rolling(w).mean()` ruin live trading or fraud models despite great backtests?**  
+> An unshifted rolling window at time $t$ includes $X_t$ itself in the average. When predicting contemporaneous $Y_t$, the model exploits information from $t$ that is not yet available at decision time—producing inflated backtest Sharpe ratios that collapse immediately in live execution.
+
+> [!interview]
+> **Why do linear models love $(\sin, \cos)$ cyclical features while decision trees struggle with them?**  
+> On $(\sin, \cos)$, a linear model $w_1 \sin\theta + w_2 \cos\theta$ can represent any phase-shifted harmonic and separate any circular arc with a single hyperplane. Decision trees only make axis-aligned splits ($\sin \le s$ or $\cos \le c$), requiring multiple deep orthogonal cuts to isolate a time window like `23:00–02:00`.
+
+> [!interview]
+> **Why is `ASOF JOIN` required when joining asynchronous account balances to loan applications?**  
+> Joining on `DATE(timestamp)` leaks same-day post-approval balance updates (like loan disbursement at 16:00) into an application scored at 14:00. An `ASOF JOIN` enforces $t_{\text{feature}} \le t_{\text{obs}} - \delta_{\text{latency}}$ so training sees only what was observable at decision time.
+
+### Advanced: senior drills
+
+#### Question 1: Topological Invariance of Cyclical Projections in Linear vs Tree Models
 **Scenario:** "Prove mathematically why projecting a periodic variable $t \in [0, T)$ onto $[\sin(2\pi t/T), \cos(2\pi t/T)]$ resolves the boundary discontinuity for distance-based and linear models. Why do decision trees struggle with this encoding, and what is the optimal representation for a tree?"
 
 <details>
@@ -665,7 +680,7 @@ flowchart TD
 
 ---
 
-### Question 2: Designing Asynchronous Streaming Rolling Aggregations at 20,000 Writes/Sec
+#### Question 2: Designing Asynchronous Streaming Rolling Aggregations at 20,000 Writes/Sec
 **Scenario:** "You are designing a real-time feature store for credit card fraud detection. A key feature is `user_rolling_spend_30d`. Transactions arrive via Kafka at 20,000 events/second across 50 million active users. Scanning 30 days of historical transactions in SQL on every event takes 800ms, violating the 10ms SLA. How do you architect this feature pipeline in production?"
 
 <details>
@@ -709,7 +724,7 @@ sequenceDiagram
 
 ---
 
-### Question 3: Sublinear Term Frequency vs Raw Counts in Text Features
+#### Question 3: Sublinear Term Frequency vs Raw Counts in Text Features
 **Scenario:** "In linear models and support vector machines, why does sublinear term frequency scaling ($1 + \ln(TF)$) dramatically outperform raw term frequency ($TF$)? Derive how document length and $L_2$ normalization interact with high-frequency term domination."
 
 <details>
@@ -747,7 +762,7 @@ sequenceDiagram
 
 ---
 
-### Question 4: Point-in-Time Feature Joining for Time-Series Tabular Pipelines
+#### Question 4: Point-in-Time Feature Joining for Time-Series Tabular Pipelines
 **Scenario:** "Explain the concept of an 'AS-OF' or Point-in-Time Join in feature stores. Why does standard SQL `LEFT JOIN ON user_id AND timestamp` cause catastrophic target leakage during training set generation?"
 
 <details>
@@ -819,24 +834,6 @@ flowchart TD
 > - [ ] Pair `sin` and `cos` for every periodic feature in linear/distance models
 > - [ ] Fit `TfidfVectorizer` strictly on training folds (or use stateless `HashingVectorizer` for unbounded streams)
 > - [ ] Use `ASOF JOIN` ($t_{\text{feature}} \le t_{\text{obs}} - \delta$) for asynchronous event tables
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does an unshifted `.rolling(w).mean()` ruin live trading or fraud models despite great backtests?**  
-> An unshifted rolling window at time $t$ includes $X_t$ itself in the average. When predicting contemporaneous $Y_t$, the model exploits information from $t$ that is not yet available at decision time—producing inflated backtest Sharpe ratios that collapse immediately in live execution.
-
-> [!interview]
-> **Why do linear models love $(\sin, \cos)$ cyclical features while decision trees struggle with them?**  
-> On $(\sin, \cos)$, a linear model $w_1 \sin\theta + w_2 \cos\theta$ can represent any phase-shifted harmonic and separate any circular arc with a single hyperplane. Decision trees only make axis-aligned splits ($\sin \le s$ or $\cos \le c$), requiring multiple deep orthogonal cuts to isolate a time window like `23:00–02:00`.
-
-> [!interview]
-> **Why is `ASOF JOIN` required when joining asynchronous account balances to loan applications?**  
-> Joining on `DATE(timestamp)` leaks same-day post-approval balance updates (like loan disbursement at 16:00) into an application scored at 14:00. An `ASOF JOIN` enforces $t_{\text{feature}} \le t_{\text{obs}} - \delta_{\text{latency}}$ so training sees only what was observable at decision time.
-
----
 
 ## Quiz
 

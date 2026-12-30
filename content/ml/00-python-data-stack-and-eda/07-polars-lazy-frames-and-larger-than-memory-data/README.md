@@ -147,7 +147,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Plan, Then Execute
+## 1. How it works: Plan, Then Execute
 
 **Step 1: Plan and Optimize**
 
@@ -188,7 +188,7 @@ Every tool has limits: memory, a maximum file or batch size, a row limit in a fo
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### The Same Operations in Three Tools
 
@@ -1120,7 +1120,7 @@ Your team wants to replace a pandas feature pipeline (about 30 steps, 5 GB of in
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: A Polars query is no faster than pandas. What do you check first?</strong></summary>
 
@@ -1160,7 +1160,7 @@ A cap: a file, batch, page or memory limit truncating the data. Compare rows sen
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > A teammate's notebook runs out of memory on a 20 GB Parquet dataset. What do you suggest?
@@ -1185,8 +1185,6 @@ A cap: a file, batch, page or memory limit truncating the data. Compare rows sen
 - Monitor the trend of counts, not only the job status.
 
 </details>
-
----
 
 ## Further Reading and Sources
 

@@ -533,8 +533,7 @@ print("r(x_signal, x_scaled_copy):", round(pearson(features["x_signal"], feature
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Screening features before cross-validation or trusting Random Forest MDI.** Pre-split selection triggers Freedman's Paradox (high $R^2$ on pure noise), while `feature_importances_` (MDI) systematically favors high-cardinality IDs and continuous columns over true binary signals.
 
@@ -559,9 +558,25 @@ print("r(x_signal, x_scaled_copy):", round(pearson(features["x_signal"], feature
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: Mathematical Proof of L1 vs L2 Regularization Sparsity
+### Core questions
+
+> [!interview]
+> **What is Freedman's Paradox, and how do you prevent it in a feature selection pipeline?**  
+> Freedman (1983) showed that if you screen top target-correlated features across the full dataset ($N=100, D=1,000$ pure Gaussian noise) before fitting OLS, $R^2$ can exceed $0.60$ with bogus $p < 0.001$ significance. You prevent it by nesting all feature selection strictly inside each CV training fold (e.g., inside a `Pipeline`).
+
+> [!interview]
+> **Why does Random Forest MDI (`feature_importances_`) mislead on mixed-type tabular data, and what replaces it?**  
+> MDI sums Gini impurity reductions across splits; high-cardinality and continuous features get many more candidate split thresholds per node, accumulating spurious impurity gains on noise. Replace MDI with holdout Permutation Feature Importance (PFI) or TreeSHAP.
+
+> [!interview]
+> **Why does $L_1$ Lasso produce exact zero weights while $L_2$ Ridge does not?**  
+> Under orthonormal features, $L_1$ yields the soft-thresholding operator $w_j^* = \operatorname{sign}(w_j^{\text{OLS}})\max(|w_j^{\text{OLS}}| - \lambda, 0)$, setting every coefficient with $|w_j^{\text{OLS}}| \le \lambda$ identically to $0$. Ridge yields $w_j^{\text{OLS}} / (1 + 2\lambda)$, which shrinks asymptotically without hitting zero.
+
+### Advanced: senior drills
+
+#### Question 1: Mathematical Proof of L1 vs L2 Regularization Sparsity
 **Scenario:** "Prove mathematically why the $L_1$ penalty in Lasso produces exact parameter sparsity ($w_j = 0$), whereas the $L_2$ penalty in Ridge only shrinks weights asymptotically. Derive the soft-thresholding closed-form operator."
 
 <details>
@@ -608,7 +623,7 @@ $$L(w) = \frac{1}{2} \sum_{j=1}^D (w_j - w_j^{\text{OLS}})^2 + C$$
 
 ---
 
-### Question 2: Rigorous Analysis of Freedman's Paradox
+#### Question 2: Rigorous Analysis of Freedman's Paradox
 **Scenario:** "Explain Freedman's Paradox in detail. If you select the top 20 features from 5,000 pure noise variables using correlation with y, what will the apparent $R^2$ and p-values be? How do you architect an enterprise ML pipeline to guarantee immunity?"
 
 <details>
@@ -648,7 +663,7 @@ $$L(w) = \frac{1}{2} \sum_{j=1}^D (w_j - w_j^{\text{OLS}})^2 + C$$
 
 ---
 
-### Question 3: MDI Cardinality Bias vs Permutation Feature Importance
+#### Question 3: MDI Cardinality Bias vs Permutation Feature Importance
 **Scenario:** "Why is Random Forest Mean Decrease in Impurity (MDI) mathematically biased toward continuous and high-cardinality features? How does Permutation Feature Importance (PFI) resolve this, and under what conditions does PFI also fail?"
 
 <details>
@@ -708,7 +723,7 @@ flowchart TD
 
 ---
 
-### Question 4: Designing a Multi-Stage Feature Selection Architecture for 2,000 Features
+#### Question 4: Designing a Multi-Stage Feature Selection Architecture for 2,000 Features
 **Scenario:** "You have a tabular dataset with 2,000 candidate features and 10,000 rows. Training your deep learning ranking model takes 4 hours. You need to prune the feature set down to 150 features. Design an end-to-end multi-stage selection architecture that balances computational budget, non-linear interaction discovery, and multi-collinearity."
 
 <details>
@@ -784,24 +799,6 @@ flowchart TD
 > - [ ] Prune collinear clusters ($|r| \ge 0.90$) before $L_1$ Lasso to stabilize selected features
 > - [ ] Never rely solely on univariate filters when feature interactions (XOR) matter
 > - [ ] Use fast GBDT surrogates + TreeSHAP to screen features before training multi-hour deep models
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is Freedman's Paradox, and how do you prevent it in a feature selection pipeline?**  
-> Freedman (1983) showed that if you screen top target-correlated features across the full dataset ($N=100, D=1,000$ pure Gaussian noise) before fitting OLS, $R^2$ can exceed $0.60$ with bogus $p < 0.001$ significance. You prevent it by nesting all feature selection strictly inside each CV training fold (e.g., inside a `Pipeline`).
-
-> [!interview]
-> **Why does Random Forest MDI (`feature_importances_`) mislead on mixed-type tabular data, and what replaces it?**  
-> MDI sums Gini impurity reductions across splits; high-cardinality and continuous features get many more candidate split thresholds per node, accumulating spurious impurity gains on noise. Replace MDI with holdout Permutation Feature Importance (PFI) or TreeSHAP.
-
-> [!interview]
-> **Why does $L_1$ Lasso produce exact zero weights while $L_2$ Ridge does not?**  
-> Under orthonormal features, $L_1$ yields the soft-thresholding operator $w_j^* = \operatorname{sign}(w_j^{\text{OLS}})\max(|w_j^{\text{OLS}}| - \lambda, 0)$, setting every coefficient with $|w_j^{\text{OLS}}| \le \lambda$ identically to $0$. Ridge yields $w_j^{\text{OLS}} / (1 + 2\lambda)$, which shrinks asymptotically without hitting zero.
-
----
 
 ## Quiz
 

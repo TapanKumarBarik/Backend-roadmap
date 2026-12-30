@@ -487,7 +487,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Updating REINFORCE with un-centered returns $G_t$ or forgetting `values.detach()` when computing $A_t = G_t - V_\phi(S_t)$.** Un-centered positive returns inflate gradient variance until weights explode, while failing to detach $V_\phi$ leaks policy gradients into the baseline network.
@@ -556,9 +556,25 @@ An engineer implemented a prototype training script using **pure vanilla REINFOR
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: The Policy Gradient Theorem and State Distribution Invariance
+### Core questions
+
+> [!interview]
+> **How does the Policy Gradient Theorem compute $\nabla_\theta J(\theta)$ without knowing or differentiating the environment transition probabilities $\mathcal{P}(s' \mid s, a)$?**  
+> Applying the log-derivative trick $\nabla_\theta P(\tau; \theta) = P(\tau; \theta) \nabla_\theta \ln P(\tau; \theta)$ turns $\ln P(\tau; \theta)$ into a sum of $\ln \rho_0(s_0)$, $\ln \pi_\theta(a_t \mid s_t)$, and $\ln \mathcal{P}(s_{t+1} \mid s_t, a_t)$. Since $\rho_0$ and $\mathcal{P}$ do not depend on $\theta$, their gradients vanish identically to zero.
+
+> [!interview]
+> **Prove why subtracting any state-dependent baseline $b(s)$ from $G_t$ does not bias the expected policy gradient.**  
+> $\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s) b(s)] = b(s) \sum_a \pi_\theta(a \mid s) \frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s) \nabla_\theta \sum_a \pi_\theta(a \mid s) = b(s) \nabla_\theta (1) = 0$. Because the expectation is zero, $b(s)$ only alters gradient variance, not its mean.
+
+> [!interview]
+> **Why must you detach the baseline $V_\phi(S_t)$ when computing the REINFORCE policy loss, and what happens if you forget?**  
+> In $A_t = G_t - V_\phi(S_t)$, $V_\phi(S_t)$ is trained separately to minimize $(G_t - V_\phi(S_t))^2$. If $V_\phi$ is not detached in the policy loss $-\ln \pi_\theta(a_t \mid s_t) A_t$, policy gradients backpropagate into the value network, corrupting $V_\phi$'s state-value predictions.
+
+### Advanced: senior drills
+
+#### Drill 1: The Policy Gradient Theorem and State Distribution Invariance
 **Question:** In the derivation of the Policy Gradient Theorem, explain conceptually why the gradient of the performance objective $\nabla_\theta J(\theta)$ does not contain any term involving the derivative of the stationary state distribution $\nabla_\theta d^{\pi_\theta}(s)$.
 
 <details>
@@ -586,7 +602,7 @@ Notice what happened:
 
 ---
 
-### Drill 2: Optimal Baseline Formulation for Minimum Gradient Variance
+#### Drill 2: Optimal Baseline Formulation for Minimum Gradient Variance
 **Question:** While subtracting any state-dependent baseline $b(s)$ leaves the gradient unbiased, what is the exact mathematical expression for the *optimal* state-dependent baseline $b^*(s)$ that minimizes the variance of the policy gradient estimator?
 
 <details>
@@ -616,7 +632,7 @@ In practice, computing this score-weighted baseline is computationally expensive
 
 ---
 
-### Drill 3: Gaussian Policy Reparameterization Trick vs. Score Function
+#### Drill 3: Gaussian Policy Reparameterization Trick vs. Score Function
 **Question:** Compare the **Score Function Estimator (REINFORCE)** with the **Pathwise Derivative / Reparameterization Trick (Kingma & Welling, 2013)** for optimizing continuous action policies. Why does the reparameterization trick have orders of magnitude lower variance?
 
 <details>
@@ -645,7 +661,7 @@ $$= \mathbb{E}_{\epsilon \sim \mathcal{N}(0, I)} \left[ \nabla_a Q(s, a) \cdot \
 
 ---
 
-### Drill 4: Stochastic Optimal Policies in Non-Markovian POMDPs
+#### Drill 4: Stochastic Optimal Policies in Non-Markovian POMDPs
 **Question:** Prove that in a Partially Observable Markov Decision Process (POMDP), an optimal policy can be strictly stochastic, whereas in a fully observable MDP, there is always at least one deterministic optimal policy.
 
 <details>
@@ -694,7 +710,7 @@ Because policy gradient methods optimize $\pi_\theta(a \mid s)$ directly over th
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Verify baseline variance reduction on a 2-action bandit in pure Python using the exact REINFORCE score-function update:
 
@@ -736,24 +752,6 @@ p_base, g_base = run_reinforce(use_baseline=True)
 print(f"No Baseline   | P(best arm): {p_raw:.3f} | Mean |grad|: {g_raw:.3f}")
 print(f"With Baseline | P(best arm): {p_base:.3f} | Mean |grad|: {g_base:.3f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does the Policy Gradient Theorem compute $\nabla_\theta J(\theta)$ without knowing or differentiating the environment transition probabilities $\mathcal{P}(s' \mid s, a)$?**  
-> Applying the log-derivative trick $\nabla_\theta P(\tau; \theta) = P(\tau; \theta) \nabla_\theta \ln P(\tau; \theta)$ turns $\ln P(\tau; \theta)$ into a sum of $\ln \rho_0(s_0)$, $\ln \pi_\theta(a_t \mid s_t)$, and $\ln \mathcal{P}(s_{t+1} \mid s_t, a_t)$. Since $\rho_0$ and $\mathcal{P}$ do not depend on $\theta$, their gradients vanish identically to zero.
-
-> [!interview]
-> **Prove why subtracting any state-dependent baseline $b(s)$ from $G_t$ does not bias the expected policy gradient.**  
-> $\mathbb{E}_{a \sim \pi_\theta}[\nabla_\theta \ln \pi_\theta(a \mid s) b(s)] = b(s) \sum_a \pi_\theta(a \mid s) \frac{\nabla_\theta \pi_\theta(a \mid s)}{\pi_\theta(a \mid s)} = b(s) \nabla_\theta \sum_a \pi_\theta(a \mid s) = b(s) \nabla_\theta (1) = 0$. Because the expectation is zero, $b(s)$ only alters gradient variance, not its mean.
-
-> [!interview]
-> **Why must you detach the baseline $V_\phi(S_t)$ when computing the REINFORCE policy loss, and what happens if you forget?**  
-> In $A_t = G_t - V_\phi(S_t)$, $V_\phi(S_t)$ is trained separately to minimize $(G_t - V_\phi(S_t))^2$. If $V_\phi$ is not detached in the policy loss $-\ln \pi_\theta(a_t \mid s_t) A_t$, policy gradients backpropagate into the value network, corrupting $V_\phi$'s state-value predictions.
-
----
 
 ## Quiz
 

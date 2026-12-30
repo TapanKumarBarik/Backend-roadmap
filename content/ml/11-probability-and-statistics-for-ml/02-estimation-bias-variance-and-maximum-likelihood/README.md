@@ -48,7 +48,7 @@ There is also a practical trap: the **largest value in a sample is a poor estima
 
 ---
 
-## 1. Architectural Mental Model: A Recipe and the Spread of Its Answers
+## 1. How it works: A Recipe and the Spread of Its Answers
 
 > [!model]
 > Think of an estimator as **a dart-throwing machine aimed at a bullseye ($\theta$)**: *bias* is how far the center of the dart cluster is from the bullseye, *variance* is how wide the cluster spreads, and *MSE* measures the average squared distance of every dart from the center. Sometimes tightening the spring (adding slight bias) pulls every dart much closer overall.
@@ -163,7 +163,7 @@ So "which loss should I use?" is the question "what noise model do I believe?"
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### Common Estimators and Their Bias
 
@@ -951,7 +951,7 @@ mu = 5.0: the best c is mu^2 / (mu^2 + sigma^2/n) = 0.965, with MSE 0.869
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: An analyst takes a 1% sample of orders and reports the largest order in it as "the largest order our shop has ever had". What is wrong, and what would you report?</strong></summary>
 
@@ -991,7 +991,24 @@ It is the maximum-likelihood estimate of the weights for a model in which each l
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
+
+### Core questions
+
+> [!interview]
+> **Why does sample variance divide by $n - 1$ instead of $n$, and why does MLE divide by $n$?**  
+> Because $\bar{x}$ is estimated from the same sample, the residuals $x_i - \bar{x}$ are slightly smaller on average than deviations from the true mean $\mu$, shrinking $\mathbb{E}[\sum (x_i - \bar{x})^2]$ to $(n-1)\sigma^2$. Dividing by $n-1$ removes this bias. MLE maximizes the joint likelihood over $\mu$ and $\sigma^2$, which analytically sets $\hat{\sigma}^2_{\text{MLE}} = \frac{1}{n}\sum(x_i - \bar{x})^2$—consistent as $n\to\infty$, but biased low in small samples.
+
+> [!interview]
+> **Give an example where a biased estimator has lower Mean Squared Error than an unbiased estimator.**  
+> Ridge regression (or James-Stein shrinkage) introduces a small bias toward zero in the coefficients, which dramatically reduces estimator variance when features are collinear or $p$ is large relative to $n$. Because $\text{MSE} = \text{Bias}^2 + \text{Variance}$, the variance reduction outweighs the squared bias.
+
+> [!interview]
+> **How are Maximum Likelihood Estimation and standard ML loss functions related?**  
+> Minimizing negative log-likelihood $-\sum \log p(y_i \mid x_i, \theta)$ is equivalent to maximizing likelihood. Assuming Gaussian target noise yields Mean Squared Error (L2 loss), assuming Laplace noise yields Mean Absolute Error (L1 loss), and assuming Bernoulli/Categorical outputs yields Binary/Categorical Cross-Entropy.
+
+### Advanced: senior drills
+
 
 > [!interview]
 > Why does the sample variance divide by $n-1$, and is it always the best choice?
@@ -1045,7 +1062,7 @@ It is the maximum-likelihood estimate of the weights for a model in which each l
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this pure-Python simulation comparing the naive sample maximum against the unbiased German Tank estimator $\hat{N} = m + m/k - 1$, and checking `ddof=0` vs `ddof=1` variance bias:
 
@@ -1084,24 +1101,6 @@ for _ in range(5000):
 
 print(f"Variance (n=5, truth=1.0) | MLE (/n) mean={statistics.mean(var_n):.4f} | Unbiased (/(n-1)) mean={statistics.mean(var_n1):.4f}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does sample variance divide by $n - 1$ instead of $n$, and why does MLE divide by $n$?**  
-> Because $\bar{x}$ is estimated from the same sample, the residuals $x_i - \bar{x}$ are slightly smaller on average than deviations from the true mean $\mu$, shrinking $\mathbb{E}[\sum (x_i - \bar{x})^2]$ to $(n-1)\sigma^2$. Dividing by $n-1$ removes this bias. MLE maximizes the joint likelihood over $\mu$ and $\sigma^2$, which analytically sets $\hat{\sigma}^2_{\text{MLE}} = \frac{1}{n}\sum(x_i - \bar{x})^2$—consistent as $n\to\infty$, but biased low in small samples.
-
-> [!interview]
-> **Give an example where a biased estimator has lower Mean Squared Error than an unbiased estimator.**  
-> Ridge regression (or James-Stein shrinkage) introduces a small bias toward zero in the coefficients, which dramatically reduces estimator variance when features are collinear or $p$ is large relative to $n$. Because $\text{MSE} = \text{Bias}^2 + \text{Variance}$, the variance reduction outweighs the squared bias.
-
-> [!interview]
-> **How are Maximum Likelihood Estimation and standard ML loss functions related?**  
-> Minimizing negative log-likelihood $-\sum \log p(y_i \mid x_i, \theta)$ is equivalent to maximizing likelihood. Assuming Gaussian target noise yields Mean Squared Error (L2 loss), assuming Laplace noise yields Mean Absolute Error (L1 loss), and assuming Bernoulli/Categorical outputs yields Binary/Categorical Cross-Entropy.
-
----
 
 ## Quiz
 

@@ -602,7 +602,7 @@ for it in items:
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 Propensity Explosion (High-Variance Tail Instability)
 * **Symptom**: Offline IPS training produces wild loss oscillations; long-tail items with single accidental clicks are suddenly propelled to the absolute top of every user's feed.
@@ -668,9 +668,25 @@ WHERE status = 'ACTIVE'
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: What is the formal causal justification for using Inverse Propensity Scoring (IPS) in recommender systems, and how does it prevent the Matthew Effect?
+### Core questions
+
+> [!interview]
+> **How does Inverse Propensity Scoring (IPS) mathematically eliminate the Matthew Effect?**  
+> Under naive ERM, expected loss is weighted by exposure probability $P(O_{ui}=1)$, so popular items dominate gradients. Weighting each observed loss by $1/p_{ui} = 1/P(O_{ui}=1)$ cancels the exposure factor in expectation ($\mathbb{E}_O[O_{ui}/p_{ui}] = 1$), yielding an unbiased estimator of true catalog relevance.
+
+> [!interview]
+> **Why does DropoutNet outperform simple late-fusion concatenation of content and collaborative embeddings for cold items?**  
+> In late fusion, the network learns to rely almost exclusively on the high-signal collaborative vector $\mathbf{v}_{\text{cf}}$, leaving content weights under-trained. When a cold item arrives with $\mathbf{v}_{\text{cf}}=\mathbf{0}$, accuracy collapses. DropoutNet randomly drops $\mathbf{v}_{\text{cf}}$ during training ($p_{\text{cold}} \approx 0.5$), forcing content features to map directly onto the collaborative space.
+
+> [!interview]
+> **How do you tune LinUCB's exploration parameter $\alpha$ in production without cannibalizing core revenue?**  
+> Set $\alpha \in [0.2, 1.0]$ empirically and decay it as item impressions grow, while isolating high-exploration bandit traffic into a dedicated carousel or bounding exploratory impression share to $\le 10\%$ so hero revenue slots remain protected.
+
+### Advanced: senior drills
+
+#### Question 1: What is the formal causal justification for using Inverse Propensity Scoring (IPS) in recommender systems, and how does it prevent the Matthew Effect?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -702,7 +718,7 @@ The propensities cancel out, rendering $\mathcal{L}_{\text{IPS}}$ a mathematical
 
 ---
 
-### Question 2: How does DropoutNet simulate cold-start conditions during training, and why is this superior to simple late-fusion of content and collaborative embeddings?
+#### Question 2: How does DropoutNet simulate cold-start conditions during training, and why is this superior to simple late-fusion of content and collaborative embeddings?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -729,7 +745,7 @@ By exposing the neural network to both regimes during training, DropoutNet learn
 
 ---
 
-### Question 3: What is the LinUCB exploration parameter $\alpha$, and what are the trade-offs in tuning it in production systems?
+#### Question 3: What is the LinUCB exploration parameter $\alpha$, and what are the trade-offs in tuning it in production systems?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -754,7 +770,7 @@ where $(1 - \delta)$ is the confidence level that the true expected reward lies 
 
 ---
 
-### Question 4: How can session-based Graph Neural Networks (GNNs) or Transformers solve the cold-user problem without needing explicit user profiles?
+#### Question 4: How can session-based Graph Neural Networks (GNNs) or Transformers solve the cold-user problem without needing explicit user profiles?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -793,24 +809,6 @@ This eliminates reliance on user ID tables entirely. The system achieves high pe
 > - [ ] Allocate a dedicated cold-exploration budget (e.g., $\le 10\%$ impression share or dedicated carousel)
 > - [ ] Clip IPS weights ($M_{\text{clip}} \in [20, 100]$) to prevent rare-click gradient explosions
 > - [ ] Alert on active catalog items receiving $< 100$ impressions within 48 hours of launch
-
----
-
-## Interview questions
-
-> [!interview]
-> **How does Inverse Propensity Scoring (IPS) mathematically eliminate the Matthew Effect?**  
-> Under naive ERM, expected loss is weighted by exposure probability $P(O_{ui}=1)$, so popular items dominate gradients. Weighting each observed loss by $1/p_{ui} = 1/P(O_{ui}=1)$ cancels the exposure factor in expectation ($\mathbb{E}_O[O_{ui}/p_{ui}] = 1$), yielding an unbiased estimator of true catalog relevance.
-
-> [!interview]
-> **Why does DropoutNet outperform simple late-fusion concatenation of content and collaborative embeddings for cold items?**  
-> In late fusion, the network learns to rely almost exclusively on the high-signal collaborative vector $\mathbf{v}_{\text{cf}}$, leaving content weights under-trained. When a cold item arrives with $\mathbf{v}_{\text{cf}}=\mathbf{0}$, accuracy collapses. DropoutNet randomly drops $\mathbf{v}_{\text{cf}}$ during training ($p_{\text{cold}} \approx 0.5$), forcing content features to map directly onto the collaborative space.
-
-> [!interview]
-> **How do you tune LinUCB's exploration parameter $\alpha$ in production without cannibalizing core revenue?**  
-> Set $\alpha \in [0.2, 1.0]$ empirically and decay it as item impressions grow, while isolating high-exploration bandit traffic into a dedicated carousel or bounding exploratory impression share to $\le 10\%$ so hero revenue slots remain protected.
-
----
 
 ## Quiz
 

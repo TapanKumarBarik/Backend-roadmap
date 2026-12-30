@@ -508,7 +508,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Training a single-network DQN with MSE loss and no target network or Double-DQN decoupling.** Unchecked $\max_a Q(s', a)$ overestimation plus unclipped MSE gradients on rare shock rewards creates a positive feedback loop that blows Q-values to infinity and triggers catastrophic decisions.
@@ -583,9 +583,25 @@ The trading system was built using **standard single-network DQN** (Nature DQN) 
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Drill 1: The Deadly Triad Divergence Mechanism
+### Core questions
+
+> [!interview]
+> **What is the Deadly Triad in Reinforcement Learning, and how does DQN stabilize it?**  
+> The Deadly Triad is the combination of (1) function approximation, (2) bootstrapping, and (3) off-policy learning, which can cause Q-values to diverge. DQN stabilizes training using **Experience Replay** (breaking sequential state correlation into i.i.d. mini-batches) and a **Frozen Target Network** $\theta^-$ (preventing the TD target from shifting on every gradient step).
+
+> [!interview]
+> **How does Double DQN (DDQN) fix maximization overestimation bias without doubling inference latency?**  
+> Standard DQN uses $\max_{a'} Q(s', a'; \theta^-)$ for both selection and evaluation. DDQN selects $a^* = \operatorname{argmax}_{a'} Q(s', a'; \theta)$ using the online network and evaluates $Q(s', a^*; \theta^-)$ using the target network. At inference time, only the online network $\theta$ is queried, so serving latency is unchanged.
+
+> [!interview]
+> **Why does Dueling DQN subtract the mean advantage $\frac{1}{|\mathcal{A}|}\sum_{a'} A(s, a')$ when combining $V(s)$ and $A(s, a)$?**  
+> Without centering, $V(s) + A(s, a)$ is unidentifiable: adding $+c$ to $V(s)$ and subtracting $-c$ from $A(s, a)$ yields identical $Q(s, a)$, destabilizing optimization. Subtracting the mean forces the advantage stream to have zero mean over actions, recovering a unique, stable decomposition.
+
+### Advanced: senior drills
+
+#### Drill 1: The Deadly Triad Divergence Mechanism
 **Question:** Sutton & Barto state that combining Function Approximation, Bootstrapping, and Off-Policy learning guarantees instability. Construct a minimal mathematical counterexample (e.g., Tsitsiklis & Van Roy's 1997 or Baird's 1995 counterexample) illustrating how linear function approximation diverges under off-policy semi-gradient TD updates.
 
 <details>
@@ -629,7 +645,7 @@ The parameter diverges exponentially to infinity.
 
 ---
 
-### Drill 2: Double DQN vs. Standard DQN Formulation
+#### Drill 2: Double DQN vs. Standard DQN Formulation
 **Question:** Write down the exact mathematical difference between the target update of Standard DQN and Double DQN. Explain why Double DQN eliminates maximization bias while standard DQN systematically overestimates Q-values.
 
 <details>
@@ -656,7 +672,7 @@ The parameter diverges exponentially to infinity.
 
 ---
 
-### Drill 3: Prioritized Experience Replay (PER) and Importance Sampling
+#### Drill 3: Prioritized Experience Replay (PER) and Importance Sampling
 **Question:** In Prioritized Experience Replay (Schaul et al., 2016), transitions are sampled with probability $P(i) \propto |\delta_i|^\alpha$. Why does this non-uniform sampling introduce bias into the gradient expectation, and how do Importance Sampling (IS) weights $w_i = (N \cdot P(i))^{-\beta}$ mathematically correct this bias?
 
 <details>
@@ -689,7 +705,7 @@ $$\tilde{w}_i = \frac{w_i}{\max_j w_j} = \left( \frac{P(i)}{\min_j P(j)} \right)
 
 ---
 
-### Drill 4: Dueling DQN Network Architecture Identifiability
+#### Drill 4: Dueling DQN Network Architecture Identifiability
 **Question:** In Dueling DQN, explain why the naive parameterization $Q(s, a) = V(s) + A(s, a)$ is non-identifiable. Prove that subtracting the mean advantage $\frac{1}{|\mathcal{A}|} \sum_{a'} A(s, a')$ resolves this issue without altering the relative ranking of actions.
 
 <details>
@@ -742,7 +758,7 @@ $$\operatorname{argmax}_a Q(s, a) = \operatorname{argmax}_a A(s, a) \quad \black
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Demonstrate maximization bias in standard DQN vs. Double DQN (DDQN) on a noisy two-action state in pure Python:
 
@@ -770,24 +786,6 @@ def simulate_q_bias(trials=2000, n_actions=8, seed=42):
 
 simulate_q_bias()
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the Deadly Triad in Reinforcement Learning, and how does DQN stabilize it?**  
-> The Deadly Triad is the combination of (1) function approximation, (2) bootstrapping, and (3) off-policy learning, which can cause Q-values to diverge. DQN stabilizes training using **Experience Replay** (breaking sequential state correlation into i.i.d. mini-batches) and a **Frozen Target Network** $\theta^-$ (preventing the TD target from shifting on every gradient step).
-
-> [!interview]
-> **How does Double DQN (DDQN) fix maximization overestimation bias without doubling inference latency?**  
-> Standard DQN uses $\max_{a'} Q(s', a'; \theta^-)$ for both selection and evaluation. DDQN selects $a^* = \operatorname{argmax}_{a'} Q(s', a'; \theta)$ using the online network and evaluates $Q(s', a^*; \theta^-)$ using the target network. At inference time, only the online network $\theta$ is queried, so serving latency is unchanged.
-
-> [!interview]
-> **Why does Dueling DQN subtract the mean advantage $\frac{1}{|\mathcal{A}|}\sum_{a'} A(s, a')$ when combining $V(s)$ and $A(s, a)$?**  
-> Without centering, $V(s) + A(s, a)$ is unidentifiable: adding $+c$ to $V(s)$ and subtracting $-c$ from $A(s, a)$ yields identical $Q(s, a)$, destabilizing optimization. Subtracting the mean forces the advantage stream to have zero mean over actions, recovering a unique, stable decomposition.
-
----
 
 ## Quiz
 

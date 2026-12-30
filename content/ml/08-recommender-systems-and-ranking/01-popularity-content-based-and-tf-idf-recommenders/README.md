@@ -605,7 +605,7 @@ for doc_id, sim in scores:
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## 5. Common mistakes and how to fix them
 
 ### 5.1 The "Death Spiral" Filter Bubble
 * **Symptom**: A user clicks on one sensationalist video about a niche conspiracy or fringe topic. Within three days, their entire feed contains nothing but that single narrow topic, causing long-term churn.
@@ -659,9 +659,25 @@ The incident resulted from three compounding algorithmic flaws:
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## 7. Interview practice
 
-### Question 1: What are the mathematical trade-offs between TF-IDF and Okapi BM25, and why does BM25 consistently outperform TF-IDF in content-based retrieval?
+### Core questions
+
+> [!interview]
+> **Why does Okapi BM25 consistently outperform raw TF-IDF for content-based item retrieval?**  
+> TF-IDF scales linearly with term frequency and only weakly normalizes document length, so verbose, keyword-stuffed descriptions dominate concise titles. BM25 introduces non-linear term saturation ($k_1$, bounding repetition credit to $k_1 + 1$) and parameterized length normalization ($b = 0.75$ relative to `avgdl`).
+
+> [!interview]
+> **How do you serve exponentially time-decayed popularity scores across 10 million items without running $O(N)$ batch decay jobs?**  
+> Factor out the query timestamp: $S(i, t) = e^{-\lambda t} \sum_k e^{\lambda t_k} = e^{-\lambda t} A_i$. On each event at $t_{\text{event}}$, increment $A_i \leftarrow A_i + e^{\lambda (t_{\text{event}} - t_{\text{epoch}})}$ in $\mathcal{O}(1)$ inside a Redis `ZSET`. Because $e^{-\lambda t}$ is a uniform positive scalar across all items at query time, relative rankings in the `ZSET` remain exact without batch recomputation.
+
+> [!interview]
+> **How do you break the content-based filter bubble without losing personalization?**  
+> Replace the single average user centroid with multi-centroid clustering (preserving distinct interest clusters like Sci-Fi and Cooking), enforce an Intra-List Diversity (`ILD`) ceiling or `MMR` penalty during slate selection, and blend content similarity with a global item quality prior $Q(i)$.
+
+### Advanced: senior drills
+
+#### Question 1: What are the mathematical trade-offs between TF-IDF and Okapi BM25, and why does BM25 consistently outperform TF-IDF in content-based retrieval?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -683,7 +699,7 @@ $$\text{Weight}_{\text{BM25}}(t, d) = \text{IDF}(t) \cdot \frac{f_{t, d} \cdot (
 
 ---
 
-### Question 2: In a streaming service with 10 million items, how do you handle the temporal decay of popularity baselines without running daily $O(N)$ re-indexing jobs across your entire catalog?
+#### Question 2: In a streaming service with 10 million items, how do you handle the temporal decay of popularity baselines without running daily $O(N)$ re-indexing jobs across your entire catalog?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -707,7 +723,7 @@ Because relative rankings among items that experienced zero interactions remain 
 
 ---
 
-### Question 3: How do you mathematically prevent the Filter Bubble / Over-Specialization problem in pure content-based filtering while preserving personalization accuracy?
+#### Question 3: How do you mathematically prevent the Filter Bubble / Over-Specialization problem in pure content-based filtering while preserving personalization accuracy?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -715,23 +731,23 @@ Because relative rankings among items that experienced zero interactions remain 
 **Model Answer:**
 Preventing the filter bubble requires moving from unconstrained greedy relevance maximization to multi-objective optimization balancing relevance and diversity. Three established mathematical approaches achieve this:
 
-#### 1. Maximal Marginal Relevance (MMR)
+##### 1. Maximal Marginal Relevance (MMR)
 Instead of independently picking $\arg\max_i \cos(\mathbf{u}, \mathbf{x}_i)$, MMR constructs the recommendation slate $\mathcal{S}$ iteratively:
 $$i^* = \arg\max_{i \in \mathcal{C} \setminus \mathcal{S}} \left[ \lambda \cdot \cos(\mathbf{u}, \mathbf{x}_i) - (1 - \lambda) \max_{j \in \mathcal{S}} \cos(\mathbf{x}_i, \mathbf{x}_j) \right]$$
 The hyperparameter $\lambda \in [0, 1]$ tunes the trade-off. Setting $\lambda = 0.7$ guarantees that candidates highly similar to already selected items are penalized, forcing exploration of orthogonal semantic directions.
 
-#### 2. Multi-Centroid Clustering
+##### 2. Multi-Centroid Clustering
 Representing a user by a single average centroid $\mathbf{u} = \frac{1}{K} \sum \mathbf{x}_k$ averages out distinct interests. If a user likes Python programming ($50\%$) and Italian cooking ($50\%$), the vector centroid lands in an empty space between software and food.
 Instead, cluster the user's historical interaction vectors using online K-Means or Dirichlet Process Gaussian Mixture Models into $K$ distinct centroids $\{\mathbf{u}_1, \dots, \mathbf{u}_K\}$ with interaction weights $w_k$. Candidates are retrieved independently from each cluster proportionally to $w_k$, preserving distinct categorical interests.
 
-#### 3. Determinantal Point Processes (DPP)
+##### 3. Determinantal Point Processes (DPP)
 Construct an item kernel matrix $L \in \mathbb{R}^{M \times M}$ over the candidate pool, where $L_{ij} = q_i \cos(\mathbf{x}_i, \mathbf{x}_j) q_j$, with $q_i$ being the predicted user relevance. DPP slate sampling maximizes $\det(L_{\mathcal{S}})$, which geometrically corresponds to maximizing the volume of the subspace spanned by item vectors. Highly correlated (redundant) items reduce the determinant to zero.
 
 </details>
 
 ---
 
-### Question 4: Under what conditions does content-based filtering systematically outperform collaborative filtering in production systems?
+#### Question 4: Under what conditions does content-based filtering systematically outperform collaborative filtering in production systems?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -763,24 +779,6 @@ Content-based filtering systematically outperforms collaborative filtering under
 > - [ ] Use multi-centroid clustering (K-Means/GMM) for users with multi-modal interests
 > - [ ] Blend content similarity with an orthogonal global quality prior $Q(i)$
 > - [ ] Track 14-day watch/dwell time and retention alongside short-term CTR
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does Okapi BM25 consistently outperform raw TF-IDF for content-based item retrieval?**  
-> TF-IDF scales linearly with term frequency and only weakly normalizes document length, so verbose, keyword-stuffed descriptions dominate concise titles. BM25 introduces non-linear term saturation ($k_1$, bounding repetition credit to $k_1 + 1$) and parameterized length normalization ($b = 0.75$ relative to `avgdl`).
-
-> [!interview]
-> **How do you serve exponentially time-decayed popularity scores across 10 million items without running $O(N)$ batch decay jobs?**  
-> Factor out the query timestamp: $S(i, t) = e^{-\lambda t} \sum_k e^{\lambda t_k} = e^{-\lambda t} A_i$. On each event at $t_{\text{event}}$, increment $A_i \leftarrow A_i + e^{\lambda (t_{\text{event}} - t_{\text{epoch}})}$ in $\mathcal{O}(1)$ inside a Redis `ZSET`. Because $e^{-\lambda t}$ is a uniform positive scalar across all items at query time, relative rankings in the `ZSET` remain exact without batch recomputation.
-
-> [!interview]
-> **How do you break the content-based filter bubble without losing personalization?**  
-> Replace the single average user centroid with multi-centroid clustering (preserving distinct interest clusters like Sci-Fi and Cooking), enforce an Intra-List Diversity (`ILD`) ceiling or `MMR` penalty during slate selection, and blend content similarity with a global item quality prior $Q(i)$.
-
----
 
 ## Quiz
 

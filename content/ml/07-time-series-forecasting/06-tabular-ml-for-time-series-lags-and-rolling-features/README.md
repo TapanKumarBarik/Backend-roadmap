@@ -493,7 +493,7 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Failure Modes, Edge Cases & Antipatterns
+## 3. Common mistakes and how to fix them
 
 > [!pitfall]
 > **Right-Closed Rolling Leakage & Leaf-Boundary Flatlining:** Calling `.rolling(window).mean()` without `.shift(1)` when predicting $y_t$ leaks $y_t$ into its own feature vector (inflating offline $R^2 \to 0.99$), while training standard GBDTs on raw growing levels $y_t$ caps all future predictions at the maximum historical leaf mean.
@@ -515,15 +515,31 @@ if __name__ == "__main__":
 
 ---
 
-## 4. Senior Technical Interview Questions & Model Answers
+## 4. Interview practice
 
-### Question 1: The `closed='left'` vs. `closed='right'` Rolling Leak
+### Core questions
+
+> [!interview]
+> **Why does `df['y'].rolling(24).mean()` leak the target when predicting `y_t`, and how do you fix it?**  
+> By default, Pandas `.rolling(24)` uses `closed='right'`, so the window at row $t$ averages $[y_{t-23}, \dots, y_t]$, embedding the target $y_t$ inside `X_t` and driving offline $R^2$ near 0.99. Fixing it requires shifting first (`df['y'].shift(1).rolling(24).mean()`) inside `groupby(entity_id)` so only observations strictly before $t$ enter.
+
+> [!interview]
+> **Why do LightGBM and XGBoost flatline when forecasting a growing trend, and how do you fix it?**  
+> Decision trees partition space into axis-aligned hyper-rectangles and output a constant leaf mean $c_m$. Any future input above the highest training split lands in the boundary leaf and predicts that constant cap forever. Fix it by predicting stationary differences $\Delta y_t$, using a hybrid linear-trend + GBDT-residual ensemble, or enabling `linear_tree=True`.
+
+> [!interview]
+> **How do you prune 160 lag and rolling features down to under 15 orthogonal features for production?**  
+> First filter lags via PACF significance ($|\hat{\phi}_{k,k}| > 1.96/\sqrt{N}$) and Granger causality ($p < 0.01$) for exogenous series. Next, cluster remaining rolling features by Spearman correlation ($\rho > 0.85$) and keep the highest mutual-information representative per cluster. Finally, run out-of-fold permutation importance in walk-forward CV and keep the top 12–15 features.
+
+### Advanced: senior drills
+
+#### Question 1: The `closed='left'` vs. `closed='right'` Rolling Leak
 **Prompt:** "In an automated feature engineering pipeline written in Pandas, a developer uses `df['sales'].rolling(window=7).mean()` to predict daily sales. Explain the mathematical error in this code and write the exact one-line fix to eliminate leakage."
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "In Pandas, the `.rolling()` operator defaults to `closed='right'`. For any row at timestamp $t$, the rolling window includes the observation recorded at timestamp $t$:
 
 $$\text{rolling\_mean}_7(t) = \frac{1}{7} \sum_{i=0}^6 y_{t-i} = \frac{1}{7} y_t + \frac{1}{7} \sum_{i=1}^6 y_{t-i}$$
@@ -547,13 +563,13 @@ This guarantees that the feature strictly conditions on $\{y_{t-1}, y_{t-2}, \do
 
 ---
 
-### Question 2: Why GBDTs Fail at Trend Extrapolation
+#### Question 2: Why GBDTs Fail at Trend Extrapolation
 **Prompt:** "Why do tree-based models like LightGBM and XGBoost fail to extrapolate linear trends outside the min/max range of historical training targets, and what architectural modifications are required to enable linear trend extrapolation?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "Tree-based regression models partition the feature space into orthogonal hyper-rectangles using axis-aligned decision stumps:
 
 $$f(\mathbf{x}) = \sum_{m=1}^M c_m \mathbb{I}(\mathbf{x} \in R_m)$$
@@ -578,13 +594,13 @@ where $c_m$ is a constant scalar (the mean of targets falling into leaf region $
 
 ---
 
-### Question 3: PACF-Driven Feature Pruning in High-Dimensional Feature Stores
+#### Question 3: PACF-Driven Feature Pruning in High-Dimensional Feature Stores
 **Prompt:** "An automated feature store generates 120 historical lags and 40 rolling window statistics for each time series. How do you design an automated, statistically grounded pruning algorithm to reduce this feature set to under 15 features before training LightGBM?"
 
 <details>
 <summary>Show Model Answer</summary>
 
-#### Model Answer:
+##### Model Answer:
 "To prune redundant and collinear temporal features without losing predictive signal, we implement a two-stage filter and wrapper architecture:
 
 **Stage 1: Statistical Filter (PACF and Granger Causality)**
@@ -612,7 +628,7 @@ Train a shallow LightGBM model on the top 20 candidates across purged walk-forwa
 
 ---
 
-### Try It Live (Browser Python)
+#### Try It Live (Browser Python)
 
 Run this self-contained standard-library example directly in your browser:
 
@@ -650,24 +666,6 @@ for sku, val in rows:
 > - [ ] Compute lags and rolling stats strictly inside `groupby(entity_id)` to prevent cross-SKU bleed
 > - [ ] Detrend or difference targets if training/test levels trend outside historical `[min, max]`
 > - [ ] Prune collinear rolling windows via Spearman clustering ($\rho > 0.85$) + permutation importance
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does `df['y'].rolling(24).mean()` leak the target when predicting `y_t`, and how do you fix it?**  
-> By default, Pandas `.rolling(24)` uses `closed='right'`, so the window at row $t$ averages $[y_{t-23}, \dots, y_t]$, embedding the target $y_t$ inside `X_t` and driving offline $R^2$ near 0.99. Fixing it requires shifting first (`df['y'].shift(1).rolling(24).mean()`) inside `groupby(entity_id)` so only observations strictly before $t$ enter.
-
-> [!interview]
-> **Why do LightGBM and XGBoost flatline when forecasting a growing trend, and how do you fix it?**  
-> Decision trees partition space into axis-aligned hyper-rectangles and output a constant leaf mean $c_m$. Any future input above the highest training split lands in the boundary leaf and predicts that constant cap forever. Fix it by predicting stationary differences $\Delta y_t$, using a hybrid linear-trend + GBDT-residual ensemble, or enabling `linear_tree=True`.
-
-> [!interview]
-> **How do you prune 160 lag and rolling features down to under 15 orthogonal features for production?**  
-> First filter lags via PACF significance ($|\hat{\phi}_{k,k}| > 1.96/\sqrt{N}$) and Granger causality ($p < 0.01$) for exogenous series. Next, cluster remaining rolling features by Spearman correlation ($\rho > 0.85$) and keep the highest mutual-information representative per cluster. Finally, run out-of-fold permutation importance in walk-forward CV and keep the top 12–15 features.
-
----
 
 ## Quiz
 

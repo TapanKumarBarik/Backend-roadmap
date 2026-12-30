@@ -113,7 +113,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Detect, Decide, Record
+## 1. How it works: Detect, Decide, Record
 
 **Step 1: Detect and Count**
 
@@ -159,7 +159,7 @@ An outlier rule is a hypothesis that some values are errors. Robust rules use th
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the approaches
 
 ### pandas Tools
 
@@ -1133,7 +1133,7 @@ A payments team cleans transaction data before training a fraud model. The pipel
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check your understanding
 
 <details><summary><strong>Checkpoint 1: After a new cleaning rule, a monthly metric jumps. How do you tell an improvement from damage?</strong></summary>
 
@@ -1173,7 +1173,7 @@ They are stored in local time across daylight saving changes: one hour does not 
 
 ---
 
-## 9. Interview Practice
+## 9. Interview practice
 
 > [!interview]
 > A column has 20% missing values. Walk through how you decide what to do.
@@ -1197,8 +1197,6 @@ They are stored in local time across daylight saving changes: one hour does not 
 - Review flagged samples with domain experts; separate data errors (fix at the source) from real extremes (keep, maybe transform or cap for specific models).
 
 </details>
-
----
 
 ## Further Reading and Sources
 

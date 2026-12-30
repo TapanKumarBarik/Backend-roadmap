@@ -831,7 +831,7 @@ for it in range(1, 5):
 
 ---
 
-## 7. Systematic Reference & Failure Modes
+## 7. Reference and common mistakes
 
 ### 7.1 Algorithmic Comparison Grid
 
@@ -869,9 +869,25 @@ In 5,000-dimensional sparse feature spaces, all points appear virtually equidist
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## 8. Interview practice
 
-### Question 1: Provide the mathematical intuition behind why K-Means++ achieves an $\mathcal{O}(\log K)$ approximation bound, whereas uniform random seeding has an unbounded competitive ratio.
+### Core questions
+
+> [!interview]
+> **Why does K-Means++ achieve an $\mathcal{O}(\log K)$ approximation bound while uniform random initialization has an unbounded competitive ratio?**  
+> Uniform random seeding can place multiple initial centroids inside a single dense cluster, leaving distant clusters unseeded; Lloyd's algorithm can then converge to a local minimum whose WCSS is arbitrarily worse than $\phi_{OPT}$. K-Means++ samples each new center proportional to $D(x)^2$, making points in already-covered clusters unlikely ($D(x) \approx 0$) and distant uncovered clusters highly probable, yielding $\mathbb{E}[\phi] \le 8(\ln K + 2)\phi_{OPT}$.
+
+> [!interview]
+> **Your nightly Spark/Python K-Means job on 24 advertiser features produced empty clusters and misallocated \$1.2M in ad spend. What went wrong?**  
+> Two classic failures: (1) unscaled features (e.g., `daily_impressions` in $10^4$–$10^8$ alongside `average_cpc` in $0.05$–$4.50$) caused impressions to dominate squared Euclidean distance by $10^{14}\times$, and (2) `init='random'` placed seeds in dense long-tail regions, starving centroids. Standardizing/log-transforming features, enforcing K-Means++, and adding dead-centroid re-seeding plus cluster-weight circuit breakers fixes both.
+
+> [!interview]
+> **How do you automate selecting $K$ in a production pipeline without human eyeball inspection of an elbow plot?**  
+> Normalize $(K, J(K))$ to $[0, 1]^2$, compute the perpendicular Euclidean distance from each point $(\tilde{K}, \tilde{J}(K))$ to the secant line $\tilde{K} + \tilde{J} - 1 = 0$ via $\frac{1}{\sqrt{2}}|\tilde{K} + \tilde{J}(K) - 1|$, and pick $K^*$ maximizing that distance—then cross-validate $K^*$ with Silhouette and Davies-Bouldin scores to guard against smooth non-clustered gradients.
+
+### Advanced: senior drills
+
+#### Question 1: Provide the mathematical intuition behind why K-Means++ achieves an $\mathcal{O}(\log K)$ approximation bound, whereas uniform random seeding has an unbounded competitive ratio.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -899,7 +915,7 @@ $$\mathbb{E}[\phi] \le 8(\ln K + 2) \cdot \phi_{OPT}$$
 
 ---
 
-### Question 2: In a high-throughput vector retrieval pipeline, why do we use Spherical K-Means instead of Euclidean K-Means, and how does the centroid update rule change mathematically?
+#### Question 2: In a high-throughput vector retrieval pipeline, why do we use Spherical K-Means instead of Euclidean K-Means, and how does the centroid update rule change mathematically?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -934,7 +950,7 @@ The update rule simply sums all assigned vectors and projects the resulting vect
 
 ---
 
-### Question 3: How does Mini-Batch K-Means handle concept drift in continuous real-time streaming pipelines, and what failure modes arise when applying fixed learning rate decay?
+#### Question 3: How does Mini-Batch K-Means handle concept drift in continuous real-time streaming pipelines, and what failure modes arise when applying fixed learning rate decay?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -964,7 +980,7 @@ This bounds the effective memory window to the most recent $\frac{1}{1 - \gamma}
 
 ---
 
-### Question 4: An engineer suggests running K-Means directly on a 10,000-dimensional sparse TF-IDF text matrix with $K=100$. What will happen numerically and computationally, and how would you redesign the architecture?
+#### Question 4: An engineer suggests running K-Means directly on a 10,000-dimensional sparse TF-IDF text matrix with $K=100$. What will happen numerically and computationally, and how would you redesign the architecture?
 
 <details>
 <summary>Show Model Answer</summary>
@@ -992,7 +1008,7 @@ Running standard K-Means directly on a 10,000-dimensional sparse matrix leads to
 
 ---
 
-### Question 5: Prove mathematically that the sample mean minimizes the Within-Cluster Sum of Squares for any arbitrary cluster assignment $S_k$.
+#### Question 5: Prove mathematically that the sample mean minimizes the Within-Cluster Sum of Squares for any arbitrary cluster assignment $S_k$.
 
 <details>
 <summary>Show Model Answer</summary>
@@ -1026,8 +1042,6 @@ where $\mathbf{I}_d$ is the $d \times d$ identity matrix. Since the cluster size
 
 </details>
 
----
-
 ## Module Summary & Key Takeaways
 
 1. **The Objective & Complexity:** K-Means minimizes Within-Cluster Sum of Squares (Inertia). Finding the global optimum is NP-hard; Lloyd's alternating minimization guarantees monotonic convergence only to local minima.
@@ -1049,22 +1063,6 @@ where $\mathbf{I}_d$ is the $d \times d$ identity matrix. Since the cluster size
 > - [ ] Implement dead-centroid re-seeding to the sample with maximum distance from its current centroid
 > - [ ] Cross-validate automated secant-chord knee $K^*$ against Silhouette and Davies-Bouldin scores
 > - [ ] Use Spherical K-Means (L2-normalized vectors) or PCA/UMAP when $d$ is high to mitigate distance concentration
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does K-Means++ achieve an $\mathcal{O}(\log K)$ approximation bound while uniform random initialization has an unbounded competitive ratio?**  
-> Uniform random seeding can place multiple initial centroids inside a single dense cluster, leaving distant clusters unseeded; Lloyd's algorithm can then converge to a local minimum whose WCSS is arbitrarily worse than $\phi_{OPT}$. K-Means++ samples each new center proportional to $D(x)^2$, making points in already-covered clusters unlikely ($D(x) \approx 0$) and distant uncovered clusters highly probable, yielding $\mathbb{E}[\phi] \le 8(\ln K + 2)\phi_{OPT}$.
-
-> [!interview]
-> **Your nightly Spark/Python K-Means job on 24 advertiser features produced empty clusters and misallocated \$1.2M in ad spend. What went wrong?**  
-> Two classic failures: (1) unscaled features (e.g., `daily_impressions` in $10^4$–$10^8$ alongside `average_cpc` in $0.05$–$4.50$) caused impressions to dominate squared Euclidean distance by $10^{14}\times$, and (2) `init='random'` placed seeds in dense long-tail regions, starving centroids. Standardizing/log-transforming features, enforcing K-Means++, and adding dead-centroid re-seeding plus cluster-weight circuit breakers fixes both.
-
-> [!interview]
-> **How do you automate selecting $K$ in a production pipeline without human eyeball inspection of an elbow plot?**  
-> Normalize $(K, J(K))$ to $[0, 1]^2$, compute the perpendicular Euclidean distance from each point $(\tilde{K}, \tilde{J}(K))$ to the secant line $\tilde{K} + \tilde{J} - 1 = 0$ via $\frac{1}{\sqrt{2}}|\tilde{K} + \tilde{J}(K) - 1|$, and pick $K^*$ maximizing that distance—then cross-validate $K^*$ with Silhouette and Davies-Bouldin scores to guard against smooth non-clustered gradients.
 
 ---
 

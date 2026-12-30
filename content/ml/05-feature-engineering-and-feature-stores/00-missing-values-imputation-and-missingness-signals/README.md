@@ -605,8 +605,7 @@ print("Transformed test  (value, is_missing):", transform_with_indicator(test_in
 
 ---
 
-## 4. Common Pitfalls, Failure Modes & Antipatterns
-
+## 4. Common mistakes and how to fix them
 > [!pitfall]
 > **Replacing nulls with global means or `-999` without a missingness flag.** Under MNAR regimes (e.g., thin-file borrowers skipping bank linking), filling `NaN` with the population mean merges high-risk non-responders with average-risk users, while `-999` sentinels distort linear and neural gradients.
 
@@ -630,9 +629,25 @@ print("Transformed test  (value, is_missing):", transform_with_indicator(test_in
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## 5. Interview practice
 
-### Question 1: OLS Bias under Mean Imputation and Indicator Variable Correction
+### Core questions
+
+> [!interview]
+> **Why did global mean imputation without a missingness indicator cause underwriting defaults in a credit model?**  
+> Thin-file or high-risk borrowers deliberately skipped optional bank-linking flows (MNAR). Replacing missing `debt_to_income_ratio` with the population mean (`0.28`) mapped unverified high-risk applicants onto the exact same coordinate as verified low-risk borrowers, while omitting `MissingIndicator` prevented trees and linear layers from isolating the self-selection signal.
+
+> [!interview]
+> **Why is `KNNImputer` dangerous inside a sub-10ms real-time inference API?**  
+> `KNNImputer` retains the entire training reference matrix and computes pairwise NaN-Euclidean distances across all $N_{\text{ref}}$ rows for every incoming payload ($\mathcal{O}(N_{\text{ref}} D)$ per request). Under high QPS, CPU saturates and tail latency spikes into timeouts; online serving should use $\mathcal{O}(1)$ precomputed medians/modes or a lightweight linear surrogate.
+
+> [!interview]
+> **How do XGBoost and LightGBM handle missing values without explicit imputation, and when can that fail?**  
+> At each split threshold, they compute gain with all missing rows routed left vs. right and store the optimal default direction in the tree node. This can still underperform if missingness is heterogeneous (requiring deeper trees to separate subgroups) or if an upstream sensor outage floods production with nulls that get routed down a high-value branch learned from rare training nulls.
+
+### Advanced: senior drills
+
+#### Question 1: OLS Bias under Mean Imputation and Indicator Variable Correction
 **Scenario:** "Under what exact mathematical conditions does mean imputation introduce asymptotic bias into the Ordinary Least Squares (OLS) regression slope estimator $\hat{\beta}_1$? Does adding a binary missing indicator variable $M$ guarantee an unbiased estimate of $\beta_1$?"
 
 <details>
@@ -667,7 +682,7 @@ By the Frisch-Waugh-Lovell (FWL) theorem, $\hat{\alpha}_1$ is obtained by regres
 
 ---
 
-### Question 2: Low-Latency Inference Serving for High-Dimensional MICE Pipelines
+#### Question 2: Low-Latency Inference Serving for High-Dimensional MICE Pipelines
 **Scenario:** "Your data science team trained an end-to-end model pipeline using `IterativeImputer(estimator=RandomForestRegressor())` across 120 tabular features. The model achieves state-of-the-art AUC offline. However, the production deployment requires handling 10,000 requests per second at P99 latency $< 15\text{ms}$. The current MICE transform takes $180\text{ms}$ per row. How do you re-architect the inference system without degrading model accuracy?"
 
 <details>
@@ -708,7 +723,7 @@ flowchart TD
 
 ---
 
-### Question 3: Tree-Native Split Criterion vs Imputation
+#### Question 3: Tree-Native Split Criterion vs Imputation
 **Scenario:** "Under what conditions can the native missingness handling of XGBoost or LightGBM fail or produce suboptimal splits compared to an explicit imputation pipeline?"
 
 <details>
@@ -732,7 +747,7 @@ While tree-native sparsity routing is mathematically optimal under greedy split 
 
 ---
 
-### Question 4: Testing MCAR vs MAR and Handling Suspected MNAR in Clinical & Financial Features
+#### Question 4: Testing MCAR vs MAR and Handling Suspected MNAR in Clinical & Financial Features
 **Scenario:** "You are designing an algorithmic underwriting pipeline. One feature, `liquid_assets`, is missing in 34% of applications. How do you design an empirical test to distinguish between MCAR and MAR? If your domain knowledge indicates the feature is MNAR, how do you model it without violating regulatory auditability?"
 
 <details>
@@ -794,24 +809,6 @@ flowchart TD
 > - [ ] Emit `_is_missing` binary indicators for nullable MNAR-prone features
 > - [ ] Never use `-1` / `-999` sentinels for linear, SVM, or neural models
 > - [ ] Monitor online feature nullity drift (e.g., KS / PSI on null rates) against training baseline
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why did global mean imputation without a missingness indicator cause underwriting defaults in a credit model?**  
-> Thin-file or high-risk borrowers deliberately skipped optional bank-linking flows (MNAR). Replacing missing `debt_to_income_ratio` with the population mean (`0.28`) mapped unverified high-risk applicants onto the exact same coordinate as verified low-risk borrowers, while omitting `MissingIndicator` prevented trees and linear layers from isolating the self-selection signal.
-
-> [!interview]
-> **Why is `KNNImputer` dangerous inside a sub-10ms real-time inference API?**  
-> `KNNImputer` retains the entire training reference matrix and computes pairwise NaN-Euclidean distances across all $N_{\text{ref}}$ rows for every incoming payload ($\mathcal{O}(N_{\text{ref}} D)$ per request). Under high QPS, CPU saturates and tail latency spikes into timeouts; online serving should use $\mathcal{O}(1)$ precomputed medians/modes or a lightweight linear surrogate.
-
-> [!interview]
-> **How do XGBoost and LightGBM handle missing values without explicit imputation, and when can that fail?**  
-> At each split threshold, they compute gain with all missing rows routed left vs. right and store the optimal default direction in the tree node. This can still underperform if missingness is heterogeneous (requiring deeper trees to separate subgroups) or if an upstream sensor outage floods production with nulls that get routed down a high-value branch learned from rare training nulls.
-
----
 
 ## Quiz
 
