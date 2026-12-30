@@ -27,6 +27,22 @@ After this lecture you will be able to:
 
 This module is part of [Track 10: MLOps, Serving, Drift & Experimentation](../README.md).
 
+> [!note]
+> **Architecture versus demonstration.** The introduction, the diagrams and the tables describe the **intended production architecture**: FastAPI with Pydantic/Pandera contracts, ONNX Runtime or Triton for inference, a ring buffer that writes Parquet through PyArrow to a lakehouse, a drift sentinel in its own Kubernetes deployment, and an Envoy/PagerDuty circuit breaker. The program in this lesson is an **educational, single-process simulation** of that design that runs offline with only NumPy and SciPy (table below).
+>
+> The statistics (PSI, the KS test, the Bonferroni gate) are the real computations; the serving stack around them is a stand-in. Do not read the demo's numbers as evidence about ONNX, Parquet or FastAPI.
+
+**Which part is which**
+
+| Part | Production architecture | What the code in this lesson actually does |
+| :--- | :--- | :--- |
+| Inference | ONNX Runtime / Triton executing a compiled model | `CompiledONNXModelEngine` is a NumPy linear layer plus sigmoid with random weights; there is no ONNX file, no `onnxruntime`, no trained model |
+| Serving API and contracts | FastAPI, Pydantic / Pandera | A plain `async` method and a frozen dataclass with a `validate()` method; no web server, no Pandera |
+| Telemetry storage | Bounded queue, batched **Parquet** via PyArrow | A bounded `asyncio.Queue` flushed to **JSON** files with blocking `open()` calls inside the event loop (the very antipattern the failure-modes table warns about) |
+| Drift sentinel | Separate Kubernetes deployment reading the lakehouse | A method on the same object, reading those JSON files from a temporary directory |
+| Circuit breaker | Envoy config change acknowledged by a webhook, PagerDuty page | Two boolean flags and a log line |
+| Latency, QPS and availability figures | Targets and design arithmetic for a production fleet | Not benchmarked here; the latencies printed by the demo are NumPy on one request, and the queue-sizing and availability numbers in the text are arithmetic, not benchmarks |
+
 ---
 
 ## Executive Overview & Industry Context
@@ -190,9 +206,9 @@ Where $\tau_{\text{PSI}} = 0.20$ is the hard practical effect threshold.
 ## Complete Production Implementation: End-to-End MLOps Platform
 
 Below is a complete, production-grade implementation of the unified platform written in pure Python. It integrates:
-1. **Model Packaging & ONNX Engine**: Compiles and executes an ONNX neural classification graph.
+1. **Model Packaging & ONNX Engine (simulated)**: A NumPy stand-in for a compiled ONNX Runtime engine; in production this is an `onnxruntime.InferenceSession` on an exported graph.
 2. **Asynchronous Serving Engine**: Implements schema validation, live Champion routing, and asynchronous Challenger shadow mirroring.
-3. **Non-Blocking Telemetry Lakehouse Sink**: In-memory ring buffer flushing columnar telemetry to a Parquet/JSON lakehouse partition.
+3. **Non-Blocking Telemetry Lakehouse Sink**: A bounded in-memory queue flushing telemetry to a lakehouse partition. The demo writes JSON files; production writes columnar Parquet.
 4. **Vectorized Drift Worker**: Background worker computing PSI and KS metrics over rolling telemetry windows.
 5. **Automated Circuit Breaker**: Dispatches alerts and halts traffic when drift thresholds are breached.
 
@@ -203,6 +219,11 @@ Author: Staff MLOps Architect
 Description: Production-grade unified MLOps deployment and automated drift monitoring platform.
 Integrates ONNX inference, async shadow routing, telemetry lakehouse logging,
 vectorized PSI/KS drift detection, and automated circuit breaker rollback.
+
+EDUCATIONAL SIMULATION, runs offline with NumPy and SciPy only. Real here: the async
+queue and shadow task, the PSI and KS computations, the Bonferroni gate. Simulated:
+"ONNX" inference (NumPy sigmoid layer, random weights), "Parquet" (JSON files), schema
+contracts (a dataclass instead of Pydantic/Pandera), the circuit breaker (boolean flags).
 """
 
 import asyncio
@@ -231,6 +252,8 @@ logger = logging.getLogger("MLOpsCapstonePlatform")
 # Part 1: Schema Contracts & ONNX Model Packaging
 # ============================================================================
 
+# SIMULATION: production uses Pydantic request models and Pandera data contracts; this dataclass
+# only checks length and finiteness.
 @dataclass(frozen=True)
 class InferenceRequestPayload:
     user_id: str
@@ -246,8 +269,10 @@ class InferenceRequestPayload:
 
 class CompiledONNXModelEngine:
     """
-    Simulates a compiled ONNX Runtime / TensorRT execution engine.
-    Executes vectorized forward passes with fixed deterministic weights.
+    SIMULATION of a compiled ONNX Runtime / TensorRT execution engine: no ONNX graph is loaded.
+    Executes a NumPy forward pass with random weights seeded from hash(model_id)
+    (Python salts str hashes per process, so the weights differ between runs).
+    In production: onnxruntime.InferenceSession(model_path).run(...).
     """
     def __init__(self, model_id: str, input_dim: int = 4):
         self.model_id = model_id
@@ -338,7 +363,8 @@ class TelemetryLakehouseSink:
         partition_file = os.path.join(self.storage_dir, f"part_{self.partition_counter:05d}.json")
         serialized_records = [asdict(r) for r in records_to_flush]
 
-        # In production: write Parquet via pyarrow. Here: write clean JSON partition
+        # SIMULATION: in production this is a Parquet write (pyarrow.parquet.write_table), off the
+        # event loop (asyncio.to_thread). Here: a plain JSON partition via a blocking open().
         with open(partition_file, "w", encoding="utf-8") as f:
             json.dump(serialized_records, f)
 
@@ -670,6 +696,41 @@ async def run_capstone_demonstration():
 
 if __name__ == "__main__":
     asyncio.run(run_capstone_demonstration())
+```
+
+### Execution Output & Verification
+
+Run with numpy 2.6.0 and scipy (Python standard-library `asyncio`, `json`, `logging`); no ONNX, PyArrow or FastAPI is installed or needed. The program prints the lines below to stdout; the per-feature PSI and KS lines go to stderr through `logging` (for the shifted window they show PSI $1.119$ and $1.196$ on features 0 and 2 against about $0.02$ to $0.03$ on features 1 and 3, with the Bonferroni level $0.01 / 4 = 0.0025$). The `Prob=` values change from run to run because the demo seeds the champion's random weights with `hash(model_id)`, which Python salts per process; the drift results do not depend on them.
+
+```text
+# Output:
+================================================================================
+CAPSTONE: FULL PRODUCTION MLOPS PLATFORM & SENTINEL DEMONSTRATION
+================================================================================
+
+--- 1. Streaming Stable Production Requests (Matching Baseline) ---
+Request 0: Status=200, Model=fraud_xgb_champion_v1, Prob=0.01234, Latency=0.13ms
+Request 25: Status=200, Model=fraud_xgb_champion_v1, Prob=0.0471, Latency=0.01ms
+Request 50: Status=200, Model=fraud_xgb_champion_v1, Prob=0.01357, Latency=0.01ms
+Request 75: Status=200, Model=fraud_xgb_champion_v1, Prob=0.02548, Latency=0.01ms
+
+Executing Scheduled Background Drift Scan (Clean State)...
+Drift Scan Result: Drift Detected = False | Circuit Open = False
+
+--- 2. Injecting Severe Covariate Shift into Ingress Stream ---
+Feature 0 and Feature 2 shifting from N(10, 2) to N(16, 5)...
+
+--- 3. Executing Drift Scan on Shifted Telemetry Data ---
+
+Final Sentinel Evaluation:
+ - Drift Detected:          True
+ - Circuit Breaker Tripped: True
+ - Shadow Mirroring Active: False
+ - Trip Rationale:          Significant Covariate Drift: Feature 0 breached (PSI=1.119, p=7.90e-40), Feature 2 breached (PSI=1.196, p=3.71e-52)
+
+================================================================================
+CAPSTONE PLATFORM DEMONSTRATION COMPLETED SUCCESSFULLY
+================================================================================
 ```
 
 ---
