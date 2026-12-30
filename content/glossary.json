@@ -49,6 +49,17 @@
       ]
     },
     {
+      "term": "Absorption",
+      "group": "ml",
+      "definition": "In floating point, adding a number smaller than half the gap beside a large one changes nothing: 1e16 + 1 equals 1e16 in float64. It stalls long running totals and tiny learning-rate updates.",
+      "lesson": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability",
+      "related": [
+        "Machine epsilon",
+        "Kahan summation",
+        "Pairwise summation"
+      ]
+    },
+    {
       "term": "Accuracy",
       "group": "eval",
       "definition": "The share of predictions that are right. It misleads when classes are imbalanced: predicting \"no fraud\" every time is 99.9% accurate.",
@@ -130,6 +141,55 @@
       ]
     },
     {
+      "term": "Anti-join",
+      "group": "data",
+      "definition": "A join that keeps the rows of one table with no match in another, for example customers with no orders; written as a left join plus IS NULL, NOT EXISTS, or pandas ~isin.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "Join"
+      ]
+    },
+    {
+      "term": "Antimeridian",
+      "group": "data",
+      "definition": "The line of longitude 180 degrees, where longitude jumps from +180 to -180. Raw longitudes on either side look far apart although the places are close, so subtracting them is wrong.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes",
+      "related": [
+        "Haversine distance"
+      ]
+    },
+    {
+      "term": "Arg max",
+      "group": "stats",
+      "definition": "The input at which a function or a list is largest, not the largest value itself. The arg max of [0.2, 0.7, 0.1] is position 1 (0-based); the max is 0.7.",
+      "lesson": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials",
+      "related": [
+        "Maximum likelihood estimation",
+        "Softmax"
+      ]
+    },
+    {
+      "term": "Array shape",
+      "group": "ml",
+      "definition": "The tuple of an array's axis lengths, such as (n, d) for n rows and d columns. A matrix product needs the inner numbers to match and keeps the outer ones: (n, d) @ (d, k) gives (n, k).",
+      "lesson": "ml/02-math-for-machine-learning/01-from-maths-to-numpy-matrix-shapes-and-translation",
+      "related": [
+        "Broadcasting",
+        "Dot product",
+        "Dtype"
+      ]
+    },
+    {
+      "term": "As-of training set",
+      "group": "data",
+      "definition": "A training table built as it would have looked on a given build day: only rows that existed then, each labelled with what had arrived by that day. Back-tests built this way do not use hindsight labels.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/06-delayed-labels-and-feature-freshness",
+      "related": [
+        "Label delay",
+        "Data leakage"
+      ]
+    },
+    {
       "term": "Attention",
       "group": "dl",
       "definition": "A mechanism in which each position in a sequence looks at all the others and takes a weighted mix of them, with weights learned from the data.",
@@ -179,6 +239,16 @@
       ]
     },
     {
+      "term": "Average treatment effect",
+      "group": "stats",
+      "definition": "The mean, over all units, of the outcome with the treatment minus the outcome without it; it needs a fair comparison, since only one of the two outcomes is ever seen.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "A/B test",
+        "Uplift modelling"
+      ]
+    },
+    {
       "term": "Backpropagation",
       "group": "dl",
       "definition": "Computing how the loss changes with every weight by applying the chain rule backwards through the network, so each weight can be nudged.",
@@ -186,6 +256,16 @@
       "related": [
         "Gradient descent",
         "Forward pass"
+      ]
+    },
+    {
+      "term": "Backtracking line search",
+      "group": "ml",
+      "definition": "A way to choose a step on the fly: start from a large trial step and halve it until the loss has fallen by at least a small fraction of what the gradient promises (the Armijo condition).",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "Learning rate",
+        "Stability limit (step size)"
       ]
     },
     {
@@ -348,6 +428,16 @@
       ]
     },
     {
+      "term": "Block cross-validation",
+      "group": "data",
+      "definition": "Cross-validation whose folds hold out whole areas of the map instead of random rows, so validation homes have no near neighbours in training. It estimates skill in places the model has not seen.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes",
+      "related": [
+        "Cross-validation",
+        "Data leakage"
+      ]
+    },
+    {
       "term": "Boolean mask",
       "group": "data",
       "definition": "An array of True and False, the same shape as the data, used as an index to keep the True positions. It makes a copy, and conditions must be combined with &, | and ~ with each comparison in parentheses.",
@@ -377,6 +467,27 @@
       ]
     },
     {
+      "term": "Break-even chance",
+      "group": "eval",
+      "definition": "The chance of a positive above which acting costs less on average than not acting. It follows from the cost matrix; equal costs give 0.5 and a costlier miss gives a lower value.",
+      "formula": "p* = c_false_alarm / (c_false_alarm + c_miss)",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-offline-metrics-business-value-and-when-to-abstain",
+      "related": [
+        "Cost matrix",
+        "Cost-based threshold",
+        "Expected cost"
+      ]
+    },
+    {
+      "term": "Break-even effect",
+      "group": "ml",
+      "definition": "The smallest gain in the outcome probability that pays for an action: its cost divided by the value of the outcome; contact a unit only if its effect reaches it.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Uplift modelling"
+      ]
+    },
+    {
       "term": "Brier score",
       "group": "eval",
       "definition": "The mean squared difference between a predicted probability and the outcome (1 or 0). Lower is better; it mixes calibration with how well the scores separate the classes.",
@@ -393,6 +504,15 @@
       "lesson": "ml/00-python-data-stack-and-eda/02-numpy-indexing-slicing-and-broadcasting",
       "related": [
         "Vectorisation"
+      ]
+    },
+    {
+      "term": "Brute-force nearest-neighbour search",
+      "group": "ml",
+      "definition": "Finding the nearest stored rows by computing the distance to every one of them: n times d multiply-adds per query. Trees (KD, ball) can beat it with very few columns and lose to it as columns grow.",
+      "lesson": "ml/03-linear-models-and-svm/08-when-to-use-which-linear-models-knn-naive-bayes-and-svm",
+      "related": [
+        "K-nearest neighbours"
       ]
     },
     {
@@ -431,6 +551,17 @@
       "lesson": "ml/05-feature-engineering-and-feature-stores/02-categorical-encoding-onehot-ordinal-and-target-encoding",
       "related": [
         "One-hot encoding"
+      ]
+    },
+    {
+      "term": "Catastrophic cancellation",
+      "group": "ml",
+      "definition": "Subtracting two nearly equal numbers: the leading digits cancel and the rounding errors the operands already carried become most of the answer. The cure is a rewrite of the formula that has no such subtraction.",
+      "lesson": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability",
+      "related": [
+        "Machine epsilon",
+        "Welford's algorithm",
+        "Condition number"
       ]
     },
     {
@@ -592,6 +723,16 @@
       ]
     },
     {
+      "term": "Conditional independence",
+      "group": "stats",
+      "definition": "Two quantities are conditionally independent given a third if, once the third is known, learning one tells you nothing more about the other. Naive Bayes assumes it for its columns.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Naive Bayes",
+        "Likelihood"
+      ]
+    },
+    {
       "term": "Conditional probability",
       "group": "stats",
       "definition": "The probability of one event given that another has happened.",
@@ -680,6 +821,16 @@
       ]
     },
     {
+      "term": "Cook's distance",
+      "group": "stats",
+      "definition": "A measure of how much all the fitted values of a regression change when one row is left out. It is large when a row has both a large residual and enough leverage to move the line.",
+      "lesson": "ml/03-linear-models-and-svm/02-residual-diagnostics-multicollinearity-and-prediction-intervals",
+      "related": [
+        "Leverage",
+        "Studentized residual"
+      ]
+    },
+    {
       "term": "Copy-on-Write",
       "group": "data",
       "definition": "The pandas 3 rule that every indexing result behaves as a new object. A chained assignment such as df[mask][\"col\"] = x changes a temporary and is lost; write df.loc[mask, \"col\"] = x.",
@@ -760,6 +911,17 @@
       ]
     },
     {
+      "term": "Cross fitting",
+      "group": "data",
+      "definition": "Encoding each fold of the training rows from the other folds only, so no row is encoded with a statistic that contains its own label. It is how scikit-learn's TargetEncoder does fit_transform.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Target encoding",
+        "Cross-validation",
+        "Data leakage"
+      ]
+    },
+    {
       "term": "Cross-entropy",
       "group": "stats",
       "definition": "The average surprise of the true labels under the model's predicted probabilities. It is the usual loss for classification.",
@@ -780,6 +942,26 @@
       ]
     },
     {
+      "term": "Crossed feature",
+      "group": "data",
+      "definition": "A categorical feature made from the pair of two categorical columns, such as north_summer from region and season, so a model can learn one weight per pair instead of one per column.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Interaction feature",
+        "One-hot encoding"
+      ]
+    },
+    {
+      "term": "Curse of dimensionality",
+      "group": "ml",
+      "definition": "As the number of columns grows, distances lose contrast and a neighbourhood that holds a fixed share of the data spans most of every column's range, so 'nearest' means less and methods based on it degrade.",
+      "lesson": "ml/03-linear-models-and-svm/06-k-nearest-neighbours-for-classification-and-regression",
+      "related": [
+        "Distance concentration",
+        "k-nearest neighbours"
+      ]
+    },
+    {
       "term": "Data cleaning checker",
       "group": "data",
       "definition": "A test that runs a cleaning function and compares its output row by row with the table the raw data should have become. It turns \"looks reasonable\" into a list of specific findings.",
@@ -787,6 +969,17 @@
       "related": [
         "Boolean mask",
         "Dtype"
+      ]
+    },
+    {
+      "term": "Data dictionary",
+      "group": "ml",
+      "definition": "A table that says, for each column, its name, kind, dtype, meaning and unit, allowed values or range, whether it may be missing, and whether it is known at prediction time. Kept in code, it can be checked against every new table.",
+      "lesson": "ml/00-python-data-stack-and-eda/00-your-data-rows-columns-types-and-a-data-dictionary",
+      "related": [
+        "dtype",
+        "Data leakage",
+        "Feature"
       ]
     },
     {
@@ -871,12 +1064,32 @@
       ]
     },
     {
+      "term": "Deviance",
+      "group": "stats",
+      "definition": "Twice the gap between the log-likelihood of a perfect fit and that of the fitted model. For a Poisson model it is 2 times the sum of y ln(y/mu) - (y - mu); lower is better.",
+      "lesson": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression",
+      "related": [
+        "Poisson regression",
+        "Generalized linear model"
+      ]
+    },
+    {
       "term": "Diffusion model",
       "group": "dl",
       "definition": "A generative model trained to remove noise step by step. Generating starts from pure noise and cleans it up into an image.",
       "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/06-diffusion-models-forward-noise-and-reverse-denoising",
       "related": [
         "GAN"
+      ]
+    },
+    {
+      "term": "Discriminative classifier",
+      "group": "ml",
+      "definition": "A classifier that models the probability of the class given the columns, or the boundary itself, directly, as logistic regression does, rather than how each class generates its data.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Generative classifier",
+        "Logistic regression"
       ]
     },
     {
@@ -996,6 +1209,16 @@
       ]
     },
     {
+      "term": "Einsum",
+      "group": "ml",
+      "definition": "NumPy's np.einsum writes a sum by its indices: letters after the arrow stay and the others are summed, so 'ij,jk->ik' is the matrix product and 'ii->' is the trace.",
+      "lesson": "ml/02-math-for-machine-learning/01-from-maths-to-numpy-matrix-shapes-and-translation",
+      "related": [
+        "Array shape",
+        "Sigma notation"
+      ]
+    },
+    {
       "term": "Elastic net",
       "group": "ml",
       "definition": "A linear model with both an L1 and an L2 penalty on the weights: it drops weights like the lasso and spreads weight over correlated columns like ridge.",
@@ -1046,6 +1269,15 @@
       ]
     },
     {
+      "term": "Epsilon (privacy budget)",
+      "group": "ml",
+      "definition": "The parameter of differential privacy: smaller epsilon means more noise and more privacy, and the epsilons of several releases add up under composition.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Laplace mechanism"
+      ]
+    },
+    {
       "term": "Error signal (delta)",
       "group": "dl",
       "definition": "For a unit, the derivative of the loss with respect to its pre-activation. Backpropagation computes it layer by layer and turns it into the gradients of the weights.",
@@ -1066,6 +1298,17 @@
       ]
     },
     {
+      "term": "Exact match",
+      "group": "eval",
+      "definition": "For a multilabel answer, the share of rows on which every label is right. One wrong label spoils the whole row, so it is always at most one minus the hamming loss.",
+      "formula": "exact match = rows with all labels right / rows",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-regression-or-classification-and-choosing-a-model-family",
+      "related": [
+        "Hamming loss",
+        "Multilabel classification"
+      ]
+    },
+    {
       "term": "Expected calibration error",
       "group": "eval",
       "definition": "The gap between predicted probability and observed share of positives in each bin, averaged with weights by bin size. It depends on the bins and has a noise floor.",
@@ -1073,6 +1316,17 @@
       "related": [
         "Calibration",
         "Reliability diagram"
+      ]
+    },
+    {
+      "term": "Expected cost",
+      "group": "eval",
+      "definition": "What a decision costs on average over the cases that look like this one: each possible cost times its chance, added up. Compare the expected cost of each action and take the smaller.",
+      "formula": "expected cost of phoning = (1 - p) x c_false_alarm",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-offline-metrics-business-value-and-when-to-abstain",
+      "related": [
+        "Cost matrix",
+        "Break-even chance"
       ]
     },
     {
@@ -1093,6 +1347,17 @@
       "lesson": "ml/10-mlops-serving-drift-and-experimentation/01-experiment-tracking-and-model-registry-with-mlflow",
       "related": [
         "Model registry"
+      ]
+    },
+    {
+      "term": "Exponential function",
+      "group": "stats",
+      "definition": "The function e to the x, with e about 2.718. It is positive for every x, multiplies by e each time x grows by 1, and undoes the natural log. The sigmoid and softmax are built from it.",
+      "lesson": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials",
+      "related": [
+        "Softmax",
+        "Sigmoid function",
+        "Logarithm"
       ]
     },
     {
@@ -1136,12 +1401,42 @@
       ]
     },
     {
+      "term": "Feature freshness",
+      "group": "data",
+      "definition": "The age of a feature value at the moment a model uses it. Training and serving should see the same age; a value computed at the event in training and read from a daily store at serving is a different feature.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/06-delayed-labels-and-feature-freshness",
+      "related": [
+        "Training-serving skew"
+      ]
+    },
+    {
+      "term": "Feature hashing",
+      "group": "data",
+      "definition": "Turning a categorical value into a column number by hashing it and taking the remainder after dividing by the number of buckets. Nothing is stored and new values always fit; the price is collisions.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Hash collision",
+        "Cardinality",
+        "One-hot encoding"
+      ]
+    },
+    {
       "term": "Feature importance",
       "group": "ml",
       "definition": "A score for how much a model relies on each feature, for example how much the score drops when that feature is shuffled.",
       "lesson": "ml/04-decision-trees-and-gradient-boosting/03-out-of-bag-error-and-feature-importance",
       "related": [
         "SHAP"
+      ]
+    },
+    {
+      "term": "Feature interaction",
+      "group": "ml",
+      "definition": "An effect that depends on two or more features together rather than on each alone. A linear model on the raw features cannot see it unless you add a product feature; trees find it themselves.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-regression-or-classification-and-choosing-a-model-family",
+      "related": [
+        "Decision tree",
+        "Polynomial features"
       ]
     },
     {
@@ -1236,12 +1531,32 @@
       ]
     },
     {
+      "term": "Frequency encoding",
+      "group": "data",
+      "definition": "Replacing a categorical value by how often it appears in the training rows, often on a log scale. It uses no labels, so it cannot leak them, but it only helps when popularity says something about the outcome.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Target encoding",
+        "Cardinality"
+      ]
+    },
+    {
       "term": "GAN",
       "group": "dl",
       "definition": "Generative adversarial network: a generator makes fake examples and a discriminator tries to tell them from real ones, and each trains the other.",
       "lesson": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game",
       "related": [
         "Diffusion model"
+      ]
+    },
+    {
+      "term": "Gaussian naive Bayes",
+      "group": "ml",
+      "definition": "Naive Bayes for measured numbers: each class and column gets a bell curve fitted by its mean and variance, and the curve's height at the value replaces the likelihood.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Naive Bayes",
+        "Likelihood"
       ]
     },
     {
@@ -1274,6 +1589,38 @@
         "Overfitting",
         "Train/validation/test split",
         "Learning curve"
+      ]
+    },
+    {
+      "term": "Generalized linear model",
+      "group": "ml",
+      "definition": "A model with a distribution for the target (Normal, Bernoulli, Poisson), a linear predictor (a weighted sum of the columns) and a link function joining its expected value to that sum.",
+      "lesson": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression",
+      "related": [
+        "Link function",
+        "Logistic regression",
+        "Ordinary least squares"
+      ]
+    },
+    {
+      "term": "Generative classifier",
+      "group": "ml",
+      "definition": "A classifier that models how each class produces its data and applies Bayes' theorem to classify, as naive Bayes does; a discriminative one models the class boundary directly.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Naive Bayes",
+        "Discriminative classifier"
+      ]
+    },
+    {
+      "term": "Geohash",
+      "group": "data",
+      "definition": "A short string naming a rectangular map cell, made by halving the longitude and latitude ranges alternately, writing one bit each time and encoding every five bits as a character. Longer strings name smaller cells.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes",
+      "related": [
+        "Grid index",
+        "Haversine distance",
+        "Cardinality"
       ]
     },
     {
@@ -1329,6 +1676,16 @@
       ]
     },
     {
+      "term": "Grain",
+      "group": "ml",
+      "definition": "What one row of a table stands for (a ticket, an order, a patient). The grain decides how rows may be split into train and test: rows of one customer should not sit on both sides.",
+      "lesson": "ml/00-python-data-stack-and-eda/00-your-data-rows-columns-types-and-a-data-dictionary",
+      "related": [
+        "Data leakage",
+        "Target"
+      ]
+    },
+    {
       "term": "Gram matrix",
       "group": "ml",
       "definition": "The n by n table of a kernel's value for every pair of training points; storing it in float64 takes 8 n squared bytes, which is why exact kernel SVMs stop scaling.",
@@ -1339,6 +1696,15 @@
       ]
     },
     {
+      "term": "Great-circle distance",
+      "group": "data",
+      "definition": "The shortest path between two points on the surface of a sphere, an arc of the circle through both points and the centre. Its length is the radius times the angle between them in radians.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes",
+      "related": [
+        "Haversine distance"
+      ]
+    },
+    {
       "term": "Greedy splitting",
       "group": "ml",
       "definition": "Growing a tree by picking, at each node, the single best split for that node alone, and never revisiting it. It is fast, and it does not guarantee the best tree overall.",
@@ -1346,6 +1712,15 @@
       "related": [
         "Decision tree",
         "Gini impurity"
+      ]
+    },
+    {
+      "term": "Grid index",
+      "group": "data",
+      "definition": "A structure that puts each place into a map cell so the nearest place to a point is found by scanning nearby cells, ring by ring, instead of comparing against every place. Same answer as brute force, far fewer comparisons.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes",
+      "related": [
+        "Geohash"
       ]
     },
     {
@@ -1387,6 +1762,55 @@
       ]
     },
     {
+      "term": "Hamming loss",
+      "group": "eval",
+      "definition": "For a multilabel answer, the share of label slots (rows times labels) that are wrong. Unlike exact match it counts each wrong label once, however many rows it touches.",
+      "formula": "hamming loss = wrong slots / (rows x labels)",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-regression-or-classification-and-choosing-a-model-family",
+      "related": [
+        "Exact match",
+        "Multilabel classification"
+      ]
+    },
+    {
+      "term": "Hash collision",
+      "group": "data",
+      "definition": "Two different values landing in the same hash bucket, so the model cannot tell them apart. With k keys and b buckets the expected number of occupied buckets is b(1 - (1 - 1/b)^k).",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Feature hashing"
+      ]
+    },
+    {
+      "term": "Haversine distance",
+      "group": "data",
+      "definition": "The great-circle distance between two latitude and longitude points on a sphere, from the half-angle sine formula: d = 2R arcsin(sqrt(hav)). Stable for short distances; about 0.5% off the real Earth.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes",
+      "related": [
+        "Great-circle distance",
+        "Geohash"
+      ]
+    },
+    {
+      "term": "HAVING",
+      "group": "data",
+      "definition": "The SQL clause that filters groups after aggregation, by a group's count or total; WHERE filters rows before grouping. In pandas it is a boolean filter on the grouped result.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "Groupby"
+      ]
+    },
+    {
+      "term": "Heavy-ball momentum",
+      "group": "ml",
+      "definition": "Gradient descent with a velocity: v = beta v - step grad(w), then w = w + v. The velocity averages past gradients, which damps zigzags across a valley and speeds the run along it.",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "Momentum",
+        "Nesterov momentum"
+      ]
+    },
+    {
       "term": "Heavy-tailed distribution",
       "group": "stats",
       "definition": "A distribution in which very large values are much more common than a bell curve allows, such as incomes or file sizes. Averages of it settle slowly, and the usual interval can be far too narrow.",
@@ -1394,6 +1818,17 @@
       "related": [
         "Skewness",
         "Central limit theorem"
+      ]
+    },
+    {
+      "term": "Held-out rows",
+      "group": "eval",
+      "definition": "Rows kept out of fitting, so that the score on them estimates how the model will do on new rows. Test rows are held out for one final score; validation rows are held out for choosing settings.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/00-your-first-model-in-20-minutes",
+      "related": [
+        "Train/validation/test split",
+        "Data leakage",
+        "Generalisation"
       ]
     },
     {
@@ -1477,6 +1912,16 @@
       ]
     },
     {
+      "term": "Indicator function",
+      "group": "stats",
+      "definition": "A function written with a bold 1 and a condition in brackets that is 1 when the condition is true and 0 when it is false. Summing it over rows counts the rows that satisfy the condition.",
+      "lesson": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials",
+      "related": [
+        "Accuracy",
+        "Sigma notation"
+      ]
+    },
+    {
       "term": "Information gain",
       "group": "ml",
       "definition": "The drop in impurity (entropy, or Gini) from a split: the parent's impurity minus the size-weighted average of the two children's. A tree takes the split with the largest drop.",
@@ -1495,6 +1940,25 @@
       "related": [
         "Fine-tuning",
         "RLHF"
+      ]
+    },
+    {
+      "term": "Interaction feature",
+      "group": "data",
+      "definition": "A feature built from two or more columns together, such as their product, their ratio or the pair of two categories, for an effect that no single column shows. A linear model needs it built; a tree can sometimes find it.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Crossed feature"
+      ]
+    },
+    {
+      "term": "Inverse-propensity weighting",
+      "group": "stats",
+      "definition": "An estimator that weights each unit by one over the probability of the arm it was in, so that treated and untreated groups both resemble the whole population.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Propensity score",
+        "Average treatment effect"
       ]
     },
     {
@@ -1533,6 +1997,16 @@
       "lesson": "ml/00-python-data-stack-and-eda/05-pandas-groupby-merge-pivot-and-windows",
       "related": [
         "Groupby"
+      ]
+    },
+    {
+      "term": "k-d tree",
+      "group": "ml",
+      "definition": "A binary tree that splits the stored points by one column at a time, so a nearest-neighbour query can skip whole branches. It helps in few dimensions and saves little in many.",
+      "lesson": "ml/03-linear-models-and-svm/06-k-nearest-neighbours-for-classification-and-regression",
+      "related": [
+        "k-nearest neighbours",
+        "Curse of dimensionality"
       ]
     },
     {
@@ -1593,6 +2067,26 @@
       ]
     },
     {
+      "term": "L-BFGS",
+      "group": "ml",
+      "definition": "A quasi-Newton optimiser that builds a curvature estimate from the last few gradient changes (about ten pairs of vectors), so it uses only gradients and never forms a Hessian.",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "Newton's method"
+      ]
+    },
+    {
+      "term": "Label",
+      "group": "ml",
+      "definition": "The column a supervised model is trained to predict, such as the progression score of a patient or the word cancelled or stayed. Also called the target.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/00-your-first-model-in-20-minutes",
+      "related": [
+        "Feature",
+        "Target",
+        "Supervised learning"
+      ]
+    },
+    {
       "term": "Label alignment",
       "group": "data",
       "definition": "The pandas rule that arithmetic between two Series or DataFrames matches rows by index label, not position. A label present on one side only gives a missing value.",
@@ -1600,6 +2094,34 @@
       "related": [
         "DataFrame",
         "Broadcasting"
+      ]
+    },
+    {
+      "term": "Label delay",
+      "group": "ml",
+      "definition": "The gap between a row being created and its label becoming known (such as 24 hours for 'resolved within 24 hours'). An export taken too early mislabels the newest rows; drop rows whose label is not yet final.",
+      "lesson": "ml/00-python-data-stack-and-eda/00-your-data-rows-columns-types-and-a-data-dictionary",
+      "related": [
+        "Target",
+        "Data leakage"
+      ]
+    },
+    {
+      "term": "Label maturity",
+      "group": "data",
+      "definition": "How complete the labels of a row are at a given age. A maturity window holds the newest rows back until most of their labels have arrived, trading bias in the label rate against the loss of the newest data.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/06-delayed-labels-and-feature-freshness",
+      "related": [
+        "Label delay"
+      ]
+    },
+    {
+      "term": "Label noise",
+      "group": "ml",
+      "definition": "Wrong labels in the training data, from errors or disagreement when the labels were made. Models that fit the data closely, such as KNN, are hurt more by it than models with few parameters.",
+      "lesson": "ml/03-linear-models-and-svm/08-when-to-use-which-linear-models-knn-naive-bayes-and-svm",
+      "related": [
+        "Overfitting"
       ]
     },
     {
@@ -1611,6 +2133,26 @@
         "Cross-entropy",
         "Softmax",
         "Logit"
+      ]
+    },
+    {
+      "term": "Laplace mechanism",
+      "group": "ml",
+      "definition": "A differentially private release that adds Laplace noise of scale sensitivity divided by epsilon to a numeric result, so one record cannot change the output much.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Sensitivity (differential privacy)",
+        "Epsilon (privacy budget)"
+      ]
+    },
+    {
+      "term": "Laplace smoothing",
+      "group": "ml",
+      "definition": "Adding a constant (1 for Laplace, less than 1 for Lidstone) to every count so that an unseen word gets a small non-zero probability and cannot veto a class.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Naive Bayes",
+        "Multinomial naive Bayes"
       ]
     },
     {
@@ -1780,6 +2322,16 @@
       ]
     },
     {
+      "term": "Link function",
+      "group": "ml",
+      "definition": "The function g in a generalized linear model that maps the expected value of the target to the linear predictor: identity for linear regression, logit for logistic, log for counts.",
+      "lesson": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression",
+      "related": [
+        "Generalized linear model",
+        "Poisson regression"
+      ]
+    },
+    {
       "term": "Listwise deletion",
       "group": "data",
       "definition": "Dropping every row that has a blank in any column. It loses rows fast as columns are added: (1 - p) to the power k of them survive.",
@@ -1807,12 +2359,34 @@
       ]
     },
     {
+      "term": "Log-likelihood",
+      "group": "stats",
+      "definition": "The natural log of the likelihood. For independent data the product of probabilities becomes a sum of logs, which does not underflow and has the same best parameter as the likelihood.",
+      "lesson": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials",
+      "related": [
+        "Likelihood",
+        "Maximum likelihood estimation",
+        "Log loss"
+      ]
+    },
+    {
       "term": "Log-sum-exp",
       "group": "ml",
       "definition": "The quantity log of the sum of exp(z_k), computed as the largest z plus a log of shifted exponentials so that it neither overflows nor underflows.",
       "lesson": "ml/03-linear-models-and-svm/05-multiclass-softmax-and-one-vs-rest",
       "related": [
         "Softmax"
+      ]
+    },
+    {
+      "term": "Logarithm",
+      "group": "stats",
+      "definition": "The power to which a base must be raised to give a number: log2 of 8 is 3. The natural log uses base e, and the log of a product is the sum of the logs, which is why it turns products into sums.",
+      "lesson": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials",
+      "related": [
+        "Log-likelihood",
+        "Log-sum-exp",
+        "Entropy"
       ]
     },
     {
@@ -1867,6 +2441,17 @@
       ]
     },
     {
+      "term": "Machine epsilon",
+      "group": "ml",
+      "definition": "The gap between 1.0 and the next larger float: 2.2e-16 for float64 and 1.2e-07 for float32. The gap near x is about epsilon times |x|, and one rounding is off by at most half of it.",
+      "lesson": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability",
+      "related": [
+        "Dtype",
+        "Catastrophic cancellation",
+        "Absorption"
+      ]
+    },
+    {
       "term": "Macro, micro and weighted average",
       "group": "eval",
       "definition": "Ways to combine per-class scores: macro averages the classes equally, micro pools all the counts, weighted averages by class size. A rare class moves macro most and weighted least.",
@@ -1884,6 +2469,18 @@
       "lesson": "ml/01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification",
       "related": [
         "RMSE"
+      ]
+    },
+    {
+      "term": "Majority-class baseline",
+      "group": "eval",
+      "definition": "A classifier that ignores every feature and always answers the most frequent class of the training rows. Its accuracy is the bar a real classifier has to beat; on the breast-cancer test rows it is 0.629.",
+      "formula": "accuracy = share of the most frequent class",
+      "lesson": "ml/01-ml-foundations-and-evaluation/00-your-first-model-in-20-minutes",
+      "related": [
+        "Baseline",
+        "Accuracy",
+        "Class imbalance"
       ]
     },
     {
@@ -2041,6 +2638,16 @@
       ]
     },
     {
+      "term": "Model family",
+      "group": "ml",
+      "definition": "A kind of model, such as a linear model, a decision tree, a random forest, boosted trees or nearest neighbours. Choosing a family is a first guess to be checked on held-out rows.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-regression-or-classification-and-choosing-a-model-family",
+      "related": [
+        "Baseline",
+        "Hyperparameter"
+      ]
+    },
+    {
       "term": "Model registry",
       "group": "ops",
       "definition": "A catalogue of trained model versions with their metrics and stage (staging, production), so a deployment names exactly which model it uses.",
@@ -2080,6 +2687,27 @@
       ]
     },
     {
+      "term": "Multilabel classification",
+      "group": "eval",
+      "definition": "A task in which each row can carry any number of labels from a fixed list, including none, and each label is its own yes/no. An article can be tagged both sports and politics.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/01-regression-or-classification-and-choosing-a-model-family",
+      "related": [
+        "Classification",
+        "Hamming loss",
+        "Decision threshold"
+      ]
+    },
+    {
+      "term": "Multinomial naive Bayes",
+      "group": "ml",
+      "definition": "Naive Bayes for counts such as word frequencies: each class has a table of word probabilities, and a message's score is the prior times those probabilities, one factor per word occurrence.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Naive Bayes",
+        "Laplace smoothing"
+      ]
+    },
+    {
       "term": "Multiple comparisons",
       "group": "stats",
       "definition": "The more tests you run, the more likely some pass by luck: m independent tests at level alpha give at least one false positive with probability 1 - (1 - alpha)^m.",
@@ -2098,6 +2726,17 @@
       "related": [
         "Batch",
         "Forward pass"
+      ]
+    },
+    {
+      "term": "Naive Bayes",
+      "group": "ml",
+      "definition": "A classifier that scores each class by its prior times the product of each column's likelihood, as if the columns were independent given the class, and picks the largest score.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Bayes' theorem",
+        "Conditional independence",
+        "Laplace smoothing"
       ]
     },
     {
@@ -2120,6 +2759,26 @@
       ]
     },
     {
+      "term": "Nested cross-validation",
+      "group": "ml",
+      "definition": "Cross-validation in which an inner loop chooses hyperparameters (such as k) and an outer loop scores that choice on rows the inner loop never saw, giving an honest estimate of the whole tuning procedure.",
+      "lesson": "ml/03-linear-models-and-svm/06-k-nearest-neighbours-for-classification-and-regression",
+      "related": [
+        "Cross-validation",
+        "Hyperparameter tuning"
+      ]
+    },
+    {
+      "term": "Nesterov momentum",
+      "group": "ml",
+      "definition": "Momentum that takes the gradient at a look-ahead point, w plus beta times the last move, instead of at the current point. On strongly convex problems it needs about the square root of the condition number in iterations.",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "Heavy-ball momentum",
+        "Condition number"
+      ]
+    },
+    {
       "term": "Neuron",
       "group": "dl",
       "definition": "The basic unit of a neural network: a weighted sum of its inputs plus a bias, passed through an activation function.",
@@ -2128,6 +2787,16 @@
       "related": [
         "Activation function",
         "Layer"
+      ]
+    },
+    {
+      "term": "Newton's method",
+      "group": "ml",
+      "definition": "An optimiser that solves H d = g with the Hessian H and moves by -d. It rescales every direction by its curvature, so it takes one step on a quadratic, at the price of a Hessian and a linear solve per iteration.",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "L-BFGS",
+        "Condition number"
       ]
     },
     {
@@ -2201,6 +2870,25 @@
       ]
     },
     {
+      "term": "Nullable dtype",
+      "group": "data",
+      "definition": "A pandas column type, such as Int64 or boolean, that stores a real missing value (pd.NA) without changing integers to floats; comparisons on it return a nullable boolean.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "Missing value",
+        "SQL NULL"
+      ]
+    },
+    {
+      "term": "Numerical underflow",
+      "group": "data",
+      "definition": "A result so close to zero that a floating-point number cannot hold it and it becomes exactly 0.0, as when hundreds of small probabilities are multiplied. Adding logarithms avoids it.",
+      "lesson": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial",
+      "related": [
+        "Log loss"
+      ]
+    },
+    {
       "term": "Nystroem approximation",
       "group": "ml",
       "definition": "A low-rank approximation of the kernel matrix built from a few hundred landmark rows, giving explicit features on which a linear model approximates a kernel SVM.",
@@ -2218,6 +2906,15 @@
       "related": [
         "Logistic regression",
         "Relative risk"
+      ]
+    },
+    {
+      "term": "Offset",
+      "group": "ml",
+      "definition": "A term added to the linear predictor with its coefficient fixed at 1. In count models it is the log of the exposure (time or size observed), so the model predicts a rate.",
+      "lesson": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression",
+      "related": [
+        "Poisson regression"
       ]
     },
     {
@@ -2279,6 +2976,16 @@
       ]
     },
     {
+      "term": "Ordinal variable",
+      "group": "ml",
+      "definition": "A categorical column whose values have a meaningful order but unequal or unknown gaps, such as bronze < silver < gold. Encode the order, not the gaps; the order must be stated, since the values do not carry it.",
+      "lesson": "ml/00-python-data-stack-and-eda/00-your-data-rows-columns-types-and-a-data-dictionary",
+      "related": [
+        "Categorical variable",
+        "dtype"
+      ]
+    },
+    {
       "term": "Ordinary least squares",
       "group": "ml",
       "definition": "The method that fits a linear model by choosing the weights that make the sum of squared residuals as small as possible. It has a closed-form solution, the normal equation.",
@@ -2311,6 +3018,16 @@
       ]
     },
     {
+      "term": "Overdispersion",
+      "group": "stats",
+      "definition": "Counts whose variance is larger than the mean, so a Poisson model's standard errors are too small. Pearson chi-squared per degree of freedom well above 1 is the usual sign.",
+      "lesson": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression",
+      "related": [
+        "Poisson regression",
+        "Heteroscedasticity"
+      ]
+    },
+    {
       "term": "Overfitting",
       "group": "ml",
       "definition": "When a model learns the quirks and noise of the training data, so it scores well on training data and poorly on new data.",
@@ -2318,6 +3035,26 @@
       "related": [
         "Underfitting",
         "Regularisation"
+      ]
+    },
+    {
+      "term": "Overflow",
+      "group": "ml",
+      "definition": "A result too large for the format becomes infinity. np.exp of a number above 709.78 overflows in float64 and above 88.72 in float32, which is why softmax subtracts the largest score first.",
+      "lesson": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability",
+      "related": [
+        "Softmax",
+        "Log-sum-exp",
+        "Underflow"
+      ]
+    },
+    {
+      "term": "Overlap (positivity)",
+      "group": "stats",
+      "definition": "The condition that every kind of unit has a real chance of receiving each arm; without it an adjusted comparison has no like-for-like units to rely on.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Propensity score"
       ]
     },
     {
@@ -2456,6 +3193,17 @@
       ]
     },
     {
+      "term": "Poisson regression",
+      "group": "ml",
+      "definition": "A generalized linear model for counts: the expected count is exp of a weighted sum of the columns, so it is never negative and each unit of a column multiplies it by a fixed ratio.",
+      "lesson": "ml/03-linear-models-and-svm/05-generalized-linear-models-and-poisson-regression",
+      "related": [
+        "Generalized linear model",
+        "Offset",
+        "Overdispersion"
+      ]
+    },
+    {
       "term": "Polynomial features",
       "group": "ml",
       "definition": "Columns that are powers of an input, and products of inputs, added to a linear model so that it can fit a curve; the model stays linear in its weights.",
@@ -2472,6 +3220,16 @@
       "related": [
         "Sample",
         "Sampling frame"
+      ]
+    },
+    {
+      "term": "Post-treatment variable",
+      "group": "stats",
+      "definition": "A column that the treatment itself can change; adjusting for it can create a false link between treatment and outcome, so adjustment uses only pre-treatment columns.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Confounder",
+        "Selection bias"
       ]
     },
     {
@@ -2520,6 +3278,16 @@
       "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
       "related": [
         "Parquet"
+      ]
+    },
+    {
+      "term": "Prediction interval",
+      "group": "stats",
+      "definition": "A range expected to hold a single new observation with a stated probability (say 95%). It adds the noise of one new row to the uncertainty of the line, so it is wider than a confidence interval.",
+      "lesson": "ml/03-linear-models-and-svm/02-residual-diagnostics-multicollinearity-and-prediction-intervals",
+      "related": [
+        "Confidence interval",
+        "Residual"
       ]
     },
     {
@@ -2587,6 +3355,16 @@
       "lesson": "genai/07-prompt-engineering/12-prompt-injection-attacks",
       "related": [
         "Guardrail"
+      ]
+    },
+    {
+      "term": "Propensity score",
+      "group": "stats",
+      "definition": "The probability that a unit receives the treatment given its covariates; used to check overlap and, by weighting, to compare treated and untreated units fairly.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Inverse-propensity weighting",
+        "Confounder"
       ]
     },
     {
@@ -2730,6 +3508,17 @@
       ]
     },
     {
+      "term": "Reject option",
+      "group": "eval",
+      "definition": "Letting a classifier decline a case it is unsure of and hand it to a person or a safer process, instead of always answering. Also called abstention or selective classification.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-offline-metrics-business-value-and-when-to-abstain",
+      "related": [
+        "Selective coverage",
+        "Calibration",
+        "Decision threshold"
+      ]
+    },
+    {
       "term": "Relative risk",
       "group": "ml",
       "definition": "The ratio of two probabilities. It is close to the odds ratio only when the outcome is rare; otherwise an odds ratio of 2 is a much smaller risk ratio.",
@@ -2781,6 +3570,16 @@
       ]
     },
     {
+      "term": "Residual plot",
+      "group": "eval",
+      "definition": "A scatter of residuals against fitted values. A healthy fit is an even horizontal band around zero; a U shows a wrong shape, a widening band a funnel, a lone far point an outlier.",
+      "lesson": "ml/03-linear-models-and-svm/02-residual-diagnostics-multicollinearity-and-prediction-intervals",
+      "related": [
+        "Residual",
+        "Heteroscedasticity"
+      ]
+    },
+    {
       "term": "Retrieval-augmented generation",
       "group": "genai",
       "definition": "Looking up relevant documents first and giving them to the language model with the question, so answers are grounded in your data. Usually called RAG.",
@@ -2812,6 +3611,15 @@
       "related": [
         "Regularisation",
         "Linear regression"
+      ]
+    },
+    {
+      "term": "Right-censoring",
+      "group": "data",
+      "definition": "Missing the late values of a quantity because they have not happened yet. The delays of the labels that have arrived are censored for recent rows, so their median looks short even when delays grow.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/06-delayed-labels-and-feature-freshness",
+      "related": [
+        "Label delay"
       ]
     },
     {
@@ -2851,6 +3659,15 @@
       "lesson": "ml/00-python-data-stack-and-eda/07-polars-lazy-frames-and-larger-than-memory-data",
       "related": [
         "Parquet"
+      ]
+    },
+    {
+      "term": "Row multiplication in a join",
+      "group": "data",
+      "definition": "The growth of a join result when a key is repeated on both sides: an inner join returns the sum over keys of left rows times right rows. A validate check on merge catches it.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "Join"
       ]
     },
     {
@@ -2941,12 +3758,31 @@
       ]
     },
     {
+      "term": "Selective coverage",
+      "group": "eval",
+      "definition": "For a model with a reject option, the share of cases it answers on its own. Always read it with the accuracy on the answered cases: 0.99 at 80% coverage is not 0.99 at 20%.",
+      "lesson": "ml/01-ml-foundations-and-evaluation/05-offline-metrics-business-value-and-when-to-abstain",
+      "related": [
+        "Reject option",
+        "Accuracy"
+      ]
+    },
+    {
       "term": "Selective labels",
       "group": "stats",
       "definition": "When the outcome is observed only for some cases, such as repayment known only for approved loans, so a model is evaluated on the cases it already liked.",
       "lesson": "ml/11-probability-and-statistics-for-ml/00-from-samples-to-populations",
       "related": [
         "Selection bias"
+      ]
+    },
+    {
+      "term": "Sensitivity (differential privacy)",
+      "group": "ml",
+      "definition": "The largest change in a released quantity when one record is added or removed; for counts that move two entries by one each, the L1 sensitivity is 2.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Laplace mechanism"
       ]
     },
     {
@@ -2975,6 +3811,16 @@
       "related": [
         "Regularisation",
         "Bias-variance tradeoff"
+      ]
+    },
+    {
+      "term": "Sigma notation",
+      "group": "stats",
+      "definition": "The sum sign written with a start and a stop under and over it: add the body once for each value of the index. It is a for loop that adds, and a product sign is the same loop with multiplication.",
+      "lesson": "ml/02-math-for-machine-learning/00-before-you-start-notation-sums-logs-and-exponentials",
+      "related": [
+        "Dot product",
+        "Expected value"
       ]
     },
     {
@@ -3097,6 +3943,35 @@
       ]
     },
     {
+      "term": "Spread over splits",
+      "group": "ml",
+      "definition": "The standard deviation of a score over repeated train and test splits. A gap between two models smaller than this spread is treated as a tie, not a ranking.",
+      "lesson": "ml/03-linear-models-and-svm/08-when-to-use-which-linear-models-knn-naive-bayes-and-svm",
+      "related": [
+        "Cross-validation"
+      ]
+    },
+    {
+      "term": "SQL NULL",
+      "group": "data",
+      "definition": "The SQL marker for an unknown value; any comparison with it is unknown, not true, so a filter drops the row. pandas uses NaN or NA for missing values, with different defaults.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "Missing value",
+        "Three-valued logic"
+      ]
+    },
+    {
+      "term": "Stability limit (step size)",
+      "group": "ml",
+      "definition": "The largest step gradient descent can take without diverging. On a quadratic it is 2 divided by the largest curvature; above it the error along the steepest direction grows at every step.",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "Condition number",
+        "Learning rate"
+      ]
+    },
+    {
       "term": "Standard deviation",
       "group": "stats",
       "definition": "The square root of the variance, in the same units as the data: roughly a typical distance from the mean.",
@@ -3127,6 +4002,16 @@
       "related": [
         "Normalisation",
         "Standard deviation"
+      ]
+    },
+    {
+      "term": "Standardised mean difference",
+      "group": "stats",
+      "definition": "The gap between the means of two groups on a covariate divided by their pooled standard deviation; a balance measure, where values above about 0.1 are usually read as imbalance.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Confounder",
+        "Propensity score"
       ]
     },
     {
@@ -3179,6 +4064,36 @@
       "related": [
         "View",
         "Contiguous array"
+      ]
+    },
+    {
+      "term": "Strong convexity",
+      "group": "ml",
+      "definition": "A function is mu-strongly convex when its curvature is at least mu everywhere. It guarantees one minimum and the bound f(w) - f* <= |grad f(w)|^2 / (2 mu), so a small gradient limits the gap only through mu.",
+      "lesson": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective",
+      "related": [
+        "Condition number"
+      ]
+    },
+    {
+      "term": "Studentized residual",
+      "group": "stats",
+      "definition": "A residual divided by an estimate of its own standard deviation, which depends on the row's leverage. Values beyond about 3 in size flag a row that the rest of the data do not explain.",
+      "lesson": "ml/03-linear-models-and-svm/02-residual-diagnostics-multicollinearity-and-prediction-intervals",
+      "related": [
+        "Residual",
+        "Leverage"
+      ]
+    },
+    {
+      "term": "Subnormal number",
+      "group": "ml",
+      "definition": "A float smaller than the smallest normal one (2.2e-308 in float64) that keeps fewer digits so as to reach 0 gradually; the smallest is 4.9e-324. Below it the result is 0.0.",
+      "lesson": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability",
+      "related": [
+        "Underflow",
+        "Machine epsilon",
+        "Dtype"
       ]
     },
     {
@@ -3240,6 +4155,16 @@
       ]
     },
     {
+      "term": "T-learner",
+      "group": "ml",
+      "definition": "An uplift method that fits one outcome model on the treated units and one on the untreated, and scores each unit by the difference of their predictions.",
+      "lesson": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention",
+      "related": [
+        "Uplift modelling",
+        "Average treatment effect"
+      ]
+    },
+    {
       "term": "Target",
       "group": "data",
       "definition": "The column a supervised model learns to predict, also called the label or the response. Every training example comes with its target.",
@@ -3247,6 +4172,17 @@
       "related": [
         "Feature",
         "Supervised learning"
+      ]
+    },
+    {
+      "term": "Target encoding",
+      "group": "data",
+      "definition": "Replacing each value of a categorical column by a smoothed average of the label over the training rows that carry that value. It must be learned without a row's own label, or it leaks.",
+      "lesson": "ml/05-feature-engineering-and-feature-stores/02-high-cardinality-categoricals-and-interaction-features",
+      "related": [
+        "Cross fitting",
+        "Cardinality",
+        "Target leakage"
       ]
     },
     {
@@ -3274,6 +4210,15 @@
       "lesson": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage",
       "related": [
         "Train/validation/test split"
+      ]
+    },
+    {
+      "term": "Three-valued logic",
+      "group": "data",
+      "definition": "SQL's logic with true, false and unknown: FALSE AND unknown is false, TRUE OR unknown is true, otherwise an unknown operand gives unknown. pandas' nullable boolean type follows it.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "SQL NULL"
       ]
     },
     {
@@ -3454,6 +4399,17 @@
       ]
     },
     {
+      "term": "Underflow",
+      "group": "ml",
+      "definition": "A result too small for the format becomes 0.0: below about 5e-324 in float64. A product of many probabilities underflows, so you add their logs instead.",
+      "lesson": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability",
+      "related": [
+        "Log-likelihood",
+        "Log-sum-exp",
+        "Overflow"
+      ]
+    },
+    {
       "term": "Universal approximation theorem",
       "group": "dl",
       "definition": "A one-hidden-layer network with a non-polynomial activation can get as close as you like to any continuous function on a bounded domain. It says nothing about how many units that takes or how to find them.",
@@ -3523,6 +4479,15 @@
       ]
     },
     {
+      "term": "Variance inflation factor",
+      "group": "stats",
+      "definition": "How many times larger the variance of a coefficient is because its column overlaps with the other columns: 1 / (1 - R squared of that column predicted from the others). Near 1 is no overlap.",
+      "lesson": "ml/03-linear-models-and-svm/02-residual-diagnostics-multicollinearity-and-prediction-intervals",
+      "related": [
+        "Multicollinearity"
+      ]
+    },
+    {
       "term": "Vector database",
       "group": "genai",
       "definition": "A database that stores embeddings and finds the nearest ones to a query quickly, using approximate nearest-neighbour indexes.",
@@ -3571,6 +4536,15 @@
       ]
     },
     {
+      "term": "Weighted vote",
+      "group": "ml",
+      "definition": "A k-nearest-neighbours vote in which each neighbour counts in proportion to a weight, usually 1 divided by its distance, so a close neighbour can outvote several distant ones.",
+      "lesson": "ml/03-linear-models-and-svm/06-k-nearest-neighbours-for-classification-and-regression",
+      "related": [
+        "k-nearest neighbours"
+      ]
+    },
+    {
       "term": "Welford's algorithm",
       "group": "ml",
       "definition": "A way to keep the running mean and variance of a stream one value at a time, in constant memory and without the cancellation error of the textbook sum-of-squares formula. It is the core of a streaming standardiser.",
@@ -3588,6 +4562,15 @@
       "related": [
         "Confidence interval",
         "Margin of error"
+      ]
+    },
+    {
+      "term": "Window function",
+      "group": "data",
+      "definition": "A calculation over a group of related rows that keeps every row, such as ROW_NUMBER, a running total or LAG; in pandas it is a grouped cumcount, cumsum, shift or transform.",
+      "lesson": "ml/00-python-data-stack-and-eda/05-sql-to-pandas-for-backend-engineers",
+      "related": [
+        "Groupby"
       ]
     }
   ]
