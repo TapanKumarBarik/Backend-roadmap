@@ -206,6 +206,12 @@
         "blurb": "NumPy, Pandas, Polars and EDA, math foundations, supervised and ensemble models, feature stores, unsupervised learning, time series, RecSys, RL and MLOps.",
         "groups": [
           {
+            "label": "Learn Python",
+            "tracks": [
+              "learn/00-python-refresher"
+            ]
+          },
+          {
             "label": "Data stack, EDA and math",
             "tracks": [
               "00-python-data-stack-and-eda",
