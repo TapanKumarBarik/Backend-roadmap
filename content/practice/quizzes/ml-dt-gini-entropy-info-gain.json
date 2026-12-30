@@ -3,209 +3,257 @@
   "topic": "ml",
   "difficulty": "intermediate",
   "module": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain/README.md",
-  "description": "CART recursive binary splitting, Gini impurity vs Shannon entropy Taylor equivalence, Jensen's inequality proof, sorted prefix sums, and numerical midpoint stability.",
+  "description": "Gini impurity and weighted Gini of a cut by hand, how a tree is grown and read, what max_depth does to training and test accuracy (measured), common mistakes, and in the Advanced part entropy, why counting mistakes fails, the fast search for a cut and floating-point cut values.",
   "questions": [
     {
       "id": "q1",
       "type": "single",
-      "text": "What is the maximum possible Gini Impurity for a balanced binary classification node (p0 = 0.5, p1 = 0.5)?",
+      "text": "A group of 5 customers has 4 who cancelled and 1 who stayed. What is its Gini impurity?",
       "options": [
-        { "id": "a", "text": "0.25" },
-        { "id": "b", "text": "0.50" },
-        { "id": "c", "text": "1.00" },
-        { "id": "d", "text": "0.00" }
+        { "id": "a", "text": "0.20" },
+        { "id": "b", "text": "0.64" },
+        { "id": "c", "text": "0.32" },
+        { "id": "d", "text": "0.80" }
       ],
-      "answer": ["b"],
-      "explanation": "For K=2 classes with p0 = p1 = 0.5, Gini Impurity is 1 - (0.5^2 + 0.5^2) = 1 - 0.5 = 0.50."
+      "answer": ["c"],
+      "explanation": "G = 1 - (0.8^2 + 0.2^2) = 1 - 0.68 = 0.32. (a) is just the share of the minority class and (d) the share of the majority class; neither is an impurity. (b) is 0.8^2, one of the two squares that still has to be added to the other and subtracted from 1."
     },
     {
       "id": "q2",
-      "type": "single",
-      "text": "Why does CART default to Gini Impurity rather than Shannon Entropy in high-throughput production training?",
+      "type": "truefalse",
+      "text": "A group in which every customer cancelled has a Gini impurity of 0, so a tree has nothing left to separate and makes it a leaf.",
       "options": [
-        { "id": "a", "text": "Gini is the first-order Taylor approximation of natural entropy around p=1, avoiding expensive log2 instructions and running 4x-10x faster via SIMD FMA with >98.5% identical splits" },
-        { "id": "b", "text": "Shannon Entropy cannot handle continuous numerical features" },
-        { "id": "c", "text": "Gini Impurity guarantees globally optimal non-greedy trees" },
-        { "id": "d", "text": "Shannon Entropy can produce negative Information Gain on imbalanced datasets" }
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
       ],
-      "answer": ["a"],
-      "explanation": "Substituting ln(p_k) ~ p_k - 1 into natural entropy yields 1 - sum(p_k^2), which is Gini Impurity. It avoids 15-35 cycle log instructions while selecting virtually identical splits."
+      "answer": ["true"],
+      "explanation": "With one class the share is 1, so G = 1 - 1^2 = 0: the group is pure. The tree's usual stopping rules are exactly this (a pure group), a depth limit, a minimum leaf size, and no cut that makes the groups purer."
     },
     {
       "id": "q3",
       "type": "single",
-      "text": "Why is Misclassification Error E(S) = 1 - max_k p_k unsuitable as a decision tree splitting criterion?",
+      "text": "A cut leaves a pure left group of 2 customers and a right group of 8 customers, 5 of whom cancelled and 3 stayed. What is the weighted Gini of the cut?",
       "options": [
-        { "id": "a", "text": "It is computationally slower than Shannon Entropy" },
-        { "id": "b", "text": "It is piecewise linear rather than strictly concave, so it often assigns zero gain to splits that isolate pure child leaves" },
-        { "id": "c", "text": "It only works for regression targets" },
-        { "id": "d", "text": "It always favors balanced 50/50 splits over pure leaves" }
+        { "id": "a", "text": "0.2344, the plain average of 0 and 0.46875" },
+        { "id": "b", "text": "0.3750" },
+        { "id": "c", "text": "0.46875, the Gini of the right group" },
+        { "id": "d", "text": "0.5000, the largest value for two classes" }
       ],
       "answer": ["b"],
-      "explanation": "Because E(S) is not strictly concave, two splits with very different child purities (one producing a 100% pure leaf, another leaving both children mixed) can yield the exact same weighted misclassification error."
+      "explanation": "The right group has G = 1 - (5/8)^2 - (3/8)^2 = 0.46875, the left group has G = 0, and each is weighted by its share of the 10 rows: (2/10)(0) + (8/10)(0.46875) = 0.3750. (a) forgets the weights, so the small pure group counts as much as the big mixed one. (c) forgets the left group altogether. (d) is the largest possible value for a mix of two classes, not the value of this cut."
     },
     {
       "id": "q4",
       "type": "single",
-      "text": "In the Jensen's Inequality proof for Shannon Entropy, under what exact condition is Information Gain identically zero?",
+      "text": "On the ten customers of the lesson, the cuts at 7.5 days and at 13 days both make two mistakes. Which cut does the tree take, and why?",
       "options": [
-        { "id": "a", "text": "When the left and right children have equal sample counts" },
-        { "id": "b", "text": "When the parent node has more than two classes" },
-        { "id": "c", "text": "When both child nodes have the exact same class probability distribution as the parent node (p_L = p_R = p)" },
-        { "id": "d", "text": "When the feature being split is continuous" }
+        { "id": "a", "text": "The cut at 7.5 days, because it is the first of the two when the cuts are tried in order" },
+        { "id": "b", "text": "Neither: with a tie on mistakes the tree cannot choose and stops" },
+        { "id": "c", "text": "The cut at 7.5 days, because it splits the customers into two groups of 5" },
+        { "id": "d", "text": "The cut at 13 days, because its weighted Gini is lower (0.2857 against 0.3200)" }
       ],
-      "answer": ["c"],
-      "explanation": "Because Shannon Entropy is strictly concave on the probability simplex, Jensen's Inequality holds with equality if and only if p_L = p_R = p."
+      "answer": ["d"],
+      "explanation": "A tree scores a cut by the weighted Gini, not by the number of mistakes. At 13 days one group is pure (3 of 3 cancelled), which makes the weighted score 0.2857; at 7.5 days both groups are mixed, 0.3200. (a) would only apply if the scores tied. (b) is wrong because the scores do not tie. (c) is false: equal group sizes do not make a cut better."
     },
     {
       "id": "q5",
+      "type": "single",
+      "text": "Why is the Gini of each child weighted by the child's share of the rows before the two are added?",
+      "options": [
+        { "id": "a", "text": "So that a tiny pure child cannot make a cut look much better than it is" },
+        { "id": "b", "text": "So that the score always lies between 0 and 1 for any number of classes" },
+        { "id": "c", "text": "So that the left child and the right child always get equal importance" },
+        { "id": "d", "text": "So that cuts at the extreme ends of the sorted rows are never chosen" }
+      ],
+      "answer": ["a"],
+      "explanation": "Take 100 customers split 50/50 and a cut that peels off one pure customer: the plain average of the two Ginis is 0.2500, which looks like a big gain, while the size-weighted value is 0.4949, the true change. (b) is not the purpose: Gini already lies below 1. (c) is the opposite of weighting. (d) is false: an end cut can win if it makes a pure group of a useful size."
+    },
+    {
+      "id": "q6",
       "type": "truefalse",
-      "text": "When splitting a continuous feature under a strictly concave impurity criterion, an optimal threshold can lie between two adjacent sorted training samples that share the exact same class label.",
+      "text": "On the breast-cancer test rows, always answering 'benign' scores 0.629, so a depth-1 tree with a mean test accuracy of 0.898 is a real improvement over doing nothing.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "0.629 is the share of benign cases, the score of a model that learns nothing, and 0.898 is the mean over 30 splits with a spread of about 0.017, far above it. The baseline is what a score has to be read against; without it 0.898 means little."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A tree with no depth limit scores 1.000 on its training rows and 0.924 on the held-out rows (mean over 30 splits of the breast-cancer data). What does the 1.000 tell you?",
+      "options": [
+        { "id": "a", "text": "That the model will score about 1.000 on new data too, since it never makes a mistake" },
+        { "id": "b", "text": "That 1.000 can be reached by any tree that is allowed to grow until every leaf is pure, so it says little about new rows" },
+        { "id": "c", "text": "That the data has no noise" },
+        { "id": "d", "text": "That the test split was drawn badly and should be repeated" }
+      ],
+      "answer": ["b"],
+      "explanation": "A tree that keeps cutting until every group is pure ends with 100% on its own rows by construction, whatever the data. The held-out score is the honest one. (a) is the mistake the experiment is built to expose. (c) is not supported: if the data had no noise the held-out score would be close to 1 as well. (d) is wrong: the 0.924 is the mean of 30 different splits, not one."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "The lesson's table for the breast-cancer data gives mean test accuracy 0.923 at depth 2 (4 leaves), 0.926 at depth 3 (7.8 leaves) and 0.924 with no limit (17.5 leaves), with a spread of about 0.02. What does it support?",
+      "options": [
+        { "id": "a", "text": "Take the tree with no limit: it has the most leaves, so it knows the most" },
+        { "id": "b", "text": "Take depth 3 because 0.926 is the highest score, and the others are definitely worse" },
+        { "id": "c", "text": "A shallow tree is as accurate as the deep one within the noise, and far easier to read and to check" },
+        { "id": "d", "text": "Depth does not matter at all, so the first tree that runs is fine" }
+      ],
+      "answer": ["c"],
+      "explanation": "The differences (0.923, 0.926, 0.924) are far smaller than the spread of about 0.02 across splits, so none of these depths is measurably better than another on new rows, and the smaller tree can be read in a minute. (a) confuses fit to the training rows with accuracy on new ones. (b) reads a difference of 0.003 as a ranking. (d) goes too far: depth 1 does score lower (0.898), so the limit matters at the shallow end."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Deleting 3 random wines out of 178 changed the root question of the tree in 47 of 500 trials. What should you conclude?",
+      "options": [
+        { "id": "a", "text": "The wine data set is corrupted and should not be used" },
+        { "id": "b", "text": "The root question of one tree is not a stable ranking of the features; use many trees or a permutation importance to rank features" },
+        { "id": "c", "text": "The tree has too few leaves; growing it deeper will make the root stable" },
+        { "id": "d", "text": "scikit-learn trees are randomised, so the result is meaningless" }
+      ],
+      "answer": ["b"],
+      "explanation": "Small changes in the rows can move the best first cut, so the root of one tree shows what is best for this sample, not what matters most. (a) is not implied: the data are the standard scikit-learn wine data. (c) is wrong because the root is chosen before any depth is reached. (d) overreaches: the trees are fitted the same way every time, and what varies is the data."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Standardising every feature before fitting a decision tree changes the questions the tree asks.",
       "options": [
         { "id": "true", "text": "True" },
         { "id": "false", "text": "False" }
       ],
       "answer": ["false"],
-      "explanation": "Across a monochromatic sequence of identical labels, Information Gain is strictly convex, so its maximum occurs at the label transition boundaries, never in the interior."
-    },
-    {
-      "id": "q6",
-      "type": "single",
-      "text": "What is the total time complexity of training a balanced CART decision tree (depth log2 n) with n samples and d continuous features when features are pre-sorted once at the root?",
-      "options": [
-        { "id": "a", "text": "O(d * n^2)" },
-        { "id": "b", "text": "O(d * n log^2 n)" },
-        { "id": "c", "text": "O(d * n log n)" },
-        { "id": "d", "text": "O(d * n)" }
-      ],
-      "answer": ["c"],
-      "explanation": "Root pre-sorting takes O(d * n log n) once, and partitioning sorted index arrays across log2(n) levels takes O(d * n) per level, keeping total time at O(d * n log n)."
-    },
-    {
-      "id": "q7",
-      "type": "single",
-      "text": "How does CART differ structurally from ID3 and C4.5?",
-      "options": [
-        { "id": "a", "text": "CART strictly constructs binary trees (x_j <= theta vs x_j > theta) rather than multi-way categorical branches" },
-        { "id": "b", "text": "CART uses Gain Ratio normalization for every split" },
-        { "id": "c", "text": "CART cannot handle continuous features" },
-        { "id": "d", "text": "CART uses k-means clustering at every internal node" }
-      ],
-      "answer": ["a"],
-      "explanation": "ID3 and C4.5 create multi-way branches for categorical attributes, fragmenting data; CART enforces strictly binary splits at every node."
-    },
-    {
-      "id": "q8",
-      "type": "single",
-      "text": "Why can the naive midpoint formula theta = (a + b) / 2 trigger infinite recursion on adjacent floating-point values?",
-      "options": [
-        { "id": "a", "text": "It can overflow to NaN when a and b are negative" },
-        { "id": "b", "text": "IEEE 754 precision rounding can round theta up to b, sending all samples into the left child and zero into the right child" },
-        { "id": "c", "text": "Python's float division returns an integer in NumPy arrays" },
-        { "id": "d", "text": "It reverses the sort order of the feature column" }
-      ],
-      "answer": ["b"],
-      "explanation": "When b - a is near machine epsilon, (a + b)/2 can round to b, making x <= theta true for all samples including b and leaving the right child empty."
-    },
-    {
-      "id": "q9",
-      "type": "single",
-      "text": "Which midpoint calculation and guard prevents floating-point boundary collapse during continuous splitting?",
-      "options": [
-        { "id": "a", "text": "theta = a + (b - a) / 2, clamped strictly below b, plus checking n_L > 0 and n_R > 0 before recursing" },
-        { "id": "b", "text": "Rounding all features to 1 decimal place before training" },
-        { "id": "c", "text": "Using x < theta instead of x <= theta without checking child counts" },
-        { "id": "d", "text": "Casting all feature arrays to float16" }
-      ],
-      "answer": ["a"],
-      "explanation": "Computing a + (b - a)/2 avoids overflow and precision loss, and explicitly verifying both children are non-empty prevents infinite recursion."
-    },
-    {
-      "id": "q10",
-      "type": "single",
-      "text": "What happens to a decision tree's depth and time complexity in the completely degenerate case where every split peels off a single sample?",
-      "options": [
-        { "id": "a", "text": "Depth is O(log n) and time is O(d * n log n)" },
-        { "id": "b", "text": "Depth is O(n) and time is O(d * n^2) even with root pre-sorting" },
-        { "id": "c", "text": "Depth is O(1) and time is O(d)" },
-        { "id": "d", "text": "Depth is O(sqrt(n)) and time is O(d * n^(3/2))" }
-      ],
-      "answer": ["b"],
-      "explanation": "Peeling off 1 sample per level creates n levels of sizes n, n-1, ..., 1, resulting in O(n) stack depth and O(d * n^2) total scan work."
+      "explanation": "A cut only compares a value with a threshold, so an increasing transformation of a column moves the threshold with it and leaves the tree the same. In the lesson's run, 143 of 143 test rows got the same answer and the same feature was asked at every node; the first threshold simply changed from 106.10 to 10632.00 in the new units."
     },
     {
       "id": "q11",
       "type": "single",
-      "text": "Under severe class imbalance (99.9% negative, 0.1% positive), why does an unweighted Gini tree often collapse to predicting only the majority class?",
+      "text": "On the iris flowers, 'petal length at most 2.45' and 'petal width at most 0.8' make exactly the same two groups. Why does the root question of a scikit-learn tree change with random_state?",
       "options": [
-        { "id": "a", "text": "Gini Impurity is undefined when p_k < 0.01" },
-        { "id": "b", "text": "Parent Gini is already near zero (~0.002), so splits isolating rare positives yield tiny weighted gains unless class weights are applied" },
-        { "id": "c", "text": "CART automatically drops classes with fewer than 5% of samples" },
-        { "id": "d", "text": "Entropy must be used instead because it is linear in class counts" }
+        { "id": "a", "text": "The features are tried in a random order and a later cut replaces an earlier one only if it is strictly better, so with a tie the first one tried stays" },
+        { "id": "b", "text": "random_state shuffles the 150 flowers, which changes the Gini of the two groups" },
+        { "id": "c", "text": "The tree picks one of the tied features at random after the search has ended" },
+        { "id": "d", "text": "A wider flower is always cut before a longer one, and random_state changes the units" }
       ],
-      "answer": ["b"],
-      "explanation": "When p_1 = 0.001, G(S) ~ 0.002, leaving almost no room for weighted impurity reduction. Applying balanced class weights w_k = N / (K * N_k) restores sensitivity to the minority class."
+      "answer": ["a"],
+      "explanation": "Both cuts give groups with Gini 0.000 and 0.500, a perfect tie, so which feature wins depends on the order in which they are visited, and that order is drawn from random_state. (b) is wrong: the two groups, and so their Gini, do not change. (c) describes a different mechanism from the strict comparison during the search. (d) is invented: there is no such rule."
     },
     {
       "id": "q12",
       "type": "truefalse",
-      "text": "Decision trees are non-backtracking greedy algorithms, meaning a suboptimal split at the root permanently constrains all descendant subtrees.",
+      "text": "Advanced: with the Gini and the entropy criterion on 300 bootstrap resamples, the first question was the same in 100% of resamples on all three of the lesson's data sets.",
       "options": [
         { "id": "true", "text": "True" },
         { "id": "false", "text": "False" }
       ],
-      "answer": ["true"],
-      "explanation": "CART partitions space top-down greedily without backtracking; once the root splits the space, child nodes can only refine those two half-spaces."
+      "answer": ["false"],
+      "explanation": "The measured agreement on the first feature was 95.7% on iris, 84.0% on breast cancer and 57.7% on wine. The criteria are alike in shape, not identical, and on wine several features separate the classes almost equally well, so a small change decides. The test accuracy of full trees differed by at most 0.013, with a different sign on different data sets."
     },
     {
       "id": "q13",
       "type": "single",
-      "text": "For K=2 classes, what is the maximum Shannon Entropy H(S) in bits?",
+      "text": "Advanced: a node has 300 rows of one class and 100 of the other. A cut makes the groups (100, 0) and (200, 100). Which statement is right?",
       "options": [
-        { "id": "a", "text": "0.5 bits" },
-        { "id": "b", "text": "1.0 bit" },
-        { "id": "c", "text": "2.0 bits" },
-        { "id": "d", "text": "ln(2) bits" }
+        { "id": "a", "text": "The drop in mistakes is the largest of the three scores, because a pure group of 100 rows was found" },
+        { "id": "b", "text": "All three scores show the same drop, 0.0417" },
+        { "id": "c", "text": "The drop in mistakes is 0.0000, while the Gini drop is 0.0417 and the entropy drop 0.1226" },
+        { "id": "d", "text": "Entropy and Gini give a drop of 0 here and only the mistakes score sees the pure group" }
       ],
-      "answer": ["b"],
-      "explanation": "H(S) = -(0.5 * log2(0.5) + 0.5 * log2(0.5)) = 1.0 bit."
+      "answer": ["c"],
+      "explanation": "Both children still answer with the parent's majority class, so the number of mistakes does not change (100 of 400 before and after), whereas Gini and entropy are curved and reward the pure group. (a) and (d) turn this around. (b) mixes up the three numbers: they have different scales."
     },
     {
       "id": "q14",
       "type": "single",
-      "text": "In the production fintech risk-scoring case study, what caused 82.4% of the 30-minute training latency?",
+      "text": "Advanced: replacing ln p by p - 1 in the entropy turns it into the Gini impurity. When is that replacement accurate?",
       "options": [
-        { "id": "a", "text": "Evaluating Gini impurity on categorical strings" },
-        { "id": "b", "text": "Re-sorting every continuous feature at every recursive node instead of pre-sorting once at the root" },
-        { "id": "c", "text": "Network serialization of the final JSON tree" },
-        { "id": "d", "text": "Computing SHAP values during tree construction" }
+        { "id": "a", "text": "For every class share, which is why the two scores agree numerically" },
+        { "id": "b", "text": "Only for a class whose share is near 1; for small shares it is far off, so the two scores share a shape but not their values" },
+        { "id": "c", "text": "Only when there are exactly two classes" },
+        { "id": "d", "text": "Only when the logarithm is taken in base 2" }
       ],
       "answer": ["b"],
-      "explanation": "Re-sorting 420,000 rows at every node inflated operations to O(d * D * n log n); switching to root pre-sorting and index masks cut runtime by 224x."
+      "explanation": "The first-order approximation of -ln p around p = 1 is 1 - p: at p = 0.99 they are 0.0101 and 0.0100, at p = 0.5 they are 0.6931 and 0.5000. Entropy in nats is 1.39 times the Gini at an even mix and 2.83 times at p = 0.99. (a) is false for that reason, (c) has nothing to do with it, and (d) changes the units by a constant, not the accuracy of the approximation."
     },
     {
       "id": "q15",
-      "type": "single",
-      "text": "Which three axioms must a valid impurity function I(p) satisfy over the probability simplex?",
-      "options": [
-        { "id": "a", "text": "Zero at pure nodes, maximum at uniform distribution (p_k = 1/K), and strict concavity" },
-        { "id": "b", "text": "Zero at uniform distribution, maximum at pure nodes, and linearity" },
-        { "id": "c", "text": "Strict convexity, scale invariance, and differentiability at zero" },
-        { "id": "d", "text": "Bounded between -1 and 1, symmetry, and piecewise linearity" }
-      ],
-      "answer": ["a"],
-      "explanation": "Purity minimum (I=0 when p_k=1), uniform maximum (p_k=1/K), and strict concavity guarantee that separating unequal class proportions strictly lowers weighted impurity."
-    },
-    {
-      "id": "q16",
       "type": "truefalse",
-      "text": "Because decision trees are greedy, perturbing just 2 or 3 training samples near the root boundary can alter the root split and reshape the entire downstream tree.",
+      "text": "Advanced: on the XOR table every first cut has a drop of 0, so a tree cannot learn XOR.",
       "options": [
         { "id": "true", "text": "True" },
         { "id": "false", "text": "False" }
       ],
-      "answer": ["true"],
-      "explanation": "Single decision trees have high variance: a tiny shift in root-level samples can flip the winning feature or threshold, changing every descendant subtree."
+      "answer": ["false"],
+      "explanation": "Both first cuts leave two groups with the same 50/50 mix as the parent, so each drop is 0.00, yet scikit-learn grows a tree of depth 2 with 4 leaves and a training accuracy of 1.00, because its default min_impurity_decrease=0.0 allows a cut whose decrease is zero. A rule that stops when no cut lowers the Gini would stop at the root: a question can be worth nothing alone and a lot with the next one."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Advanced: for 800 rows the slow search reads 639,200 rows and the sorted search scores 799 cuts. Why is the sorted search so much cheaper?",
+      "options": [
+        { "id": "a", "text": "It skips every cut except the one in the middle of the table" },
+        { "id": "b", "text": "It samples a few hundred rows instead of using all of them" },
+        { "id": "c", "text": "It uses a faster impurity formula than Gini" },
+        { "id": "d", "text": "After one sort, sliding the cut by one row moves a single row from one group to the other, so the two class counts and the impurity are updated in constant time per class" }
+      ],
+      "answer": ["d"],
+      "explanation": "The slow way rebuilds both groups from all n rows for each of the n - 1 cuts, about n^2 reads; the sorted way pays one sort plus one pass. (a) and (b) would give a different answer from the full search, while this one gives the same best score. (c) is false: the impurity formula is the same."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Advanced: a and b are neighbouring floating-point numbers and the cut x <= theta must send a left and b right. Which midpoint computation is safe?",
+      "options": [
+        { "id": "a", "text": "(a + b) / 2" },
+        { "id": "b", "text": "a + (b - a) / 2" },
+        { "id": "c", "text": "a / 2 + b / 2" },
+        { "id": "d", "text": "Any of them, followed by a check that theta is below b, using a otherwise" }
+      ],
+      "answer": ["d"],
+      "explanation": "In the lesson's run all three formulas returned b in 500 of 1000 pairs of neighbouring floats, because the exact midpoint falls between two floats and the arithmetic rounds to the even one. Only the guard (use a when theta is not below b) makes the rule send a left and b right. (b) is the form often believed to avoid the problem, and it does not."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Advanced: two rows have the feature values 1.0 and 1.0 + 1e-9 and different labels. What does DecisionTreeClassifier in scikit-learn 1.10 do?",
+      "options": [
+        { "id": "a", "text": "It grows a tree of two leaves with training accuracy 1.0" },
+        { "id": "b", "text": "It raises an error because the values are too close" },
+        { "id": "c", "text": "It makes a single leaf with training accuracy 0.5, because the features are stored as 32-bit floats and the two values are equal there" },
+        { "id": "d", "text": "It makes a single leaf because a tree needs at least 10 rows to cut" }
+      ],
+      "answer": ["c"],
+      "explanation": "In the lesson's run, with a gap of 1e-3 the tree had 2 leaves and accuracy 1.0, and with a gap of 1e-9 the float32 values were equal, so no cut can separate them and the tree had 1 leaf and accuracy 0.5. (a) happens only when the gap is large enough to survive float32. (b) is not what the code does. (d) is wrong: the default min_samples_split is 2."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "Advanced: on 100,000 rows and 20 features, depth 8, how much slower was fitting with criterion='entropy' than with 'gini' in the lesson's measurement?",
+      "options": [
+        { "id": "a", "text": "About 4 to 10 times slower" },
+        { "id": "b", "text": "About 1.4 times slower (1.38 in one run and 1.49 in another)" },
+        { "id": "c", "text": "No difference at all" },
+        { "id": "d", "text": "About 100 times slower" }
+      ],
+      "answer": ["b"],
+      "explanation": "A logarithm costs more than a multiplication, but the sort and the scan around it cost the same for both criteria, so the difference is small. The timing is machine-dependent, and the lesson shows it for the ratio only. (a) is a figure that is sometimes quoted without a measurement behind it; (c) is wrong because the logarithm does cost something; (d) is far outside what was measured."
+    },
+    {
+      "id": "q20",
+      "type": "single",
+      "text": "Only 18 of 375 patients (4.8%) are malignant, so 'always benign' is right 95.2% of the time. What did depth-1 to depth-3 trees do with the rare class?",
+      "options": [
+        { "id": "a", "text": "They collapsed to 'always benign' and found none of the malignant cases" },
+        { "id": "b", "text": "They found all of the malignant cases, because a tree handles imbalance by itself" },
+        { "id": "c", "text": "They found about 70% to 75% of the malignant cases, so accuracy alone would hide how many were missed" },
+        { "id": "d", "text": "They found exactly the share that class_weight='balanced' would find" }
+      ],
+      "answer": ["c"],
+      "explanation": "The recall of the malignant class over 30 splits was 0.720 at depth 1, 0.753 at depth 2 and 0.700 at depth 3, with an overall accuracy of 0.974 to 0.978. So about a quarter of the rare cases were missed while the accuracy looked excellent: report recall of the rare class. (a) and (b) are both false in this experiment. (d) is not supported: balanced weights moved depth 2 from 0.753 to 0.787, a difference within the noise of about five malignant rows per test set."
     }
   ]
 }
