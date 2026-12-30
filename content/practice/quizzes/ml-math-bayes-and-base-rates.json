@@ -1,0 +1,213 @@
+{
+  "title": "Bayes' theorem and base rates",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/06-probability-distributions-and-bayes-theorem/README.md",
+  "description": "Why a test's accuracy is not the chance you are sick, Bayes' rule as odds times a likelihood ratio, when likelihood ratios may be multiplied, Beta-Binomial updating, the Gaussian ellipse and why zero correlation is not independence.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A disease strikes 1 person in 1,000, the test has a 5% false positive rate and (the usual reading) every sick person tests positive. A person tests positive. What is the chance that they are sick?",
+      "options": [
+        { "id": "a", "text": "50%, because the test either catches it or not" },
+        { "id": "b", "text": "About 2% (1 sick person among about 51 positives)" },
+        { "id": "c", "text": "5%, the false positive rate" },
+        { "id": "d", "text": "95%, the accuracy of the test" }
+      ],
+      "answer": ["b"],
+      "explanation": "Out of 1,000 people, 1 is sick and tests positive, and about 50 of the 999 healthy people (5%) also test positive. The probability is 1 / 51, which is 0.0196. (d) answers P(positive given sick) instead of P(sick given positive), the answer 45% of the doctors gave in 1978. (c) is the chance that a healthy person is flagged, a different conditional. (a) treats two outcomes as equally likely."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Test A (mean concave points of at least 0.05) flags 193 of 212 malignant and 30 of 357 benign tumours. The same sensitivity and specificity are applied to a population in which 1 in 1,000 is malignant. Which is the right reading of a positive result?",
+      "options": [
+        { "id": "a", "text": "A positive is still right about 87% of the time, because sensitivity and specificity are properties of the test" },
+        { "id": "b", "text": "The test cannot be used at this base rate because the result is undefined" },
+        { "id": "c", "text": "A positive is right only about 1% of the time (0.011), because the false alarms from the healthy majority swamp the true detections" },
+        { "id": "d", "text": "A positive is right about 50% of the time, because the test is about 91% in both directions" }
+      ],
+      "answer": ["c"],
+      "explanation": "At a base rate of 0.001, 100,000 people hold 100 malignant (91 caught) and 99,900 benign (8,395 false alarms), so 91 / (91 + 8,395) = 0.011. (a) mixes up the population the 0.866 was measured in (37.3% malignant) with the new one: sensitivity and specificity are fixed, the answer is not. (d) is a guess with no arithmetic. (b) the result is well defined; it is just small."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A positive result of test A has a likelihood ratio of 10.83. A patient's prior probability is 1 in 100. Using posterior odds = prior odds x likelihood ratio, what is the posterior probability of malignancy after a positive A?",
+      "options": [
+        { "id": "a", "text": "About 0.91" },
+        { "id": "b", "text": "About 0.011" },
+        { "id": "c", "text": "About 0.108" },
+        { "id": "d", "text": "About 0.099" }
+      ],
+      "answer": ["d"],
+      "explanation": "Prior odds are 0.01 / 0.99 = 0.0101; times 10.83 that is 0.1094 odds, and probability = 0.1094 / 1.1094 = 0.0986. (c) multiplies the probability, not the odds: 0.01 x 10.83 = 0.108, which only looks close because the probability is small. (a) is the sensitivity, a different quantity. (b) is the answer for a base rate of 1 in 1,000."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "With a likelihood ratio of 10.83 for a positive A, at what base rate does one positive result give a 50% posterior?",
+      "options": [
+        { "id": "a", "text": "About 8.45% (1 / (1 + 10.83))" },
+        { "id": "b", "text": "50%, since the posterior is 50%" },
+        { "id": "c", "text": "About 9.2% (1 / 10.83)" },
+        { "id": "d", "text": "About 91%, the sensitivity" }
+      ],
+      "answer": ["a"],
+      "explanation": "A 50% posterior means odds of 1 to 1, so the prior odds must be 1 / 10.83, and as a probability that is 1 / (1 + 10.83) = 0.0845. Below about 8.5%, a positive A is more likely wrong than right. (c) forgets to convert odds into a probability. (b) mixes up prior and posterior. (d) has nothing to do with this arithmetic."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Two tests can always be combined by multiplying their likelihood ratios, whatever the relation between them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The product is valid only when the tests are independent given the diagnosis. On the 569 tumours, A and B (worst radius) both positive: the product says 0.9824 but counting the 184 tumours with both positive gives 0.9620, because B partly repeats what A already said. With A and C the product (0.9488) was lower than the count (0.9771), so dependence can push the answer either way."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Test A and test B are both positive. The product of their likelihood ratios is 94.2 but the ratio counted in the data is 42.6. What is the best explanation?",
+      "options": [
+        { "id": "a", "text": "Likelihood ratios cannot be larger than 50" },
+        { "id": "b", "text": "The base rate was set wrongly for B" },
+        { "id": "c", "text": "Large tumours tend to have both high concave points and a large radius, so B repeats information A already gave and its ratio is partly double-counted" },
+        { "id": "d", "text": "B has a lower sensitivity than A" }
+      ],
+      "answer": ["c"],
+      "explanation": "The tests are not independent given the diagnosis, so multiplying them counts the shared information twice and overstates the evidence (0.9824 against 0.9620 counted). (a) there is no such cap: the lesson shows ratios of 94 and 395. (d) the two sensitivities are 0.910 and 0.901, which does not explain a factor of two. (b) the base rate enters both numbers equally and cancels in the comparison of ratios."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "All three tests are positive for 117 malignant tumours and for no benign one. A report says \"a tumour with this pattern is malignant with probability 1.0000\". What is wrong with it, and what is the simple fix in the lesson?",
+      "options": [
+        { "id": "a", "text": "The tests must be run again until a benign case appears" },
+        { "id": "b", "text": "Drop the third test, because one test cannot give certainty" },
+        { "id": "c", "text": "Nothing: a pattern with no benign cases is certain by definition" },
+        { "id": "d", "text": "A count of zero in 357 benign tumours does not prove that none can look like this; add half a tumour to each count (ratio 395.0, posterior 0.2833 at a base rate of 0.001)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Estimating from raw counts gives exactly 0 or 1 whenever a cell is empty, which is a statement about the size of the sample, not the world. A pseudo-count of half a case per cell keeps the ratio large (395.0) but finite; at a base rate of 0.001 the posterior is then 0.2833, far from certain. (c) confuses an empty cell with an impossible event. (a) is not a method. (b) removing a test does not fix the estimate."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "On 569 tumours the sensitivity of test A is 0.910 (95% interval 0.864 to 0.945) and the specificity is 0.916 (0.882 to 0.943). At a base rate of 0.001 the posterior is 0.0107 and ranges from 0.0073 to 0.0162 across those intervals. Which conclusions follow? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The uncertainty in sensitivity and specificity does not change the conclusion that a positive is still about 1 in 100 at that base rate" },
+        { "id": "b", "text": "With a larger test sample the intervals would be narrower, so the posterior's range would shrink" },
+        { "id": "c", "text": "At 0.001 the posterior is certain, because the base rate is known exactly" },
+        { "id": "d", "text": "At the data's own rate (0.373) the posterior, 0.8657, is better known (0.8135 to 0.9074) than at 0.001" }
+      ],
+      "answer": ["a","b","d"],
+      "explanation": "(a) every value in the range is near 1 in 100. (d) when the sick are common, sensitivity and specificity matter less to the answer. (b) the interval of a proportion narrows as the number of tumours grows, and the posterior is a function of those proportions. (c) is false: the range 0.0073 to 0.0162 is the effect of uncertainty in the test, and the simulation's 95% range was 0.0076 to 0.0151."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A spam filter catches 98% of spam and wrongly flags 1% of good mail. Spam is 2% of the mail. Out of every 1,000 messages, how large a share of the flagged messages is actually spam?",
+      "options": [
+        { "id": "a", "text": "About 0.50" },
+        { "id": "b", "text": "About 0.667 (19.6 caught spam against 9.8 flagged good mail)" },
+        { "id": "c", "text": "0.99" },
+        { "id": "d", "text": "0.98" }
+      ],
+      "answer": ["b"],
+      "explanation": "1,000 messages hold 20 spam and 980 good mail. The filter catches 0.98 x 20 = 19.6 spam and flags 0.01 x 980 = 9.8 good messages, so 19.6 / (19.6 + 9.8) = 0.667. (d) is the catch rate, (c) is one minus the false flag rate: both are answers to a different question. (a) is a rough guess that ignores the 2% base rate."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A classifier has 95% recall and a 2% false positive rate. A manager says \"so 98% of its alerts are real\". About how many of the alerts are real if the base rate is 1 in 1,000?",
+      "options": [
+        { "id": "a", "text": "About 98 in 100" },
+        { "id": "b", "text": "About 1 in 2" },
+        { "id": "c", "text": "About 1 in 22 (0.0454)" },
+        { "id": "d", "text": "About 1 in 1,000" }
+      ],
+      "answer": ["c"],
+      "explanation": "Real alerts: 0.95 x 0.001 = 0.00095 per person. False alerts: 0.02 x 0.999 = 0.01998. The real share is 0.00095 / (0.00095 + 0.01998) = 0.0454, about 1 in 22. (a) is the manager's claim and holds only if half of all cases were positive. (b) and (d) are not what the arithmetic gives; 1 in 1,000 is the base rate, not the precision."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A prior Beta(2, 5) on a success rate is updated with 2 hits in 5 trials. What is the posterior and its mean?",
+      "options": [
+        { "id": "a", "text": "Beta(7, 7) with a mean of 0.5" },
+        { "id": "b", "text": "Beta(4, 10) with a mean of 0.2857" },
+        { "id": "c", "text": "Beta(2, 3) with a mean of 0.4" },
+        { "id": "d", "text": "Beta(4, 8) with a mean of 0.3333" }
+      ],
+      "answer": ["d"],
+      "explanation": "A Beta prior adds the hits to the first parameter and the misses to the second: Beta(2 + 2, 5 + 3) = Beta(4, 8), mean 4 / 12 = 0.3333. In the lesson's run it sits between the prior mean 0.2857 and the maximum-likelihood rate 0.4000. (c) uses only the data, with no prior. (b) adds the number of trials to the second parameter instead of the misses. (a) adds the trial count to both."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "In the lesson's Beta-Binomial run, the Bayes estimate after 1,000 trials (617 hits) is 0.6147 and the maximum-likelihood rate is 0.6170. After only 5 trials they were 0.3333 and 0.4000. What does this show?",
+      "options": [
+        { "id": "a", "text": "The prior's pull fades as data arrives: with many trials the prior counts are small next to the data" },
+        { "id": "b", "text": "Maximum likelihood is biased towards the prior" },
+        { "id": "c", "text": "The Bayes estimate is wrong because it differs from the maximum-likelihood rate" },
+        { "id": "d", "text": "The prior should always be made stronger as more data arrives" }
+      ],
+      "answer": ["a"],
+      "explanation": "The prior is worth 7 imaginary trials (2 + 5); against 1,000 real trials it barely matters, so the estimates nearly agree. (c) the two are different estimators and need not agree. (d) the opposite happens: more data makes a fixed prior matter less. (b) maximum likelihood uses no prior at all."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A 2D Gaussian has covariance [[4, 2.5], [2.5, 3]]. What is the Pearson correlation of its two variables?",
+      "options": [
+        { "id": "a", "text": "0.8333 (2.5 divided by 3)" },
+        { "id": "b", "text": "0.7217 (2.5 divided by the square root of 4 x 3)" },
+        { "id": "c", "text": "0.625 (2.5 divided by 4)" },
+        { "id": "d", "text": "2.5" }
+      ],
+      "answer": ["b"],
+      "explanation": "Correlation = covariance / (std of x x std of y) = 2.5 / (2 x 1.732) = 0.7217, as in the lesson's output (theoretical 0.7217, sample 0.7182). (d) is the covariance itself, which depends on the units. (c) and (a) divide by only one variance instead of the product of the two standard deviations."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the lesson's run, 100,000 samples from that Gaussian are checked against the Mahalanobis ellipse d squared <= 4. 86.27% fall inside against a theoretical 86.47%. Which statement is correct?",
+      "options": [
+        { "id": "a", "text": "The gap of 0.2 points shows the sampler has a bug" },
+        { "id": "b", "text": "The share should be 95.45%, the share inside two standard deviations of a single variable" },
+        { "id": "c", "text": "In 2 dimensions the share inside is 1 - exp(-2) = 0.8647; the small gap is sampling noise" },
+        { "id": "d", "text": "The share should be 100% because the ellipse covers the whole distribution" }
+      ],
+      "answer": ["c"],
+      "explanation": "The squared Mahalanobis distance of a 2D Gaussian follows a chi-square with 2 degrees of freedom, so P(d squared <= 4) = 1 - exp(-4/2) = 0.8647. (b) is the one-dimensional two-sigma share, which does not carry over to a 2D ellipse. (a) with 100,000 samples a gap of 0.002 is about what chance produces. (d) a Gaussian has unbounded support, so no ellipse holds all of it."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "x is drawn uniformly from -1 to 1 and y = x squared. The Pearson correlation of x and y is -0.0098, so x and y are close to independent.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "y is completely determined by x. Pearson correlation sees only linear dependence, and a symmetric curve has no linear trend. The mutual information estimate of 6.5746 nats against 0.0030 for an unrelated column shows the dependence (the size of the first number is an artefact of the estimator on a deterministic relation; only the gap to the unrelated column matters). Zero correlation implies independence only for jointly Gaussian variables."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A fraud model was trained on a balanced sample and gives a calibrated-looking score p. A false alarm costs 1 and a miss costs 10. A colleague proposes to act when p is above 1 / (1 + 10), about 0.09. What do you check first?",
+      "options": [
+        { "id": "a", "text": "Whether the score reflects the deployment base rate; if the training data was balanced, correct its odds for the real base rate before applying the threshold" },
+        { "id": "b", "text": "Whether the likelihood ratio of the model is above 10" },
+        { "id": "c", "text": "Nothing: the base rate cancels out of a cost-based threshold" },
+        { "id": "d", "text": "Whether the cost of a miss is larger than the cost of a false alarm, which would reverse the rule" }
+      ],
+      "answer": ["a"],
+      "explanation": "The cost-minimising rule acts when p is above 1 / (1 + 10), but that is valid only if p is the probability of fraud in the population the model will see. A model trained on balanced data outputs a probability for a world where half the cases are fraud, which overstates it at a base rate of 1 in 1,000. (c) is the base-rate mistake of the lesson. (d) the costs are given. (b) mixes up a likelihood ratio with a probability threshold."
+    }
+  ]
+}

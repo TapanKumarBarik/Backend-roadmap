@@ -1,0 +1,213 @@
+{
+  "title": "Gradient descent, momentum and Adam",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam/README.md",
+  "description": "The learning-rate bound 2 / largest curvature, the first Adam step done by hand, what momentum and per-coordinate scaling buy, epsilon placement, bias correction, and why weight decay is not an L2 penalty inside Adam.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On a quadratic loss, gradient descent shrinks the error along each eigenvector of the Hessian by the factor (1 - step x eigenvalue) per step. Why must the step stay below 2 divided by the largest eigenvalue?",
+      "options": [
+        { "id": "a", "text": "Above that step the loss is no longer convex" },
+        { "id": "b", "text": "Above that step the gradient itself becomes negative and the update points uphill by definition" },
+        { "id": "c", "text": "Above that step the flattest direction stops moving, so training stalls" },
+        { "id": "d", "text": "Above that step the factor on the steepest direction has an absolute value above 1, so the error along it grows every step" }
+      ],
+      "answer": ["d"],
+      "explanation": "The error along an eigenvector is multiplied by (1 - step x lambda) each step. For lambda_max that factor is below -1 once the step is above 2 / lambda_max, so the error flips sign and grows. (c) is backwards: a flat direction has a factor close to 1 and moves slowly at any safe step, which is the ill-conditioning problem, not a divergence. (b) The gradient has the right sign; it is the step that is too long. (a) The loss and its Hessian do not change with the step size."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A quadratic loss has Hessian eigenvalues 250 and 0.5. With a step of 0.0075, what are the contraction factors (absolute values of 1 - step x eigenvalue) on the steep and the flat axis?",
+      "options": [
+        { "id": "a", "text": "0.875 on the steep axis and 0.99625 on the flat axis" },
+        { "id": "b", "text": "1.875 on the steep axis and 0.00375 on the flat axis" },
+        { "id": "c", "text": "1.875 on the steep axis and 0.99625 on the flat axis" },
+        { "id": "d", "text": "0.875 on the steep axis and 0.00375 on the flat axis" }
+      ],
+      "answer": ["a"],
+      "explanation": "Steep: 1 - 0.0075 x 250 = -0.875, absolute value 0.875. Flat: 1 - 0.0075 x 0.5 = 0.99625. Both are below 1, so it converges, but the flat axis needs about ln(0.001) / ln(0.99625), roughly 1,839 steps to shrink 1000 times. (c), (b) and (d) each report step x eigenvalue (1.875 is 0.0075 x 250 and 0.00375 is 0.0075 x 0.5) on at least one axis, instead of |1 - step x eigenvalue|. On the steep axis 1.875 would also wrongly suggest divergence."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the lesson's run the same quadratic (eigenvalues 250 and 0.5, bound 2 / 250 = 0.008) is stepped 3000 times from (1, 1). The steep coordinate ends at 1.032e-33 for a step of 0.0079, at 1.000e+00 for 0.008 and at 1.485e+32 for 0.0081. What does the middle result show?",
+      "options": [
+        { "id": "a", "text": "At 0.008 the run has diverged to a huge number that was rounded" },
+        { "id": "b", "text": "At exactly 2 / lambda_max the factor is -1: the coordinate flips sign each step and neither shrinks nor grows, so the bound is the edge of convergence" },
+        { "id": "c", "text": "The three results show that the bound depends on the starting point" },
+        { "id": "d", "text": "At 0.008 the run is already converged, because 1.000 is close to 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "1 - 0.008 x 250 = -1, so every step multiplies the coordinate by -1: after 3000 steps (an even number) it is back at +1.000. Just below the bound the factor is -0.975 and the error dies out; just above it is -1.025 and the error grows. (d) 1.000 is the starting value, not a converged value. (a) nothing was rounded: the magnitude is exactly preserved. (c) the contraction factor does not depend on where you start."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On the four-tumour problem the gradient at w = (0, 0) is (-0.815, -0.835). Adam with lr 0.1, beta1 0.9, beta2 0.999 takes its first step. Which new weights does it give?",
+      "options": [
+        { "id": "a", "text": "(0.0815, 0.0835), the first moment m_1 itself" },
+        { "id": "b", "text": "(0.3162, 0.3162), the step you get if the bias corrections are left out" },
+        { "id": "c", "text": "(0.1000, 0.1000), because with the corrections the step is lr x sign(gradient) in each coordinate" },
+        { "id": "d", "text": "(0.815, 0.835), the same as gradient descent with step 1.0" }
+      ],
+      "answer": ["c"],
+      "explanation": "m_1 = 0.1 g and v_1 = 0.001 g^2; dividing by 1 - beta1 and 1 - beta2 restores g and g^2, so the step is lr x g / |g| = 0.1 in each coordinate, moving against the sign of the negative gradient. (a) is the uncorrected first moment, not a step. (d) is the plain gradient step with a step size of 1.0; Adam's first step ignores the size of the gradient. (b) is what you get without the corrections: 0.1 x 0.1 g / (sqrt(0.001) |g|) = 0.3162."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "If the first gradient were ten times larger (-8.15 and -8.35 instead of -0.815 and -0.835), Adam's first step with lr 0.1 would also be about ten times larger.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The corrected first step is lr x g / |g|, the sign of the gradient times the learning rate, so it is 0.1 for any gradient size. That is why Adam's learning rate is a distance and not a multiple of a gradient. Plain gradient descent would take ten times the step."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On that two-weight problem the condition number is 200. Plain gradient descent needs 3,627 steps at step 0.1 to get within 1e-6 of the minimum, and momentum 0.9 at the same step needs 338. What is the reason in the lesson?",
+      "options": [
+        { "id": "a", "text": "Steady directions add up in the running sum and zigzags cancel; on a quadratic the number of steps scales with the square root of the condition number instead of the condition number" },
+        { "id": "b", "text": "Momentum silently raises the learning rate above the stability bound for the flat direction" },
+        { "id": "c", "text": "Momentum computes a more exact gradient than plain descent" },
+        { "id": "d", "text": "Momentum removes the need to choose a step size" }
+      ],
+      "answer": ["a"],
+      "explanation": "The running sum v = beta v + g grows along directions where the gradient keeps its sign (the flat floor) and averages out along directions where it flips (the steep walls). Polyak's tuned version needs 81 steps. (c) the gradient is computed identically. (b) the effective step along a steady direction is larger, but that is the intended effect and the iteration stays stable. (d) a step size still has to be chosen: momentum 0.9 needs 122 steps at 1.0 and 338 at 0.1."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On the same two-weight problem Adam with lr 0.1 needs 373 steps, while Polyak's tuned momentum needs 81. A colleague expected Adam to win. What is the lesson's explanation?",
+      "options": [
+        { "id": "a", "text": "Adam has a bug at small sizes and should not be used on two weights" },
+        { "id": "b", "text": "The two features are strongly correlated, and Adam's per-coordinate scaling only helps when the curvature lines up with the coordinates; its strength is scale, shown on the raw tumour features" },
+        { "id": "c", "text": "Adam was run with the wrong beta2" },
+        { "id": "d", "text": "Adam always needs more steps than momentum" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dividing each coordinate by its own gradient scale cures badly scaled coordinates, not a ravine that runs diagonally between two correlated coordinates. On the 30 raw tumour features, where the scales differ by orders of magnitude, Adam reaches 0.0808 against 0.3043 for gradient descent. (a) is made up. (d) is false in that run: it is the opposite on the raw features. (c) the setting is the standard one."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "On the 569 tumours, logistic regression, raw (unstandardised) features, 2,000 steps: gradient descent at step 1 / lambda_max = 2.4e-06 ends at a loss of 0.3043, Adam with lr 0.01 at 0.0808 and Adam with lr 0.1 at 0.1671. Which conclusions are right? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Plain gradient descent has to use a tiny step because one feature has a huge scale, and then the other directions barely move" },
+        { "id": "b", "text": "Adam rescales each coordinate, so it copes with unscaled features much better here" },
+        { "id": "c", "text": "Adam is insensitive to units, so its learning rate no longer matters" },
+        { "id": "d", "text": "Standardising the features lets plain gradient descent use a much larger step (the safe bound moves from about 5e-06 to 0.602)" }
+      ],
+      "answer": ["a","b","d"],
+      "explanation": "(a) and (d) are the same fact seen from two sides: the largest curvature (3.320 after standardising, a huge number before) fixes the safe step. (b) Adam at 0.01 is far ahead of gradient descent at 2,000 steps. (c) is wrong: the same Adam with lr 0.1 ends at 0.1671, worse than with 0.01, so the learning rate still matters, only the units do not."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the standardised tumours the largest curvature at zero is 3.320. The lesson's run called \"gradient descent, step 1/lmax\" used a step of 1 / 3.320 = 0.301 and ended at a loss of 0.0519. Which statement about that step is correct?",
+      "options": [
+        { "id": "a", "text": "It is above the stability bound, which is why the loss is still 0.0519" },
+        { "id": "b", "text": "It is the largest step that does not diverge" },
+        { "id": "c", "text": "The bound 2 / lambda_max does not apply to logistic regression at all" },
+        { "id": "d", "text": "It is half of the stability bound 2 / 3.320 = 0.602; a step just under that bound is also stable here" }
+      ],
+      "answer": ["d"],
+      "explanation": "The bound is 2 / lambda_max = 0.602, and 1 / lambda_max = 0.301 is half of it. Re-running with a step of 0.596 stays stable (loss 0.0483 after 1,000 steps), so 0.301 is not the largest safe step. (b) confuses 1/L with 2/L. (a) is the wrong side of the bound. (c) the largest curvature of the logistic loss is at most 0.25 x the largest eigenvalue of X^T X / n, so a step under 2 divided by that number is safe."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A from-scratch Adam is checked against a reference. A coordinate has m_hat = 0.5 and v_hat = 0, lr = 0.1, eps = 1e-8. With eps added outside the square root, as in the Adam paper and PyTorch, what is the step size for that coordinate?",
+      "options": [
+        { "id": "a", "text": "5.0e+06" },
+        { "id": "b", "text": "5.0e+07" },
+        { "id": "c", "text": "5.0e+02" },
+        { "id": "d", "text": "0.05" }
+      ],
+      "answer": ["a"],
+      "explanation": "lr x m_hat / (sqrt(0) + eps) = 0.1 x 0.5 / 1e-8 = 5.0e+06. (c) is what you get with eps inside the root: 0.05 / sqrt(1e-8) = 500, which is a different algorithm. (d) forgets the denominator. (b) forgets to multiply by lr: 0.5 / 1e-8 = 5.0e+07. The point of the exercise is that a value of eps tuned for one placement does not transfer to the other, because they amplify by 1/eps and 1/sqrt(eps)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A hand-written Adam skips both bias corrections. The first gradient is 0.8, lr = 0.1, beta1 = 0.9, beta2 = 0.999. How large is the first step compared with the corrected one (0.1000)?",
+      "options": [
+        { "id": "a", "text": "The same, because the beta factors cancel in the ratio m / sqrt(v)" },
+        { "id": "b", "text": "About 3.16 times larger (0.3162), and the excess fades as t grows" },
+        { "id": "c", "text": "About 3.16 times smaller (0.0316)" },
+        { "id": "d", "text": "10 times larger, because m_1 is 10 times too small" }
+      ],
+      "answer": ["b"],
+      "explanation": "Uncorrected, m_1 = 0.1 g and v_1 = 0.001 g^2, so the step is lr x 0.1 g / (sqrt(0.001) |g|) = 0.1 x 3.162 = 0.3162. The denominator is underestimated more (by 1000 in v, which is 31.6 in the root) than the numerator (10), so the step is larger, not smaller (c). (a) the factors do not cancel because 1 - beta1 and 1 - beta2 differ. (d) forgets that v is also too small."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A teammate writes torch.optim.Adam(model.parameters(), lr=1e-4, weight_decay=1e-2) and says \"this is the AdamW fix, the decay is decoupled\". What is the right correction?",
+      "options": [
+        { "id": "a", "text": "It only needs a lower learning rate to become AdamW" },
+        { "id": "b", "text": "The weight_decay argument of Adam is ignored, so nothing is regularised" },
+        { "id": "c", "text": "In Adam the weight_decay argument adds an L2 penalty to the gradient, which then goes through Adam's scaling; use torch.optim.AdamW to decay the weights outside the adaptive scaling" },
+        { "id": "d", "text": "It is correct: Adam and AdamW are the same optimizer with different names" }
+      ],
+      "answer": ["c"],
+      "explanation": "Loshchilov and Hutter show that L2 regularisation and weight decay are equivalent for SGD but not for adaptive methods: the penalty term is divided by the same running gradient scale as the rest of the gradient. (d) they differ in exactly that step. (a) the learning rate does not decouple anything. (b) the argument is used; it is the way it is used that is wrong for this purpose."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "With an L2 penalty strength of 1.0 inside Adam and a learning rate of 1e-3, the lesson's steady-state formula for the effective decay per step is lr x lambda / (|g| + eps), while AdamW decays by lr x lambda = 1e-3. For a weight whose gradient is about 0.01 in size, how many times faster does the L2-in-Adam weight decay than the AdamW weight?",
+      "options": [
+        { "id": "a", "text": "About 10,000 times" },
+        { "id": "b", "text": "About 1 time (no difference)" },
+        { "id": "c", "text": "About 10 times" },
+        { "id": "d", "text": "About 100 times" }
+      ],
+      "answer": ["d"],
+      "explanation": "The ratio is 1 / (|g| + eps) = 1 / (0.01 + 1e-8), about 100. (c) is the ratio for a gradient of 0.1. (b) is the ratio only for |g| = 1, which is the case where the two coincide. (a) is the ratio for |g| = 1e-4, the lesson's other example (9999). The lesson adds that the formula shows the direction of the distortion, not its size, because Adam's step is bounded by about the learning rate."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "In the lesson's run of the Reddi, Kale and Kumar construction (C = 10, 30,000 steps), Adam ends at x = +1.000 although the best point of the interval [-1, 1] is x = -1, while SGD ends at -0.999 and AMSGrad at -1.000. The cause is that Adam's moving average of squared gradients forgets the rare large gradient.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "One step in three carries a gradient of +10 and the others carry -1. Adam's average of squared gradients forgets the big one, so the small gradients get large steps in the wrong direction and the iterate sits at the worst point, with a regret of 5.333 per step against 0.003 for SGD. AMSGrad keeps the maximum of the scale so it never forgets, and it reaches -1.000. The point of the example is that this is a convex problem, so it is the optimizer that fails, not the landscape."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the tumours with mini-batches of 32 and 3,000 steps, a constant step of 0.3 ends at a loss of 0.0467 with a spread (max minus min over the last 500 steps) of 0.0032. A step of 0.3 / sqrt(k) has a spread of 0.0016 but ends at 0.0755. Which reading is right?",
+      "options": [
+        { "id": "a", "text": "The decaying step is simply better, because its spread is lower" },
+        { "id": "b", "text": "The constant step keeps bouncing inside a noise ball but gets closer to the minimum; the decaying step is calmer but its steps have become so small that it has not got there yet" },
+        { "id": "c", "text": "Mini-batches cannot reach a loss below 0.05" },
+        { "id": "d", "text": "The constant step is broken, because a loss that moves at all means it diverged" }
+      ],
+      "answer": ["b"],
+      "explanation": "Noise from the mini-batch gradient keeps a constant step from settling, which is the spread of 0.0032 (against 0.000879 for full batch). Decaying the step calms it, but 0.3 / sqrt(3000) is about 0.005, so progress has almost stopped at 0.0755. (a) looks only at one of the two numbers. (d) a small movement is the expected noise, not divergence. (c) the constant-step run reached 0.0467."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "In the lesson's optimizer race on one bowl, which statements about rotating the bowl are right? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Adam's per-coordinate scaling helps only when the curvature lines up with the coordinates" },
+        { "id": "b", "text": "On a round bowl (condition number 1) Adam is the fastest, because it normalises every step" },
+        { "id": "c", "text": "Turning the same bowl 30 degrees leaves gradient descent and momentum at 346 and 58, but Adam now needs 334" },
+        { "id": "d", "text": "Condition number 100, aligned with the axes: gradient descent 346 steps, tuned momentum 58, Adam (lr 0.1) 82" }
+      ],
+      "answer": ["a","c","d"],
+      "explanation": "(d), (c) and (a) are the lesson's measurements and the reason for them: gradient descent and momentum depend only on the eigenvalues, not on how the axes lie, while Adam divides coordinate by coordinate. (b) is false: on a round bowl gradient descent and momentum finish in 1 step and Adam needs 111, because with nothing to fix its sign-like steps are a cost."
+    }
+  ]
+}

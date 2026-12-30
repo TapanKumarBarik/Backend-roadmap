@@ -1,0 +1,215 @@
+{
+  "title": "Entropy, KL divergence and cross-entropy",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/08-information-theory-entropy-kl-and-cross-entropy/README.md",
+  "description": "Bits and nats by hand and on real letter counts: entropy, cross-entropy and KL as extra bits, the loss you already use as a cross-entropy, forward against reverse KL, and mutual information.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A source emits four symbols with probabilities 1/2, 1/4, 1/8 and 1/8. The code 0, 10, 110, 111 gives them lengths 1, 2, 3 and 3. What is the average code length, and how does it relate to the entropy?",
+      "options": [
+        { "id": "a", "text": "2.25 bits, because rare symbols pay for the common ones" },
+        { "id": "b", "text": "2.00 bits, which is the entropy of the source" },
+        { "id": "c", "text": "1.75 bits, which is lower than the entropy because the code is cleverer than a fixed one" },
+        { "id": "d", "text": "1.75 bits, equal to the entropy, because each length is exactly -log2 of the probability so no code can do better" }
+      ],
+      "answer": ["d"],
+      "explanation": "1/2 x 1 + 1/4 x 2 + 1/8 x 3 + 1/8 x 3 = 1.75, and the entropy -sum p log2 p is also 1.75. The code lengths equal the ideal lengths -log2 p (1, 2, 3, 3), so the code is optimal. (b) 2.00 bits is the cost of the fixed-length code. (c) no code can go below the entropy. (a) the average weights each length by its probability; rare symbols do not subsidise anything."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You build a code for the wrong model, 'all four symbols equally likely', and use it on that source (1/2, 1/4, 1/8, 1/8). What do you pay per symbol, and how many bits per symbol are wasted?",
+      "options": [
+        { "id": "a", "text": "2.00 bits (the cross-entropy); 0.25 bits above the entropy are wasted (the KL divergence)" },
+        { "id": "b", "text": "1.75 bits; nothing is wasted" },
+        { "id": "c", "text": "0.25 bits; that is what the model costs" },
+        { "id": "d", "text": "2.00 bits; the whole 2.00 is wasted" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under the uniform model every symbol costs 2 bits, so the cross-entropy is 2.00. The source's own entropy is 1.75, so H(P, Q) = H(P) + KL(P || Q) gives KL = 0.25 bits. (b) would need the right model. (d) confuses the cost with the waste. (c) is the waste, not the cost."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A source emits A, B, C with probabilities 0.7, 0.2 and 0.1. What is its entropy, and how many bits per symbol does a uniform model over three symbols waste?",
+      "options": [
+        { "id": "a", "text": "Entropy 1.585 bits; nothing is wasted" },
+        { "id": "b", "text": "Entropy 1.157 bits; the uniform model (log2 3 = 1.585 bits) wastes 0.428 bits" },
+        { "id": "c", "text": "Entropy 1.157 bits; the uniform model wastes 1.585 bits" },
+        { "id": "d", "text": "Entropy 0.7 bits, the probability of the most likely symbol" }
+      ],
+      "answer": ["b"],
+      "explanation": "H = -(0.7 log2 0.7 + 0.2 log2 0.2 + 0.1 log2 0.1) = 1.157. The uniform model costs log2 3 = 1.585, and 1.585 - 1.157 = 0.428 bits is the KL divergence. (a) log2 3 is the entropy only of a uniform source. (d) entropy is an average over all symbols, not the largest probability. (c) 1.585 is the total cost, not the waste."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A classifier gives probability 0.9 to the true class on one example and 0.1 on another. What is the average cross-entropy loss in nats?",
+      "options": [
+        { "id": "a", "text": "About 2.408 (the two costs added, not averaged)" },
+        { "id": "b", "text": "About 0.5 (the average of 0.9 and 0.1)" },
+        { "id": "c", "text": "About 1.204" },
+        { "id": "d", "text": "About 0.693 (ln 2)" }
+      ],
+      "answer": ["c"],
+      "explanation": "The cost of an example is -ln of the probability on the true class: 0.1054 for 0.9 and 2.3026 for 0.1, and their average is 1.204. (b) averages the probabilities and skips the logarithm. (d) is the loss if both were 0.5, which is lower than 1.204: the confident mistake costs more than the confident success saves. (a) forgets to divide by the number of examples."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A validation log loss is 0.35 and the training log loss is 0.05 (both in nats). What does 0.35 mean in bits, and what does the gap suggest?",
+      "options": [
+        { "id": "a", "text": "0.35 bits, because nats and bits are the same unit" },
+        { "id": "b", "text": "0.35 / ln 2 = 0.505 bits; the gap is normal and says nothing" },
+        { "id": "c", "text": "0.35 x ln 2 = 0.243 bits; the gap suggests underfitting" },
+        { "id": "d", "text": "0.35 / ln 2 = 0.505 bits, about half a bit to say which class happened; the model is much more certain on data it has seen, which suggests overfitting" }
+      ],
+      "answer": ["d"],
+      "explanation": "One nat is 1 / ln 2 = 1.4427 bits, so 0.35 nats = 0.505 bits. A training loss seven times lower than validation means the model assigns much more probability to the true class on the rows it was fitted to: the check is the learning curve. (c) multiplies instead of dividing and reads the gap backwards. (a) the units differ by a factor of ln 2. (b) a gap this large is a signal, not noise."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "scikit-learn's log_loss on iris gives 0.039662. A paper that reports the same model gives 0.057220. Both numbers are correct. What is the explanation?",
+      "options": [
+        { "id": "a", "text": "log_loss uses natural logarithms (nats) and the paper uses base 2 (bits); 0.039662 / ln 2 = 0.057220" },
+        { "id": "b", "text": "One of the numbers is the training loss and the other the validation loss" },
+        { "id": "c", "text": "The paper trained a better model on the same data" },
+        { "id": "d", "text": "log_loss is averaged over classes and the paper's number is summed over flowers" }
+      ],
+      "answer": ["a"],
+      "explanation": "The same quantity in two units differs by a factor of ln 2 = 0.6931: 0.039662 nats = 0.057220 bits. A loss that mixes the two units cannot be compared across sources. (c) a different model would not differ by exactly ln 2. (d) a sum over 150 flowers would be 150 times larger, not 1.44 times. (b) the lesson computes both on the same fit."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A PyTorch loss gives odd values: the code is `loss = F.kl_div(F.softmax(logits, dim=1), target_probs, reduction=\"batchmean\")`. What is wrong?",
+      "options": [
+        { "id": "a", "text": "kl_div cannot be used with batches" },
+        { "id": "b", "text": "kl_div expects the input as log-probabilities and the target as probabilities; pass F.log_softmax(logits, dim=1) as the input" },
+        { "id": "c", "text": "softmax must be over dim=0" },
+        { "id": "d", "text": "The target must also be log-probabilities" }
+      ],
+      "answer": ["b"],
+      "explanation": "KLDivLoss and F.kl_div take log-probabilities as the input and probabilities as the target (unless log_target is set). Passing plain softmax output means the loss takes the wrong thing's logarithm and gives values that look plausible but are wrong. (d) the target is probabilities by default. (c) dim=1 is right for a (batch, classes) tensor. (a) reduction='batchmean' is exactly the batch form."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An entropy function is written as `-np.sum(p * np.log2(p))` and returns nan for p = [0.5, 0.5, 0.0]. What is the cause and the usual fix?",
+      "options": [
+        { "id": "a", "text": "The probabilities sum to more than 1" },
+        { "id": "b", "text": "log2 is not defined for 0.5" },
+        { "id": "c", "text": "0 x log(0) is evaluated naively as 0 x -inf; skip zero probabilities, using the convention 0 log 0 = 0" },
+        { "id": "d", "text": "Entropy must be computed with natural logs, which are defined at 0" }
+      ],
+      "answer": ["c"],
+      "explanation": "log2(0) is minus infinity and 0 times infinity is nan. In the limit p log p tends to 0 as p tends to 0, so a zero-probability symbol contributes nothing and can be skipped, as the lesson's programs do. (a) the vector sums to 1. (b) log2(0.5) is -1. (d) the natural log of 0 is also minus infinity."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "Letter models were fitted on the first 60% of English and German books and the last 40% was tested. English coded with the German model costs 0.243 bits per character more than with its own model, and German coded with the English model costs 0.166. Which statements are right? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "French and Spanish are the closest pair (0.101 and 0.086), so the table says which languages resemble each other" },
+        { "id": "b", "text": "The two directions should be equal, so a gap of 0.077 shows a coding error" },
+        { "id": "c", "text": "The diagonal of the KL table (0.003, 0.002, 0.001 and 0.000 bits per character) shows that each language is its own best model" },
+        { "id": "d", "text": "KL divergence is not symmetric, so it is not a distance; the direction says which distribution does the coding and which weights the mismatch" }
+      ],
+      "answer": ["a","c","d"],
+      "explanation": "(d), (c) and (a) are the lesson's readings of the table. (b) is false: KL(P || Q) weights the mismatch by P and KL(Q || P) by Q, so the two differ in general, and the lesson warns against quoting KL as a distance."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On a target that is an equal mixture of N(-2, 0.5) and N(2, 0.5), a wide normal (mu = 0, sigma = 2) has forward KL 0.7218 and reverse KL 1.9296 nats, and a narrow normal locked on one hump (mu = 2, sigma = 0.5) has forward KL 12.9475 and reverse KL 0.6931 nats. Which statement matches?",
+      "options": [
+        { "id": "a", "text": "Forward KL (data first) punishes the narrow model for ignoring a hump, so it prefers the wide one; reverse KL accepts the narrow model, which captures exactly half the mass (ln 2 = 0.6931)" },
+        { "id": "b", "text": "Both directions prefer the narrow model because it is sharper" },
+        { "id": "c", "text": "Reverse KL is infinite for any model that misses a hump" },
+        { "id": "d", "text": "Both directions prefer the wide model" }
+      ],
+      "answer": ["a"],
+      "explanation": "Forward KL gives infinite weight to any region where the data has mass but the model has almost none, so it spreads (mode covering). Reverse KL only counts where the model puts mass, so a model sitting on one hump looks fine: its reverse KL is ln 2 because it covers half the target. (d) and (b) ignore the table. (c) that is the forward direction's behaviour (12.95 and much larger values for tighter models)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Fitting one normal curve to the 150 iris petal lengths by reverse KL gives mean 1.462 and sd 0.246 from the start [1.5, 0.5], but mean 4.874 and sd 0.812 from the starts [4.5, 1.0] and [3.0, 2.0]. What does this show?",
+      "options": [
+        { "id": "a", "text": "Forward KL would give the same two answers" },
+        { "id": "b", "text": "Reverse KL has two local optima (setosa alone, or the larger hump); which one you reach depends on the starting point, which is why it is called mode seeking" },
+        { "id": "c", "text": "The data has no structure, so any normal curve fits equally well" },
+        { "id": "d", "text": "The optimiser is broken, because a convex problem has one answer" }
+      ],
+      "answer": ["b"],
+      "explanation": "The data has a clean gap (no flower between 2.0 and 3.0 cm), so a curve can sit on setosa or on the larger hump, each a local optimum of reverse KL (1.100 and 0.422). The forward fit instead gives a single wide curve, mean 3.745 and sd 1.816, the mean and spread of all the data. (d) the reverse-KL problem is not convex in these parameters. (c) the two optima have clearly different values. (a) the forward fit has one answer."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A regression head trained with squared error is given a van that takes the left road or the right road at a junction about equally often. Which result does the lesson predict?",
+      "options": [
+        { "id": "a", "text": "It predicts both roads with equal probability, because squared error is a mixture loss" },
+        { "id": "b", "text": "It predicts the left road, because the optimiser picks one mode" },
+        { "id": "c", "text": "It predicts the average position, which is on neither road; squared error is a forward-KL fit of one Gaussian, and a mixture head with a peak on each road fixes it" },
+        { "id": "d", "text": "It alternates between the two roads from batch to batch" }
+      ],
+      "answer": ["c"],
+      "explanation": "Squared error is minimised by the conditional mean, so with two plausible outcomes it predicts a value between them. The remedy is a model that can output a mixture trained with the negative log-likelihood, and the check is the log-likelihood of held-out trips, not only the mean error. (b) mode seeking is the behaviour of reverse KL. (d) there is no such oscillation. (a) a single squared-error output is one number, not a distribution."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On 'Alice's Adventures in Wonderland' (27 symbols), letter frequencies alone cost 4.046 bits per character and the previous letter lowers it to 3.210. What is the difference, and what is it called?",
+      "options": [
+        { "id": "a", "text": "0.709 bits, the gap between 4.046 and the uniform log2(27) = 4.755" },
+        { "id": "b", "text": "7.256 bits, the sum of the two costs" },
+        { "id": "c", "text": "0.836 bits, the KL divergence between English and German" },
+        { "id": "d", "text": "0.836 bits, the mutual information between neighbouring letters: what one letter tells you about the next" }
+      ],
+      "answer": ["d"],
+      "explanation": "H(X) - H(X2 | X1) = 4.046 - 3.210 = 0.836, which is the mutual information of neighbouring letters. (c) the number is right but the name is wrong: no second language is involved. (b) sums instead of subtracting. (a) 0.709 is a real number but a different step: the saving from using letter frequencies instead of a uniform model."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "Because the three-letter model reaches 2.445 bits per character on the book it was counted from, that is a reliable estimate of the true conditional entropy of English given the previous two letters.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The table of 27 x 27 x 27 = 19,683 three-letter combinations is filled from only 135,509 characters, so part of the 2.445 is the table memorising the text. Entropy estimates from counts are biased low for long contexts; evaluate on held-out text or compare with a compressor (bz2 gave 2.085 bits per character, using far longer contexts). Shannon's roughly one bit per letter came from people predicting with about 100 characters of context."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "You build a language router for search queries by picking the letter model with the lowest cross-entropy. In the lesson's test the accuracy was 0.476 on 5-character snippets, 0.601 on 10, 0.740 on 20, 0.906 on 50 and 0.971 on 100 (chance with four languages is 0.25). Most queries are 3 to 12 characters. What is the sensible decision?",
+      "options": [
+        { "id": "a", "text": "Ship it: it is far above chance on every length" },
+        { "id": "b", "text": "Do not trust the letter counts on very short queries: combine them with other signals (user locale, query history) or fall back to a default, and use the model alone only on longer text" },
+        { "id": "c", "text": "Train the letter models on more books, which removes the length effect" },
+        { "id": "d", "text": "Use the model with the highest cross-entropy instead" }
+      ],
+      "answer": ["b"],
+      "explanation": "On 5 characters the router is wrong more often than right (0.476), because letter counts are weak evidence in short texts and evidence grows with length. (a) 'above chance' is not enough when half the answers are wrong. (c) the lesson's models are already fitted on whole books; the limit is how little a snippet contains. (d) the highest cross-entropy picks the worst-fitting language."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Click Y and platform X have joint probabilities Mobile/click 0.30, Mobile/no click 0.20, Desktop/click 0.10 and Desktop/no click 0.40. What is the mutual information I(X; Y) in bits?",
+      "options": [
+        { "id": "a", "text": "0 (the two are independent)" },
+        { "id": "b", "text": "About 0.40" },
+        { "id": "c", "text": "About 0.1245" },
+        { "id": "d", "text": "About 0.9710, the entropy of the click variable alone" }
+      ],
+      "answer": ["c"],
+      "explanation": "The independent baseline gives 0.20, 0.30, 0.20 and 0.30, and I = 0.30 log2(1.5) + 0.20 log2(2/3) + 0.10 log2(0.5) + 0.40 log2(4/3) = 0.1245 bits. Platform carries information about clicks. (a) would need every cell to equal its product baseline. (b) is a marginal probability, not an information measure. (d) is H(Y), the maximum that any feature could remove, and platform removes only a small part of it."
+    }
+  ]
+}

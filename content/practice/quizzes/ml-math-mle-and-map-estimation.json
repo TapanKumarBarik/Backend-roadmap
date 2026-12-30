@@ -1,0 +1,217 @@
+{
+  "title": "Maximum likelihood and MAP estimation",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/07-maximum-likelihood-and-map-estimation/README.md",
+  "description": "MLE and MAP on the 23 pre-Challenger flights: counting with a Beta prior, why log-likelihoods are summed, complete separation, priors as L2 and L1 penalties, and the bias of the divide-by-n variance.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Four cold shuttle flights out of four had O-ring distress. What does maximum likelihood estimate for the chance of distress on a cold flight, and why is that a problem?",
+      "options": [
+        { "id": "a", "text": "0.8, because the likelihood is largest where p equals the share of warm flights with distress" },
+        { "id": "b", "text": "0.5, because with so little data the estimator falls back to the middle" },
+        { "id": "c", "text": "Undefined, because the likelihood has no maximum with 4 observations" },
+        { "id": "d", "text": "Exactly 1.0, because the likelihood p^4 keeps rising until p = 1; nobody believes the chance is exactly 1, so a prior is needed" }
+      ],
+      "answer": ["d"],
+      "explanation": "The likelihood of 4 of 4 is p^4: 0.0625 at 0.5, 0.4096 at 0.8 and 1.0000 at 1, so the maximum is at 1.000 and the estimator trusts the 4 flights completely. (b) maximum likelihood has no pull towards the middle; only a prior does that. (a) the warm flights are a different group (3 of 19, 0.158) and play no role. (c) a maximum exists here (at the edge of the interval); the likelihood is genuinely without a maximum only when it keeps rising forever as a weight grows, as with separated classes."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Someone adds a Beta(2, 2) prior to the 4 cold flights out of 4. Where is the most probable p now (the MAP)?",
+      "options": [
+        { "id": "a", "text": "5/6 = 0.833, as if the prior were one extra distress flight and one extra clean flight" },
+        { "id": "b", "text": "0.5, the mean of the prior" },
+        { "id": "c", "text": "0.75, the posterior mean" },
+        { "id": "d", "text": "0.95, because the data has far more weight than a prior of two flights" }
+      ],
+      "answer": ["a"],
+      "explanation": "The MAP is (k + a - 1) / (n + a + b - 2) = (4 + 1) / (4 + 2) = 0.833. The prior's a - 1 imaginary hits and b - 1 imaginary misses are added to the data. (b) would be the answer with no data. (c) 0.75 is the posterior mean (k + a) / (n + a + b), a different summary of the same posterior. (d) the data does outweigh the prior eventually, but with only 4 flights the pull is large."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For the 19 flights launched at 65 F or above, 3 had distress. With a Beta(2, 2) prior, what is the MAP, and what does it say about the prior's pull?",
+      "options": [
+        { "id": "a", "text": "0.158, because a prior never changes an estimate with 19 observations" },
+        { "id": "b", "text": "4/21 = 0.190 against an MLE of 0.158: the pull is small because 19 flights outweigh two imaginary ones" },
+        { "id": "c", "text": "0.5, because Beta(2, 2) is centred at 0.5" },
+        { "id": "d", "text": "3/21 = 0.143, because the prior adds two imaginary clean flights" }
+      ],
+      "answer": ["b"],
+      "explanation": "(3 + 1) / (19 + 2) = 4/21 = 0.190. The MLE is 3/19 = 0.158, so the estimate moved by only 0.03, against 0.167 for the 4 cold flights. (c) ignores the data. (d) adds both imaginary flights to the denominator but not the imaginary hit. (a) a prior always moves the estimate a little; it just matters less as data grows."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "You believe distress after cold launches is at most 90% likely. With a Beta(a, a) prior and 4 of 4 observed, the MAP is (3 + a) / (2 + 2a). Which is the smallest whole number a that puts the MAP below 0.9?",
+      "options": [
+        { "id": "a", "text": "a = 3, which gives 0.750" },
+        { "id": "b", "text": "a = 1, which gives 0.875" },
+        { "id": "c", "text": "a = 2, which gives 0.833" },
+        { "id": "d", "text": "a = 5, which gives 0.667" }
+      ],
+      "answer": ["c"],
+      "explanation": "Requiring (3 + a) / (2 + 2a) < 0.9 gives 3 + a < 1.8 + 1.8a, so a > 1.5. The smallest whole number is 2, with a MAP of 0.833. (b) a = 1 is a flat prior and gives 4/4 = 1.0, not 0.875, so it adds nothing. (a) and (d) also satisfy the condition but are not the smallest."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With a Beta(2, 2) prior the MAP for 4 of 4 is 0.833. If the same rate had been seen on ten times the data (40 of 40), what happens to the MAP under the same prior?",
+      "options": [
+        { "id": "a", "text": "It falls to 0.5, because more data pulls the estimate back to the prior" },
+        { "id": "b", "text": "It stays at 0.833, because a prior fixes the estimate" },
+        { "id": "c", "text": "It becomes exactly 1.0, because the data outweighs the prior completely" },
+        { "id": "d", "text": "It rises to 0.976 (41/42): the prior is worth a fixed number of imaginary trials and the data soon outweighs it" }
+      ],
+      "answer": ["d"],
+      "explanation": "(40 + 1) / (40 + 2) = 0.976. The prior contributes the same two imaginary flights whatever the data size, so its share shrinks. (b) the MAP depends on k and n. (a) is the reverse of what happens. (c) the prior never disappears entirely at any finite n: the MAP only approaches 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A function computes the likelihood of 2,000 coin flips with `product = 1.0`, then `product *= 0.4 if x else 0.6` for every flip, and prints 0.0. What is the problem and the standard fix?",
+      "options": [
+        { "id": "a", "text": "The product of 2,000 probabilities underflows to 0.0; sum the logarithms instead (here -1346.02), which has its maximum in the same place" },
+        { "id": "b", "text": "Python integers overflow; use floats with more digits" },
+        { "id": "c", "text": "The flips must be shuffled before multiplying" },
+        { "id": "d", "text": "The probabilities 0.4 and 0.6 are wrong because they do not give a likelihood" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each factor is below 1, so the product of 2,000 of them is smaller than the smallest positive float and becomes 0.0. The logarithm is increasing, so maximising the sum of logs finds the same parameter; the sum is -1346.02 here, a perfectly good number. (d) the factors are fine. (b) the numbers are floats and the problem is underflow (too small), not overflow. (c) multiplication does not depend on order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A logistic regression of 'distress' on launch temperature gives a maximum-likelihood probability of 1.000 at 31 F. The coldest flight in the data is 53 F. What is the right way to read the 1.000?",
+      "options": [
+        { "id": "a", "text": "It proves that every launch below 53 F fails" },
+        { "id": "b", "text": "It is an extrapolation 22 degrees beyond the data, a property of the fitted curve; a prior does not fix it, because it changes the answer (0.836 to 0.999 across priors) by assumption and not by information" },
+        { "id": "c", "text": "It is a measured fact, because the model fits the 23 flights well" },
+        { "id": "d", "text": "It is a numerical error that disappears with more optimiser iterations" }
+      ],
+      "answer": ["b"],
+      "explanation": "No flight in the data was colder than 53 F, so the curve is being extended into territory with no observations. The MAP curves with prior standard deviations 0.5, 1, 2 and 4 say 0.836, 0.983, 0.998 and 0.999 at 31 F: different assumptions, not more information. (c) fitting well inside the data says nothing about outside it. (a) a probability of 1.000 from a curve is not a proof about any particular launch. (d) the optimiser converged; the value is what the fitted curve says."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the lesson's logistic fit, the slope per 10 F of launch temperature is -2.322 (log odds). By what factor do the odds of distress change for a launch that is 10 F colder?",
+      "options": [
+        { "id": "a", "text": "Multiplied by about 0.098 (exp(-2.322))" },
+        { "id": "b", "text": "Multiplied by about 2.3" },
+        { "id": "c", "text": "Multiplied by about 10.2 (exp(2.322))" },
+        { "id": "d", "text": "Increased by 2.322 percentage points" }
+      ],
+      "answer": ["c"],
+      "explanation": "The slope is the change in log odds per 10 F of warmth, so a launch that is 10 F colder adds 2.322 to the log odds, which multiplies the odds by exp(2.322) = 10.2. (b) reads the log-odds slope as an odds ratio. (a) is the factor for 10 F warmer, the wrong direction. (d) a logistic slope is not a change in percentage points."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Fitting a logistic regression of setosa against versicolor on petal length (setosa 1.0 to 1.9 cm, versicolor 3.0 to 5.1 cm), statsmodels prints a slope of 39.1, a log-likelihood of -0.000000, 'converged: False' and a PerfectSeparationWarning. What happened?",
+      "options": [
+        { "id": "a", "text": "The model found the true slope, 39.1, with a perfect fit" },
+        { "id": "b", "text": "The learning rate was too large" },
+        { "id": "c", "text": "The data are too noisy for the model to converge" },
+        { "id": "d", "text": "The classes are completely separated, so the likelihood keeps rising as the slope grows; the optimiser stopped for lack of patience, not at a maximum" }
+      ],
+      "answer": ["d"],
+      "explanation": "With a gap between the classes, scaling the weights up always improves the fit a little, so the log-likelihood approaches 0 as the slope goes to infinity and no maximum exists. (a) 39.1 is where the iterations stopped, not an estimate of anything. (c) the classes are perfectly clean, not noisy: that is the cause. (b) statsmodels uses a Newton-type method here, and the failure is in the problem, not in a step size."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "scikit-learn's L2 penalty on the same separated data (penalty alpha = 1 / C, where C is the prior variance) gives a slope of 0.47 at C = 0.01, 2.90 at C = 1, 9.95 at C = 1000 and 16.76 at C = 100,000. What is the practical lesson?",
+      "options": [
+        { "id": "a", "text": "A bigger weight always fits a little better, so the answer is decided by the prior and not by the data; a penalty gives the problem a finite answer" },
+        { "id": "b", "text": "The slope converges to 2.90, the value at a prior variance of 1" },
+        { "id": "c", "text": "A wider prior always means a more accurate model on new data" },
+        { "id": "d", "text": "The correct slope is about 16.76 because it has the highest log-likelihood" }
+      ],
+      "answer": ["a"],
+      "explanation": "The log-likelihood climbs from -42.195446 to -0.000297 and never reaches 0, while the slope keeps growing: there is no data-determined answer. That is why regularised logistic regression is the default. (d) it is simply the value at that prior; a wider prior gives a larger one. (b) the slope does not converge, it grows with C. (c) the lesson says nothing of the kind, and a wider prior is a weaker constraint."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "scikit-learn's LogisticRegression takes alpha = 1 / s^2 for a Gaussian prior N(0, s^2) on the slope. With a prior standard deviation of 2, what value of alpha reproduces that MAP fit (intercept unpenalised)?",
+      "options": [
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "0.25" },
+        { "id": "c", "text": "2" },
+        { "id": "d", "text": "0.5" }
+      ],
+      "answer": ["b"],
+      "explanation": "alpha = 1 / s^2 = 1 / 4 = 0.25. (d) is 1 / s, forgetting to square. (c) is s itself. (a) is s squared, the variance, not its inverse; a larger prior variance means a weaker penalty, not a stronger one. The lesson checks that alpha = 1 (s = 1) gives the same intercept -1.0013 and slope -1.2914 as minimising the negative log posterior directly."
+    },
+    {
+      "id": "q12",
+      "type": "multiple",
+      "text": "Which pairings of a prior on the weights and a penalty are right? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A Gaussian prior gives an L1 penalty, because both shrink weights" },
+        { "id": "b", "text": "A zero-mean Gaussian prior gives an L2 (ridge) penalty" },
+        { "id": "c", "text": "A Laplace prior gives an L1 (lasso) penalty" },
+        { "id": "d", "text": "A flat prior gives the unpenalised maximum-likelihood fit" }
+      ],
+      "answer": ["b","c","d"],
+      "explanation": "The log of a Gaussian density is a squared term (L2), the log of a Laplace density is an absolute value (L1), and a flat prior adds a constant to the log posterior, so the MAP equals the MLE. (a) is wrong: both shrink, but the shape of the penalty, and therefore whether weights are set exactly to zero, differs; only the L1 penalty produced exact zeros in the lesson's run."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Two of 20 features are nearly copies (feature 5 is 95% of feature 0 plus noise; true weights 3 and 0). The lesson's run gives weights of -8.4866 and 12.1367 for maximum likelihood, 1.6078 and 1.4074 for ridge, and 2.8835 and 0.0 for lasso. Which statements are right? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Maximum likelihood splits the effect across the two copies with large opposite weights, because the data cannot tell them apart" },
+        { "id": "b", "text": "Ridge shares the weight between the two copies so that they sum to about the true 3" },
+        { "id": "c", "text": "The unregularised fit had the largest test error, which proves it is the worst model for prediction" },
+        { "id": "d", "text": "Lasso zeroed 15 of the 20 weights and the true model has 16 zeros, so it did not recover the exact sparsity pattern" }
+      ],
+      "answer": ["a","b","d"],
+      "explanation": "(a), (b) and (d) are the run's numbers. (c) is false: on the 40 test examples the test MSE was 0.2909 for maximum likelihood, 0.3768 for ridge and 0.3346 for lasso, so on this one draw the unregularised fit predicted best, although its weights were far from the truth. Collinear weights hurt when the collinearity breaks at prediction time or when you read the weights as effects."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A simulation draws many samples of n = 5 numbers from a normal distribution with true variance 1 and averages the maximum-likelihood variance estimate (dividing by n). What is the average, and why?",
+      "options": [
+        { "id": "a", "text": "About 0.80, because the estimator is biased low by the factor (n - 1) / n" },
+        { "id": "b", "text": "About 0.5, because the mean is estimated from the same data" },
+        { "id": "c", "text": "About 1.25, because dividing by n overshoots" },
+        { "id": "d", "text": "About 1.0, because maximum likelihood is unbiased" }
+      ],
+      "answer": ["a"],
+      "explanation": "The run gave 0.8006 for n = 5 (theory 0.8000), 0.4931 for n = 2 and 0.9658 for n = 30; dividing by n - 1 gave about 1 at every n. The sample mean is fitted to the same data, so deviations from it are smaller than deviations from the true mean. (d) maximum likelihood is consistent, not unbiased. (c) is the reciprocal and has the wrong direction. (b) is the answer for n = 2."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A click-through model has a categorical feature 'advertiser id'. One rare advertiser appears 20 times in the training data and all 20 impressions were clicked. The unregularised logistic regression's weight for that id keeps growing and the optimiser warns about convergence. What do you do?",
+      "options": [
+        { "id": "a", "text": "Trust the weight, because 20 of 20 is strong evidence of a 100% click rate" },
+        { "id": "b", "text": "Add an L2 penalty with its strength chosen by cross-validation, and/or merge rare ids into an 'other' bucket, and check the id is not leaking the label" },
+        { "id": "c", "text": "Remove the penalty from every other feature so the optimiser can adjust" },
+        { "id": "d", "text": "Train for more iterations until the weight settles" }
+      ],
+      "answer": ["b"],
+      "explanation": "The likelihood has no maximum for that weight (complete separation), so the optimiser pushes it towards infinity and the unpenalised standard errors are meaningless. A Gaussian prior (L2) keeps it finite, bucketing rare ids removes the problem at the source, and smoothing with a Beta prior gives a rate such as 21/22 instead of 20/20 = 1. (d) more iterations make the weight larger. (a) 20 of 20 does not establish 100%. (c) removing penalties makes it worse."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A matrix X^T X has 1.0 on the diagonal and 0.999 off it (eigenvalues 1.999 and 0.001). A ridge penalty of 0.05 times the identity is added (the MAP with a Gaussian prior). What is the new condition number?",
+      "options": [
+        { "id": "a", "text": "About 39.98 (1.999 / 0.05)" },
+        { "id": "b", "text": "About 1,999, because adding a multiple of the identity does not change eigenvalue ratios" },
+        { "id": "c", "text": "About 40.2 (2.049 / 0.051), down from 1,999" },
+        { "id": "d", "text": "About 0.05" }
+      ],
+      "answer": ["c"],
+      "explanation": "Adding 0.05 I shifts every eigenvalue up by 0.05: 2.049 and 0.051, and the ratio is 40.2, nearly 50 times better than 1,999. (b) shifting adds, it does not scale, so the ratio changes. (a) shifts only the small eigenvalue. (d) is the penalty, not a condition number. The lesson notes that the condition number is a worst-case bound on error amplification, not a forecast."
+    }
+  ]
+}
