@@ -1,0 +1,421 @@
+{
+  "title": "Geospatial features and geohashes",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/03-geospatial-features-distances-grids-and-geohashes/README.md",
+  "description": "Haversine distance by hand and checked against a published value, degrees that are not kilometres, distance-to-place and nearest-place features, a grid index, geohash encoding, and a cell average of the target computed inside the folds, all measured on a constructed city.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "One degree of latitude is about how many kilometres, and how long is one degree of longitude at latitude 60?",
+      "options": [
+        {
+          "id": "a",
+          "text": "111.2 km, and 55.6 km"
+        },
+        {
+          "id": "b",
+          "text": "111.2 km, and 111.2 km"
+        },
+        {
+          "id": "c",
+          "text": "55.6 km, and 111.2 km"
+        },
+        {
+          "id": "d",
+          "text": "85.18 km, and 85.18 km"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A degree of latitude is an arc of 6371.0088 x pi / 180 = 111.2 km everywhere. A degree of longitude is 111.2 km times the cosine of the latitude, and cos 60 degrees is 0.5, so 55.6 km. (b) is true only at the equator. (c) swaps the two. (d) 85.18 km is a degree of longitude at latitude 40, not both at 60."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why do you convert latitude and longitude to radians before calling sin and cos in a haversine function?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The trigonometric functions of NumPy and the standard library take radians, so degrees give a wrong number with no error"
+        },
+        {
+          "id": "b",
+          "text": "Radians make the answer come out in kilometres"
+        },
+        {
+          "id": "c",
+          "text": "Degrees would raise an exception"
+        },
+        {
+          "id": "d",
+          "text": "Radians remove the need for an Earth radius"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In the lesson, handing degrees to the formula printed 18225.3 km for a pair that is 6161.6 km apart, and no exception. (b) the unit of the answer comes from the radius. (c) it is the silent wrong answer that makes this a trap. (d) the radius is still needed: distance = R times the angle."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The White House (38.898, -77.037) and the Eiffel Tower (48.858, 2.294) are 6161.6 km apart with a sphere of radius 6371.2 km. What does the WGS84 ellipsoid give, and what does that say about the sphere?",
+      "options": [
+        {
+          "id": "a",
+          "text": "6177.45 km, so the sphere is about 0.26% short"
+        },
+        {
+          "id": "b",
+          "text": "6161.6 km, so the sphere is exact"
+        },
+        {
+          "id": "c",
+          "text": "6000.0 km, so the sphere is 2.7% long"
+        },
+        {
+          "id": "d",
+          "text": "6177.45 km, so the sphere is about 2.6% short"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "pyproj's Geod gave 6177.45 km, the value on Wikipedia's page. The difference with the sphere's 6161.4 km (mean radius) is about 16 km, 16 / 6177 = 0.26%. (b) ignores that the Earth is flattened. (c) is not what the ellipsoid gave. (d) has the right distance and a decimal point in the wrong place."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Two homes at latitude -16, one at longitude 179.9 and one at -179.9, are about 21 km apart.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True. Haversine gives 21.4 km, because the sine of half the longitude difference is the same either way round. As plain numbers the longitudes are 359.8 degrees apart, and a distance computed from them directly gave 38458.1 km."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the constructed city a linear model on latitude, longitude and floor area scored a held-out R-squared of 0.405. What happened when the distance to the centre and then to the nearest stop were added?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rose to 0.832 and then 0.866"
+        },
+        {
+          "id": "b",
+          "text": "It stayed near 0.405, because latitude and longitude already contain the distance"
+        },
+        {
+          "id": "c",
+          "text": "It rose to 0.99 in both cases"
+        },
+        {
+          "id": "d",
+          "text": "It fell, because a distance duplicates the two coordinates"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The two coordinates enter a linear model as a tilted plane, which cannot express a price that falls with distance from the middle: the distance column gave 0.832 and the nearest stop 0.866 (mean of five cities). (b) is the claim the measurement refutes. (c) the price also has noise and a district effect, so 0.99 is out of reach. (d) a linear model does not get worse from a more useful column."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "Which statements about boosted trees on the same columns are supported by the lesson? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "On raw latitude, longitude and area they already scored 0.858"
+        },
+        {
+          "id": "b",
+          "text": "The distance to the centre added only about 0.004 for them"
+        },
+        {
+          "id": "c",
+          "text": "The distance to the nearest stop added about 0.024 for them"
+        },
+        {
+          "id": "d",
+          "text": "They gain nothing from any distance feature, so the distances are only for linear models"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "The table gives 0.858, 0.862 and 0.886 for boosted trees. (d) is false: the nearest-stop distance moved them from 0.862 to 0.886, because the price depends on a stop a few hundred metres away, which rectangles of the whole map see badly."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "A distance to a fixed place needs to be computed inside the cross-validation folds, like a target encoding.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. A distance to a fixed place (or a fixed table of places) is a function of the row's own coordinates and uses no label, so it cannot leak the label and needs no fold. A cell average of the target is a different matter: it does use labels."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A grid index for the nearest stop scans a ring of cells, then the next ring, and stops when it can prove no unscanned place is closer. In the lesson, how many distance evaluations did it take for 8,000 homes and 30,000 stops, against brute force?",
+      "options": [
+        {
+          "id": "a",
+          "text": "144,173, against 240,000,000, with answers identical to brute force"
+        },
+        {
+          "id": "b",
+          "text": "240,000,000, the same as brute force, but faster per evaluation"
+        },
+        {
+          "id": "c",
+          "text": "144,173, with answers within 1 km of brute force"
+        },
+        {
+          "id": "d",
+          "text": "About 8,000, one per home"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The grid index used 144,173 evaluations, 1,665 times fewer than the 240 million of brute force, and the largest difference from the brute-force answers was 0.00e+00. (b) is the cost of the unindexed search. (c) the stopping rule makes the answer exact, not approximate. (d) each home scans at least its own cell and its neighbours, so several evaluations."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does a geohash do with a latitude and longitude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Halves the longitude and latitude ranges alternately, writes a bit for each halving, and writes every five bits as one character"
+        },
+        {
+          "id": "b",
+          "text": "Rounds both coordinates to a fixed number of decimals and joins them"
+        },
+        {
+          "id": "c",
+          "text": "Hashes the pair with a cryptographic hash and keeps the first characters"
+        },
+        {
+          "id": "d",
+          "text": "Projects the point onto a flat map and numbers the squares from the top left"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "That is the algorithm of Section 4: the first bit asks which half of the longitude range, the second which half of the latitude range, and so on; 15 bits for 57.64911, 10.40744 gave 110100010010101, which is u4p. (b) and (d) are other grid schemes. (c) a cryptographic hash would scramble neighbours, while a geohash keeps nearby points in similar strings."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Two homes 14 metres apart, on either side of longitude 0, had the geohashes gcpuzzrc and u10hbp21. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nearby points can have no shared prefix, because a cell boundary separates them"
+        },
+        {
+          "id": "b",
+          "text": "The geohash encoder has a bug"
+        },
+        {
+          "id": "c",
+          "text": "Geohash prefixes never indicate distance"
+        },
+        {
+          "id": "d",
+          "text": "The homes are in different countries"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A shared prefix means the points are close, but the reverse does not hold: a point just across a cell edge starts a different string. (b) the encoder matched Wikipedia's examples and the pygeohash package on 25,000 of 25,000 pairs. (c) goes too far: two homes 852 m apart shared 5 of 6 characters. (d) nothing about countries follows from a 14 m gap."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The law of cosines for distance gave 0.0000 m for two points 0.01 m apart. Why, and what did haversine give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The cosine of such a small angle is within rounding of 1, so the arccosine returns 0; haversine gave 0.0100"
+        },
+        {
+          "id": "b",
+          "text": "The formula only works above one kilometre by definition; haversine gave 0.0000 as well"
+        },
+        {
+          "id": "c",
+          "text": "Latitude 40 is outside its range; haversine gave 0.0100"
+        },
+        {
+          "id": "d",
+          "text": "A bug in the program; haversine gave 0.0000"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For a hundredth of a metre the cosine of the angle differs from 1 by far less than a 64-bit float can store, so arccos(1) = 0. Haversine computes the small quantity directly and gave 0.0100. (b) it works in algebra and fails in floating point. (c) the latitude is not the issue. (d) the same program gave the right answer with haversine."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "At geohash length 7 the lesson's constructed city had 5,313 cells and 1.1 homes per cell. A cell mean computed from all training rows before cross-validation scored an R-squared of 0.895. What did the test homes give for the encoder fitted inside the folds?",
+      "options": [
+        {
+          "id": "a",
+          "text": "About 0.41, far below 0.895"
+        },
+        {
+          "id": "b",
+          "text": "About 0.89, the same"
+        },
+        {
+          "id": "c",
+          "text": "About 0.65"
+        },
+        {
+          "id": "d",
+          "text": "Slightly above 0.895"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The test homes gave 0.408 (0.388 inside the folds). With 1.1 homes per cell, a home's own price was most of its cell mean, so the leaky score measured the label itself. (b) would mean the encoding was honest, which it was not. (c) and (d) are not what the run printed."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "Which are good habits when you average the target by geohash cell? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Compute the average inside the folds, as with any target encoding"
+        },
+        {
+          "id": "b",
+          "text": "Count the homes per cell, and distrust cells with one or two"
+        },
+        {
+          "id": "c",
+          "text": "Choose the cell length by cross-validation instead of taking the finest one"
+        },
+        {
+          "id": "d",
+          "text": "Prefer the finest cell, because a more local average is always a better feature"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Honest scores rose from 0.630 (length 4) to 0.824 (length 5) and then fell to 0.756 (length 6) and 0.408 (length 7) on test homes, so finer was not better. (d) is the belief the leaky scores 0.826, 0.824, 0.895 would have supported."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A linear model fitted on the homes of the lesson's city predicted -818.9 for a flat 68 km from the centre, while every training home was within 26 km. What is the right fix in a service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check that the coordinates fall inside the area the model was fitted on, and reject or flag the request otherwise"
+        },
+        {
+          "id": "b",
+          "text": "Clip the prediction at zero and return it"
+        },
+        {
+          "id": "c",
+          "text": "Retrain with more trees"
+        },
+        {
+          "id": "d",
+          "text": "Convert the coordinates to radians"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A model that is linear in kilometres extends its line without warning; the lesson's check rejected the request with 'the homes it was fitted on are within 26 km'. (b) hides the problem and returns a wrong price. (c) the model has no trees. (d) the distance already used radians inside; the problem is extrapolation."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Random five-fold cross-validation on boosted trees scored 0.855 and folds cut by geohash length 4 scored 0.385. Which should you report for a model that must price homes in districts it has never seen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.385, the score from whole areas held out"
+        },
+        {
+          "id": "b",
+          "text": "0.855, because it is higher"
+        },
+        {
+          "id": "c",
+          "text": "The average of the two"
+        },
+        {
+          "id": "d",
+          "text": "Neither: spatial data cannot be validated"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Random folds leave each validation home's neighbours in the training folds. Block folds imitate a new district. Report the one that matches the deployment, and say which it is. (b) rewards the wrong question. (c) mixes two different questions. (d) it can be validated; the split just has to match the use."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "The haversine distance on a sphere is accurate enough for a billing distance that must match a surveyed value to the metre.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False. Against the WGS84 ellipsoid the sphere was between 0.36% too short and 0.56% too long for pairs about 30 km apart: up to about 170 m over 30 km. That is small for a model feature and too large for a legal or billing distance, where an ellipsoidal library such as pyproj is the tool."
+    }
+  ]
+}
