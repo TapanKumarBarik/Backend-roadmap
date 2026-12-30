@@ -661,7 +661,9 @@ What the run above shows:
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### The Context: Black Friday Real-Time Notification Optimization
 During Black Friday peak trading in November 2023, an e-commerce platform with 45 million active consumers activated an automated contextual bandit routing engine to personalize promotional messaging. 

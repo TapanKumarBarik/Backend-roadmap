@@ -49,7 +49,9 @@ In this Capstone, you will construct an end-to-end, production-grade Customer Ch
 
 ---
 
-## Real-World Case Study / Production Incident Post-Mortem
+## A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### The Incident: The \$2.4M Retention Budget Burn: Target Leakage and Blanket 20% Discounting Incident
 
