@@ -5,7 +5,7 @@
 const divisors = () => import('./widgets/divisorScan.js');
 
 // The groups of styles a piece can ask for (`export const SHEET`), one file per group of lectures; mount.js has the files, pieces.test.js checks the two lists agree.
-export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik', 'genaip', 'genair', 'genaiq', 'genais', 'genait', 'genaiu', 'genaiv', 'genaiw', 'genaix', 'genaiy'];
+export const SHEET_NAMES = ['complexity', 'arrays', 'prefix', 'matrix', 'maths', 'sorting', 'approach', 'hashing', 'strings', 'recursion', 'lists', 'ml', 'genai', 'genaif', 'genaib', 'genaic', 'genaii', 'genaig', 'genaie', 'genaid', 'genaih', 'genaij', 'genail', 'genaim', 'genain', 'genaio', 'genaik', 'genaip', 'genair', 'genaiq', 'genais', 'genait', 'genaiu', 'genaiv', 'genaiw', 'genaix', 'genaiy', 'genaiz', 'genaiaa'];
 
 export const PIECES = {
   'cache-budget': () => import('./widgets/cacheBudget.js'),
@@ -245,6 +245,14 @@ export const PIECES = {
   'genai-swiglu': () => import('./widgets/genaiSwiglu.js'),
   'genai-norm': () => import('./widgets/genaiNorm.js'),
   'genai-moe-router': () => import('./widgets/genaiMoeRouter.js'),
+  'genai-ma-board': () => import('./widgets/genaiMaBoard.js'),
+  'genai-ma-vote': () => import('./widgets/genaiMaVote.js'),
+  'genai-ma-shapes': () => import('./widgets/genaiMaShapes.js'),
+  'genai-ma-spawn': () => import('./widgets/genaiMaSpawn.js'),
+  'genai-ma-chain': () => import('./widgets/genaiMaChain.js'),
+  'genai-ma-waves': () => import('./widgets/genaiMaWaves.js'),
+  'genai-ma-pingpong': () => import('./widgets/genaiMaPingPong.js'),
+  'genai-ma-handoff': () => import('./widgets/genaiMaHandoff.js'),
   'genai-rag-bm25': () => import('./widgets/genaiRagBm25.js'),
   'genai-rag-fusion': () => import('./widgets/genaiRagFusion.js'),
   'genai-rag-budget': () => import('./widgets/genaiRagBudget.js'),

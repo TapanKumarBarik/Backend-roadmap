@@ -43,7 +43,9 @@ const SHEETS = {
   genaiv: () => import('../../styles/play-genai-v.css'),
   genaiw: () => import('../../styles/play-genai-w.css'),
   genaix: () => import('../../styles/play-genai-x.css'),
-  genaiy: () => import('../../styles/play-genai-y.css')
+  genaiy: () => import('../../styles/play-genai-y.css'),
+  genaiz: () => import('../../styles/play-genai-z.css'),
+  genaiaa: () => import('../../styles/play-genai-aa.css')
 };
 
 /**
