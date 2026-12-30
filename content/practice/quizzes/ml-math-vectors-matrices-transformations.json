@@ -1,0 +1,241 @@
+{
+  "title": "Vectors, matrices and linear maps",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/00-vectors-matrices-and-linear-transformations/README.md",
+  "description": "Matrices as functions: columns as images of basis vectors, composition order, determinant and rank, projections, rows against columns in NumPy, and units as diagonal matrices.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What do the columns of a 2 by 2 matrix A tell you about the function x -> A x?",
+      "options": [
+        { "id": "a", "text": "Which samples of the data set belong to which class" },
+        { "id": "b", "text": "The two eigenvalues of A, in order" },
+        { "id": "c", "text": "Where the basis vectors e1 and e2 are sent: A x is x1 times column 1 plus x2 times column 2" },
+        { "id": "d", "text": "The output for the input (1, 1) and the input (-1, -1)" }
+      ],
+      "answer": ["c"],
+      "explanation": "A linear function is fixed by where it sends the basis vectors, and those images are the columns, so every output is a combination of the columns with the input's entries as weights. (a) confuses a matrix with a table of samples. (b) is false: eigenvalues are not read off the columns. (d) is not what columns are."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A = [[3, 1], [0, 2]] and x = (2, -1). What is A @ x?",
+      "options": [
+        { "id": "a", "text": "(5, 2)" },
+        { "id": "b", "text": "(5, -2)" },
+        { "id": "c", "text": "(7, -2)" },
+        { "id": "d", "text": "(6, -2)" }
+      ],
+      "answer": ["b"],
+      "explanation": "By columns: 2 x (3, 0) + (-1) x (1, 2) = (6, 0) + (-1, -2) = (5, -2). By rows: 3 x 2 + 1 x (-1) = 5 and 0 x 2 + 2 x (-1) = -2. (d) forgets the -1 contribution to the first entry. (c) adds it with the wrong sign. (a) drops the sign of the second entry."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "S = diag(2, 1) doubles the first coordinate, and R = [[0, -1], [1, 0]] rotates the plane a quarter turn counterclockwise. What is R @ S @ x for x = (1, 1)?",
+      "options": [
+        { "id": "a", "text": "(-1, 1): the stretch is ignored" },
+        { "id": "b", "text": "(1, 2): no rotation is applied" },
+        { "id": "c", "text": "(-2, 1): the rotation happens first, giving (-1, 1), and then the stretch" },
+        { "id": "d", "text": "(-1, 2): the stretch happens first, giving (2, 1), and then the rotation" }
+      ],
+      "answer": ["d"],
+      "explanation": "Products are read right to left, so S acts first: S x = (2, 1). Then R sends (a, b) to (-b, a), giving (-1, 2). (c) is S @ R @ x, the other order, which is a different matrix. (b) and (a) leave out one of the two transformations."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A = [[2, 1], [4, 2]] has determinant 0. What does that tell you?",
+      "options": [
+        { "id": "a", "text": "Its rank is 1: it flattens the plane onto a line, sends some directions (for example (1, -2)) to zero, and cannot be inverted" },
+        { "id": "b", "text": "It leaves all areas unchanged, so it is a rotation" },
+        { "id": "c", "text": "It is the zero matrix" },
+        { "id": "d", "text": "It is invertible, but the inverse has determinant 0 too" }
+      ],
+      "answer": ["a"],
+      "explanation": "The second column (1, 2) is half of the first (2, 4), so there is one independent direction, and A (1, -2) = (2 - 2, 4 - 4) = (0, 0). Two inputs that differ along (1, -2) give the same output, so nothing can recover them. (b) describes determinant 1. (c) is false: it has nonzero entries. (d) is false: a determinant of 0 means no inverse exists."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "u = (3, 4) / 5 is a unit vector and P = u u^T projects onto the line through u. What is P @ (5, 0)?",
+      "options": [
+        { "id": "a", "text": "(3, 4)" },
+        { "id": "b", "text": "(5, 0)" },
+        { "id": "c", "text": "(0.6, 0.8)" },
+        { "id": "d", "text": "(1.8, 2.4)" }
+      ],
+      "answer": ["d"],
+      "explanation": "P x = (u . x) u, and u . (5, 0) = 3, so P x = 3 x (0.6, 0.8) = (1.8, 2.4). (a) forgets that u was divided by 5. (b) would mean x is already on the line, which it is not. (c) is u itself, the projection of a vector with u . x = 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "X holds 500 samples with 4 features, one sample per row (shape (500, 4)). M has shape (3, 4) and maps 4 features to 3. Which expression applies M to every sample, and what shape does it give?",
+      "options": [
+        { "id": "a", "text": "X @ M.T, shape (500, 3)" },
+        { "id": "b", "text": "X @ M.T, shape (3, 500)" },
+        { "id": "c", "text": "M @ X, shape (3, 500)" },
+        { "id": "d", "text": "X @ M, shape (500, 3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "With samples as rows, row i must become M @ X[i], which is X @ M.T: (500, 4) @ (4, 3) gives (500, 3). (d) fails: (500, 4) @ (3, 4) has mismatched inner sizes. (c) fails the same way: (3, 4) @ (500, 4). (b) has the right expression but the wrong shape."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A table has 1,000 rows (pairs). Each row must go through two 2 by 2 matrices, one after the other. Applying a 2 by 2 matrix to a pair takes 4 multiplications and multiplying two 2 by 2 matrices takes 8. How many multiplications does it take to multiply the matrices once and apply the product to every row?",
+      "options": [
+        { "id": "a", "text": "8,008" },
+        { "id": "b", "text": "4,008, against 8,000 for applying both matrices to each row" },
+        { "id": "c", "text": "4,000, because the product costs nothing" },
+        { "id": "d", "text": "16,000" }
+      ],
+      "answer": ["b"],
+      "explanation": "The product costs 8 once, then 4 per row: 8 + 4,000 = 4,008. Applying both matrices to every row costs 8 per row, which is 8,000. (a) pays for both the product and the two-matrix application. (c) forgets the 8. (d) doubles the slow way for no reason. The lesson shows the same ratio with 150 flowers: 608 against 1,200."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why is the model x -> W x + b with b nonzero not a linear map, and how is it turned into one matrix product?",
+      "options": [
+        { "id": "a", "text": "It is linear after all; the lesson only calls it affine for historical reasons" },
+        { "id": "b", "text": "It is not linear because W has more than one column; it is fixed by transposing W" },
+        { "id": "c", "text": "It sends 0 to b, not to 0; appending a 1 to the input and the column b to the matrix gives [W | b] times [x; 1]" },
+        { "id": "d", "text": "It is not linear because b is a vector; replacing b by its norm fixes it" }
+      ],
+      "answer": ["c"],
+      "explanation": "A linear map must send 0 to 0; with b it does not, so the model is affine. The column of ones turns the shift into one more weight, which is why regression design matrices have a column of ones. (b) and (d) invent causes with no connection to the property. (a) denies a real difference: linear maps respect sums and scalings, affine ones do not."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A feature table has three columns a, b and c = a + b (shape (100, 3)). What are its rank and the dimension of the null space of the table, viewed as a map from 3 coefficients to 100 predictions?",
+      "options": [
+        { "id": "a", "text": "Rank 2 and a null space of dimension 1, because rank plus nullity equals the 3 columns" },
+        { "id": "b", "text": "Rank 2 and a null space of dimension 2" },
+        { "id": "c", "text": "Rank 1 and a null space of dimension 2" },
+        { "id": "d", "text": "Rank 3 and a null space of dimension 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "Only a and b are independent, so the rank is 2; the coefficients (1, 1, -1) give a + b - c = 0 on every row, a null direction. Rank plus nullity is the number of columns, 3, so the nullity is 1. (d) ignores the redundant column. (c) understates the rank. (b) breaks the rank-nullity sum (2 + 2 is 4)."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A data scientist wants to apply B = [[1, 2], [3, 4]] to every row of X = [[1, 0], [0, 1], [2, 3]]. Row 3 of her result X @ B is (11, 16), while B @ (2, 3) is (8, 18). No error was raised. What is the fix?",
+      "options": [
+        { "id": "a", "text": "Use X * B, which multiplies the table by the matrix" },
+        { "id": "b", "text": "Use X @ B.T: row i then equals B @ X[i], and row 3 becomes (8, 18)" },
+        { "id": "c", "text": "Use B @ X, which applies B to the whole table" },
+        { "id": "d", "text": "Nothing: X @ B and X @ B.T are the same because B is a square matrix" }
+      ],
+      "answer": ["b"],
+      "explanation": "X @ B computes B.T @ x for each row, which is why it silently gives (11, 16). Transposing B gives B @ x for each row. (c) fails or changes the meaning: with samples as rows the shapes only match by luck for a square X. (a) is an elementwise broadcast product. (d) is false: the two differ unless B is symmetric, and this one is not."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "With A = np.array([[2, 1], [0, 1]]) and v = np.array([3, 2]), what does A * v return?",
+      "options": [
+        { "id": "a", "text": "[6, 5], the same as v @ A" },
+        { "id": "b", "text": "An error, because the shapes (2, 2) and (2,) do not match" },
+        { "id": "c", "text": "[[6, 2], [0, 2]]: elementwise, column j multiplied by v[j]" },
+        { "id": "d", "text": "[8, 2], the same as A @ v" }
+      ],
+      "answer": ["c"],
+      "explanation": "`*` is elementwise with broadcasting, so v is stretched across the rows: 2 x 3, 1 x 2 in the first row and 0 x 3, 1 x 2 in the second. (d) is the matrix product, written `@`. (a) is v @ A, which treats v as a row. (b) is false: broadcasting makes the shapes compatible."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "np.linalg.inv on a projection matrix built from the unit vector (0.6, 0.8) returns entries around 1e16 and raises no error. What should you do before inverting a matrix in real code?",
+      "options": [
+        { "id": "a", "text": "Trust the result: an exception would have been raised if the matrix were singular" },
+        { "id": "b", "text": "Clip the returned entries to the range -1 to 1" },
+        { "id": "c", "text": "Round the matrix to two decimals so that the inverse becomes exact" },
+        { "id": "d", "text": "Check np.linalg.matrix_rank or the condition number, and use np.linalg.solve when you only need to solve a system" }
+      ],
+      "answer": ["d"],
+      "explanation": "The determinant came out as 5.3e-17 instead of exactly 0 because 0.6 and 0.8 have no exact binary form; only an exactly singular matrix such as [[1, 2], [2, 4]] raised LinAlgError. Rank or the condition number shows the problem. (a) is the trap. (b) hides the symptom, not the cause. (c) does not make a rank-1 matrix invertible."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A model in production gives plausible but systematically smaller predictions than in testing, about 0.22 of the right values, and nothing is logged. What is the most likely class of cause and the right fix?",
+      "options": [
+        { "id": "a", "text": "A unit mismatch at an interface (the ratio matches 1 / 4.45, pound-force against newton): declare the units, reject mismatches and convert at the boundary" },
+        { "id": "b", "text": "The data matrix has too many rows, so drop half of them" },
+        { "id": "c", "text": "Multiply the predictions by 4.45 in post-processing and leave the input as it is" },
+        { "id": "d", "text": "The model needs more layers, so retrain with more capacity" }
+      ],
+      "answer": ["a"],
+      "explanation": "A model is a function of numbers and cannot tell that their meaning changed; the lesson's simulation fed pound-force seconds to a model trained on newton seconds and got about 0.227 of the right predictions. (d) and (b) do not touch the input contract. (c) is a patch: the ratio was 0.227, not exactly 0.225, because the intercept and the other column were unchanged, so a constant factor is only approximate."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A user-embedding service and an item-embedding service score pairs with a dot product. After the item model is retrained alone, every score drops, no error is logged and both offline metrics are fine. A colleague proposes multiplying all scores by a constant. What is the better explanation and action?",
+      "options": [
+        { "id": "a", "text": "Dot products always drift over time, and a constant is the standard correction" },
+        { "id": "b", "text": "The two spaces are now in different bases, so the dot product mixes meanings; a constant restores the range but leaves the ranking wrong, so version embeddings together or align the spaces" },
+        { "id": "c", "text": "The user vectors are too short; pad them with zeros" },
+        { "id": "d", "text": "The offline metrics are wrong and should be recomputed" }
+      ],
+      "answer": ["b"],
+      "explanation": "Embeddings are defined only up to an invertible transformation, so independently retrained vectors have positions with different meanings even though the shapes match. A constant changes the size of the scores, not their order. (a) is not a property of dot products. (c) does not address the basis. (d) is unsupported: both models can be fine alone and wrong together."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "P = u u^T, where u is a unit vector in the plane, is the projection onto the line through u. Which statements are true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "Projecting twice changes nothing: P @ P equals P" },
+        { "id": "b", "text": "P is symmetric" },
+        { "id": "c", "text": "It sends every vector perpendicular to u to zero" },
+        { "id": "d", "text": "Its determinant is 0, so it has no inverse" },
+        { "id": "e", "text": "It preserves the length of every vector" }
+      ],
+      "answer": ["a","b","c","d"],
+      "explanation": "P is symmetric (u u^T equals its transpose), idempotent (u u^T u u^T = u (u^T u) u^T = u u^T for a unit u), singular, and its null space is the perpendicular direction. (e) is false: the projection shortens any vector that is not on the line, and sends perpendicular ones to length 0."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "A regression feature is changed from metres to kilometres, which is a diagonal matrix on the feature column, and the model is refitted. Which statements are true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "StandardScaler is a purely linear map with no shift" },
+        { "id": "b", "text": "The coefficient of that feature is multiplied by 1000" },
+        { "id": "c", "text": "The predictions do not change" },
+        { "id": "d", "text": "The standardized coefficient does not change" },
+        { "id": "e", "text": "The standardized coefficient is multiplied by 1000" }
+      ],
+      "answer": ["b","c","d"],
+      "explanation": "One kilometre is 1000 metres, so the coefficient per kilometre is 1000 times the coefficient per metre and the predictions stay the same; standardizing divides out the units, so the standardized coefficient stays the same. (e) contradicts that. (a) is false: StandardScaler subtracts the mean, which makes it an affine map, (X - mean) @ diag(1 / scale)."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "A 2 by 2 matrix with determinant 1 always preserves the lengths of vectors.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Determinant 1 keeps areas, not lengths. The shear [[1, 1], [0, 1]] has determinant 1 but sends (0, 1) to (1, 1), which is longer; its singular values are not 1. A rotation has determinant 1 and also preserves lengths, but the determinant alone does not guarantee it."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "The transpose of a product reverses the order: (A B)^T equals B^T A^T.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. For example, (A R)^T equals R^T A^T and not A^T R^T, which the lesson's workflow checks numerically; the shapes also show it, because (A B)^T has to map the output size back to the input size, which only B^T A^T does in general."
+    }
+  ]
+}

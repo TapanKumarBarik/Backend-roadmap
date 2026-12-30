@@ -1,0 +1,241 @@
+{
+  "title": "Norms, dot products and cosine",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/01-norms-dot-products-and-cosine-similarity/README.md",
+  "description": "L1, L2 and infinity norms, the dot product and the angle, projections, cosine against Euclidean distance, the two numerical guards, and why nearest neighbours lose contrast in high dimensions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For v = (3, -4, 12), what are the L1, L2 and L-infinity norms?",
+      "options": [
+        { "id": "a", "text": "19, 169 and 12" },
+        { "id": "b", "text": "11, 13 and 12" },
+        { "id": "c", "text": "13, 19 and 3" },
+        { "id": "d", "text": "19, 13 and 12" }
+      ],
+      "answer": ["d"],
+      "explanation": "L1 adds the absolute values: 3 + 4 + 12 = 19. L2 is sqrt(9 + 16 + 144) = sqrt(169) = 13. L-infinity is the largest absolute entry, 12. Note 12 <= 13 <= 19, the order every vector obeys. (b) adds the signed entries (3 - 4 + 12 = 11). (a) forgets the square root. (c) swaps the norms and picks the smallest entry."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The query is q = (4, 3). Candidate A = (8, 6) points exactly where q points but is twice as long; candidate B = (4, 2) is close but points slightly elsewhere. Which one does each measure rank first?",
+      "options": [
+        { "id": "a", "text": "Euclidean distance ranks B first (distance 1 against 5); cosine ranks A first (1.0 against about 0.984)" },
+        { "id": "b", "text": "Both rank B first, because B is the shorter vector" },
+        { "id": "c", "text": "Both rank A first, because A has the larger dot product" },
+        { "id": "d", "text": "Euclidean distance ranks A first, and cosine ranks B first" }
+      ],
+      "answer": ["a"],
+      "explanation": "The distance from q to A is |(4, 3)| = 5 and to B is |(0, 1)| = 1, so Euclidean picks B. The cosine of q and A is exactly 1 (same direction); with B it is 22 / (5 x 4.472) = 0.984, so cosine picks A. This disagreement is the point of the lesson: distance reacts to length, cosine ignores it. (c) and (b) assume the two measures agree. (d) has them backwards."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Two unit vectors have cosine similarity 0.28. What is the Euclidean distance between them?",
+      "options": [
+        { "id": "a", "text": "0.28, because unit vectors have distance equal to their cosine" },
+        { "id": "b", "text": "1.2, because the squared distance is 2 - 2 x 0.28 = 1.44" },
+        { "id": "c", "text": "0.72, because the distance is 1 - 0.28" },
+        { "id": "d", "text": "1.44, because the distance is 2 - 2 x 0.28" }
+      ],
+      "answer": ["b"],
+      "explanation": "For unit vectors, ||u - v||^2 = 1 + 1 - 2 cos(theta) = 2 - 2 cos(theta) = 1.44, so the distance is the square root, 1.2. (c) is the cosine distance, which is not the Euclidean distance. (d) forgets the square root. (a) has no basis; identical vectors have cosine 1 and distance 0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Split u = (5, 5) into a part along v = (3, 4) and a part perpendicular to v. What is the perpendicular part?",
+      "options": [
+        { "id": "a", "text": "(2, 1)" },
+        { "id": "b", "text": "(-0.8, 0.6)" },
+        { "id": "c", "text": "(0.8, -0.6)" },
+        { "id": "d", "text": "(4.2, 5.6)" }
+      ],
+      "answer": ["c"],
+      "explanation": "u . v = 35 and v . v = 25, so the parallel part is (35 / 25) v = 1.4 (3, 4) = (4.2, 5.6), and the perpendicular part is u minus that: (0.8, -0.6). Check: 0.8 x 3 + (-0.6) x 4 = 0. (d) is the parallel part. (b) has the sign reversed (u minus the part along v, not the part minus u). (a) does not satisfy the orthogonality check: 6 + 4 = 10."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For p = 0.5, the quantity (sum of |x_i|^p)^(1/p) is not a norm. Using e1 = (1, 0) and e2 = (0, 1), which rule fails and by how much?",
+      "options": [
+        { "id": "a", "text": "The triangle inequality: ||e1 + e2|| is (1 + 1)^2 = 4, which is more than ||e1|| + ||e2|| = 2" },
+        { "id": "b", "text": "None: p = 0.5 gives a perfectly good norm, only slower to compute" },
+        { "id": "c", "text": "Scaling: the value for 2 e1 is not twice the value for e1" },
+        { "id": "d", "text": "Non-negativity: the value of e1 is negative" }
+      ],
+      "answer": ["a"],
+      "explanation": "With p = 0.5, ||(1, 1)|| = (1 + 1)^(1/0.5) = 4, while the two parts have length 1 each: the direct road is longer than the detour. (d) is false: the value is 1. (c) is false: the formula does scale by |c| for every p. (b) is false: the triangle inequality fails for every p below 1, which is why the dashed unit curve bends inwards."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On handwritten digits, 1-nearest-neighbour accuracy with Euclidean distance fell from 0.982 to 0.902 when each test image was multiplied by a random factor between 0.25 and 4, while cosine stayed at 0.980. Why?",
+      "options": [
+        { "id": "a", "text": "Cosine uses more pixels than Euclidean distance" },
+        { "id": "b", "text": "Cosine ignores a vector's length, so scaling an image does not change its direction; Euclidean distance reacts to the changed length" },
+        { "id": "c", "text": "Scaling the test images changed their labels" },
+        { "id": "d", "text": "Euclidean distance cannot be computed for scaled images" }
+      ],
+      "answer": ["b"],
+      "explanation": "Multiplying a vector by c > 0 leaves its cosine with any other vector unchanged but moves the point, so distances to the training images change; a factor range of 16 between the extremes is large compared with the narrow spread of the original image lengths (46.8 to 76.9). (a) is false: both use all 64 pixels. (c) is false: only the brightness changed. (d) is false: the distances are computed, just misleading."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Word counts: a = (2, 0, 1), b = (4, 0, 2) (the same text repeated twice) and d = (1, 1, 0). Which is nearer to a by Euclidean distance, and which by cosine?",
+      "options": [
+        { "id": "a", "text": "b by both measures, because it has the same words" },
+        { "id": "b", "text": "d by both measures, because it is shorter" },
+        { "id": "c", "text": "b by Euclidean distance and d by cosine" },
+        { "id": "d", "text": "By Euclidean distance d (1.73 against 2.24); by cosine b (cosine 1.0 against 0.63), which is what a search engine wants" }
+      ],
+      "answer": ["d"],
+      "explanation": "a - b = (-2, 0, -1) has length sqrt(5) = 2.24, and a - d = (1, -1, 1) has length sqrt(3) = 1.73, so distance prefers d. The cosine of a and b is 1 (same proportions) and of a and d is 2 / (sqrt(5) x sqrt(2)) = 0.63, so cosine prefers b. A longer document has bigger counts but the same topic, so cosine is the better answer for search. (a), (b) and (c) misstate one or both measures."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A function meant to return cosine similarity gives values such as 1.7 for some pairs. Cauchy-Schwarz says the true value must lie between -1 and 1. What is the most likely bug?",
+      "options": [
+        { "id": "a", "text": "The vectors were normalized twice" },
+        { "id": "b", "text": "Cosine similarity can legitimately reach 1.7 when the vectors are long" },
+        { "id": "c", "text": "It divides the dot product by the length of only one vector (or by a length that was not recomputed), so it is not the product of both lengths" },
+        { "id": "d", "text": "The vectors are float64 instead of float32" }
+      ],
+      "answer": ["c"],
+      "explanation": "Cosine is u . v divided by ||u|| times ||v||; leaving out one length gives a value that grows with that vector's length and can pass 1. (d) does not change the range. (b) is false: the bound holds for any vectors, by Cauchy-Schwarz. (a) is harmless: normalizing an already unit vector leaves it unchanged."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A is a (50, 50) array of embeddings, one per row. Which line normalizes every row to length 1?",
+      "options": [
+        { "id": "a", "text": "A / np.linalg.norm(A, axis=0, keepdims=True)" },
+        { "id": "b", "text": "A / np.linalg.norm(A)" },
+        { "id": "c", "text": "A / np.linalg.norm(A, axis=1)" },
+        { "id": "d", "text": "A / np.linalg.norm(A, axis=1, keepdims=True)" }
+      ],
+      "answer": ["d"],
+      "explanation": "axis=1 gives one length per row and keepdims=True keeps shape (50, 1), so each row is divided by its own length. (c) gives shape (50,), which broadcasts along the last axis and divides each column j by the length of row j; for a square array it runs without an error and gives wrong numbers. (b) divides everything by one number (the Frobenius norm). (a) divides each column by its own length instead."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A cosine search over [item0, item1, item2] returns item 1 at rank 1 with score nan. Item 1 is an all-zero embedding from a failed job. Why does it win, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "Sorting always puts NaN last, so a different function is to blame" },
+        { "id": "b", "text": "argmax ignores NaN, so the bug is in the other items" },
+        { "id": "c", "text": "0 / 0 gives NaN and NumPy's argmax treats NaN as the largest value; floor the length with a small epsilon or drop zero vectors at ingestion" },
+        { "id": "d", "text": "The zero vector is closest to everything, so it truly is the best match" }
+      ],
+      "answer": ["c"],
+      "explanation": "The naive cosine divides by a length of 0, and argmax returns the NaN item; scikit-learn's cosine_similarity instead scores a zero vector as 0. A floor such as np.maximum(norm, 1e-12), or filtering zero vectors when indexing, keeps it from winning. (d) is wrong: it has no direction, so no similarity is defined. (b) is the opposite of NumPy's behaviour. (a) is false: the lesson's sorted list put the NaN between real scores."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A guard treats any vector whose np.linalg.norm is 0.0 as 'no direction' and skips it. A float32 vector has two entries of 1e-25. What goes wrong, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "Nothing: 1e-25 is exactly zero in float32" },
+        { "id": "b", "text": "norm squares the entries (1e-50 is below the smallest float32), returns 0.0 for a real nonzero vector, and the guard drops it; use float64 or math.hypot, which rescales" },
+        { "id": "c", "text": "norm returns inf, so the guard would skip it for the opposite reason" },
+        { "id": "d", "text": "The vector is correctly skipped, since a length of 1e-25 means it is zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "1e-25 is a perfectly good float32, but its square is not, so the sum of squares underflows to 0; the true length is 1.4142e-25. math.hypot divides by the largest entry before squaring, so it never forms the tiny square. (a) is false: float32 reaches about 1e-38 normally and 1.4e-45 for subnormals. (c) describes entries near 1e25, which overflow. (d) is a tiny but real vector, not a zero one."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A vector index supports only the inner (dot) product, and you want results ranked by cosine similarity. What should you do?",
+      "options": [
+        { "id": "a", "text": "Normalize every stored vector to length 1 once at index time (guarding zero vectors): the dot product then equals the cosine" },
+        { "id": "b", "text": "Normalize only the longest vectors" },
+        { "id": "c", "text": "Switch to Chebyshev distance, which ignores length" },
+        { "id": "d", "text": "Nothing: the dot product always gives the same ranking as cosine" }
+      ],
+      "answer": ["a"],
+      "explanation": "For unit vectors the dot product is the cosine, and ranking by dot product, by cosine and by Euclidean distance are the same ranking. (d) is false: a long vector scores high on a raw dot product whatever its direction. (c) is false: Chebyshev distance depends on length. (b) leaves the other vectors with arbitrary lengths."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "After a retraining, a dot-product recommender shows popular items in almost every list and niche items vanish, with unchanged offline accuracy. A colleague proposes cosine similarity. What do you check first?",
+      "options": [
+        { "id": "a", "text": "Whether the data set has too many rows" },
+        { "id": "b", "text": "Nothing: switching to cosine is always safe" },
+        { "id": "c", "text": "Whether Euclidean distance is a norm" },
+        { "id": "d", "text": "The distribution of embedding lengths before and after, and how item length correlates with popularity, then compare a ranking metric under both rules on held-out data" }
+      ],
+      "answer": ["d"],
+      "explanation": "The dot product is length x length x cosine, so long item vectors are boosted for every user, and a retraining can change how much length varies. Cosine removes that boost but also any useful information the model stored in length (confidence, quality), so it is a change of scoring rule to be tested on the metric that matters. (b) skips that test. (a) and (c) are unrelated to the symptom."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On 1,000 uniform random points, the median relative contrast (farthest minus nearest, divided by nearest) of Euclidean distance falls from about 75.7 in 2 dimensions to 0.117 in 1,000. On real handwritten-digit pixels it falls only from about 12.5 (8 pixels) to 3.2 (64 pixels). What explains the difference?",
+      "options": [
+        { "id": "a", "text": "Digits are images, and distance concentration does not apply to images" },
+        { "id": "b", "text": "Euclidean distance is not used on real data" },
+        { "id": "c", "text": "Digit pixels are strongly correlated, so the data has far fewer independent directions than columns, and contrast depends on the independent directions" },
+        { "id": "d", "text": "The digits have only 10 classes, which removes the effect" }
+      ],
+      "answer": ["c"],
+      "explanation": "The number of columns is not the dimension that matters; random points have as many independent directions as columns, digit pixels do not. (a) is false: concentration is a property of the distances, and the lesson measures it on images. (d) is unrelated: the number of classes does not change how distances spread. (b) is false: the lesson computes Euclidean distance on both."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "In which situations does the lesson recommend cosine similarity (or normalizing and then using the dot product)? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "A recommender trained with dot-product scores, where length acts as popularity or confidence" },
+        { "id": "b", "text": "A rule that no feature may be off by more than epsilon" },
+        { "id": "c", "text": "Embeddings from a trained model, whose length is usually an artefact of training" },
+        { "id": "d", "text": "Images that differ in brightness but not in pattern" },
+        { "id": "e", "text": "Text counts or TF-IDF, where a longer document has bigger counts but the same topic" }
+      ],
+      "answer": ["c","d","e"],
+      "explanation": "Cosine is right when length is an artefact (document length, brightness, embedding norm). (a) is the case where you should not normalize, because the model uses the length. (b) is the Chebyshev case: the worst coordinate matters, and length matters too."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Two vectors are normalized to length 1. Which statements are then true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "The largest possible distance between two of them is 2 (opposite vectors)" },
+        { "id": "b", "text": "The dot product can be larger than 1" },
+        { "id": "c", "text": "The squared Euclidean distance equals 2 - 2 x cosine" },
+        { "id": "d", "text": "Cosine distance 1 - cos(theta) now satisfies the triangle inequality" },
+        { "id": "e", "text": "Ranking by dot product, by cosine and by Euclidean distance gives the same order" }
+      ],
+      "answer": ["a","c","e"],
+      "explanation": "Expanding ||u - v||^2 gives 2 - 2 cos(theta) for unit vectors, so all three rankings agree and the distance is at most sqrt(4) = 2. (b) is false: by Cauchy-Schwarz the dot product of unit vectors is at most 1. (d) is false: normalizing does not repair it; three unit vectors at 0, 45 and 90 degrees give 1.0 against 0.5858."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "Cosine distance, 1 - cos(theta), is a true metric, so it can safely be used in any index that relies on the triangle inequality.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Take unit vectors at 0, 60 and 120 degrees: the distance between the outer two is 1 - cos(120) = 1.5, but the two short steps add to 2 x (1 - 0.5) = 1.0. The angle itself, or the Euclidean distance of normalized vectors, does satisfy the inequality and should be used for such indexes."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Doubling every measurement of a flower, which keeps its shape, does not change its cosine similarity with another flower but does change its Euclidean distance from it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True. Scaling by a positive number does not change a vector's direction, so the cosine (0.9284 for the setosa and versicolor example) stays the same, while the doubled flower sits at a different point and its distance changes (4.004 to 5.412 in the lesson)."
+    }
+  ]
+}

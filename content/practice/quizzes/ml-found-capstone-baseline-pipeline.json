@@ -1,0 +1,241 @@
+{
+  "title": "Capstone: an honest baseline pipeline",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline/README.md",
+  "description": "The churn capstone: a column written after the outcome, duplicates, forward-in-time folds, calibration, a threshold from costs, slices, and what the eight checks do and do not catch.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the churn capstone, why must the model not use the cancellation_ticket column even though it predicts churn almost perfectly in the training file?",
+      "options": [
+        { "id": "a", "text": "It is an identifier like customer_id, and identifiers always leak the label" },
+        { "id": "b", "text": "It has too few distinct values to carry information about churn" },
+        { "id": "c", "text": "It is a categorical column, and logistic regression cannot use categorical columns" },
+        { "id": "d", "text": "It is written after the outcome (a customer opens it when asking to cancel), so at the moment of prediction it is empty and the model's best signal disappears" }
+      ],
+      "answer": ["d"],
+      "explanation": "A ticket exists for 93% of churners and 2% of the others, so in training it is almost the label itself; for a future customer nobody has asked to cancel yet, so it is always 0. (c) is false: it is a 0/1 column and any model can read it. (b) is false: it is far too informative, which is the problem. (a) is wrong: it is not an identifier; the issue is timing, not uniqueness."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A retention call costs 1 and a churner nobody called costs 25. If the probabilities are well calibrated, at what probability should the rule start calling a customer?",
+      "options": [
+        { "id": "a", "text": "0.038, because the rule is 1 / (25 + 1)" },
+        { "id": "b", "text": "0.96, because the call should happen only when the customer is almost certain to leave" },
+        { "id": "c", "text": "0.04, because calling costs 1 and not calling costs 25 x p, so call when 25p is above 1" },
+        { "id": "d", "text": "0.5, the default threshold of every classifier" }
+      ],
+      "answer": ["c"],
+      "explanation": "Not calling costs 25 x p on average and calling costs 1, so call when p is above 1 / 25 = 0.04. The lesson does the same with 30 and 2: 2 / 30 = 0.067. (d) is the default the lesson shows costing more than calling everybody. (b) inverts the logic: a miss is so expensive that a low probability is enough. (a) adds the costs; the comparison is call cost against miss cost times p."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The ten patients of the by-hand example have scores 0.085, 0.030, 0.165, 0.018, 0.058, 0.539, 0.005, 0.085, 0.062 and 0.061, and only the sixth has the event. A call costs 2 and a missed event costs 30. What does the rule 'call when the score is at least 0.10' cost on these ten?",
+      "options": [
+        { "id": "a", "text": "34: two calls and one missed event" },
+        { "id": "b", "text": "4: two patients are called (0.165 and 0.539) and the event is among them" },
+        { "id": "c", "text": "2: only the patient with 0.539 is called" },
+        { "id": "d", "text": "8: four patients are called" }
+      ],
+      "answer": ["b"],
+      "explanation": "Scores of at least 0.10 are 0.165 and 0.539, so two calls at 2 each is 4, and the event (0.539) is found, so there is no miss. (a) counts a miss that did not happen. (c) forgets the 0.165 patient. (d) is the cost at 0.07, where 0.085, 0.165, 0.539 and 0.085 are called."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On the ten patients a threshold of 0.50 costs 2 and a threshold of 0.07 costs 8, yet on all 146 test patients 0.50 costs 326 and 0.07 costs 194. What is the right conclusion?",
+      "options": [
+        { "id": "a", "text": "A sample with a single event cannot choose a threshold: that event happened to score 0.539, and the next one may score far lower" },
+        { "id": "b", "text": "The logistic regression is badly calibrated, so thresholds cannot be compared" },
+        { "id": "c", "text": "Costs should be recomputed with the call cost raised, so that 0.50 wins on both samples" },
+        { "id": "d", "text": "The ten patients are correct and the 146 are wrong, because small samples are less noisy" }
+      ],
+      "answer": ["a"],
+      "explanation": "One event is not evidence about a threshold; a different event with a score of 0.12 would make 0.50 miss it and cost 30. (d) has it backwards: small samples are noisier. (c) changes the business costs to fit the sample. (b) is not what the example shows; the problem is the sample size, not the probabilities."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The threshold of 0.07 cost 146 on the validation patients, where it was chosen, and 194 on the test patients. How should the two numbers be read?",
+      "options": [
+        { "id": "a", "text": "Both numbers are equally honest; the difference is random noise that should be averaged away" },
+        { "id": "b", "text": "The two sets must have been mixed, because an honest threshold has the same cost on both" },
+        { "id": "c", "text": "194 is the honest estimate; 146 is optimistic because the threshold was picked to be cheapest on exactly those patients" },
+        { "id": "d", "text": "146 is the honest estimate, because validation sets are larger than test sets" }
+      ],
+      "answer": ["c"],
+      "explanation": "Choosing the minimum over many thresholds on a set makes the cost on that set look better than it will be on new data; the test patients played no part in the choice. (d) has no basis: both sets have 146 patients. (b) is wrong: equality is not expected, and demanding it would hide the optimism. (a) ignores that the choice used the validation patients, which biases that number in one direction."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Lowering a threshold adds 40 more calls and finds 3 more churners. A call costs 2 and a missed churner costs 30. What happens to the total cost?",
+      "options": [
+        { "id": "a", "text": "It does not change, because 40 calls and 3 churners cancel" },
+        { "id": "b", "text": "It falls by 10: the 40 calls add 80 and the 3 churners found save 90" },
+        { "id": "c", "text": "It falls by 90, because every churner found removes a cost of 30" },
+        { "id": "d", "text": "It rises by 80, because the 40 calls cost more than the 3 churners are worth" }
+      ],
+      "answer": ["b"],
+      "explanation": "Extra calls cost 40 x 2 = 80; the churners no longer missed save 3 x 30 = 90; the net change is -10. (c) forgets the cost of the extra calls. (d) forgets the savings. (a) has no arithmetic behind it. A miss is worth 15 calls, so a call is worth making whenever it finds a churner more often than once in 15."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The notebook pipeline reports a cross-validated average precision of 0.861 and scores 0.174 on customers who signed up later. What is the main reason for the gap?",
+      "options": [
+        { "id": "a", "text": "Random forests cannot predict customers they have not seen, whatever the features" },
+        { "id": "b", "text": "Five folds are too few; with ten folds the estimate would match the future score" },
+        { "id": "c", "text": "The future customers were generated from a completely different process" },
+        { "id": "d", "text": "It reads cancellation_ticket, so the 0.861 measured the leak, and the column is empty for future customers" }
+      ],
+      "answer": ["d"],
+      "explanation": "Setting the ticket to 1 moves a prediction by 0.96, so the model leans on it almost entirely; with the ticket at 0 for everyone the score falls to 0.174, below the simple rule (0.196). (a) is false: forests generalize fine without leaked columns. (b) would not remove the leak, which is in the features. (c) is false: the checker uses the same generator, with a different seed and later months."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A pipeline with a fixed threshold of 0.5 passes all eight checks and still costs 17,344 on future customers, against 9,688 for the reference. Why does the check not catch it?",
+      "options": [
+        { "id": "a", "text": "The check only requires the cost at the reported threshold to be no worse than the cost at 0.5, so a threshold of 0.5 is compared with itself and always passes" },
+        { "id": "b", "text": "The cost at 0.5 is lower than at 0.05, so 0.5 really is better" },
+        { "id": "c", "text": "The checker never computes costs" },
+        { "id": "d", "text": "The checker skips this check whenever the model is calibrated" }
+      ],
+      "answer": ["a"],
+      "explanation": "The check is 'cost at your threshold <= cost at 0.5', which is trivially true for 0.5. The lesson's point: the checker is a list of practices, not a score; read the cost cells as well. (c) is false: it computes costs. (b) is false: 9,688 is lower than 17,344. (d) is false: there is no such exception."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The reference wraps its model as CalibratedClassifierCV(make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000)), method=\"sigmoid\", cv=5). What does cv=5 give the calibrator?",
+      "options": [
+        { "id": "a", "text": "Predictions on data each internal model was not trained on, so the sigmoid is fitted on held-out scores" },
+        { "id": "b", "text": "Five times more training rows, because it repeats the data five times" },
+        { "id": "c", "text": "Five separate calibration curves, one per region" },
+        { "id": "d", "text": "Five different thresholds to choose from" }
+      ],
+      "answer": ["a"],
+      "explanation": "With cv=5 the training data is split into five parts, each internal model is fitted on four and its scores on the fifth are used to fit the calibrator, so calibration never uses scores the model memorized. (b) is not what cross-validation does. (d) has nothing to do with thresholds. (c) is wrong: there is one calibrator per fold, not one per region."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A forward fold is built as past = data[data.signup_month <= a] and future = data[data.signup_month <= b] with b greater than a. What is wrong?",
+      "options": [
+        { "id": "a", "text": "The validation set is too small to compute average precision" },
+        { "id": "b", "text": "Forward folds must never use signup_month, so the filter is invalid" },
+        { "id": "c", "text": "Nothing: the validation set should contain the whole history so that it is large" },
+        { "id": "d", "text": "The validation rows include the training months, so the model is scored on customers it was trained on and the estimate is optimistic" }
+      ],
+      "answer": ["d"],
+      "explanation": "The validation set must be the months after a only: (data.signup_month > a) & (data.signup_month <= b), as in the reference. As written it overlaps the training set. (c) breaks the separation of training and validation. (a) is the opposite problem: it is too large and overlapping. (b) is false: the month is used to order the data, and the reference even keeps it as a feature."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The reference builds its dummy columns from a fixed LEVELS dictionary instead of calling pd.get_dummies on each frame. What does this protect against?",
+      "options": [
+        { "id": "a", "text": "Regions with a different churn rate" },
+        { "id": "b", "text": "A frame at prediction time that lacks a category (or has them in another order) producing different columns than the model was trained on" },
+        { "id": "c", "text": "Duplicated rows in the training file" },
+        { "id": "d", "text": "The model reading the label through the dummy columns" }
+      ],
+      "answer": ["b"],
+      "explanation": "Fixed levels give the same sixteen columns in the same order for training data and for any future frame, whichever categories happen to appear. (d) concerns leakage, which is handled by the column choice. (c) is handled by drop_duplicates. (a) is a slice question, unrelated to column layout."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A pipeline removes cancellation_ticket from the 'features' list in its report but still passes the full frame to the model. Which check catches this, and how?",
+      "options": [
+        { "id": "a", "text": "The calibration check, which fails when the ticket is used" },
+        { "id": "b", "text": "None: the checker trusts the report's list of features" },
+        { "id": "c", "text": "The first check: it sets the ticket to 1, predicts again, and fails if any prediction moves by 1e-9 or more" },
+        { "id": "d", "text": "The duplicates check, which compares row counts" }
+      ],
+      "answer": ["c"],
+      "explanation": "The checker does not rely on the report alone; it probes the model, and a model that reads the ticket answers differently when the ticket changes (0.96 for the notebook pipeline, 0.0000 for the reference). (d) concerns exact duplicate rows. (b) is false, precisely because of the probe. (a) is wrong: a leaked column is not guaranteed to hurt ECE."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A manager asks for the model's accuracy on a customer base where 7.4% churn. What is the best reply?",
+      "options": [
+        { "id": "a", "text": "Report accuracy, since 92.6% is the figure managers understand best" },
+        { "id": "b", "text": "Accuracy is not informative here (calling nobody scores 92.6%); report average precision against the 0.074 positive rate, calibration and the cost of the chosen threshold" },
+        { "id": "c", "text": "Report the training accuracy, because it is the highest number" },
+        { "id": "d", "text": "Refuse to report any number until the model has 100% accuracy" }
+      ],
+      "answer": ["b"],
+      "explanation": "With 7.4% positives, a model that predicts nobody churns is 92.6% accurate and useless. The numbers that matter are AP relative to the positive rate, ECE, the cost at the threshold, and the weakest slice. (a) presents a flattering but empty figure. (c) is the most optimistic number there is. (d) is unrealistic: no model reaches that on this task."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On the diabetes event, the one-measurement rule on BMI scores a mean average precision of 0.528 and boosted trees 0.532 over 25 folds, with a spread (standard deviation) of about 0.11 to 0.12. Which decision is supported?",
+      "options": [
+        { "id": "a", "text": "Discard the rule, because rules cannot be baselines" },
+        { "id": "b", "text": "Ship the boosted trees, because 0.532 is higher than 0.528" },
+        { "id": "c", "text": "Keep the simple rule as the baseline: boosted trees have not beaten it by more than the fold spread, so a flexible model has not earned its place" },
+        { "id": "d", "text": "Conclude that BMI has no signal, since the two scores are nearly equal" }
+      ],
+      "answer": ["c"],
+      "explanation": "A difference of 0.004 against a spread of 0.11 to 0.12 is noise; the lesson's cheat sheet says to keep a model only if it beats the one-measurement rule by more than the fold spread. (b) reads a tiny gap as a win. (a) is false: the rung exists exactly to be a baseline. (d) is wrong: both are far above the positive rate of 0.147, so the signal is clear."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "In the lab, the reference pipeline is changed by putting back one mistake at a time. Which single reversals still pass all 8 of 8 checks? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "Using the cancellation_ticket column" },
+        { "id": "b", "text": "Using a random forest with no repair" },
+        { "id": "c", "text": "Skipping the calibration" },
+        { "id": "d", "text": "Fixing the threshold at 0.5" },
+        { "id": "e", "text": "Keeping the duplicate rows" }
+      ],
+      "answer": ["b","c","d"],
+      "explanation": "In the lesson's table the threshold of 0.5, no calibration and the unrepaired forest each pass 8 of 8 (the forest still scores worse on future customers, and 0.5 costs far more). The ticket column fails 3 checks (5 of 8) and the duplicates fail the count check (7 of 8), so (a) and (e) are wrong."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "In the capstone data, members of one household share a family effect and churn alike. Which statements are true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "A random split can put one household's customers on both sides, so the model is scored on people whose relatives it trained on" },
+        { "id": "b", "text": "Forward folds by signup month keep a household whole, because a household is created within a single month" },
+        { "id": "c", "text": "The household_id value itself carries no transferable signal for new households" },
+        { "id": "d", "text": "Households only matter when the data has no duplicates" },
+        { "id": "e", "text": "household_id is a strong feature that the model should be given" }
+      ],
+      "answer": ["a","b","c"],
+      "explanation": "Members behave alike, so a random split leaks across it (a); the generator creates each household inside one month, so forward folds never split one (b); a new household's id tells the model nothing (c). (e) is wrong: identifiers do not transfer to future customers. (d) is wrong: households and exact duplicates are separate issues."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "In the lab, a random split alone reports an average precision above the 0.239 that the reference scores on future customers.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. The random split alone reports 0.186, below 0.239. The split still fails the check on how validation is described, so it is a failed practice, but here it is not an inflated estimate; the lesson says to measure the difference rather than assume it. The leaked ticket column is what pushes the estimate up (0.874)."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "On the 146 test patients, calling everybody (cost 292) is cheaper than a threshold of 0.50 (cost 326).",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "True: 146 calls at 2 each is 292, while 0.50 finds only 11 of 21 events, so 10 are missed (300) on top of 13 calls (26), which is 326. The lesson's point is that a default threshold is not a decision until a cost chose it; the cost-based threshold of 0.07 costs 194, cheaper than both."
+    }
+  ]
+}
