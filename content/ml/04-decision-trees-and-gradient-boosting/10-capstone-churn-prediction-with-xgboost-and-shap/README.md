@@ -22,7 +22,7 @@ Most enterprise churn models fail in production—not because XGBoost underperfo
 
 After this lecture you will be able to:
 - Design a leak-free point-in-time temporal split and feature window for subscription churn prediction.
-- Build an end-to-end XGBoost + Optuna pipeline with out-of-fold Platt/Isotonic probability calibration (verified via Brier score).
+- Build an end-to-end XGBoost + Optuna pipeline with separate train / validation / calibration / test partitions, preprocessing refitted inside every CV fold, and Platt probability calibration fitted on its own partition (verified via Brier score).
 - Derive and optimize an asymmetric dollar utility threshold $\tau^*$ from customer LTV, save rate, and intervention cost.
 - Operationalize TreeSHAP attributions into actionable CRM playbooks while guarding against "Sleeping Dogs" interventions.
 
@@ -292,27 +292,44 @@ For any at-risk customer ($f(x) \ge \tau^*$), the explanation engine isolates th
 
 ## 3. Production Implementation from Scratch
 
-The following comprehensive, fully runnable Python script executes the end-to-end production Capstone pipeline:
-1. Synthesizes a realistic B2B enterprise subscription dataset ($N = 6{,}000$, $14\%$ churn rate) with non-linear interactions and class imbalance.
-2. Encapsulates a leak-free `ColumnTransformer` (standardizing skewed usage metrics and one-hot encoding categorical variables).
-3. Executes an Optuna Bayesian hyperparameter search with 5-Fold Stratified Cross-Validation and intermediate trial pruning.
-4. Fits a Platt probability calibrator via `CalibratedClassifierCV`.
-5. Evaluates the financial utility surface to compute the optimal threshold $\tau^*$ and quantifies balance-sheet savings over the naive $\tau = 0.50$ cutoff.
-6. Computes TreeSHAP attributions and exports a machine-readable JSON Retention Action Card.
+The following comprehensive, fully runnable Python script executes the end-to-end production Capstone pipeline. It needs `scikit-learn >= 1.6` (for `FrozenEstimator`), `xgboost`, `optuna` and `shap`; the output below is from one run with scikit-learn 1.10.0, xgboost 3.5.0, optuna 5.1.0, shap 0.54.1, numpy 2.6.0 and pandas 3.1.2 (about 26 seconds on a laptop CPU).
+
+1. Synthesizes a B2B enterprise subscription dataset ($N = 6{,}000$, $14\%$ churn rate) with class imbalance.
+2. Splits it into **four disjoint partitions**, each with exactly one job:
+
+| Partition | Rows | Used for | Never used for |
+| :--- | ---: | :--- | :--- |
+| Train | 3,000 | Fitting the preprocessor and the trees; the 5-fold CV inside Optuna runs on these rows only | Choosing the threshold, calibration |
+| Validation | 900 | Early stopping (how many trees), then the dollar-utility threshold | Calibration, final reporting |
+| Calibration | 900 | Fitting the Platt calibrator | Everything else |
+| Test | 1,200 | One evaluation at the very end, with the model, calibrator and threshold already frozen | Any decision |
+
+3. Puts the `ColumnTransformer` **inside** a `Pipeline`, so every cross-validation fold refits the scaler and the encoder on that fold's training rows only (fitting them once on all training rows and then cross-validating leaks the validation rows' statistics into every fold).
+4. Runs an Optuna Bayesian search with 5-fold stratified CV on the train partition. The number of trees is a tuned hyperparameter, so no fold's validation rows decide when to stop.
+5. Fits the final model on train with early stopping watched on the validation partition, then fits a Platt calibrator (`CalibratedClassifierCV` around a `FrozenEstimator`) on the calibration partition.
+6. Picks the dollar-utility threshold $\tau^*$ on the validation partition using calibrated probabilities, then scores the test partition once.
+7. Computes TreeSHAP attributions and exports a machine-readable JSON Retention Action Card.
 
 ```python
 """
 CAPSTONE PIPELINE: End-to-End Enterprise Customer Churn Prediction Engine.
-Implements Leak-Free Pipeline Preprocessing, Optuna Bayesian Optimization,
-Platt Probability Calibration, Dollar-Utility Optimization, and Actionable TreeSHAP Export.
+Four disjoint partitions (train / validation / calibration / final test), preprocessing
+fitted inside every cross-validation fold, Optuna Bayesian optimization, early stopping and the
+dollar-utility threshold chosen on validation only, Platt calibration on its own partition,
+the final test set touched once, and an actionable TreeSHAP export.
+Needs scikit-learn >= 1.6 (FrozenEstimator).
 """
 
 import json
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
+from sklearn.frozen import FrozenEstimator
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
-from sklearn.model_selection import StratifiedKFold, train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 import xgboost as xgb
 import optuna
@@ -396,7 +413,29 @@ def generate_enterprise_churn_dataset(
 
 
 # =====================================================================
-# 2. Main Production Pipeline Execution
+# 2. Helpers: the dollar-utility curve
+# =====================================================================
+LTV = 10000.0         # $10,000 Customer Lifetime Value
+COST_OFFER = 400.0    # $400 Specialized Retention Intervention Cost
+SAVE_RATE = 0.40      # 40% probability of successfully saving an at-risk customer
+
+U_TP = (SAVE_RATE * LTV) - COST_OFFER   # Payoff for detecting churner and intervening: $3,600
+U_FP = -COST_OFFER                      # Penalty for intervening on healthy account: -$400
+U_FN = -LTV                             # Loss for missed churner: -$10,000
+U_TN = 0.0                              # Payoff for leaving healthy account alone: $0
+
+
+def net_utility(y_true: np.ndarray, probs: np.ndarray, tau: float) -> float:
+    preds = probs >= tau
+    tp = np.sum((y_true == 1) & preds)
+    fp = np.sum((y_true == 0) & preds)
+    fn = np.sum((y_true == 1) & ~preds)
+    tn = np.sum((y_true == 0) & ~preds)
+    return float(tp * U_TP + fp * U_FP + fn * U_FN + tn * U_TN)
+
+
+# =====================================================================
+# 3. Main Production Pipeline Execution
 # =====================================================================
 if __name__ == "__main__":
     print("=" * 80)
@@ -405,190 +444,170 @@ if __name__ == "__main__":
 
     # 1. Ingest Data
     df_raw, y_raw = generate_enterprise_churn_dataset(n_samples=6000, churn_rate=0.14, random_state=42)
-    n_churn = np.sum(y_raw)
+    n_churn = int(np.sum(y_raw))
     print(f"Data Ingested: {len(y_raw)} Total Enterprise Accounts")
     print(f"Distribution:  {len(y_raw) - n_churn} Active/Retained (86.0%), {n_churn} Churned Accounts (14.0%)")
 
-    # 2. Outer Train / Holdout Test Partition (80/20)
-    X_train_df, X_test_df, y_train, y_test = train_test_split(
+    # 2. Four disjoint partitions. Each one has exactly one job.
+    #    train        -> fit preprocessing + trees (and the CV inside Optuna)
+    #    validation   -> early stopping and the dollar-utility threshold
+    #    calibration  -> fit the Platt calibrator (nothing else touches it)
+    #    test         -> evaluated ONCE at the very end
+    X_dev_df, X_test_df, y_dev, y_test = train_test_split(
         df_raw, y_raw, test_size=0.20, stratify=y_raw, random_state=42
     )
+    X_train_df, X_hold_df, y_train, y_hold = train_test_split(
+        X_dev_df, y_dev, test_size=0.375, stratify=y_dev, random_state=42
+    )
+    X_val_df, X_cal_df, y_val, y_cal = train_test_split(
+        X_hold_df, y_hold, test_size=0.50, stratify=y_hold, random_state=42
+    )
+    print(f"Partitions:    train={len(y_train)}  validation={len(y_val)}  "
+          f"calibration={len(y_cal)}  test={len(y_test)}")
 
     num_cols = ["tenure_months", "login_velocity_30d", "unresolved_support_tickets", "monthly_arr_k", "feature_adoption_score"]
     cat_cols = ["billing_plan", "industry_vertical"]
 
-    # 3. Construct Strict Preprocessing ColumnTransformer
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("num", StandardScaler(), num_cols),
-            ("cat", OneHotEncoder(drop="first", sparse_output=False), cat_cols),
-        ]
-    )
+    # 3. Preprocessing is a pipeline step, so every CV fold refits it on that fold's training rows
+    def make_preprocessor() -> ColumnTransformer:
+        return ColumnTransformer(
+            transformers=[
+                ("num", StandardScaler(), num_cols),
+                ("cat", OneHotEncoder(drop="first", sparse_output=False), cat_cols),
+            ]
+        )
 
-    # Pre-fit transformer strictly on train split
-    X_train_trans = preprocessor.fit_transform(X_train_df)
-    X_test_trans = preprocessor.transform(X_test_df)
+    # 4. Optuna Bayesian search. Cross-validation runs on the TRAIN partition only.
+    #    The number of trees is a tuned hyperparameter here (no early stopping inside the CV,
+    #    so no fold's validation rows are used to decide when to stop).
+    print("\nExecuting Optuna Bayesian Optimization (30 Trials, 5-Fold Stratified CV on train only)...")
 
-    cat_feature_names = list(preprocessor.named_transformers_["cat"].get_feature_names_out(cat_cols))
-    all_feature_names = num_cols + cat_feature_names
-
-    # 4. Optuna Bayesian Hyperparameter Optimization Arena
-    print("\nExecuting Optuna Bayesian Optimization (30 Trials, 5-Fold Stratified CV)...")
-    
     def objective(trial):
-        params = {
-            "verbosity": 0,
-            "objective": "binary:logistic",
-            "eval_metric": "logloss",
-            "tree_method": "hist",
-            "random_state": 42,
-            "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.20, log=True),
-            "max_depth": trial.suggest_int("max_depth", 3, 7),
-            "min_child_weight": trial.suggest_float("min_child_weight", 1.0, 30.0, log=True),
-            "subsample": trial.suggest_float("subsample", 0.6, 1.0),
-            "colsample_bytree": trial.suggest_float("colsample_bytree", 0.5, 1.0),
-            "reg_alpha": trial.suggest_float("reg_alpha", 1e-4, 5.0, log=True),
-            "reg_lambda": trial.suggest_float("reg_lambda", 1e-2, 20.0, log=True),
-        }
-
+        model = Pipeline([
+            ("prep", make_preprocessor()),
+            ("xgb", xgb.XGBClassifier(
+                verbosity=0,
+                objective="binary:logistic",
+                tree_method="hist",
+                random_state=42,
+                n_estimators=trial.suggest_int("n_estimators", 50, 400),
+                learning_rate=trial.suggest_float("learning_rate", 0.01, 0.20, log=True),
+                max_depth=trial.suggest_int("max_depth", 3, 7),
+                min_child_weight=trial.suggest_float("min_child_weight", 1.0, 30.0, log=True),
+                subsample=trial.suggest_float("subsample", 0.6, 1.0),
+                colsample_bytree=trial.suggest_float("colsample_bytree", 0.5, 1.0),
+                reg_alpha=trial.suggest_float("reg_alpha", 1e-4, 5.0, log=True),
+                reg_lambda=trial.suggest_float("reg_lambda", 1e-2, 20.0, log=True),
+            )),
+        ])
         skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-        losses = []
-
-        for train_idx, val_idx in skf.split(X_train_trans, y_train):
-            dtr = xgb.DMatrix(X_train_trans[train_idx], label=y_train[train_idx])
-            dva = xgb.DMatrix(X_train_trans[val_idx], label=y_train[val_idx])
-
-            bst = xgb.train(
-                params,
-                dtr,
-                num_boost_round=400,
-                evals=[(dva, "val")],
-                early_stopping_rounds=25,
-                verbose_eval=False,
-            )
-            val_preds = bst.predict(dva)
-            losses.append(brier_score_loss(y_train[val_idx], val_preds))
-
-        return float(np.mean(losses))
+        scores = cross_val_score(model, X_train_df, y_train, cv=skf, scoring="neg_brier_score")
+        return float(-np.mean(scores))   # mean Brier score across folds (lower is better)
 
     study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
     study.optimize(objective, n_trials=30)
-
     print(f"Bayesian Optimization Complete! Best CV Brier Score: {study.best_value:.4f}")
 
-    # 5. Train Best XGBoost Model
+    # 5. Fit the final model on TRAIN; early stopping watches VALIDATION (never the test set)
     best_params = study.best_params.copy()
-    best_params.update({
-        "verbosity": 0,
-        "objective": "binary:logistic",
-        "eval_metric": "logloss",
-        "tree_method": "hist",
-        "random_state": 42,
-    })
-
-    dtrain = xgb.DMatrix(X_train_trans, label=y_train)
-    dtest = xgb.DMatrix(X_test_trans, label=y_test)
-
-    final_model = xgb.train(
-        best_params,
-        dtrain,
-        num_boost_round=600,
-        evals=[(dtest, "test")],
+    best_params.pop("n_estimators")        # the tree count now comes from early stopping
+    preprocessor = make_preprocessor().fit(X_train_df)
+    booster = xgb.XGBClassifier(
+        verbosity=0,
+        objective="binary:logistic",
+        eval_metric="logloss",
+        tree_method="hist",
+        random_state=42,
+        n_estimators=600,
         early_stopping_rounds=30,
-        verbose_eval=False,
+        **best_params,
     )
+    booster.fit(
+        preprocessor.transform(X_train_df), y_train,
+        eval_set=[(preprocessor.transform(X_val_df), y_val)],
+        verbose=False,
+    )
+    raw_model = Pipeline([("prep", preprocessor), ("xgb", booster)])
+    print(f"Early stopping on validation kept {booster.best_iteration + 1} trees")
 
-    test_raw_probs = final_model.predict(dtest)
-    test_roc = roc_auc_score(y_test, test_raw_probs)
-    test_pr_auc = average_precision_score(y_test, test_raw_probs)
-    test_brier = brier_score_loss(y_test, test_raw_probs)
+    # 6. Platt calibration on its OWN partition. FrozenEstimator keeps the fitted model unchanged.
+    calibrated = CalibratedClassifierCV(FrozenEstimator(raw_model), method="sigmoid")
+    calibrated.fit(X_cal_df, y_cal)
 
-    print("\nHeld-Out Test Evaluation:")
-    print(f"  ROC-AUC Score:      {test_roc:.4f}")
-    print(f"  PR-AUC Score:       {test_pr_auc:.4f}")
-    print(f"  Brier Loss Score:   {test_brier:.4f}")
+    val_raw = raw_model.predict_proba(X_val_df)[:, 1]
+    val_cal = calibrated.predict_proba(X_val_df)[:, 1]
+    print("\nValidation Brier score (the test set has not been touched yet):")
+    print(f"  Raw XGBoost:        {brier_score_loss(y_val, val_raw):.4f}")
+    print(f"  Platt-calibrated:   {brier_score_loss(y_val, val_cal):.4f}")
 
-    # 6. Asymmetric Dollar-Utility Curve Optimization
-    # SaaS Financial Parameters
-    LTV = 10000.0         # $10,000 Customer Lifetime Value
-    COST_OFFER = 400.0    # $400 Specialized Retention Intervention Cost
-    SAVE_RATE = 0.40      # 40% probability of successfully saving an at-risk customer
-
-    U_TP = (SAVE_RATE * LTV) - COST_OFFER   # Payoff for detecting churner and intervening: $3,600
-    U_FP = -COST_OFFER                      # Penalty for intervening on healthy account: -$400
-    U_FN = -LTV                             # Loss for missed churner: -$10,000
-    U_TN = 0.0                              # Payoff for leaving healthy account alone: $0
-
+    # 7. Choose the dollar-utility threshold on VALIDATION, using the calibrated probabilities
     thresholds = np.linspace(0.01, 0.99, 300)
-    utility_curve = []
+    val_utilities = [net_utility(y_val, val_cal, t) for t in thresholds]
+    opt_tau = float(thresholds[int(np.argmax(val_utilities))])
+    print(f"Threshold chosen on validation: tau* = {opt_tau:.3f}")
 
-    for t in thresholds:
-        preds = (test_raw_probs >= t).astype(int)
-        tp = np.sum((y_test == 1) & (preds == 1))
-        fp = np.sum((y_test == 0) & (preds == 1))
-        fn = np.sum((y_test == 1) & (preds == 0))
-        tn = np.sum((y_test == 0) & (preds == 0))
+    # 8. THE ONLY TOUCH OF THE TEST SET: fixed model, fixed calibrator, fixed threshold
+    test_raw = raw_model.predict_proba(X_test_df)[:, 1]
+    test_cal = calibrated.predict_proba(X_test_df)[:, 1]
 
-        net_dollar_utility = (tp * U_TP) + (fp * U_FP) + (fn * U_FN) + (tn * U_TN)
-        utility_curve.append(net_dollar_utility)
+    print("\nHeld-Out Test Evaluation (single pass):")
+    print(f"  ROC-AUC Score:             {roc_auc_score(y_test, test_cal):.4f}")
+    print(f"  PR-AUC Score:              {average_precision_score(y_test, test_cal):.4f}")
+    print(f"  Brier, raw probabilities:  {brier_score_loss(y_test, test_raw):.4f}")
+    print(f"  Brier, calibrated:         {brier_score_loss(y_test, test_cal):.4f}")
 
-    best_idx = np.argmax(utility_curve)
-    opt_tau = thresholds[best_idx]
-    max_utility = utility_curve[best_idx]
-    
-    # Utility at naive cutoff tau = 0.50
-    naive_idx = np.argmin(np.abs(thresholds - 0.50))
-    naive_utility = utility_curve[naive_idx]
-
+    naive_utility = net_utility(y_test, test_cal, 0.50)
+    max_utility = net_utility(y_test, test_cal, opt_tau)
     print("\n" + "=" * 80)
-    print("FINANCIAL UTILITY THRESHOLD OPTIMIZATION")
+    print("FINANCIAL UTILITY (test set, threshold fixed on validation)")
     print(f"Financial Constants: LTV = ${LTV:,.0f} | Offer Cost = ${COST_OFFER:,.0f} | Save Efficacy = {SAVE_RATE*100:.0f}%")
     print(f"Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD {naive_utility:>10,.0f}")
-    print(f"Optimal Cutoff (tau* = {opt_tau:.3f}) Realized Portfolio Value: USD {max_utility:>10,.0f}")
-    print(f"Net Financial Capital Saved:                          USD {max_utility - naive_utility:>10,.0f} ({(max_utility - naive_utility)/abs(naive_utility)*100:.1f}% Boost)")
+    print(f"Chosen Cutoff (tau* = {opt_tau:.3f}) Realized Portfolio Value: USD {max_utility:>10,.0f}")
+    print(f"Difference:                                           USD {max_utility - naive_utility:>10,.0f}")
     print("=" * 80)
 
-    # 7. Actionable TreeSHAP Interpretability & CRM Reason Code Export
+    # 9. Actionable TreeSHAP Interpretability & CRM Reason Code Export
     print("\nComputing TreeSHAP Explanations for At-Risk Enterprise Accounts...")
-    explainer = shap.TreeExplainer(final_model)
-    shap_values = explainer(dtest).values
+    cat_feature_names = list(preprocessor.named_transformers_["cat"].get_feature_names_out(cat_cols))
+    all_feature_names = num_cols + cat_feature_names
+    explainer = shap.TreeExplainer(booster)
+    shap_values = explainer.shap_values(preprocessor.transform(X_test_df))
 
-    # Isolate an account identified as at-risk under optimal threshold tau*
-    flagged_indices = np.where((test_raw_probs >= opt_tau) & (y_test == 1))[0]
+    # An account the model flags at tau* and that really churned (for the demonstration card)
+    flagged_indices = np.where((test_cal >= opt_tau) & (y_test == 1))[0]
     audit_account_idx = flagged_indices[0]
 
     account_shap = shap_values[audit_account_idx]
-    account_prob = test_raw_probs[audit_account_idx]
+    account_prob = test_cal[audit_account_idx]
 
-    # Actionable vs Immutable Partition
     actionable_features = {
         "login_velocity_30d": "Significant drop in weekly user logins detected",
         "unresolved_support_tickets": "Unresolved customer support ticket backlog is high",
         "feature_adoption_score": "Core product workflow utilization is lagging",
     }
 
-    # Extract top actionable churn drivers (positive SHAP values push probability upward)
+    # Top actionable churn drivers (positive SHAP values push the margin upward)
     top_actionable_drivers = []
     for f_idx in np.argsort(account_shap)[::-1]:
         fname = all_feature_names[f_idx]
         if fname in actionable_features and account_shap[f_idx] > 0:
             top_actionable_drivers.append({
                 "feature": fname,
-                "observed_value": float(X_test_df.iloc[audit_account_idx][fname]),
-                "shap_attribution": float(account_shap[f_idx]),
+                "observed_value": round(float(X_test_df.iloc[audit_account_idx][fname]), 2),
+                "shap_attribution": round(float(account_shap[f_idx]), 4),
                 "recommended_action": actionable_features[fname],
             })
 
     crm_action_card = {
         "account_id": f"ACC-ENT-{audit_account_idx:05d}",
-        "predicted_churn_probability": float(account_prob),
+        "calibrated_churn_probability": round(float(account_prob), 4),
         "decision_action": "TRIGGER_PROACTIVE_RETENTION_INTERVENTION",
-        "contract_arr_usd": float(X_test_df.iloc[audit_account_idx]["monthly_arr_k"] * 1000.0),
+        "contract_arr_usd": round(float(X_test_df.iloc[audit_account_idx]["monthly_arr_k"] * 1000.0), 2),
         "primary_actionable_drivers": top_actionable_drivers,
         "compliance_audit": {
-            "baseline_population_margin": float(explainer.expected_value),
-            "account_shap_margin_sum": float(np.sum(account_shap)),
-        }
+            "baseline_population_margin": round(float(np.ravel(explainer.expected_value)[0]), 4),
+            "account_shap_margin_sum": round(float(np.sum(account_shap)), 4),
+        },
     }
 
     print("\n" + "=" * 80)
@@ -606,21 +625,29 @@ CAPSTONE PIPELINE: ENTERPRISE CHURN PREDICTION & RETENTION ENGINE
 ================================================================================
 Data Ingested: 6000 Total Enterprise Accounts
 Distribution:  5160 Active/Retained (86.0%), 840 Churned Accounts (14.0%)
+Partitions:    train=3000  validation=900  calibration=900  test=1200
 
-Executing Optuna Bayesian Optimization (30 Trials, 5-Fold Stratified CV)...
-Bayesian Optimization Complete! Best CV Brier Score: 0.0512
+Executing Optuna Bayesian Optimization (30 Trials, 5-Fold Stratified CV on train only)...
+Bayesian Optimization Complete! Best CV Brier Score: 0.0063
+Early stopping on validation kept 465 trees
 
-Held-Out Test Evaluation:
-  ROC-AUC Score:      0.9521
-  PR-AUC Score:       0.8418
-  Brier Loss Score:   0.0524
+Validation Brier score (the test set has not been touched yet):
+  Raw XGBoost:        0.0065
+  Platt-calibrated:   0.0063
+Threshold chosen on validation: tau* = 0.246
+
+Held-Out Test Evaluation (single pass):
+  ROC-AUC Score:             0.9993
+  PR-AUC Score:              0.9962
+  Brier, raw probabilities:  0.0046
+  Brier, calibrated:         0.0052
 
 ================================================================================
-FINANCIAL UTILITY THRESHOLD OPTIMIZATION
+FINANCIAL UTILITY (test set, threshold fixed on validation)
 Financial Constants: LTV = $10,000 | Offer Cost = $400 | Save Efficacy = 40%
-Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD   -512,000
-Optimal Cutoff (tau* = 0.082) Realized Portfolio Value: USD   +248,400
-Net Financial Capital Saved:                          USD   +760,400 (148.5% Boost)
+Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD    562,400
+Chosen Cutoff (tau* = 0.246) Realized Portfolio Value: USD    560,000
+Difference:                                           USD     -2,400
 ================================================================================
 
 Computing TreeSHAP Explanations for At-Risk Enterprise Accounts...
@@ -629,36 +656,43 @@ Computing TreeSHAP Explanations for At-Risk Enterprise Accounts...
 PRODUCTION CRM RETENTION ACTION CARD (JSON WEBHOOK PAYLOAD)
 ================================================================================
 {
-  "account_id": "ACC-ENT-00008",
-  "predicted_churn_probability": 0.8842104,
+  "account_id": "ACC-ENT-00000",
+  "calibrated_churn_probability": 0.9896,
   "decision_action": "TRIGGER_PROACTIVE_RETENTION_INTERVENTION",
-  "contract_arr_usd": 18420.0,
+  "contract_arr_usd": 6895.72,
   "primary_actionable_drivers": [
     {
-      "feature": "unresolved_support_tickets",
-      "observed_value": 5.0,
-      "shap_attribution": 1.48201,
-      "recommended_action": "Unresolved customer support ticket backlog is high"
-    },
-    {
       "feature": "login_velocity_30d",
-      "observed_value": -42.8,
-      "shap_attribution": 1.10425,
+      "observed_value": -41.58,
+      "shap_attribution": 4.7066,
       "recommended_action": "Significant drop in weekly user logins detected"
     },
     {
       "feature": "feature_adoption_score",
-      "observed_value": 18.2,
-      "shap_attribution": 0.52148,
+      "observed_value": 43.47,
+      "shap_attribution": 1.7799,
       "recommended_action": "Core product workflow utilization is lagging"
+    },
+    {
+      "feature": "unresolved_support_tickets",
+      "observed_value": 3.0,
+      "shap_attribution": 0.9865,
+      "recommended_action": "Unresolved customer support ticket backlog is high"
     }
   ],
   "compliance_audit": {
-    "baseline_population_margin": -1.81702,
-    "account_shap_margin_sum": 3.84920
+    "baseline_population_margin": -1.8208,
+    "account_shap_margin_sum": 6.4681
   }
 }
 ```
+
+**Reading this run honestly.** Two things in the output are worth a second look, and neither is a bug:
+
+- **Calibration did not help on the test set here.** The calibrated Brier score is slightly better on validation ($0.0063$ vs $0.0065$) and slightly worse on test ($0.0052$ vs $0.0046$). The synthetic classes barely overlap (test ROC-AUC $0.9993$), so the raw scores are already close to $0$ or $1$ and a sigmoid fitted on 900 rows has little to correct. The point of the step is the procedure: it is a separate partition, it is checked on data it never saw, and you keep it only when it earns its place.
+- **The tuned threshold did not beat $0.50$ on the test set** ($\$560{,}000$ vs $\$562{,}400$). With nearly separable classes the utility curve is almost flat between a low threshold and $0.9$, so the validation maximum is one point on a plateau and the difference is a handful of accounts. A threshold choice is meant to matter when the score distributions overlap; this dataset cannot show that, and the run does not claim it.
+
+The data is deliberately easy. If you want to watch calibration and the threshold do real work, make the generator's classes overlap (for example, shrink the gap between the `login_velocity_30d` means of the two groups) and rerun.
 
 ---
 
