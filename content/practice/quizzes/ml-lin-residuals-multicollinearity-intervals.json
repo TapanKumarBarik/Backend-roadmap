@@ -1,0 +1,448 @@
+{
+  "title": "Residuals, Multicollinearity, Intervals",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/02-residual-diagnostics-multicollinearity-and-prediction-intervals/README.md",
+  "description": "Residuals of six points by hand, the three residual patterns (curve, funnel, outlier) on real data, variance inflation and coefficient swing, and the difference between a confidence interval and a prediction interval, with coverage measured by simulation and on held-out rows.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A line y = 2.6667 + 1.0000 x is fitted to six points. At x = 6 the observed y is 7. What is the residual for that point?",
+      "options": [
+        {
+          "id": "a",
+          "text": "+1.667"
+        },
+        {
+          "id": "b",
+          "text": "-1.667"
+        },
+        {
+          "id": "c",
+          "text": "8.667"
+        },
+        {
+          "id": "d",
+          "text": "-8.667"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The fitted value at x = 6 is 2.6667 + 6 = 8.667, and the residual is observed minus fitted: 7 - 8.667 = -1.667. (a) has the right size and the wrong sign, which means it was computed as fitted minus observed. (c) is the fitted value, not the residual. (d) is minus the fitted value and means nothing here."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The six residuals of the lesson's first table, in order of x, have the signs minus, plus, plus, plus, plus, minus. What does that pattern suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The line is the right shape and the noise is small"
+        },
+        {
+          "id": "b",
+          "text": "The line is the wrong shape: the points bend, so the line is too high at both ends and too low in the middle"
+        },
+        {
+          "id": "c",
+          "text": "One outlier is pulling the whole line"
+        },
+        {
+          "id": "d",
+          "text": "The columns are correlated"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Residuals of a right-shaped line have signs in a mixed order. One block of positives between two negatives is what a curve that bends over looks like to a straight line. (a) would give mixed signs. (c) would show one residual far larger than the others, not a block of five. (d) needs two or more columns and the table has one."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "A line fitted with an intercept always has residuals that add up to zero, so a sum of zero is evidence that the line has the right shape.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The first half is true (the lesson's program prints 0.0000 for a line that is clearly curved), and that is why the second half is false: a sum of zero holds for any least-squares line with an intercept, whatever the data. What shows the shape is the order and sizes of the residuals, for example their signs, minus, plus, plus, plus, plus, minus."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A straight line through 203 quarters of US real GDP has R squared 0.9692, and its residuals form a U against the fitted values. What is the best next step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing: 0.9692 is high, so the model is fine"
+        },
+        {
+          "id": "b",
+          "text": "Collect more quarters, because the U is noise from too few rows"
+        },
+        {
+          "id": "c",
+          "text": "Change the shape of the model, for example by taking the log of GDP, then check the residuals again"
+        },
+        {
+          "id": "d",
+          "text": "Delete the quarters at both ends, which are the outliers"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A U means the shape is wrong, and the log of GDP changed the mean residual by quarter of the fitted values from +0.79, -0.74, -1.01, +0.94 standard deviations to -0.35, +0.44, +0.08, -0.17 and R squared from 0.9692 to 0.9938. (a) trusts a summary number over the plot. (b) is wrong because more rows would fit the wrong shape more precisely. (d) throws away data that follow the pattern, so they are not outliers."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Proline on alcohol in 178 wines gives a residual standard deviation of 178, 212 and 313 in the low, middle and high thirds of the fitted values. What is this pattern, and what did the lesson try?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A curve, fixed by adding a squared term"
+        },
+        {
+          "id": "b",
+          "text": "A funnel, reduced to a ratio of 1.09 by taking the log of proline"
+        },
+        {
+          "id": "c",
+          "text": "An outlier, fixed by deleting the highest wine"
+        },
+        {
+          "id": "d",
+          "text": "Multicollinearity, fixed by dropping alcohol"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The spread grows with the fitted value (1.76 times wider at the top than at the bottom), which is a funnel, and the log of proline brought the ratio to 1.09 while R squared moved only from 0.414 to 0.406. (a) names the wrong pattern: a curve is a shape in the mean of the residuals, not their spread. (c) no single point causes a spread that grows across the whole plot. (d) needs several columns, and this fit has one."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "Day 21 of the stack-loss data has a studentized residual of -3.33 and a Cook's distance of 0.692, far from the other 20 days. Which responses are sensible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Find out what happened on that day (a typing error, a sensor fault, a rare event)"
+        },
+        {
+          "id": "b",
+          "text": "Refit without it and report how much the coefficients moved"
+        },
+        {
+          "id": "c",
+          "text": "Delete it quietly because it makes the fit worse"
+        },
+        {
+          "id": "d",
+          "text": "Keep it and report the fit both with and without it"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "Day 21 moved the water-temperature coefficient from +0.817 (without it) to +1.295 (with it) and the residual standard error from 2.569 to 3.243, so it matters, and the honest answers are to understand the row and show both fits. (c) removes a row because of its residual alone, which makes any fit look better and hides what the data said."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Two columns have a correlation of 0.9. What is the variance inflation factor of each one in a model with just those two, and by what factor is each standard error larger than for uncorrelated columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "VIF 1.9, standard error 1.9 times larger"
+        },
+        {
+          "id": "b",
+          "text": "VIF 5.26, standard error 5.26 times larger"
+        },
+        {
+          "id": "c",
+          "text": "VIF 5.26, standard error 2.29 times larger"
+        },
+        {
+          "id": "d",
+          "text": "VIF 0.19, standard error 0.44 times as large"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With two columns R squared of one on the other is r squared = 0.81, so VIF = 1/(1 - 0.81) = 5.26, and the standard error is the square root of the variance, 2.29 times larger. (a) uses 1 + r. (b) forgets the square root: VIF is a variance factor, not a standard-error factor. (d) is 1 - r squared, the inverse of the VIF."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "On the diabetes data, removing the columns s1 and s2 (VIF 59.2 and 39.2) changed the cross-validated R squared only from 0.482 to 0.479, so a high VIF alone does not mean the predictions are poor.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "Correlated columns blur which one gets the credit, which damages the reading of the coefficients, but their combined contribution is still used by the model, so the predictions barely change. A high VIF is a reason to distrust a coefficient, not a measured loss of predictive accuracy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Over 1,000 bootstrap refits of the diabetes model, the coefficient of s2 was positive in 92% of resamples and negative in 8%, and its standard deviation was 336.8 against 65.8 for bmi. What should a reader conclude?",
+      "options": [
+        {
+          "id": "a",
+          "text": "s2 is protective in 8% of patients"
+        },
+        {
+          "id": "b",
+          "text": "The sign of s2 in a single fit is not reliable, because it shares credit with s1 and the data cannot split it"
+        },
+        {
+          "id": "c",
+          "text": "bmi is less important than s2 because its standard deviation is smaller"
+        },
+        {
+          "id": "d",
+          "text": "The bootstrap is broken, since a coefficient should not change between resamples"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "s2 has a VIF of 39.2 and a correlation of 0.897 with s1, so different resamples split the credit between the two differently. (a) mistakes sampling variation for a fact about patients. (c) confuses the precision of a coefficient with its importance. (d) is wrong: a coefficient estimated from a resample varies, and how much is exactly what the bootstrap measures."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In statsmodels, you call get_prediction(new).summary_frame(alpha=0.05). A client wants a range for the next single customer. Which columns do you give them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "mean_ci_lower and mean_ci_upper"
+        },
+        {
+          "id": "b",
+          "text": "obs_ci_lower and obs_ci_upper"
+        },
+        {
+          "id": "c",
+          "text": "mean and mean_se"
+        },
+        {
+          "id": "d",
+          "text": "Either pair: they are the same interval"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The obs columns are the prediction interval for one new observation, which includes the scatter of that observation. The mean_ci columns are the confidence interval for the line, which is narrower and holds only 0.139 of held-out diabetes patients at a 90% level. (c) is the point prediction and its standard error, not an interval. (d) is false: at x = 3.5 in the lesson's table the half-widths are 0.4281 and 1.1327."
+    },
+    {
+      "id": "q11",
+      "type": "multiple",
+      "text": "Which statements about the 95% prediction interval of a straight-line fit are correct?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is wider than the confidence interval at the same x, because it adds the noise of one new observation"
+        },
+        {
+          "id": "b",
+          "text": "It gets wider as the new x moves away from the mean of the training x values"
+        },
+        {
+          "id": "c",
+          "text": "With enough training rows it shrinks towards zero width"
+        },
+        {
+          "id": "d",
+          "text": "With few rows the t value it uses is larger than 1.96"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The extra 1 under the square root is the new observation's own noise, the distance term (x0 - mean)^2 / Sxx grows away from the middle, and the t quantile with 4 degrees of freedom is 2.776 against 1.96 for a normal. (c) is false: the prediction half-width stays at about 1.96 times s however many rows there are (3.920 at 100,000 rows for s = 2), because the new observation's noise does not go away."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A line has s = 2.0 from 10 rows, with the new x at the mean of the training x values and t = 2.306. What is the 95% prediction half-width?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1.458"
+        },
+        {
+          "id": "b",
+          "text": "4.612"
+        },
+        {
+          "id": "c",
+          "text": "4.837"
+        },
+        {
+          "id": "d",
+          "text": "9.674"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "At the mean the distance term is zero, so the half-width is 2.306 x 2.0 x sqrt(1 + 1/10) = 4.612 x 1.0488 = 4.837. (a) is the confidence half-width, which lacks the 1. (b) is t x s with no 1/n term, so it forgets that the line itself is estimated. (d) is twice the right answer, as if the half-width had been added to itself."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In a simulation of 20,000 repeats with a known true line, the 95% confidence interval for the line held the true mean 0.951 of the time but held a fresh observation only 0.362 of the time at the middle of the data. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The simulation is wrong: a 95% interval should hold 95% of everything"
+        },
+        {
+          "id": "b",
+          "text": "The confidence interval describes where the line is, and a new observation scatters around the line by more than that"
+        },
+        {
+          "id": "c",
+          "text": "The confidence interval was computed from too few rows"
+        },
+        {
+          "id": "d",
+          "text": "The fresh observation was drawn from a different distribution"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both numbers are correct, for different questions: the interval is built to hold the line 95% of the time, and a fresh observation also carries its own noise (2 here against a half-width of about 0.96). The prediction interval, which includes that noise, held a fresh observation 0.952 of the time. (a) misreads what the interval claims. (c) the same 20 rows gave 0.951 for the question it answers. (d) the fresh observation came from the same model as the data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For proline on alcohol, the 90% prediction interval had overall coverage of 0.910 on held-out wines, but 0.991 for the low third of predictions and 0.795 for the high third. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The intervals are correct, because the overall coverage is near 90%"
+        },
+        {
+          "id": "b",
+          "text": "A funnel makes a single-width interval too wide where the data are quiet and too narrow where they are noisy, and the overall average hides it"
+        },
+        {
+          "id": "c",
+          "text": "The test split was too small to say anything"
+        },
+        {
+          "id": "d",
+          "text": "Coverage should be 100% for the intervals to be valid"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The spread of the errors grows with the level, so an interval based on one average spread over-covers the low region and under-covers the high one. After taking the log the three thirds were 0.920, 0.922 and 0.905. (a) trusts an average that mixes two opposite errors. (c) the experiment pooled 200 splits of 89 wines each. (d) is wrong: a 90% interval is designed to miss 10%."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "The Durbin-Watson statistic of the GDP residuals is 0.058 after taking the log, so successive quarters' errors can be treated as independent.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A value near 2 means no first-order serial correlation, and 0.058 is near 0, which means each residual closely follows the one before. The prediction-interval formulas assume independent errors, so on a series like this they cannot be trusted as they stand, even though the curve was removed."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Advanced: for day 21 the internally studentized residual is -2.638 and the externally studentized one is -3.330. Why is the external value larger in size?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It uses a different residual, which is larger"
+        },
+        {
+          "id": "b",
+          "text": "It estimates the error scale without day 21, so the outlier cannot inflate the scale that is used to judge it (s falls from 3.243 to 2.569)"
+        },
+        {
+          "id": "c",
+          "text": "It adds the leverage back in"
+        },
+        {
+          "id": "d",
+          "text": "It is divided by the Cook's distance"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Both divide the same residual (-7.238) by a scale times sqrt(1 - leverage); the internal version uses s = 3.243 from the fit that includes day 21, the external one uses 2.569 from the fit without it, and a smaller scale gives a larger studentized value. (a) the residual is the same in both. (c) leverage is already in both denominators. (d) Cook's distance is a separate quantity, 0.692 for this day."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Advanced: with a noise standard deviation of 2, the formula-only table gave a 95% confidence half-width of 0.012 and a prediction half-width of 3.920 at n = 100,000. What does the second number show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A rounding problem: it should also shrink with n"
+        },
+        {
+          "id": "b",
+          "text": "A floor of about 1.96 x s: more rows pin down the line but not the noise of a new observation"
+        },
+        {
+          "id": "c",
+          "text": "That the prediction interval needs a larger t value as n grows"
+        },
+        {
+          "id": "d",
+          "text": "That the line has not converged"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The prediction half-width is 1.96 x s x sqrt(1 + 1/n), which tends to 1.96 x 2 = 3.920 as n grows, while the confidence half-width falls as 1/sqrt(n). (a) is not a rounding effect: the 1 is in the formula. (c) the t value falls towards 1.96 as n grows, it does not rise. (d) the line is as well determined as it can be; the remaining width is the noise of the new row."
+    }
+  ]
+}
