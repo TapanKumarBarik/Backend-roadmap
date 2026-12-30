@@ -1,0 +1,214 @@
+{
+  "title": "Class imbalance, weights and thresholds",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/06-handling-class-imbalance-weights-smote-thresholds/README.md",
+  "description": "Why accuracy fails on 0.17% fraud, what class weights and resampling do to ranking and probabilities, how to repair them, a threshold from costs, and the leak from resampling before the split.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On 56,962 test transactions (99 frauds) a model at threshold 0.02 flags 129 transactions and 81 of them are fraud. A model that never flags anything has accuracy 0.99826. What are the precision and recall, and what does the accuracy of 0.99884 say?",
+      "options": [
+        { "id": "a", "text": "Precision 0.0014, recall 0.818; accuracy cannot be computed without the legitimate count" },
+        { "id": "b", "text": "Precision 0.628, recall 0.818; accuracy is only 0.00058 above the never-flag model, so it cannot show how good the model is" },
+        { "id": "c", "text": "Precision 0.628, recall 0.818; accuracy of 0.99884 proves the model catches nearly every fraud" },
+        { "id": "d", "text": "Precision 0.818, recall 0.628; the high accuracy proves the model is excellent" }
+      ],
+      "answer": ["b"],
+      "explanation": "Precision is TP / flagged = 81 / 129 = 0.628 and recall is TP / frauds = 81 / 99 = 0.818. Accuracy is (81 + 56,815) / 56,962 = 0.99884, barely above doing nothing (0.99826), so it hides the numbers that differ between operating points. (d) swaps precision and recall. (c) 0.99884 comes mostly from the legitimate rows; 18 frauds were missed. (a) the legitimate count is known from the totals."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In a stream of 10,000 events, 50 are attacks. A model catches 40 of them and raises 160 false alarms. What are its precision, recall and accuracy, and the accuracy of a model that never alerts?",
+      "options": [
+        { "id": "a", "text": "Precision 0.80, recall 0.20, accuracy 0.995; never alerting scores 0.983" },
+        { "id": "b", "text": "Precision 0.20, recall 0.80, accuracy 0.995; never alerting scores 0.995" },
+        { "id": "c", "text": "Precision 0.20, recall 0.80, accuracy 0.983; never alerting scores 0.995" },
+        { "id": "d", "text": "Precision 0.25, recall 0.80, accuracy 0.983; never alerting scores 0.5" }
+      ],
+      "answer": ["c"],
+      "explanation": "Alerts = 40 + 160 = 200, so precision = 40 / 200 = 0.20 and recall = 40 / 50 = 0.80. Correct decisions = 40 + (9,950 - 160) = 9,830, so accuracy = 0.983, while never alerting is right on 9,950 of 10,000 = 0.995: the useful model has the lower accuracy. (a) swaps precision and recall. (d) divides the 40 catches by the 160 false alarms for the precision (0.25) and gives the never-alert model 0.5, which is wrong. (b) misses that the alerting model's false alarms lower its accuracy."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the fraud data, random undersampling to 1:1 had ROC AUC 0.9713 against 0.9806 for the plain model, but average precision 0.4624 against 0.7751. What does this show?",
+      "options": [
+        { "id": "a", "text": "The two metrics must always agree, so one of the runs is wrong" },
+        { "id": "b", "text": "Undersampling improved the ranking because AUC changed by less than 0.01" },
+        { "id": "c", "text": "ROC AUC is the more reliable metric for rare classes" },
+        { "id": "d", "text": "With a rare positive class the ROC curve hides false alarms inside a huge true-negative count, so average precision is the metric that shows the loss" }
+      ],
+      "answer": ["d"],
+      "explanation": "The false positive rate has the number of legitimate rows in its denominator, so it stays tiny however many false alarms there are; precision and the precision-recall curve leave the true negatives out. The two metrics measure different things. (c) is the opposite of what the numbers show. (a) they need not agree. (b) the average precision fell by 0.31, a large loss."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A verification step costs 10 and a missed fraud costs 400 on average. The model's probabilities are calibrated. At what probability should a transaction be flagged?",
+      "options": [
+        { "id": "a", "text": "Above 10 / (400 + 10) = 0.0244" },
+        { "id": "b", "text": "Above 400 / (400 + 10) = 0.976" },
+        { "id": "c", "text": "Above 0.5, which is always the right default" },
+        { "id": "d", "text": "Above 10 / 400 = 0.025, the ratio of the costs" }
+      ],
+      "answer": ["a"],
+      "explanation": "Flag when (1 - p) c_FP < p c_FN, i.e. p > c_FP / (c_FP + c_FN) = 10 / 410 = 0.0244. (c) 0.5 is right only if both mistakes cost the same. (b) inverts the formula and would flag almost nothing. (d) 0.025 is the ratio of costs, which is the odds threshold (0.0244 / 0.9756 = 0.025), not the probability threshold. The formula also assumes the probabilities are right."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You train logistic regression with a weight of 19 on the positive class. A transaction whose real fraud probability is 0.05 gets what reported probability, and which threshold on the unweighted calibrated model matches 'flag at 0.5 on the weighted model'?",
+      "options": [
+        { "id": "a", "text": "Reported 0.05 (weights do not change the probability); the equivalent threshold is 0.5" },
+        { "id": "b", "text": "Reported 0.5 (the weight multiplies the odds by 19); the equivalent threshold is 1 / (1 + 19) = 0.05" },
+        { "id": "c", "text": "Reported 0.95 (0.05 x 19); the equivalent threshold is 0.5" },
+        { "id": "d", "text": "Reported 0.19; the equivalent threshold is 0.19" }
+      ],
+      "answer": ["b"],
+      "explanation": "The odds 0.05 / 0.95 = 0.0526 become 19 x 0.0526 = 1.0, so the reported probability is 0.5, and flagging at 0.5 on the weighted model is flagging at 1 / (1 + w) = 0.05 on a calibrated unweighted one. (c) multiplies the probability, not the odds. (a) weights shift the intercept by ln w and so inflate the probabilities. (d) is not any quantity in the derivation."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A model trained after keeping only 10% of the majority class (beta = 0.1) says 0.50 for a case. Using the repair that divides the inflated odds by 1/beta, what is the probability for the real population?",
+      "options": [
+        { "id": "a", "text": "About 0.91" },
+        { "id": "b", "text": "0.50, because undersampling does not change probabilities" },
+        { "id": "c", "text": "About 0.091" },
+        { "id": "d", "text": "0.05, since 0.5 x 0.1" }
+      ],
+      "answer": ["c"],
+      "explanation": "Undersampling multiplies the odds by 1 / beta = 10. The model's odds are 0.5 / 0.5 = 1, so the real odds are 0.1 and the probability is 0.1 / 1.1 = 0.0909 (equivalently beta p / (beta p - p + 1) = 0.05 / 0.55). (d) scales the probability instead of the odds. (b) is the misconception: the probabilities are inflated, 49 times on the fraud data. (a) multiplies the odds by 10 instead of dividing them."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A team trains logistic regression with class_weight='balanced' on the fraud data and shows customers 'fraud risk: 5%' from predict_proba. Workflow 2 found the mean predicted probability was 44.6 times the real fraud rate. What is the right action?",
+      "options": [
+        { "id": "a", "text": "Report the AUC instead and ignore the probabilities" },
+        { "id": "b", "text": "Keep showing them, because a higher probability is safer" },
+        { "id": "c", "text": "Retrain with a larger weight so the probabilities come down" },
+        { "id": "d", "text": "Do not show those numbers as risks: repair them (divide the odds by the weight ratio) or calibrate on held-out data, or train without weights and choose a threshold; the ranking is unchanged either way" }
+      ],
+      "answer": ["d"],
+      "explanation": "Weights shift the intercept by about ln w, so the outputs are scores that rank well, not probabilities of fraud (repair brought the ratio from 44.6 to 1.34, and the log-loss from 0.1066 to 0.0086). (b) an inflated risk misleads customers and any cost calculation. (c) a larger weight inflates them further. (a) the number shown to customers is still wrong; the AUC does not make it right."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A teammate applies SMOTE to the whole data set, then splits into train and test, and a random forest 'catches' 100% of the test frauds. Untouched test rows give about 0.78. What is wrong and how do you fix the pipeline?",
+      "options": [
+        { "id": "a", "text": "Synthetic points and copies of training frauds leaked into the test rows, which a forest can memorise; split first, resample the training rows only (inside cross-validation use an imblearn Pipeline), and test on untouched rows" },
+        { "id": "b", "text": "SMOTE should be replaced by a standard scaler" },
+        { "id": "c", "text": "The forest has too few trees; add more trees" },
+        { "id": "d", "text": "Nothing is wrong: the 100% is the real recall" }
+      ],
+      "answer": ["a"],
+      "explanation": "After resampling before the split, the test set is 50% fraud and contains points that are copies of, or between, training frauds, so the forest has effectively seen the answers. Logistic regression barely moved (0.9187 against 0.9036) because it cannot memorise, so the leak looked harmless there. (c) more trees would not fix a leak. (b) scaling is unrelated. (d) 0.78 on untouched rows is the honest number."
+    },
+    {
+      "id": "q9",
+      "type": "multiple",
+      "text": "On the credit-card data (five random splits, logistic regression), which statements does the lesson's measurement support?",
+      "options": [
+        { "id": "a", "text": "Random undersampling to 1:1 had the lowest average precision (0.462) because it discards 99.8% of the legitimate rows" },
+        { "id": "b", "text": "At threshold 0.5 the plain model had higher recall than the weighted model" },
+        { "id": "c", "text": "Those corrections multiplied the mean predicted fraud probability by about 46, and undersampling by about 53" },
+        { "id": "d", "text": "Class weights, random oversampling and SMOTE did not improve average precision over the plain model (about 0.75 against 0.775)" },
+        { "id": "e", "text": "Resampling raised the ROC AUC well above the plain model's 0.98" }
+      ],
+      "answer": ["a","c","d"],
+      "explanation": "(d), (c) and (a) are read off the table: AP 0.775 against 0.750, 0.750, 0.752 and 0.462, and mean p / base rate 1.01 against 46.8, 46.7, 45.8 and 53.1. (b) is reversed: recall at 0.5 was 0.640 for the plain model and 0.92 for the weighted one (with precision 0.06 against 0.87). (e) the AUC values were 0.9781 and 0.9776 against 0.9806, not higher."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A deployed service calls model.predict(X) on a rare-event model and flags almost nothing. What is the likely cause and the fix?",
+      "options": [
+        { "id": "a", "text": "predict() uses a threshold of 0.99 in scikit-learn" },
+        { "id": "b", "text": "The model is overfitting; increase the penalty" },
+        { "id": "c", "text": "predict() applies the threshold 0.5, which is far too high when a miss costs much more than a false alarm; use predict_proba, choose the threshold on validation rows from the costs, and keep it in configuration" },
+        { "id": "d", "text": "Rare events cannot be predicted by logistic regression" }
+      ],
+      "answer": ["c"],
+      "explanation": "At 0.5 the plain model flagged 63 transactions and missed 42 of 99 frauds, while a threshold of 0.02 caught 81. TunedThresholdClassifierCV (in recent scikit-learn) can automate the search. (b) a penalty does not move the operating point. (a) the threshold in predict is 0.5. (d) the model ranks well (ROC AUC 0.98); the issue is the decision rule."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "With only about 100 frauds in the test set, it is acceptable to choose the threshold that minimises cost on the test rows and report that cost as the expected performance.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The threshold is a parameter and must be chosen on validation rows; choosing it on the test rows and reporting the same cost is optimistic. With so few frauds the best threshold is also noisy (its spread over five splits was 0.4 log-odds for the plain model), so prefer a flat region of the cost curve (here 0.02 to 0.14) to its single minimum."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A training set has 900 legitimate and 100 fraud rows. What are scikit-learn's 'balanced' weights w_k = n / (2 n_k), and how much total weight does each class carry?",
+      "options": [
+        { "id": "a", "text": "w0 = 0.556 and w1 = 5.0; each class carries a total weight of 500" },
+        { "id": "b", "text": "w0 = 1.0 and w1 = 9.0; the totals are 900 for each class" },
+        { "id": "c", "text": "w0 = 5.0 and w1 = 0.556; each class carries 500" },
+        { "id": "d", "text": "w0 = 0.1 and w1 = 0.9; the totals are 90 and 90" }
+      ],
+      "answer": ["a"],
+      "explanation": "n = 1,000, so w0 = 1000 / (2 x 900) = 0.5556 and w1 = 1000 / (2 x 100) = 5.0; the totals are 900 x 0.5556 = 500 and 100 x 5.0 = 500, which is n / 2 for each class: the gradient mass of the two classes is equal. (b) is the ratio 9 : 1 but the totals would be 900 and 900 (a different rule). (d) are class fractions. (c) gives the rare class the smaller weight."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "SMOTE takes a minority point x_i = (2, 4), picks the neighbour x_z = (6, 8) among its k nearest minority neighbours, and draws lambda = 0.25. What synthetic point does it create, and what is a known failure mode?",
+      "options": [
+        { "id": "a", "text": "(3, 5); it always creates points exactly at x_i" },
+        { "id": "b", "text": "(3, 5); with one-hot categorical features the interpolation gives fractional values that are not real states" },
+        { "id": "c", "text": "(4, 6), the midpoint; the failure mode is that it creates duplicates of x_i" },
+        { "id": "d", "text": "(5, 7); it takes the neighbour closest to the majority class" }
+      ],
+      "answer": ["b"],
+      "explanation": "x_new = x_i + lambda (x_z - x_i) = (2, 4) + 0.25 x (4, 4) = (3, 5). Because it interpolates in continuous space, a one-hot vector such as (0, 1, 0) mixed with (0, 0, 1) gives (0, 0.5, 0.5), which is not a valid category; noisy minority points inside the majority cluster also get synthetic positives drawn through the majority region. (c) the midpoint needs lambda = 0.5, and SMOTE does not duplicate points. (a) the point is on the segment, not at x_i. (d) lambda is the fraction along the segment, and the neighbour is chosen among minority points, not by distance to the majority."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Your analysts can review 200 transactions a day and want the most suspicious ones first. Which approach does the lesson's evidence favour?",
+      "options": [
+        { "id": "a", "text": "Use accuracy to compare candidate models" },
+        { "id": "b", "text": "Undersample to 1:1 first, since it makes the ranking better" },
+        { "id": "c", "text": "Train plainly, rank by predicted score and take the top 200, evaluating with average precision; weights and resampling did not improve the ranking" },
+        { "id": "d", "text": "Apply SMOTE and use the 0.5 threshold on the output" }
+      ],
+      "answer": ["c"],
+      "explanation": "A review queue needs a ranking, and a plain logistic regression ranked as well as or better than the corrected ones (AP 0.775 against 0.750 to 0.752); the threshold question is replaced by a capacity of 200. (b) undersampling to 1:1 cost 0.31 of average precision. (a) accuracy cannot separate these models from doing nothing. (d) a fixed 0.5 on an inflated-probability model flags a different, unrelated number of cases."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "With the mean fraud amount 119.50 as the cost of a miss and 5 as the cost of a review, the cost-based threshold is 5 / (119.50 + 5) = 0.0402. On the test rows the default 0.5 cost 5,589, the threshold 0.0402 cost 3,855 and the best threshold on validation (0.02) cost 3,721. How should you read this?",
+      "options": [
+        { "id": "a", "text": "Flagging nothing (12,837) is the cheapest option" },
+        { "id": "b", "text": "Only the exact threshold 0.0200 is acceptable, and any other is a mistake" },
+        { "id": "c", "text": "The default 0.5 is best because it flags the fewest transactions" },
+        { "id": "d", "text": "The cost-based thresholds cut the cost by about a third against 0.5, and anywhere in the flat region (about 0.02 to 0.14) does almost as well; the review cost of 5 is the lesson's assumption" }
+      ],
+      "answer": ["d"],
+      "explanation": "3,721 / 5,589 = 0.67, a saving of one third; the cost curve is flat across a wide range, so the exact minimum on a few dozen frauds is not meaningful. (b) the difference between 0.02 and 0.0402 is small compared with the noise. (c) at 0.5 the model missed 42 frauds, and their amounts cost more than the reviews it saved. (a) flagging nothing costs the whole 12,837."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Repairing the inflated probabilities of a class-weighted model with the odds-division formula changes the model's average precision.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The repair is an increasing function of the score, so it cannot change the order of the cases: average precision was 0.7250 before and after, and the flagged counts were identical (77 frauds among 98 flagged) once the threshold is chosen on either scale. The repair changes the probabilities, not the ranking."
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "title": "Multiclass softmax and one-vs-rest",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/05-multiclass-softmax-and-one-vs-rest/README.md",
+  "description": "Softmax by hand, its gradient p - y, overflow and log-softmax, why one-vs-rest scores do not add to 1, how many models each strategy trains, and how to read a three-way benchmark on iris, wine and digits.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the main difference between the outputs of softmax regression and one-vs-rest logistic regression for the same K classes?",
+      "options": [
+        { "id": "a", "text": "One-vs-rest scores always add up to 1 because each model is a logistic regression" },
+        { "id": "b", "text": "Softmax gives labels only, one-vs-rest gives probabilities" },
+        { "id": "c", "text": "Softmax needs K separate models while one-vs-rest needs one" },
+        { "id": "d", "text": "Softmax gives one distribution whose K probabilities add up to 1; one-vs-rest gives K independent sigmoid scores that need not add up to 1" }
+      ],
+      "answer": ["d"],
+      "explanation": "The softmax divides every exponentiated logit by the same sum, so the outputs are a distribution; one-vs-rest trains K separate binary models, each with its own sigmoid, and nothing ties their answers together (on 540 test digits the ten scores added up to anything from 0.056 to 2.059). (b) reverses the roles. (a) is the misconception the lesson measures against. (c) reverses the model counts: softmax is one model, one-vs-rest is K."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A three-class model gives the logits z = (1, 3, 0) and the true class is the first one (index 0). What are the probabilities, the loss -log p_true and the gradient p - y with respect to the logits?",
+      "options": [
+        { "id": "a", "text": "p = (0.114, 0.844, 0.042); loss 2.170; gradient (-0.886, 0.844, 0.042)" },
+        { "id": "b", "text": "p = (0.250, 0.750, 0.000); loss 1.386; gradient (-0.750, 0.750, 0.000)" },
+        { "id": "c", "text": "p = (0.114, 0.844, 0.042); loss 0.170; gradient (-0.886, 0.844, 0.042)" },
+        { "id": "d", "text": "p = (0.114, 0.844, 0.042); loss 2.170; gradient (0.114, 0.844, 0.042)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The exponentials are (2.718, 20.09, 1) with sum 23.81, so p = (0.114, 0.844, 0.042). The loss is -ln 0.114 = 2.170 and the gradient p - y with y = (1, 0, 0) is (-0.886, 0.844, 0.042), which adds to zero. (b) just divides 1 and 3 by their sum and drops the third logit. (c) uses -ln of the largest probability (the wrong class) instead of the true class. (d) forgets to subtract the one-hot vector, so the true-class entry has the wrong sign and the entries add to 1, not 0."
+    },
+    {
+      "id": "q3",
+      "type": "multiple",
+      "text": "For softmax with cross-entropy loss, the gradient with respect to the logits is p - y, with y one-hot. Which statements are true?",
+      "options": [
+        { "id": "a", "text": "The gradient is the logits minus the one-hot vector" },
+        { "id": "b", "text": "The gradient shrinks towards zero for a confidently wrong prediction, so such examples barely train" },
+        { "id": "c", "text": "The entry for the true class is negative (p - 1) unless p is exactly 1" },
+        { "id": "d", "text": "Each entry for a wrong class equals that class's probability, so it pushes that logit down" },
+        { "id": "e", "text": "The K entries of the gradient add up to zero" }
+      ],
+      "answer": ["c","d","e"],
+      "explanation": "The probabilities add to 1 and so does y, so p - y adds to 0; the true class gets p - 1, which is negative and raises that logit; every other class gets p_k, which is positive and lowers that logit. (a) the gradient uses the probabilities, not the raw logits. (b) is false for softmax cross-entropy: for a confidently wrong example p_true is near 0, so the gradient is near -1 for the true class and large, unlike squared error on a sigmoid."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A character recogniser has K = 26 classes. How many binary models does scikit-learn's OneVsRestClassifier fit, and how many does OneVsOneClassifier fit?",
+      "options": [
+        { "id": "a", "text": "325 for one-vs-rest and 26 for one-vs-one" },
+        { "id": "b", "text": "26 for one-vs-rest and 650 for one-vs-one" },
+        { "id": "c", "text": "26 for one-vs-rest and 325 for one-vs-one" },
+        { "id": "d", "text": "1 for one-vs-rest and 26 for one-vs-one" }
+      ],
+      "answer": ["c"],
+      "explanation": "One-vs-rest fits one model per class: 26. One-vs-one fits one per unordered pair: K(K-1)/2 = 26 x 25 / 2 = 325 (for K = 10 digits the lesson prints 10 and 45). (b) counts ordered pairs, doubling the answer. (a) swaps the two methods. (d) one model is the softmax regression that LogisticRegression fits, not either wrapper."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "For the two logits (1000, 998), what does the textbook formula exp(z) / sum(exp(z)) return in float64 NumPy, and what do the shifted formula and scipy.special.softmax return?",
+      "options": [
+        { "id": "a", "text": "The textbook formula gives (1.0, 0.0) and the shifted version gives NaN" },
+        { "id": "b", "text": "All three give (0.8808, 0.1192); float64 can hold exp(1000)" },
+        { "id": "c", "text": "All three give NaN because the logits are too large" },
+        { "id": "d", "text": "The textbook formula gives NaN (exp overflows to inf, then inf / inf); the shifted version gives (0.8808, 0.1192)" }
+      ],
+      "answer": ["d"],
+      "explanation": "exp overflows float64 above about 709.78, so exp(1000) and exp(998) are inf and inf / inf is NaN. Subtracting the maximum gives (0, -2) and exp gives (1, 0.1353), so p = (1, 0.1353) / 1.1353 = (0.8808, 0.1192), the same as for the logits (2, 0). (b) overflows at 709.78, so 1000 does not fit. (a) swaps which formula fails. (c) the shifted version never exponentiates a positive number."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A prediction service returns NaN confidences, but only for some requests. Logging shows the logits for those requests are in the hundreds of thousands. What is the most useful first step?",
+      "options": [
+        { "id": "a", "text": "Find why the logits are so large (a feature in the wrong units or a skipped scaler), fix that, and also use a shifted softmax so the formula cannot overflow on its own" },
+        { "id": "b", "text": "Replace NaN by 0 in the response and move on" },
+        { "id": "c", "text": "Switch from softmax to one-vs-one, which cannot overflow" },
+        { "id": "d", "text": "Retrain with a larger learning rate" }
+      ],
+      "answer": ["a"],
+      "explanation": "Logits that large come from inputs that were not standardised or were entered in the wrong units (the lesson's flower in micrometres gives logits near 374,896); the model is being fed data it never saw. The shifted softmax removes the NaN, but the root cause still needs fixing, and non-finite values should be rejected at the boundary. (b) hides the bug and returns a wrong confidence. (d) a larger learning rate cannot repair bad inputs. (c) one-vs-one does not produce probabilities in scikit-learn."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A training loop computes the loss as -np.log(softmax(z))[true] and gets inf for the logits (0, -800, -900) when the true class is the second one. What is the right fix?",
+      "options": [
+        { "id": "a", "text": "Add 1e-300 to every probability" },
+        { "id": "b", "text": "Use log_softmax (log-sum-exp), which returns -800 for that class, instead of taking the log of a probability that has underflowed to 0" },
+        { "id": "c", "text": "Clip the logits to [-10, 10] before training" },
+        { "id": "d", "text": "Use float16 so the numbers are smaller" }
+      ],
+      "answer": ["b"],
+      "explanation": "The softmax probability of that class is about e^-800, which underflows to exactly 0 in float64, and log(0) is -inf. log_softmax computes z - max - log(sum(exp(z - max))) and keeps -800 and -900. (a) a fudge constant changes the loss for every example and hides the issue without giving the right value. (c) clipping changes the model's outputs and its loss. (d) float16 has a far smaller range and makes it worse."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does subtracting the largest logit from every logit before exponentiating leave the softmax probabilities unchanged?",
+      "options": [
+        { "id": "a", "text": "It sets the largest probability to exactly 1" },
+        { "id": "b", "text": "It only works when the logits are all positive" },
+        { "id": "c", "text": "Every exponential gets the same factor e^(-c), which cancels between the numerator and the denominator; with c = max z no exponent is positive, so nothing overflows" },
+        { "id": "d", "text": "It rescales the probabilities so they add to 1 again after the subtraction changes them" }
+      ],
+      "answer": ["c"],
+      "explanation": "e^(z_k - c) / sum_j e^(z_j - c) = e^(-c) e^(z_k) / (e^(-c) sum_j e^(z_j)) = p_k. After the shift the largest exponent is 0, so the largest term is 1 and the denominator is at least 1. (d) the probabilities are not changed, so nothing needs rescaling. (a) the largest probability is generally below 1. (b) any real logits work, including negative ones."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A softmax model has only two classes with logits z0 = 1.0 and z1 = 3.0. What is P(class 1), and what is it equal to?",
+      "options": [
+        { "id": "a", "text": "0.8808, but it is unrelated to logistic regression" },
+        { "id": "b", "text": "0.75, which equals z1 / (z0 + z1)" },
+        { "id": "c", "text": "0.7311, which equals sigmoid(z1)" },
+        { "id": "d", "text": "0.8808, which equals sigmoid(z1 - z0) = sigmoid(2): two-class softmax is logistic regression with weight w1 - w0 and intercept b1 - b0" }
+      ],
+      "answer": ["d"],
+      "explanation": "e^3 / (e^1 + e^3) = 1 / (1 + e^-2) = 0.8808. Dividing top and bottom by e^z1 gives the sigmoid of the difference. (c) 0.7311 is sigmoid(1), which ignores class 0. (b) the logits are not probabilities and cannot be divided like counts. (a) the number is right but the relationship is exactly logistic regression."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A news site tags each article with any number of topics (politics, sport, health and so on). An article can have none, one or several. Which output layer fits?",
+      "options": [
+        { "id": "a", "text": "One sigmoid per topic, each trained and thresholded separately (the one-vs-rest style)" },
+        { "id": "b", "text": "A linear regression on the topic number" },
+        { "id": "c", "text": "A single softmax over all topics" },
+        { "id": "d", "text": "One-vs-one with a vote count" }
+      ],
+      "answer": ["a"],
+      "explanation": "Topics are not mutually exclusive, so the scores should be independent: an article can be 0.9 politics and 0.8 health. (c) softmax forces the classes to compete and add to 1, so a second topic can only take probability from the first, and 'no topic' cannot be said. (d) one-vs-one chooses one winning class by votes. (b) the topic number is an arbitrary label, not a quantity."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "One-vs-rest gives the three scores 0.6, 0.5 and 0.3 for an input. A colleague divides them by their sum (1.4) and reports 'the probabilities are 0.43, 0.36 and 0.21'. What is right about this?",
+      "options": [
+        { "id": "a", "text": "The division is wrong because the sum should have been 1.0, so the model is broken" },
+        { "id": "b", "text": "The winning class is unchanged (the order is kept), but the numbers are not calibrated posteriors; use softmax or calibrate them on held-out data if you need probabilities" },
+        { "id": "c", "text": "The winning class can change, because the division reorders the scores" },
+        { "id": "d", "text": "They are now calibrated probabilities because they add to 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Dividing every score by the same positive number cannot reorder them (Workflow 2 found 100.0% argmax agreement), but adding to 1 is not calibration: the scores come from K models trained on different one-versus-rest problems. (c) the order is preserved. (d) summing to 1 is not the same as being right 43% of the time. (a) scores summing to 1.4 are normal for separate binary models (sums from 0.056 to 2.059 on digits)."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "On a latency-critical path that only needs the predicted label, you must apply the softmax before argmax, otherwise argmax can pick a different class.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "exp is increasing and the shared denominator is positive, so argmax of the logits equals argmax of the softmax. Skip the softmax when you only need the label and keep it when you need the probability or the loss."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On iris, one-vs-rest left 47 of 150 flowers with no score above 0.5 and 11 with two or more. Why does one-vs-rest struggle on this data?",
+      "options": [
+        { "id": "a", "text": "The flowers were not standardised, so the sigmoids saturate" },
+        { "id": "b", "text": "Iris has too many classes for one-vs-rest" },
+        { "id": "c", "text": "One-vs-rest cannot be trained with gradient descent" },
+        { "id": "d", "text": "Versicolor is the middle class: no single line separates it from setosa and virginica together, so its 'versicolor against the rest' model cannot say yes reliably, while the other two models claim only their own side" }
+      ],
+      "answer": ["d"],
+      "explanation": "Setosa is on the left and virginica on the right, with versicolor between them in the petal map; a straight line cannot cut the middle class away from both sides. The fix is a joint model (softmax) or a model that can bend. (b) iris has only 3 classes. (a) Program 2 standardises the features. (c) it was trained from scratch with gradient descent in the lesson."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A catalogue has K = 500 classes and D = 300 features. You score one item. How many models does one-vs-one involve, and roughly how does its scoring cost compare with softmax?",
+      "options": [
+        { "id": "a", "text": "124,750 models and about 37 million multiply-adds, roughly 250 times the 150,000 of softmax" },
+        { "id": "b", "text": "124,750 models, but the cost is the same as softmax because each model sees fewer samples" },
+        { "id": "c", "text": "500 models and about the same cost as softmax" },
+        { "id": "d", "text": "250,000 models and about 2 times the cost of softmax" }
+      ],
+      "answer": ["a"],
+      "explanation": "K(K-1)/2 = 500 x 499 / 2 = 124,750 pairwise models; at 300 multiply-adds each that is 37,425,000, against 500 x 300 = 150,000 for one softmax matrix product (a ratio of 249.5). One-vs-rest also costs 150,000. (c) is the cost of one-vs-rest. (d) uses K squared and a wrong ratio. (b) each model has fewer training samples, but scoring still evaluates every model on the item."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "If you add the same vector to the weights of every class in a softmax regression, the predicted probabilities change, which is why the fitted weights are unique without any penalty.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The added term is the same for every logit, so it cancels in the softmax exactly like the shift by the maximum (the lesson's Exercise 4: (0.362602, 0.033559, 0.603839) before and after). Because of that redundant direction there is a whole line of equal solutions, and an L2 penalty is what picks one (the smallest norm, whose class weights add to zero)."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "On the handwritten digits (1,797 images, 10 classes, five-fold cross-validation) Workflow 1 gives: softmax 0.9694, one-vs-rest 0.9644 and one-vs-one 0.9800 at the default alpha (0.9822 for one-vs-one at alpha 0.1), with log-loss 0.1079 for softmax, 0.1558 for one-vs-rest and 'n/a' for one-vs-one. Which statements does this support?",
+      "options": [
+        { "id": "a", "text": "One-vs-one had the best accuracy, and the three methods are within about 2 points of each other" },
+        { "id": "b", "text": "One-vs-one has no log-loss because scikit-learn's OneVsOneClassifier has no predict_proba" },
+        { "id": "c", "text": "Softmax was the most accurate method on digits" },
+        { "id": "d", "text": "One-vs-rest has the lowest log-loss because it fits the most models" },
+        { "id": "e", "text": "If you use the predicted probabilities, softmax is the better-behaved choice for this model family" }
+      ],
+      "answer": ["a","b","e"],
+      "explanation": "(a) 0.9800 and 0.9822 against 0.9694 and 0.9644 are within 2 points; (e) softmax's cross-validated log-loss is 0.1079 against 0.1558; (b) the 'n/a' is there because OneVsOneClassifier gives votes, not probabilities. (c) one-vs-one beat it. (d) one-vs-rest has the higher (worse) log-loss, and the number of models does not buy calibration."
+    }
+  ]
+}

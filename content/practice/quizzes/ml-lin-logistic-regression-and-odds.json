@@ -1,0 +1,215 @@
+{
+  "title": "Logistic regression and odds ratios",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/04-logistic-regression-and-odds-ratios/README.md",
+  "description": "Odds, log-odds and log-loss on the 23 flights before Challenger, one Newton step by hand, odds ratios against risk ratios, perfect separation, the default penalty in scikit-learn and solvers that stop early.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Of 23 shuttle flights, 7 had a ring in distress. What are the odds, and what log-loss does a model get that says 0.5 for every flight, against one that always says 7/23 = 0.304?",
+      "options": [
+        { "id": "a", "text": "Odds 16/7 = 2.29; log-loss 0.6931 for both" },
+        { "id": "b", "text": "Odds 7/23 = 0.304; log-loss 0.5 for always 0.5 and 0.304 for always 0.304" },
+        { "id": "c", "text": "Odds 7/16 = 0.4375; log-loss 0.6145 for both, since neither uses the temperature" },
+        { "id": "d", "text": "Odds 7/16 = 0.4375; log-loss 0.6931 for always 0.5 and 0.6145 for always 0.304" }
+      ],
+      "answer": ["d"],
+      "explanation": "Odds are the ratio of the counts, 7 to 16. A model saying 0.5 pays -ln 0.5 = 0.6931 on every flight, while one that knows the base rate pays -(7 ln(7/23) + 16 ln(16/23)) / 23 = 0.6145. (b) confuses odds with probability and log-loss with the probability. (c) two constant models with different constants score differently. (a) inverts the odds and ignores the base rate."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "The fitted log-odds of distress are 15.0429 - 0.23216 x temperature (in degrees Fahrenheit). What are the odds at 75 F, and by what factor are the odds multiplied for a launch 5 F colder?",
+      "options": [
+        { "id": "a", "text": "Odds about 0.094 (probability 0.0855); multiplied by about 3.19" },
+        { "id": "b", "text": "Odds about 0.0855; multiplied by about 1.16" },
+        { "id": "c", "text": "Odds about 0.094; multiplied by about 10.19" },
+        { "id": "d", "text": "Odds about -2.37; multiplied by about 3.19" }
+      ],
+      "answer": ["a"],
+      "explanation": "At 75 F the log-odds are 15.0429 - 17.412 = -2.369, so the odds are e^-2.369 = 0.0936 and the probability 0.0936 / 1.0936 = 0.0855. Each degree colder multiplies the odds by e^0.23216, so 5 F colder multiplies them by e^1.1608 = 3.19 (the square root of 10.19, the factor for 10 F). (b) reports the probability as odds and the log-odds as a factor. (d) -2.37 is the log-odds. (c) 10.19 is the factor for 10 F, not 5 F."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A straight line fitted by least squares to the 0 and 1 outcomes of the 23 flights gives 1.746 at 31 F and -0.123 at 81 F. What is wrong, and what does the logistic model do instead?",
+      "options": [
+        { "id": "a", "text": "The line is correct, because probabilities are only approximate" },
+        { "id": "b", "text": "A line is not a probability and nothing stops it leaving [0, 1]; the logistic model makes the log-odds the straight line and a sigmoid turns any value into a probability between 0 and 1" },
+        { "id": "c", "text": "The logistic model clips the line at 0 and 1" },
+        { "id": "d", "text": "The line has too few parameters; a polynomial would stay in [0, 1]" }
+      ],
+      "answer": ["b"],
+      "explanation": "Odds run from 0 to infinity and their logarithm from minus to plus infinity, so any value of b + w x is allowed and the sigmoid maps it back to (0, 1): 0.9996 at 31 F and 0.0227 at 81 F. (a) a probability of 1.746 is meaningless. (d) a polynomial can leave [0, 1] too. (c) clipping would give exactly 0 or 1 and a flat loss; the sigmoid is smooth."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A model is confidently wrong: for an outcome that happened, its log-odds are -6 (probability 0.0025). The gradient of the log-loss with respect to the log-odds is -0.9975. What is the gradient of the squared error on the sigmoid, and what does that say about training?",
+      "options": [
+        { "id": "a", "text": "Exactly 0, so training stops" },
+        { "id": "b", "text": "About -0.9975, the same, so the two losses behave alike" },
+        { "id": "c", "text": "About -0.00246, 405 times smaller: with squared error a model that is confidently wrong learns almost nothing from the mistake, which is why log-loss is used" },
+        { "id": "d", "text": "About -400, so squared error punishes the mistake harder" }
+      ],
+      "answer": ["c"],
+      "explanation": "The squared-error gradient contains the sigmoid's own derivative p (1 - p), which is nearly zero where the sigmoid is flat. Log-loss cancels that factor, so it keeps a gradient of about 1 however wrong the prediction. Squared error on a sigmoid is also not convex. (b) and (d) ignore the flat sigmoid. (a) tiny is not exactly zero, but the practical effect is similar: very slow learning from the worst mistakes."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "One observation with x = 3 and y = 1, one weight w and no intercept, starting at w = 0. Using the log-loss, the gradient is (p - y) x and the Hessian is p (1 - p) x^2. What is the weight after one Newton step?",
+      "options": [
+        { "id": "a", "text": "-0.6667, because the gradient is negative" },
+        { "id": "b", "text": "0.5, the predicted probability" },
+        { "id": "c", "text": "1.5, the negative of the gradient" },
+        { "id": "d", "text": "0.6667 (gradient -1.5, Hessian 2.25)" }
+      ],
+      "answer": ["d"],
+      "explanation": "At w = 0 the prediction is sigma(0) = 0.5, so the gradient is (0.5 - 1) x 3 = -1.5 and the Hessian 0.25 x 9 = 2.25. Newton: w = 0 - (-1.5) / 2.25 = 0.6667. (c) is a plain gradient step with step size 1, which ignores the curvature. (a) has the wrong sign: you move against the gradient. (b) is the predicted probability, not the weight."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Newton's method reached the minimum of the shuttle log-loss in 4 to 5 steps, and gradient descent at the safe step 1/lambda_max needed 18 steps to come within 1e-6 of it (Newton needed 4). Why do large models still use first-order methods?",
+      "options": [
+        { "id": "a", "text": "Newton needs the d x d matrix X^T S X, which costs O(n d^2) to form and O(d^3) to solve: fine for 2 weights or a few hundred, not for thousands" },
+        { "id": "b", "text": "First-order methods converge in fewer steps" },
+        { "id": "c", "text": "Newton's method is less accurate near the minimum" },
+        { "id": "d", "text": "Newton's method only works for convex losses, and the log-loss is not convex" }
+      ],
+      "answer": ["a"],
+      "explanation": "Newton's step is iteratively reweighted least squares and each step solves a d x d system. (c) it is more accurate: the number of correct digits roughly doubles each step. (d) the log-loss is convex (its Hessian X^T S X / n is positive semi-definite), which is why Newton works. (b) the measured step counts say the opposite."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The shuttle model gives an odds ratio of 10.19 for 10 F colder with a Wald 95% interval of 1.22 to 85.03, from 7 events. How should this be read?",
+      "options": [
+        { "id": "a", "text": "The effect is between 1.22 and 85.03 percentage points" },
+        { "id": "b", "text": "Probably large, size unknown: the data are compatible with a modest and an enormous effect, and the normal approximation is crude with 7 events" },
+        { "id": "c", "text": "The interval contains 1, so temperature has no effect" },
+        { "id": "d", "text": "The odds ratio is exactly 10.19 and the interval is a formality" }
+      ],
+      "answer": ["b"],
+      "explanation": "The interval is the honest part of the result: its lower end is just above 1 (no effect) and its upper end is nearly 100 times that. The likelihood-ratio statistic 7.95 (p = 0.0048) says the temperature matters, but not how much. (d) the point estimate is one number from a small sample. (c) 1.22 is above 1, so the interval excludes no effect. (a) an odds ratio is a multiplier of odds, not percentage points."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "An odds ratio of 3 is applied to a base rate of 20%. What is the new probability and the risk ratio?",
+      "options": [
+        { "id": "a", "text": "Probability 0.60, risk ratio 3.0" },
+        { "id": "b", "text": "Probability 0.75, risk ratio 3.75" },
+        { "id": "c", "text": "Probability 0.429, risk ratio 2.14" },
+        { "id": "d", "text": "Probability 0.20, risk ratio 1.0 (the odds ratio does not change probabilities)" }
+      ],
+      "answer": ["c"],
+      "explanation": "Odds 0.2 / 0.8 = 0.25; times 3 = 0.75; probability 0.75 / 1.75 = 0.4286; risk ratio 0.4286 / 0.2 = 2.14. (a) multiplies the probability by the odds ratio: only right for very rare events. (b) takes the new odds as a probability. (d) the odds ratio does change the probability."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A report says: 'the odds ratio for late payment is 2.5, so the applicant is 2.5 times as likely to default'. When is that statement roughly right?",
+      "options": [
+        { "id": "a", "text": "Only when the base rate is above 0.9" },
+        { "id": "b", "text": "Never: odds ratios cannot be compared with risk" },
+        { "id": "c", "text": "Always: an odds ratio and a risk ratio are the same thing" },
+        { "id": "d", "text": "Only when the starting probability is small; at 0.5 an odds ratio of 3 is a risk ratio of only 1.5, so say 'odds' or give the probabilities" }
+      ],
+      "answer": ["d"],
+      "explanation": "The risk ratio is close to the odds ratio only for rare events: the lesson's 10.19 is a risk ratio of 10.10 from a base of 0.001, 3.27 from 0.23 and 1.22 from 0.80. (c) is the misreading the question is about. (a) near 1 every ratio of probabilities approaches 1, the opposite. (b) they are related, through the base rate."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "Two successive drops of 10 F in launch temperature multiply the odds of distress by 2 x 10.19, so the probability roughly doubles twice.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Effects add on the log-odds scale, so they multiply on the odds scale: two steps multiply the odds by 10.19 x 10.19 = 103.8. The probability does not double: it moves from 0.03 at 80 F to 0.23 at 70 F (+0.20) and to 0.75 at 60 F (+0.52), and it can never pass 1."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The shuttle model gives 0.9996 at 31 F. The coldest flight in the data was 53 F, and the Wald 95% interval for the probability at 31 F runs from 0.48 to nearly 1. What does the 0.9996 rest on?",
+      "options": [
+        { "id": "a", "text": "The penalty chosen by cross-validation" },
+        { "id": "b", "text": "A sigmoid extended 22 F below the coldest flight: the shape there is an assumption, not an observation, so say what the data show and that the number is an extrapolation" },
+        { "id": "c", "text": "A rule that all probabilities beyond the data are close to 1" },
+        { "id": "d", "text": "Many flights launched at 31 F" }
+      ],
+      "answer": ["b"],
+      "explanation": "A sigmoid is flat and confident far from the middle whether or not the data support it: the lesson's lab shows a flatter curve (log-loss only 0.045 worse) that gives 0.95 at 31 F, and the data cannot tell them apart because there is nothing there. (d) there were none. (c) there is no such rule. (a) the fit was unpenalised."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "An unpenalised logistic regression on separable data reports a slope of 11.8, 33.7, 37.6, 39.9 and 42.2 after 10, 30, 100, 300 and 1,000 iterations. What is the best weight, and what do you do?",
+      "options": [
+        { "id": "a", "text": "Run it for 100,000 iterations so that it converges" },
+        { "id": "b", "text": "42.2, the last value, because it has the lowest loss" },
+        { "id": "c", "text": "There is none: the loss keeps falling as the slope grows, so the optimizer reports where it ran out of iterations; add an L2 penalty chosen by cross-validation and check whether a feature leaks the label" },
+        { "id": "d", "text": "37.6, because 100 iterations is the standard setting" }
+      ],
+      "answer": ["c"],
+      "explanation": "With a gap between the classes, any larger slope separates them with more confidence, so the infimum of the loss is 0 and no finite weight reaches it. The penalised fit gives 7.11 at alpha 0.01 and 2.90 at alpha 1. (b) and (d) pick an arbitrary stopping point. (a) more iterations only move the number again, and the standard errors remain meaningless."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A colleague fits LogisticRegression() in scikit-learn 1.10 on the shuttle data and quotes the weights as 'the maximum-likelihood fit': the slope is -0.22950, while statsmodels gives -0.23216. What is the explanation and the fix?",
+      "options": [
+        { "id": "a", "text": "The difference is random and changes with the seed" },
+        { "id": "b", "text": "scikit-learn does not use log-loss" },
+        { "id": "c", "text": "One of the two libraries has a bug in its optimizer" },
+        { "id": "d", "text": "scikit-learn 1.10 penalises by default (alpha=1.0, an L2 penalty on the weights, not on the intercept), so the weights are shrunk; set alpha=0 for maximum likelihood, or say which one you used" }
+      ],
+      "answer": ["d"],
+      "explanation": "The penalised default gives intercept 14.8618 and slope -0.22950; with alpha=0 it reproduces statsmodels exactly (15.0429 and -0.23216). Odds ratios from the penalised fit are not those of an unpenalised one. (c) both are right for their different objectives. (b) the loss is the log-loss plus the penalty. (a) the solver is deterministic here."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "On the shuttle data with the temperature as measured (53 to 81 F), lbfgs with max_iter=10 returns an intercept of 4.8597 and a slope of -0.09257 with a ConvergenceWarning; the exact slope is -0.23216. What should you do?",
+      "options": [
+        { "id": "a", "text": "Treat the warning as an error and standardise the feature: lbfgs then converges in 8 iterations, within the same limit" },
+        { "id": "b", "text": "Increase the learning rate" },
+        { "id": "c", "text": "Accept the answer, because the warning is only advice" },
+        { "id": "d", "text": "Switch to squared error" }
+      ],
+      "answer": ["a"],
+      "explanation": "A solver with an iteration limit and features on very different scales can stop before it converges and return a wrong answer (60% off in the slope) with only a warning. After standardising, the same limit of 10 is enough (8 iterations). (c) the answer is wrong. (d) squared error does not fix a scale problem and is a worse loss. (b) lbfgs has no learning rate to raise."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "For 32 economics students, the teaching method has an odds ratio of 10.79 (interval 1.34 to 86.9) with GPA and entry score held fixed. For a student at the average GPA the probability of improving goes from 0.107 to 0.563; for a student with a GPA of 3.8, from 0.452 to 0.899. Which statement is right?",
+      "options": [
+        { "id": "a", "text": "The method helps the average student more, so its odds ratio is higher for them" },
+        { "id": "b", "text": "The odds ratio is the same (10.79) for both students while the probabilities and the risk ratio (5.28 against 1.99) depend on the starting point" },
+        { "id": "c", "text": "The risk ratio is the same for both students" },
+        { "id": "d", "text": "The interval 1.34 to 86.9 shows the method helps by 1.34 to 86.9 percentage points" }
+      ],
+      "answer": ["b"],
+      "explanation": "In a logistic model a weight multiplies the odds by the same factor wherever you start, so the odds ratio is constant, while the effect on the probability depends on the base rate. With 32 students and 11 events the interval is wide. (a) the odds ratio does not vary. (c) the risk ratios are 5.28 and 1.99. (d) the interval is for an odds ratio."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Your logistic regression has a weight of 38 with a standard error of 5,000, and a near-zero training loss. What do you do first?",
+      "options": [
+        { "id": "a", "text": "Report the odds ratio e^38, because the model fits perfectly" },
+        { "id": "b", "text": "Reduce the number of training rows" },
+        { "id": "c", "text": "Suspect separation: check whether a feature (or combination) splits the classes or is computed from the label, then add an L2 penalty with its strength chosen by cross-validation, and do not report the unpenalised odds ratio" },
+        { "id": "d", "text": "Switch to a straight-line regression on the 0 and 1 labels" }
+      ],
+      "answer": ["c"],
+      "explanation": "Huge weights, a ConvergenceWarning, standard errors in the thousands and a loss near zero on the training data are the signs of separation or of a leaking feature. (a) e^38 is not an estimate of anything: it is where the optimizer stopped. (b) fewer rows make separation easier, not harder. (d) a line on 0 and 1 leaves [0, 1] and does not repair a leaking feature."
+    }
+  ]
+}

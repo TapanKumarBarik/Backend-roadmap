@@ -1,0 +1,215 @@
+{
+  "title": "Polynomial features and model complexity",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/02-polynomial-features-and-model-complexity/README.md",
+  "description": "Basis expansion on the Auto MPG cars: counting columns, scaling before powers, picking a degree by the one-standard-error rule, and why a high-degree polynomial fails outside the range it was fitted on.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A model fitted as y = c0 + c1 x + c2 x^2 + c3 x^3 is still called a linear model. In what sense is it linear?",
+      "options": [
+        { "id": "a", "text": "It is linear because its predictions lie on a straight line in feature space" },
+        { "id": "b", "text": "It is linear only for degrees up to 2" },
+        { "id": "c", "text": "It is linear in x, because the curve is smooth" },
+        { "id": "d", "text": "It is linear in the weights: the columns x, x^2 and x^3 are new inputs, so least squares, convexity and the step-size limit of the earlier modules apply unchanged" }
+      ],
+      "answer": ["d"],
+      "explanation": "The prediction f(x) = w^T phi(x) is linear in w, so the fit is the same least-squares problem with a design matrix of powers. (c) the curve is not a straight line in x. (b) the degree does not change that. (a) the predictions are on a straight line only in the space of the expanded columns, which is exactly the statement in (d)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "How many columns does PolynomialFeatures(degree=3) make from 10 inputs, with the constant column and all interactions?",
+      "options": [
+        { "id": "a", "text": "286" },
+        { "id": "b", "text": "66" },
+        { "id": "c", "text": "1,000" },
+        { "id": "d", "text": "30" }
+      ],
+      "answer": ["a"],
+      "explanation": "The number of monomials of degree at most 3 in 10 variables is C(10 + 3, 3) = 286. (d) counts only x, x^2 and x^3 for each input and no interactions. (c) is 10^3, a count of ordered triples. (b) is the count for degree 2 (C(12, 2) = 66)."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A feature store has 20 inputs. A degree-3 expansion with all interactions (constant included) is fitted on 500,000 rows in float64. How many columns, and about how much memory does the expanded matrix need?",
+      "options": [
+        { "id": "a", "text": "60 columns and about 240 MB" },
+        { "id": "b", "text": "1,771 columns and about 7.1 GB" },
+        { "id": "c", "text": "8,000 columns and about 32 GB" },
+        { "id": "d", "text": "1,771 columns and about 7.1 MB" }
+      ],
+      "answer": ["b"],
+      "explanation": "C(20 + 3, 3) = 1,771 columns; 500,000 x 1,771 x 8 bytes = 7.08 x 10^9 bytes. The Gram matrix Phi^T Phi is only 1,771 squared x 8 bytes, about 25 MB. (a) forgets interactions. (c) counts 20^3. (d) has the right columns but loses three orders of magnitude in the memory."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A degree-4 polynomial is fitted by least squares to five cars with different horsepower. What is its training error, and what does that say about training error as a guide to the degree?",
+      "options": [
+        { "id": "a", "text": "Small but never zero, because of rounding" },
+        { "id": "b", "text": "Zero only if the five cars lie on a parabola" },
+        { "id": "c", "text": "Exactly zero: five unknowns and five equations have a solution, so the curve passes through every car; training error says nothing about whether the degree is right" },
+        { "id": "d", "text": "About the same as the line's, because the extra columns are redundant" }
+      ],
+      "answer": ["c"],
+      "explanation": "With as many columns as distinct points the polynomial interpolates them, whatever they measure. The same curve predicts -68.4 mpg for a car of 230 horsepower, a car that makes gas. (d) the extra columns remove the line's squared error of 31.89 entirely. (a) rounding is of order 1e-14, not a reason to say it is not zero. (b) any five points with different x are enough."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "With x = (hp - 110) / 40, cars 1, 3 and 5 are (x, mpg) = (-1, 30), (0, 18) and (2, 15). A parabola is fitted exactly through these three points. What does it predict at 230 hp (x = 3), where the real car does 16 mpg?",
+      "options": [
+        { "id": "a", "text": "10.5 mpg" },
+        { "id": "b", "text": "16 mpg, because a parabola through three points is accurate nearby" },
+        { "id": "c", "text": "-68.4 mpg" },
+        { "id": "d", "text": "24 mpg (c0 = 18, c1 = -8.5, c2 = 3.5)" }
+      ],
+      "answer": ["d"],
+      "explanation": "c0 = 18 from the car at x = 0; then c2 - c1 = 12 and 2 c1 + 4 c2 = -3 give c1 = -8.5 and c2 = 3.5, and at x = 3 the value is 18 - 25.5 + 31.5 = 24. Three points determine a parabola, not the car beyond them. (c) is the degree-4 curve through all five cars. (b) the curve has no way to know the real car. (a) is not obtained from the system."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On 392 cars, raw horsepower is raised to powers with no scaling. The training RMSE is 4.47 at degree 2, then 5.32, 8.06 and 11.58 at degrees 3, 4 and 5, and rank_ is 3 of 4, 3 of 5 and 3 of 6 columns. A teammate says the model is overfitting. What is the right reading?",
+      "options": [
+        { "id": "a", "text": "Not overfitting: a least-squares fit that contains the simpler model cannot have a higher training error, so the solver has failed (it silently dropped ill-conditioned directions); scale first, then compare train and test" },
+        { "id": "b", "text": "A data-quality problem in the training cars" },
+        { "id": "c", "text": "Underfitting, so more columns are needed" },
+        { "id": "d", "text": "Overfitting, because the training error rose with the degree" }
+      ],
+      "answer": ["a"],
+      "explanation": "The degree-3 model includes every degree-2 model as a special case, so its best training error cannot be higher; a higher one means the fit did not find the minimum. scikit-learn 1.10 passes its tol (1e-6) to the solver as a cut-off on singular values and drops the small ones without a warning, which rank_ reveals. (d) overfitting lowers training error. (c) the error already rose because columns were dropped. (b) the same cars give 4.47 at degree 2."
+    },
+    {
+      "id": "q7",
+      "type": "multiple",
+      "text": "Which statements about scaling and polynomial features are right? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Scaling before taking powers removes the need to look at rank_ or the condition number" },
+        { "id": "b", "text": "Scaling changes the curve that is fitted, so the scaled and unscaled fits differ in what they predict" },
+        { "id": "c", "text": "Scaling after the expansion instead of before gives (almost exactly) the same predictions but a worse condition number (5,600 against 130 at degree 5)" },
+        { "id": "d", "text": "make_pipeline(StandardScaler(), PolynomialFeatures(8), LinearRegression()) is better conditioned than make_pipeline(PolynomialFeatures(8), LinearRegression()) on raw horsepower" }
+      ],
+      "answer": ["c","d"],
+      "explanation": "The condition number at degree 10 falls from about 1e27 to 4e5 when the input is scaled first, and the lesson measures the degree-5 pair at 130 (scale then expand) against 5,600 (expand then scale), with predictions that agree to about 1e-12 mpg. (b) is false: in exact arithmetic the fitted curve is the same, which is why the scaling is a free improvement. (a) is false too: scaled columns still reach a condition number of 4e5 at degree 10, so print rank_ and the condition number once."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Ten-fold cross-validation RMSE for degrees 1 and 2 is 4.900 and 4.347. The lowest is 4.307 at degree 7, whose spread over the folds is 0.519. The one-standard-error rule uses 0.519 / sqrt(10) = 0.164. Which degree does it choose?",
+      "options": [
+        { "id": "a", "text": "Degree 1, the simplest model" },
+        { "id": "b", "text": "Degree 10, because the training error is lowest there" },
+        { "id": "c", "text": "Degree 2: the simplest degree whose mean is within 4.307 + 0.164 = 4.471" },
+        { "id": "d", "text": "Degree 7, the lowest mean" }
+      ],
+      "answer": ["c"],
+      "explanation": "Degree 2 (4.347) is below the limit 4.471 and is the simplest model under it; degree 1 (4.900) is above it. The difference between degrees 2 and 7 is 0.04 mpg while the fold-to-fold spread is about 0.5, so the extra complexity is not clearly earned. (d) picks the best score regardless of noise. (a) degree 1 is outside the limit. (b) the training error always favours the largest degree."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Polynomials of degrees 1, 2, 3, 5 and 8 are fitted to the 290 cars with at most 120 hp. Their training RMSE is 4.85, 4.83, 4.71, 4.70 and 4.61. On the 102 faster cars their RMSE is 11.04, 2.90, 145.78, 265.03 and about 1.7 million. What does it show?",
+      "options": [
+        { "id": "a", "text": "Degree 2 is always safe, because it did best here" },
+        { "id": "b", "text": "The held-out cars are mislabelled" },
+        { "id": "c", "text": "Degree 8 is the best, because it has the lowest training error" },
+        { "id": "d", "text": "On the fitted range nothing separates the models, but beyond it they spread by six orders of magnitude: a flexible polynomial has nothing to hold it down outside the range, so judge a model on the edge it will be used at" }
+      ],
+      "answer": ["d"],
+      "explanation": "A reader who looked only at the fit would pick degree 8, whose prediction at 230 hp is -9.0 million mpg (the one car with 230 hp does 16). (c) is exactly the mistake. (a) degree 2 depends on whether the training range has already seen the bend: with the cut at 100 hp the same curve is off by 37.4 mpg. (b) nothing suggests that."
+    },
+    {
+      "id": "q10",
+      "type": "truefalse",
+      "text": "A degree-2 curve fitted to cars up to 120 hp is off by 2.90 mpg on the faster cars, so a degree-2 polynomial can be trusted outside the range it was fitted on.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Whether it extrapolates well depends on whether the training range has already seen the bend. The same degree-2 curve is off by 37.4 mpg when the cut is at 100 hp, 16.8 at 110, 2.9 at 120 and 2.99 at 130. The curve did not get worse; the data it saw stopped before the bend. Guard the range instead of trusting a degree."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A service trained on cars up to 120 hp receives a car of 230 hp. According to the lesson's table, which of the fitted models would you let answer, and what do you do instead?",
+      "options": [
+        { "id": "a", "text": "The degree-2 polynomial, because it was best on the 102 faster cars" },
+        { "id": "b", "text": "None of them without a guard: refuse or fall back to a conservative rule outside the training range, retrain with data that covers the bend, and log the requests that hit the guard as future training data" },
+        { "id": "c", "text": "Any model, because a linear model cannot fail badly" },
+        { "id": "d", "text": "The degree-8 polynomial, because it fitted the training data best" }
+      ],
+      "answer": ["b"],
+      "explanation": "The held-out errors are 11.0, 2.9, 145.8, 265.0 and 1.7 million mpg for degrees 1, 2, 3, 5 and 8, and degree 2's 2.9 depends on where the cut falls. A spline with a constant tail was 7.5 mpg off. (d) is the worst of the models beyond the range. (a) its 2.9 is luck about the cut, as the 100 hp cut (37.4) shows. (c) a line predicts -13.2 mpg at 230 hp."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A cubic spline with 4 knots, fitted on cars up to 120 hp, gives a held-out RMSE of 23.48 beyond the range with linear extrapolation and 7.51 with a constant extension. How should this be read?",
+      "options": [
+        { "id": "a", "text": "The constant extension is correct because mpg cannot go below 0" },
+        { "id": "b", "text": "Splines solve the extrapolation problem" },
+        { "id": "c", "text": "A spline stays tame because a wiggle at one end cannot move the other, but it carries on in the direction its last piece was heading: neither tail is 'right', and a spline extrapolates more gently, not better" },
+        { "id": "d", "text": "Linear extrapolation is a bug in scikit-learn" }
+      ],
+      "answer": ["c"],
+      "explanation": "With linear extrapolation the spline predicts 60 mpg at 230 hp (the car does 16); with a constant extension 21.8. Both are choices about what happens beyond the data, not knowledge of it. (b) is the over-claim the lesson warns against. (a) a lower bound on mpg says nothing about the right value. (d) linear extension is a deliberate option."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Legendre polynomials keep the design-matrix condition number at most 17 up to degree 15. On the lab with a degree-10 Legendre fit to cars up to 120 hp, the condition number is 4.3e8 and the held-out error is 1.3e8 mpg. What is the lesson?",
+      "options": [
+        { "id": "a", "text": "The Legendre basis is wrong and should not be used" },
+        { "id": "b", "text": "A well-conditioned basis guarantees good predictions outside the range" },
+        { "id": "c", "text": "A condition number of 17 means the held-out error will be small" },
+        { "id": "d", "text": "A good basis fixes the arithmetic (conditioning) and does nothing about extrapolation: the curve still leaves the data's range" }
+      ],
+      "answer": ["d"],
+      "explanation": "Conditioning tells you whether the solver can be trusted, not whether the model is right beyond the data. (b) and (c) confuse the two. (a) the Legendre basis is built to be uncorrelated on an even spread of points and is a sound basis for the arithmetic; the failure is the extrapolation."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You fit a degree-11 polynomial (12 columns) to 8 points. What is the rank of the design matrix, and which solution does numpy.linalg.lstsq return?",
+      "options": [
+        { "id": "a", "text": "Rank 8; there is a 4-dimensional family of exact fits and lstsq returns the one with the smallest norm of the weights" },
+        { "id": "b", "text": "Rank 8; a unique solution, because the design matrix has full row rank" },
+        { "id": "c", "text": "It raises an error because there are more columns than rows" },
+        { "id": "d", "text": "Rank 12; the unique least-squares polynomial" }
+      ],
+      "answer": ["a"],
+      "explanation": "A matrix with 12 columns and 8 rows has rank at most 8, so its null space has dimension 4: add any null-space vector to the weights and the fit at the points does not change, only the behaviour between them. lstsq uses the pseudoinverse and returns the minimum-norm solution. (d) the rank cannot exceed the number of rows. (b) full row rank gives existence, not uniqueness. (c) lstsq handles this case without an error."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Interpolating Runge's function 1 / (1 + 25 x^2) on [-1, 1] with a polynomial through 17 equally spaced points (degree 16) gives a largest error of 14.394. Through 17 Chebyshev points the largest error is 0.033. What is the lesson about the choice of points?",
+      "options": [
+        { "id": "a", "text": "Chebyshev points are better only for degrees below 6" },
+        { "id": "b", "text": "Equally spaced nodes make the error grow with the degree near the edges (Runge's phenomenon); nodes bunched towards the ends of the interval keep it falling" },
+        { "id": "c", "text": "The error is due to rounding and shrinks in higher precision" },
+        { "id": "d", "text": "Higher degree always reduces the error if the nodes are equally spaced" }
+      ],
+      "answer": ["b"],
+      "explanation": "With equal spacing the largest error rises 0.438, 0.617, 1.045, 1.916, 3.663, 14.394 and 59.822 for degrees 4, 6, 8, 10, 12, 16 and 20, mostly at the ends (39.995 at x = 0.95 for degree 20), while the Chebyshev errors fall to 0.015. (d) is false in the table. (a) the Chebyshev advantage grows with degree. (c) the effect is mathematical, not a rounding artefact."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A data scientist wants every pairwise and higher interaction of 100 inputs up to degree 4. How many columns does that make, and what is a reasonable alternative?",
+      "options": [
+        { "id": "a", "text": "4,598,126 columns; this is fine because the matrix is sparse" },
+        { "id": "b", "text": "400 columns, which is easy to hold in memory" },
+        { "id": "c", "text": "4,598,126 columns (3.68 TB for 100,000 rows in float64); expand only a few inputs or the interactions you can name, use regularisation, or use a model that finds interactions itself (trees)" },
+        { "id": "d", "text": "10,000 columns; use a bigger GPU" }
+      ],
+      "answer": ["c"],
+      "explanation": "C(100 + 4, 4) = 4,598,126, and 100,000 rows of float64 would take 3.68 TB. (b) counts 100 x 4 columns of pure powers, without interactions. (d) is not the count. (a) the expanded columns are dense products of the inputs; the lesson recommends expanding a few inputs or using trees instead."
+    }
+  ]
+}
