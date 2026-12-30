@@ -1,0 +1,214 @@
+{
+  "title": "Credit risk baseline and its checks",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline/README.md",
+  "description": "A costed baseline on the German credit data: do-nothing rules, the break-even cut-off and its shift under class weights, out-of-fold choices, why accuracy misleads, how leaks are caught by checks, and what a logistic regression can say about a refusal.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A lender's cost matrix is 5 for approving a bad applicant and 1 for refusing a good one. In a portfolio where 20% of applicants are bad, what do the two do-nothing rules cost per applicant, and which is cheaper?",
+      "options": [
+        { "id": "a", "text": "Both cost 0.50, because the classes are balanced by the costs" },
+        { "id": "b", "text": "Approve everyone costs 5 x 0.2 = 1.00; refuse everyone costs 1 x 0.8 = 0.80; refusing everyone is cheaper" },
+        { "id": "c", "text": "Approve everyone costs 0.20; refuse everyone costs 0.80; approving everyone is cheaper" },
+        { "id": "d", "text": "Approve everyone costs 1.00; refuse everyone costs 0.20; refusing everyone is cheaper" }
+      ],
+      "answer": ["b"],
+      "explanation": "Approving everyone pays 5 for each of the 20% bad applicants: 1.00. Refusing everyone pays 1 for each of the 80% good ones: 0.80. A model is only worth something if it beats the cheaper of the two (on the German data, with 30% bad, they are 1.500 and 0.700). (c) forgets the cost of 5 on the bad applicants. (d) refusing everyone pays for the good applicants (80%), not the bad ones. (a) the two rules cost the same only at a bad rate of 1/6."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A bad approval costs 9 and a good refusal costs 1. At what true chance of default q should you refuse an applicant, and when is the familiar cut-off of 0.5 right?",
+      "options": [
+        { "id": "a", "text": "Refuse when q > 1 / 9 = 0.111; 0.5 is right only for balanced classes" },
+        { "id": "b", "text": "Refuse when q > 9 / 10 = 0.9; 0.5 is always right" },
+        { "id": "c", "text": "Refuse when q > 1 / (1 + 9) = 0.1; 0.5 is right only when the two mistakes cost the same" },
+        { "id": "d", "text": "Refuse when q > 0.5, because the model already accounts for the costs" }
+      ],
+      "answer": ["c"],
+      "explanation": "Refusing costs 1 x (1 - q) and approving costs 9 q, so refuse when 1 - q < 9 q, i.e. q > 1 / (1 + r) = 0.1. With r = 1 this is 0.5. (b) inverts the formula. (a) 1/9 is the odds, not the probability (0.111 / 1.111 = 0.1). (d) a model estimating q does not know the costs; the cut-off is a property of the cost matrix."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Eight applicants have scores and labels (p, bad): (0.1, 0), (0.2, 0), (0.3, 1), (0.4, 0), (0.5, 0), (0.6, 1), (0.8, 0), (0.9, 1). With costs 5 (approve a bad) and 1 (refuse a good), what is the total cost if everyone with p >= 0.5 is refused, and what is the cheapest cut-off among these scores?",
+      "options": [
+        { "id": "a", "text": "Cost 2 at 0.5; the cheapest is refusing p >= 0.5" },
+        { "id": "b", "text": "Cost 7 at 0.5; the cheapest is refusing p >= 0.9, with cost 2" },
+        { "id": "c", "text": "Cost 12 at 0.5; the cheapest is refusing everyone with cost 5" },
+        { "id": "d", "text": "Cost 7 at 0.5; the cheapest is refusing p >= 0.3, with cost 3" }
+      ],
+      "answer": ["d"],
+      "explanation": "At 0.5 the refused are 0.5 (good), 0.6 (bad), 0.8 (good) and 0.9 (bad): 2 good refused = 2, and the bad applicant at 0.3 is approved = 5, total 7. At p >= 0.3 the refused are 0.3 (bad), 0.4, 0.5, 0.6, 0.8 and 0.9: 3 good refused = 3 and no bad approved, total 3; at 0.2 the cost is 4 and refusing everyone costs 5 (the five good applicants). (a) forgets the approved bad applicant. (b) at 0.9 two bad applicants (0.3 and 0.6) are approved, which costs 10. (c) adds up the wrong set of errors."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A logistic regression is trained with balanced class weights on 800 good and 200 bad applicants, and the cost ratio is 5 (the break-even true chance of default is 1/6). On which cut-off for the model's probability p is the cost-optimal decision?",
+      "options": [
+        { "id": "a", "text": "About 0.444: balanced weights multiply the odds by good/bad = 4, so the break-even odds 0.2 become 0.8, and p = 0.8 / 1.8" },
+        { "id": "b", "text": "1/6 = 0.167, as for any model" },
+        { "id": "c", "text": "0.8, the break-even odds after the shift" },
+        { "id": "d", "text": "0.5, because balanced weights make the classes equal" }
+      ],
+      "answer": ["a"],
+      "explanation": "The weighted model reports the odds of a population with equal classes: the true odds times n_good / n_bad = 4. The cost-optimal cut-off in odds is (1/r) x 4 = 0.8, a probability of 0.8 / 1.8 = 0.444 (the lesson's 525/225 ratio gives 0.318). (b) would be right only for an unweighted, calibrated model. (d) equal classes in the loss do not imply equal costs. (c) 0.8 is the odds, not the probability."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A teammate wants to multiply the balanced-weight logistic regression's p by each applicant's exposure in money to get an expected loss. What is the right response?",
+      "options": [
+        { "id": "a", "text": "Use the cut-off 0.5 as the probability of default for every refused applicant" },
+        { "id": "b", "text": "Do not: the weights inflate the odds (by 2.333 in the lesson), so p is a score, not a probability; calibrate it on held-out data first (and an SVM score is not a probability at all)" },
+        { "id": "c", "text": "Go ahead: any logistic regression output is a calibrated probability" },
+        { "id": "d", "text": "Divide p by 2 to correct for the classes" }
+      ],
+      "answer": ["b"],
+      "explanation": "A model trained with balanced class weights reports odds multiplied by n_good / n_bad, so its ranking is fine and its scale is not; an expected loss in money needs a calibrated probability. (c) holds only for an unweighted, well-specified model. (d) halving p is not the odds correction and has no basis. (a) a cut-off is a decision rule, not a probability."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On which scores should the hyperparameter C and the cut-off be chosen in the lesson's harness, and why?",
+      "options": [
+        { "id": "a", "text": "On a different data set from another lender, always" },
+        { "id": "b", "text": "On the in-sample training scores, because they are the largest set" },
+        { "id": "c", "text": "On out-of-fold scores of the training rows (each row scored by a model that did not see it); then look at the test rows once. Test rows would tune the choice to them, and in-sample scores are too optimistic" },
+        { "id": "d", "text": "On the test rows, because they are the ones that count" }
+      ],
+      "answer": ["c"],
+      "explanation": "The cost as a function of the cut-off is a noisy step function of the scores, so the minimum must be found on data that the model has not fitted, and the test set must stay untouched until the end (the out-of-fold minimum was at p = 0.273 and the theory said 0.318, with a nearly flat curve between them). (d) turns the test set into a validation set and makes its cost optimistic. (b) the model has seen those rows. (a) is not part of the method."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On the German credit data the default cut-off (probability 0.5) gives the reference model an accuracy of 0.714 against 0.596 for the cost-based cut-off, while the costs are 0.612 against 0.540. Across the 63 broken logistic regressions, 48 have a higher accuracy than the reference. What do you conclude?",
+      "options": [
+        { "id": "a", "text": "The default cut-off is better because accuracy is higher" },
+        { "id": "b", "text": "The cost of 0.612 is an error and should be recomputed" },
+        { "id": "c", "text": "Accuracy and cost always rank models identically" },
+        { "id": "d", "text": "With costs of 5 and 1, accuracy rewards refusing fewer applicants, the wrong direction; compare the cost per applicant at a cut-off chosen on out-of-fold scores" }
+      ],
+      "answer": ["d"],
+      "explanation": "Approving everyone has an accuracy of 0.700, higher than the reference's 0.596, and costs 1.500: accuracy ranks the runs almost backwards because missing a bad applicant costs five times a refusal. The default cut-off refused 42.3% of applicants against 63.6% and its recall of bad applicants fell from 0.887 to 0.728. (a) ignores the cost matrix. (c) the measured table shows the opposite. (b) the table is consistent: 0.612 is 13% above 0.540."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A pipeline standardises the numeric columns with a scaler fitted on all 1,000 applicants before splitting. On the German data the cost is 0.541 against 0.540 for the reference. Is this a problem, and how do you detect it?",
+      "options": [
+        { "id": "a", "text": "Yes, even though the score does not move: the training features depend on the test rows; check that the training features do not change when you change the test rows, and fit the scaler inside the pipeline on the training rows only" },
+        { "id": "b", "text": "Yes, but only if the cost goes up" },
+        { "id": "c", "text": "No: scaling is not learned from data" },
+        { "id": "d", "text": "No: the cost is the same, so there is no leak" }
+      ],
+      "answer": ["a"],
+      "explanation": "In the hand-sized example, changing one test duration from 15 to 60 months moved the standardised training values when the scaler saw all ten rows (the first training duration went from -0.120 to -0.330), while with a training-only scaler it stayed at -0.186. The mistake has no visible effect on this data but nothing in the score warns you; check 1 does. (d) an unchanged score does not prove an unchanged pipeline. (b) a leak can leave the score unchanged. (c) the mean and the spread are learned from the data."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After adding a feature, your credit model's cost falls by 4% and you did not expect any effect. The feature is each applicant's category's share of bad applicants, computed over all rows of the data. What do you do?",
+      "options": [
+        { "id": "a", "text": "Increase the number of splits until the gain disappears" },
+        { "id": "b", "text": "Treat it as a leak until shown otherwise: flip the test labels, rebuild the training features and compare (they should not change), and compute the share from the training fold only, if at all" },
+        { "id": "c", "text": "Compute the feature on the test rows only" },
+        { "id": "d", "text": "Ship it, since a lower cost is the goal" }
+      ],
+      "answer": ["b"],
+      "explanation": "A feature built from the label over all rows lets training features depend on test labels: in the lesson it lowered the cost to 0.519 (4% below the reference) for the logistic regression and 0.511 (9% below) for the SVM, and it fails check 2. A gain you did not design is a leak until shown otherwise. (d) the gain is not real. (c) that would be a worse leak. (a) more splits would not remove a leak, only average it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The test cost of a model has a standard deviation of 0.05 across random splits of the data. Two variants have mean costs 0.540 and 0.550 over 25 splits each. What can you say?",
+      "options": [
+        { "id": "a", "text": "The standard error is 0.002, so the difference is significant" },
+        { "id": "b", "text": "The standard error is 0.05, so nothing can ever be learned from splits" },
+        { "id": "c", "text": "The standard error of each mean is 0.05 / sqrt(25) = 0.010, so a difference of 0.010 is within the noise: run more splits (about 100 for a standard error of 0.005) before preferring one" },
+        { "id": "d", "text": "The first is better because 0.540 < 0.550" }
+      ],
+      "answer": ["c"],
+      "explanation": "The standard error of a mean of k splits is sd / sqrt(k): 0.0100 for 25 splits (the lesson's 20 splits give 0.0107, and 92 give 0.0050). A difference of 0.01 between two means is about as large as one standard error of each. (d) ignores the noise. (b) the spread of one split is not the spread of a mean of many. (a) uses the wrong arithmetic: 0.05 / 25 = 0.002 divides by k, not sqrt(k)."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A baseline with no class weights and the default cut-off costs 0.991 per applicant on the German data, worse than refusing everyone (0.700); it flags 18.3% of applicants and catches 38.5% of the bad ones. What is the first fix?",
+      "options": [
+        { "id": "a", "text": "Lower the class weights further" },
+        { "id": "b", "text": "Switch to accuracy as the selection metric" },
+        { "id": "c", "text": "Drop the cost matrix and use the default threshold of the library" },
+        { "id": "d", "text": "Choose the cut-off from cost on out-of-fold scores (the break-even for the costs, not 0.5); with that the missing weights barely matter (0.550 against 0.540)" }
+      ],
+      "answer": ["d"],
+      "explanation": "The model approves almost everyone because 0.5 is far above the break-even for a 30% bad rate with costs 5 and 1 (about 1/6 in true probability, and the weighted shift is 2.3 times that in odds); a cost-based cut-off removes the problem. (b) accuracy ranks the runs almost backwards. (a) the model has no class weights to lower. (c) the default threshold is the cause of the problem."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "Because the 'no class weights' variant passes all eight checks (cost 0.550 against 0.540), class weights are unnecessary whenever the cut-off is chosen by anything.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "It is harmless only because the cut-off was chosen on cost: the weights then change the scale of the scores more than their order. With the default cut-off added, the same unweighted model costs 0.991 (logistic regression) and 1.284 (SVM). The lesson's point is that a mistake can be harmless in one setting and costly in another."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A logistic regression coefficient on a 0/1 column is +0.693 (an odds ratio of 2.0). For an applicant group whose default probability would otherwise be 10%, what does the column do to the probability?",
+      "options": [
+        { "id": "a", "text": "The probability rises by 2 percentage points" },
+        { "id": "b", "text": "The odds go from 0.111 to 0.222, so the probability goes from 0.10 to about 0.18 (not 0.20)" },
+        { "id": "c", "text": "The probability doubles to exactly 0.20" },
+        { "id": "d", "text": "The probability rises to 0.69" }
+      ],
+      "answer": ["b"],
+      "explanation": "A coefficient multiplies the odds by e^w = 2: 0.1 / 0.9 = 0.111 becomes 0.222 and p = 0.222 / 1.222 = 0.182. An odds ratio is not a probability ratio (the lesson's 0.42 from a 30% base gives 0.154, not 0.126). (c) treats the odds ratio as a risk ratio, which is approximately right only for rare events. (a) has no basis in the model. (d) mistakes the coefficient for a probability."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "In the reference logistic regression the credit-history level A31 ('all credits at this bank paid back duly') has an odds ratio of 2.09 for default, and A34 ('critical account') 0.34. A reviewer wants to quote these as reasons to an applicant. What is the right approach?",
+      "options": [
+        { "id": "a", "text": "Switch to the SVM, which gives clearer reasons" },
+        { "id": "b", "text": "Remove the credit history column and the problem disappears" },
+        { "id": "c", "text": "Slow down: the odds ratios are conditional on the other columns and shrunk by the penalty, not causal statements; read the data's documentation, have a reviewer approve the wording of any reason, and do not claim the model satisfies the rules, which is a legal question" },
+        { "id": "d", "text": "Quote them directly: odds ratios from a logistic regression are always valid advice" }
+      ],
+      "answer": ["c"],
+      "explanation": "A column that 'looks wrong' in this data set (a clean history raising the odds of default) is how the data are, given everything else in the model; it would not survive being read to an applicant as advice. A logistic regression does offer a mechanical way to produce reasons (each column's coefficient times its deviation from the average applicant), which an SVM with 558 support vectors does not. (d) ignores conditioning and shrinkage. (a) the SVM has no such sum over columns. (b) deleting a column does not remove what the others reveal and is not a response to the question."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "In the measured table (mean of 20 splits, logistic regression, reference cost 0.540), which statements are correct?",
+      "options": [
+        { "id": "a", "text": "The scaler fitted on all rows raises the cost by about 20%" },
+        { "id": "b", "text": "The scaler fitted on all rows costs 0.541 and is caught only by check 1" },
+        { "id": "c", "text": "The default cut-off costs 0.612 and fails checks 4, 6 and 7, while its accuracy (0.714) is higher than the reference's 0.596" },
+        { "id": "d", "text": "Integer codes for categories (no 0/1 columns) fail check 3 while costing about the same (0.552)" },
+        { "id": "e", "text": "The column made from the label lowers the cost to 0.519 and is caught by check 2 (flip the test labels)" }
+      ],
+      "answer": ["b","c","d","e"],
+      "explanation": "(c) to (d) are rows of the workflow's table: thr 0.612 with checks 4,6,7; leakcol 0.519 with check 2; leakscale 0.541 with check 1; codes 0.552 with check 3. (a) is false: the scaler leak changed the cost by 0.001, well inside the noise of 0.01 for a mean of 20 splits."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "The thresholds of the eight checks should be set after looking at the mistakes, so that each broken run is caught.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Thresholds chosen after seeing the mistakes are tuned to them. The lesson fixes them from the reference run before any mistake is put back (for example within 5 points of the reference recall, and within 5% of its cost, in either direction), so that the table shows what the checks catch that you did not plan for."
+    }
+  ]
+}

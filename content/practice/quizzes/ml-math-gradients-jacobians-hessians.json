@@ -1,0 +1,214 @@
+{
+  "title": "Gradients, Jacobians and Hessians",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians/README.md",
+  "description": "Shapes and values of the gradient, Jacobian and Hessian, the stable step 2/lambda_max on a quadratic, the second-order test for a stationary point, the Hessian of least squares and logistic regression, and the cost of unscaled features.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "For f: R^n -> R and F: R^n -> R^m, which shapes are right?",
+      "options": [
+        { "id": "a", "text": "The gradient, Jacobian and Hessian all have the same shape as the input" },
+        { "id": "b", "text": "The gradient of f is an m-vector; the Jacobian of F is n x n; the Hessian is m x m" },
+        { "id": "c", "text": "The gradient of f is an n x n matrix; the Jacobian of F is an n x m matrix; the Hessian is an n-vector" },
+        { "id": "d", "text": "The gradient of f is an n-vector; the Jacobian of F is an m x n matrix (one row per output); the Hessian of f is an n x n symmetric matrix" }
+      ],
+      "answer": ["d"],
+      "explanation": "The gradient collects the n partial derivatives of a scalar; the Jacobian has one row per output and one column per input, so it is m x n; the Hessian collects the second partials of a scalar and is n x n and symmetric for smooth functions. (c) swaps the shapes of all three. (b) mixes m and n. (a) only the gradient has the input's shape."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the gradient of f(x, y) = x^2 y + 3y at the point (2, 1)?",
+      "options": [
+        { "id": "a", "text": "(4, 7)" },
+        { "id": "b", "text": "(2, 7)" },
+        { "id": "c", "text": "(4, 4)" },
+        { "id": "d", "text": "(7, 4)" }
+      ],
+      "answer": ["a"],
+      "explanation": "df/dx = 2xy = 4 and df/dy = x^2 + 3 = 7 at (2, 1), so the gradient is (4, 7). (c) forgets the 3 in df/dy. (b) drops the 2 in df/dx. (d) swaps the components."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For f(x, y) = x^2 y + 3y the Hessian at (2, 1) is [[2, 4], [4, 0]], with eigenvalues about 5.12 and -3.12. Is (2, 1) a saddle point?",
+      "options": [
+        { "id": "a", "text": "No: it is a local minimum, because one eigenvalue is positive" },
+        { "id": "b", "text": "No: the Hessian is indefinite, but the gradient (4, 7) is not zero, so (2, 1) is not a stationary point; a saddle needs both a zero gradient and mixed-sign eigenvalues" },
+        { "id": "c", "text": "Yes, because the Hessian has a zero entry" },
+        { "id": "d", "text": "Yes: mixed-sign eigenvalues are enough to make a saddle" }
+      ],
+      "answer": ["b"],
+      "explanation": "The second-order classification (minimum, maximum, saddle) applies at points where the gradient is zero. Here the gradient is (4, 7), so the function simply slopes there, with curvature of both signs. (d) forgets the stationary-point condition. (a) a minimum needs all eigenvalues positive. (c) zero entries in a matrix say nothing about definiteness; the eigenvalues do."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "What is the Jacobian of F(x, y) = (xy, x + y^2, sin x) at (0, 2)?",
+      "options": [
+        { "id": "a", "text": "The 2 x 3 matrix [[2, 1, 1], [0, 4, 0]]" },
+        { "id": "b", "text": "The 3 x 2 matrix [[2, 0], [1, 2], [1, 0]]" },
+        { "id": "c", "text": "The 3 x 2 matrix [[2, 0], [1, 4], [1, 0]]" },
+        { "id": "d", "text": "The 3 x 2 matrix [[0, 2], [1, 2], [0, 0]]" }
+      ],
+      "answer": ["c"],
+      "explanation": "Row by row: d(xy) = (y, x) = (2, 0); d(x + y^2) = (1, 2y) = (1, 4); d(sin x) = (cos x, 0) = (1, 0). One row per output, one column per input. (a) is the transpose, the wrong convention. (d) lists the partials in the wrong order and the wrong values (cos 0 = 1). (b) uses 2 for d(y^2)/dy, forgetting that it is 2y = 4 here."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Gradient descent on f(x) = (1/2) x^T A x - b^T x with A = diag(2, 8) and b = (2, 8). What is the minimiser, and what are the largest stable fixed step and the best fixed step?",
+      "options": [
+        { "id": "a", "text": "Minimiser (1, 1); stable below 2 / 2 = 1; best fixed step 0.2" },
+        { "id": "b", "text": "Minimiser (2, 8); stable below 2 / 2 = 1; best fixed step 0.5" },
+        { "id": "c", "text": "Minimiser (0, 0); stable below 0.25; best fixed step 0.25" },
+        { "id": "d", "text": "Minimiser (1, 1); stable below 2 / 8 = 0.25; best fixed step 2 / (2 + 8) = 0.2" }
+      ],
+      "answer": ["d"],
+      "explanation": "The gradient is A x - b, which is zero at x = A^-1 b = (1, 1). The step must satisfy |1 - eta lambda_i| < 1 for every eigenvalue, so eta < 2 / lambda_max = 0.25; the fixed step that balances the two contraction factors is 2 / (lambda_max + lambda_min) = 0.2. (b) takes b itself as the minimiser and uses the smallest eigenvalue for the limit. (a) uses lambda_min: the steepest direction sets the limit. (c) b is not zero, so the minimum is not the origin, and 0.25 is the limit, not the best step."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On the same quadratic (eigenvalues 2 and 8) you use the best fixed step 0.2. The error contracts by (kappa - 1) / (kappa + 1) per step. About how many steps shrink the distance to the minimum by a factor of 10^-6?",
+      "options": [
+        { "id": "a", "text": "About 28 (kappa = 4, contraction 0.6, ln 10^-6 / ln 0.6 = 27.05)" },
+        { "id": "b", "text": "About 2,000, as for a condition number of 100" },
+        { "id": "c", "text": "About 6, one per decimal digit" },
+        { "id": "d", "text": "Exactly 1, because the quadratic is convex" }
+      ],
+      "answer": ["a"],
+      "explanation": "kappa = 8 / 2 = 4, so the contraction is 3/5 = 0.6 and 0.6^k < 10^-6 needs k >= 27.05; a run reaches 10^-6 at step 28. (c) has no basis in the contraction rate. (b) for kappa = 100 the factor is 0.9802 and the lesson counts 691 steps, not 2,000; here kappa is only 4. (d) one step is Newton's method, not gradient descent with a fixed step."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "On a quadratic with largest Hessian eigenvalue 8, gradient descent with a fixed step of exactly 2/8 = 0.25 converges to the minimum, only more slowly than with smaller steps.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "At exactly 2 / lambda_max the multiplier of the steepest coordinate is 1 - 0.25 x 8 = -1: that coordinate flips sign every step and neither shrinks nor grows (in the lesson's Drill 2 the distance stayed 1.000e+00 after 2000 steps). Above the limit (0.3 here) it grows without bound, and only below it does the iteration converge."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "At a point where the gradient is zero, which statements about the Hessian H are correct?",
+      "options": [
+        { "id": "a", "text": "Eigenvalues of both signs: a saddle point" },
+        { "id": "b", "text": "A tiny gradient norm alone proves that the point is a minimum" },
+        { "id": "c", "text": "Some eigenvalue zero and the rest positive: the second-order test is inconclusive (the loss is flat in at least one direction)" },
+        { "id": "d", "text": "All eigenvalues negative: a strict local maximum" },
+        { "id": "e", "text": "All eigenvalues positive: a strict local minimum" }
+      ],
+      "answer": ["a","c","d","e"],
+      "explanation": "These are the standard classifications, and the zero-eigenvalue case needs higher-order information (the lesson's example x^2 + 0 y^2). (b) is the trap of Anti-Pattern 3: Rosenbrock at (0, 0.1) has eigenvalues -38 and 200, and a solver stopped by a small gradient there would not be at a minimum."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Your training loss falls fast for 50 steps, then crawls, and the gradient norm is tiny. What is the best first check, and why?",
+      "options": [
+        { "id": "a", "text": "Delete the validation set so the loss stops fluctuating" },
+        { "id": "b", "text": "Double the learning rate until the loss moves again" },
+        { "id": "c", "text": "Conclude you are at a minimum and stop, because the gradient is small" },
+        { "id": "d", "text": "Look at the Hessian's eigenvalues (or the smallest one): a negative eigenvalue means a saddle, a huge ratio of eigenvalues a thin valley; also check the learning rate and the feature scaling" }
+      ],
+      "answer": ["d"],
+      "explanation": "A small gradient is what a saddle, a flat valley floor and a minimum all give; the lesson's examples are eigenvalues -38 and 200 at Rosenbrock's (0, 0.1) (a saddle), a condition number of 2,508 at its minimum, and 2.5e+10 at the fitted breast-cancer logistic regression. (c) is the mistake the lesson warns about. (b) a larger step can cross the 2 / lambda_max limit and diverge. (a) the validation set is unrelated to curvature."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A logistic regression with one feature and no intercept has the feature values x = (1, 2, -1, -2). At w = 0 every probability is 0.5, so the Hessian is 0.25 X^T X / n. What is it, and what is the largest stable step? What happens to both if the same feature is recorded in units 1,000 times larger?",
+      "options": [
+        { "id": "a", "text": "H = 0.625 and the step must be below 3.2; in the larger units H = 625,000 and the step below 3.2e-06" },
+        { "id": "b", "text": "H = 0.625 and the step below 3.2; in the larger units the step limit grows 1,000 times" },
+        { "id": "c", "text": "H = 2.5 and the step below 0.8; in the larger units nothing changes" },
+        { "id": "d", "text": "H = 0.25 and the step below 8; in the larger units H = 250 and the step below 0.008" }
+      ],
+      "answer": ["a"],
+      "explanation": "Mean of x^2 is (1 + 4 + 1 + 4) / 4 = 2.5, so H = 0.25 x 2.5 = 0.625 and eta < 2 / 0.625 = 3.2. Multiplying x by 1,000 multiplies x^2 by 10^6, so H = 625,000 and the limit is 3.2e-06 (the breast-cancer data show the same effect: 4.8e-06 raw against 0.60 standardised). (c) forgets the 0.25 factor from p (1 - p). (b) gets the direction wrong: larger units mean larger curvature and a smaller stable step. (d) uses 0.25 without the mean square."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "You standardised the 30 breast-cancer features and the logistic-regression Hessian still has a condition number of 1.0e+05. Is something wrong with the standardisation?",
+      "options": [
+        { "id": "a", "text": "Yes: the labels must also be standardised" },
+        { "id": "b", "text": "No: standardising removes units, not correlation; radius, perimeter and area of a tumour move together, so decorrelate (PCA), drop a column or add a penalty if you need it better conditioned" },
+        { "id": "c", "text": "No: a condition number above 1,000 never matters for gradient descent" },
+        { "id": "d", "text": "Yes: a correct standardisation always gives a condition number of 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Standardising took the condition number from 2.4e+12 to 1.0e+05, removing seven orders of magnitude of unit effects, and what remains is correlation between columns (the four-tumour example has a condition number of 200 for the same reason). (d) only uncorrelated, equal-variance features give 1. (a) the labels are 0 and 1 and do not affect the Hessian's conditioning. (c) the condition number sets how many steps gradient descent needs."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "The Hessian of the least-squares loss (1/2n) ||Xw - y||^2 changes with the weights w and the targets y, so Newton's method needs a new Hessian at every step.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The loss is quadratic in w, so the Hessian is the constant matrix X^T X / n: the targets only enter the linear term of the gradient. That is why one Newton step from any start lands on the minimum of a least-squares loss. (For logistic regression the Hessian X^T S X / n does depend on w through the weights S.)"
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The softmax Jacobian is J = diag(p) - p p^T. For p = (0.5, 0.5), what is J, and what direction is in its null space?",
+      "options": [
+        { "id": "a", "text": "J = [[0.75, -0.25], [-0.25, 0.75]]; the all-ones vector" },
+        { "id": "b", "text": "J = [[0.25, 0.25], [0.25, 0.25]]; the vector (1, -1)" },
+        { "id": "c", "text": "J = [[0.5, 0], [0, 0.5]]; there is no null space" },
+        { "id": "d", "text": "J = [[0.25, -0.25], [-0.25, 0.25]]; the all-ones vector, because adding the same constant to every logit does not change the softmax" }
+      ],
+      "answer": ["d"],
+      "explanation": "Diagonal entries are p_i (1 - p_i) = 0.25 and off-diagonal entries are -p_i p_j = -0.25. J times the ones vector is p - p (p^T 1) = 0, which reflects the shift invariance of the softmax; J is also symmetric and positive semi-definite (v^T J v is the variance of v under p). (c) drops the p p^T term. (b) has the wrong sign off the diagonal, and (1, -1) is the direction in which J acts, not the null space. (a) adds p_i^2 on the diagonal instead of subtracting it (0.5 - 0.25 = 0.25, not 0.75)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "You check an analytic gradient with central finite differences in float64. Which step h is sensible, and what goes wrong with h = 1e-18?",
+      "options": [
+        { "id": "a", "text": "About 1e-5 (the cube root of machine epsilon); at 1e-18 the two function values are indistinguishable and the subtraction returns zero or rounding noise" },
+        { "id": "b", "text": "About 1e-1, so the difference is large enough to read" },
+        { "id": "c", "text": "About 1e-8 for central differences, and at 1e-18 the result is exact" },
+        { "id": "d", "text": "As small as possible, because the error of a finite difference only shrinks with h" }
+      ],
+      "answer": ["a"],
+      "explanation": "The central difference has truncation error O(h^2) and rounding error O(epsilon / h); balancing them gives h near epsilon^(1/3), about 1e-5 (the lesson's checks agree to 7.8e-12). (d) ignores the cancellation error that grows as h shrinks. (b) at 0.1 the truncation error dominates. (c) 1e-8 is the best size for the forward difference, and 1e-18 is far below the spacing of the numbers near 1."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "Newton's method w - H^-1 g reaches the minimum of a quadratic in one step. How should a Newton step be computed, and why do large models not use it?",
+      "options": [
+        { "id": "a", "text": "Newton's method is skipped because it needs the Jacobian of the loss, not the Hessian" },
+        { "id": "b", "text": "Solve the linear system H step = -g (for example np.linalg.solve) rather than forming H^-1; storing and factorising the n x n Hessian is too costly for models with millions of parameters" },
+        { "id": "c", "text": "Form the inverse with np.linalg.inv, because it is cheaper than solving" },
+        { "id": "d", "text": "Newton's method converges more slowly than gradient descent on every function" }
+      ],
+      "answer": ["b"],
+      "explanation": "Solving the system is cheaper and numerically more stable than forming an inverse (explicit inversion is Anti-Pattern 1), but even then the Hessian costs O(n^2) memory and O(n^3) time, which is why large models use cheaper substitutes. (c) reverses the cost argument. (a) Newton uses the Hessian, the Jacobian of the gradient. (d) on a quadratic it converges in one step."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For Rosenbrock's f(x, y) = (1 - x)^2 + 100 (y - x^2)^2 the second derivative with respect to x is 2 - 400 y + 1200 x^2. What is it at (0, 0.1), and what does it say?",
+      "options": [
+        { "id": "a", "text": "2, as at the origin, because x = 0" },
+        { "id": "b", "text": "-398, so the point is a maximum" },
+        { "id": "c", "text": "-38, which together with f_yy = 200 gives a Hessian with eigenvalues of both signs (a saddle-like point, if the gradient were zero)" },
+        { "id": "d", "text": "38, so the point is a minimum direction" }
+      ],
+      "answer": ["c"],
+      "explanation": "2 - 400 x 0.1 + 0 = 2 - 40 = -38, and f_xy = -400 x = 0, so the Hessian is diag(-38, 200): one negative and one positive eigenvalue. (d) has the wrong sign. (a) ignores the -400 y term. (b) forgets the constant 2, and one negative eigenvalue with a positive one is not a maximum."
+    }
+  ]
+}

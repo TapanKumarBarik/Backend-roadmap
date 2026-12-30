@@ -1,0 +1,214 @@
+{
+  "title": "The kernel trick and RBF SVMs",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/03-linear-models-and-svm/08-the-kernel-trick-and-rbf-svms/README.md",
+  "description": "Kernels as dot products in feature space, valid kernels and Gram matrices, the RBF kernel and its two knobs, decisions built from support vectors, scaling inside cross-validation, and what a kernel SVM costs in time and memory.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is the kernel trick?",
+      "options": [
+        { "id": "a", "text": "Training one linear SVM for each pair of classes" },
+        { "id": "b", "text": "The dual SVM and its decision rule use the data only through dot products, so a function K(x, z) equal to a dot product in some feature space can replace them, and the feature map phi never has to be computed" },
+        { "id": "c", "text": "Adding a column of ones to the data so that the line passes through the origin" },
+        { "id": "d", "text": "Replacing the hinge loss by the squared error so the problem becomes convex" }
+      ],
+      "answer": ["b"],
+      "explanation": "In the dual, phi only appears inside <phi(x_i), phi(x_j)>, and the decision rule is f(x) = sum of alpha_i y_i K(x_i, x) + b, so a kernel gives a non-linear classifier that is still a convex problem. (c) is the intercept column, unrelated. (d) the hinge loss is kept and is already convex. (a) describes one-vs-one multiclass."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Take x = (1, 2) and z = (3, -1). With phi(p) = (p1^2, sqrt(2) p1 p2, p2^2), what are <phi(x), phi(z)> and (x . z)^2?",
+      "options": [
+        { "id": "a", "text": "<phi(x), phi(z)> = 1 and (x . z)^2 = 5" },
+        { "id": "b", "text": "<phi(x), phi(z)> = 9 and (x . z)^2 = 1" },
+        { "id": "c", "text": "Both equal 1" },
+        { "id": "d", "text": "Both equal 4" }
+      ],
+      "answer": ["c"],
+      "explanation": "x . z = 3 - 2 = 1, so (x . z)^2 = 1. In three dimensions phi(x) = (1, 2.828, 4) and phi(z) = (9, -4.243, 1), whose dot product is 9 - 12 + 4 = 1: the same number without building phi. (b) takes one term of the sum for the whole dot product. (d) is (x . z + 1)^2 = 4, the inhomogeneous polynomial kernel. (a) 5 is x . x, not x . z squared."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A proposed 'similarity' between two different points is k = 1.2, with 1 on the diagonal, giving the Gram matrix [[1, 1.2], [1.2, 1]]. Can it come from any feature map?",
+      "options": [
+        { "id": "a", "text": "Yes: any symmetric matrix with ones on the diagonal is a kernel" },
+        { "id": "b", "text": "No: a kernel value must be negative for dissimilar points" },
+        { "id": "c", "text": "Yes: its eigenvalues 2.2 and -0.2 average to 1, as required" },
+        { "id": "d", "text": "No: its eigenvalues are 1 + k = 2.2 and 1 - k = -0.2, and a valid kernel needs a symmetric, positive semi-definite Gram matrix on every set of points" }
+      ],
+      "answer": ["d"],
+      "explanation": "Mercer's condition: every Gram matrix G_ij = K(x_i, x_j) has v^T G v >= 0 for all v, equivalently all eigenvalues are at least 0. By Cauchy-Schwarz two vectors of unit length cannot have an inner product above 1, which is what the -0.2 eigenvalue reflects (k = 0.99 is fine; the eigenvalues are 1.99 and 0.01). (a) symmetry is not enough. (c) averaging has no role. (b) the RBF kernel is always between 0 and 1."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The RBF kernel is K(x, z) = exp(-gamma ||x - z||^2). With gamma = 0.1, x = (1, 2) and z = (3, -1), what is K(x, z), and what is K(x, x)?",
+      "options": [
+        { "id": "a", "text": "K(x, z) = exp(-1.3) = 0.2725 and K(x, x) = 1" },
+        { "id": "b", "text": "K(x, z) = exp(1.3) = 3.67 and K(x, x) = 0" },
+        { "id": "c", "text": "K(x, z) = exp(-0.13) = 0.878 and K(x, x) = 1" },
+        { "id": "d", "text": "K(x, z) = exp(-1.3) = 0.2725 and K(x, x) = 0" }
+      ],
+      "answer": ["a"],
+      "explanation": "||x - z||^2 = 2^2 + 3^2 = 13, so K = exp(-0.1 x 13) = exp(-1.3) = 0.2725; a point with itself has distance 0 and K = exp(0) = 1. The RBF kernel is a similarity between 0 and 1. (c) uses the distance 1.3 / 10 by mistake. (b) drops the minus sign, giving a 'similarity' above 1. (d) a point is maximally similar to itself, not dissimilar."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "An RBF SVM with gamma = 1 has two support vectors: (0, 0) with coefficient +2 and (2, 0) with coefficient -2, and intercept b = 0.3. What is the decision value at (0.5, 0), and which class is predicted?",
+      "options": [
+        { "id": "a", "text": "About +0.30, so the positive class" },
+        { "id": "b", "text": "About +1.65, so the positive class" },
+        { "id": "c", "text": "About +4.0, so the positive class" },
+        { "id": "d", "text": "About -1.05, so the negative class" }
+      ],
+      "answer": ["b"],
+      "explanation": "f(x) = 2 K(x_+, x) - 2 K(x_-, x) + b. K to (0, 0) is exp(-0.25) = 0.7788 and K to (2, 0) is exp(-2.25) = 0.1054, so f = 2 x 0.6734 + 0.3 = 1.647: positive. (a) is the value at the midpoint (1, 0), where the two kernels are equal and only b remains. (d) swaps the signs of the coefficients. (c) forgets that the kernel values are below 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On two features of the breast-cancer data, an RBF SVM with C = 100 and gamma = 1000 has training accuracy 1.0000 and test accuracy 0.6573 (calling every tumour benign scores 0.6294), with all 426 training rows as support vectors. What happened?",
+      "options": [
+        { "id": "a", "text": "The kernel is not positive semi-definite for this gamma" },
+        { "id": "b", "text": "The data are not scaled, so the model underfits" },
+        { "id": "c", "text": "A huge gamma makes each support vector a narrow island of similarity and a large C punishes every training error, so the model memorises the training rows and generalises like a constant" },
+        { "id": "d", "text": "A training accuracy of 1.0 shows the best possible model" }
+      ],
+      "answer": ["c"],
+      "explanation": "With gamma = 1000 the similarity between two tumours is near 0 unless they almost coincide, so every row is its own bump; the RBF Gram matrix of distinct points is positive definite, so a large C can fit any labels. A training accuracy of 1.0 with nearly every row a support vector is the warning sign. (a) the RBF kernel is valid for every gamma. (b) the features were standardised and the model overfits rather than underfits. (d) a perfect training score with a poor test score is overfitting."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "The RBF width and gamma are related by gamma = 1 / (2 sigma^2), so a width sigma = 0.5 corresponds to gamma = 0.5.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "gamma = 1 / (2 x 0.25) = 2, not 0.5 (and sigma = 1 corresponds to gamma = 0.5). A small sigma means a large gamma: narrow bumps. The lesson's check: sigma = 0.1 gives gamma = 50 and sigma = 2 gives gamma = 0.125."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On the tumour data an RBF SVM with gamma = 100 and C = 0.1 predicts every tumour benign (train 0.627, test 0.629), while gamma = 100 with C = 100 reaches train 1.000 and test 0.888. What does this show about the two knobs?",
+      "options": [
+        { "id": "a", "text": "They act together: gamma sets how narrow each support vector's bump is, and C sets the price of margin violations, so tuning gamma alone is misleading" },
+        { "id": "b", "text": "Small C always gives the best test accuracy" },
+        { "id": "c", "text": "C has no effect once gamma is large" },
+        { "id": "d", "text": "gamma controls the price of errors and C the width of the bumps" }
+      ],
+      "answer": ["a"],
+      "explanation": "With narrow bumps and a tiny C the penalty on ||w|| dominates and nothing is fitted; with a huge C the same narrow bumps fit every training point. That is why C and gamma are searched together on an exponential grid. (c) the two runs differ only in C and behave completely differently. (d) swaps the roles. (b) it gave the worst result here."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You fit an RBF SVM on the raw 30 breast-cancer features (ranges from 0.0025 for the fractal dimension error to 561.9 for the worst area). Its best cross-validated accuracy over a C-gamma grid is 0.9437, with only 7 of 110 cells within a point of the best. What should you do?",
+      "options": [
+        { "id": "a", "text": "Drop the worst-area column because it is too large" },
+        { "id": "b", "text": "Put a StandardScaler in a pipeline so it is refitted on each training fold: the kernel depends on distances, and the large-range column dominates them; the scaled grid reached 0.9789 with 35 of 110 cells within a point" },
+        { "id": "c", "text": "Use the default gamma, since it adapts to any scale" },
+        { "id": "d", "text": "Make the grid finer around the best cell" }
+      ],
+      "answer": ["b"],
+      "explanation": "Unscaled, the distance between two tumours is almost entirely a difference in area, so the kernel ignores the other columns; scaling widens the island of good settings into a plateau. (d) a finer grid on a bad feature scale does not fix the distances. (c) the default gamma='scale' uses the variance of the whole matrix (6.47e-07 here) and cannot give each column the same weight. (a) removing a useful feature treats the symptom."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "To pick C and gamma by 5-fold cross-validation, a colleague standardises the whole data set first and then runs GridSearchCV on the scaled matrix. What is wrong, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "Nothing: scaling is not a learned step, so it cannot leak" },
+        { "id": "b", "text": "The scaler should be fitted on the validation rows so they are centred" },
+        { "id": "c", "text": "The scaler has seen the validation rows of every fold, a small leak; put the StandardScaler inside a pipeline so it is fitted on each training fold only" },
+        { "id": "d", "text": "Scaling must be done after the grid search, on the test set only" }
+      ],
+      "answer": ["c"],
+      "explanation": "The mean and standard deviation are learned from data, so fitting them on all rows lets validation information into training; the lesson places the scaler inside each fold with make_pipeline(StandardScaler(), SVC(...)). (a) the scaler's statistics are parameters estimated from data. (d) the grid search needs the same preprocessing as the final model. (b) fitting on validation rows is the leak itself."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On 569 tumours, a linear SVM and a tuned RBF SVM are within one or two tumours of each other in cross-validation; the line has 33 support vectors against 100 for the RBF model and no gamma. Which do you ship?",
+      "options": [
+        { "id": "a", "text": "The RBF SVM, because it has more support vectors and therefore more information" },
+        { "id": "b", "text": "Neither: SVMs cannot be compared by accuracy" },
+        { "id": "c", "text": "The RBF SVM, because infinite features always win" },
+        { "id": "d", "text": "The linear SVM: the same accuracy with fewer support vectors, one fewer hyperparameter and one dot product per prediction; keep the kernel for data where a line is clearly worse (the digits: 0.9600 against 0.9925)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Try the line first, tune the kernel second, and compare both with the same cross-validation; a kernel pays when the classes are not separable by a flat surface and costs time and prediction latency. (c) capacity is not accuracy (training accuracy 1.0 and test accuracy 0.66 in the ladder). (b) accuracy under the same folds is a fair comparison. (a) more support vectors mean a slower prediction, not more information."
+    },
+    {
+      "id": "q12",
+      "type": "truefalse",
+      "text": "SVC stores the full n x n Gram matrix, so a training set of a million rows needs about 8 TB of memory just for the kernel values.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "8 TB is the size of the matrix (10^12 x 8 bytes), not of what libsvm allocates: it computes kernel rows when it needs them and keeps a kernel cache of cache_size MB (200 by default). What grows with n is the time (about 3 to 5 times per doubling of the rows in the lesson's Covertype measurement) and the number of support vectors."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A polynomial feature map of degree d on D inputs has C(D + d, d) columns. For D = 10 inputs and degree d = 3, how many columns are there, and what does the polynomial kernel need instead?",
+      "options": [
+        { "id": "a", "text": "30 columns; the kernel needs 30 dot products" },
+        { "id": "b", "text": "286 columns; the kernel needs one dot product of 10 numbers and a power" },
+        { "id": "c", "text": "286 columns; the kernel also needs all 286 of them" },
+        { "id": "d", "text": "1,000 columns; the kernel needs one 1,000-dimensional dot product" }
+      ],
+      "answer": ["b"],
+      "explanation": "C(13, 3) = 286 (the lesson's 30 inputs at degree 5 give 324,632 and 100 inputs give 96,560,646). The kernel (gamma x . z + r)^d needs only a D-term dot product and a power. (a) is D x d. (d) is D^d. (c) the whole point of the trick is that the columns are never built."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A kernel SVM takes 20 s to fit 10,000 rows, and the fit time has grown by a factor of about 4 per doubling of the rows. A manager wants a plan for 40,000 rows. What do you say?",
+      "options": [
+        { "id": "a", "text": "Exactly 80 s, because the cost is linear in the rows" },
+        { "id": "b", "text": "About 20 s, because time does not depend on the number of rows" },
+        { "id": "c", "text": "Two doublings give about 20 x 16 = 320 s (5.3 minutes) if the factor stays at 4; this is an extrapolation from one data set, so measure a larger size first because the number of support vectors and the cache change the factor" },
+        { "id": "d", "text": "It will fit instantly, since an SVM only uses the support vectors" }
+      ],
+      "answer": ["c"],
+      "explanation": "libsvm's cost lies between O(features x n^2) and O(features x n^3) per the scikit-learn documentation, and on Covertype the lesson measured factors of 3.0, 4.0, 4.9, 5.2 and 4.8 per doubling. (a) assumes linear scaling. (d) all rows are used during the fit; only the prediction uses the support vectors. (b) the time clearly depends on n."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "In the soft-margin dual with 0 <= alpha_i <= C, which statements are correct?",
+      "options": [
+        { "id": "a", "text": "alpha_i = C only for points that are correctly classified far from the boundary" },
+        { "id": "b", "text": "alpha_i = 0 for a point strictly outside the margin, and such a point drops out of the decision function" },
+        { "id": "c", "text": "0 < alpha_i < C for a point exactly on the edge of the margin" },
+        { "id": "d", "text": "The decision function f(x) = sum of alpha_i y_i K(x_i, x) + b needs only the points with alpha_i > 0" },
+        { "id": "e", "text": "alpha_i = C for a point inside the margin or misclassified" }
+      ],
+      "answer": ["b","c","d","e"],
+      "explanation": "These are the Karush-Kuhn-Tucker facts of Section 1: the support vectors are the points with alpha_i > 0, and the decision function is a sum over them (two of four points in the by-hand example, 100 of 426 in Workflow 1). (a) is backwards: points far outside the margin have alpha_i = 0, and alpha_i = C marks violations."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "An RBF SVM scores well in cross-validation but predictions are too slow in production: the model has 19,334 support vectors on 54 inputs. What is the per-prediction cost, and what is a sensible next step?",
+      "options": [
+        { "id": "a", "text": "About 1.04 million multiply-adds (19,334 x 54) per query; measure a linear model against the same folds, and try random Fourier features or Nystroem with a linear classifier, instead of assuming that they are faster" },
+        { "id": "b", "text": "About 54 multiply-adds per query, one per input" },
+        { "id": "c", "text": "About 19,334 multiply-adds, one per support vector regardless of the inputs" },
+        { "id": "d", "text": "Zero, since the support vectors are precomputed" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each query needs one kernel evaluation per support vector and each costs about as many multiply-adds as there are inputs: 19,334 x 54 = 1,044,036 (against 3,000 for the breast-cancer model). The lesson's caution applies: at 1,397 digits the exact solver was faster than both approximations, so measure at your size. (b) is the cost of a linear model. (c) ignores the cost of each kernel evaluation. (d) nothing is precomputed for a new query."
+    }
+  ]
+}
