@@ -1,0 +1,227 @@
+{
+  "title": "Floating point and stability",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/04-floating-point-and-numerical-stability/README.md",
+  "description": "What a float can and cannot do: machine epsilon and the gap between floats, absorption, catastrophic cancellation, the shortcut variance against the two-pass formula, softmax overflow and log-sum-exp, log probabilities, float32 against float64, comparing floats, the step of a numerical derivative and a stable cross-entropy.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is machine epsilon for float64, the gap between 1.0 and the next larger float?",
+      "options": [
+        { "id": "a", "text": "About 1.2e-07" },
+        { "id": "b", "text": "About 2.2e-16" },
+        { "id": "c", "text": "About 4.9e-324" },
+        { "id": "d", "text": "About 1.8e308" }
+      ],
+      "answer": ["b"],
+      "explanation": "Float64 has a 53-bit significand, so the gap at 1.0 is 2 to the minus 52, about 2.22e-16. (a) is the epsilon of float32. (c) is the smallest positive float64, a subnormal number. (d) is the largest float64."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In float64, why does 1e16 + 1 give exactly 1e16?",
+      "options": [
+        { "id": "a", "text": "The gap between floats near 1e16 is 2, so adding 1 is half a gap and rounds back" },
+        { "id": "b", "text": "Python converts the integer 1 to zero when it is added to a large float" },
+        { "id": "c", "text": "1e16 is above the largest float64, so the result is clamped" },
+        { "id": "d", "text": "Floating-point addition is only defined for numbers below 1e15" }
+      ],
+      "answer": ["a"],
+      "explanation": "The gap grows with the number: about 0.125 near 1e15 and 2 near 1e16. Adding 1 is half a gap, which ties and rounds back to 1e16. This is absorption. (b) invents a conversion that does not exist. (c) is wrong: the largest float64 is about 1.8e308. (d) is wrong: the addition is defined, it just rounds."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In float32, 16,777,216 + 1 equals 16,777,216. Which power of two is 16,777,216?",
+      "options": [
+        { "id": "a", "text": "2 to the 16" },
+        { "id": "b", "text": "2 to the 32" },
+        { "id": "c", "text": "2 to the 24" },
+        { "id": "d", "text": "2 to the 53" }
+      ],
+      "answer": ["c"],
+      "explanation": "A float32 has a 24-bit significand, so from 2 to the 24 the gap becomes 2 and adding 1 is absorbed. (d) is the same number for float64, about 9.0e15. (a) and (b) are not where either format stops counting by ones."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Subtracting two nearby floats is computed exactly, so the subtraction can never cause a large relative error.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The subtraction itself is exact for numbers within a factor of two, but its operands already carry rounding errors of about epsilon times their size. When the leading digits cancel, those errors are most of the small answer, and the relative error is multiplied by |a| / |a - b|. Section 1's four-digit machine gives 0.001 for a true 0.00007."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A four-digit machine stores a = 1.23456 and b = 1.23449 as 1.235 and 1.234. How does its a - b compare with the true difference, 0.00007?",
+      "options": [
+        { "id": "a", "text": "It is exactly 0.00007" },
+        { "id": "b", "text": "It is 0.001, about 14 times the true difference" },
+        { "id": "c", "text": "It is 0, because the two numbers cancel" },
+        { "id": "d", "text": "It is 0.0001, within a factor of 2" }
+      ],
+      "answer": ["b"],
+      "explanation": "1.235 - 1.234 = 0.001, and 0.001 / 0.00007 is about 14. Each stored number is wrong by about 0.0005, far more than the size of their difference. (a) ignores the rounding. (c) and (d) are not what the machine returns."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "1 - cos(x) is 0.0 for x = 1e-8 in float64, although the true value is about 5e-17. Which expression gives the same quantity without the subtraction?",
+      "options": [
+        { "id": "a", "text": "2 sin(x/2) squared" },
+        { "id": "b", "text": "cos(x) - 1, with the terms swapped" },
+        { "id": "c", "text": "1 - cos(x) computed in float32" },
+        { "id": "d", "text": "(1 - cos(x)) * 1e8 / 1e8" }
+      ],
+      "answer": ["a"],
+      "explanation": "The identity 1 - cos(x) = 2 sin squared of x/2 has no subtraction of nearly equal numbers, and the lesson's run gives 5.000000e-17 for it. (b) is the same subtraction with the sign changed. (c) has fewer digits and fails sooner. (d) scales the answer and changes nothing: the digits are already lost."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The shortcut variance mean(x**2) - mean(x)**2 returned 128.0 on 10,000 values of true variance 0.9947 shifted by 1e9. What is the cause?",
+      "options": [
+        { "id": "a", "text": "NumPy has a bug in mean for large inputs" },
+        { "id": "b", "text": "The two terms are both about 1e18, where the gap between floats is 128, so their difference is rounding noise" },
+        { "id": "c", "text": "The data are too few for a variance" },
+        { "id": "d", "text": "A variance cannot be computed for numbers above 1e8" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both terms are about 1e18, where the spacing of float64 is 128, while the answer is about 1. The difference is made of rounding errors. The relative error is about epsilon times mean squared over variance. (a) and (c) are not the issue (the lesson's program uses only the standard library, and 10,000 values are plenty). (d) is false: the two-pass formula was right to 2.5e-15."
+    },
+    {
+      "id": "q8",
+      "type": "multiple",
+      "text": "Which of these avoid the large error of the shortcut variance? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Subtract the mean first, then square (two-pass)" },
+        { "id": "b", "text": "Welford's one-pass update" },
+        { "id": "c", "text": "Subtract a rough centre from every value before using the shortcut" },
+        { "id": "d", "text": "Switch to float16 so the numbers are smaller" },
+        { "id": "e", "text": "Clip a negative variance to 0 and carry on" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "(a) squares small numbers and stayed within 2.5e-15 in the lesson. (b) never squares a large number; it is less accurate than two-pass (1.4e-08 at an offset of 1e9) but far better than the shortcut. (c) uses the fact that variance does not change when you subtract a constant. (d) has fewer digits and a largest value of 65,504, so it is worse. (e) hides the symptom and leaves a wrong variance."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What does the unshifted softmax of the scores [1000, 1001, 999] return in float64?",
+      "options": [
+        { "id": "a", "text": "[0.245, 0.665, 0.090]" },
+        { "id": "b", "text": "[0, 1, 0]" },
+        { "id": "c", "text": "[nan, nan, nan]" },
+        { "id": "d", "text": "An OverflowError exception from np.exp" }
+      ],
+      "answer": ["c"],
+      "explanation": "exp(1000) is above the largest float64 (the limit is about 709.78), so each exponential is inf, and inf / inf is nan, with a RuntimeWarning. (a) is the answer of the shifted version. (b) is not what happens. (d) is what math.exp raises, but np.exp returns inf with a warning."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does subtracting the largest score from every score leave the softmax unchanged?",
+      "options": [
+        { "id": "a", "text": "It multiplies every exponential by the same constant, which cancels in the ratio" },
+        { "id": "b", "text": "The softmax only depends on the order of the scores" },
+        { "id": "c", "text": "It makes the smallest probability exactly zero" },
+        { "id": "d", "text": "It is an approximation that is good for large scores" }
+      ],
+      "answer": ["a"],
+      "explanation": "exp(z - m) = exp(z) * exp(-m), the same factor in the numerator and every term of the denominator, so it cancels exactly. (b) is wrong: the values matter, not just the order. (c) is wrong: the largest probability is unchanged and the others keep their ratios. (d) is wrong: the identity is exact in maths."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Above roughly what score does np.exp overflow to inf in float32?",
+      "options": [
+        { "id": "a", "text": "About 709.78" },
+        { "id": "b", "text": "About 11.09" },
+        { "id": "c", "text": "About 88.72" },
+        { "id": "d", "text": "About 1000" }
+      ],
+      "answer": ["c"],
+      "explanation": "The limit is the natural log of the largest float32, 3.4e38, which is 88.72. (a) is the limit for float64 and (b) for float16. (d) is far above all three."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What is log(exp(-1000) + exp(-1001)), computed stably with log-sum-exp?",
+      "options": [
+        { "id": "a", "text": "-inf, because both exponentials underflow" },
+        { "id": "b", "text": "-2001" },
+        { "id": "c", "text": "-1000.5" },
+        { "id": "d", "text": "About -999.69" }
+      ],
+      "answer": ["d"],
+      "explanation": "Factor out the larger term: -1000 + ln(1 + e^-1) = -1000 + 0.3133 = -999.6867. (a) is what the naive code returns, because exp(-1000) is 0.0, but it is not the answer. (b) adds the logs, which multiplies the probabilities. (c) averages the two logs."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "np.isclose(a, b) and np.isclose(b, a) always give the same answer.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "np.isclose tests |a - b| <= atol + rtol * |b|, taking b as the reference, so the two orders can differ: with rtol=0.095 and atol=0 the lesson gets True for (100, 110) and False for (110, 100). math.isclose scales by the larger of the two and is symmetric."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For a central-difference derivative of e^x at x = 1 in float64, which step gave the smallest error in the lesson's run?",
+      "options": [
+        { "id": "a", "text": "h = 1e-1" },
+        { "id": "b", "text": "h = 1e-16, the smallest possible" },
+        { "id": "c", "text": "h = 1e-12" },
+        { "id": "d", "text": "h = 1e-5" }
+      ],
+      "answer": ["d"],
+      "explanation": "The error was 5.9e-11 at h = 1e-5. Larger steps make the formula inexact (4.8e-01 at h = 1) and smaller steps turn the difference into a cancellation (2.1e-04 at 1e-12, and a slope of exactly 0 at 1e-16). The best step is about epsilon to the power one third."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "The textbook binary cross-entropy -(y ln p + (1 - y) ln(1 - p)) with p = 1 / (1 + exp(-z)) goes wrong in which ways? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "exp(-z) overflows for a large negative logit z" },
+        { "id": "b", "text": "1 - p cancels when p is very close to 1, losing digits even without an overflow" },
+        { "id": "c", "text": "ln(0) is minus infinity when p rounds to exactly 0 or 1" },
+        { "id": "d", "text": "It cannot be evaluated for logits between -10 and 10" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "(a) gives inf for z = -800. (b) gave 30.0010 instead of 30.0000 at z = 30, y = 0, with no warning. (c) gives inf or nan for confident predictions. (d) is false: for z = 2 both forms give 0.1269. The stable form max(z, 0) - z*y + log1p(exp(-|z|)) avoids all three."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "The likelihood of a long sequence is a product of 1,100 probabilities of about 0.5, and it prints 0.0. What is the right fix?",
+      "options": [
+        { "id": "a", "text": "Switch to float16" },
+        { "id": "b", "text": "Add a tiny constant to the product" },
+        { "id": "c", "text": "Work with the sum of the logs of the probabilities" },
+        { "id": "d", "text": "Round the probabilities up to 1" }
+      ],
+      "answer": ["c"],
+      "explanation": "The product 2 to the minus 1100 is below the smallest positive float64 (about 4.9e-324), but the sum of logs is a moderate number (about -762). (a) has a smaller range and underflows sooner. (b) changes the value instead of representing it. (d) destroys the data."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Why does np.cumsum of 20 million float32 ones stop at 1.6777216e+07 while np.sum of the same array gives 2e+07?",
+      "options": [
+        { "id": "a", "text": "cumsum adds one at a time, so once the total reaches 2 to the 24 each +1 is absorbed; sum adds in pairs, so its partial sums stay small" },
+        { "id": "b", "text": "sum silently converts the array to float64" },
+        { "id": "c", "text": "cumsum is limited to 16,777,216 elements" },
+        { "id": "d", "text": "The two functions disagree because float32 addition is random" }
+      ],
+      "answer": ["a"],
+      "explanation": "A running total of 2 to the 24 in float32 has a gap of 2, so adding 1 changes nothing. NumPy's sum uses pairwise addition, so each addition combines numbers of similar size. (b) is not what NumPy does by default. (c) is not a limit of cumsum. (d) is wrong: float32 addition is deterministic."
+    }
+  ]
+}
