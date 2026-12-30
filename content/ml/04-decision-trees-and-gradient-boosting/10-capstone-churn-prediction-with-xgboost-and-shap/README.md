@@ -202,11 +202,13 @@ Let:
 
 #### Derivation of Confusion Matrix Dollar Payoffs
 
+Every payoff below is measured against **one baseline: doing nothing**. In that baseline each churner leaves and takes $LTV$ with them, so that loss is already "in the price" and is not charged again to a customer we fail to flag. A payoff is therefore what the campaign adds or costs compared with leaving everyone alone. (Mixing baselines, for example counting the lost $LTV$ for a missed churner while counting only the *saved* $LTV$ for a caught one, charges $LTV$ twice and pushes the threshold far too low.)
+
 | Classification State | Ground Truth State | Operational Action Taken | Mathematical Net Financial Payoff ($\mathcal{U}$) |
 | :--- | :--- | :--- | :--- |
 | **True Positive ($TP$)** | Customer is churning ($y = 1$) | Intervene with retention offer ($C_{\text{offer}}$) | **$U_{TP} = p_{\text{save}} \cdot LTV - C_{\text{offer}}$** |
 | **False Positive ($FP$)** | Customer is loyal ($y = 0$) | Intervene with retention offer ($C_{\text{offer}}$) | **$U_{FP} = -C_{\text{offer}}$** |
-| **False Negative ($FN$)** | Customer is churning ($y = 1$) | No action taken; customer leaves | **$U_{FN} = -LTV$** |
+| **False Negative ($FN$)** | Customer is churning ($y = 1$) | No action taken; customer leaves | **$U_{FN} = 0$** (the $LTV$ loss is already in the do-nothing baseline) |
 | **True Negative ($TN$)** | Customer is loyal ($y = 0$) | No action taken; customer stays | **$U_{TN} = \$0$** |
 
 #### Net Expected Business Utility Function
@@ -216,7 +218,7 @@ The total realized financial utility across a portfolio of $N$ customers is:
 $$\mathbf{\mathcal{U}(\tau) = TP(\tau) \cdot U_{TP} + FP(\tau) \cdot U_{FP} + FN(\tau) \cdot U_{FN} + TN(\tau) \cdot U_{TN}}$$
 
 Substituting the financial expressions:
-$$\mathcal{U}(\tau) = TP(\tau) \big( p_{\text{save}} \cdot LTV - C_{\text{offer}} \big) - FP(\tau) \cdot C_{\text{offer}} - FN(\tau) \cdot LTV$$
+$$\mathcal{U}(\tau) = TP(\tau) \big( p_{\text{save}} \cdot LTV - C_{\text{offer}} \big) - FP(\tau) \cdot C_{\text{offer}}$$
 
 The engineering objective is to find the global optimum:
 $$\mathbf{\tau^* = \arg\max_{\tau \in [0, 1]} \mathcal{U}(\tau)}$$
@@ -225,21 +227,20 @@ $$\mathbf{\tau^* = \arg\max_{\tau \in [0, 1]} \mathcal{U}(\tau)}$$
 If predicted probabilities $\hat{p} = P(y = 1 \mid x)$ are perfectly calibrated, the expected utility of intervening on an individual customer with risk $\hat{p}$ is:
 $$\mathbb{E}[\mathcal{U}_{\text{intervene}} \mid \hat{p}] = \hat{p} \big( p_{\text{save}} \cdot LTV - C_{\text{offer}} \big) + (1 - \hat{p}) (-C_{\text{offer}}) = \hat{p} \cdot p_{\text{save}} \cdot LTV - C_{\text{offer}}$$
 
-The expected utility of not intervening (leaving the customer alone) is:
-$$\mathbb{E}[\mathcal{U}_{\text{no\_action}} \mid \hat{p}] = \hat{p} (-LTV) + (1 - \hat{p}) (0) = -\hat{p} \cdot LTV$$
+The expected utility of not intervening (the baseline) is zero by construction:
+$$\mathbb{E}[\mathcal{U}_{\text{no\_action}} \mid \hat{p}] = \hat{p} \cdot U_{FN} + (1 - \hat{p}) \cdot U_{TN} = 0$$
 
 We should intervene if and only if $\mathbb{E}[\mathcal{U}_{\text{intervene}}] \ge \mathbb{E}[\mathcal{U}_{\text{no\_action}}]$:
-$$\hat{p} \cdot p_{\text{save}} \cdot LTV - C_{\text{offer}} \ge -\hat{p} \cdot LTV$$
-$$\hat{p} \cdot LTV (1 + p_{\text{save}}) \ge C_{\text{offer}}$$
+$$\hat{p} \cdot p_{\text{save}} \cdot LTV - C_{\text{offer}} \ge 0$$
+$$\hat{p} \cdot p_{\text{save}} \cdot LTV \ge C_{\text{offer}}$$
 
-$$\mathbf{\tau^*_{\text{theoretical}} = \frac{C_{\text{offer}}}{LTV \cdot (1 + p_{\text{save}})}}$$
+$$\mathbf{\tau^*_{\text{theoretical}} = \frac{C_{\text{offer}}}{p_{\text{save}} \cdot LTV}}$$
 
 *Numerical Example*:
 If $LTV = \$10{,}000$, $C_{\text{offer}} = \$500$, and $p_{\text{save}} = 0.40$:
-$$\tau^*_{\text{theoretical}} = \frac{\$500}{\$10{,}000 \times (1 + 0.40)} = \frac{500}{14{,}000} \approx \mathbf{0.0357} \quad (\mathbf{3.57\%})$$
+$$\tau^*_{\text{theoretical}} = \frac{\$500}{0.40 \times \$10{,}000} = \frac{500}{4{,}000} = \mathbf{0.125} \quad (\mathbf{12.5\%})$$
 
-Because a missed enterprise churner costs $\$10{,}000$ while an intervention costs only $\$500$, the business should intervene whenever a customer's calibrated churn probability exceeds just **$3.57\%$**! 
-Operating at the naive $\tau = 0.50$ threshold would miss massive numbers of recoverable accounts.
+Because a successful save is worth $0.40 \times \$10{,}000 = \$4{,}000$ in expectation while an intervention costs only $\$500$, the business should intervene whenever a customer's calibrated churn probability exceeds **$12.5\%$**. Operating at the naive $\tau = 0.50$ threshold would skip every account between $12.5\%$ and $50\%$ risk, each of which has a positive expected return.
 
 ---
 
@@ -421,8 +422,11 @@ SAVE_RATE = 0.40      # 40% probability of successfully saving an at-risk custom
 
 U_TP = (SAVE_RATE * LTV) - COST_OFFER   # Payoff for detecting churner and intervening: $3,600
 U_FP = -COST_OFFER                      # Penalty for intervening on healthy account: -$400
-U_FN = -LTV                             # Loss for missed churner: -$10,000
+U_FN = 0.0                              # Missed churner: the LTV loss is already in the do-nothing baseline
 U_TN = 0.0                              # Payoff for leaving healthy account alone: $0
+# All four payoffs are measured against ONE baseline (contact nobody), so utility is the money the
+# campaign adds. Theory for calibrated probabilities: contact iff p * SAVE_RATE * LTV >= COST_OFFER,
+# i.e. tau* = COST_OFFER / (SAVE_RATE * LTV) = 400 / 4,000 = 0.10.
 
 
 def net_utility(y_true: np.ndarray, probs: np.ndarray, tau: float) -> float:
@@ -544,7 +548,8 @@ if __name__ == "__main__":
     thresholds = np.linspace(0.01, 0.99, 300)
     val_utilities = [net_utility(y_val, val_cal, t) for t in thresholds]
     opt_tau = float(thresholds[int(np.argmax(val_utilities))])
-    print(f"Threshold chosen on validation: tau* = {opt_tau:.3f}")
+    print(f"Threshold chosen on validation: tau* = {opt_tau:.3f}  "
+          f"(theory for perfectly calibrated p: {COST_OFFER / (SAVE_RATE * LTV):.3f})")
 
     # 8. THE ONLY TOUCH OF THE TEST SET: fixed model, fixed calibrator, fixed threshold
     test_raw = raw_model.predict_proba(X_test_df)[:, 1]
@@ -634,7 +639,7 @@ Early stopping on validation kept 465 trees
 Validation Brier score (the test set has not been touched yet):
   Raw XGBoost:        0.0065
   Platt-calibrated:   0.0063
-Threshold chosen on validation: tau* = 0.246
+Threshold chosen on validation: tau* = 0.246  (theory for perfectly calibrated p: 0.100)
 
 Held-Out Test Evaluation (single pass):
   ROC-AUC Score:             0.9993
@@ -645,8 +650,8 @@ Held-Out Test Evaluation (single pass):
 ================================================================================
 FINANCIAL UTILITY (test set, threshold fixed on validation)
 Financial Constants: LTV = $10,000 | Offer Cost = $400 | Save Efficacy = 40%
-Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD    562,400
-Chosen Cutoff (tau* = 0.246) Realized Portfolio Value: USD    560,000
+Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD    592,400
+Chosen Cutoff (tau* = 0.246) Realized Portfolio Value: USD    590,000
 Difference:                                           USD     -2,400
 ================================================================================
 
@@ -690,7 +695,7 @@ PRODUCTION CRM RETENTION ACTION CARD (JSON WEBHOOK PAYLOAD)
 **Reading this run honestly.** Two things in the output are worth a second look, and neither is a bug:
 
 - **Calibration did not help on the test set here.** The calibrated Brier score is slightly better on validation ($0.0063$ vs $0.0065$) and slightly worse on test ($0.0052$ vs $0.0046$). The synthetic classes barely overlap (test ROC-AUC $0.9993$), so the raw scores are already close to $0$ or $1$ and a sigmoid fitted on 900 rows has little to correct. The point of the step is the procedure: it is a separate partition, it is checked on data it never saw, and you keep it only when it earns its place.
-- **The tuned threshold did not beat $0.50$ on the test set** ($\$560{,}000$ vs $\$562{,}400$). With nearly separable classes the utility curve is almost flat between a low threshold and $0.9$, so the validation maximum is one point on a plateau and the difference is a handful of accounts. A threshold choice is meant to matter when the score distributions overlap; this dataset cannot show that, and the run does not claim it.
+- **The tuned threshold did not beat $0.50$ on the test set** ($\$590{,}000$ vs $\$592{,}400$; the dollar figures are the money the campaign adds compared with contacting nobody). The validation maximum landed at $\tau^* = 0.246$, not at the theoretical $0.100$ the formula gives for perfectly calibrated probabilities. With nearly separable classes the utility curve is almost flat between a low threshold and $0.9$, so the validation maximum is one point on a plateau and the difference is a handful of accounts. A threshold choice is meant to matter when the score distributions overlap; this dataset cannot show that, and the run does not claim it.
 
 The data is deliberately easy. If you want to watch calibration and the threshold do real work, make the generator's classes overlap (for example, shrink the gap between the `login_velocity_30d` means of the two groups) and rerun.
 
@@ -766,21 +771,20 @@ The default cutoff $\tau = 0.50$ is only optimal when the cost of a False Positi
 
 To derive $\tau^*$, consider an account with calibrated churn probability $\hat{p} = P(y = 1 \mid x)$.
 1. **Expected Utility of Intervening ($\mathcal{U}_{\text{action}}$)**:
-   If the customer is truly at-risk (probability $\hat{p}$), an intervention succeeds with probability $p_{\text{save}}$, preserving $LTV$ at cost $C$. If the intervention fails, we lose $C$. If the customer is healthy (probability $1 - \hat{p}$), we lose cost $C$:
+   Measure everything against the do-nothing baseline, in which a churner leaves and takes $LTV$. If the customer is truly at-risk (probability $\hat{p}$), an intervention succeeds with probability $p_{\text{save}}$, which gains $LTV$ relative to that baseline, and costs $C$ either way. If the customer is healthy (probability $1 - \hat{p}$), we lose cost $C$:
    $$\mathbb{E}[\mathcal{U}_{\text{action}}] = \hat{p} \left[ p_{\text{save}}(LTV - C) + (1 - p_{\text{save}})(-C) \right] + (1 - \hat{p})(-C)$$
    $$\mathbb{E}[\mathcal{U}_{\text{action}}] = \hat{p} \cdot p_{\text{save}} \cdot LTV - C$$
 
 2. **Expected Utility of No Intervention ($\mathcal{U}_{\text{no\_action}}$)**:
-   If we do not intervene, a churning customer departs (loss of $-LTV$), while a healthy customer stays (payoff $\$0$):
-   $$\mathbb{E}[\mathcal{U}_{\text{no\_action}}] = \hat{p}(-LTV) + (1 - \hat{p})(0) = -\hat{p} \cdot LTV$$
+   If we do not intervene we are, by definition of the baseline, at zero: the churner's departure is already counted, and a healthy customer stays (payoff $\$0$). Do not subtract $\hat{p} \cdot LTV$ here and also credit the saved $LTV$ above: that would count the same $LTV$ twice.
+   $$\mathbb{E}[\mathcal{U}_{\text{no\_action}}] = 0$$
 
 3. **Bayes Optimal Decision Rule**:
    The business should intervene if and only if $\mathbb{E}[\mathcal{U}_{\text{action}}] \ge \mathbb{E}[\mathcal{U}_{\text{no\_action}}]$:
-   $$\hat{p} \cdot p_{\text{save}} \cdot LTV - C \ge -\hat{p} \cdot LTV$$
-   $$\hat{p} \cdot LTV (1 + p_{\text{save}}) \ge C$$
-   $$\mathbf{\tau^* = \frac{C}{LTV \cdot (1 + p_{\text{save}})}}$$
+   $$\hat{p} \cdot p_{\text{save}} \cdot LTV - C \ge 0$$
+   $$\mathbf{\tau^* = \frac{C}{p_{\text{save}} \cdot LTV}}$$
 
-If $LTV = \$10{,}000$, $C = \$400$, and $p_{\text{save}} = 0.40$, then $\tau^* = \frac{400}{10{,}000 \times 1.40} \approx \mathbf{0.0286} \quad (2.86\%)$. Operating at $\tau = 0.50$ leaves millions of dollars of recoverable accounts untouched.
+If $LTV = \$10{,}000$, $C = \$400$, and $p_{\text{save}} = 0.40$, then $\tau^* = \frac{400}{0.40 \times 10{,}000} = \mathbf{0.10} \quad (10\%)$. Operating at $\tau = 0.50$ leaves every account between $10\%$ and $50\%$ risk untouched even though each has a positive expected return.
 
 </details>
 
