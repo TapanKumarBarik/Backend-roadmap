@@ -70,7 +70,7 @@ sequenceDiagram
     participant Service as Forecasting Service
 
     App->>ETL: Unannounced 48-hour viral flash sale (Celebrity influencer endorsement: +850% demand)
-    ETL->>Service: Ingest sudden 8.5x volume spike on 1,400 exclusive designer handbag SKUs
+    ETL->>Service: Ingest sudden 9.5x volume spike (+850%) on 1,400 exclusive designer handbag SKUs
     Note over Service: Automated pipeline has NO promotional indicator or holiday masking
     Note over Service: Model misclassifies transient flash-sale impulse as permanent structural trend break
 ```
