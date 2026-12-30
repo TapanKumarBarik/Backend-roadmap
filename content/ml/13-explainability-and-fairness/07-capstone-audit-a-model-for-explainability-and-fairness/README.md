@@ -59,7 +59,7 @@ $$\text{Pass} \iff \big(\text{AUC} \ge \tau_{\text{auc}}\big) \;\land\; \big(\ma
 
 ### Hand-Worked Numeric Audit Example
 
-Consider a credit classifier evaluated on a held-out test set ($N = 1,000$, Group 0: $n=600$, Group 1: $n=400$):
+These are illustrative numbers for reading an audit, not output of the program below. Consider a credit classifier evaluated on a held-out test set ($N = 1,000$, Group 0: $n=600$, Group 1: $n=400$):
 - **Baseline Model:**
   - Overall $\text{Accuracy} = 0.810$, $\text{TPR}_0 = 0.84$, $\text{TPR}_1 = 0.62$ ($\Delta \text{TPR} = 0.22$ — **FAIL**), $\text{FPR}_0 = 0.14$, $\text{FPR}_1 = 0.11$.
   - Global PFI shows `proxy_zip` has the #1 importance ($+0.095$ loss increase), while `income` is #2 ($+0.062$).
@@ -84,11 +84,11 @@ Consider a credit classifier evaluated on a held-out test set ($N = 1,000$, Grou
 ## 2. Production Implementation & Try It Live
 
 Below is a complete, self-contained **end-to-end XAI & Fairness audit** in pure Python. It trains a logistic credit model on synthetic data containing a hidden proxy feature, runs:
-1. **Stage 1 (Global XAI):** Permutation Feature Importance (PFI) revealing proxy reliance.
+1. **Stage 1 (Global XAI):** Permutation Feature Importance (PFI) on validation data.
 2. **Stage 2 (Local XAI):** Exact linear SHAP attributions + actionable counterfactual recourse check for a rejected applicant.
-3. **Stage 3 (Fairness Audit):** Group TPR, FPR, PPV, and Selection Rate.
+3. **Stage 3 (Fairness Audit):** Group TPR, FPR and selection rate.
 4. **Stage 4 (Mitigation):** Validation-tuned post-processing thresholds for Equal Opportunity, evaluated on an untouched test split.
-5. **Stage 5 (Model Card Verdict):** Automated Go/No-Go gate check.
+5. **Stage 5 (Model Card Verdict):** Automated gate check of the four matrix conditions (AUC, per-group ECE, TPR gap, recourse rate), giving GO, CONDITIONAL GO or NO-GO.
 
 ### Try It Live (Browser Python)
 
@@ -169,15 +169,17 @@ print(f"  Rejected applicant (group={a_rej}): P(approve)={predict_prob(x_rej):.3
 for name, phi in zip(feat_names, phis):
     print(f"  SHAP({name:11s}) = {phi:+.4f}")
 # Counterfactual: lock zip_proxy (index 2), adjust income_norm & debt_norm
-best_cf = None
-best_cost = 1e9
-for _ in range(1500):
-    cand = [x_rej[0] + random.uniform(0.0, 2.5), x_rej[1] - random.uniform(0.0, 2.5), x_rej[2]]
-    if predict_prob(cand) >= 0.55:
-        cost = abs(cand[0] - x_rej[0]) + abs(cand[1] - x_rej[1])
-        if cost < best_cost:
-            best_cost = cost
-            best_cf = cand
+def find_cf(x, target, tries=1500):
+    best_cf, best_cost = None, 1e9
+    for _ in range(tries):
+        cand = [x[0] + random.uniform(0.0, 2.5), x[1] - random.uniform(0.0, 2.5), x[2]]
+        if predict_prob(cand) >= target:
+            cost = abs(cand[0] - x[0]) + abs(cand[1] - x[1])
+            if cost < best_cost:
+                best_cost, best_cf = cost, cand
+    return best_cf, best_cost
+
+best_cf, best_cost = find_cf(x_rej, 0.55)
 print(f"  Actionable CF (zip locked): inc={best_cf[0]:.2f}, debt={best_cf[1]:.2f}, P={predict_prob(best_cf):.3f}")
 
 # Stage 3 & 4: Fairness Metrics & Validation-Tuned Post-Processing on Untouched Test Split
@@ -210,12 +212,95 @@ for i in range(30, 71, 2):
 
 acc_mit, s_mit = slice_eval(test_data, best_t[0], best_t[1])
 gap_mit = abs(s_mit[0]["tpr"] - s_mit[1]["tpr"])
-verdict = "GO" if (acc_mit >= 0.70 and gap_mit <= 0.06) else "NO-GO"
-print("\n=== STAGE 4 & 5: MITIGATED TEST AUDIT & MODEL CARD VERDICT ===")
+print("\n=== STAGE 4: MITIGATED TEST FAIRNESS ===")
 print(f"  Tuned thresholds: t0={best_t[0]:.2f}, t1={best_t[1]:.2f}")
 print(f"  Acc={acc_mit:.3f} | TPR0={s_mit[0]['tpr']:.3f}, TPR1={s_mit[1]['tpr']:.3f}, gap={gap_mit:.3f}")
+
+# Stage 5: the four checks of the decision matrix, all on the untouched test split
+def auc(rows):
+    pos = [predict_prob(x) for x, _, y in rows if y == 1]
+    neg = [predict_prob(x) for x, _, y in rows if y == 0]
+    wins = sum((p > q) + 0.5 * (p == q) for p in pos for q in neg)
+    return wins / (len(pos) * len(neg))
+
+def ece(rows, bins=5):
+    total = 0.0
+    for k in range(bins):
+        inside = [(predict_prob(x), y) for x, _, y in rows
+                  if k / bins <= predict_prob(x) < (k + 1) / bins or (k == bins - 1 and predict_prob(x) == 1.0)]
+        if inside:
+            conf = sum(p for p, _ in inside) / len(inside)
+            freq = sum(y for _, y in inside) / len(inside)
+            total += len(inside) / len(rows) * abs(conf - freq)
+    return total
+
+thr = {0: best_t[0], 1: best_t[1]}
+rejected_test = [x for x, a, _ in test_data if predict_prob(x) < thr[a]]
+recourse = sum(
+    1 for x, a, _ in test_data
+    if predict_prob(x) < thr[a]
+    and find_cf(x, thr[a] + 0.05, tries=300)[1] <= 3.0
+) / len(rejected_test)
+
+tau = {"auc": 0.70, "ece": 0.10, "tpr_gap": 0.06, "recourse": 0.80}
+auc_t = auc(test_data)
+ece_g = {g: ece([r for r in test_data if r[1] == g]) for g in (0, 1)}
+checks = {
+    "AUC": (auc_t, auc_t >= tau["auc"]),
+    "max group ECE": (max(ece_g.values()), max(ece_g.values()) <= tau["ece"]),
+    "TPR gap": (gap_mit, gap_mit <= tau["tpr_gap"]),
+    "recourse rate": (recourse, recourse >= tau["recourse"]),
+}
+print("\n=== STAGE 5: MODEL CARD VERDICT (all four checks on the test split) ===")
+print(f"  ECE by group: g0={ece_g[0]:.3f}, g1={ece_g[1]:.3f} | rejected test applicants: {len(rejected_test)}")
+for (name, (val, ok)), (_, t) in zip(checks.items(), tau.items()):
+    print(f"  {name:14s} = {val:.3f}  threshold {t:.2f}  {'PASS' if ok else 'FAIL'}")
+core_ok = all(ok for n, (_, ok) in checks.items() if n != "recourse rate")
+if all(ok for _, ok in checks.values()):
+    verdict = "GO"
+elif core_ok:
+    verdict = "CONDITIONAL GO"   # only recourse falls short: ship behind review
+else:
+    verdict = "NO-GO"
 print(f"  AUDIT VERDICT: {verdict}")
 ```
+
+Output (Python 3.12, fixed seed 2026, standard library only):
+
+```text
+=== STAGE 1: GLOBAL PFI (Validation Log-Loss Increase) ===
+  PFI(income_norm) = +0.2335
+  PFI(debt_norm  ) = +0.1374
+  PFI(zip_proxy  ) = +0.0430
+
+=== STAGE 2: LOCAL SHAP & ACTIONABLE COUNTERFACTUAL ===
+  Rejected applicant (group=1): P(approve)=0.183, margin=-1.498
+  SHAP(income_norm) = -0.8058
+  SHAP(debt_norm  ) = -0.4468
+  SHAP(zip_proxy  ) = -0.4741
+  Actionable CF (zip locked): inc=0.74, debt=0.43, P=0.556
+
+=== STAGE 3: BASELINE TEST FAIRNESS (t0=0.50, t1=0.50) ===
+  Acc=0.787 | TPR0=0.816, TPR1=0.660, gap=0.156
+
+=== STAGE 4: MITIGATED TEST FAIRNESS ===
+  Tuned thresholds: t0=0.48, t1=0.38
+  Acc=0.792 | TPR0=0.835, TPR1=0.800, gap=0.035
+
+=== STAGE 5: MODEL CARD VERDICT (all four checks on the test split) ===
+  ECE by group: g0=0.055, g1=0.051 | rejected test applicants: 181
+  AUC            = 0.873  threshold 0.70  PASS
+  max group ECE  = 0.055  threshold 0.10  PASS
+  TPR gap        = 0.035  threshold 0.06  PASS
+  recourse rate  = 0.928  threshold 0.80  PASS
+  AUDIT VERDICT: GO
+```
+
+Notes on reading this output:
+- **Stage 5 now checks all four conditions of the decision matrix** from section 1: AUC, the worst per-group ECE (5 equal-width bins), the TPR gap, and the recourse rate (the share of rejected test applicants who have a counterfactual with `zip_proxy` locked, a total income-plus-debt change of at most 3.0 and a probability at least 0.05 above their group's threshold). The thresholds $\tau$ are policy choices written at the top of the check, not universal constants.
+- The verdict is `GO` when all four pass, `CONDITIONAL GO` when only the recourse check fails (core parity and calibration hold), and `NO-GO` when AUC, calibration or the TPR gap fails. Raising the recourse threshold to 0.95 in this run prints `recourse rate = 0.928 ... FAIL` and `CONDITIONAL GO`; lowering the ECE threshold to 0.04 prints `max group ECE = 0.055 ... FAIL` and `NO-GO`.
+- With 400 test rows, the per-group ECE and the recourse rate are noisy estimates. A real audit would report them with confidence intervals.
+- Stage 1 here ranks `zip_proxy` last of the three features by permutation importance, so on this synthetic data the proxy is not the dominant feature. The baseline TPR gap is 0.156 all the same: the generator also gives the two groups different `income_norm` and `debt_norm` means, which alone can produce a gap. PFI alone does not tell you where a group gap comes from, which is why the audit also slices by group.
 
 ---
 
