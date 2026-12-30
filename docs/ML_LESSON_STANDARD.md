@@ -73,18 +73,18 @@ Nothing goes on the sheet that the lesson does not already show and support; no 
 
 ## v4 additions (2026-12-30): readable first, deep second
 
-v3 made lessons correct and checked. A review of the 142 lessons found the next problem is the first reading: foundations lessons run 7,000 to 9,000 words (45 to 120 minutes with the exercises) and open with derivations before the reader knows what the algorithm does. v4 keeps all of v3 and changes the order and the packaging. The pilot lessons are 01/00, 02/05, 04/00, 05/05 and 04/10; once they are reviewed, this is the standard for the rest.
+v3 made lessons correct and checked. A review of the 142 lessons found the next problem is the first reading: foundations lessons run 7,000 to 9,000 words (45 to 120 minutes with the exercises) and open with derivations before the reader knows what the algorithm does. v4 keeps all of v3 and changes the order and the packaging. The pilot lessons were 01/00, 02/05, 04/00, 05/05 and 04/10 (built 2026-12-30); what they taught is in section 10 and in the rules below, and this is the standard for the rest.
 
 ### 1. The top of every lesson (after the H1, before "Why This Matters")
 
 - **What you will learn:** three outcomes a reader can check ("compute the Gini impurity of a node by hand", not "understand impurity").
 - **Before you start:** the concepts needed, each a link to the lesson that teaches it. Nothing that is taught later may be a prerequisite.
-- **How to read this lesson:** a three-row table: Core (everyone, 10 to 15 minutes), Hands-on (you implement it, 20 to 40 minutes), Advanced (interview candidates and experienced engineers, optional). Each row names the sections and the reading time, counted by `readingMinutes` on the sections it names (prose at 200 words a minute, code and output excluded).
+- **How to read this lesson:** a three-row table: Core (everyone, 10 to 15 minutes), Hands-on (you implement it, 20 to 40 minutes), Advanced (interview candidates and experienced engineers, optional). Each row names the sections and the reading time, counted by `readingMinutes` on the sections it names: prose at 210 words a minute (the setting in `site.config.json`), fenced code and fenced output excluded, tables and `<details>` answers included. The top block (learn, before you start, how to read, 60 seconds) counts toward Core.
 - **In 60 seconds:** a plain-English paragraph and one picture or table: what it does, when you reach for it, the one number that tells you it worked.
 
 ### 2. Every section heading carries its tier
 
-Write `## Title (Core)`, `(Hands-on)` or `(Advanced)`. Core comes first and stands alone: a reader who stops at the end of the Core sections can use the idea. The order inside Core is: the problem in a familiar situation, five to ten data points worked by hand with a question, the intuition as a picture, then the formula with its symbols and one numeric substitution, then a short program with its output explained directly below it. Advanced material (derivations, complexity, numerical stability, production notes, the interview section) comes last and never gates a Core step.
+Write `## Title (Core)`, `(Hands-on)` or `(Advanced)`. Core comes first and stands alone: a reader who stops at the end of the Core sections can use the idea. The order inside Core is: the problem in a familiar situation, five to ten data points worked by hand with a question, the intuition as a picture, then the formula with its symbols and one numeric substitution, then a short program with its output explained directly below it. Advanced material (derivations, complexity, numerical stability, production notes) comes last and never gates a Core step. The one Practice block (section 5) is the exception to "Advanced last": it sits after the Hands-on sections and before the Advanced ones, and carries its own "Advanced practice" group (the advanced interview questions), tagged `(Hands-on, then Advanced)`. An interactive piece goes in a Hands-on section. A small constructed table is allowed for mixed-type offline data, labelled as constructed.
 
 ### 3. Mathematics, in this order every time
 
@@ -96,7 +96,7 @@ Predict what will happen, run it, explain why the result changed. The answer to 
 
 ### 5. Practice block (one section, replacing separate exercises, checkpoint and interview sections)
 
-Three conceptual questions, two numerical ones, two implementation or debugging ones, one real-world decision scenario, one independent exercise with a solution, and the interview questions grouped as beginner, intermediate and advanced (one set, not two). Every wrong option in a quiz question has an explanation. The lesson's quiz file covers the same ground.
+Three conceptual questions, two numerical ones, two implementation or debugging ones, one real-world decision scenario, one independent exercise with a solution, and the interview questions grouped as beginner, intermediate and advanced (one set, not two). Every wrong option in a quiz question has a reason: the quiz JSON has one `explanation` per question, so the reasons for the wrong options go inside it. The lesson's quiz file covers the same ground.
 
 ### 6. Incidents are one of four things, and say which
 
@@ -118,8 +118,19 @@ Keep paragraphs to one idea, expand an acronym on first use, introduce a term wh
 
 ### 8. A capstone is an assignment first
 
-Order: business problem; dataset and data dictionary; constraints; starter files; required deliverables; milestones; automated checks where feasible; rubric; common failure cases; optional challenges; then the reference solution (in a `<details>` block, after the assignment); then the checks it passed. The long complete implementation comes after the reader has had a meaningful independent task, not before. The Track 01 capstone (01/07) is the template.
+Order: business problem; dataset and data dictionary; constraints; starter files; required deliverables; milestones; automated checks where feasible; rubric; common failure cases; optional challenges; then the reference solution (in a `<details>` block, after the assignment); then the checks it passed. The long complete implementation comes after the reader has had a meaningful independent task, not before. The Track 01 capstone (01/07) is the template. For a capstone, Core is the assignment, the by-hand piece (the arithmetic the model rests on, as a program with output) and the hand-in rules; the starter files and the reference solution are Hands-on. A capstone has no "program with output" Core in the usual sense, and that is fine.
 
 ### 9. The checklist before a lesson is done
 
 Understanding: the reader can say why the topic matters, the prerequisites are linked, a small example introduces the idea, terms and symbols are defined. Practice: a minimal working example, verified outputs, an input to change and observe, one realistic failure, an independent exercise with a solution. Quality: claims accurate and sourced, simulations labelled, diagram agrees with text and code, readable on a phone, repeated material merged, reading time and practice time separate, quiz and links work, the next step clear.
+
+### 10. What the five pilots taught (2026-12-30)
+
+- **A very small first example.** The Core maths pattern needs a first worked example of three to six numbers before any table of ten; the Decision Trees pilot (04/00) starts from six customers and one cut.
+- **One reference, one model.** When a lesson, its figures and its demos use the same model, extract all of them from one script (the churn capstone's figure script reads the code blocks out of the README), or numbers drift. A tuned result that takes minutes to reproduce is pasted as a rounded dictionary with a printed check that the search still finds it.
+- **Run buttons.** A Python block runs in the page only if it uses the standard library alone (no numpy or pandas import; a block without the imports it needs shows a Run button that fails). Check with `isRunnable`; keep timings out of the output.
+- **Versions move.** Print the versions you ran. scikit-learn 1.10 deprecates `LogisticRegression(C=...)` in favour of `alpha` (alpha = 1/C); pandas 3.1 has a `str` dtype by default. Run every program on the versions the lesson names.
+- **Cite only what the page says.** A claim about a paper cites what its abstract or page text says. If the page cannot be opened, the claim is removed, not softened.
+- **Flash cards.** Cards are read from `<details>` summaries and answers in sections named like checkpoints; long, code-heavy answers are dropped, and that is intended.
+- **Rubric lines that cannot be automated** (for example "the test set was touched once") stay in the rubric as a self-check; the checker covers the lines it can.
+- **Shared files.** `content/glossary.json`, the play registry and `play-ml.*` are shared by every lesson. Edit them one lesson at a time, append only, run `node scripts/check/check-glossary.mjs` before each commit, and never let two writers touch the file together: a concurrent write once left two records interleaved in a commit.

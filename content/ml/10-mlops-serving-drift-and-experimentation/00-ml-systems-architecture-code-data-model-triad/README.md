@@ -1,7 +1,7 @@
 # ML Systems Architecture: The Code, Data, and Model Triad
 
 <!-- hero: hld -->
-**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 1 of 10** · Prerequisites: [Track 09, Module 08: Capstone Contextual Bandit Routing Engine](../../09-reinforcement-learning-and-bandits/08-capstone-contextual-bandit-routing-engine/README.md)
+**Track 10: MLOps, Serving, Drift & Experimentation · Lesson 1 of 10** · Prerequisites: a trained model to serve, as built in [Track 01, Module 07: Capstone End-to-End Baseline Pipeline](../../01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline/README.md) and [Track 04, Module 10: Capstone Churn Prediction with XGBoost and SHAP](../../04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap/README.md), and leak-free features as in [Track 05, Module 09](../../05-feature-engineering-and-feature-stores/09-capstone-leak-free-feature-pipeline/README.md). Reinforcement learning (Track 09) is not required
 
 > [!sixty]
 > 1. **ML systems are a Code–Data–Model triad.** Unlike deterministic software ($\partial \hat{Y} / \partial D = 0$), production ML behavior emerges from continuously changing code $C_t$, data $D_t$, and learned weights $\theta_t$.

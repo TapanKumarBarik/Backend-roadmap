@@ -4,6 +4,8 @@ How models leak data and what differential privacy and federated learning do abo
 
 Track 14 of [Machine Learning](../README.md). Every lesson below is written, with notes, diagrams, code you can run and practice questions.
 
+The track has two parts that you can read in either order: **Part 1, privacy** (lessons 00 to 03: how models leak data, differential privacy, training with it, federated learning) and **Part 2, causal inference** (lessons 04 to 07: confounders, causal graphs, estimating effects, uplift).
+
 ## Lessons
 
 | # | Lesson | Status |

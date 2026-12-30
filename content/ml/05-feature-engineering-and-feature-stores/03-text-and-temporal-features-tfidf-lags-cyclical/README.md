@@ -1,7 +1,7 @@
 # Module 03: Text and Temporal Features: TF-IDF, Lags, and Cyclical Transforms
 
 <!-- hero: hld -->
-**Track 05: Feature Engineering & Feature Stores · Lesson 4 of 10** · Prerequisites: Time-series fundamentals (stationarity, autocorrelation), trigonometry, text tokenization, matrix vectorization, scikit-learn, and pandas; [Module 02: Categorical Encoding](../02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md)
+**Track 05: Feature Engineering & Feature Stores · Lesson 4 of 10** · Prerequisites: Time-series fundamentals (stationarity, autocorrelation; taught in [Track 07, Module 00 and 01](../../07-time-series-forecasting/00-time-series-anatomy-trend-seasonality-stationarity/README.md), so read its first sections now or come back after it), trigonometry, text tokenization, matrix vectorization, scikit-learn, and pandas; [Module 02: Categorical Encoding](../02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md)
 
 > [!sixty]
 > 1. **Every temporal feature must respect the filtration $\mathcal{F}_{t-1}$.** An unshifted `.rolling(w).mean()` includes $X_t$ when predicting $Y_t$, creating fatal lookahead leakage that evaporates in live serving.
