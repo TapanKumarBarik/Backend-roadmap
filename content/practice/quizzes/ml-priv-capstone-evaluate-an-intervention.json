@@ -1,0 +1,429 @@
+{
+  "title": "Capstone: evaluating an intervention",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/14-privacy-and-causal-inference/08-capstone-evaluate-a-customer-intervention/README.md",
+  "description": "A naive and an adjusted effect of a retention offer by hand, balance and overlap, a post-offer column that inflates the estimate, an effect per account against the break-even, a contact list in dollars, and a Laplace release with its noise.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the by-hand table the offer raises retention by +0.20 among high-usage-drop accounts and by +0.10 among low ones, yet the pooled difference is -0.06. What explains the pooled number?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The offer harms accounts on average"
+        },
+        {
+          "id": "b",
+          "text": "The offered arm is 80% high-drop accounts and the not-offered arm only 20%, and high-drop accounts leave more often anyway"
+        },
+        {
+          "id": "c",
+          "text": "The sample of 200 accounts is too small to say anything"
+        },
+        {
+          "id": "d",
+          "text": "The retention rates were rounded"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Offered: 0.8 x 0.60 + 0.2 x 0.90 = 0.66. Not offered: 0.2 x 0.40 + 0.8 x 0.80 = 0.72. The pooled gap mixes the effect of the offer with the different mix of accounts in the two arms. (a) contradicts both group effects. (c) is not the reason: the arithmetic is exact and the sign flips from composition. (d) is false: the rates are exact."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the adjusted effect on the by-hand table when each group is weighted by its share of all 200 accounts (half and half)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "+0.10"
+        },
+        {
+          "id": "b",
+          "text": "+0.15"
+        },
+        {
+          "id": "c",
+          "text": "+0.20"
+        },
+        {
+          "id": "d",
+          "text": "-0.06"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "0.5 x 0.20 + 0.5 x 0.10 = +0.15. (a) and (c) are the effects inside one group. (d) is the naive pooled difference."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The offer costs 60 and a retained account is worth 1,200. What is the smallest effect on the chance of staying that makes one offer pay for itself?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.02"
+        },
+        {
+          "id": "b",
+          "text": "0.05"
+        },
+        {
+          "id": "c",
+          "text": "0.10"
+        },
+        {
+          "id": "d",
+          "text": "0.20"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Break-even is cost over value: 60 / 1,200 = 0.05. At that effect an offer adds 0.05 x 1,200 - 60 = 0. (a) would lose money on every contact. (c) and (d) are far above the break-even, so they would leave profitable accounts out."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "In the A/B part (offers by a coin flip) the largest standardised difference between offered and not offered was 0.048. What does that show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The offer works"
+        },
+        {
+          "id": "b",
+          "text": "The two arms started alike on the four covariates, as a coin flip should give"
+        },
+        {
+          "id": "c",
+          "text": "The sample is too small"
+        },
+        {
+          "id": "d",
+          "text": "The covariates do not matter"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Balance says nothing about whether the offer works: it checks how the arms were formed. A common rule of thumb flags values above 0.1, and all four were below 0.05. (a) confuses balance with an effect. (c) is not what the number measures. (d) is false: usage drop strongly predicts staying."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the observational part the standardised difference of usage drop was +0.81 and of open tickets +0.55. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The team offered accounts that were already likelier to leave, so the naive difference is biased"
+        },
+        {
+          "id": "b",
+          "text": "The offer reduces usage"
+        },
+        {
+          "id": "c",
+          "text": "The coin flip failed in the A/B part"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because 0.81 is below 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A gap far above the 0.1 rule of thumb means the arms differ before the offer. Those accounts were likelier to leave, which pulls the naive difference down (it was -0.0415 against a planted +0.056). (b) reverses the order: usage drop is measured before the offer. (c) concerns the other part. (d) invents a threshold."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "Which of these are conditions for an adjusted observational estimate to be close to the true average effect? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Given the covariates, who got the offer is as good as random"
+        },
+        {
+          "id": "b",
+          "text": "Every kind of account had some chance of being offered and of not being offered"
+        },
+        {
+          "id": "c",
+          "text": "The adjustment uses only columns known before the offer"
+        },
+        {
+          "id": "d",
+          "text": "The model fits the training data perfectly"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "(a) is conditional exchangeability, (b) is overlap, and (c) keeps the adjustment from conditioning on consequences of the offer. (d) is not required and perfect fit would suggest overfitting; none of the conditions is about training error."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "The reference solution adjusted for four covariates and got +0.0575 on the observational part. Adding calls_30d to the adjustment gave +0.2069. Why is the second number wrong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "calls_30d has missing values"
+        },
+        {
+          "id": "b",
+          "text": "calls_30d is partly caused by the offer and partly by leaving, so conditioning on it creates a false association between offer and outcome"
+        },
+        {
+          "id": "c",
+          "text": "Logistic regression cannot take a count as input"
+        },
+        {
+          "id": "d",
+          "text": "More covariates always raise the estimate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The offer raised the calls (1.77 against 0.84) and accounts that left called more (2.25 against 0.83). The same shift of about 0.15 appeared in the A/B part, where nothing needed adjusting. (a) and (c) are false. (d) is false: the four-covariate model landed on the planted value."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "A column that strongly predicts the outcome is always a good one to adjust for.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It depends on when the column is determined. A pre-offer covariate that drives both the choice and the outcome is a confounder and should be adjusted for. A column that the offer changes (calls_30d) must not be: adjusting moved the estimate from +0.0575 to +0.2069. Strong prediction is not the test; timing and causal order are."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the 200-account table, the adjusted effect with scikit-learn's default logistic regression was +0.1057 while the exact answer is +0.1500. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The default penalty shrinks the coefficients, including the offer's"
+        },
+        {
+          "id": "b",
+          "text": "The solver did not converge"
+        },
+        {
+          "id": "c",
+          "text": "The data was shuffled"
+        },
+        {
+          "id": "d",
+          "text": "Logistic regression is biased upward"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The default regularisation (alpha = 1 in scikit-learn 1.10) pulls coefficients toward zero; alpha = 0 gave +0.1502. On 10,000 accounts the gap was only 0.001 (+0.0564 against +0.0575), so it matters mostly for small tables. (b) and (c) are not what was measured. (d) has the direction wrong: the estimate fell."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In the by-hand inverse-propensity example, the buggy version printed a weighted retention of 1.65 for the not-offered accounts. What was the bug?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It divided by 200 instead of 100"
+        },
+        {
+          "id": "b",
+          "text": "It weighted the not-offered accounts by 1 / e instead of 1 / (1 - e)"
+        },
+        {
+          "id": "c",
+          "text": "It ignored the offered accounts"
+        },
+        {
+          "id": "d",
+          "text": "It used integer division"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The weight of an account is one over the chance of the arm it was in; for a not-offered account that is 1 - e. With 1 / e the sum was (8/0.8 + 64/0.2)/200 = 1.65, a rate above 1. With 1 / (1 - e) it was (8/0.2 + 64/0.8)/200 = 0.60 and the effect +0.15. The other options do not reproduce 1.65."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "The contact list earned 37.04 per account when evaluated on the A/B part but -5.55 when evaluated on the observational part. Which statement is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list is bad because it loses money in one of the two evaluations"
+        },
+        {
+          "id": "b",
+          "text": "The observational evaluation is confounded, because the plain difference inside the list mixes the offer with the team's choices"
+        },
+        {
+          "id": "c",
+          "text": "The A/B part is biased"
+        },
+        {
+          "id": "d",
+          "text": "Dollars cannot be estimated"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Within the list the offered accounts in the observational part were already in trouble, so the difference understates the effect. Decisions are evaluated where the assignment was random. (a) blames the list for a bias of the evaluation. (c) reverses the roles. (d) is false: the A/B part gave an interval."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The second and third fifths of predicted uplift each had a measured effect of about +0.024. With a break-even of 0.05, what should the team do with them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Contact them: any positive effect is worth it"
+        },
+        {
+          "id": "b",
+          "text": "Not contact them: each contact costs more than the effect repays"
+        },
+        {
+          "id": "c",
+          "text": "Contact half of them at random"
+        },
+        {
+          "id": "d",
+          "text": "Re-run the model until they reach 0.05"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At +0.024 a contact adds 0.024 x 1,200 - 60 = -31 dollars per account on average. A positive effect is not enough; it has to exceed cost over value. (c) would still lose money. (d) is a search for the answer you want."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The contact list holds 49% of the accounts and adds 37.04 per account; contacting everybody adds 4.56. Why is the second number so low?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Contacting everybody pays for the 21% of accounts the offer hurts and for many that do not repay the cost"
+        },
+        {
+          "id": "b",
+          "text": "The offer works only on annual plans"
+        },
+        {
+          "id": "c",
+          "text": "Everybody is a bigger group, so the effect is divided"
+        },
+        {
+          "id": "d",
+          "text": "The cost rises when more accounts are contacted"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The planted effect ranges from -0.34 to +0.35: 21% of accounts would be hurt, and the middle accounts gain less than the break-even 0.05. (b) was not measured. (c) and (d) are not part of the model: cost per offer is a constant 60."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "The release adds Laplace noise to four counts. Adding or removing one account changes two of the counts by one. What scale makes it epsilon-differentially private?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 / epsilon"
+        },
+        {
+          "id": "b",
+          "text": "2 / epsilon"
+        },
+        {
+          "id": "c",
+          "text": "epsilon / 2"
+        },
+        {
+          "id": "d",
+          "text": "4 / epsilon"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The L1 sensitivity of the vector of counts is 2, and the scale is sensitivity over epsilon. (a) protects a single count only, and the check rejects it. (c) has the ratio upside down. (d) would also be private but adds more noise than needed."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which statements about the privacy results are true? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "For 10,000 accounts the noise at epsilon 1 (median error 0.0006) is far below the sampling error 0.0094"
+        },
+        {
+          "id": "b",
+          "text": "For 200 accounts at epsilon 0.1 the median error (0.31) is several times larger than the effect itself"
+        },
+        {
+          "id": "c",
+          "text": "Three releases at epsilon 1 cost epsilon 3 by composition"
+        },
+        {
+          "id": "d",
+          "text": "Differential privacy makes every release exact"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "(a) and (b) are the measured medians of the dp_noise program, and (c) is sequential composition. (d) is the opposite of the mechanism: noise is added to protect individuals, so the release is not exact."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Three coarse columns (tenure in months, plan, open tickets) were enough to single out almost every account in the table.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "They singled out only 1.1% (4.5% were in a group smaller than 5). The risk grew with precision: adding the usage drop rounded to 0.01 made 46.8% unique and put 95.6% in a group below five."
+    }
+  ]
+}
