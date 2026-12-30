@@ -3,211 +3,249 @@
   "topic": "ml",
   "difficulty": "intermediate",
   "module": "ml/05-feature-engineering-and-feature-stores/05-sklearn-pipelines-and-column-transformers/README.md",
-  "description": "Pipeline composition, ColumnTransformer vs FeatureUnion, positional column shift incidents, custom BaseEstimator transformers, sparse_threshold, and joblib/skops serialization.",
+  "description": "Where preprocessing is fitted and why it matters (scaling and feature-selection leaks, measured), Pipeline and ColumnTransformer by name, handle_unknown, tuning through step names, custom transformers, sparse output and saving a pipeline safely.",
   "questions": [
     {
       "id": "q1",
       "type": "single",
-      "text": "What caused the $2.4M e-commerce dynamic pricing outage when using ColumnTransformer with positional indices ([1, 2, 3] and [0])?",
+      "text": "A Pipeline of a StandardScaler and a LogisticRegression is fitted with pipe.fit(X_train, y_train). What does that call do?",
       "options": [
-        { "id": "a", "text": "Online JSON deserialization ordered keys alphabetically, shifting competitor_price into index 0 (OneHotEncoder) and numeric scalers onto wrong columns without raising an exception" },
-        { "id": "b", "text": "StandardScaler divided by zero on every request" },
-        { "id": "c", "text": "Joblib failed to load the file" },
-        { "id": "d", "text": "Pipeline called fit() during predict()" }
+        { "id": "a", "text": "It fits the scaler on X_train, transforms X_train, then fits the model on the transformed rows" },
+        { "id": "b", "text": "It fits the model on X_train as it is, and the scaler only runs when predict is called" },
+        { "id": "c", "text": "It fits the scaler on X_train and on any later batch that arrives at predict" },
+        { "id": "d", "text": "It fits only the last step, because the earlier steps have nothing to learn from labels" }
       ],
       "answer": ["a"],
-      "explanation": "JSON dictionaries are unordered; sorting keys alphabetically in serving silently misaligned positional indices. Always use explicit string column names and schema validation."
+      "explanation": "fit goes through the steps in order: each transformer is fitted on what it receives and then transforms it, and the last step is fitted on the result. (b) would feed the model unscaled rows. (c) is the opposite of the design: predict never fits anything. (d) is wrong because a scaler learns a mean and a spread from the features alone, and it is fitted all the same."
     },
     {
       "id": "q2",
-      "type": "single",
-      "text": "In Scikit-learn's Pipeline, what is the critical behavioral difference between fit(X, y) and predict(X)?",
-      "options": [
-        { "id": "a", "text": "fit() calls fit_transform() on each intermediate transformer to learn state, whereas predict() calls read-only transform() so learned parameters remain immutable" },
-        { "id": "b", "text": "predict() re-fits scalers on the incoming batch" },
-        { "id": "c", "text": "fit() skips the final estimator" },
-        { "id": "d", "text": "predict() only runs the first transformer" }
-      ],
-      "answer": ["a"],
-      "explanation": "Never invoking fit during inference guarantees that training-learned statistics (means, medians, vocabularies) stay frozen."
-    },
-    {
-      "id": "q3",
-      "type": "single",
-      "text": "How does ColumnTransformer differ from FeatureUnion?",
-      "options": [
-        { "id": "a", "text": "ColumnTransformer applies different transformers to disjoint column subsets, whereas FeatureUnion applies multiple transformers in parallel to the exact same input" },
-        { "id": "b", "text": "FeatureUnion only works on Pandas DataFrames" },
-        { "id": "c", "text": "ColumnTransformer stacks rows vertically" },
-        { "id": "d", "text": "FeatureUnion cannot be nested inside a Pipeline" }
-      ],
-      "answer": ["a"],
-      "explanation": "ColumnTransformer partitions columns horizontally (direct sum), while FeatureUnion extracts multiple views (e.g., word + char n-grams) from the same input."
-    },
-    {
-      "id": "q4",
-      "type": "single",
-      "text": "What happens if an inference pod calls .toarray() on a ColumnTransformer output that contains a 50,000-level OneHotEncoder?",
-      "options": [
-        { "id": "a", "text": "It expands the sparse CSR matrix into dense float64 (~400 KB per row), risking immediate OOM crashes on micro-batches" },
-        { "id": "b", "text": "It compresses memory usage by 10x" },
-        { "id": "c", "text": "It drops all unseen categories" },
-        { "id": "d", "text": "It converts the output to a Pandas DataFrame automatically" }
-      ],
-      "answer": ["a"],
-      "explanation": "Densifying high-cardinality one-hot matrices wastes orders of magnitude more RAM than keeping sparse CSR or using target/hashing encoders."
-    },
-    {
-      "id": "q5",
-      "type": "single",
-      "text": "What does ColumnTransformer's sparse_threshold=0.3 parameter control?",
-      "options": [
-        { "id": "a", "text": "Whether the concatenated output is returned as a sparse CSR matrix (if non-zero density < 0.3) or a dense NumPy array" },
-        { "id": "b", "text": "The maximum fraction of NaN values allowed per column" },
-        { "id": "c", "text": "The L1 regularization strength" },
-        { "id": "d", "text": "The minimum frequency for OneHotEncoder" }
-      ],
-      "answer": ["a"],
-      "explanation": "When combined block density falls below sparse_threshold, ColumnTransformer emits a sparse CSR matrix instead of a dense array."
-    },
-    {
-      "id": "q6",
-      "type": "single",
-      "text": "Which base classes should a custom Scikit-learn transformer inherit from to support cloning, get_params/set_params, and fit_transform?",
-      "options": [
-        { "id": "a", "text": "BaseEstimator and TransformerMixin" },
-        { "id": "b", "text": "ClassifierMixin and MetaEstimatorMixin" },
-        { "id": "c", "text": "torch.nn.Module only" },
-        { "id": "d", "text": "dict and list" }
-      ],
-      "answer": ["a"],
-      "explanation": "BaseEstimator provides get_params/set_params for GridSearchCV cloning, and TransformerMixin provides fit_transform()."
-    },
-    {
-      "id": "q7",
       "type": "truefalse",
-      "text": "To pass a custom transformer through GridSearchCV without breaking sklearn.base.clone(), __init__ should mutate or validate constructor parameters and store them under different attribute names.",
+      "text": "Scaling the whole table before cross-validation changed the accuracy by +0.04 points on average on the 569 breast tumours, so there is no reason to move the scaler inside a Pipeline.",
       "options": [
         { "id": "true", "text": "True" },
         { "id": "false", "text": "False" }
       ],
       "answer": ["false"],
-      "explanation": "Scikit-learn's clone() requires __init__ to assign parameters verbatim to identically named attributes without modification; validation belongs in fit()."
+      "explanation": "The price of a leak depends on how much the step looks at, and you cannot tell in advance which steps are costly. A scaler keeps two numbers per column and barely moves the score; a feature selector that compares every column with the labels turned 2,000 columns of pure noise into 0.857 accuracy. Putting every fitted step inside the pipeline removes the question."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "100 rows, 2,000 columns of random numbers and coin-flip labels: the 20 best columns are chosen on all rows, then a model is cross-validated. The accuracy is about 0.86. Why?",
+      "options": [
+        { "id": "a", "text": "The model is so flexible that it can learn noise from any 20 columns" },
+        { "id": "b", "text": "The 20 columns were picked because they lined up with the labels on these very rows, including the rows each fold is scored on" },
+        { "id": "c", "text": "Cross-validation with five folds is biased upwards on small tables whatever you do" },
+        { "id": "d", "text": "Random numbers are not exactly independent of the labels, so the columns carry a small real signal" }
+      ],
+      "answer": ["b"],
+      "explanation": "Selecting by looking at all the labels is a search that uses the test rows. Inside the pipeline the same step scored 0.491, which is chance. (a) is not it: the same model gets 0.491 when the choice is made inside each fold. (c) is wrong for the same reason: the folds and the model were the same in both runs. (d) is false by construction: the labels were drawn independently of the columns."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A scaler is fitted on six training values with mean 150 and spread 34.16. What z-score does it give to a new value of 400?",
+      "options": [
+        { "id": "a", "text": "2.44" },
+        { "id": "b", "text": "250" },
+        { "id": "c", "text": "7.32" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["c"],
+      "explanation": "z = (400 - 150) / 34.16 = 7.32. (a) 2.44 is what you get if the scaler was fitted on all eight rows, including the 400, which widens the spread to 92.59 and hides the outlier: that is the leak. (b) 250 is only the distance from the mean, not divided by the spread. (d) would mean the value equals the mean."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A hand-written script standardises \"the data it is given\" with that data's own mean and spread. What happens when a request holds one customer?",
+      "options": [
+        { "id": "a", "text": "The customer is standardised correctly, because one row has an exact mean" },
+        { "id": "b", "text": "The spread of one value is 0, so the division fails; and for a batch the answer depends on who else is in it" },
+        { "id": "c", "text": "The script uses the training statistics automatically" },
+        { "id": "d", "text": "The z-score is always 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "A single value has spread 0, so the division fails. For a batch, the same customer got a z-score of 0.432 inside 500 customers and 1.284 inside 5, because each batch was standardised by itself. (a) mistakes an exact mean for a useful one. (c) is what a fitted scaler does, not a script that recomputes. (d) is made up."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "After standardising, the test rows have a mean of exactly 0.000 and a spread of exactly 1.000. What is the most likely cause?",
+      "options": [
+        { "id": "a", "text": "The test rows are drawn from the same distribution as the training rows" },
+        { "id": "b", "text": "The scaler was fitted on the training rows and applied with transform" },
+        { "id": "c", "text": "fit_transform was called on the test rows, so the scaler was refitted on them" },
+        { "id": "d", "text": "The model is overfitting" }
+      ],
+      "answer": ["c"],
+      "explanation": "A scaler fitted on the training rows and applied to test rows gives a mean near 0 and a spread near 1 (+0.027 and 0.993 in the lesson's run), not exact values. Exactly 0 and 1 means the scaler learned from the test rows themselves. (a) would give values close to, not equal to, 0 and 1. (b) is the correct code, whose symptom is the near-miss. (d) has nothing to do with the scaled values."
+    },
+    {
+      "id": "q7",
+      "type": "multiple",
+      "text": "Which of these belong inside the Pipeline, so that cross-validation refits them in every fold? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "SimpleImputer(strategy=\"median\")" },
+        { "id": "b", "text": "SelectKBest chosen by comparing each column with the labels" },
+        { "id": "c", "text": "train_test_split" },
+        { "id": "d", "text": "OneHotEncoder" },
+        { "id": "e", "text": "The final classifier" }
+      ],
+      "answer": ["a", "b", "d", "e"],
+      "explanation": "Everything that learns from data is fitted on the training rows of each fold: the imputer's median, the selector's choice, the encoder's list of categories and the model's weights. train_test_split is not an estimator: it cuts the rows and happens outside, before the pipeline sees anything."
     },
     {
       "id": "q8",
       "type": "single",
-      "text": "Why did wrapping a PyTorch embedding model in a TransformerMixin cause OOMs during a 200-fit GridSearchCV?",
+      "text": "A ColumnTransformer sends two numeric columns through impute-and-scale and two text columns (plan with 3 values, device with 3 values and a gap filled with \"missing\") through one-hot encoding. How many columns does it output?",
       "options": [
-        { "id": "a", "text": "GridSearchCV retains all 200 cloned estimators in memory, and un-detached PyTorch tensors held references to entire autograd graphs and GPU buffers" },
-        { "id": "b", "text": "PyTorch models cannot run inside Python" },
-        { "id": "c", "text": "TransformerMixin disables Python garbage collection globally" },
-        { "id": "d", "text": "GridSearchCV runs all 200 fits on a single row" }
+        { "id": "a", "text": "4" },
+        { "id": "b", "text": "8" },
+        { "id": "c", "text": "9" },
+        { "id": "d", "text": "12" }
       ],
-      "answer": ["a"],
-      "explanation": "Always wrap inference in with torch.no_grad():, call .detach().cpu().numpy(), and never cache raw DataFrames or activations on self."
+      "answer": ["c"],
+      "explanation": "2 numeric columns, plus 3 plan columns, plus 4 device columns (three devices and the word missing): 2 + 3 + 4 = 9. (a) counts the input columns. (b) forgets the missing column. (d) multiplies instead of adding: the blocks are joined side by side, so the widths add."
     },
     {
       "id": "q9",
       "type": "single",
-      "text": "How do you address a nested hyperparameter (e.g., strategy of imputer inside num inside preprocessor) in RandomizedSearchCV?",
+      "text": "A pipeline was built with ColumnTransformer columns [0, 1, 2] for the numbers. The service sends the same fields with two of the numeric ones swapped. What does the lesson's run show?",
       "options": [
-        { "id": "a", "text": "preprocessor__num__imputer__strategy" },
-        { "id": "b", "text": "preprocessor.num.imputer.strategy" },
-        { "id": "c", "text": "preprocessor/num/imputer/strategy" },
-        { "id": "d", "text": "strategy__imputer__num" }
+        { "id": "a", "text": "An error naming the swapped columns" },
+        { "id": "b", "text": "A slightly lower AUC, because scaling is robust to order" },
+        { "id": "c", "text": "No error and an AUC of 0.46 against 0.75, while the same pipeline with columns chosen by name still scored 0.75" },
+        { "id": "d", "text": "The columns are matched by name automatically, so nothing changes" }
       ],
-      "answer": ["a"],
-      "explanation": "Scikit-learn uses double-underscore (__) notation to traverse nested Pipeline and ColumnTransformer step names."
+      "answer": ["c"],
+      "explanation": "Positions carry no meaning, so a swap is accepted and the model is fed minutes as days. The AUC fell from 0.7482 to 0.4612, which is worse than a coin, with no message. By name, the same swap changed nothing. (a) and (d) are wrong for positional columns; (b) understates the harm."
     },
     {
       "id": "q10",
-      "type": "single",
-      "text": "What does OneHotEncoder(handle_unknown='infrequent_if_exist', min_frequency=10) do when an unseen category arrives in production?",
-      "options": [
-        { "id": "a", "text": "Maps it into the learned infrequent_sklearn bucket instead of raising a ValueError" },
-        { "id": "b", "text": "Raises an HTTP 500 error" },
-        { "id": "c", "text": "Drops the entire row from prediction" },
-        { "id": "d", "text": "Re-fits the encoder on the single request" }
-      ],
-      "answer": ["a"],
-      "explanation": "Grouping rare training levels into an infrequent bin lets unseen production categories route cleanly into that bin without crashing."
-    },
-    {
-      "id": "q11",
-      "type": "single",
-      "text": "What does joblib.dump() serialize when saving a fitted Scikit-learn Pipeline?",
-      "options": [
-        { "id": "a", "text": "The class module paths and instance __dict__ state attributes (not the Python method bytecode)" },
-        { "id": "b", "text": "A standalone compiled C++ binary" },
-        { "id": "c", "text": "Only the model weights without any transformers" },
-        { "id": "d", "text": "A JSON schema without numeric parameters" }
-      ],
-      "answer": ["a"],
-      "explanation": "Because pickle/joblib stores module paths and state, serving containers must pin exact scikit-learn/numpy patch versions and match custom class import paths."
-    },
-    {
-      "id": "q12",
-      "type": "single",
-      "text": "Why should you prefer skops.io over pickle/joblib when loading model artifacts from untrusted or external storage?",
-      "options": [
-        { "id": "a", "text": "skops avoids pickle's __reduce__ arbitrary code execution vulnerability" },
-        { "id": "b", "text": "skops automatically trains XGBoost models faster" },
-        { "id": "c", "text": "skops converts pipelines to SQL queries" },
-        { "id": "d", "text": "skops requires no scikit-learn installation to run" }
-      ],
-      "answer": ["a"],
-      "explanation": "Untrusted .pkl/.joblib files can execute arbitrary OS commands on deserialization; skops.io restricts loaded types safely."
-    },
-    {
-      "id": "q13",
       "type": "truefalse",
-      "text": "Calling set_output(transform='pandas') on a ColumnTransformer preserves feature column names in downstream DataFrame outputs.",
+      "text": "A column that is in the table but in none of the ColumnTransformer's lists makes fit raise an error.",
       "options": [
         { "id": "true", "text": "True" },
         { "id": "false", "text": "False" }
       ],
-      "answer": ["true"],
-      "explanation": "Scikit-learn's set_output(transform='pandas') + get_feature_names_out() keeps named DataFrame columns intact across pipeline stages."
+      "answer": ["false"],
+      "explanation": "With the default remainder=\"drop\" the column is silently left out, in training and in serving. A renamed column that is in a list does raise an error. Check that the lists cover the table, or set remainder deliberately."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "OneHotEncoder() was left on its default and a request arrives with a device the model never saw. What happens, and what does handle_unknown=\"ignore\" change?",
+      "options": [
+        { "id": "a", "text": "The default raises \"Found unknown categories\"; ignore writes zeros in all device columns and the request is answered" },
+        { "id": "b", "text": "The default writes zeros; ignore raises an error" },
+        { "id": "c", "text": "Both raise an error, but with different messages" },
+        { "id": "d", "text": "Both add a new column for the unseen device" }
+      ],
+      "answer": ["a"],
+      "explanation": "The default is strict, which is safe for a notebook and breaks a service on the first new device. With ignore, a device never seen in training gave 0.5759 in the lesson's run instead of an error. (d) is not possible: the number of columns is fixed at fit time, which is exactly why the pipeline is safe to serve."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "set_output(transform=\"pandas\") on a ColumnTransformer with a default OneHotEncoder raises \"Pandas output does not support sparse data\". What is the fix?",
+      "options": [
+        { "id": "a", "text": "Convert the input table to NumPy first" },
+        { "id": "b", "text": "Pass sparse_output=False to the OneHotEncoder" },
+        { "id": "c", "text": "Set remainder=\"passthrough\"" },
+        { "id": "d", "text": "Fit the encoder on the test rows too" }
+      ],
+      "answer": ["b"],
+      "explanation": "The encoder returns a sparse matrix by default and a pandas table cannot hold one; sparse_output=False makes it dense. (a) would remove the column names, which is the reason for the pandas output. (c) is about columns that are in no list. (d) is a leak and does not change the output type."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A Pipeline has a step \"prep\", a ColumnTransformer block \"num\" built with make_pipeline(SimpleImputer(), StandardScaler()). What is the name of the imputer's strategy setting in a GridSearchCV grid?",
+      "options": [
+        { "id": "a", "text": "prep.num.simpleimputer.strategy" },
+        { "id": "b", "text": "strategy" },
+        { "id": "c", "text": "prep__num__simpleimputer__strategy" },
+        { "id": "d", "text": "simpleimputer__strategy" }
+      ],
+      "answer": ["c"],
+      "explanation": "Step names are joined with two underscores from the outside in: the step prep, the block num, the imputer that make_pipeline named after its class (simpleimputer), then the setting. Dots (a) are not the separator, a bare name (b) is not unique, and (d) leaves out the path through prep and num. pipe.get_params() lists every valid name."
     },
     {
       "id": "q14",
       "type": "single",
-      "text": "What is the role of FunctionTransformer in a Scikit-learn Pipeline?",
+      "text": "After a grid search the winner's cross-validated AUC is 0.7825 and its AUC on the untouched test rows is 0.7495. Which reading is right?",
       "options": [
-        { "id": "a", "text": "Wrapping stateless mathematical functions (like log(1+x) or cyclical sin/cos) into a Pipeline-compatible transformer" },
-        { "id": "b", "text": "Learning target encoding priors via K-fold CV" },
-        { "id": "c", "text": "Replacing GridSearchCV" },
-        { "id": "d", "text": "Managing Redis connections" }
+        { "id": "a", "text": "The test set was leaked into training" },
+        { "id": "b", "text": "The pipeline is broken, because the two numbers must be equal" },
+        { "id": "c", "text": "The winner was picked because it scored best on those folds, so its fold score is a little optimistic; the test rows were never used to choose, so they are the number to report" },
+        { "id": "d", "text": "The test rows are easier than the training rows" }
       ],
-      "answer": ["a"],
-      "explanation": "FunctionTransformer wraps pure stateless functions that require no learned state in fit()."
+      "answer": ["c"],
+      "explanation": "Choosing the maximum of several noisy scores biases the maximum upward. The gap is the price of choosing. (a) would make the test score the higher one. (b) expects two different samples to agree exactly. (d) is a claim about the data that the numbers do not support."
     },
     {
       "id": "q15",
       "type": "single",
-      "text": "Why is placing an Input Schema Validation Transformer as step 1 of a production Pipeline recommended?",
+      "text": "Which rule makes a custom transformer work with clone and GridSearchCV?",
       "options": [
-        { "id": "a", "text": "It fails fast with explicit errors if required columns are missing or dtypes drift, preventing silent corruption" },
-        { "id": "b", "text": "It automatically imputes all missing values with zeros" },
-        { "id": "c", "text": "It reduces the number of trees in XGBoost" },
-        { "id": "d", "text": "It replaces the need for OneHotEncoder" }
+        { "id": "a", "text": "__init__ stores its settings as given and does nothing else; learned values are set in fit and end in an underscore" },
+        { "id": "b", "text": "__init__ loads the training table so that fit can reuse it" },
+        { "id": "c", "text": "transform refits the transformer on each batch so that it adapts" },
+        { "id": "d", "text": "All settings are hard-coded in transform so that there are no parameters" }
       ],
       "answer": ["a"],
-      "explanation": "Explicit schema validation catches missing keys, unexpected nulls, or type mismatches before numeric transforms execute silently on bad inputs."
+      "explanation": "clone rebuilds the object from its settings, so __init__ may not do anything else, and the learned state (low_, high_) lives in attributes that fit creates. (b) makes every clone and every saved file carry the table. (c) leaks each request into the model. (d) removes the settings that a grid search needs to reach."
     },
     {
       "id": "q16",
-      "type": "single",
-      "text": "Why does running RandomizedSearchCV on a full Pipeline prevent hyperparameter-tuning data leakage?",
+      "type": "truefalse",
+      "text": "A transformer's transform method may update its learned numbers a little with every batch it sees, so that it adapts to drift.",
       "options": [
-        { "id": "a", "text": "Each fold clones the entire Pipeline and fits imputers, scalers, and encoders strictly on the K-1 training folds" },
-        { "id": "b", "text": "RandomizedSearchCV evaluates on the training set only" },
-        { "id": "c", "text": "It freezes all transformers before splitting" },
-        { "id": "d", "text": "It removes all categorical columns during tuning" }
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "transform must only read: the same row has to give the same answer in the notebook, in a batch of 500 and in the service. A step that changes its state while transforming makes the answer depend on what came before. If the numbers must change, refit the pipeline and ship a new file."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A model file arrives from a storage location that people outside your team can write to. What is the right way to load it?",
+      "options": [
+        { "id": "a", "text": "joblib.load, because joblib is faster than pickle and therefore safer" },
+        { "id": "b", "text": "pickle.load inside a try block, which catches any malicious code" },
+        { "id": "c", "text": "A format with no code path such as skops, inspecting the untrusted types it lists before you trust them; or do not load the file" },
+        { "id": "d", "text": "Rename the file with a .json extension" }
+      ],
+      "answer": ["c"],
+      "explanation": "Unpickling runs whatever the file says to run; Python's documentation says to unpickle only data you trust. joblib is pickle underneath (a), a try block cannot stop code that has already run (b), and an extension changes nothing (d). skops lists the types a file wants you to import and refuses until you name them."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "pandas .std() divides by n - 1 and StandardScaler divides by n. For the eight customers (days since login) the spreads are 6.8191 and 6.3787. What is the ratio, and when does it matter?",
+      "options": [
+        { "id": "a", "text": "1.069, which is the square root of n/(n-1) for n = 8; with 1,000 rows it is 1.0005, so it is a harmless skew that one shared object still removes" },
+        { "id": "b", "text": "1.5, so a hand-written script always disagrees badly with a scaler" },
+        { "id": "c", "text": "1.0, because both formulas give the same result when the mean is known" },
+        { "id": "d", "text": "0.5, because dividing by n - 1 halves the spread" }
       ],
       "answer": ["a"],
-      "explanation": "Cloning the whole DAG per fold ensures validation folds never influence imputation medians, scaler means, or OHE vocabularies."
+      "explanation": "6.8191 / 6.3787 = 1.0690 = sqrt(8/7). The factor falls towards 1 as n grows: 0.05% at 1,000 rows. (b) and (d) are not what the numbers say, and (c) holds only when the mean is given in advance, which is not the case for a fitted scaler."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "On a constructed table of 2,000 rows, a one-hot encoded id column gives 1,447 columns of which about 0.2% of the cells are non-zero. Which statement matches the measurement?",
+      "options": [
+        { "id": "a", "text": "With the default sparse_threshold the output is sparse and takes about 0.08 MB; forced dense it takes about 23 MB" },
+        { "id": "b", "text": "Sparse and dense take the same memory, because both store 2,000 x 1,447 cells" },
+        { "id": "c", "text": "The default output is dense whenever any column is one-hot encoded" },
+        { "id": "d", "text": "A sparse matrix cannot be used by any scikit-learn model" }
+      ],
+      "answer": ["a"],
+      "explanation": "The default switches to a dense array only when the share of non-zero cells is above 0.3; here it is about 0.002, so the output stays sparse. A sparse matrix stores only the non-zero cells (b is wrong), the switch depends on density, not on the encoder (c), and many models read sparse input directly (d). The memory spike appears when a step or model converts it to dense."
     }
   ]
 }
