@@ -1,0 +1,426 @@
+{
+  "title": "Framing a question and choosing a family",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/01-regression-or-classification-and-choosing-a-model-family/README.md",
+  "description": "One question as a number and as a yes/no, multilabel scoring (hamming loss, exact match, per-label thresholds), the baseline for each problem type, and the measured branches of a model-selection tree: data size, readability, feature types, speed and interactions.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A subscription service has a column with the number of days each customer lasted. Which statement about framing it is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A model trained to predict 'cancels within 30 days' can also answer 'cancels within 7 days'"
+        },
+        {
+          "id": "b",
+          "text": "A model that predicts the number of days can be cut at 7, 30 or 60 days without fitting another model"
+        },
+        {
+          "id": "c",
+          "text": "A yes/no label keeps more information than the number it was cut from"
+        },
+        {
+          "id": "d",
+          "text": "Regression and classification cannot be built from the same column"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A predicted number can be compared with any window afterwards. (a) is false: a model trained for the 30-day label only answers that cut. (c) is backwards, since cutting a number into yes/no throws information away, and (d) is false: the same column supports both."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "In the lesson's table of eight customers (5, 12, 28, 31, 34, 45, 90 and 200 days), what is the baseline accuracy of 'always answer no' for 'cancels within 30 days'?",
+      "options": [
+        {
+          "id": "a",
+          "text": "3 of 8"
+        },
+        {
+          "id": "b",
+          "text": "5 of 8, which is 62.5%"
+        },
+        {
+          "id": "c",
+          "text": "4 of 8"
+        },
+        {
+          "id": "d",
+          "text": "8 of 8"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Three customers (5, 12 and 28 days) cancel within 30 days and five do not, so always saying no is right for 5 of 8, 62.5%. (a) is the number of yes answers, (c) would need a 50/50 split, and (d) would need nobody to cancel within 30 days."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "Customers who lasted 28 and 31 days get different labels for 'cancels within 30 days', although they are only 3 days apart.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "True: 28 is within 30 and 31 is not. That cliff is a cost of a yes/no label: the model cannot learn that the two customers are nearly alike, while a model predicting the number can."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Six test patients: the model gave the 'yes' patients the numbers 210, 150 and 260, and the 'no' patients 120, 160 and 180. What is the ranking score (AUC)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.500"
+        },
+        {
+          "id": "b",
+          "text": "0.778"
+        },
+        {
+          "id": "c",
+          "text": "0.667"
+        },
+        {
+          "id": "d",
+          "text": "1.000"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "There are 3 x 3 = 9 pairs of one yes and one no. 210 beats all three, 150 beats only 120, 260 beats all three: 7 of 9 = 0.778. (a) would be chance, (c) is 6 of 9, and (d) would need every yes number above every no number, which 150 is not."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "On the diabetes data the regression number cut at 200 had a ranking score (ROC AUC) of 0.849 and the classifier trained on the yes/no 0.844, with a spread across splits of about 0.036. What follows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The classifier is clearly worse"
+        },
+        {
+          "id": "b",
+          "text": "Training for the yes/no directly gave no measurable ranking advantage here"
+        },
+        {
+          "id": "c",
+          "text": "The regression model is always better at classification"
+        },
+        {
+          "id": "d",
+          "text": "AUC cannot compare a number with a probability"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The 0.005 gap is far smaller than the spread, so the two rank the patients equally well on this table. (a) and (c) overstate a noise-sized gap, and (d) is false: AUC only needs a score that orders the patients, and a regression number does."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Which baseline matches a multilabel problem with four yes/no labels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always the most frequent single label"
+        },
+        {
+          "id": "b",
+          "text": "For each label, its more common value"
+        },
+        {
+          "id": "c",
+          "text": "A random value for each label"
+        },
+        {
+          "id": "d",
+          "text": "The average of the four labels"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each label is its own yes/no, so each gets its own most-common-value answer (in the lesson's digits table that is 'no' for all four). (a) is a multiclass baseline, (c) is not a baseline that uses the data, and (d) mixes labels that mean different things."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "How does multilabel classification differ from multiclass classification?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Multilabel rows have exactly one label"
+        },
+        {
+          "id": "b",
+          "text": "In multilabel a row can have none, one or several labels, each its own yes/no"
+        },
+        {
+          "id": "c",
+          "text": "Multilabel needs regression"
+        },
+        {
+          "id": "d",
+          "text": "There is no difference"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In multiclass each row has exactly one class; in multilabel any number from none to all, as the digit 1 carrying none of the four labels shows. (a) describes multiclass, (c) is wrong because each label is still a yes/no, and (d) ignores the different metrics and thresholds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "For the constructed answers of the lesson (three images, four labels), 3 of 12 label slots are wrong and one image is entirely right. What are the hamming loss and the exact match?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.250 and 0.333"
+        },
+        {
+          "id": "b",
+          "text": "0.750 and 0.667"
+        },
+        {
+          "id": "c",
+          "text": "0.333 and 0.250"
+        },
+        {
+          "id": "d",
+          "text": "0.250 and 0.250"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Hamming loss is wrong slots over all slots, 3/12 = 0.250. Exact match is the share of images with every label right, 1/3 = 0.333. (b) is 1 minus each, (c) swaps them, and (d) repeats one number."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the digits, the multilabel model had a hamming loss of 0.064 and an exact match of 0.780. Why are the two so different?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One of them has an arithmetic error"
+        },
+        {
+          "id": "b",
+          "text": "One wrong label spoils the exact match of a whole image but counts for only one slot in the hamming loss"
+        },
+        {
+          "id": "c",
+          "text": "Exact match ignores the labels"
+        },
+        {
+          "id": "d",
+          "text": "Hamming loss only counts the first label"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The hamming loss spreads errors over every slot (94% right), while the exact match needs all four labels of an image right (78%). (a) and (c) are not so, and (d) hamming loss covers every slot."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Which statements about per-label thresholds are supported by the digits run? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The thresholds that met a 95% recall target were different for different labels (0.14 to 0.38)"
+        },
+        {
+          "id": "b",
+          "text": "'Is a nine' went from precision 1.000 to 0.737 when its recall target was met"
+        },
+        {
+          "id": "c",
+          "text": "One threshold of 0.5 is the best choice for every label"
+        },
+        {
+          "id": "d",
+          "text": "Lowering a threshold raises recall at no cost in precision"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "(a) and (b) are in the printed table. (c) is false: 0.5 is a default and did not reach the target for any label. (d) is false: lowering a threshold finds more positives and also admits more false alarms, here costing 26 points of precision for 'is a nine'."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On the digits with 50 training images, which family scored best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gradient boosting, 0.672"
+        },
+        {
+          "id": "b",
+          "text": "Logistic regression, 0.788"
+        },
+        {
+          "id": "c",
+          "text": "Random forest, 0.730"
+        },
+        {
+          "id": "d",
+          "text": "k-nearest neighbours, 0.748"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At 50 images logistic regression (scaled) led with 0.788; boosting was last with 0.672. (c) and (d) are the middle of the field and (a) is the worst, so the family with the most freedom needed the most data."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the breast-cancer data over 30 splits, which readable-or-not pairing is right?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The depth-3 tree (8 leaves) scored 0.926 and logistic regression (30 coefficients) 0.977"
+        },
+        {
+          "id": "b",
+          "text": "The forest scored best at 0.99"
+        },
+        {
+          "id": "c",
+          "text": "The depth-3 tree scored best"
+        },
+        {
+          "id": "d",
+          "text": "Gradient boosting scored 0.50"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The depth-3 tree is short enough to read and scored 0.926; logistic regression, also readable as 30 coefficients, was the best of the five at 0.977. The forest scored 0.960 (b is wrong), and boosting 0.962 (d is wrong)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "What happened to k-nearest neighbours on the breast-cancer data when the columns were standardised?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing changed"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy rose from 0.934 to 0.967"
+        },
+        {
+          "id": "c",
+          "text": "Accuracy fell from 0.967 to 0.934"
+        },
+        {
+          "id": "d",
+          "text": "It was rescued only by a forest"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Columns on very different scales (largest values from 0.0298 to 4254) let the big ones dominate distances. Standardising lifted neighbours to 0.967. (a) and (c) are wrong, and (d) is unrelated. The decision tree stayed at 0.926 either way."
+    },
+    {
+      "id": "q14",
+      "type": "truefalse",
+      "text": "A logistic regression fitted directly on a table with blank cells works, but gradient boosting needs the blanks filled.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "False, and backwards: scikit-learn's logistic regression stops with 'Input X contains NaN', while histogram-based gradient boosting accepts the blanks. A pipeline with a median imputer lets the linear model run too (0.972 against 0.960 for boosting on the 10%-blanked table)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "On the constructed table where the label is 1 when two numbers have the same sign, logistic regression on the raw features scored 0.496. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The table was too large"
+        },
+        {
+          "id": "b",
+          "text": "Neither feature alone carries any information about the label, so a weighted sum has nothing to add up"
+        },
+        {
+          "id": "c",
+          "text": "Logistic regression cannot do classification"
+        },
+        {
+          "id": "d",
+          "text": "The labels were all 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The label depends on the combination of x1 and x2, so a line on the raw features cannot separate it (it matched the baseline, 0.524). (a) 400 rows is plenty, (c) is false, and (d) is false. Adding the product feature gave 0.903."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On breast cancer, logistic regression was ahead of boosting on 80 of 100 paired splits, tied on 11, behind on 9. How should the 1.3-point gap in means be read?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As noise, because the spreads overlap"
+        },
+        {
+          "id": "b",
+          "text": "As fairly strong evidence for this table, because the comparison is split by split on the same rows"
+        },
+        {
+          "id": "c",
+          "text": "As proof for every table"
+        },
+        {
+          "id": "d",
+          "text": "As meaningless because the splits share rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Same-rows differences are more informative than two overlapping ranges, and 80 of 100 is mostly one-sided. (a) ignores the pairing, (c) goes beyond this table, and (d) overstates the problem: the shared rows mean the 100 splits are not independent, which weakens the claim but does not remove it."
+    }
+  ]
+}
