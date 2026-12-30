@@ -1,5 +1,7 @@
 # Track 07: Time Series Forecasting
 
+[Try the applied exercise](../PRACTICE.md#07-backtest-intermittent-demand-and-keep-totals-consistent). Backtest sparse demand with simple forecasts and reconcile forecasts across products.
+
 Forecasting temporal signals reliably: stationarity, time-based validation, ETS/Holt-Winters, ARIMA/SARIMA, additive models, lag-engineered GBDTs, and prediction intervals.
 
 ## Modules

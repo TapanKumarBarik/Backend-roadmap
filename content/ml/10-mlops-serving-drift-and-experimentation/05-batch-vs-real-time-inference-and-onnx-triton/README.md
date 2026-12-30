@@ -10,6 +10,48 @@
 > 4. **Kernel fusion & INT8 quantization slash memory-bandwidth bottlenecks.** Fusing `Gemm + BiasAdd + GELU` eliminates round-trips to GPU HBM, while affine INT8 quantization ($|x - \hat{x}| \le S/2$) cuts memory 4x.
 > 5. **Guard queues, pad smartly, and pre-warm GPUs.** Bound `max_queue_size` with 503 load shedding, bucket variable-length sequences, and run dummy warmup passes in `/v2/health/ready`.
 
+## Serve One Saved Model (Core)
+
+Start with the contract between a trained model and its caller. A batch job and an HTTP service can share the same prediction function and feature validation. They differ in who calls it, when it runs and how long the caller can wait.
+
+This small example uses a made-up one-feature churn model. Save a versioned artifact, load it back, and call the same function with a valid row and a malformed row. Predict what changes when you load the previous artifact. In a deployed service, load the artifact once at startup and make the same function the body of your prediction handler.
+
+```python
+import json
+import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+def predict(row, model):
+    days = row.get("days_inactive")
+    if type(days) not in (int, float) or not 0 <= days <= 365:
+        return {"error": "days_inactive must be a number between 0 and 365"}
+    score = model["intercept"] + model["weight"] * days
+    return {"model": model["version"], "risk": round(1 / (1 + math.exp(-score)), 4)}
+
+previous = {"version": "v1", "intercept": -2, "weight": 0.1}
+candidate = {"version": "v2", "intercept": -3, "weight": 0.1}
+request = {"days_inactive": 20}
+
+with TemporaryDirectory() as folder:
+    artifact = Path(folder) / "model.json"
+    for model in (candidate, previous):
+        artifact.write_text(json.dumps(model), encoding="utf-8")
+        loaded = json.loads(artifact.read_text(encoding="utf-8"))
+        response = predict(request, loaded)
+        assert response == predict(request, model)
+        print(response)
+    print(predict({}, previous))
+```
+
+```text
+{'model': 'v2', 'risk': 0.2689}
+{'model': 'v1', 'risk': 0.5}
+{'error': 'days_inactive must be a number between 0 and 365'}
+```
+
+The valid response includes the version so a caller can tell that rollback actually happened. The equality check is a small example of offline-to-serving parity. For a project, use a fixture with several rows and compare preprocessed features as well as scores. The sample calls the handler directly. Use the [forecasting service capstone](../../07-time-series-forecasting/09-capstone-demand-and-traffic-forecasting-service/README.md) for an HTTP version that adds request and response schemas.
+
 ## Roadmap
 
 On Black Friday 2024, a payment processor's FastAPI + PyTorch fraud service hit 99.8% CPU, stalled on Python's GIL, spiked P99 latency from 18ms to 4,250ms, and lost \$2.8M across 340,000 timed-out transactions in 92 minutes.

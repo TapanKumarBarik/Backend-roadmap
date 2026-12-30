@@ -21,6 +21,16 @@ This module is part of [Track 07: Time Series Forecasting](../README.md).
 
 ---
 
+## Your Assignment (Core)
+
+A replenishment team needs a forecast it can safely use when telemetry is late. Start with the example series. Record when every predictor was available and choose a horizon that corresponds to the team's ordering lead time.
+
+1. Build a last-observation baseline and a seasonal naive baseline. Score them and your model on identical rolling forecast origins.
+2. Compare error by horizon and report whether your intervals achieve their intended coverage on the holdout. Explain how you score weeks with zero demand.
+3. Remove one incoming data update and test that the service uses its documented fallback. Check that a planned promotion can enter the model only at origins where its schedule was available.
+
+Submit the backtest table, interval results and one reproducible fallback test. A complex forecast can lose to the baseline and still yield a correct, useful project report.
+
 ## Roadmap
 
 Even the strongest offline ensemble fails in production if a 48-hour viral flash sale poisons its lag buffer, cold-start SKUs crash inference, or synchronous Python Pandas preprocessing blows past a 100ms P99 SLA.

@@ -2,27 +2,27 @@
 
 A practical, engineering-first curriculum starting with the Python data stack (NumPy, Pandas, Polars, Matplotlib/Seaborn, and systematic EDA), progressing through mathematical foundations, classical and ensemble models (scikit-learn, XGBoost, LightGBM), feature engineering and feature stores, unsupervised learning, time series, recommender systems, reinforcement learning, and production MLOps, with tracks on probability and statistics, optimisation, explainability and fairness, and privacy and causal inference.
 
-> **Build status:** All 15 tracks (00 to 14, 142 lessons) are written, with code you can run, diagrams and practice questions. Tracks 01 to 03 and most of track 00 have been rebuilt to the newest lesson standard; the rest are being rebuilt one track at a time. Deep neural architectures continue in [Neural Networks](../neural-networks/README.md) and LLM systems in [GenAI Engineering](../genai/README.md).
+> All 15 tracks contain 162 written lessons. Start with the Python refresher and the first-model walkthrough, or pick a route below. Continue into [Neural Networks](../neural-networks/README.md) for deep learning and [GenAI Engineering](../genai/README.md) for Transformer and LLM systems.
 
-## Tracks (15 tracks, 142 lessons, all written)
+## Tracks
 
 | # | Track | Modules | Status |
 |---|---|---|---|
-| **00** | [Python Data Stack, Visualization & EDA](00-python-data-stack-and-eda/README.md) | 11 | Complete |
-| **01** | [ML Foundations & Evaluation](01-ml-foundations-and-evaluation/README.md) | 8 | Complete |
-| **02** | [Math for Machine Learning](02-math-for-machine-learning/README.md) | 10 | Complete |
-| **03** | [Linear Models & Support Vector Machines](03-linear-models-and-svm/README.md) | 10 | Complete |
+| **00** | [Python Data Stack, Visualization & EDA](00-python-data-stack-and-eda/README.md) | 13 | Complete |
+| **01** | [ML Foundations & Evaluation](01-ml-foundations-and-evaluation/README.md) | 11 | Complete |
+| **02** | [Math for Machine Learning](02-math-for-machine-learning/README.md) | 14 | Complete |
+| **03** | [Linear Models & Support Vector Machines](03-linear-models-and-svm/README.md) | 15 | Complete |
 | **04** | [Decision Trees & Gradient Boosting](04-decision-trees-and-gradient-boosting/README.md) | 11 | Complete |
-| **05** | [Feature Engineering & Feature Stores](05-feature-engineering-and-feature-stores/README.md) | 10 | Complete |
+| **05** | [Feature Engineering & Feature Stores](05-feature-engineering-and-feature-stores/README.md) | 14 | Complete |
 | **06** | [Unsupervised Learning & Anomaly Detection](06-unsupervised-learning-and-anomaly-detection/README.md) | 10 | Complete |
 | **07** | [Time Series Forecasting](07-time-series-forecasting/README.md) | 10 | Complete |
 | **08** | [Recommender Systems & Ranking](08-recommender-systems-and-ranking/README.md) | 10 | Complete |
 | **09** | [Reinforcement Learning & Bandits](09-reinforcement-learning-and-bandits/README.md) | 9 | Complete |
 | **10** | [MLOps, Serving, Drift & Experimentation](10-mlops-serving-drift-and-experimentation/README.md) | 10 | Complete |
 | **11** | [Probability and Statistics for ML](11-probability-and-statistics-for-ml/README.md) | 9 | Complete |
-| **12** | [Optimisation for ML](12-optimisation-for-ml/README.md) | 8 | Complete |
+| **12** | [Optimisation for ML](12-optimisation-for-ml/README.md) | 9 | Complete |
 | **13** | [Explainability and Fairness](13-explainability-and-fairness/README.md) | 8 | Complete |
-| **14** | [Privacy and Causal Inference](14-privacy-and-causal-inference/README.md) | 8 | Complete |
+| **14** | [Privacy and Causal Inference](14-privacy-and-causal-inference/README.md) | 9 | Complete |
 
 ## In what order to study it
 
@@ -45,7 +45,7 @@ Pick the route that matches why you are here. Each names the lessons to read fir
 **You are new to machine learning**
 
 1. Start with the [Python refresher](../learn/00-python-refresher/README.md), then [NumPy arrays](00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout/README.md), [pandas](00-python-data-stack-and-eda/04-pandas-series-dataframes-and-indexing/README.md) and [data cleaning](00-python-data-stack-and-eda/06-data-cleaning-missing-values-and-outliers/README.md).
-2. Then [What Is Machine Learning?](01-ml-foundations-and-evaluation/00-what-is-machine-learning/README.md), [splits and leakage](01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md), [evaluation metrics](01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification/README.md) and [logistic regression](03-linear-models-and-svm/04-logistic-regression-and-odds-ratios/README.md).
+2. Build [your first model in 20 minutes](01-ml-foundations-and-evaluation/00-your-first-model-in-20-minutes/README.md). Then read [What Is Machine Learning?](01-ml-foundations-and-evaluation/00-what-is-machine-learning/README.md), [splits and leakage](01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md), [evaluation metrics](01-ml-foundations-and-evaluation/05-evaluation-metrics-regression-and-classification/README.md) and [logistic regression](03-linear-models-and-svm/04-logistic-regression-and-odds-ratios/README.md).
 3. Can wait: the NumPy and pandas internals, Polars and DuckDB, the SVM and kernel lessons.
 4. Finish with the [end-to-end baseline pipeline](01-ml-foundations-and-evaluation/07-capstone-end-to-end-baseline-pipeline/README.md).
 

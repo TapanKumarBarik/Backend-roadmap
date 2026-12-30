@@ -1,5 +1,7 @@
 # Track 11: Probability and Statistics for ML
 
+[Try the applied exercise](../PRACTICE.md#11-compare-models-on-the-same-rows). Build a paired comparison and explain why the resampling unit matters.
+
 The statistics behind evaluation and experiments: samples and populations, the central limit theorem, estimation, confidence intervals, hypothesis tests, the maths of A/B tests and Bayesian inference.
 
 Track 11 of [Machine Learning](../README.md). Every lesson below is written, with notes, diagrams, code you can run and practice questions.

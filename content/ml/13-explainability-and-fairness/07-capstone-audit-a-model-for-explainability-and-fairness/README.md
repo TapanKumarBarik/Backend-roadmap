@@ -10,6 +10,16 @@
 > 4. **Mitigation must be validated on an untouched test split.** Measure the baseline vs. mitigated Pareto frontier (AUC, ECE, TPR gap, FPR gap, Disparate Impact) before signing off.
 > 5. **The audit concludes with a Go / Conditional-Go / No-Go Model Card.** Every finding, trade-off, and monitoring trigger is recorded as a versioned release artifact.
 
+## Your Assignment (Core)
+
+The model owner asks for a launch decision, a reproducible audit and a model card. Start with the constructed example below and record which slice definitions, evaluation split and thresholds you plan to use.
+
+1. Compute a baseline report on the agreed slices. Include sample sizes, AUC, calibration error, true-positive-rate gaps and the share of cases with feasible recourse.
+2. Choose the mitigation using validation data. Report the before and after measurements on the untouched test split.
+3. Construct a failing case for one gate while leaving the others unchanged. The final decision must follow the documented rules. Document any small slices and what data would reduce uncertainty.
+
+Submit a gate-by-gate report and a short model card. The audit should explain how the model arrives at scores and what evidence is available about outcomes in each slice.
+
 ## Roadmap
 
 Everything in Track 13—global explanations (PFI, PDP/ICE, ALE), local attributions (SHAP, LIME), counterfactual recourse, fairness impossibility trade-offs, bias mitigation, and Model Cards—comes together in a real-world pre-launch audit. In this capstone, you will audit a credit-scoring model end-to-end: uncovering a hidden proxy bias, quantifying group disparities, applying a targeted mitigation, and emitting a machine-verifiable Model Card verdict.

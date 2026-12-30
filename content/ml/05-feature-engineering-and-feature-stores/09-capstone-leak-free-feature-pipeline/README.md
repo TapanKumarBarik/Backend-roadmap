@@ -13,6 +13,16 @@
 > [!TIP]
 > **The Capstone Prime Directive**: A machine learning pipeline is only as reliable as its weakest temporal boundary. If your training data is constructed using static SQL joins while your inference microservice fetches from an ad-hoc Redis cache, **your system is broken by design**. True enterprise maturity requires end-to-end mathematical invariance: every historical training sample must reflect the exact, uncorrupted state of the world at the millisecond of decision, and the online serving path must reuse the identical preprocessing DAG without a single line of duplicated feature logic.
 
+## Your Assignment (Core)
+
+The payments team needs to score a transaction using only data available when the payment arrives. Use the example's synthetic transactions, account and merchant histories. Write down what each entity key identifies and distinguish event time, when an event occurred, from availability time, when the feature pipeline could have read it.
+
+1. Build a tiny fixture with a transaction, an earlier event that was available at scoring time and an earlier event that arrived late. Assert that only the first event contributes to the training row.
+2. Use the same fitted preprocessing object for historical and serving rows. Save the feature names, their order and the code used to check parity on one request.
+3. Inject a future chargeback into a copy of the data. Explain how it changes the apparent evaluation, then show that the corrected pipeline gives the original row the same features.
+
+Submit the fixture, the join, a parity test and a short explanation of the leak. Compare your work with the example implementation below once the fixture passes.
+
 ## Roadmap
 
 In this capstone, all ten lessons converge into one end-to-end, leak-free fraud detection pipeline—from asynchronous CDC streams and Parquet offline lakes to Redis online caches and sub-15ms FastAPI scoring.

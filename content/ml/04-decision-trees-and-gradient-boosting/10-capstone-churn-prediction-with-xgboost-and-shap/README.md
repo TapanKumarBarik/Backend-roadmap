@@ -710,6 +710,8 @@ M5  the drivers are listed smallest first
 
 ## 6. Optional Challenges (Hands-on)
 
+**Compare boosting with a linear baseline.** Use the churn generator in this lesson and attach the same partition IDs to a logistic model and your boosted model. Reuse the raw feature list and the split, and fit each pipeline inside its own training folds. Freeze each model's calibration and decision threshold before the final run. In one report, compare average precision, Brier score and retention utility on the shared test rows. Include the contact-nobody baseline and explain which model you would deploy given the observed improvement and the operating cost.
+
 1. **A capacity limit.** The team can contact 150 accounts a month. Rank by expected gain $p \cdot p_{\text{save}} \cdot LTV - C$ and contact the top 150. How many dollars does the limit cost compared with $\tau^*$, on validation? Which number would you show the business?
 2. **Isotonic against Platt.** Change `method="sigmoid"` to `method="isotonic"` and compare the ECE and the Brier score on validation plus test. With 900 calibration rows, which is steadier? (scikit-learn's documentation says Platt scaling is most effective for small samples.)
 3. **Drop the survey.** Remove `last_nps`, which is missing for 29.6% of the accounts and missing more often for churners, and measure what happens to ROC-AUC and to the dollars. Is a missing survey a feature?

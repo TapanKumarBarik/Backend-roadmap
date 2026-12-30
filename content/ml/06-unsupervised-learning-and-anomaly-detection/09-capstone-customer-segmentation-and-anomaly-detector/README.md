@@ -12,6 +12,16 @@
 
 This module is part of [Track 06: Unsupervised Learning & Anomaly Detection](../README.md).
 
+## Your Assignment (Core)
+
+A retention team wants segments it can explain and an alert queue it can review. Use the synthetic batch in the worked example, which gives you customer features and a separate stream to score.
+
+1. Fit a plain scaled k-means baseline and describe each cluster using two original feature units. Set a minimum useful cohort size before comparing models.
+2. Refit on multiple resamples and compare labels on the same held-out customers using adjusted Rand index. Ask a reviewer to describe anonymized examples from the least stable segment.
+3. Replay a validation stream at two anomaly thresholds. Record alerts per day and how many known injected anomalies were recovered. Pick a threshold without looking at the final stream.
+
+Submit the cluster profiles, a stability table and the alert-budget decision. Your comparison should use the same held-out rows and the same synthetic anomaly definitions for both thresholds.
+
 ## Roadmap
 
 In this capstone, you combine everything from Track 06—power transforms, robust scaling, Isolation Forest outlier sieving, BIC-selected GMMs, Mahalanobis gating, and PSI drift monitoring—into a single sub-15ms enterprise segmentation and anomaly engine.

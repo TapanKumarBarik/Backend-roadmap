@@ -12,6 +12,16 @@ This module is part of [Track 08: Recommender Systems & Ranking](../README.md).
 > 4. **Fixed-power-of-two batching keeps GPU inference deterministic.** Padding Stage 2 candidate tensors to $K_1 = 512$ avoids CUDA dynamic graph recompilation spikes on Triton.
 > 5. **`CQRS` read/write separation prevents `ANN` mutex outages.** Mutating a live `HNSW` graph under $65,000\text{ QPS}$ read traffic causes write-lock stalls; atomic blue/green read-replica swaps eliminate read contention.
 
+## Your Assignment (Core)
+
+Build a feed that can explain where it lost a relevant item. Use the worked example's catalogue and interactions. Split by event time so that models and popularity counts see only earlier interactions.
+
+1. Compare with a popularity baseline on the same candidates and held-out users. Report candidate recall before ranking.
+2. Measure NDCG at the final cutoff and break out cold items. Log which items were eligible, retrieved and shown, and document how you treated unobserved items or sampled negatives.
+3. Remove a relevant item from retrieval and prove that re-ranking cannot recover it. Add one serving rule and test its effect on the final slate.
+
+Submit the evaluation table, the missing-candidate test and a note explaining the trade-off introduced by the serving rule.
+
 ## Roadmap
 
 This capstone unites every stage of Track 08 into a single, runnable feed ranker—from sublinear vector retrieval and `DLRM` feature crossing to Cholesky-accelerated `DPP` re-ranking and `CQRS` serving architecture.

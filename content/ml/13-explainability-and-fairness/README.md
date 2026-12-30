@@ -1,5 +1,7 @@
 # Track 13: Explainability and Fairness
 
+[Try the applied exercise](../PRACTICE.md#13-match-an-explanation-to-its-evidence). Report subgroup uncertainty and check how stable feature attributions are.
+
 Why a model needs explaining, the main ways to explain one (importance, partial dependence, SHAP, LIME, counterfactuals), and how to measure and reduce unfairness.
 
 Track 13 of [Machine Learning](../README.md). Every lesson below is written, with notes, diagrams, code you can run and practice questions.

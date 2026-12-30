@@ -1,5 +1,7 @@
 # Track 09: Reinforcement Learning & Bandits
 
+[Try the applied exercise](../PRACTICE.md#09-audit-a-policy-against-a-tiny-grid). Compare two policies by hand, then check what their action logs can support.
+
 Sequential decision-making under uncertainty — from multi-armed and contextual bandits used in production ranking/pricing to MDPs, Q-learning, DQN, policy gradients, and PPO.
 
 ## Modules

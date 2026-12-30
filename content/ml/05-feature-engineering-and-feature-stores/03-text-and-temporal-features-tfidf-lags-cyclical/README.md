@@ -1,7 +1,9 @@
 # Module 03: Text and Temporal Features: TF-IDF, Lags, and Cyclical Transforms
 
 <!-- hero: hld -->
-**Track 05: Feature Engineering & Feature Stores · Lesson 4 of 10** · Prerequisites: Time-series fundamentals (stationarity, autocorrelation; taught in [Track 07, Module 00 and 01](../../07-time-series-forecasting/00-time-series-anatomy-trend-seasonality-stationarity/README.md), so read its first sections now or come back after it), trigonometry, text tokenization, matrix vectorization, scikit-learn, and pandas; [Module 02: Categorical Encoding](../02-categorical-encoding-onehot-ordinal-and-target-encoding/README.md)
+**Track 05: Feature Engineering & Feature Stores** · Prerequisites: Basic pandas, scikit-learn and [training and test splits](../../01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md). The [time-series anatomy lesson](../../07-time-series-forecasting/00-time-series-anatomy-trend-seasonality-stationarity/README.md) is useful when you want to study the signal itself.
+
+Start with three daily order counts, `[8, 4, 11]`. When you predict the third day's final count before it closes, you know 8 and 4. The one-day lag is 4 and the rolling mean of the previous two days is 6. A two-day rolling mean ending on the third day uses 11 and would be 7.5. That value uses the outcome you are trying to predict. The general rule is to ask what your process could have read at the moment it scored the row, including any reporting delay.
 
 > [!sixty]
 > 1. **Every temporal feature must respect the filtration $\mathcal{F}_{t-1}$.** An unshifted `.rolling(w).mean()` includes $X_t$ when predicting $Y_t$, creating fatal lookahead leakage that evaporates in live serving.

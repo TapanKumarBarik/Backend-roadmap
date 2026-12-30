@@ -10,6 +10,16 @@
 > 4. **Gate multi-feature drift with Bonferroni + PSI.** Testing $d=20$ features at $\alpha=0.01$ inflates system false alarms to $18.2\%$; require both $p_{\text{KS}} < \alpha/d$ and $\text{PSI}(x_j) \ge 0.20$.
 > 5. **Distinguish upstream bugs from organic drift before retraining.** If Pandera integrity contracts fail (nulls, negative prices), **hard-stop retraining** and page Data Engineering; only trigger CT when contracts pass and statistical shift holds.
 
+## Your Assignment (Core)
+
+A team has a trained model and needs proof it can notice and recover from a bad release. Use the single-process simulation in this lesson and keep the model version with every result.
+
+1. Establish a baseline with the current model and verify a known score. In a second run, send an invalid request and an input distribution shift. Write down which signal should respond to each.
+2. Run the model and telemetry checks. Confirm that the caller still gets a response when the optional shadow path fails, and define how you would detect missing telemetry.
+3. Rehearse a rollback. Restore the previous version and verify its score on the known input. Record who would act, the alarm that authorizes the rollback and how they confirm recovery.
+
+Submit an input fixture, a run log and a rollback checklist. Report actual service claims only for the environment you benchmarked.
+
 ## Roadmap
 
 In October 2024, an autonomous delivery fleet's perception accuracy dropped 31% after a camera firmware update ($\text{PSI} = 0.54$), yet its monitoring dashboard stayed "100% Stable" for 16 hours because an unmonitored 5,000-item telemetry queue silently swallowed 99.4% of logs via `except QueueFull: pass`.

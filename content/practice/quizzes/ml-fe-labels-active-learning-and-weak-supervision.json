@@ -1,0 +1,333 @@
+{
+  "title": "Label quality, active learning and weak supervision",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/05-feature-engineering-and-feature-stores/07-labels-annotation-active-learning-and-weak-supervision/README.md",
+  "description": "Measure agreement, choose which labels to buy, combine tentative labels and test whether they help.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which target matches the duplicate-charge guide?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Any ticket that mentions a charge"
+        },
+        {
+          "id": "b",
+          "text": "Two billing messages linked to the same account"
+        },
+        {
+          "id": "c",
+          "text": "Two settled charges linked to the same order"
+        },
+        {
+          "id": "d",
+          "text": "Any order that is still pending"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Settlement and the same order define the positive class. Mentions and messages are clues. Pending evidence belongs in the review queue."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Two reviewers agree on 9 of 10 records. What additional evidence helps uncover rare positive cases they disagree about?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The joint count table for their decisions"
+        },
+        {
+          "id": "b",
+          "text": "The length of the labeling guide"
+        },
+        {
+          "id": "c",
+          "text": "The date a model was trained"
+        },
+        {
+          "id": "d",
+          "text": "The number of features in the model"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The joint table shows where agreement and disagreement occurred. The other facts cannot identify disagreement by class."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "When observed agreement is 0.90 and chance agreement from the marginals is 0.74, what is Cohen's kappa to three decimal places?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.160"
+        },
+        {
+          "id": "b",
+          "text": "0.740"
+        },
+        {
+          "id": "c",
+          "text": "0.900"
+        },
+        {
+          "id": "d",
+          "text": "0.615"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Divide the excess agreement 0.16 by the possible improvement 0.26. The other values are the numerator, chance agreement and raw agreement."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why use two reviewers independently before adjudication?",
+      "options": [
+        {
+          "id": "a",
+          "text": "To automatically make both labels correct"
+        },
+        {
+          "id": "b",
+          "text": "To expose ambiguities and disagreements before they influence each other"
+        },
+        {
+          "id": "c",
+          "text": "To eliminate the need for a label guide"
+        },
+        {
+          "id": "d",
+          "text": "To increase the rate of positives"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Independent decisions show how reviewers apply the same rules. Adjudication and a definition are still needed, and agreement does not alter prevalence."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Under binary uncertainty sampling based on closeness to 0.5, which score is reviewed first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.51"
+        },
+        {
+          "id": "b",
+          "text": "0.03"
+        },
+        {
+          "id": "c",
+          "text": "0.95"
+        },
+        {
+          "id": "d",
+          "text": "0.20"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A score of 0.51 is closest to 0.5. Each other score is farther away."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Why reserve some of the labeling budget for random or diverse examples?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Random sampling removes the need for held-out data"
+        },
+        {
+          "id": "b",
+          "text": "Diverse cases always have higher model scores"
+        },
+        {
+          "id": "c",
+          "text": "Uncertainty sampling can miss confident errors and unfamiliar groups"
+        },
+        {
+          "id": "d",
+          "text": "A fixed review budget cannot include uncertain cases"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Exploration can uncover errors the model is confident about. It preserves the need for evaluation and can be combined with uncertainty sampling."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the lesson's majority-vote rule, what label is returned for votes 1, 0 and abstain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1"
+        },
+        {
+          "id": "b",
+          "text": "Abstain"
+        },
+        {
+          "id": "c",
+          "text": "0"
+        },
+        {
+          "id": "d",
+          "text": "A separate positive class"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The yes and no votes tie. The abstention contributes to neither count and creates no extra class."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "If a labeling rule is copied three times, how should agreement between the copies be interpreted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "As proof that the label is correct"
+        },
+        {
+          "id": "b",
+          "text": "As four independent reviewers"
+        },
+        {
+          "id": "c",
+          "text": "As a reason to delete human labels"
+        },
+        {
+          "id": "d",
+          "text": "As repeated evidence from the same source"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The copies share a source and can repeat the same mistake. Human-reviewed evidence is still needed to measure accuracy."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which data should be used to compare a human-label baseline with a pseudo-label model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The pseudo-labels the second model produced"
+        },
+        {
+          "id": "b",
+          "text": "The training annotations alone"
+        },
+        {
+          "id": "c",
+          "text": "The same held-out, independently reviewed records for both"
+        },
+        {
+          "id": "d",
+          "text": "A different test set for each model"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "One independently reviewed set makes the comparison fair. Model-generated labels, training labels and changing test data cannot establish a comparable out-of-sample score."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "In self-training, how should the confidence cutoff be picked?",
+      "options": [
+        {
+          "id": "a",
+          "text": "By maximizing the final test score"
+        },
+        {
+          "id": "b",
+          "text": "Using validation data, before evaluating on the final test set"
+        },
+        {
+          "id": "c",
+          "text": "From the training accuracy alone"
+        },
+        {
+          "id": "d",
+          "text": "By setting it to 0.50 for every task"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Validation lets you choose the cutoff without consuming the final test. Training accuracy and a universal threshold give no evidence that the pseudo-labels help."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does weak-label coverage measure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The share of labels that are correct"
+        },
+        {
+          "id": "b",
+          "text": "The rate of positive examples"
+        },
+        {
+          "id": "c",
+          "text": "The fraction of reviews adjudicated"
+        },
+        {
+          "id": "d",
+          "text": "The share of records that received a tentative label"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Coverage counts rows receiving a label. Correctness requires reviewed examples, positive share depends on label values, and adjudication is a separate process."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A charge settles after the training cutoff. Which version belongs in a replay of that training run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The label as it was known at the cutoff, with later outcomes excluded"
+        },
+        {
+          "id": "b",
+          "text": "The settled outcome retroactively applied to every row"
+        },
+        {
+          "id": "c",
+          "text": "A negative label for every pending charge"
+        },
+        {
+          "id": "d",
+          "text": "The model's prediction treated as the confirmed label"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A replay uses only labels available then. Retrofilling creates look-ahead, a pending status does not establish a negative, and a prediction is not confirmed evidence."
+    }
+  ]
+}

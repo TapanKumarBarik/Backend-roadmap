@@ -1,5 +1,7 @@
 # Track 08: Recommender Systems & Ranking
 
+[Try the applied exercise](../PRACTICE.md#08-locate-the-failure-in-a-recommender). Use candidate recall and ranking metrics to tell which stage lost a relevant item.
+
 Production multi-stage recommendations and search ranking: collaborative filtering, ALS matrix factorization, Learning to Rank, Two-Tower retrieval, ANN search, and NDCG/online evaluation.
 
 ## Modules

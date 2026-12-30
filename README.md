@@ -56,7 +56,7 @@ More than 1,850 written lessons across 10 areas, counted the way the site counts
 | [GenAI Engineering](https://backendroadmap.com/genai/) | 312 | Tokens, transformers and GPUs, the LLM APIs, embeddings and vector databases, RAG, agents and serving |
 | [Linux to Cloud](https://backendroadmap.com/learn/) | 251 | Linux, Docker, Kubernetes, networking, Git, CI/CD and Terraform, with a deep Azure track, then SRE, security and platform engineering |
 | [Low-Level Design](https://backendroadmap.com/lld/) | 131 | OOP, SOLID and design patterns up to classic interview problems, each example in Python and C# |
-| [Machine Learning](https://backendroadmap.com/ml/) | 142 | NumPy and Pandas, math foundations, supervised and unsupervised models, time series, RecSys, RL, MLOps, optimisation, explainability and causal inference |
+| [Machine Learning](https://backendroadmap.com/ml/) | 162 | NumPy and Pandas, math foundations, supervised and unsupervised models, time series, RecSys, RL, MLOps, optimisation, explainability and causal inference |
 | [Neural Networks](https://backendroadmap.com/neural-networks/) | 68 | Perceptrons and backpropagation from scratch, PyTorch, CNNs, RNNs, VAEs, GANs, diffusion models, GNNs, ViTs and deployment |
 | [Ontologies & Knowledge Graphs](https://backendroadmap.com/knowledge-graphs/) | 72 | Neo4j and Cypher, RDF and SPARQL, OWL and SHACL, and GraphRAG |
 | [CS Core](https://backendroadmap.com/cs-core/) | 65 | Operating systems, computer architecture, networks, compilers, databases and algorithms |

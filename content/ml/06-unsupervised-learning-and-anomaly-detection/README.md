@@ -1,5 +1,7 @@
 # Track 06: Unsupervised Learning & Anomaly Detection
 
+[Try the applied exercise](../PRACTICE.md#06-decide-whether-clusters-are-stable). Validate clustering across different fits and choose an anomaly threshold under a review budget.
+
 Finding structure without labels: k-means, HDBSCAN, Gaussian Mixture Models, PCA/UMAP, and production anomaly detection with Isolation Forests.
 
 ## Modules

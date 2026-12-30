@@ -16,6 +16,16 @@
 > [!TIP]
 > **The Real-Time Production SLA Invariant:** In a real-time bidding (RTB) or notification dispatch pipeline operating under a strict 10ms P99 SLA, you cannot afford asynchronous distributed locks or database round-trips in the scoring path. The decision engine must evaluate $K$ candidate channels/creatives in $\mathcal{O}(K \cdot d)$ time using pre-computed, thread-local parameter caches. Furthermore, the feedback loop cannot assume immediate reward attribution: attribution delays (e.g., a push notification opened 4 hours later) create false negative signals that prematurely kill high-value campaigns unless counteracted by a **Delayed Feedback Expectation Buffer**.
 
+## Your Assignment (Core)
+
+Build a policy evaluation report a reviewer can reconstruct from decision logs. Use the simulated rewards in this lesson so you can compare the offline result with simulator ground truth.
+
+1. Run deterministic and exploring logging policies on the same task. Store each chosen action, its eligibility mask, the actual sampling probability and the decision ID.
+2. Test an impression that expires without a conversion. Its original probability must still appear on the finalized record.
+3. Compare an evaluation of a candidate within the logger's support with one that chooses unsupported actions. Report overlap and uncertainty alongside the result.
+
+Submit a log sample, two reproducible comparisons and a rollout recommendation. The worked example below can be used to check your implementation.
+
 ## Roadmap
 
 Algorithmic brilliance fails in production if scoring threads block on locks, rewards ignore channel costs, or attribution delays starve high-value campaigns. This capstone integrates Track 09 into a sub-10ms contextual bandit routing architecture.

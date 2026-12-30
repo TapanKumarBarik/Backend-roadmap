@@ -16,6 +16,16 @@
 > [!TIP]
 > **The Golden Rule of Experiment Analysis:** **Never make a ship decision from a single $p$-value.** A complete experiment readout proves randomization integrity (SRM), quantifies uncertainty on the primary metric (frequentist CI + Bayesian expected loss), checks guardrails with multiplicity control, and audits segments for Simpson's Paradox or outlier distortion.
 
+## Your Assignment (Core)
+
+An experiment owner needs a decision memo before shipping. Use the module's synthetic experiment. State the randomization unit, primary metric, minimum practical effect and guardrail thresholds before calculating results.
+
+1. Run the six gates in order and report the evidence for each one.
+2. Change the allocation to introduce sample ratio mismatch. Assert that the resulting decision stops at the integrity gate even when the raw treatment mean looks strong.
+3. Restore the allocation, then inject a guardrail regression. Explain the launch decision and distinguish the uncertainty interval from the effect size required to justify launch.
+
+Submit a one-page memo and a table of the unchanged and mutated scenarios. Use the walkthrough below to check the calculations.
+
 ## Roadmap
 
 In real ML teams, you rarely receive a clean textbook array of i.i.d. numbers. You receive messy event logs with user-level clustering, pre-experiment covariates, skewed revenue tails, multiple guardrail metrics, and segment breakdowns that can contradict the aggregate headline. This capstone synthesizes all eight preceding modules into a single, repeatable **end-to-end experiment review pipeline**.

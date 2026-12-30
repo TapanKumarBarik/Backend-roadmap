@@ -1,5 +1,7 @@
 # Track 10: MLOps, Serving, Drift & Experimentation
 
+[Try the applied exercise](../PRACTICE.md#10-rehearse-a-rollout-and-calculate-its-cost). Serve a saved model, check input handling and rehearse a rollback.
+
 Operating ML reliably in production: MLflow registries, DVC/lakehouse versioning, automated retraining, ML test suites, online/batch serving, shadow deploys, drift detectors, and A/B testing.
 
 ## Modules
