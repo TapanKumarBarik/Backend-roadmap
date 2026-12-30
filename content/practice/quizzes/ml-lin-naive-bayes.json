@@ -1,0 +1,437 @@
+{
+  "title": "Naive Bayes: Gaussian and Multinomial",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/05-naive-bayes-gaussian-and-multinomial/README.md",
+  "description": "Bayes' theorem from a table of word counts, the independence assumption, Laplace smoothing and the zero-count failure, logarithms against underflow, Gaussian and multinomial naive Bayes, and the measured over-confidence of its probabilities.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Among 8 labelled messages, 4 contain the word \"free\" and 3 of those are spam. Counting directly, what is P(spam | free)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.375, the share of all messages that are spam"
+        },
+        {
+          "id": "b",
+          "text": "0.75"
+        },
+        {
+          "id": "c",
+          "text": "1.0, because every spam message contains \"free\" in this table"
+        },
+        {
+          "id": "d",
+          "text": "0.5, the average of the two"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "3 of the 4 messages with \"free\" are spam, so 3/4 = 0.75. 0.375 is the prior P(spam) = 3/8, the share of spam among all messages, not among messages with the word. Every one of the 3 spam messages does contain \"free\" (P(free | spam) = 1), but that is the likelihood, not the probability asked for. 0.5 has no basis in the counts."
+    },
+    {
+      "id": "q2",
+      "type": "truefalse",
+      "text": "In naive Bayes, the \"naive\" assumption is that the columns are independent of each other given the class.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "That is the assumption: P(w1, w2 | class) is written as P(w1 | class) times P(w2 | class). It is not an assumption that the columns are independent without conditioning on the class, which would make them useless for telling the classes apart, and it is almost never exactly true of real data."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A message has the words \"free\" and \"now\". Spam has prior 3/8, P(free | spam) = 3/3 and P(now | spam) = 2/3; ham has prior 5/8 and both likelihoods 1/5. What is P(spam | message) by the naive formula?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.2500"
+        },
+        {
+          "id": "b",
+          "text": "0.9091"
+        },
+        {
+          "id": "c",
+          "text": "1.0000"
+        },
+        {
+          "id": "d",
+          "text": "0.8056"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The scores are 3/8 x 1 x 2/3 = 0.2500 and 5/8 x 1/5 x 1/5 = 0.0250. Dividing 0.2500 by their sum 0.2750 gives 0.9091. 0.2500 is the unnormalised spam score, not a probability. 1.0000 is what counting the two matching messages gives (both spam), which is not the naive formula. 0.8056 is the multinomial model with alpha 1 on the word counts, a different calculation."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Why does the word probability P(w | c) = (N + alpha) / (N_c + alpha V) have alpha V in the denominator?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because the vocabulary has V words and each got alpha extra counts, so the probabilities still add up to 1"
+        },
+        {
+          "id": "b",
+          "text": "To make the probabilities smaller for rare words only"
+        },
+        {
+          "id": "c",
+          "text": "Because alpha V is the prior probability of the class"
+        },
+        {
+          "id": "d",
+          "text": "To avoid taking the logarithm of 1"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Adding alpha to each of the V counts adds alpha V to the class total, and the denominator must grow by the same amount or the probabilities would sum to more than 1 (1.75 in the lesson's bug with alpha 1 and 6 words). It lowers the probability of every seen word a little and raises unseen ones, not only rare words. The prior is a separate factor, P(c). The logarithm of 1 is 0 and is not a problem."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "With alpha = 0, a word that has never appeared in spam makes every message containing it score exactly 0 as spam, however strongly its other words point to spam.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "A product with one factor of 0 is 0. That is the zero-count failure Laplace smoothing prevents. If the word is also unseen in the other class the two scores are both 0 and the answer is 0 / 0, which scikit-learn returned as [nan nan]."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On the lesson's counts, what does alpha = 1 give for P(\"meeting\" | spam), when \"meeting\" never occurs in the 8 spam words and the vocabulary has 6 words?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0"
+        },
+        {
+          "id": "b",
+          "text": "1/8 = 0.125"
+        },
+        {
+          "id": "c",
+          "text": "1/14 = 0.0714"
+        },
+        {
+          "id": "d",
+          "text": "1/6 = 0.1667"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "(0 + 1) / (8 + 1 x 6) = 1/14 = 0.0714. 0 is the unsmoothed answer. 1/8 forgets that the denominator also grows by alpha V. 1/6 divides by the vocabulary size alone, ignoring the 8 observed words."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Why are log scores added instead of multiplying the probabilities?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Logarithms make the probabilities add up to 1"
+        },
+        {
+          "id": "b",
+          "text": "A product of hundreds of small probabilities underflows to 0.0 for both classes; a sum of logs stays an ordinary number and keeps their order"
+        },
+        {
+          "id": "c",
+          "text": "Because the logarithm of a product is smaller than the product"
+        },
+        {
+          "id": "d",
+          "text": "Because Gaussian naive Bayes only works with logarithms"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the lesson 0.02 to the power 191 is exactly 0.0 in Python, so two classes tie at 0.0, while the sums of logs (-1564.81 against -1585.33 for 400 words) still differ. Logarithms do not make probabilities add to 1; that takes a normalisation. The log of a number below 1 is negative, but that is not the reason. Both Gaussian and multinomial naive Bayes can be written either way."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A Gaussian naive Bayes model fits, for the class spam, a mean of 3 marks and a variance of 0.6667. What does it use as P(x | spam) for a message with 2 marks?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The share of spam messages with exactly 2 marks"
+        },
+        {
+          "id": "b",
+          "text": "The height of the bell curve with that mean and variance at 2, about 0.2308"
+        },
+        {
+          "id": "c",
+          "text": "The mean divided by the variance"
+        },
+        {
+          "id": "d",
+          "text": "The distance from 2 to the mean, which is 1"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The model replaces a probability by the density of a bell curve, exp(-(2-3)^2 / (2 x 0.6667)) / sqrt(2 pi x 0.6667) = 0.2308. The share of messages with exactly 2 marks would need counts and fails for decimals. The mean over the variance and the plain distance are not densities."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "A density such as 3.9894 from a Gaussian with a small variance means the model gives that event a probability above 1.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "A density is a height on a curve, not a probability: it can exceed 1 when the bell is narrow (variance 0.01 gives 3.9894 at the centre). Only the ratio of the two classes' scores is used, so it does no harm."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On the breast-cancer data the lesson measured 0.938 accuracy and a log loss of 0.604 for Gaussian naive Bayes, against 0.979 and 0.074 for logistic regression. What does that pair of numbers say about naive Bayes?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Its predicted classes are fine but its probabilities are far less reliable"
+        },
+        {
+          "id": "b",
+          "text": "It cannot rank patients at all"
+        },
+        {
+          "id": "c",
+          "text": "Its log loss is lower, so its probabilities are better"
+        },
+        {
+          "id": "d",
+          "text": "The result is meaningless because it was scored on the training rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Accuracy only needs the larger probability to be on the right side; log loss punishes confident mistakes, so 0.604 against 0.074 says the probabilities are over-confident. It ranks and classifies reasonably well (0.938). A lower log loss is better, so logistic regression's probabilities were the better ones. The scores came from cross-validated predictions, on rows not used to fit."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "In the lesson, naive Bayes called 355 patients \"about 100% benign\", and what share were benign?",
+      "options": [
+        {
+          "id": "a",
+          "text": "100%"
+        },
+        {
+          "id": "b",
+          "text": "99%"
+        },
+        {
+          "id": "c",
+          "text": "95.5%"
+        },
+        {
+          "id": "d",
+          "text": "50%"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "95.5% of those 355 rows were benign. For a calibrated model the share would be about 99% or more, so the model was over-confident. 100% would need every one to be benign, and 50% would mean no information at all."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Every column of the breast-cancer data was copied k times and naive Bayes refitted. What happened as k went from 1 to 16?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Accuracy fell sharply and the log loss stayed the same"
+        },
+        {
+          "id": "b",
+          "text": "Accuracy stayed near 0.935 to 0.938 while the log loss rose from 0.604 to 2.023"
+        },
+        {
+          "id": "c",
+          "text": "Both accuracy and log loss improved because there was more data"
+        },
+        {
+          "id": "d",
+          "text": "Nothing changed, because copies carry no new information"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Naive Bayes treats each copy as independent evidence, so it multiplies the same evidence k times: the winning class hardly changes but the probabilities go to the extremes and wrong rows are wrong with more certainty. It is not more data (copies add no information), and the answer is not 'nothing changed' because the log loss more than tripled. Accuracy barely moved, so it did not fall sharply."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "On a simulated corpus with 3 training documents per class, test accuracy was 0.762 with alpha near 0 and 0.993 with alpha 1. What explains the difference?",
+      "options": [
+        {
+          "id": "a",
+          "text": "With few documents many words have never been seen in a class, and with almost no smoothing they veto it"
+        },
+        {
+          "id": "b",
+          "text": "Alpha 1 adds 1,000 new documents"
+        },
+        {
+          "id": "c",
+          "text": "Alpha near 0 makes the model use logarithms twice"
+        },
+        {
+          "id": "d",
+          "text": "Smoothing removes the prior"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With 3 documents of one class, a mean of 19.7 of the 40 words had never been seen in it, so with alpha near 0 those words rule that class out. Alpha adds pseudo-counts, not documents. Logarithms are not involved. Smoothing does not touch the prior P(c)."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which TWO statements about MultinomialNB in scikit-learn 1.10 are true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It needs non-negative columns such as counts or frequencies; a column with negative values raises an error"
+        },
+        {
+          "id": "b",
+          "text": "Its default alpha is 0, so smoothing is off unless you ask for it"
+        },
+        {
+          "id": "c",
+          "text": "With alpha=0 and a word unseen in a class, it can return nan probabilities"
+        },
+        {
+          "id": "d",
+          "text": "It requires every column to be bell-shaped within a class"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Negative values raise ValueError (\"Negative values in data passed to MultinomialNB\"), and with alpha=0 the zero count gives -inf and probabilities of [nan nan] for a message that is impossible in both classes. The default alpha is 1.0, not 0. The bell-curve requirement belongs to GaussianNB, not to the multinomial model."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "GaussianNB on the digits scored 0.843 with the default var_smoothing=1e-9 and 0.921 with 0.1. Why can this setting matter so much there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Many pixels are exactly constant inside a class, so their fitted variance is 0 until smoothing is added"
+        },
+        {
+          "id": "b",
+          "text": "It changes the number of classes"
+        },
+        {
+          "id": "c",
+          "text": "Digits have no numeric columns"
+        },
+        {
+          "id": "d",
+          "text": "It only affects the speed of fitting"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Between 9 and 16 pixels per class have zero variance, so the amount added to every variance decides how those columns behave. The number of classes is fixed by the labels. The digit pixels are numeric (brightness 0 to 16). It is an accuracy parameter, not a speed one."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "For two classes, the log-odds of multinomial naive Bayes can be written as what?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A product of the counts"
+        },
+        {
+          "id": "b",
+          "text": "A constant plus a weighted sum of the counts, so it is a linear classifier"
+        },
+        {
+          "id": "c",
+          "text": "A bell curve of the counts"
+        },
+        {
+          "id": "d",
+          "text": "A tree of questions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The log of the ratio of the scores is log(prior ratio) plus the sum of x_j times log(P(w_j | 1) / P(w_j | 0)): a constant plus weights times counts. The lesson checked it on the digits 3 and 8 to 1.2e-12. A product is what the formula was before taking logs. There is no bell curve in the multinomial model and no tree."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "Because naive Bayes probabilities are over-confident, the class it picks is wrong more often than logistic regression's on every data set.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Over-confidence is about the probabilities, not the choice of class. On wine, Gaussian naive Bayes scored 0.972 against 0.982 for logistic regression, a gap inside the spread of about 0.02; on the digits the gap was larger (0.899 and 0.843 against 0.970), so it depends on the data, and no single data set shows 'every'."
+    }
+  ]
+}
