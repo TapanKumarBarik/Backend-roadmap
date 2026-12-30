@@ -1,0 +1,85 @@
+/* Four pieces of the Agent Orchestration and Multi-Agent Systems track (group "genaiz": lib/play/widgets/genaiMa{Chain,Waves,PingPong,Handoff}.js: the arithmetic of a chain of agents, a fan-out against
+   a limit with a straggler, a supervisor loop and the guard that ends it, and what a conversation costs under a swarm and a supervisor). The frame, buttons and the step bar are in play.css and
+   play-pieces.css; the classes here start with gz__ so they do not depend on any other genai sheet. */
+
+#content .lec-play { --gz-a: #1d4ed8; --gz-bad: #b3261e; }
+html[data-theme="dark"] #content .lec-play { --gz-a: #7aa2ff; --gz-bad: #ff8a80; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] #content .lec-play { --gz-a: #7aa2ff; --gz-bad: #ff8a80; }
+}
+
+#content .lec-play .gz__toy { margin: 0 0 10px; padding: 8px 12px; background: var(--bg-sunken); border-left: 4px solid var(--border-strong); font-size: 13.5px; line-height: 1.5; color: var(--fg-muted); }
+#content .lec-play .gz__toy b { color: var(--fg); }
+#content .lec-play .gz__hint { margin: 6px 0; font-size: 13px; line-height: 1.5; color: var(--fg-muted); overflow-wrap: anywhere; }
+#content .lec-play .gz__mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gz__h { margin: 22px 0 8px; font: 800 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+#content .lec-play .gz__btnrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+#content .lec-play .gz__btnrow .ui-btn { max-width: 100%; white-space: normal; text-align: left; }
+#content .lec-play .gz__field { display: grid; gap: 4px; margin: 6px 0; min-width: 0; }
+#content .lec-play .gz__field > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .lec-input.gz__text { width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; font: 600 13.5px var(--mono); }
+#content .lec-play .gz__sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 22px; margin: 4px 0 10px; }
+#content .lec-play .gz__slide { display: grid; gap: 4px; margin: 6px 0; }
+#content .lec-play .gz__sliders .gz__slide { margin: 0; }
+#content .lec-play .gz__slide > span { font: 700 12px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gz__slide b { color: var(--fg); }
+#content .lec-play .gz__slide input { width: 100%; height: 28px; margin: 0; accent-color: var(--area); }
+
+/* a fact: a label, a number, a meter and how it was made */
+#content .lec-play .gz__fact { display: grid; gap: 2px; margin: 8px 0; padding: 8px 10px; background: var(--bg-sunken); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); min-width: 0; }
+#content .lec-play .gz__factlabel { font: 700 11.5px var(--mono); color: var(--fg-muted); }
+#content .lec-play .gz__fact b { font: 800 17px var(--mono); color: var(--fg); overflow-wrap: anywhere; }
+#content .lec-play .gz__fact small { font-size: 12px; line-height: 1.4; color: var(--fg-muted); }
+
+/* tables: labels in the first column wrap anywhere, the numbers stay on one line, the column heads wrap between words */
+#content .lec-play .gz__tablewrap { max-width: 100%; margin: 6px 0 10px; overflow-x: auto; contain: inline-size; }
+#content .lec-play .gz__table { display: table; width: 100%; margin: 6px 0 8px; border-collapse: collapse; font: 600 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+#content .lec-play .gz__table th, #content .lec-play .gz__table td { padding: 5px 8px; border: 1px solid var(--border); text-align: right; background: transparent; color: var(--fg); text-transform: none; letter-spacing: 0; vertical-align: top; }
+#content .lec-play .gz__table td { white-space: nowrap; }
+#content .lec-play .gz__table thead th:first-child, #content .lec-play .gz__table tbody th { text-align: left; }
+#content .lec-play .gz__table thead th { white-space: normal; overflow-wrap: normal; word-break: normal; font: 700 11px var(--mono); color: var(--fg-muted); border-bottom: 2px solid var(--fg); vertical-align: bottom; }
+#content .lec-play .gz__table tbody th { font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gz__table td.gz__left { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gz__table small { display: block; font: 600 10.5px/1.35 var(--mono); color: var(--fg-muted); text-transform: none; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
+#content .lec-play .gz__table thead th small { font-weight: 600; }
+#content .lec-play .gz__table--grid td { text-align: center; }
+#content .lec-play .gz__table--grid tbody th { overflow-wrap: break-word; }
+#content .lec-play .gz__table--grid td.gz__left { text-align: left; }
+#content .lec-play .gz__table tr.is-now th, #content .lec-play .gz__table tr.is-now td { background: var(--area-tint, color-mix(in srgb, var(--fg) 10%, transparent)); }
+#content .lec-play .gz__table tr.is-now th::before { content: "\25B8  "; }
+#content .lec-play .gz__table tr.is-later { opacity: .55; }
+#content .lec-play .gz__table td.is-bad, #content .lec-play .gz__table tr.is-bad-row th, #content .lec-play .gz__table tr.is-bad-row td { background: color-mix(in srgb, var(--gz-bad) 16%, transparent); }
+
+
+
+#content .lec-play .gz__hint, #content .lec-play .gz__fact, #content .lec-play .gz__table, #content .lec-play .lec-step__caption { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+@media (max-width: 560px) {
+  #content .lec-play .gz__table { font-size: 11.5px; }
+  #content .lec-play .gz__table th, #content .lec-play .gz__table td { padding: 4px 3px; }
+  #content .lec-play .gz__table thead th { font-size: 10px; }
+  #content .lec-play .gz__table small { font-size: 9.5px; }
+}
+
+/* the fan-out timeline: one lane per slot, one bar per worker, a line where the fan-out ends */
+#content .lec-play .gz__gantt { margin: 6px 0 4px; }
+#content .lec-play .gz__lane { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 6px; margin: 0 0 2px; min-width: 0; }
+#content .lec-play .gz__lanename { font: 700 10.5px var(--mono); color: var(--fg-muted); white-space: nowrap; }
+#content .lec-play .gz__track { position: relative; display: block; height: 18px; border: 1px solid var(--border); background: transparent; min-width: 0; }
+#content .lec-play .gz__bar { position: absolute; top: 1px; bottom: 1px; display: block; box-sizing: border-box; min-width: 2px; overflow: hidden; border: 1px solid var(--gz-a); background: color-mix(in srgb, var(--gz-a) 24%, transparent); font: 700 9.5px/14px var(--mono); text-align: center; color: var(--fg); }
+#content .lec-play .gz__bar--slow { border-width: 2px; background: color-mix(in srgb, var(--gz-a) 42%, transparent); }
+#content .lec-play .gz__bar--cut { border-style: dashed; border-color: var(--gz-bad); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--gz-bad) 30%, transparent) 0 3px, transparent 3px 6px); }
+#content .lec-play .gz__wall { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--fg); }
+#content .lec-play .gz__lane--axis { margin-top: 0; }
+#content .lec-play .gz__lane--axis .gz__track { height: 18px; border: 0; }
+#content .lec-play .gz__axis { position: absolute; top: 2px; transform: translateX(-100%); left: 100%; padding-right: 4px; font: 700 10.5px var(--mono); color: var(--fg); white-space: nowrap; }
+#content .lec-play .gz__list { margin: 4px 0 8px; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--fg); }
+#content .lec-play .gz__list b { font-family: var(--mono); }
+
+/* the supervisor loop: a short word per node, never broken across lines */
+#content .lec-play .gz__table td.gz__node { text-align: left; white-space: nowrap; }
+#content .lec-play .gz__table--grid tbody th { white-space: nowrap; }
+
+/* the conversation ledger: words wrap between words, never inside them; the table scrolls inside its frame when it must */
+#content .lec-play .gz__table td.gz__left { min-width: 9ch; overflow-wrap: break-word; }
+#content .lec-play .gz__table--grid tbody th.gz__wrap { white-space: normal; overflow-wrap: anywhere; }
