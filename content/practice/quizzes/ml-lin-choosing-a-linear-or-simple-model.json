@@ -1,0 +1,420 @@
+{
+  "title": "Choosing a Linear or Simple Model",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/03-linear-models-and-svm/08-when-to-use-which-linear-models-knn-naive-bayes-and-svm/README.md",
+  "description": "Which of logistic regression, KNN, naive Bayes and the linear and RBF SVMs to try first: what each stores, what a prediction costs, which need scaled columns, and how they behave as rows, columns and wrong labels grow.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Which statement fits what a fitted k-nearest-neighbours model keeps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One weight per column, like logistic regression"
+        },
+        {
+          "id": "b",
+          "text": "A mean and a variance per class and column"
+        },
+        {
+          "id": "c",
+          "text": "The whole training table, which is searched for every new row"
+        },
+        {
+          "id": "d",
+          "text": "Only the rows near the boundary, with a weight for each"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "KNN has no fitting step beyond storing the rows, so it keeps the whole training table and must search it for every query. One weight per column is logistic regression or the linear SVM. A mean and a variance per class and column is Gaussian naive Bayes. Only the rows near the boundary, with weights, are the support vectors of the RBF SVM."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A table has n = 1,000 rows and d = 20 columns. About how many multiply-adds does brute-force KNN need to classify one new row (distances only, ignoring the comparisons)?",
+      "options": [
+        {
+          "id": "a",
+          "text": "20"
+        },
+        {
+          "id": "b",
+          "text": "40"
+        },
+        {
+          "id": "c",
+          "text": "20,000"
+        },
+        {
+          "id": "d",
+          "text": "5,670"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Brute force compares the new row with every stored row, d multiply-adds each: 1,000 x 20 = 20,000. 20 is what a linear model needs. 40 is Gaussian naive Bayes with two classes (2d). 5,670 is the RBF SVM with 27% of the rows as support vectors: 270 x 21."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For a linear model, how does the cost of classifying one new row change when the number of training rows grows from 1,000 to 100,000?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It grows 100 times"
+        },
+        {
+          "id": "b",
+          "text": "It grows about 10 times"
+        },
+        {
+          "id": "c",
+          "text": "It does not change, because the cost is d multiply-adds and the training rows are not kept"
+        },
+        {
+          "id": "d",
+          "text": "It shrinks, because the weights become more accurate"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A linear model keeps one weight per column, so a prediction is d multiply-adds whatever n was. KNN would grow 100 times and the RBF SVM would grow with its number of support vectors, which rises with n. More rows may make the weights better, but not cheaper to use."
+    },
+    {
+      "id": "q4",
+      "type": "multiple",
+      "text": "Which models in the lesson's comparison need the columns scaled before fitting to do their best? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The RBF SVM"
+        },
+        {
+          "id": "b",
+          "text": "k-nearest neighbours"
+        },
+        {
+          "id": "c",
+          "text": "Logistic regression"
+        },
+        {
+          "id": "d",
+          "text": "Gaussian naive Bayes"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "On the breast-cancer columns scaling raised the RBF SVM by 0.053, KNN by 0.030 and logistic regression by 0.020, because they compare distances or penalise weights and one large column dominates. Gaussian naive Bayes fits each column on its own, so a change of units changes its answer only through the small var_smoothing term (scaling changed accuracy by -0.006 and left the answers identical on 10 of 10 splits with var_smoothing 0)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "Fitting a scaler on the whole table before splitting into training and test rows is fine, because scaling uses no labels.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "It is a leak: the mean and spread then include the test rows, so the test rows influence the transformation the model is trained on. The scaler belongs inside the pipeline, fitted on the training rows of each split. That the scaler does not read the labels does not remove the leak, because the test rows' own values are used."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "On the large table (35,000 rows to fit, 8 columns, two clusters per class) the RBF SVM scored 0.908 and KNN 0.900, but their fit times were 6.4 s and 13 ms. What does the lesson's decision tree suggest for tens of thousands of rows and a curved boundary?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The RBF SVM, because 0.908 is the highest accuracy"
+        },
+        {
+          "id": "b",
+          "text": "KNN, because the gap is small and the fit is hundreds of times cheaper"
+        },
+        {
+          "id": "c",
+          "text": "Multinomial NB, because it is the cheapest to fit"
+        },
+        {
+          "id": "d",
+          "text": "A linear SVM, because it never loses to a curved model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A gap of 0.008 is within what the splits can move, while 6.4 s against 13 ms is a large, certain difference, so KNN is the first try (its own cost shows up at prediction: 184 ms for 15,000 rows). Multinomial NB scored 0.791 and the linear models 0.806, far below 0.900. The RBF SVM is a good choice up to about 10,000 rows, not at this size."
+    },
+    {
+      "id": "q7",
+      "type": "truefalse",
+      "text": "When the difference between two models is smaller than the spread over the splits, the lesson treats it as a tie and lets cost, size and readability decide.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "That is the Golden Rule of the lesson. A gap smaller than the standard deviation over splits is within what a different split could reverse, so it is not evidence of a ranking. For example, on the wide table the RBF SVM (0.981 +/- 0.019) and logistic regression (0.994 +/- 0.005) are a tie."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "As rows grow from 2,000 to 16,000 the lesson fits time ~ n to the power of a slope. Which model had the steepest slope for fit time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Logistic regression, 0.28"
+        },
+        {
+          "id": "b",
+          "text": "Gaussian naive Bayes, 0.46"
+        },
+        {
+          "id": "c",
+          "text": "KNN, 0.74"
+        },
+        {
+          "id": "d",
+          "text": "The RBF SVM, 2.11"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The RBF SVM's fit slope was 2.11: eight times the rows made it about 80 times slower (23.5 ms at 2,000 rows to 1,912 ms at 16,000), consistent with the scikit-learn guide's statement that the libsvm fit scales between n squared and n cubed. The others were between 0.22 and 0.74, which is roughly linear or better."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "In the columns sweep (1,000 rows, 5 informative columns, the rest noise), which model lost the most accuracy from 5 to 1,280 columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "KNN, down 0.406"
+        },
+        {
+          "id": "b",
+          "text": "The RBF SVM, down 0.183"
+        },
+        {
+          "id": "c",
+          "text": "Logistic regression, down 0.143"
+        },
+        {
+          "id": "d",
+          "text": "Gaussian naive Bayes, down 0.072"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "KNN fell from 0.969 to 0.563 because distances are dominated by the 1,275 useless columns, so the nearest rows stop being similar rows. The RBF SVM (-0.183) uses the same distances but weights rows and can still use some structure; the linear models fell about 0.15; Gaussian naive Bayes, which treats every column on its own, fell least (0.072)."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "With 20% of the training labels flipped, the lesson measured the loss of accuracy against the 0% case. Which statements are true? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Gaussian naive Bayes lost only 0.004"
+        },
+        {
+          "id": "b",
+          "text": "KNN lost 0.065, more than logistic regression's 0.041"
+        },
+        {
+          "id": "c",
+          "text": "The RBF SVM lost more than KNN"
+        },
+        {
+          "id": "d",
+          "text": "The test labels were also flipped, which explains the losses"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Gaussian naive Bayes -0.004, RBF SVM -0.018, logistic regression -0.041, linear SVM -0.046, KNN -0.065. The RBF SVM lost less than KNN. Only the training labels were flipped; the test labels were left right, so the losses are what the wrong training labels did to each model."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Why does the lesson say Gaussian naive Bayes is robust to wrong labels?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It ignores the labels"
+        },
+        {
+          "id": "b",
+          "text": "It has very few parameters (a mean and a variance per class and column), so it has little capacity to fit the wrong labels"
+        },
+        {
+          "id": "c",
+          "text": "It is the only model that uses probabilities"
+        },
+        {
+          "id": "d",
+          "text": "It scales the columns automatically"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A model with so few parameters, each an average over many rows, can neither memorise individual wrong labels nor be moved much by a random 20% of them. It does use the labels (it fits per class). Logistic regression also gives probabilities and lost more. Gaussian naive Bayes does not scale the columns; it simply does not need to."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the large table the RBF SVM kept 9,428 support vectors out of 35,000 training rows. What does that mean for the cost of classifying one new row?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It compares the new row with each of the 9,428, so it costs thousands of times more than a linear model"
+        },
+        {
+          "id": "b",
+          "text": "It costs the same as a linear model, because the support vectors sit near the boundary"
+        },
+        {
+          "id": "c",
+          "text": "It costs nothing after fitting, because the support vectors are precomputed"
+        },
+        {
+          "id": "d",
+          "text": "It costs about d multiply-adds, like logistic regression, because only the boundary matters"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A kernel model needs one kernel value (a distance and an exp) per support vector, so about 9,428 x 9 multiply-adds against 8 for a linear model; the lesson measured 8.8 s to score 15,000 rows. Where the support vectors sit does not change how many there are. Nothing is precomputed away: the query is new."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The lesson tuned each model a little (k, C, alpha, var_smoothing) on the curved table. What changed?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ranking flipped: logistic regression overtook the RBF SVM"
+        },
+        {
+          "id": "b",
+          "text": "At most +0.005 accuracy for any model, so the ranking stayed the same"
+        },
+        {
+          "id": "c",
+          "text": "Every model gained more than 0.05"
+        },
+        {
+          "id": "d",
+          "text": "The RBF SVM got worse"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "On the curved table the largest gain from tuning was +0.005, far smaller than the 0.074 gap between a linear and a curved model. The shape of the data, not the setting, decided the ranking there. Tuning mattered more on the noisy table (KNN +0.041 with k = 21, linear SVM +0.043 with C = 0.001)."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Which models in the lesson give no probability by themselves?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Logistic regression and Gaussian naive Bayes"
+        },
+        {
+          "id": "b",
+          "text": "KNN and the RBF SVM"
+        },
+        {
+          "id": "c",
+          "text": "The linear SVM and the RBF SVM"
+        },
+        {
+          "id": "d",
+          "text": "None: every model gives probabilities"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The SVMs produce a distance from the boundary. To get a probability, scikit-learn 1.10 uses CalibratedClassifierCV(SVC(), ensemble=False), which fits a sigmoid with internal cross-validation, six SVM fits in total. KNN does give probabilities, but only multiples of 1/k (0.2 for k = 5); logistic regression and naive Bayes give them natively."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "KNN with k = 5 had the best Brier score on the curved table (0.047) and the worst log loss (0.655) at the same time, which is possible.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "It is. About 1.6% of the rows had the true class at probability exactly 0 (all five neighbours wrong), and with the default clipping each costs about 36 in log loss, so those rows made up about 85% of the log loss. The Brier score squares the error, so a row costs at most 1, and the many right rows count fairly."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A table has 20,000 rows and 30 columns, the boundary looks roughly straight, and a loan officer must see which columns push the answer. Which is the first model to try, according to the lesson?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Scaled logistic regression"
+        },
+        {
+          "id": "b",
+          "text": "The RBF SVM"
+        },
+        {
+          "id": "c",
+          "text": "KNN with k = 5"
+        },
+        {
+          "id": "d",
+          "text": "Multinomial naive Bayes on the raw columns"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Readable weights is the first branch of the tree: logistic regression keeps one weight per column and was best (0.994) on the wide table. The RBF SVM and KNN keep rows and cannot be read as weights. Multinomial naive Bayes needs non-negative counts (the lesson used a min-max scaler) and was never best on these tables."
+    }
+  ]
+}
