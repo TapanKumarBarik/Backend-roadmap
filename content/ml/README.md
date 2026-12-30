@@ -64,3 +64,7 @@ Pick the route that matches why you are here. Each names the lessons to read fir
 3. Practice: the [ML practice workbook](PRACTICE.md) and the practice pages on the site.
 4. Can wait: Polars, feature stores, the framework-specific MLOps lessons.
 5. Finish with the [credit risk and fraud baseline](03-linear-models-and-svm/09-capstone-credit-risk-and-fraud-baseline/README.md).
+
+## One problem across the whole curriculum
+
+If you would rather keep one problem for the whole course than finish a separate capstone per track, follow [the churn project](PROJECT.md): eleven stages, from a clean table to a deployed, monitored and defended model, each stage tied to the lessons that teach it.
