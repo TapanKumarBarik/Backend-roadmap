@@ -1,0 +1,21 @@
+{
+  "title": "AdamW Decoupled Weight Decay Step",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw/README.md",
+  "description": "Implement one AdamW update step with decoupled weight decay and bias-corrected moment estimates.",
+  "statement": "Implement `adamw_step(params, grads, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.01)`:\n\n- `params`, `grads`, `m`, `v`: equal-length lists of floats; `t >= 1` is the integer step count.\n- For each index `i`:\n  1. Decoupled decay: `p_decayed = params[i] * (1.0 - lr * weight_decay)`\n  2. `m_new[i] = beta1 * m[i] + (1.0 - beta1) * grads[i]`\n  3. `v_new[i] = beta2 * v[i] + (1.0 - beta2) * (grads[i] ** 2)`\n  4. `m_hat = m_new[i] / (1.0 - beta1 ** t)`\n  5. `v_hat = v_new[i] / (1.0 - beta2 ** t)`\n  6. `p_new[i] = p_decayed - lr * m_hat / (sqrt(v_hat) + eps)`\n- Return `(p_new, m_new, v_new)` as new lists without mutating inputs. Raise `ValueError` if `t < 1` or lengths differ.\n\n**Example**\n\n```python\nadamw_step([1.0], [0.1], [0.0], [0.0], t=1, lr=0.1, weight_decay=0.1)\n```",
+  "starter": "import math\n\n\ndef adamw_step(params, grads, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.01):\n    ...\n",
+  "tests": [
+    "p, m1, v1 = adamw_step([1.0], [0.1], [0.0], [0.0], t=1, lr=0.1, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.1)\nassert abs(p[0] - (0.99 - 0.1 * 0.1 / (0.1 + 1e-8))) < 1e-9",
+    "assert abs(m1[0] - 0.01) < 1e-12 and abs(v1[0] - 1e-5) < 1e-12",
+    "p0, _, _ = adamw_step([2.0, -2.0], [0.0, 0.0], [0.0, 0.0], [0.0, 0.0], t=1, lr=0.1, weight_decay=0.5)\nassert abs(p0[0] - 1.9) < 1e-12 and abs(p0[1] + 1.9) < 1e-12",
+    "try:\n    adamw_step([1.0], [0.1], [0.0], [0.0], t=0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Notice that `grads` is NOT modified by `weight_decay * params` \u2014 that's L2 regularization in Adam, whereas AdamW decays `params` directly.",
+    "Bias correction divides `m_new` by `1 - beta1 ** t` and `v_new` by `1 - beta2 ** t`."
+  ],
+  "solution": "import math\n\n\ndef adamw_step(params, grads, m, v, t, lr=1e-3, beta1=0.9, beta2=0.999, eps=1e-8, weight_decay=0.01):\n    if t < 1:\n        raise ValueError(\"t must be >= 1\")\n    n = len(params)\n    if not (len(grads) == len(m) == len(v) == n):\n        raise ValueError(\"all input lists must have the same length\")\n    p_new, m_new, v_new = [], [], []\n    bc1 = 1.0 - beta1 ** t\n    bc2 = 1.0 - beta2 ** t\n    for p_i, g_i, m_i, v_i in zip(params, grads, m, v):\n        p_dec = float(p_i) * (1.0 - lr * weight_decay)\n        mn = beta1 * float(m_i) + (1.0 - beta1) * float(g_i)\n        vn = beta2 * float(v_i) + (1.0 - beta2) * (float(g_i) ** 2)\n        m_hat = mn / bc1\n        v_hat = vn / bc2\n        p_new.append(p_dec - lr * m_hat / (math.sqrt(v_hat) + eps))\n        m_new.append(mn)\n        v_new.append(vn)\n    return p_new, m_new, v_new\n",
+  "explanation": "In AdamW, weight decay is decoupled from the adaptive gradient moments `m` and `v`, ensuring every parameter shrinks proportionally by `lr * weight_decay` regardless of gradient history."
+}

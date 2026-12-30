@@ -51,6 +51,8 @@ Trace one `1×3×256×256` wafer/surface image through the dual-head AOI defect 
 > **CPU-Compatible Verification:** All stages of this capstone—synthetic imbalanced defect dataset generation, dual-head ResNet/FPN training with discriminative LRs, cost-calibrated threshold selection, and inference latency benchmarking—run end-to-end on a standard CPU.
 
 ### Required Deliverables
+
+**Starter Code:** [Download starter script](/downloads/neural-networks/capstone-02-defect-detector-starter.py)
 1. **Dual-Head Defect Detector:** Shared backbone (`FrozenBN` + discriminative LRs) outputting both image-level classification logits and pixel-level segmentation masks.
 2. **Imbalance & Calibration Report:** Precision-Recall curve, confusion matrix, and cost-calibrated decision threshold $\tau^*$ meeting target defect recall.
 3. **Mask & Feature-Map Diagnostics:** Held-out Dice / IoU scores alongside visual mask/heatmap overlays confirming localization on true defects.

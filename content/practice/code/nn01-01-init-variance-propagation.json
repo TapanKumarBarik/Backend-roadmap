@@ -1,0 +1,22 @@
+{
+  "title": "Forward Variance Propagation Across Layers",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/01-weight-initialization-xavier-and-kaiming/README.md",
+  "description": "Track theoretical activation variance through L linear+activation layers under Xavier or Kaiming initialization.",
+  "statement": "Implement `propagate_variance(layer_dims, init_mode, nonlinearity)` where `layer_dims` is `[d_0, d_1, ..., d_L]` (at least 2 ints > 0), `init_mode` is `\"xavier\"` or `\"kaiming\"`, and `nonlinearity` is `\"linear\"` or `\"relu\"`.\n\nStart with input variance `var = 1.0`. For each layer `(fan_in, fan_out)`:\n- Weight variance `w_var`:\n  - `\"xavier\"`: `2.0 / (fan_in + fan_out)`\n  - `\"kaiming\"`: `2.0 / fan_in`\n- Pre-activation variance: `var = var * fan_in * w_var`\n- Activation factor: `1.0` for `\"linear\"`, `0.5` for `\"relu\"` (assuming symmetric pre-activations).\n- Return the list of post-activation variances `[var_1, ..., var_L]`.\n- Raise `ValueError` for invalid `init_mode`, `nonlinearity`, or `len(layer_dims) < 2`.\n\n**Example**\n\n```python\npropagate_variance([128, 128, 128], 'kaiming', 'relu')  # [1.0, 1.0]\n```",
+  "starter": "def propagate_variance(layer_dims, init_mode, nonlinearity):\n    ...\n",
+  "tests": [
+    "assert propagate_variance([128, 128, 128], 'kaiming', 'relu') == [1.0, 1.0]",
+    "assert propagate_variance([64, 64, 64], 'xavier', 'linear') == [1.0, 1.0]",
+    "res = propagate_variance([64, 64, 64], 'xavier', 'relu')\nassert abs(res[0] - 0.5) < 1e-12 and abs(res[1] - 0.25) < 1e-12",
+    "res2 = propagate_variance([64, 128], 'xavier', 'linear')\nassert abs(res2[0] - (64 * 2.0 / 192)) < 1e-12",
+    "try:\n    propagate_variance([64], 'kaiming', 'relu')\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "For each adjacent pair `(fan_in, fan_out)` in `zip(layer_dims, layer_dims[1:])`, multiply `var` by `fan_in * w_var * act_factor`.",
+    "ReLU zeroes negative halves of a symmetric distribution, halving variance (`act_factor = 0.5`)."
+  ],
+  "solution": "def propagate_variance(layer_dims, init_mode, nonlinearity):\n    if len(layer_dims) < 2 or any(d <= 0 for d in layer_dims):\n        raise ValueError(\"layer_dims must have at least 2 positive integers\")\n    if init_mode not in (\"xavier\", \"kaiming\"):\n        raise ValueError(\"invalid init_mode\")\n    if nonlinearity not in (\"linear\", \"relu\"):\n        raise ValueError(\"invalid nonlinearity\")\n    act_factor = 1.0 if nonlinearity == \"linear\" else 0.5\n    var = 1.0\n    out = []\n    for fan_in, fan_out in zip(layer_dims, layer_dims[1:]):\n        w_var = (2.0 / (fan_in + fan_out)) if init_mode == \"xavier\" else (2.0 / fan_in)\n        var = var * fan_in * w_var * act_factor\n        out.append(var)\n    return out\n",
+  "explanation": "Xavier initialization (`2/(fan_in+fan_out)`) preserves unit variance for linear/tanh activations when widths are equal, but halves variance per layer under ReLU (`0.5^L`). Kaiming initialization (`2/fan_in`) cancels the 0.5 ReLU factor so variance stays `1.0`."
+}

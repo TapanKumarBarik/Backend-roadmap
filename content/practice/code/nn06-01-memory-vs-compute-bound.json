@@ -1,0 +1,20 @@
+{
+  "title": "Kernel Memory vs Compute Time Estimator",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/01-torch-compile-operator-fusion-and-profiling/README.md",
+  "description": "Estimate kernel execution time from FLOPs and HBM bytes moved and classify the bottleneck.",
+  "statement": "Implement `estimate_kernel_time(flops, bytes_moved, peak_flops_per_s, mem_bw_bytes_per_s)`:\n\n- All 4 arguments must be `> 0` (else `ValueError`).\n- `t_compute = flops / peak_flops_per_s`\n- `t_mem = bytes_moved / mem_bw_bytes_per_s`\n- `t_est = max(t_compute, t_mem)`\n- `bottleneck = \"memory\"` if `t_mem > t_compute` else `\"compute\"`\n- Return `(t_compute, t_mem, t_est, bottleneck)`.\n\n**Example**\n\n```python\nestimate_kernel_time(1e9, 4e9, 1e12, 1e12)  # (0.001, 0.004, 0.004, 'memory')\n```",
+  "starter": "def estimate_kernel_time(flops, bytes_moved, peak_flops_per_s, mem_bw_bytes_per_s):\n    ...\n",
+  "tests": [
+    "tc, tm, te, bn = estimate_kernel_time(1e9, 4e9, 1e12, 1e12)\nassert abs(tc - 0.001) < 1e-12 and abs(tm - 0.004) < 1e-12 and abs(te - 0.004) < 1e-12 and bn == 'memory'",
+    "tc2, tm2, te2, bn2 = estimate_kernel_time(1e12, 1e9, 1e12, 1e12)\nassert bn2 == 'compute' and abs(te2 - 1.0) < 1e-12",
+    "try:\n    estimate_kernel_time(0, 100, 1e12, 1e12)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Total kernel time is bounded by the slower of compute time and memory transfer time.",
+    "Operator fusion reduces `bytes_moved` without changing `flops`, directly speeding up memory-bound kernels."
+  ],
+  "solution": "def estimate_kernel_time(flops, bytes_moved, peak_flops_per_s, mem_bw_bytes_per_s):\n    if any(v <= 0 for v in (flops, bytes_moved, peak_flops_per_s, mem_bw_bytes_per_s)):\n        raise ValueError(\"all arguments must be positive\")\n    t_compute = float(flops) / float(peak_flops_per_s)\n    t_mem = float(bytes_moved) / float(mem_bw_bytes_per_s)\n    t_est = max(t_compute, t_mem)\n    bottleneck = \"memory\" if t_mem > t_compute else \"compute\"\n    return t_compute, t_mem, t_est, bottleneck\n",
+  "explanation": "Elementwise ops (LayerNorm, GELU, residual add) are memory-bandwidth bound; fusing them via `torch.compile` eliminates intermediate HBM round-trips."
+}

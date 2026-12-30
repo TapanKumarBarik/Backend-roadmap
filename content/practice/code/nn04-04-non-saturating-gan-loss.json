@@ -1,0 +1,21 @@
+{
+  "title": "Minimax vs Non-Saturating GAN Loss",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/04-generative-adversarial-networks-minimax-game/README.md",
+  "description": "Compute discriminator BCE loss alongside minimax and non-saturating generator losses.",
+  "statement": "Implement `gan_losses(d_real, d_fake, eps=1e-7)`:\n\n- `d_real`, `d_fake`: non-empty equal-length lists of discriminator probabilities in `[0, 1]`.\n- Clamp probabilities to `[eps, 1 - eps]`.\n- `d_loss = -mean(log(p_real) + log(1 - p_fake))`\n- `g_minimax = mean(log(1 - p_fake))`\n- `g_nonsat = -mean(log(p_fake))`\n- Return `(d_loss, g_minimax, g_nonsat)`. Raise `ValueError` on empty or mismatched lists.\n\n**Example**\n\n```python\ngan_losses([0.9], [0.1])  # (0.210721..., -0.105360..., 2.302585...)\n```",
+  "starter": "import math\n\n\ndef gan_losses(d_real, d_fake, eps=1e-7):\n    ...\n",
+  "tests": [
+    "import math\ndl, gm, gn = gan_losses([0.9], [0.1])\nassert abs(dl - (-math.log(0.9) - math.log(0.9))) < 1e-12",
+    "assert abs(gm - math.log(0.9)) < 1e-12 and abs(gn - (-math.log(0.1))) < 1e-12",
+    "dl0, gm0, gn0 = gan_losses([1.0], [0.0], eps=1e-6)\nassert math.isfinite(dl0) and math.isfinite(gn0)",
+    "try:\n    gan_losses([], [0.5])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Clamp each probability `p` with `max(eps, min(1.0 - eps, float(p)))` before taking `math.log`.",
+    "When `D(G(z))` is near `0`, `log(1 - p)` has near-zero gradient, whereas `-log(p)` has strong gradient."
+  ],
+  "solution": "import math\n\n\ndef gan_losses(d_real, d_fake, eps=1e-7):\n    if not d_real or len(d_real) != len(d_fake):\n        raise ValueError(\"d_real and d_fake must be non-empty and equal length\")\n    n = len(d_real)\n    clamp = lambda p: max(eps, min(1.0 - eps, float(p)))\n    pr = [clamp(p) for p in d_real]\n    pf = [clamp(p) for p in d_fake]\n    d_loss = -sum(math.log(r) + math.log(1.0 - f) for r, f in zip(pr, pf)) / n\n    g_minimax = sum(math.log(1.0 - f) for f in pf) / n\n    g_nonsat = -sum(math.log(f) for f in pf) / n\n    return d_loss, g_minimax, g_nonsat\n",
+  "explanation": "Goodfellow's non-saturating loss `-log D(G(z))` gives the generator strong gradients early in training when the discriminator easily spots fake samples."
+}

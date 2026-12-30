@@ -1,0 +1,21 @@
+{
+  "title": "Character Vocabulary & Sequence Encoder",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/00-sequence-modeling-many-to-one-and-seq2seq/README.md",
+  "description": "Build a deterministic character vocabulary and encode strings to fixed-length integer ID lists.",
+  "statement": "Implement two functions:\n\n- `build_vocab(texts, specials=(\"<pad>\", \"<unk>\"))`: collect all unique characters across `texts`, sort them lexicographically, and prepend `specials` (skipping duplicates if any). Return `stoi` dict mapping token -> int ID.\n- `encode_seq(text, stoi, max_len, pad_token=\"<pad>\", unk_token=\"<unk>\")`: map each char in `text[:max_len]` to `stoi.get(ch, stoi[unk_token])`, then right-pad with `stoi[pad_token]` to length `max_len`. Raise `ValueError` if `max_len < 1`.\n\n**Example**\n\n```python\nstoi = build_vocab(['cab'])\nencode_seq('az', stoi, 4)  # [2, 1, 0, 0]\n```",
+  "starter": "def build_vocab(texts, specials=(\"<pad>\", \"<unk>\")):\n    ...\n\n\ndef encode_seq(text, stoi, max_len, pad_token=\"<pad>\", unk_token=\"<unk>\"):\n    ...\n",
+  "tests": [
+    "stoi = build_vocab(['cab'])\nassert stoi == {'<pad>': 0, '<unk>': 1, 'a': 2, 'b': 3, 'c': 4}",
+    "assert encode_seq('az', stoi, 4) == [2, 1, 0, 0]",
+    "assert encode_seq('abc', stoi, 2) == [2, 3]",
+    "try:\n    encode_seq('a', stoi, 0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Collect characters in a `set`, then iterate `list(specials) + sorted(chars)`.",
+    "Truncate first with `text[:max_len]`, then append `[pad_id] * (max_len - len(ids))`."
+  ],
+  "solution": "def build_vocab(texts, specials=(\"<pad>\", \"<unk>\")):\n    chars = sorted({ch for t in texts for ch in t if ch not in specials})\n    tokens = list(specials) + chars\n    return {tok: idx for idx, tok in enumerate(tokens)}\n\n\ndef encode_seq(text, stoi, max_len, pad_token=\"<pad>\", unk_token=\"<unk>\"):\n    if max_len < 1:\n        raise ValueError(\"max_len must be >= 1\")\n    pad_id = stoi[pad_token]\n    unk_id = stoi[unk_token]\n    ids = [stoi.get(ch, unk_id) for ch in text[:max_len]]\n    ids.extend([pad_id] * (max_len - len(ids)))\n    return ids\n",
+  "explanation": "Deterministic vocabularies with explicit `<pad>` and `<unk>` tokens ensure reproducible indexing between training and inference."
+}

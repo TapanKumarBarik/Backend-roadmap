@@ -1,0 +1,21 @@
+{
+  "title": "CutMix Bounding Box & Adjusted Lambda",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/06-data-augmentation-mixup-cutmix-and-randaugment/README.md",
+  "description": "Compute the clipped CutMix patch coordinates and the exact area-adjusted label mixing ratio.",
+  "statement": "Implement `cutmix_box(h, w, lam, cy, cx)`:\n\n- `h, w >= 1`, `0.0 <= lam <= 1.0`, `0 <= cy < h`, `0 <= cx < w` (raise `ValueError` otherwise).\n- `cut_rat = sqrt(1.0 - lam)`\n- `cut_h = int(h * cut_rat)`, `cut_w = int(w * cut_rat)`\n- `y1 = max(0, cy - cut_h // 2)`, `y2 = min(h, cy + cut_h // 2)`\n- `x1 = max(0, cx - cut_w // 2)`, `x2 = min(w, cx + cut_w // 2)`\n- `adj_lam = 1.0 - ((y2 - y1) * (x2 - x1)) / (h * w)`\n- Return `(x1, y1, x2, y2, adj_lam)`.\n\n**Example**\n\n```python\ncutmix_box(10, 10, 0.64, 5, 5)  # (2, 2, 8, 8, 0.64)\n```",
+  "starter": "import math\n\n\ndef cutmix_box(h, w, lam, cy, cx):\n    ...\n",
+  "tests": [
+    "assert cutmix_box(10, 10, 0.64, 5, 5) == (2, 2, 8, 8, 0.64)",
+    "x1, y1, x2, y2, adj = cutmix_box(10, 10, 0.0, 0, 0)\nassert x1 == 0 and y1 == 0 and x2 == 5 and y2 == 5 and abs(adj - 0.75) < 1e-12",
+    "assert cutmix_box(8, 8, 1.0, 4, 4) == (4, 4, 4, 4, 1.0)",
+    "try:\n    cutmix_box(10, 10, 1.5, 5, 5)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Because the box is clipped to `[0, w]` and `[0, h]`, the actual pasted area may be smaller than `1 - lam`.",
+    "Recomputing `adj_lam` from the clipped box area keeps the mixed target label exact."
+  ],
+  "solution": "import math\n\n\ndef cutmix_box(h, w, lam, cy, cx):\n    if h < 1 or w < 1 or not (0.0 <= lam <= 1.0) or not (0 <= cy < h) or not (0 <= cx < w):\n        raise ValueError(\"invalid CutMix arguments\")\n    cut_rat = math.sqrt(1.0 - lam)\n    cut_h = int(h * cut_rat)\n    cut_w = int(w * cut_rat)\n    y1 = max(0, cy - cut_h // 2)\n    y2 = min(h, cy + cut_h // 2)\n    x1 = max(0, cx - cut_w // 2)\n    x2 = min(w, cx + cut_w // 2)\n    adj_lam = 1.0 - ((y2 - y1) * (x2 - x1)) / (h * w)\n    return x1, y1, x2, y2, adj_lam\n",
+  "explanation": "CutMix replaces a rectangular patch with pixels from another image and adjusts the target label weight `lambda` to match the exact unclipped pixel fraction."
+}

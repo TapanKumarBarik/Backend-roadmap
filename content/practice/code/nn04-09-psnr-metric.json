@@ -1,0 +1,21 @@
+{
+  "title": "Peak Signal-to-Noise Ratio (PSNR)",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/09-capstone-denoising-autoencoder-and-vae-in-pytorch/README.md",
+  "description": "Compute MSE and PSNR in decibels between a reconstructed image and a clean reference.",
+  "statement": "Implement `compute_psnr(img_a, img_b, max_val=1.0)`:\n\n- `img_a`, `img_b`: non-empty equal-length 1D lists of floats; `max_val > 0`.\n- `mse = sum((a - b) ** 2 for a, b in zip(img_a, img_b)) / len(img_a)`.\n- If `mse == 0.0`, return `float('inf')`; else return `10.0 * log10((max_val ** 2) / mse)`.\n- Raise `ValueError` on empty inputs, mismatched lengths, or `max_val <= 0`.\n\n**Example**\n\n```python\ncompute_psnr([0.0, 0.0], [0.1, 0.1], max_val=1.0)  # 20.0\n```",
+  "starter": "import math\n\n\ndef compute_psnr(img_a, img_b, max_val=1.0):\n    ...\n",
+  "tests": [
+    "assert abs(compute_psnr([0.0, 0.0], [0.1, 0.1], max_val=1.0) - 20.0) < 1e-12",
+    "assert compute_psnr([0.5, 0.5], [0.5, 0.5]) == float('inf')",
+    "assert abs(compute_psnr([0.0], [25.5], max_val=255.0) - 20.0) < 1e-12",
+    "try:\n    compute_psnr([1.0], [1.0, 2.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Handle `mse == 0.0` explicitly before calling `math.log10`.",
+    "Note `10 * log10(max_val^2 / mse)` is equivalent to `20 * log10(max_val) - 10 * log10(mse)`."
+  ],
+  "solution": "import math\n\n\ndef compute_psnr(img_a, img_b, max_val=1.0):\n    if not img_a or len(img_a) != len(img_b) or max_val <= 0:\n        raise ValueError(\"invalid inputs\")\n    mse = sum((float(a) - float(b)) ** 2 for a, b in zip(img_a, img_b)) / len(img_a)\n    if mse == 0.0:\n        return float(\"inf\")\n    return 10.0 * math.log10((float(max_val) ** 2) / mse)\n",
+  "explanation": "PSNR expresses reconstruction error on a logarithmic decibel scale relative to the peak signal range (1.0 for normalized floats, 255 for uint8 images)."
+}

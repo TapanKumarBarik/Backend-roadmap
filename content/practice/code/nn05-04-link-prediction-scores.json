@@ -1,0 +1,21 @@
+{
+  "title": "Link Prediction Edge Scoring",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/04-over-smoothing-heterophily-and-link-prediction/README.md",
+  "description": "Score candidate node pairs `(u, v)` using dot product or cosine similarity over learned node embeddings.",
+  "statement": "Implement `link_scores(embeddings, pairs, metric=\"dot\")`:\n\n- `embeddings`: `[N, D]` list of node embedding vectors.\n- `pairs`: list of `(u, v)` integer node index pairs.\n- `metric`: `\"dot\"` or `\"cosine\"` (raise `ValueError` on invalid metric, out-of-range indices, or zero-norm vector for cosine).\n- Return a list of float scores, one per pair.\n\n**Example**\n\n```python\nlink_scores([[1, 0], [1, 1]], [(0, 1)], metric='dot')  # [1.0]\n```",
+  "starter": "import math\n\n\ndef link_scores(embeddings, pairs, metric=\"dot\"):\n    ...\n",
+  "tests": [
+    "import math\nassert link_scores([[1, 0], [1, 1]], [(0, 1)], metric='dot') == [1.0]",
+    "cos = link_scores([[1, 0], [1, 1]], [(0, 1)], metric='cosine')\nassert abs(cos[0] - 1.0 / math.sqrt(2.0)) < 1e-12",
+    "assert link_scores([[1, 2]], [], metric='dot') == []",
+    "try:\n    link_scores([[0, 0], [1, 0]], [(0, 1)], metric='cosine')\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Validate `0 <= u < len(embeddings)` and `0 <= v < len(embeddings)` for every pair.",
+    "For `\"cosine\"`, divide the dot product by `norm(u) * norm(v)`."
+  ],
+  "solution": "import math\n\n\ndef link_scores(embeddings, pairs, metric=\"dot\"):\n    if not embeddings or metric not in (\"dot\", \"cosine\"):\n        raise ValueError(\"invalid embeddings or metric\")\n    n = len(embeddings)\n    scores = []\n    for u, v in pairs:\n        if not (0 <= u < n and 0 <= v < n):\n            raise ValueError(\"node index out of range\")\n        eu, ev = embeddings[u], embeddings[v]\n        dot = sum(float(a) * float(b) for a, b in zip(eu, ev))\n        if metric == \"dot\":\n            scores.append(dot)\n        else:\n            nu = math.sqrt(sum(float(a) * float(a) for a in eu))\n            nv = math.sqrt(sum(float(b) * float(b) for b in ev))\n            if nu == 0.0 or nv == 0.0:\n                raise ValueError(\"zero-norm embedding\")\n            scores.append(dot / (nu * nv))\n    return scores\n",
+  "explanation": "Link prediction decoders score candidate edges `(u, v)` directly from GNN node embeddings via dot product or cosine similarity."
+}

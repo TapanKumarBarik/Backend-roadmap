@@ -1,0 +1,20 @@
+{
+  "title": "Latent Subspace Explained Variance Ratio",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/00-representation-learning-and-latent-spaces/README.md",
+  "description": "Compute per-component and cumulative explained variance ratios from sorted eigenvalues.",
+  "statement": "Implement `explained_variance(eigenvalues, k)`:\n\n- `eigenvalues`: non-empty list of non-negative numbers sorted descending (total sum > 0).\n- `k`: integer in `[1, len(eigenvalues)]` (raise `ValueError` otherwise).\n- Return `(ratios[:k], cumulative_ratio)` where `ratios[i] = eigenvalues[i] / sum(eigenvalues)` and `cumulative_ratio = sum(ratios[:k])`.\n\n**Example**\n\n```python\nexplained_variance([6.0, 3.0, 1.0], 2)  # ([0.6, 0.3], 0.9)\n```",
+  "starter": "def explained_variance(eigenvalues, k):\n    ...\n",
+  "tests": [
+    "ratios, cum = explained_variance([6.0, 3.0, 1.0], 2)\nassert abs(ratios[0] - 0.6) < 1e-12 and abs(ratios[1] - 0.3) < 1e-12 and abs(cum - 0.9) < 1e-12",
+    "ratios2, cum2 = explained_variance([4.0, 4.0], 1)\nassert ratios2 == [0.5] and cum2 == 0.5",
+    "try:\n    explained_variance([1.0, 2.0], 1)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Verify `eigenvalues[i] <= eigenvalues[i - 1]` and `all(v >= 0 for v in eigenvalues)` with `sum(eigenvalues) > 0`.",
+    "Divide the top `k` eigenvalues by the total sum."
+  ],
+  "solution": "def explained_variance(eigenvalues, k):\n    if not eigenvalues or not (1 <= k <= len(eigenvalues)):\n        raise ValueError(\"invalid eigenvalues or k\")\n    if any(v < 0 for v in eigenvalues) or sum(eigenvalues) <= 0:\n        raise ValueError(\"eigenvalues must be non-negative with positive sum\")\n    for i in range(1, len(eigenvalues)):\n        if eigenvalues[i] > eigenvalues[i - 1]:\n            raise ValueError(\"eigenvalues must be sorted descending\")\n    total = float(sum(eigenvalues))\n    ratios = [float(v) / total for v in eigenvalues[:k]]\n    return ratios, sum(ratios)\n",
+  "explanation": "A linear autoencoder spans the same top-k principal subspace as PCA; explained variance tells you how much signal energy a k-dimensional bottleneck preserves."
+}

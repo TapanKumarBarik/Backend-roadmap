@@ -1,0 +1,21 @@
+{
+  "title": "Truncated BPTT Sequence Chunker",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/01-recurrent-neural-networks-and-bptt/README.md",
+  "description": "Slice a long token stream into non-overlapping `(input, target)` chunks for Truncated BPTT.",
+  "statement": "Implement `bptt_chunks(tokens, chunk_size)`:\n\n- `tokens`: list of length `>= 2`; `chunk_size >= 1` (raise `ValueError` otherwise).\n- Starting at `i = 0`, step by `chunk_size` while `i < len(tokens) - 1`:\n  - `x = tokens[i : i + chunk_size]`\n  - `y = tokens[i + 1 : i + 1 + len(x)]`\n  - Notice the final chunk may be shorter if `tokens` ends; ensure `len(x) == len(y)` by capping `x = tokens[i : min(i + chunk_size, len(tokens) - 1)]`.\n- Return list of `(x, y)` tuples.\n\n**Example**\n\n```python\nbptt_chunks([10, 20, 30, 40, 50], 2)  # [([10, 20], [20, 30]), ([30, 40], [40, 50])]\n```",
+  "starter": "def bptt_chunks(tokens, chunk_size):\n    ...\n",
+  "tests": [
+    "assert bptt_chunks([10, 20, 30, 40, 50], 2) == [([10, 20], [20, 30]), ([30, 40], [40, 50])]",
+    "assert bptt_chunks([1, 2, 3, 4], 2) == [([1, 2], [2, 3]), ([3], [4])]",
+    "assert bptt_chunks([1, 2], 5) == [([1], [2])]",
+    "try:\n    bptt_chunks([1], 1)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "The maximum valid `x` end index is `len(tokens) - 1` because each input token needs a next-token target.",
+    "Slice `x = tokens[i : min(i + chunk_size, len(tokens) - 1)]` and `y = tokens[i + 1 : i + 1 + len(x)]`."
+  ],
+  "solution": "def bptt_chunks(tokens, chunk_size):\n    if len(tokens) < 2 or chunk_size < 1:\n        raise ValueError(\"need at least 2 tokens and chunk_size >= 1\")\n    chunks = []\n    n = len(tokens)\n    for i in range(0, n - 1, chunk_size):\n        end = min(i + chunk_size, n - 1)\n        x = list(tokens[i:end])\n        y = list(tokens[i + 1:end + 1])\n        chunks.append((x, y))\n    return chunks\n",
+  "explanation": "Truncated BPTT bounds memory and gradient horizon by splitting long sequences into fixed-length chunks while carrying the hidden state forward across chunk boundaries."
+}

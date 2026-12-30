@@ -1,0 +1,22 @@
+{
+  "title": "RMSNorm Forward Pass",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm/README.md",
+  "description": "Implement Root Mean Square Layer Normalization (RMSNorm) across feature vectors without mean centering.",
+  "statement": "Implement `rmsnorm(x, weight, eps=1e-6)`:\n\n- `x`: 2D list of shape `[N, D]` (non-empty).\n- `weight`: 1D list of length `D` (learnable scale `gamma`).\n- For each row `row` in `x`, compute `rms = sqrt(sum(v * v for v in row) / D + eps)` and output `[weight[j] * row[j] / rms for j in range(D)]`.\n- Raise `ValueError` if `x` is empty or `len(weight) != D`.\n\n**Example**\n\n```python\nrmsnorm([[3.0, 4.0]], [1.0, 1.0], eps=0.0)  # [[0.848528..., 1.131370...]]\n```",
+  "starter": "import math\n\n\ndef rmsnorm(x, weight, eps=1e-6):\n    ...\n",
+  "tests": [
+    "out = rmsnorm([[3.0, 4.0]], [1.0, 1.0], eps=0.0)\nrms = (12.5) ** 0.5\nassert abs(out[0][0] - 3.0 / rms) < 1e-12 and abs(out[0][1] - 4.0 / rms) < 1e-12",
+    "out2 = rmsnorm([[1.0, 1.0], [2.0, -2.0]], [2.0, 0.5], eps=0.0)\nassert abs(out2[0][0] - 2.0) < 1e-12 and abs(out2[0][1] - 0.5) < 1e-12",
+    "assert abs(out2[1][0] - 2.0) < 1e-12 and abs(out2[1][1] + 0.5) < 1e-12",
+    "out3 = rmsnorm([[0.0, 0.0]], [1.0, 1.0], eps=1e-6)\nassert out3 == [[0.0, 0.0]]",
+    "try:\n    rmsnorm([[1.0, 2.0]], [1.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Unlike LayerNorm, RMSNorm does NOT subtract the row mean.",
+    "Divide each element `row[j]` by `math.sqrt(mean_sq + eps)` and multiply by `weight[j]`."
+  ],
+  "solution": "import math\n\n\ndef rmsnorm(x, weight, eps=1e-6):\n    if not x or not x[0]:\n        raise ValueError(\"x must be non-empty\")\n    d = len(x[0])\n    if len(weight) != d:\n        raise ValueError(\"weight length must match feature dimension\")\n    out = []\n    for row in x:\n        if len(row) != d:\n            raise ValueError(\"all rows must have equal length\")\n        mean_sq = sum(float(v) * float(v) for v in row) / d\n        inv_rms = 1.0 / math.sqrt(mean_sq + eps)\n        out.append([float(weight[j]) * float(row[j]) * inv_rms for j in range(d)])\n    return out\n",
+  "explanation": "RMSNorm simplifies LayerNorm by omitting mean-centering and bias parameters, normalizing solely by the root mean square of the activations."
+}

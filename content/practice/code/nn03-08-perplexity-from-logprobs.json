@@ -1,0 +1,20 @@
+{
+  "title": "Sequence Cross-Entropy & Perplexity",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/08-capstone-character-level-language-model-and-ner/README.md",
+  "description": "Compute average negative log-likelihood and perplexity from token log-probabilities with optional padding mask.",
+  "statement": "Implement `sequence_perplexity(log_probs, mask=None)`:\n\n- `log_probs`: non-empty list of floats (natural log-probabilities `<= 0`).\n- `mask`: optional equal-length list of `0` or `1` (1 = valid token, 0 = padding).\n- Compute `nll = -sum(lp for lp, m in zip(log_probs, mask) if m) / sum(mask)` and `ppl = exp(nll)`.\n- Return `(nll, ppl)`.\n- Raise `ValueError` if `log_probs` is empty, lengths differ, or `sum(mask) == 0`.\n\n**Example**\n\n```python\nimport math\nsequence_perplexity([-math.log(2), -math.log(2), -100.0], [1, 1, 0])  # (0.693147..., 2.0)\n```",
+  "starter": "import math\n\n\ndef sequence_perplexity(log_probs, mask=None):\n    ...\n",
+  "tests": [
+    "import math\nnll, ppl = sequence_perplexity([-math.log(2), -math.log(2), -100.0], [1, 1, 0])\nassert abs(nll - math.log(2)) < 1e-12 and abs(ppl - 2.0) < 1e-12",
+    "nll2, ppl2 = sequence_perplexity([0.0, 0.0])\nassert nll2 == 0.0 and ppl2 == 1.0",
+    "try:\n    sequence_perplexity([-1.0], [0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Default `mask` to `[1] * len(log_probs)` when `None`.",
+    "Perplexity is `math.exp(mean_nll)`, interpretable as the effective branching factor per token."
+  ],
+  "solution": "import math\n\n\ndef sequence_perplexity(log_probs, mask=None):\n    if not log_probs:\n        raise ValueError(\"log_probs must be non-empty\")\n    if mask is None:\n        mask = [1] * len(log_probs)\n    if len(mask) != len(log_probs):\n        raise ValueError(\"mask length must match log_probs\")\n    count = sum(1 for m in mask if m)\n    if count == 0:\n        raise ValueError(\"mask must have at least one active token\")\n    nll = -sum(float(lp) for lp, m in zip(log_probs, mask) if m) / count\n    return nll, math.exp(nll)\n",
+  "explanation": "Masking out `<pad>` tokens ensures language model perplexity reflects only real sequence predictions."
+}

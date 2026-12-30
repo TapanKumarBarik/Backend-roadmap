@@ -1,0 +1,21 @@
+{
+  "title": "MPNN Sum vs Max Neighbor Aggregation",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/01-message-passing-neural-networks-mpnn/README.md",
+  "description": "Aggregate neighbor feature vectors per node using sum or elementwise max pooling.",
+  "statement": "Implement `aggregate_neighbors(node_feats, adj, mode=\"sum\")`:\n\n- `node_feats`: `[N, D]` 2D list of floats; `adj`: `[N, N]` binary adjacency matrix; `mode in (\"sum\", \"max\")`.\n- For each node `i`, collect neighbors `j` where `adj[i][j] != 0`. If node `i` has no neighbors, output `[0.0] * D`.\n- Otherwise, aggregate elementwise across neighbors using `sum` or `max`.\n- Return `[N, D]` list of floats. Raise `ValueError` on invalid shapes or `mode`.\n\n**Example**\n\n```python\naggregate_neighbors([[1, 2], [3, 1]], [[0, 1], [1, 0]], mode='max')  # [[3.0, 1.0], [1.0, 2.0]]\n```",
+  "starter": "def aggregate_neighbors(node_feats, adj, mode=\"sum\"):\n    ...\n",
+  "tests": [
+    "assert aggregate_neighbors([[1, 2], [3, 1]], [[0, 1], [1, 0]], mode='max') == [[3.0, 1.0], [1.0, 2.0]]",
+    "assert aggregate_neighbors([[1, 2], [3, 1], [5, 5]], [[0, 1, 1], [1, 0, 0], [1, 0, 0]], mode='sum') == [[8.0, 6.0], [1.0, 2.0], [1.0, 2.0]]",
+    "assert aggregate_neighbors([[1, 2]], [[0]], mode='max') == [[0.0, 0.0]]",
+    "try:\n    aggregate_neighbors([[1]], [[0]], mode='min')\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Handle isolated nodes (no `j` with `adj[i][j] != 0`) by returning `[0.0] * d`.",
+    "Sum aggregation is injective over multisets of node degrees, unlike mean/max."
+  ],
+  "solution": "def aggregate_neighbors(node_feats, adj, mode=\"sum\"):\n    if not node_feats or not node_feats[0] or len(adj) != len(node_feats) or mode not in (\"sum\", \"max\"):\n        raise ValueError(\"invalid inputs\")\n    n = len(node_feats)\n    d = len(node_feats[0])\n    if any(len(row) != n for row in adj) or any(len(f) != d for f in node_feats):\n        raise ValueError(\"shape mismatch\")\n    out = []\n    for i in range(n):\n        nbrs = [j for j in range(n) if adj[i][j] != 0]\n        if not nbrs:\n            out.append([0.0] * d)\n        elif mode == \"sum\":\n            out.append([sum(float(node_feats[j][k]) for j in nbrs) for k in range(d)])\n        else:\n            out.append([max(float(node_feats[j][k]) for j in nbrs) for k in range(d)])\n    return out\n",
+  "explanation": "In MPNNs and GIN, `sum` aggregation preserves neighborhood size (degree), whereas `max` highlights salient features regardless of degree."
+}

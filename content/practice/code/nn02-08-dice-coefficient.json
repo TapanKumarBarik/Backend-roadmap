@@ -1,0 +1,21 @@
+{
+  "title": "Binary & Soft Dice Coefficient",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/08-semantic-and-instance-segmentation-unet-sam/README.md",
+  "description": "Compute the Dice similarity coefficient between predicted and target 2D segmentation masks.",
+  "statement": "Implement `dice_score(pred, target, smooth=1e-6)`:\n\n- `pred`, `target`: non-empty 2D lists of the same `[H, W]` shape containing numbers in `[0, 1]`.\n- `intersection = sum(p * t)` over all pixels; `denom = sum(p) + sum(t)`.\n- Return `(2.0 * intersection + smooth) / (denom + smooth)`.\n- Raise `ValueError` if shapes mismatch or are empty.\n\n**Example**\n\n```python\ndice_score([[1, 0], [1, 0]], [[1, 0], [0, 1]], smooth=0.0)  # 0.5\n```",
+  "starter": "def dice_score(pred, target, smooth=1e-6):\n    ...\n",
+  "tests": [
+    "assert abs(dice_score([[1, 0], [1, 0]], [[1, 0], [0, 1]], smooth=0.0) - 0.5) < 1e-12",
+    "assert abs(dice_score([[1, 1], [0, 0]], [[1, 1], [0, 0]]) - 1.0) < 1e-12",
+    "assert abs(dice_score([[0, 0]], [[0, 0]], smooth=1e-6) - 1.0) < 1e-12",
+    "try:\n    dice_score([[1, 0]], [[1], [0]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Check both `len(pred) == len(target)` and `len(row_p) == len(row_t)` for every row.",
+    "Adding `smooth` to both numerator and denominator prevents `0/0` on empty masks."
+  ],
+  "solution": "def dice_score(pred, target, smooth=1e-6):\n    if not pred or not pred[0] or len(pred) != len(target):\n        raise ValueError(\"pred and target must be non-empty and match in height\")\n    inter = 0.0\n    total = 0.0\n    for rp, rt in zip(pred, target):\n        if len(rp) != len(rt):\n            raise ValueError(\"row widths must match\")\n        for p, t in zip(rp, rt):\n            fp, ft = float(p), float(t)\n            inter += fp * ft\n            total += fp + ft\n    return (2.0 * inter + smooth) / (total + smooth)\n",
+  "explanation": "Dice loss (`1 - dice_score`) is widely used in U-Net medical and defect segmentation because it directly optimizes overlap and handles severe foreground/background imbalance."
+}

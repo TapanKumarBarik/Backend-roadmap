@@ -1,0 +1,20 @@
+{
+  "title": "ViT [CLS] Token Prepend & Positional Addition",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/05-vision-transformers-vit-patch-embeddings/README.md",
+  "description": "Prepend the learnable [CLS] token to patch embeddings and add 1D positional embeddings.",
+  "statement": "Implement `prepare_vit_tokens(patches, cls_token, pos_embed)`:\n\n- `patches`: `[N, D]` list of patch embeddings.\n- `cls_token`: `[D]` list.\n- `pos_embed`: `[N + 1, D]` list.\n- Prepend `cls_token` to `patches` to form `[N + 1, D]`, then add `pos_embed[i][d]` elementwise.\n- Return the `[N + 1, D]` list of floats. Raise `ValueError` on shape mismatches.\n\n**Example**\n\n```python\nprepare_vit_tokens([[1, 2]], [0, 0], [[10, 10], [20, 20]])  # [[10.0, 10.0], [21.0, 22.0]]\n```",
+  "starter": "def prepare_vit_tokens(patches, cls_token, pos_embed):\n    ...\n",
+  "tests": [
+    "assert prepare_vit_tokens([[1, 2]], [0, 0], [[10, 10], [20, 20]]) == [[10.0, 10.0], [21.0, 22.0]]",
+    "assert prepare_vit_tokens([[1], [2]], [3], [[0], [1], [2]]) == [[3.0], [2.0], [4.0]]",
+    "try:\n    prepare_vit_tokens([[1, 2]], [0, 0], [[0, 0]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "`tokens = [cls_token] + list(patches)` gives `N + 1` rows.",
+    "Check `len(pos_embed) == len(patches) + 1` and all row widths equal `len(cls_token)`."
+  ],
+  "solution": "def prepare_vit_tokens(patches, cls_token, pos_embed):\n    if not patches or not cls_token:\n        raise ValueError(\"patches and cls_token must be non-empty\")\n    d = len(cls_token)\n    if len(pos_embed) != len(patches) + 1:\n        raise ValueError(\"pos_embed length must be len(patches) + 1\")\n    tokens = [cls_token] + list(patches)\n    if any(len(t) != d for t in tokens) or any(len(p) != d for p in pos_embed):\n        raise ValueError(\"dimension mismatch\")\n    return [[float(t[j]) + float(p[j]) for j in range(d)] for t, p in zip(tokens, pos_embed)]\n",
+  "explanation": "Vision Transformers prepend a learnable `[CLS]` token to aggregate global image context and add positional embeddings because self-attention is permutation-equivariant."
+}

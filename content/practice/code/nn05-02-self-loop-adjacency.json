@@ -1,0 +1,20 @@
+{
+  "title": "Self-Loop Adjacency & Degree Vector",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/02-graph-convolutional-networks-gcn-and-graphsage/README.md",
+  "description": "Add self-loops to an adjacency matrix (A_hat = A + I clamped to 1) and compute node degrees.",
+  "statement": "Implement `add_self_loops(adj)`:\n\n- `adj`: non-empty square `[N, N]` 2D list of `0`/`1` ints.\n- Return `(a_hat, degrees)` where `a_hat` is a new `[N, N]` matrix with `a_hat[i][i] = 1` (not mutating `adj`), and `degrees = [sum(row) for row in a_hat]`.\n- Raise `ValueError` if `adj` is empty or not square.\n\n**Example**\n\n```python\nadd_self_loops([[0, 1], [1, 0]])  # ([[1, 1], [1, 1]], [2, 2])\n```",
+  "starter": "def add_self_loops(adj):\n    ...\n",
+  "tests": [
+    "a_hat, deg = add_self_loops([[0, 1], [1, 0]])\nassert a_hat == [[1, 1], [1, 1]] and deg == [2, 2]",
+    "orig = [[1, 0], [0, 0]]\na_hat2, deg2 = add_self_loops(orig)\nassert a_hat2 == [[1, 0], [0, 1]] and deg2 == [1, 1] and orig[1][1] == 0",
+    "try:\n    add_self_loops([[0, 1]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Copy each row with `list(row)` before setting `a_hat[i][i] = 1`.",
+    "Setting `a_hat[i][i] = 1` (instead of adding `+1` to an existing self-loop) avoids double-counting self-edges."
+  ],
+  "solution": "def add_self_loops(adj):\n    if not adj or any(len(row) != len(adj) for row in adj):\n        raise ValueError(\"adj must be a non-empty square matrix\")\n    n = len(adj)\n    a_hat = [list(row) for row in adj]\n    for i in range(n):\n        a_hat[i][i] = 1\n    degrees = [sum(row) for row in a_hat]\n    return a_hat, degrees\n",
+  "explanation": "GCN adds self-loops so each node includes its own previous-layer features when aggregating, and so isolated nodes have degree 1 instead of causing division by zero."
+}

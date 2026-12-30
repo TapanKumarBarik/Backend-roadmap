@@ -1,0 +1,20 @@
+{
+  "title": "Luong Multiplicative (Dot) Attention",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/06-encoder-decoder-and-bahdanau-attention/README.md",
+  "description": "Compute Luong dot-product attention weights and context vector for a single decoder query.",
+  "statement": "Implement `luong_dot_attention(query, keys, values)`:\n\n- `query`: 1D list of length `D`.\n- `keys`: `[T, D]` list; `values`: `[T, V]` list (non-empty, matching `T` and `D`, else `ValueError`).\n- Compute raw scores `s_t = sum(q * k for q, k in zip(query, keys[t]))`.\n- Apply numerically stable softmax over `s` to get `weights`.\n- Compute `context[j] = sum(weights[t] * values[t][j] for t in range(T))`.\n- Return `(context, weights)`.\n\n**Example**\n\n```python\nluong_dot_attention([1, 0], [[1, 0], [0, 1]], [[10], [20]])\n```",
+  "starter": "import math\n\n\ndef luong_dot_attention(query, keys, values):\n    ...\n",
+  "tests": [
+    "import math\nctx, w = luong_dot_attention([1, 0], [[1, 0], [0, 1]], [[10], [20]])\nw0 = math.exp(1.0) / (math.exp(1.0) + 1.0)\nassert abs(w[0] - w0) < 1e-12 and abs(ctx[0] - (w0 * 10 + (1 - w0) * 20)) < 1e-12",
+    "ctx2, w2 = luong_dot_attention([0, 0], [[1, 2], [3, 4]], [[2, 4], [6, 8]])\nassert abs(w2[0] - 0.5) < 1e-12 and abs(ctx2[0] - 4.0) < 1e-12 and abs(ctx2[1] - 6.0) < 1e-12",
+    "try:\n    luong_dot_attention([1], [[1, 2]], [[1]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Subtract `max(scores)` before `math.exp` for numerical stability.",
+    "The context vector is the weighted sum of `values` rows using `weights`."
+  ],
+  "solution": "import math\n\n\ndef luong_dot_attention(query, keys, values):\n    if not query or not keys or len(keys) != len(values):\n        raise ValueError(\"invalid query, keys, or values\")\n    d = len(query)\n    if any(len(k) != d for k in keys):\n        raise ValueError(\"key dimension must match query\")\n    scores = [sum(float(q) * float(k) for q, k in zip(query, key)) for key in keys]\n    m = max(scores)\n    exps = [math.exp(s - m) for s in scores]\n    denom = sum(exps)\n    weights = [e / denom for e in exps]\n    v_dim = len(values[0])\n    context = [sum(weights[t] * float(values[t][j]) for t in range(len(values))) for j in range(v_dim)]\n    return context, weights\n",
+  "explanation": "Luong dot-product attention replaces Bahdanau's additive MLP with a direct dot product between decoder and encoder states, paving the way for Transformer self-attention."
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Export Cosine & Max-Relative Parity Check",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/06-exporting-models-onnx-torchscript-and-tensorrt/README.md",
+  "description": "Verify ONNX/TensorRT exported outputs against PyTorch reference outputs using cosine similarity and max relative error.",
+  "statement": "Implement `check_export_parity(ref, exported, min_cos=0.9999, max_rel=1e-3, eps=1e-8)`:\n\n- `ref`, `exported`: non-empty equal-length lists of floats (`norm(ref) > 0`, `norm(exported) > 0`).\n- `cos = dot(ref, exported) / (norm(ref) * norm(exported))`.\n- `max_rel_err = max(abs(a - b) / max(abs(a), eps) for a, b in zip(ref, exported))`.\n- `passed = (cos >= min_cos) and (max_rel_err <= max_rel)`.\n- Return `(passed, cos, max_rel_err)`. Raise `ValueError` on invalid inputs.\n\n**Example**\n\n```python\ncheck_export_parity([1.0, 2.0], [1.0001, 2.0002])  # (True, 1.0, 0.0001)\n```",
+  "starter": "import math\n\n\ndef check_export_parity(ref, exported, min_cos=0.9999, max_rel=1e-3, eps=1e-8):\n    ...\n",
+  "tests": [
+    "ok, cos, rel = check_export_parity([1.0, 2.0], [1.0001, 2.0002])\nassert ok is True and abs(cos - 1.0) < 1e-12 and abs(rel - 1e-4) < 1e-12",
+    "ok2, cos2, rel2 = check_export_parity([1.0, 1.0], [1.0, -1.0])\nassert ok2 is False and abs(cos2) < 1e-12 and abs(rel2 - 2.0) < 1e-12",
+    "try:\n    check_export_parity([1.0], [1.0, 2.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Check both `cos >= min_cos` and `max_rel_err <= max_rel`.",
+    "Using `max(abs(a), eps)` in the denominator prevents division by zero on near-zero reference elements."
+  ],
+  "solution": "import math\n\n\ndef check_export_parity(ref, exported, min_cos=0.9999, max_rel=1e-3, eps=1e-8):\n    if not ref or len(ref) != len(exported):\n        raise ValueError(\"ref and exported must be non-empty and equal length\")\n    nr = math.sqrt(sum(float(a) * float(a) for a in ref))\n    ne = math.sqrt(sum(float(b) * float(b) for b in exported))\n    if nr == 0.0 or ne == 0.0:\n        raise ValueError(\"zero-norm output vector\")\n    cos = sum(float(a) * float(b) for a, b in zip(ref, exported)) / (nr * ne)\n    max_rel_err = max(abs(float(a) - float(b)) / max(abs(float(a)), eps) for a, b in zip(ref, exported))\n    return (cos >= min_cos and max_rel_err <= max_rel), cos, max_rel_err\n",
+  "explanation": "Checking both cosine similarity and relative error catches both global scaling bugs and localized numerical drift after ONNX/TensorRT export."
+}

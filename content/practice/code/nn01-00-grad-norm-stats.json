@@ -1,0 +1,22 @@
+{
+  "title": "Gradient Health Monitor: Per-Layer L2 Norms",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping/README.md",
+  "description": "Compute per-layer L2 gradient norms, their max/min ratio, and classify vanishing vs exploding regimes.",
+  "statement": "Implement `gradient_health(layer_grads)` where `layer_grads` is a non-empty list of non-empty numeric lists (one per layer).\n\n- Compute `norms = [sqrt(sum(g * g for g in grads)) for grads in layer_grads]`.\n- Compute `ratio = max(norms) / min(norms)` if `min(norms) > 0` else `float('inf')`.\n- Classify `status`:\n  - `\"exploding\"` if `max(norms) > 1e3`\n  - `\"vanishing\"` if `min(norms) < 1e-6` (and not exploding)\n  - `\"healthy\"` otherwise.\n- Return `(norms, ratio, status)`.\n- Raise `ValueError` if `layer_grads` is empty or any layer list is empty.\n\n**Example**\n\n```python\ngradient_health([[3.0, 4.0], [0.0, 0.5]])  # ([5.0, 0.5], 10.0, 'healthy')\n```",
+  "starter": "import math\n\n\ndef gradient_health(layer_grads):\n    ...\n",
+  "tests": [
+    "norms, ratio, status = gradient_health([[3.0, 4.0], [0.0, 0.5]])\nassert abs(norms[0] - 5.0) < 1e-12 and abs(norms[1] - 0.5) < 1e-12 and abs(ratio - 10.0) < 1e-12 and status == 'healthy'",
+    "norms, ratio, status = gradient_health([[1e-7, 0.0], [1.0, 0.0]])\nassert status == 'vanishing' and abs(ratio - 1e7) < 1e-3",
+    "norms, ratio, status = gradient_health([[600.0, 800.1], [1.0]])\nassert status == 'exploding'",
+    "norms, ratio, status = gradient_health([[0.0, 0.0], [1.0]])\nassert ratio == float('inf') and status == 'vanishing'",
+    "try:\n    gradient_health([])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Compute each layer's L2 norm with `math.sqrt(sum(float(g) ** 2 for g in grads))`.",
+    "Check `max(norms) > 1e3` before `min(norms) < 1e-6` so exploding takes precedence if both occur."
+  ],
+  "solution": "import math\n\n\ndef gradient_health(layer_grads):\n    if not layer_grads or any(not g for g in layer_grads):\n        raise ValueError(\"layer_grads must be a non-empty list of non-empty lists\")\n    norms = [math.sqrt(sum(float(v) * float(v) for v in g)) for g in layer_grads]\n    hi, lo = max(norms), min(norms)\n    ratio = hi / lo if lo > 0.0 else float(\"inf\")\n    if hi > 1e3:\n        status = \"exploding\"\n    elif lo < 1e-6:\n        status = \"vanishing\"\n    else:\n        status = \"healthy\"\n    return norms, ratio, status\n",
+  "explanation": "Monitoring per-layer gradient L2 norms reveals vanishing gradients (deep layers shrinking below `1e-6`) or exploding gradients (norms exceeding `1e3`) before loss diverges to `NaN`."
+}

@@ -1,0 +1,21 @@
+{
+  "title": "Precision-Recall AUC (Trapezoidal)",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/08-capstone-fraud-graph-and-vit-classifier/README.md",
+  "description": "Compute Precision-Recall AUC using the trapezoidal rule over sorted prediction scores.",
+  "statement": "Implement `pr_auc(y_true, y_scores)`:\n\n- `y_true`: non-empty list of `0`/`1` ints with at least one `1`.\n- `y_scores`: equal-length list of float scores.\n- Sort samples by descending `y_scores` (tie-break by `y_true` descending or stable).\n- Start at `(recall=0.0, precision=1.0)`. Step through sorted samples, updating `tp` and `fp` and recording `(tp / total_pos, tp / (tp + fp))`.\n- Integrate area via trapezoidal rule: `sum((r2 - r1) * (p1 + p2) / 2.0)`.\n- Raise `ValueError` on empty inputs, mismatched lengths, or zero positives.\n\n**Example**\n\n```python\npr_auc([1, 1, 0, 0], [0.9, 0.8, 0.2, 0.1])  # 1.0\n```",
+  "starter": "def pr_auc(y_true, y_scores):\n    ...\n",
+  "tests": [
+    "assert abs(pr_auc([1, 1, 0, 0], [0.9, 0.8, 0.2, 0.1]) - 1.0) < 1e-12",
+    "assert abs(pr_auc([0, 0, 1, 1], [0.9, 0.8, 0.2, 0.1]) - (7.0 / 24.0)) < 1e-12",
+    "assert abs(pr_auc([1, 0], [0.9, 0.1]) - 1.0) < 1e-12",
+    "try:\n    pr_auc([0, 0], [0.5, 0.2])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Sort `zip(y_scores, y_true)` with `reverse=True`.",
+    "Prepend `(0.0, 1.0)` so the curve starts at zero recall with precision 1.0."
+  ],
+  "solution": "def pr_auc(y_true, y_scores):\n    if not y_true or len(y_true) != len(y_scores):\n        raise ValueError(\"y_true and y_scores must be non-empty and equal length\")\n    total_pos = sum(1 for y in y_true if y == 1)\n    if total_pos == 0:\n        raise ValueError(\"y_true must contain at least one positive\")\n    paired = sorted(zip(y_scores, y_true), key=lambda x: (-float(x[0]), -x[1]))\n    pts = [(0.0, 1.0)]\n    tp = fp = 0\n    for _, y in paired:\n        if y == 1:\n            tp += 1\n        else:\n            fp += 1\n        pts.append((tp / total_pos, tp / (tp + fp)))\n    auc = 0.0\n    for (r1, p1), (r2, p2) in zip(pts, pts[1:]):\n        auc += (r2 - r1) * (p1 + p2) * 0.5\n    return auc\n",
+  "explanation": "PR-AUC is the gold-standard metric for imbalanced fraud detection because it focuses on positive-class precision rather than true negatives."
+}

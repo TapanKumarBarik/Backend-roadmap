@@ -986,6 +986,8 @@ verify_slerp_norm()
 
 ### Deliverables, Baseline & 7-Part Evaluation Rubric
 
+**Starter Code:** [Download starter script](/downloads/neural-networks/capstone-04-denoising-vae-starter.py)
+
 **Required Deliverables:**
 1. `cdae_pipeline.py` — Convolutional Denoising Autoencoder with composite corruption (Gaussian + masking + salt-and-pepper) and `torch.channels_last` memory format.
 2. `beta_vae_pipeline.py` — $\beta$-VAE with `log_var` clamping (`[-20, 20]`), cyclical KL annealing, active-unit telemetry, and SLERP vs. LERP interpolation grid generator.

@@ -1,0 +1,21 @@
+{
+  "title": "2D Max & Average Pooling",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/01-stride-padding-receptive-field-and-pooling/README.md",
+  "description": "Implement 2D spatial max pooling and average pooling with configurable kernel size and stride.",
+  "statement": "Implement `pool2d(grid, kernel_size, stride, mode=\"max\")`:\n\n- `grid`: `[H, W]` 2D list of numbers.\n- `kernel_size >= 1`, `stride >= 1`, `mode in (\"max\", \"avg\")` (raise `ValueError` otherwise, or if `kernel_size > H` or `kernel_size > W`).\n- Slide a `kernel_size x kernel_size` window with step `stride` (valid positions only, no partial windows) and return the `[out_h, out_w]` list of floats.\n\n**Example**\n\n```python\npool2d([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]], 2, 2, 'max')  # [[6.0, 8.0], [14.0, 16.0]]\n```",
+  "starter": "def pool2d(grid, kernel_size, stride, mode=\"max\"):\n    ...\n",
+  "tests": [
+    "g = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]\nassert pool2d(g, 2, 2, 'max') == [[6.0, 8.0], [14.0, 16.0]]",
+    "assert pool2d(g, 2, 2, 'avg') == [[3.5, 5.5], [11.5, 13.5]]",
+    "assert pool2d([[1, 2, 3], [4, 5, 6]], 2, 1, 'max') == [[5.0, 6.0]]",
+    "try:\n    pool2d(g, 2, 2, 'min')\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Loop `i` over `range(0, h - kernel_size + 1, stride)` and `j` over `range(0, w - kernel_size + 1, stride)`.",
+    "Collect the `kernel_size * kernel_size` values and take `max(vals)` or `sum(vals) / len(vals)`."
+  ],
+  "solution": "def pool2d(grid, kernel_size, stride, mode=\"max\"):\n    if not grid or not grid[0] or kernel_size < 1 or stride < 1 or mode not in (\"max\", \"avg\"):\n        raise ValueError(\"invalid pooling arguments\")\n    h, w = len(grid), len(grid[0])\n    if kernel_size > h or kernel_size > w:\n        raise ValueError(\"kernel_size larger than grid\")\n    out = []\n    for i in range(0, h - kernel_size + 1, stride):\n        row = []\n        for j in range(0, w - kernel_size + 1, stride):\n            vals = [float(grid[i + ki][j + kj]) for ki in range(kernel_size) for kj in range(kernel_size)]\n            row.append(max(vals) if mode == \"max\" else sum(vals) / len(vals))\n        out.append(row)\n    return out\n",
+  "explanation": "Pooling downsamples spatial resolution while increasing translation invariance and reducing downstream compute."
+}

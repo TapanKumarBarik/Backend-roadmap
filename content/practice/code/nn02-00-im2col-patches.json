@@ -1,0 +1,21 @@
+{
+  "title": "im2col: Sliding Patch Matrix",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/00-images-as-tensors-convolutions-and-kernels/README.md",
+  "description": "Unfold a 2D image into a matrix of flattened sliding-window patches for GEMM-based convolution.",
+  "statement": "Implement `im2col(image, kh, kw)`:\n\n- `image`: `[H, W]` 2D list of numbers.\n- `kh`, `kw`: positive integers with `kh <= H` and `kw <= W` (otherwise raise `ValueError`).\n- Return a 2D list of floats of shape `[(H - kh + 1) * (W - kw + 1), kh * kw]` where each row is a flattened `[kh, kw]` patch in row-major order.\n\n**Example**\n\n```python\nim2col([[1, 2, 3], [4, 5, 6]], 2, 2)  # [[1.0, 2.0, 4.0, 5.0], [2.0, 3.0, 5.0, 6.0]]\n```",
+  "starter": "def im2col(image, kh, kw):\n    ...\n",
+  "tests": [
+    "assert im2col([[1, 2, 3], [4, 5, 6]], 2, 2) == [[1.0, 2.0, 4.0, 5.0], [2.0, 3.0, 5.0, 6.0]]",
+    "assert im2col([[1, 2], [3, 4]], 1, 1) == [[1.0], [2.0], [3.0], [4.0]]",
+    "assert im2col([[5, 6], [7, 8]], 2, 2) == [[5.0, 6.0, 7.0, 8.0]]",
+    "try:\n    im2col([[1, 2]], 2, 2)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Loop `i` over `range(h - kh + 1)` and `j` over `range(w - kw + 1)`.",
+    "Flatten `[float(image[i + ki][j + kj]) for ki in range(kh) for kj in range(kw)]`."
+  ],
+  "solution": "def im2col(image, kh, kw):\n    if not image or not image[0] or kh < 1 or kw < 1:\n        raise ValueError(\"invalid image or kernel size\")\n    h, w = len(image), len(image[0])\n    if kh > h or kw > w:\n        raise ValueError(\"kernel larger than image\")\n    cols = []\n    for i in range(h - kh + 1):\n        for j in range(w - kw + 1):\n            cols.append([float(image[i + ki][j + kj]) for ki in range(kh) for kj in range(kw)])\n    return cols\n",
+  "explanation": "`im2col` turns 2D convolution into a single matrix multiplication (`patches @ kernel_flat`), which is how cuDNN and BLAS accelerate convolutions on GPUs."
+}

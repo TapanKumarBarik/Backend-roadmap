@@ -1,0 +1,20 @@
+{
+  "title": "Sample-Weighted Epoch Loss & Accuracy",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/08-writing-a-clean-pytorch-training-and-eval-loop/README.md",
+  "description": "Aggregate per-batch mean losses and correct counts into exact sample-weighted epoch metrics.",
+  "statement": "Implement `aggregate_epoch(batch_losses, batch_correct, batch_sizes)`:\n\n- All three lists must be non-empty and of equal length, with every `size > 0` (raise `ValueError` otherwise).\n- `batch_losses[i]` is the mean loss on batch `i`; `batch_correct[i]` is the integer count of correct predictions in batch `i`.\n- Return `(epoch_loss, epoch_acc)` where `epoch_loss = sum(l * n for l, n in zip(batch_losses, batch_sizes)) / sum(batch_sizes)` and `epoch_acc = sum(batch_correct) / sum(batch_sizes)`.\n\n**Example**\n\n```python\naggregate_epoch([1.0, 0.2], [8, 2], [10, 2])  # (0.866666..., 0.833333...)\n```",
+  "starter": "def aggregate_epoch(batch_losses, batch_correct, batch_sizes):\n    ...\n",
+  "tests": [
+    "loss, acc = aggregate_epoch([1.0, 0.2], [8, 2], [10, 2])\nassert abs(loss - 10.4 / 12.0) < 1e-12 and abs(acc - 10.0 / 12.0) < 1e-12",
+    "loss2, acc2 = aggregate_epoch([0.5, 0.5], [5, 5], [10, 10])\nassert abs(loss2 - 0.5) < 1e-12 and abs(acc2 - 0.5) < 1e-12",
+    "try:\n    aggregate_epoch([1.0], [1], [0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Do not average `batch_losses` directly \u2014 an uneven final batch would otherwise be over-weighted.",
+    "Multiply each batch mean loss by `batch_sizes[i]` before dividing by total samples."
+  ],
+  "solution": "def aggregate_epoch(batch_losses, batch_correct, batch_sizes):\n    if not batch_losses or not (len(batch_losses) == len(batch_correct) == len(batch_sizes)):\n        raise ValueError(\"inputs must be non-empty and equal length\")\n    if any(s <= 0 for s in batch_sizes):\n        raise ValueError(\"all batch_sizes must be positive\")\n    total_n = sum(batch_sizes)\n    total_loss = sum(float(l) * n for l, n in zip(batch_losses, batch_sizes))\n    total_correct = sum(batch_correct)\n    return total_loss / total_n, total_correct / total_n\n",
+  "explanation": "Averaging batch-mean losses without weighting by batch size introduces bias whenever the dataset size is not divisible by the batch size."
+}

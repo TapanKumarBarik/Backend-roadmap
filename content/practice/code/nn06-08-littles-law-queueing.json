@@ -1,0 +1,20 @@
+{
+  "title": "Little's Law & Service Capacity Budget",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/08-capstone-profiled-distilled-and-quantized-onnx-service/README.md",
+  "description": "Compute server capacity, utilization, and average in-flight requests via Little's Law.",
+  "statement": "Implement `service_capacity(arrival_rps, service_ms, workers=1)`:\n\n- `arrival_rps >= 0`, `service_ms > 0`, `workers >= 1` (else `ValueError`).\n- `capacity_rps = workers * (1000.0 / service_ms)`.\n- `utilization = arrival_rps / capacity_rps`.\n- `avg_in_flight = arrival_rps * (service_ms / 1000.0)` (Little's Law `L = lambda * W` when stable).\n- `within_budget = arrival_rps <= capacity_rps`.\n- Return `(capacity_rps, utilization, avg_in_flight, within_budget)`.\n\n**Example**\n\n```python\nservice_capacity(50.0, 20.0, workers=2)  # (100.0, 0.5, 1.0, True)\n```",
+  "starter": "def service_capacity(arrival_rps, service_ms, workers=1):\n    ...\n",
+  "tests": [
+    "cap, util, inf, ok = service_capacity(50.0, 20.0, workers=2)\nassert abs(cap - 100.0) < 1e-12 and abs(util - 0.5) < 1e-12 and abs(inf - 1.0) < 1e-12 and ok is True",
+    "cap2, util2, inf2, ok2 = service_capacity(120.0, 10.0, workers=1)\nassert abs(cap2 - 100.0) < 1e-12 and abs(util2 - 1.2) < 1e-12 and ok2 is False",
+    "try:\n    service_capacity(-1.0, 10.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Convert `service_ms` to seconds (`service_ms / 1000.0`) so units match `arrival_rps` (requests/sec).",
+    "Little's Law: `L = lambda * W` gives the average number of concurrent requests in the system."
+  ],
+  "solution": "def service_capacity(arrival_rps, service_ms, workers=1):\n    if arrival_rps < 0 or service_ms <= 0 or workers < 1:\n        raise ValueError(\"invalid service_capacity arguments\")\n    service_s = float(service_ms) / 1000.0\n    capacity_rps = int(workers) / service_s\n    utilization = float(arrival_rps) / capacity_rps\n    avg_in_flight = float(arrival_rps) * service_s\n    return capacity_rps, utilization, avg_in_flight, (arrival_rps <= capacity_rps)\n",
+  "explanation": "Little's Law connects arrival rate, service latency, and concurrency, letting you size ONNX Runtime worker pools before deployment."
+}

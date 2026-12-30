@@ -1,0 +1,20 @@
+{
+  "title": "CLIP Zero-Shot Cosine Classifier",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/06-multimodal-contrastive-learning-clip-and-siglip/README.md",
+  "description": "L2-normalize image and text prompt embeddings, scale cosine similarities by 1/temperature, and return class probabilities.",
+  "statement": "Implement `zeroshot_predict(image_emb, text_embs, temperature=0.07)`:\n\n- `image_emb`: `[D]` list; `text_embs`: `[K, D]` list (`K >= 1`); `temperature > 0`.\n- L2-normalize `image_emb` and each `text_embs[k]` (raise `ValueError` on zero norm or shape mismatch).\n- Compute `logits[k] = cosine(image_emb, text_embs[k]) / temperature`.\n- Return `(probs, pred_idx)` where `probs` is the stable softmax over `logits` and `pred_idx` is `argmax(probs)`.\n\n**Example**\n\n```python\nzeroshot_predict([1.0, 0.0], [[1.0, 0.0], [0.0, 1.0]], temperature=1.0)\n```",
+  "starter": "import math\n\n\ndef zeroshot_predict(image_emb, text_embs, temperature=0.07):\n    ...\n",
+  "tests": [
+    "import math\nprobs, pred = zeroshot_predict([1.0, 0.0], [[1.0, 0.0], [0.0, 1.0]], temperature=1.0)\np0 = math.exp(1.0) / (math.exp(1.0) + 1.0)\nassert pred == 0 and abs(probs[0] - p0) < 1e-12",
+    "probs2, pred2 = zeroshot_predict([0.0, 2.0], [[1.0, 0.0], [0.0, 5.0]], temperature=0.1)\nassert pred2 == 1 and probs2[1] > 0.99",
+    "try:\n    zeroshot_predict([0.0, 0.0], [[1.0, 0.0]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Normalize each vector `v` by dividing by `math.sqrt(sum(x*x for x in v))`.",
+    "Subtract `max(logits)` before `math.exp` so small temperatures like `0.07` never overflow."
+  ],
+  "solution": "import math\n\n\ndef zeroshot_predict(image_emb, text_embs, temperature=0.07):\n    if not image_emb or not text_embs or temperature <= 0:\n        raise ValueError(\"invalid inputs\")\n    d = len(image_emb)\n    if any(len(t) != d for t in text_embs):\n        raise ValueError(\"dimension mismatch\")\n    ni = math.sqrt(sum(float(x) * float(x) for x in image_emb))\n    if ni == 0.0:\n        raise ValueError(\"zero-norm image_emb\")\n    u_img = [float(x) / ni for x in image_emb]\n    logits = []\n    for t in text_embs:\n        nt = math.sqrt(sum(float(x) * float(x) for x in t))\n        if nt == 0.0:\n            raise ValueError(\"zero-norm text_emb\")\n        cos = sum(a * (float(b) / nt) for a, b in zip(u_img, t))\n        logits.append(cos / float(temperature))\n    m = max(logits)\n    exps = [math.exp(z - m) for z in logits]\n    denom = sum(exps)\n    probs = [e / denom for e in exps]\n    pred = max(range(len(probs)), key=lambda i: probs[i])\n    return probs, pred\n",
+  "explanation": "CLIP performs zero-shot classification by embedding class prompts into the shared contrastive space and taking a temperature-scaled softmax over cosine similarities."
+}

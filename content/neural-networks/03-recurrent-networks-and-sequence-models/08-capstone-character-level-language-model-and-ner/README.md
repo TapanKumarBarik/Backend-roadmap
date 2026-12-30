@@ -830,6 +830,8 @@ Character-level models are preferred in domains with noisy inputs, spelling erro
 
 ### Deliverables, Baseline & 7-Part Evaluation Rubric
 
+**Starter Code:** [Download starter script](/downloads/neural-networks/capstone-03-sequence-lm-ner-starter.py)
+
 **Required Deliverables:**
 1. `char_lm.py` — Trained `CharAutoregressiveLM` with Truncated BPTT (`.detach()` + `clip_grad_norm_`) and greedy, beam, and Top-$p$ nucleus decoders.
 2. `bilstm_crf.py` — `BiLSTMCRF` with log-space forward partition loss and $\mathcal{O}(T \cdot K^2)$ Viterbi decoder.

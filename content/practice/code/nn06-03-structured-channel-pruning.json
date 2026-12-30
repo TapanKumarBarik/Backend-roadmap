@@ -1,0 +1,20 @@
+{
+  "title": "Structured Channel L1 Pruning",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/03-model-compression-pruning-and-lottery-tickets/README.md",
+  "description": "Prune entire output channels (rows) ranked lowest by L1 norm according to a keep ratio.",
+  "statement": "Implement `prune_channels(weights, keep_ratio)`:\n\n- `weights`: `[C_out, C_in]` non-empty 2D list of floats.\n- `0.0 < keep_ratio <= 1.0` (else `ValueError`).\n- Compute L1 norm `sum(abs(w) for w in row)` for each output channel.\n- Keep `k = max(1, int(round(len(weights) * keep_ratio)))` channels with the largest L1 norms (break ties by smaller channel index).\n- Return `(pruned_weights, kept_indices)` where `pruned_weights` zeroes out non-kept rows and `kept_indices` is sorted ascending.\n\n**Example**\n\n```python\nprune_channels([[0.1, 0.1], [2.0, 2.0]], 0.5)  # ([[0.0, 0.0], [2.0, 2.0]], [1])\n```",
+  "starter": "def prune_channels(weights, keep_ratio):\n    ...\n",
+  "tests": [
+    "pw, kept = prune_channels([[0.1, 0.1], [2.0, 2.0]], 0.5)\nassert pw == [[0.0, 0.0], [2.0, 2.0]] and kept == [1]",
+    "pw2, kept2 = prune_channels([[1.0, 0.0], [0.0, 1.0], [0.1, 0.1]], 0.67)\nassert kept2 == [0, 1] and pw2[2] == [0.0, 0.0]",
+    "try:\n    prune_channels([[1.0]], 0.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Sort channel indices by `(-l1_norm(row), idx)` and take the first `k`.",
+    "Sort `kept_indices` ascending and zero out any row whose index is not in `set(kept_indices)`."
+  ],
+  "solution": "def prune_channels(weights, keep_ratio):\n    if not weights or not weights[0] or not (0.0 < keep_ratio <= 1.0):\n        raise ValueError(\"invalid weights or keep_ratio\")\n    n = len(weights)\n    k = max(1, int(round(n * keep_ratio)))\n    norms = [sum(abs(float(v)) for v in row) for row in weights]\n    ranked = sorted(range(n), key=lambda i: (-norms[i], i))\n    kept = sorted(ranked[:k])\n    kept_set = set(kept)\n    pruned = [[float(v) for v in row] if i in kept_set else [0.0] * len(row) for i, row in enumerate(weights)]\n    return pruned, kept\n",
+  "explanation": "Unlike unstructured weight pruning, structured channel pruning removes entire rows/filters so dense matrix multiplications actually shrink."
+}

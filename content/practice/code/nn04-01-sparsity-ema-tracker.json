@@ -1,0 +1,20 @@
+{
+  "title": "Hidden Unit Sparsity Firing Rate",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/01-vanilla-sparse-and-denoising-autoencoders/README.md",
+  "description": "Compute per-neuron average activation across a batch and flag over-active units.",
+  "statement": "Implement `sparsity_report(activations, target_rho=0.05)`:\n\n- `activations`: non-empty `[B, H]` 2D list of floats in `[0, 1]`.\n- Compute `rho_hat[j] = sum(row[j] for row in activations) / B` for each hidden unit `j`.\n- `over_active`: list of unit indices `j` where `rho_hat[j] > target_rho`.\n- Return `(rho_hat, over_active)`. Raise `ValueError` if empty or ragged.\n\n**Example**\n\n```python\nsparsity_report([[0.0, 0.2], [0.0, 0.4]], target_rho=0.1)  # ([0.0, 0.3], [1])\n```",
+  "starter": "def sparsity_report(activations, target_rho=0.05):\n    ...\n",
+  "tests": [
+    "rho, over = sparsity_report([[0.0, 0.2], [0.0, 0.4]], target_rho=0.1)\nassert abs(rho[0] - 0.0) < 1e-12 and abs(rho[1] - 0.3) < 1e-12 and over == [1]",
+    "rho2, over2 = sparsity_report([[0.05, 0.01]], target_rho=0.05)\nassert over2 == []",
+    "try:\n    sparsity_report([])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Average column `j` across all `B` rows in `activations`.",
+    "Only flag units strictly greater than `target_rho`."
+  ],
+  "solution": "def sparsity_report(activations, target_rho=0.05):\n    if not activations or not activations[0]:\n        raise ValueError(\"activations must be non-empty\")\n    b = len(activations)\n    h = len(activations[0])\n    if any(len(row) != h for row in activations):\n        raise ValueError(\"ragged activations\")\n    rho_hat = [sum(float(activations[i][j]) for i in range(b)) / b for j in range(h)]\n    over_active = [j for j, r in enumerate(rho_hat) if r > target_rho]\n    return rho_hat, over_active\n",
+  "explanation": "Sparse autoencoders penalize hidden units whose batch-average firing rate `rho_hat` exceeds a small target `rho`, forcing specialized dictionary features."
+}

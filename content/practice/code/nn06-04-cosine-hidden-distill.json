@@ -1,0 +1,20 @@
+{
+  "title": "Cosine Embedding Distillation Loss",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/04-knowledge-distillation-teacher-student-training/README.md",
+  "description": "Compute mean `1 - cosine_similarity` feature distillation loss between student and teacher hidden states.",
+  "statement": "Implement `cosine_distill_loss(student_h, teacher_h)`:\n\n- `student_h`, `teacher_h`: non-empty `[B, D]` 2D lists of floats with matching shapes.\n- For each sample `i`, compute `cos_i = dot(s, t) / (norm(s) * norm(t))` and loss `1.0 - cos_i`.\n- Return the batch mean loss. Raise `ValueError` on shape mismatch or zero-norm vectors.\n\n**Example**\n\n```python\ncosine_distill_loss([[1.0, 0.0], [0.0, 2.0]], [[3.0, 0.0], [0.0, -1.0]])  # 1.0\n```",
+  "starter": "import math\n\n\ndef cosine_distill_loss(student_h, teacher_h):\n    ...\n",
+  "tests": [
+    "assert abs(cosine_distill_loss([[1.0, 0.0], [0.0, 2.0]], [[3.0, 0.0], [0.0, -1.0]]) - 1.0) < 1e-12",
+    "assert abs(cosine_distill_loss([[1.0, 2.0]], [[2.0, 4.0]]) - 0.0) < 1e-12",
+    "try:\n    cosine_distill_loss([[0.0, 0.0]], [[1.0, 0.0]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Cosine loss is scale-invariant, so `[1, 2]` and `[2, 4]` have loss `0.0`.",
+    "Average `1.0 - cos_i` over all `B` samples."
+  ],
+  "solution": "import math\n\n\ndef cosine_distill_loss(student_h, teacher_h):\n    if not student_h or len(student_h) != len(teacher_h):\n        raise ValueError(\"student_h and teacher_h must be non-empty and equal length\")\n    losses = []\n    for s, t in zip(student_h, teacher_h):\n        if not s or len(s) != len(t):\n            raise ValueError(\"feature dimension mismatch\")\n        ns = math.sqrt(sum(float(v) * float(v) for v in s))\n        nt = math.sqrt(sum(float(v) * float(v) for v in t))\n        if ns == 0.0 or nt == 0.0:\n            raise ValueError(\"zero-norm hidden vector\")\n        dot = sum(float(a) * float(b) for a, b in zip(s, t))\n        losses.append(1.0 - dot / (ns * nt))\n    return sum(losses) / len(losses)\n",
+  "explanation": "Cosine embedding distillation aligns the direction of student hidden representations with the teacher without forcing identical activation magnitudes."
+}

@@ -1,0 +1,20 @@
+{
+  "title": "VQ-VAE Codebook Usage & Perplexity",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/03-vq-vae-and-discrete-latent-codes/README.md",
+  "description": "Measure VQ-VAE codebook utilization and perplexity from quantized token indices.",
+  "statement": "Implement `codebook_perplexity(indices, num_embeddings)`:\n\n- `indices`: non-empty list of integers in `[0, num_embeddings - 1]`.\n- `num_embeddings >= 2` (raise `ValueError` otherwise).\n- Compute empirical probability `p_k = count(k) / len(indices)` for each code `k`.\n- Entropy `H = -sum(p * log(p) for p in probs if p > 0)`.\n- Perplexity `ppl = exp(H)`.\n- Return `(ppl, active_codes)` where `active_codes` is the number of codes with `count(k) > 0`.\n\n**Example**\n\n```python\ncodebook_perplexity([0, 1, 2, 3], 8)  # (4.0, 4)\n```",
+  "starter": "import math\n\n\ndef codebook_perplexity(indices, num_embeddings):\n    ...\n",
+  "tests": [
+    "ppl, active = codebook_perplexity([0, 1, 2, 3], 8)\nassert abs(ppl - 4.0) < 1e-12 and active == 4",
+    "ppl2, active2 = codebook_perplexity([2, 2, 2], 4)\nassert abs(ppl2 - 1.0) < 1e-12 and active2 == 1",
+    "try:\n    codebook_perplexity([5], 4)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Skip `p == 0` in the entropy sum since `0 * log(0) = 0`.",
+    "Uniform usage across `M` codes yields perplexity `M`; codebook collapse yields perplexity near `1.0`."
+  ],
+  "solution": "import math\n\n\ndef codebook_perplexity(indices, num_embeddings):\n    if not indices or num_embeddings < 2:\n        raise ValueError(\"invalid indices or num_embeddings\")\n    counts = [0] * num_embeddings\n    for idx in indices:\n        if not (0 <= idx < num_embeddings):\n            raise ValueError(\"index out of range\")\n        counts[idx] += 1\n    n = len(indices)\n    entropy = 0.0\n    active = 0\n    for c in counts:\n        if c > 0:\n            active += 1\n            p = c / n\n            entropy -= p * math.log(p)\n    return math.exp(entropy), active\n",
+  "explanation": "Codebook perplexity diagnoses VQ-VAE codebook collapse: if perplexity drops toward 1, the encoder is routing almost everything to a single discrete code."
+}

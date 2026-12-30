@@ -1,0 +1,21 @@
+{
+  "title": "TCN Receptive Field & Causal Padding",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/05-1d-convolutions-and-tcn-for-sequences/README.md",
+  "description": "Calculate per-layer causal left-padding and total receptive field for a dilated 1D TCN stack.",
+  "statement": "Implement `tcn_receptive_field(kernel_size, dilations)`:\n\n- `kernel_size >= 1`, `dilations`: non-empty list of integers `>= 1` (raise `ValueError` otherwise).\n- For each dilation `d`, causal left-padding is `pad = (kernel_size - 1) * d`.\n- Total receptive field is `1 + sum((kernel_size - 1) * d for d in dilations)`.\n- Return `(left_paddings, total_rf)`.\n\n**Example**\n\n```python\ntcn_receptive_field(3, [1, 2, 4])  # ([2, 4, 8], 15)\n```",
+  "starter": "def tcn_receptive_field(kernel_size, dilations):\n    ...\n",
+  "tests": [
+    "assert tcn_receptive_field(3, [1, 2, 4]) == ([2, 4, 8], 15)",
+    "assert tcn_receptive_field(2, [1, 2, 4, 8]) == ([1, 2, 4, 8], 16)",
+    "assert tcn_receptive_field(1, [1, 2]) == ([0, 0], 1)",
+    "try:\n    tcn_receptive_field(3, [])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Each layer adds `(kernel_size - 1) * d` past timesteps to the receptive field.",
+    "Left-padding by `(kernel_size - 1) * d` (and right-padding by 0) prevents future leakage."
+  ],
+  "solution": "def tcn_receptive_field(kernel_size, dilations):\n    if kernel_size < 1 or not dilations or any(d < 1 for d in dilations):\n        raise ValueError(\"invalid kernel_size or dilations\")\n    pads = [(kernel_size - 1) * d for d in dilations]\n    return pads, 1 + sum(pads)\n",
+  "explanation": "Exponentially growing dilations (`1, 2, 4, 8, ...`) let a Temporal Convolutional Network achieve a large receptive field in `O(log T)` layers."
+}

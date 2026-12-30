@@ -238,6 +238,8 @@ AsyncIO Event Loop vs Worker Thread Pool:
 > **CPU-Compatible Verification:** All stages of this capstone—teacher training, knowledge distillation, ONNX export, dynamic INT8 quantization, `CPUExecutionProvider` inference, and `httpx.ASGITransport` concurrent HTTP benchmarking—run end-to-end on a standard CPU without requiring a CUDA GPU.
 
 ### Required Deliverables
+
+**Starter Code:** [Download starter script](/downloads/neural-networks/capstone-06-onnx-service-starter.py)
 1. **Distilled & Quantized Artifacts:** Trained `HeavyTeacherModel` and `LightweightStudentModel` checkpoints plus validated `fp32` and `int8` ONNX graphs (`onnx.checker.check_model`).
 2. **Baseline Comparison Table:** Held-out test accuracy, parameter count, disk size (KB), peak Python memory, and P50/P95/P99 latency across FP32 Teacher, FP32 Student, FP32 ONNX, and INT8 ONNX.
 3. **Parity & Safety Gate Report:** Zero `NaN`s, top-1 prediction agreement $\ge 98\%$, and cosine similarity $\ge 0.99$ between FP32 ONNX and INT8 ONNX outputs.

@@ -1,0 +1,21 @@
+{
+  "title": "F1-Optimal Probability Threshold Search",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/09-capstone-transfer-learned-defect-detector/README.md",
+  "description": "Sweep candidate decision thresholds to maximize F1 score on validation probabilities.",
+  "statement": "Implement `best_f1_threshold(probs, labels, thresholds)`:\n\n- `probs`: non-empty list of floats in `[0, 1]`; `labels`: equal-length list of `0` or `1`; `thresholds`: non-empty list of floats.\n- For each `th` in `sorted(thresholds)`, predict `1` if `p >= th` else `0`, compute `f1 = 2 * tp / (2 * tp + fp + fn)` (`0.0` if denominator is 0).\n- Return `(best_thresh, best_f1)` picking the smallest threshold on ties.\n- Raise `ValueError` on empty inputs or mismatched lengths.\n\n**Example**\n\n```python\nbest_f1_threshold([0.9, 0.6, 0.3], [1, 1, 0], [0.4, 0.5, 0.8])  # (0.4, 1.0)\n```",
+  "starter": "def best_f1_threshold(probs, labels, thresholds):\n    ...\n",
+  "tests": [
+    "assert best_f1_threshold([0.9, 0.6, 0.3], [1, 1, 0], [0.4, 0.5, 0.8]) == (0.4, 1.0)",
+    "th, f1 = best_f1_threshold([0.8, 0.4, 0.2], [1, 0, 1], [0.5, 0.9])\nassert th == 0.5 and abs(f1 - 2/3) < 1e-12",
+    "assert best_f1_threshold([0.1, 0.2], [0, 0], [0.5]) == (0.5, 0.0)",
+    "try:\n    best_f1_threshold([], [], [0.5])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Sorting `thresholds` ascending and using strict `>` (`if f1 > best_f1`) automatically breaks ties in favor of the smallest threshold.",
+    "Notice `2 * tp / (2 * tp + fp + fn)` equals `2 * P * R / (P + R)` without needing intermediate divisions."
+  ],
+  "solution": "def best_f1_threshold(probs, labels, thresholds):\n    if not probs or len(probs) != len(labels) or not thresholds:\n        raise ValueError(\"invalid inputs\")\n    best_th = None\n    best_f1 = -1.0\n    for th in sorted(thresholds):\n        tp = fp = fn = 0\n        for p, y in zip(probs, labels):\n            pred = 1 if p >= th else 0\n            if pred == 1 and y == 1:\n                tp += 1\n            elif pred == 1 and y == 0:\n                fp += 1\n            elif pred == 0 and y == 1:\n                fn += 1\n        denom = 2 * tp + fp + fn\n        f1 = (2.0 * tp / denom) if denom > 0 else 0.0\n        if f1 > best_f1:\n            best_f1 = f1\n            best_th = th\n    return best_th, best_f1\n",
+  "explanation": "Default `0.5` thresholding is rarely optimal for imbalanced defect detection; calibrating the threshold on a validation set trades precision for recall to maximize F1."
+}

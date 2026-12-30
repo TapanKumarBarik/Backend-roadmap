@@ -1,0 +1,21 @@
+{
+  "title": "Multi-Head GAT Concat vs Average",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/03-graph-attention-networks-gat/README.md",
+  "description": "Merge multi-head Graph Attention Network outputs by concatenation (hidden layers) or averaging (final layer).",
+  "statement": "Implement `merge_gat_heads(head_outputs, mode=\"concat\")`:\n\n- `head_outputs`: `[H, N, D]` non-empty 3D list of numbers (`H` heads, `N` nodes, `D` features per head).\n- `mode` is `\"concat\"` (returns `[N, H * D]`) or `\"mean\"` (returns `[N, D]` averaged across `H` heads).\n- Raise `ValueError` on invalid `mode` or inconsistent shapes.\n\n**Example**\n\n```python\nmerge_gat_heads([[[1, 2]], [[3, 4]]], mode='concat')  # [[1.0, 2.0, 3.0, 4.0]]\nmerge_gat_heads([[[1, 2]], [[3, 4]]], mode='mean')    # [[2.0, 3.0]]\n```",
+  "starter": "def merge_gat_heads(head_outputs, mode=\"concat\"):\n    ...\n",
+  "tests": [
+    "assert merge_gat_heads([[[1, 2]], [[3, 4]]], mode='concat') == [[1.0, 2.0, 3.0, 4.0]]",
+    "assert merge_gat_heads([[[1, 2]], [[3, 4]]], mode='mean') == [[2.0, 3.0]]",
+    "assert merge_gat_heads([[[1], [2]], [[3], [4]]], mode='mean') == [[2.0], [3.0]]",
+    "try:\n    merge_gat_heads([], mode='concat')\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "For node `i`, `concat` flattens `[float(v) for h in range(H) for v in head_outputs[h][i]]`.",
+    "For `mean`, average `head_outputs[h][i][d]` over `h in range(H)` for each `d`."
+  ],
+  "solution": "def merge_gat_heads(head_outputs, mode=\"concat\"):\n    if not head_outputs or not head_outputs[0] or not head_outputs[0][0] or mode not in (\"concat\", \"mean\"):\n        raise ValueError(\"invalid head_outputs or mode\")\n    h_cnt = len(head_outputs)\n    n_cnt = len(head_outputs[0])\n    d_cnt = len(head_outputs[0][0])\n    for head in head_outputs:\n        if len(head) != n_cnt or any(len(row) != d_cnt for row in head):\n            raise ValueError(\"all heads must have identical [N, D] shape\")\n    if mode == \"concat\":\n        return [[float(v) for h in range(h_cnt) for v in head_outputs[h][i]] for i in range(n_cnt)]\n    return [[sum(float(head_outputs[h][i][d]) for h in range(h_cnt)) / h_cnt for d in range(d_cnt)] for i in range(n_cnt)]\n",
+  "explanation": "GAT concatenates attention heads in intermediate layers to expand feature capacity, and averages them in the final prediction layer."
+}

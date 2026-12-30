@@ -1,0 +1,21 @@
+{
+  "title": "FastText Character N-Gram Extractor",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/04-word-embeddings-word2vec-glove-and-fasttext/README.md",
+  "description": "Extract boundary-marked character n-grams for FastText subword embeddings.",
+  "statement": "Implement `fasttext_ngrams(word, min_n=3, max_n=5)`:\n\n- `word`: non-empty string; `1 <= min_n <= max_n` (raise `ValueError` otherwise).\n- Wrap the word as `bounded = f\"<{word}>\"`.\n- Collect all contiguous substrings of `bounded` of length `n` for `n` in `range(min_n, max_n + 1)` in order of increasing `n`, then left-to-right.\n- Append `bounded` itself at the end if not already in the list.\n- Return the list of subword strings.\n\n**Example**\n\n```python\nfasttext_ngrams('cat', 3, 4)  # ['<ca', 'cat', 'at>', '<cat', 'cat>', '<cat>']\n```",
+  "starter": "def fasttext_ngrams(word, min_n=3, max_n=5):\n    ...\n",
+  "tests": [
+    "assert fasttext_ngrams('cat', 3, 4) == ['<ca', 'cat', 'at>', '<cat', 'cat>', '<cat>']",
+    "assert fasttext_ngrams('hi', 3, 4) == ['<hi', 'hi>', '<hi>']",
+    "assert fasttext_ngrams('a', 3, 3) == ['<a>']",
+    "try:\n    fasttext_ngrams('', 3, 5)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Bracket the word with `<` and `>` so prefixes and suffixes are distinguished from middle substrings.",
+    "If `len(bounded) <= max_n`, `bounded` might already be generated in the loop \u2014 check `if bounded not in out`."
+  ],
+  "solution": "def fasttext_ngrams(word, min_n=3, max_n=5):\n    if not word or min_n < 1 or min_n > max_n:\n        raise ValueError(\"invalid word or n-gram range\")\n    bounded = f\"<{word}>\"\n    out = []\n    for n in range(min_n, max_n + 1):\n        for i in range(len(bounded) - n + 1):\n            out.append(bounded[i:i + n])\n    if bounded not in out:\n        out.append(bounded)\n    return out\n",
+  "explanation": "FastText represents each word as the sum of its character n-gram embeddings plus the whole word token, enabling meaningful representations for rare or out-of-vocabulary words."
+}

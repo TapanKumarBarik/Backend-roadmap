@@ -1,0 +1,21 @@
+{
+  "title": "Frozen Backbone Feature Cosine Similarity",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/05-transfer-learning-and-fine-tuning-backbones/README.md",
+  "description": "Compute cosine similarity between two extracted feature embeddings from a frozen backbone.",
+  "statement": "Implement `feature_cosine(feat_a, feat_b)`:\n\n- `feat_a`, `feat_b`: non-empty equal-length lists of numbers.\n- Return `dot(a, b) / (norm(a) * norm(b))`.\n- Raise `ValueError` if lists are empty, lengths differ, or either vector has zero norm.\n\n**Example**\n\n```python\nfeature_cosine([1.0, 0.0], [1.0, 1.0])  # 0.707106...\n```",
+  "starter": "import math\n\n\ndef feature_cosine(feat_a, feat_b):\n    ...\n",
+  "tests": [
+    "import math\nassert abs(feature_cosine([1.0, 0.0], [1.0, 1.0]) - 1.0 / math.sqrt(2.0)) < 1e-12",
+    "assert abs(feature_cosine([2.0, -3.0], [-4.0, 6.0]) + 1.0) < 1e-12",
+    "assert abs(feature_cosine([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]) - 1.0) < 1e-12",
+    "try:\n    feature_cosine([0.0, 0.0], [1.0, 2.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Compute `norm_a = math.sqrt(sum(a * a for a in feat_a))` and `norm_b` similarly.",
+    "Raise `ValueError` before dividing if `norm_a == 0` or `norm_b == 0`."
+  ],
+  "solution": "import math\n\n\ndef feature_cosine(feat_a, feat_b):\n    if not feat_a or len(feat_a) != len(feat_b):\n        raise ValueError(\"features must be non-empty and of equal length\")\n    na = math.sqrt(sum(float(a) * float(a) for a in feat_a))\n    nb = math.sqrt(sum(float(b) * float(b) for b in feat_b))\n    if na == 0.0 or nb == 0.0:\n        raise ValueError(\"zero-norm feature vector\")\n    dot = sum(float(a) * float(b) for a, b in zip(feat_a, feat_b))\n    return dot / (na * nb)\n",
+  "explanation": "Frozen backbone embeddings are often compared via cosine similarity for k-NN retrieval, few-shot classification, and domain-shift checks."
+}

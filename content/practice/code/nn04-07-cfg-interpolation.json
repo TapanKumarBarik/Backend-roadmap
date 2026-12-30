@@ -1,0 +1,21 @@
+{
+  "title": "Classifier-Free Guidance (CFG) Interpolation",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/07-ddpm-ddim-and-classifier-free-guidance/README.md",
+  "description": "Combine unconditional and conditional noise predictions with a guidance scale w.",
+  "statement": "Implement `cfg_predict(eps_uncond, eps_cond, guidance_scale)`:\n\n- `eps_uncond`, `eps_cond`: non-empty equal-length lists of floats.\n- `guidance_scale`: float `>= 0.0`.\n- Return `[u + guidance_scale * (c - u) for u, c in zip(eps_uncond, eps_cond)]`.\n- Raise `ValueError` on empty inputs, mismatched lengths, or `guidance_scale < 0`.\n\n**Example**\n\n```python\ncfg_predict([1.0, 2.0], [2.0, 0.0], 3.0)  # [4.0, -4.0]\n```",
+  "starter": "def cfg_predict(eps_uncond, eps_cond, guidance_scale):\n    ...\n",
+  "tests": [
+    "assert cfg_predict([1.0, 2.0], [2.0, 0.0], 3.0) == [4.0, -4.0]",
+    "assert cfg_predict([1.0, 2.0], [5.0, 6.0], 0.0) == [1.0, 2.0]",
+    "assert cfg_predict([1.0, 2.0], [5.0, 6.0], 1.0) == [5.0, 6.0]",
+    "try:\n    cfg_predict([1.0], [1.0, 2.0], 2.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Notice that `guidance_scale = 0.0` recovers `eps_uncond` and `guidance_scale = 1.0` recovers `eps_cond`.",
+    "Values `> 1.0` extrapolate past the conditional prediction toward higher prompt alignment."
+  ],
+  "solution": "def cfg_predict(eps_uncond, eps_cond, guidance_scale):\n    if not eps_uncond or len(eps_uncond) != len(eps_cond) or guidance_scale < 0:\n        raise ValueError(\"invalid CFG inputs\")\n    w = float(guidance_scale)\n    return [float(u) + w * (float(c) - float(u)) for u, c in zip(eps_uncond, eps_cond)]\n",
+  "explanation": "Classifier-Free Guidance steers diffusion sampling toward the conditioning signal without needing an external classifier, trading sample diversity for prompt adherence."
+}

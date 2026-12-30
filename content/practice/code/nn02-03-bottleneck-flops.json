@@ -1,0 +1,21 @@
+{
+  "title": "ResNet Bottleneck vs Basic Block MACs",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients/README.md",
+  "description": "Compare the MAC count of a 3x3 basic residual block against a 1x1-3x3-1x1 bottleneck block.",
+  "statement": "Implement `compare_resnet_blocks(c, c_mid, h, w)` (all positive ints):\n\n- `basic_macs`: two `3x3` convs at `c -> c` over `h x w` (no bias).\n- `bottleneck_macs`: `1x1` (`c -> c_mid`) + `3x3` (`c_mid -> c_mid`) + `1x1` (`c_mid -> c`) over `h x w` (no bias).\n- Return `(basic_macs, bottleneck_macs, bottleneck_macs / basic_macs)`.\n- Raise `ValueError` if any argument `< 1`.\n\n**Example**\n\n```python\ncompare_resnet_blocks(256, 64, 14, 14)  # (231211008, 13631488, 0.058956...)\n```",
+  "starter": "def compare_resnet_blocks(c, c_mid, h, w):\n    ...\n",
+  "tests": [
+    "b, bn, ratio = compare_resnet_blocks(256, 64, 14, 14)\nassert b == 2 * 14 * 14 * 256 * 256 * 9",
+    "assert bn == 14 * 14 * (256 * 64 + 64 * 64 * 9 + 64 * 256)",
+    "assert abs(ratio - bn / b) < 1e-12 and ratio < 0.1",
+    "try:\n    compare_resnet_blocks(0, 64, 14, 14)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Multiply the spatial area `h * w` by the sum of weight counts in each conv.",
+    "With `c_mid = c // 4`, the bottleneck uses less than 6% of the basic block's MACs."
+  ],
+  "solution": "def compare_resnet_blocks(c, c_mid, h, w):\n    if any(v < 1 for v in (c, c_mid, h, w)):\n        raise ValueError(\"all arguments must be >= 1\")\n    spatial = h * w\n    basic_macs = spatial * (2 * c * c * 9)\n    bottleneck_macs = spatial * (c * c_mid + c_mid * c_mid * 9 + c_mid * c)\n    return basic_macs, bottleneck_macs, bottleneck_macs / basic_macs\n",
+  "explanation": "ResNet-50+ uses `1x1` projections to shrink channels by 4x before the expensive `3x3` spatial conv, enabling 50\u2013152 layers at modest compute."
+}

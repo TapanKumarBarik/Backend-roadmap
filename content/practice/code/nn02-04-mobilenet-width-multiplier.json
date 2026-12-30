@@ -1,0 +1,22 @@
+{
+  "title": "MobileNet Width & Resolution Multiplier",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/04-efficient-cnns-depthwise-separable-convnext-mobilenet/README.md",
+  "description": "Scale channel counts to hardware-friendly multiples using MobileNet's width and resolution multipliers.",
+  "statement": "Implement `make_divisible(v, divisor=8, min_value=None)` and `scale_mobilenet_layer(c_in, c_out, h, w, alpha=1.0, rho=1.0, divisor=8)`:\n\n- `make_divisible`: default `min_value` to `divisor` when `None`; round `v` to the nearest multiple of `divisor` using `int(v + divisor / 2) // divisor * divisor` clamped below at `min_value`; if the rounded value is less than `0.9 * v`, add `divisor`; return `int(...)`.\n- `scale_mobilenet_layer`: scale `c_in * alpha` and `c_out * alpha` via `make_divisible(..., divisor)`, and scale `h`, `w` as `max(1, int(round(h * rho)))`, `max(1, int(round(w * rho)))`. Return `(new_cin, new_cout, new_h, new_w)`.\n- Raise `ValueError` if `alpha <= 0`, `rho <= 0`, or `divisor < 1`.\n\n**Example**\n\n```python\nscale_mobilenet_layer(32, 64, 112, 112, alpha=0.5, rho=0.5)  # (16, 32, 56, 56)\n```",
+  "starter": "def make_divisible(v, divisor=8, min_value=None):\n    ...\n\n\ndef scale_mobilenet_layer(c_in, c_out, h, w, alpha=1.0, rho=1.0, divisor=8):\n    ...\n",
+  "tests": [
+    "assert make_divisible(32 * 0.35, 8) == 16",
+    "assert make_divisible(32 * 0.75, 8) == 24",
+    "assert scale_mobilenet_layer(32, 64, 112, 112, alpha=0.5, rho=0.5) == (16, 32, 56, 56)",
+    "assert scale_mobilenet_layer(16, 24, 56, 56, alpha=0.1, rho=0.01) == (8, 8, 1, 1)",
+    "try:\n    scale_mobilenet_layer(32, 64, 112, 112, alpha=0.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Follow the standard MobileNetV2 `make_divisible` rounding rule so channels never drop by more than 10%.",
+    "Use `max(1, int(round(dim * rho)))` for spatial dimensions."
+  ],
+  "solution": "def make_divisible(v, divisor=8, min_value=None):\n    if divisor < 1:\n        raise ValueError(\"divisor must be >= 1\")\n    if min_value is None:\n        min_value = divisor\n    new_v = max(min_value, int(v + divisor / 2) // divisor * divisor)\n    if new_v < 0.9 * v:\n        new_v += divisor\n    return int(new_v)\n\n\ndef scale_mobilenet_layer(c_in, c_out, h, w, alpha=1.0, rho=1.0, divisor=8):\n    if alpha <= 0 or rho <= 0 or divisor < 1:\n        raise ValueError(\"alpha, rho must be > 0 and divisor >= 1\")\n    return (\n        make_divisible(c_in * alpha, divisor),\n        make_divisible(c_out * alpha, divisor),\n        max(1, int(round(h * rho))),\n        max(1, int(round(w * rho))),\n    )\n",
+  "explanation": "Aligning scaled channel counts to multiples of 8 keeps tensor cores and SIMD vector lanes utilized during mobile inference."
+}

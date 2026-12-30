@@ -1,0 +1,22 @@
+{
+  "title": "Confusion Matrix & Macro-F1",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/10-capstone-tabular-and-digit-classifier-in-pytorch/README.md",
+  "description": "Build a K x K confusion matrix and compute per-class precision, recall, F1, and macro-F1.",
+  "statement": "Implement `confusion_metrics(y_true, y_pred, num_classes)`:\n\n- `y_true`, `y_pred`: non-empty equal-length lists of integers in `[0, num_classes - 1]`.\n- Build `cm[true][pred]` of size `num_classes x num_classes`.\n- For each class `c`, compute `precision`, `recall`, and `f1 = 2 * p * r / (p + r)` (treat `0/0` as `0.0`).\n- Return `{\"matrix\": cm, \"per_class_f1\": f1s, \"macro_f1\": sum(f1s) / num_classes}`.\n- Raise `ValueError` on empty inputs, mismatched lengths, `num_classes < 2`, or out-of-range labels.\n\n**Example**\n\n```python\nconfusion_metrics([0, 1, 1], [0, 1, 0], 2)['macro_f1']  # 0.666666...\n```",
+  "starter": "def confusion_metrics(y_true, y_pred, num_classes):\n    ...\n",
+  "tests": [
+    "res = confusion_metrics([0, 1, 1], [0, 1, 0], 2)\nassert res['matrix'] == [[1, 0], [1, 1]]",
+    "assert abs(res['per_class_f1'][0] - 2/3) < 1e-12 and abs(res['per_class_f1'][1] - 2/3) < 1e-12",
+    "assert abs(res['macro_f1'] - 2/3) < 1e-12",
+    "res2 = confusion_metrics([0, 0], [0, 0], 3)\nassert res2['per_class_f1'] == [1.0, 0.0, 0.0] and abs(res2['macro_f1'] - 1/3) < 1e-12",
+    "try:\n    confusion_metrics([0], [2], 2)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "True positives for class `c` is `cm[c][c]`; predicted positives is column sum `sum(cm[r][c] for r in range(K))`; actual positives is row sum `sum(cm[c])`.",
+    "Guard against division by zero when a class has zero predictions or zero true samples."
+  ],
+  "solution": "def confusion_metrics(y_true, y_pred, num_classes):\n    if num_classes < 2 or not y_true or len(y_true) != len(y_pred):\n        raise ValueError(\"invalid inputs\")\n    cm = [[0] * num_classes for _ in range(num_classes)]\n    for yt, yp in zip(y_true, y_pred):\n        if not (0 <= yt < num_classes and 0 <= yp < num_classes):\n            raise ValueError(\"label out of range\")\n        cm[yt][yp] += 1\n    f1s = []\n    for c in range(num_classes):\n        tp = cm[c][c]\n        pred_pos = sum(cm[r][c] for r in range(num_classes))\n        true_pos = sum(cm[c])\n        p = tp / pred_pos if pred_pos > 0 else 0.0\n        r = tp / true_pos if true_pos > 0 else 0.0\n        f1s.append((2.0 * p * r / (p + r)) if (p + r) > 0 else 0.0)\n    return {\"matrix\": cm, \"per_class_f1\": f1s, \"macro_f1\": sum(f1s) / num_classes}\n",
+  "explanation": "Macro-F1 weights every class equally regardless of frequency, making it far more informative than raw accuracy on imbalanced tabular or digit datasets."
+}

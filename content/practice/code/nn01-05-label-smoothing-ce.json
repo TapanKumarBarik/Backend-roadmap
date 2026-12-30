@@ -1,0 +1,21 @@
+{
+  "title": "Label Smoothing Cross-Entropy Loss",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/05-regularization-dropout-weight-decay-label-smoothing/README.md",
+  "description": "Compute numerically stable cross-entropy loss with label smoothing for a single logit vector.",
+  "statement": "Implement `label_smoothing_ce(logits, target_idx, epsilon=0.1)`:\n\n- `logits`: non-empty list of floats of length `K >= 2`.\n- `target_idx`: integer in `[0, K - 1]`.\n- `epsilon`: float in `[0.0, 1.0]`.\n- Smoothed target distribution: `q[target_idx] = 1 - epsilon + epsilon / K`, and `q[i] = epsilon / K` for `i != target_idx`.\n- Compute log-probabilities using the log-sum-exp trick: `log_p[i] = (logits[i] - m) - log(sum(exp(z - m) for z in logits))` where `m = max(logits)`.\n- Return `-sum(q[i] * log_p[i] for i in range(K))`.\n- Raise `ValueError` on invalid `K`, `target_idx`, or `epsilon`.\n\n**Example**\n\n```python\nlabel_smoothing_ce([0.0, 0.0], 0, epsilon=0.1)  # 0.693147...\n```",
+  "starter": "import math\n\n\ndef label_smoothing_ce(logits, target_idx, epsilon=0.1):\n    ...\n",
+  "tests": [
+    "import math\nassert abs(label_smoothing_ce([0.0, 0.0], 0, epsilon=0.1) - math.log(2.0)) < 1e-12",
+    "loss_hard = label_smoothing_ce([2.0, 0.0], 0, epsilon=0.0)\nexpected = -(2.0 - math.log(math.exp(2.0) + 1.0))\nassert abs(loss_hard - expected) < 1e-12",
+    "loss_smooth = label_smoothing_ce([1000.0, 999.0], 0, epsilon=0.1)\nassert math.isfinite(loss_smooth) and loss_smooth > label_smoothing_ce([1000.0, 999.0], 0, epsilon=0.0)",
+    "try:\n    label_smoothing_ce([1.0], 0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Subtract `m = max(logits)` before calling `math.exp` to prevent overflow.",
+    "With `epsilon > 0`, the minimum possible loss is the entropy of `q`, not `0`."
+  ],
+  "solution": "import math\n\n\ndef label_smoothing_ce(logits, target_idx, epsilon=0.1):\n    k = len(logits)\n    if k < 2 or not (0 <= target_idx < k) or not (0.0 <= epsilon <= 1.0):\n        raise ValueError(\"invalid logits, target_idx, or epsilon\")\n    m = max(logits)\n    exps = [math.exp(float(z) - m) for z in logits]\n    log_z = math.log(sum(exps))\n    log_probs = [(float(z) - m) - log_z for z in logits]\n    base_q = epsilon / k\n    return -sum(\n        ((1.0 - epsilon + base_q) if i == target_idx else base_q) * lp\n        for i, lp in enumerate(log_probs)\n    )\n",
+  "explanation": "Label smoothing prevents the model from pushing target logits to infinity, acting as a regularizer that improves calibration and reduces overconfidence."
+}

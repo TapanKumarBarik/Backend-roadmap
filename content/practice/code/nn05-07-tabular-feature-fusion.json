@@ -1,0 +1,20 @@
+{
+  "title": "Tabular Numerical + Entity Embedding Fusion",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/05-graph-neural-networks-and-vision-transformers/07-tabular-deep-learning-entity-embeddings-and-ft-transformer/README.md",
+  "description": "Look up categorical entity embeddings and concatenate them with continuous numerical features.",
+  "statement": "Implement `fuse_tabular(num_feats, cat_indices, emb_tables)`:\n\n- `num_feats`: list of floats (may be empty).\n- `cat_indices`: list of integer category IDs.\n- `emb_tables`: list of embedding tables (each `[num_cats, emb_dim]`), with `len(emb_tables) == len(cat_indices)`.\n- Concatenate `[float(x) for x in num_feats]` followed by `emb_tables[i][cat_indices[i]]` for each `i`.\n- Raise `ValueError` if table counts mismatch or any category index is out of bounds.\n\n**Example**\n\n```python\nfuse_tabular([0.5, 1.0], [1], [[[0.1, 0.2], [0.3, 0.4]]])  # [0.5, 1.0, 0.3, 0.4]\n```",
+  "starter": "def fuse_tabular(num_feats, cat_indices, emb_tables):\n    ...\n",
+  "tests": [
+    "assert fuse_tabular([0.5, 1.0], [1], [[[0.1, 0.2], [0.3, 0.4]]]) == [0.5, 1.0, 0.3, 0.4]",
+    "assert fuse_tabular([], [0, 1], [[[1.0], [2.0]], [[3.0], [4.0]]]) == [1.0, 4.0]",
+    "try:\n    fuse_tabular([0.5], [2], [[[0.1], [0.2]]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Start with `out = [float(x) for x in num_feats]`.",
+    "For each `(idx, table)`, validate `0 <= idx < len(table)` and extend `out` with `[float(v) for v in table[idx]]`."
+  ],
+  "solution": "def fuse_tabular(num_feats, cat_indices, emb_tables):\n    if len(cat_indices) != len(emb_tables):\n        raise ValueError(\"cat_indices and emb_tables must have equal length\")\n    out = [float(x) for x in num_feats]\n    for idx, table in zip(cat_indices, emb_tables):\n        if not (0 <= idx < len(table)):\n            raise ValueError(\"category index out of bounds\")\n        out.extend(float(v) for v in table[idx])\n    return out\n",
+  "explanation": "Entity embeddings map high-cardinality categorical columns into dense vectors that concatenate cleanly with normalized numerical features for tabular MLPs."
+}

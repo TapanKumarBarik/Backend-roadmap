@@ -1,0 +1,20 @@
+{
+  "title": "Latent Diffusion Scale Normalization",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/08-latent-diffusion-and-score-matching-intuition/README.md",
+  "description": "Compute the global standard deviation of VAE latents and rescale them to unit variance.",
+  "statement": "Implement `normalize_latents(latents)`:\n\n- `latents`: non-empty list of numbers (e.g. flattened VAE latent codes) with non-zero variance.\n- Compute population mean `mu` and population std `std = sqrt(mean((z - mu)^2))`.\n- `scale_factor = 1.0 / std`.\n- Return `(scale_factor, [z * scale_factor for z in latents])` (note: latent diffusion scales by `1 / std` without subtracting `mu`, matching Stable Diffusion's `0.18215` convention).\n- Raise `ValueError` if `latents` is empty or `std == 0`.\n\n**Example**\n\n```python\nnormalize_latents([-2.0, 2.0])  # (0.5, [-1.0, 1.0])\n```",
+  "starter": "import math\n\n\ndef normalize_latents(latents):\n    ...\n",
+  "tests": [
+    "sf, scaled = normalize_latents([-2.0, 2.0])\nassert abs(sf - 0.5) < 1e-12 and scaled == [-1.0, 1.0]",
+    "sf2, scaled2 = normalize_latents([1.0, 3.0])\nassert abs(sf2 - 1.0) < 1e-12 and scaled2 == [1.0, 3.0]",
+    "try:\n    normalize_latents([5.0, 5.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Compute `mu = sum(latents) / len(latents)` first, then `var = sum((z - mu) ** 2 for z in latents) / len(latents)`.",
+    "Multiply each latent by `1.0 / math.sqrt(var)` without shifting by `mu`."
+  ],
+  "solution": "import math\n\n\ndef normalize_latents(latents):\n    if not latents:\n        raise ValueError(\"latents must be non-empty\")\n    vals = [float(z) for z in latents]\n    mu = sum(vals) / len(vals)\n    var = sum((z - mu) ** 2 for z in vals) / len(vals)\n    if var == 0.0:\n        raise ValueError(\"latents have zero variance\")\n    scale = 1.0 / math.sqrt(var)\n    return scale, [z * scale for z in vals]\n",
+  "explanation": "Scaling VAE latents by `1 / std` ensures the diffusion UNet sees unit-variance inputs matching its `N(0, I)` noise schedule."
+}

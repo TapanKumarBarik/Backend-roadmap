@@ -1,0 +1,22 @@
+{
+  "title": "Row-Major Tensor Strides & Flat Offset",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/06-pytorch-tensors-broadcasting-and-autograd/README.md",
+  "description": "Compute C-contiguous row-major strides for an N-D shape and map N-D indices to a 1D storage offset.",
+  "statement": "Implement two functions:\n\n- `compute_strides(shape)`: given a non-empty list/tuple of positive integers `shape`, return the row-major stride tuple (e.g. `(2, 3, 4)` -> `(12, 4, 1)`). Raise `ValueError` if `shape` is empty or any dim `<= 0`.\n- `flat_offset(indices, strides, shape, storage_offset=0)`: validate `len(indices) == len(strides) == len(shape)` and `0 <= indices[i] < shape[i]` (otherwise raise `ValueError`), then return `storage_offset + sum(idx * st for idx, st in zip(indices, strides))`.\n\n**Example**\n\n```python\ncompute_strides((2, 3, 4))             # (12, 4, 1)\nflat_offset((1, 2, 3), (12, 4, 1), (2, 3, 4))  # 23\n```",
+  "starter": "def compute_strides(shape):\n    ...\n\n\ndef flat_offset(indices, strides, shape, storage_offset=0):\n    ...\n",
+  "tests": [
+    "assert compute_strides((2, 3, 4)) == (12, 4, 1)",
+    "assert compute_strides((5,)) == (1,)",
+    "assert flat_offset((1, 2, 3), (12, 4, 1), (2, 3, 4)) == 23",
+    "assert flat_offset((0, 1), (4, 1), (2, 3), storage_offset=10) == 11",
+    "try:\n    flat_offset((2, 0), (3, 1), (2, 3))\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Walk `shape` from right to left: the last stride is `1`, and each preceding stride is `next_stride * next_dim`.",
+    "Remember to check `0 <= idx < dim` for every axis in `flat_offset`."
+  ],
+  "solution": "def compute_strides(shape):\n    if not shape or any(d <= 0 for d in shape):\n        raise ValueError(\"shape must be non-empty with positive dimensions\")\n    strides = [1] * len(shape)\n    for i in range(len(shape) - 2, -1, -1):\n        strides[i] = strides[i + 1] * shape[i + 1]\n    return tuple(strides)\n\n\ndef flat_offset(indices, strides, shape, storage_offset=0):\n    if not (len(indices) == len(strides) == len(shape)):\n        raise ValueError(\"indices, strides, and shape must have equal length\")\n    for idx, dim in zip(indices, shape):\n        if not (0 <= idx < dim):\n            raise ValueError(\"index out of bounds\")\n    return storage_offset + sum(idx * st for idx, st in zip(indices, strides))\n",
+  "explanation": "PyTorch views, transposes, and slices work in O(1) without copying memory by changing `shape`, `strides`, and `storage_offset` over the same 1D storage buffer."
+}

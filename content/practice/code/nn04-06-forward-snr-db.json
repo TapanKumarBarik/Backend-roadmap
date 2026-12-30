@@ -1,0 +1,20 @@
+{
+  "title": "Diffusion Signal-to-Noise Ratio (dB)",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/06-diffusion-models-forward-noise-and-reverse-denoising/README.md",
+  "description": "Compute linear SNR and log-SNR in decibels along a diffusion noise schedule.",
+  "statement": "Implement `diffusion_snr_db(alpha_bars)`:\n\n- `alpha_bars`: non-empty list of floats strictly in `(0.0, 1.0)`.\n- For each `ab` in `alpha_bars`, `snr = ab / (1.0 - ab)` and `snr_db = 10.0 * log10(snr)`.\n- Return `(snrs, snr_dbs)`. Raise `ValueError` if empty or any `ab` not in `(0, 1)`.\n\n**Example**\n\n```python\ndiffusion_snr_db([0.5, 0.9090909090909091])  # ([1.0, 10.0], [0.0, 10.0])\n```",
+  "starter": "import math\n\n\ndef diffusion_snr_db(alpha_bars):\n    ...\n",
+  "tests": [
+    "snrs, dbs = diffusion_snr_db([0.5, 10.0 / 11.0])\nassert abs(snrs[0] - 1.0) < 1e-12 and abs(dbs[0] - 0.0) < 1e-12",
+    "assert abs(snrs[1] - 10.0) < 1e-9 and abs(dbs[1] - 10.0) < 1e-9",
+    "try:\n    diffusion_snr_db([1.0])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Use `math.log10(snr)` multiplied by `10.0` for decibels.",
+    "At `alpha_bar = 0.5`, signal and noise variances are equal, so `SNR = 1.0` (`0 dB`)."
+  ],
+  "solution": "import math\n\n\ndef diffusion_snr_db(alpha_bars):\n    if not alpha_bars or any(not (0.0 < ab < 1.0) for ab in alpha_bars):\n        raise ValueError(\"alpha_bars must be non-empty with values strictly in (0, 1)\")\n    snrs = [float(ab) / (1.0 - float(ab)) for ab in alpha_bars]\n    dbs = [10.0 * math.log10(s) for s in snrs]\n    return snrs, dbs\n",
+  "explanation": "Log-SNR (`log(alpha_bar / (1 - alpha_bar))`) is the natural coordinate for comparing diffusion noise schedules across resolutions."
+}

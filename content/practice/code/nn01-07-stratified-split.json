@@ -1,0 +1,21 @@
+{
+  "title": "Stratified Train / Val / Test Index Split",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/07-nn-module-datasets-dataloaders-and-transforms/README.md",
+  "description": "Partition dataset indices into train, val, and test splits while preserving per-class proportions.",
+  "statement": "Implement `stratified_split(labels, train_ratio=0.7, val_ratio=0.15)`:\n\n- `labels`: non-empty list of class labels.\n- `train_ratio > 0`, `val_ratio >= 0`, `train_ratio + val_ratio < 1.0` (raise `ValueError` otherwise).\n- Group indices by class in order of appearance. For each class's index list `idxs` of length `n`:\n  - `n_train = int(n * train_ratio)`\n  - `n_val = int(n * val_ratio)`\n  - Assign `idxs[:n_train]` to `train`, `idxs[n_train:n_train + n_val]` to `val`, and `idxs[n_train + n_val:]` to `test`.\n- Return `(sorted(train), sorted(val), sorted(test))`.\n\n**Example**\n\n```python\nstratified_split([0, 0, 0, 0, 1, 1, 1, 1], 0.5, 0.25)  # ([0, 1, 4, 5], [2, 6], [3, 7])\n```",
+  "starter": "def stratified_split(labels, train_ratio=0.7, val_ratio=0.15):\n    ...\n",
+  "tests": [
+    "tr, va, te = stratified_split([0, 0, 0, 0, 1, 1, 1, 1], 0.5, 0.25)\nassert tr == [0, 1, 4, 5] and va == [2, 6] and te == [3, 7]",
+    "tr2, va2, te2 = stratified_split(['a', 'b', 'a', 'b'], 0.5, 0.0)\nassert tr2 == [0, 1] and va2 == [] and te2 == [2, 3]",
+    "all_idx = tr + va + te\nassert sorted(all_idx) == list(range(8))",
+    "try:\n    stratified_split([0, 1], 0.8, 0.3)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Use a dictionary `groups = {}` mapping each label to its list of indices.",
+    "Returning sorted index lists keeps the split deterministic and disjoint."
+  ],
+  "solution": "def stratified_split(labels, train_ratio=0.7, val_ratio=0.15):\n    if not labels or train_ratio <= 0 or val_ratio < 0 or train_ratio + val_ratio >= 1.0:\n        raise ValueError(\"invalid labels or split ratios\")\n    groups = {}\n    for idx, y in enumerate(labels):\n        groups.setdefault(y, []).append(idx)\n    train, val, test = [], [], []\n    for idxs in groups.values():\n        n = len(idxs)\n        n_train = int(n * train_ratio)\n        n_val = int(n * val_ratio)\n        train.extend(idxs[:n_train])\n        val.extend(idxs[n_train:n_train + n_val])\n        test.extend(idxs[n_train + n_val:])\n    return sorted(train), sorted(val), sorted(test)\n",
+  "explanation": "Stratified splitting ensures minority classes appear in train, validation, and test splits in the same proportion as the full dataset."
+}

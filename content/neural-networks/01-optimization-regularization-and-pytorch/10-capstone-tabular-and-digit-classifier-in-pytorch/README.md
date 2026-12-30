@@ -66,6 +66,8 @@ Trace one sample batch (`B = 4`) through the multimodal classifier's three branc
 > **CPU-Compatible Verification:** All stages of this capstone—multimodal dataset generation, Pre-LN residual training, TorchScript/ONNX export with `dynamic_axes`, and P50/P99 latency profiling—run end-to-end on a standard CPU.
 
 ### Required Deliverables
+
+**Starter Code:** [Download starter script](/downloads/neural-networks/capstone-01-pytorch-classifier-starter.py)
 1. **Multimodal Classifier & Frozen Buffers:** `MultimodalClassifier` with OOV-safe entity embeddings and persistent `mean`/`std` standardization buffers.
 2. **Training & Diagnostic Artifacts:** Deterministic training run (`torch.manual_seed(42)`), saved checkpoint, and train/validation loss & accuracy curves.
 3. **Exported Inference Graphs:** Validated TorchScript (`script`/`trace`) and ONNX model exported with `dynamic_axes` passing numerical parity (`max_abs_diff < 1e-5`) at both `batch_size = 1` and `batch_size = 32`.

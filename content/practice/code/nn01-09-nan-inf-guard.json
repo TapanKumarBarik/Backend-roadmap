@@ -1,0 +1,21 @@
+{
+  "title": "NaN / Inf Loss & Tensor Sanitizer",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/01-optimization-regularization-and-pytorch/09-debugging-neural-networks-dead-relus-and-nan-losses/README.md",
+  "description": "Scan a sequence of step losses for NaN or Inf values and report the first corrupted step.",
+  "statement": "Implement `scan_loss_history(losses)`:\n\n- `losses`: non-empty list of floats.\n- Return `(all_finite, nan_count, inf_count, first_bad_step)` where `first_bad_step` is the 0-based index of the first non-finite value (`None` if `all_finite` is `True`).\n- Raise `ValueError` if `losses` is empty.\n\n**Example**\n\n```python\nscan_loss_history([1.2, 0.8, float('nan'), float('inf')])  # (False, 1, 1, 2)\n```",
+  "starter": "import math\n\n\ndef scan_loss_history(losses):\n    ...\n",
+  "tests": [
+    "assert scan_loss_history([1.0, 0.5, 0.2]) == (True, 0, 0, None)",
+    "assert scan_loss_history([1.2, 0.8, float('nan'), float('inf')]) == (False, 1, 1, 2)",
+    "assert scan_loss_history([float('-inf'), 0.1]) == (False, 0, 1, 0)",
+    "try:\n    scan_loss_history([])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Use `math.isnan(x)` and `math.isinf(x)` to distinguish NaNs from +/-Inf.",
+    "Track `first_bad_step` the first time `not math.isfinite(x)` is seen."
+  ],
+  "solution": "import math\n\n\ndef scan_loss_history(losses):\n    if not losses:\n        raise ValueError(\"losses must be non-empty\")\n    nan_count = 0\n    inf_count = 0\n    first_bad = None\n    for idx, val in enumerate(losses):\n        v = float(val)\n        if math.isnan(v):\n            nan_count += 1\n            if first_bad is None:\n                first_bad = idx\n        elif math.isinf(v):\n            inf_count += 1\n            if first_bad is None:\n                first_bad = idx\n    return (first_bad is None), nan_count, inf_count, first_bad\n",
+  "explanation": "Catching the exact step where `inf` or `nan` first appears lets you inspect the preceding batch, learning rate, or gradient norm before weights are permanently corrupted."
+}

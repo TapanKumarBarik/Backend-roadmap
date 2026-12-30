@@ -1,0 +1,20 @@
+{
+  "title": "DDP Effective Batch Size & LR Scaling",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/06-neural-network-performance-and-deployment/02-distributed-data-parallel-ddp-and-gradient-accumulation/README.md",
+  "description": "Compute global effective batch size across DDP ranks and gradient accumulation, and scale the learning rate.",
+  "statement": "Implement `ddp_batch_and_lr(micro_batch, grad_accum, world_size, base_batch, base_lr, rule=\"linear\")`:\n\n- All integer/numeric arguments must be `> 0`, and `rule in (\"linear\", \"sqrt\")` (else `ValueError`).\n- `global_batch = micro_batch * grad_accum * world_size`\n- `ratio = global_batch / base_batch`\n- `scaled_lr = base_lr * ratio` if `rule == \"linear\"` else `base_lr * sqrt(ratio)`.\n- Return `(global_batch, scaled_lr)`.\n\n**Example**\n\n```python\nddp_batch_and_lr(16, 2, 4, 32, 1e-3, rule='linear')  # (128, 0.004)\n```",
+  "starter": "import math\n\n\ndef ddp_batch_and_lr(micro_batch, grad_accum, world_size, base_batch, base_lr, rule=\"linear\"):\n    ...\n",
+  "tests": [
+    "gb, lr = ddp_batch_and_lr(16, 2, 4, 32, 1e-3, rule='linear')\nassert gb == 128 and abs(lr - 0.004) < 1e-12",
+    "gb2, lr2 = ddp_batch_and_lr(16, 2, 4, 32, 1e-3, rule='sqrt')\nassert gb2 == 128 and abs(lr2 - 0.002) < 1e-12",
+    "try:\n    ddp_batch_and_lr(16, 2, 4, 32, 1e-3, rule='exp')\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "`global_batch` is the product of `micro_batch`, `grad_accum`, and `world_size`.",
+    "Linear scaling suits SGD; square-root scaling is often safer for Adam/AdamW."
+  ],
+  "solution": "import math\n\n\ndef ddp_batch_and_lr(micro_batch, grad_accum, world_size, base_batch, base_lr, rule=\"linear\"):\n    if any(v <= 0 for v in (micro_batch, grad_accum, world_size, base_batch, base_lr)) or rule not in (\"linear\", \"sqrt\"):\n        raise ValueError(\"invalid arguments\")\n    global_batch = int(micro_batch) * int(grad_accum) * int(world_size)\n    ratio = global_batch / float(base_batch)\n    scaled_lr = float(base_lr) * (ratio if rule == \"linear\" else math.sqrt(ratio))\n    return global_batch, scaled_lr\n",
+  "explanation": "Scaling from 1 GPU to `W` DDP GPUs with `G` accumulation steps multiplies effective batch size by `W * G`, requiring a proportional learning-rate adjustment."
+}

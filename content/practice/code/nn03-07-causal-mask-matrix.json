@@ -1,0 +1,21 @@
+{
+  "title": "Causal Lower-Triangular Attention Mask",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/07-self-attention-bridge-to-transformers/README.md",
+  "description": "Construct an additive causal attention mask matrix that blocks attending to future tokens.",
+  "statement": "Implement `causal_mask(seq_len, mask_value=-1e9)`:\n\n- `seq_len >= 1` (raise `ValueError` otherwise).\n- Return a `seq_len x seq_len` list of lists of floats where entry `[i][j]` is `0.0` if `j <= i` and `float(mask_value)` if `j > i`.\n\n**Example**\n\n```python\ncausal_mask(3, -1e9)  # [[0.0, -1e9, -1e9], [0.0, 0.0, -1e9], [0.0, 0.0, 0.0]]\n```",
+  "starter": "def causal_mask(seq_len, mask_value=-1e9):\n    ...\n",
+  "tests": [
+    "assert causal_mask(3, -1e9) == [[0.0, -1e9, -1e9], [0.0, 0.0, -1e9], [0.0, 0.0, 0.0]]",
+    "assert causal_mask(1) == [[0.0]]",
+    "m = causal_mask(2, float('-inf'))\nassert m[0][1] == float('-inf') and m[1][0] == 0.0",
+    "try:\n    causal_mask(0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Position `i` may attend to `j` only when `j <= i`.",
+    "Adding `mask_value` (e.g. `-1e9` or `-inf`) before softmax drives future attention weights to 0."
+  ],
+  "solution": "def causal_mask(seq_len, mask_value=-1e9):\n    if seq_len < 1:\n        raise ValueError(\"seq_len must be >= 1\")\n    mv = float(mask_value)\n    return [[0.0 if j <= i else mv for j in range(seq_len)] for i in range(seq_len)]\n",
+  "explanation": "Autoregressive decoders add a lower-triangular mask to attention logits so token `i` cannot peek at future tokens `j > i` during parallel training."
+}

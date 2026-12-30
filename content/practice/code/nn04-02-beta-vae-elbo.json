@@ -1,0 +1,20 @@
+{
+  "title": "Beta-VAE ELBO Loss",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization/README.md",
+  "description": "Compute MSE reconstruction loss, diagonal Gaussian KL divergence, and total Beta-VAE loss.",
+  "statement": "Implement `beta_vae_loss(x, x_recon, mu, logvar, beta=1.0)` for a single sample:\n\n- `x`, `x_recon`: non-empty equal-length lists of floats.\n- `mu`, `logvar`: non-empty equal-length lists of floats; `beta >= 0`.\n- `recon = sum((a - b) ** 2 for a, b in zip(x, x_recon)) / len(x)`\n- `kl = -0.5 * sum(1.0 + lv - m * m - exp(lv) for m, lv in zip(mu, logvar))`\n- Return `(recon + beta * kl, recon, kl)`.\n- Raise `ValueError` on empty inputs, mismatched lengths, or `beta < 0`.\n\n**Example**\n\n```python\nbeta_vae_loss([1.0, 0.0], [1.0, 0.0], [0.0], [0.0], beta=2.0)  # (0.0, 0.0, 0.0)\n```",
+  "starter": "import math\n\n\ndef beta_vae_loss(x, x_recon, mu, logvar, beta=1.0):\n    ...\n",
+  "tests": [
+    "assert beta_vae_loss([1.0, 0.0], [1.0, 0.0], [0.0], [0.0], beta=2.0) == (0.0, 0.0, 0.0)",
+    "tot, rec, kl = beta_vae_loss([1.0, 3.0], [1.0, 1.0], [1.0], [0.0], beta=4.0)\nassert abs(rec - 2.0) < 1e-12 and abs(kl - 0.5) < 1e-12 and abs(tot - 4.0) < 1e-12",
+    "try:\n    beta_vae_loss([1.0], [1.0], [0.0], [0.0], beta=-1.0)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "When `mu = 0` and `logvar = 0` (unit variance), KL divergence is `0.0`.",
+    "Beta-VAE weights the KL term by `beta` to trade reconstruction fidelity for latent disentanglement."
+  ],
+  "solution": "import math\n\n\ndef beta_vae_loss(x, x_recon, mu, logvar, beta=1.0):\n    if not x or len(x) != len(x_recon) or not mu or len(mu) != len(logvar) or beta < 0:\n        raise ValueError(\"invalid inputs\")\n    recon = sum((float(a) - float(b)) ** 2 for a, b in zip(x, x_recon)) / len(x)\n    kl = -0.5 * sum(1.0 + float(lv) - float(m) ** 2 - math.exp(float(lv)) for m, lv in zip(mu, logvar))\n    return recon + beta * kl, recon, kl\n",
+  "explanation": "Increasing `beta > 1` in a Beta-VAE encourages factorized, disentangled latent dimensions at the cost of slightly blurrier reconstructions."
+}

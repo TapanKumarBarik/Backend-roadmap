@@ -1,0 +1,21 @@
+{
+  "title": "Conv2d Parameter & MACs Counter",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "neural-networks/02-convolutional-neural-networks-and-vision/02-classic-cnns-lenet-alexnet-vgg/README.md",
+  "description": "Compute total learnable parameters and Multiply-Accumulate operations (MACs) for a 2D convolution layer.",
+  "statement": "Implement `conv2d_cost(in_c, out_c, kh, kw, out_h, out_w, groups=1, bias=True)`:\n\n- All integer dimensions must be `>= 1`, and `in_c % groups == 0` and `out_c % groups == 0` (raise `ValueError` otherwise).\n- `params = out_c * (in_c // groups) * kh * kw + (out_c if bias else 0)`\n- `macs = out_h * out_w * out_c * (in_c // groups) * kh * kw`\n- Return `(params, macs)`.\n\n**Example**\n\n```python\nconv2d_cost(3, 64, 3, 3, 224, 224)  # (1792, 86704128)\n```",
+  "starter": "def conv2d_cost(in_c, out_c, kh, kw, out_h, out_w, groups=1, bias=True):\n    ...\n",
+  "tests": [
+    "assert conv2d_cost(3, 64, 3, 3, 224, 224) == (1792, 86704128)",
+    "assert conv2d_cost(64, 64, 3, 3, 10, 10, groups=64, bias=False) == (576, 57600)",
+    "assert conv2d_cost(4, 8, 1, 1, 5, 5, bias=False) == (32, 800)",
+    "try:\n    conv2d_cost(3, 6, 3, 3, 10, 10, groups=2)\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Each output channel connects to `in_c // groups` input channels.",
+    "Bias adds 1 parameter per output channel (`out_c`) and is typically omitted from MACs."
+  ],
+  "solution": "def conv2d_cost(in_c, out_c, kh, kw, out_h, out_w, groups=1, bias=True):\n    if any(v < 1 for v in (in_c, out_c, kh, kw, out_h, out_w, groups)):\n        raise ValueError(\"all dimensions must be >= 1\")\n    if in_c % groups != 0 or out_c % groups != 0:\n        raise ValueError(\"in_c and out_c must be divisible by groups\")\n    weights = out_c * (in_c // groups) * kh * kw\n    params = weights + (out_c if bias else 0)\n    macs = out_h * out_w * weights\n    return params, macs\n",
+  "explanation": "Early conv layers have tiny parameter counts but huge MACs due to large spatial `H x W`, whereas deep layers have many parameters and smaller spatial maps."
+}

@@ -122,6 +122,8 @@ With a tiny 2-D slice $\mathbf{h}_{\text{graph}} = [0.8, -0.4]$ (strong ring sig
 > 3. **Stage 3 — Multimodal fusion (RGAT + ViT + Tabular):** Enable LayerNorm-aligned gated fusion with modality dropout ($p=0.15$) and verify that multimodal PR-AUC strictly exceeds both Stage 1 and Stage 2, including under missing-document ablation.
 
 ### Required Deliverables
+
+**Starter Code:** [Download starter script](/downloads/neural-networks/capstone-05-fraud-graph-vit-starter.py)
 1. **Staged Baselines Table:** Chronological test `PR-AUC`, `Recall@FPR=0.1%`, and P99 inference latency (ms) for Stage 1 (Graph-only RGAT), Stage 2 (Image-only ViT), and Stage 3 (Gated Multimodal).
 2. **Leakage & Missing-Modality Audit:** Point-in-time edge filter ($t_{\text{edge}} \le T_{\text{tx}}$) verification and missing-KYC-image ablation report.
 3. **Explainability Artifacts:** Top-attended RGAT edges ($\alpha_{ij}$) and ViT patch attention rollout for at least 3 true-positive syndicate cases.

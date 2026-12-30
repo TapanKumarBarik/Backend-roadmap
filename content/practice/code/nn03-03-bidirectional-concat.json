@@ -1,0 +1,20 @@
+{
+  "title": "Bidirectional RNN Output Concatenation",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "neural-networks/03-recurrent-networks-and-sequence-models/03-gru-bidirectional-rnns-and-stacked-layers/README.md",
+  "description": "Align a reverse-pass hidden state sequence with the forward pass and concatenate per-timestep vectors.",
+  "statement": "Implement `concat_bidirectional(fwd_states, bwd_states_reversed)`:\n\n- `fwd_states`: `[T, D]` list of forward hidden states for `t = 0 .. T-1`.\n- `bwd_states_reversed`: `[T, D]` list of backward hidden states collected in reverse time order `t = T-1 .. 0`.\n- Reverse `bwd_states_reversed` so it aligns with `t = 0 .. T-1`, then concatenate `fwd_states[t] + bwd_aligned[t]` for each `t` to return `[T, 2*D]`.\n- Raise `ValueError` if lengths differ or inputs are empty.\n\n**Example**\n\n```python\nconcat_bidirectional([[1, 2], [3, 4]], [[9, 8], [7, 6]])  # [[1, 2, 7, 6], [3, 4, 9, 8]]\n```",
+  "starter": "def concat_bidirectional(fwd_states, bwd_states_reversed):\n    ...\n",
+  "tests": [
+    "assert concat_bidirectional([[1, 2], [3, 4]], [[9, 8], [7, 6]]) == [[1, 2, 7, 6], [3, 4, 9, 8]]",
+    "assert concat_bidirectional([[5]], [[10]]) == [[5, 10]]",
+    "try:\n    concat_bidirectional([[1], [2]], [[3]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Use `reversed(bwd_states_reversed)` to align backward states to `t = 0 .. T-1`.",
+    "Concatenate each pair with `list(f) + list(b)`."
+  ],
+  "solution": "def concat_bidirectional(fwd_states, bwd_states_reversed):\n    if not fwd_states or len(fwd_states) != len(bwd_states_reversed):\n        raise ValueError(\"forward and backward state sequences must be non-empty and equal length\")\n    return [list(f) + list(b) for f, b in zip(fwd_states, reversed(bwd_states_reversed))]\n",
+  "explanation": "A bidirectional RNN runs one pass left-to-right and another right-to-left, so the backward states must be reversed before concatenating at each token position."
+}
