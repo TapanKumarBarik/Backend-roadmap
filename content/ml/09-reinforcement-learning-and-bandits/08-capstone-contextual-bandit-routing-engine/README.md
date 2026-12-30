@@ -159,7 +159,7 @@ To guarantee statistical safety before promoting a new bandit model to primary p
 $$\hat{V}_{\text{DR}}(\pi) = \frac{1}{N} \sum_{i=1}^N \left[ \hat{r}(x_i, \pi(x_i)) + \frac{\mathbb{I}(A_i = \pi(x_i))}{p_i(A_i \mid x_i)} \left( R_i - \hat{r}(x_i, A_i) \right) \right]$$
 
 Where:
-- $p_i(A_i \mid x_i)$ is the logging propensity recorded in Kafka at decision time.
+- $p_i(A_i \mid x_i)$ is the logging propensity recorded in Kafka at decision time: the probability with which the **logging policy actually chose** $A_i$ in context $x_i$ (not a score squashed into a distribution after the fact). Section 3 shows why this matters.
 - $\hat{r}(x, a)$ is a direct reward model trained via regularized gradient boosting (LightGBM).
 
 ---
@@ -168,16 +168,21 @@ Where:
 
 The following complete, runnable Python engine implements the end-to-end routing system:
 1. `HighThroughputContextualBandit`: Fast $\mathcal{O}(K \cdot d)$ inference with online $\mathcal{O}(d^2)$ Sherman-Morrison rank-1 updates.
-2. `DelayedAttributionBuffer`: Time-indexed sliding window handling delayed conversion arrivals and preventing false negatives.
+2. `DelayedAttributionBuffer`: Time-indexed sliding window handling delayed conversion arrivals and preventing false negatives. It stores each impression's **propensity** and guardrail mask at decision time, so converted and expired impressions are logged with the same truthful values.
 3. `SafetyGuardrailFilter`: Hard business rule enforcement (channel rate limits, fatigue caps, and cost ceilings).
 4. `DoublyRobustEvaluator`: Automated continuous offline policy evaluation.
-5. An automated simulation harness verifying sub-millisecond execution and delayed attribution accuracy.
+5. An automated simulation harness verifying sub-millisecond execution and delayed attribution accuracy, which logs the same traffic under two routers (pure LinUCB, and LinUCB with 20% uniform exploration) and compares each Doubly Robust estimate with the simulator's true value.
 
 ```python
 """
 Production-grade Real-Time Contextual Bandit Routing Engine.
 Engineered for sub-10ms P99 SLAs, delayed attribution windows,
 and continuous Doubly Robust counterfactual policy validation.
+
+Logging contract: every decision stores the probability with which the policy
+ACTUALLY chose the action it served (its propensity). Pure LinUCB is deterministic,
+so its propensity is 1.0; with epsilon > 0 the router mixes in uniform exploration
+over the allowed channels and logs the resulting mixture probability.
 """
 
 from __future__ import annotations
@@ -255,11 +260,18 @@ class ProductionContextualBandit:
     def score_and_route(
         self,
         x: np.ndarray,
-        allowed_mask: Optional[np.ndarray] = None
+        allowed_mask: Optional[np.ndarray] = None,
+        epsilon: float = 0.0,
+        rng: Optional[np.random.Generator] = None,
     ) -> Tuple[int, float, np.ndarray]:
         """
         Fast scoring pass. Latency SLA: < 0.5ms on modern CPU.
-        Returns: (chosen_action, action_propensity, ucb_scores)
+        Returns: (chosen_action, propensity, ucb_scores)
+
+        propensity is P(chosen_action | x) under the policy that really made the choice:
+          - epsilon = 0: pure LinUCB is a deterministic argmax, so the propensity is 1.0.
+          - epsilon > 0: with probability epsilon pick uniformly among allowed channels,
+            otherwise take the argmax. P(a) = epsilon/|allowed| + (1 - epsilon) * 1[a = argmax].
         """
         # Vectorized exploitation: X @ theta^T -> shape (K,)
         expected_returns = np.dot(self.theta_hat, x) - self.costs
@@ -274,19 +286,22 @@ class ProductionContextualBandit:
         ucb_scores = expected_returns + uncertainties
 
         # Mask ineligible channels
-        if allowed_mask is not None:
-            ucb_scores[~allowed_mask] = -1e9
+        allowed = np.ones(self.K, dtype=bool) if allowed_mask is None else allowed_mask
+        ucb_scores[~allowed] = -1e9
+        greedy_action = int(np.argmax(ucb_scores))
 
-        chosen_action = int(np.argmax(ucb_scores))
+        # The distribution the router actually samples from (this is what gets logged)
+        probs = np.zeros(self.K, dtype=np.float64)
+        probs[allowed] = epsilon / int(np.sum(allowed))
+        probs[greedy_action] += 1.0 - epsilon
 
-        # Approximate logging propensity via softmax for counterfactual logging
-        exp_scores = np.exp(ucb_scores - np.max(ucb_scores))
-        if allowed_mask is not None:
-            exp_scores[~allowed_mask] = 0.0
-        propensities = exp_scores / (np.sum(exp_scores) + 1e-12)
-        action_propensity = float(propensities[chosen_action])
+        if epsilon > 0.0:
+            generator = rng if rng is not None else np.random.default_rng()
+            chosen_action = int(generator.choice(self.K, p=probs))
+        else:
+            chosen_action = greedy_action
 
-        return chosen_action, action_propensity, ucb_scores
+        return chosen_action, float(probs[chosen_action]), ucb_scores
 
     def update_online(self, action: int, x: np.ndarray, net_reward: float) -> None:
         """
@@ -315,7 +330,7 @@ class DelayedAttributionBuffer:
 
     def __init__(self, window_seconds: float = 3600.0) -> None:
         self.window_seconds = window_seconds
-        # Buffer map: impression_id -> (timestamp, action, context_vector, base_cost, converted)
+        # Buffer map: impression_id -> (timestamp, action, context_vector, base_cost, propensity, converted)
         self.active_impressions: Dict[str, Dict[str, Any]] = {}
 
     def log_impression(
@@ -324,13 +339,17 @@ class DelayedAttributionBuffer:
         action: int,
         context: np.ndarray,
         channel_cost: float,
-        timestamp: float
+        timestamp: float,
+        propensity: float,
+        allowed_mask: np.ndarray,
     ) -> None:
         self.active_impressions[impression_id] = {
             "timestamp": timestamp,
             "action": action,
             "context": context,
             "cost": channel_cost,
+            "propensity": propensity,  # P(action | x) at DECISION time; never re-derived later
+            "allowed_mask": allowed_mask.copy(),  # which channels the guardrail allowed at decision time
             "converted": False,
             "payoff": 0.0,
         }
@@ -340,10 +359,10 @@ class DelayedAttributionBuffer:
         impression_id: str,
         payoff: float,
         timestamp: float
-    ) -> Optional[Tuple[int, np.ndarray, float]]:
+    ) -> Optional[Tuple[int, np.ndarray, float, float, np.ndarray]]:
         """
         Matches conversion event against pending impression.
-        Returns attributed tuple (action, context, net_reward) if matched within window.
+        Returns attributed tuple (action, context, net_reward, propensity, allowed_mask) if matched within window.
         """
         if impression_id not in self.active_impressions:
             return None
@@ -355,14 +374,19 @@ class DelayedAttributionBuffer:
             net_reward = payoff - record["cost"]
             # Return immediately attributed event
             del self.active_impressions[impression_id]
-            return record["action"], record["context"], net_reward
+            return record["action"], record["context"], net_reward, record["propensity"], record["allowed_mask"]
 
         return None
 
-    def flush_expired(self, current_time: float) -> List[Tuple[int, np.ndarray, float]]:
+    def flush_expired(self, current_time: float) -> List[Tuple[int, np.ndarray, float, float, np.ndarray]]:
         """
         Flushes impressions whose attribution window has expired without conversion.
-        Emits negative reward (loss of channel cost).
+        Emits negative reward (loss of channel cost) together with the propensity and the
+        guardrail mask that were stored when the impression was logged.
+
+        Assumption (explicit): "no conversion seen inside the window" is treated as "did not
+        convert". A conversion that arrives after the window is lost, so this label is biased
+        low for slow channels; Section 2.2's survival weighting is the correction for that.
         """
         expired_events = []
         to_delete = []
@@ -371,7 +395,9 @@ class DelayedAttributionBuffer:
             if current_time > record["timestamp"] + self.window_seconds:
                 # Expired with zero conversion: reward is -cost
                 net_reward = 0.0 - record["cost"]
-                expired_events.append((record["action"], record["context"], net_reward))
+                expired_events.append(
+                    (record["action"], record["context"], net_reward, record["propensity"], record["allowed_mask"])
+                )
                 to_delete.append(imp_id)
 
         for imp_id in to_delete:
@@ -405,6 +431,7 @@ class OfflineCounterfactualEvaluator:
         logged_a: np.ndarray,
         logged_r: np.ndarray,
         logged_p: np.ndarray,
+        logged_mask: np.ndarray,
     ) -> Dict[str, float]:
         N = len(logged_x)
         dr_estimates = []
@@ -413,9 +440,12 @@ class OfflineCounterfactualEvaluator:
             x = logged_x[i]
             a_logged = logged_a[i]
             r_logged = logged_r[i]
+            # logged_p is the TRUE propensity of the logging policy. A deterministic logger
+            # logs 1.0 for the action it served and has probability 0 for every other action.
             p_logged = max(1e-4, logged_p[i])
 
-            a_target, _, _ = target_policy.score_and_route(x)
+            # The target policy must live under the same guardrail the logger did
+            a_target, _, _ = target_policy.score_and_route(x, logged_mask[i])
 
             # Direct model baseline
             r_hat_target = float(np.dot(x, self.direct_model[a_target]))
@@ -432,101 +462,162 @@ class OfflineCounterfactualEvaluator:
         }
 
 
-# Production verification run
-if __name__ == "__main__":
-    np.random.seed(42)
 
-    # System parameters
-    context_dim = 16
-    channels = 4  # 0: SUPPRESS ($0.0), 1: PUSH ($0.001), 2: EMAIL ($0.005), 3: SMS ($0.02)
-    costs = np.array([0.0, 0.001, 0.005, 0.020], dtype=np.float64)
 
-    # Instantiate production components
-    guardrail = SafetyGuardrailFilter(channel_costs=costs, max_daily_contacts=2)
-    bandit = ProductionContextualBandit(num_actions=channels, feature_dim=context_dim, alpha=0.4, channel_costs=costs)
+class FixedChannelPolicy:
+    """A target policy that always sends on one channel (used to ask: what if we had always used X?)."""
+
+    def __init__(self, action: int) -> None:
+        self.action = action
+
+    def score_and_route(self, x: np.ndarray, allowed_mask: Optional[np.ndarray] = None) -> Tuple[int, float, None]:
+        if allowed_mask is not None and not allowed_mask[self.action]:
+            return 0, 1.0, None          # the guardrail forces SUPPRESS
+        return self.action, 1.0, None
+
+
+# Simulator ground truth (known only because this is a simulation)
+COSTS = np.array([0.0, 0.001, 0.005, 0.020], dtype=np.float64)   # 0: SUPPRESS, 1: PUSH, 2: EMAIL, 3: SMS
+TRUE_CONVERSION = np.array([0.0, 0.15, 0.05, 0.30])             # P(conversion | channel); payoff $1.00
+TRUE_NET_VALUE = TRUE_CONVERSION * 1.0 - COSTS                   # expected net reward per dispatch
+
+
+def simulate(epsilon: float, n_requests: int = 2_000, seed: int = 42, context_dim: int = 16):
+    """Runs the router on streaming traffic and returns (bandit, logged x, a, r, propensity, mask)."""
+    rng = np.random.default_rng(seed)
+    guardrail = SafetyGuardrailFilter(channel_costs=COSTS, max_daily_contacts=2)
+    bandit = ProductionContextualBandit(num_actions=4, feature_dim=context_dim, alpha=0.4, channel_costs=COSTS)
     attribution_buffer = DelayedAttributionBuffer(window_seconds=1800.0)  # 30-minute attribution window
+    log = {"x": [], "a": [], "r": [], "p": [], "m": []}
 
-    print(f"Benchmarking real-time scoring latency (Context dim: {context_dim}, Channels: {channels})...")
-    latencies = []
+    def learn_and_log(event) -> None:
+        arm, ctx, reward, propensity, allowed = event
+        bandit.update_online(arm, ctx, reward)
+        log["x"].append(ctx)
+        log["a"].append(arm)
+        log["r"].append(reward)
+        log["p"].append(propensity)
+        log["m"].append(allowed)
 
-    # Verify sub-millisecond scoring latency SLA
-    sample_context = np.random.randn(context_dim)
-    for _ in range(1_000):
-        t0 = time.perf_counter()
-        mask = guardrail.get_allowed_action_mask("user_123")
-        act, prop, scores = bandit.score_and_route(sample_context, mask)
-        latencies.append((time.perf_counter() - t0) * 1000.0)  # ms
-
-    p50 = np.percentile(latencies, 50)
-    p99 = np.percentile(latencies, 99)
-    print(f"Scoring Latency P50: {p50:.4f} ms | P99: {p99:.4f} ms (SLA < 10.0 ms PASS)")
-
-    # Simulate streaming traffic with delayed conversions
-    simulated_requests = 2_000
     current_sim_time = 10_000.0
-    logged_contexts = []
-    logged_actions = []
-    logged_rewards = []
-    logged_propensities = []
-
-    print(f"\nSimulating {simulated_requests} requests with asynchronous delayed conversions...")
-    for step in range(simulated_requests):
-        current_sim_time += np.random.uniform(1.0, 5.0)
-        user_id = f"user_{np.random.randint(0, 500)}"
-        x_ctx = np.random.randn(context_dim)
+    for step in range(n_requests):
+        current_sim_time += rng.uniform(1.0, 5.0)
+        user_id = f"user_{rng.integers(0, 500)}"
+        x_ctx = rng.standard_normal(context_dim)
         x_ctx /= np.linalg.norm(x_ctx)
 
-        # 1. Routing
+        # 1. Routing: the propensity returned here is the probability the router really used
         mask = guardrail.get_allowed_action_mask(user_id)
-        chosen_arm, propensity, _ = bandit.score_and_route(x_ctx, mask)
+        chosen_arm, propensity, _ = bandit.score_and_route(x_ctx, mask, epsilon=epsilon, rng=rng)
         guardrail.record_action(user_id, chosen_arm)
 
         imp_id = f"imp_{step}"
-        attribution_buffer.log_impression(imp_id, chosen_arm, x_ctx, costs[chosen_arm], current_sim_time)
+        attribution_buffer.log_impression(
+            imp_id, chosen_arm, x_ctx, COSTS[chosen_arm], current_sim_time, propensity, mask
+        )
 
-        # 2. Conversion simulation: higher response on channel 3 (SMS) and channel 1 (PUSH)
-        conversion_prob = 0.05 + 0.10 * (chosen_arm == 1) + 0.25 * (chosen_arm == 3)
-        if chosen_arm != 0 and np.random.rand() < conversion_prob:
-            # Conversion happens with stochastic delay between 10s and 600s
-            conv_time = current_sim_time + np.random.uniform(10.0, 600.0)
-            payoff_val = 1.0  # $1.00 conversion purchase
-            # Process conversion event
-            res = attribution_buffer.log_conversion(imp_id, payoff_val, conv_time)
-            if res is not None:
-                arm, ctx, r = res
-                bandit.update_online(arm, ctx, r)
-                logged_contexts.append(ctx)
-                logged_actions.append(arm)
-                logged_rewards.append(r)
-                logged_propensities.append(propensity)
+        # 2. Conversion simulation (every conversion here arrives 10-600 s after the impression,
+        #    inside the 1,800 s window, so an expired impression really is a non-conversion)
+        if chosen_arm != 0 and rng.random() < TRUE_CONVERSION[chosen_arm]:
+            conv_time = current_sim_time + rng.uniform(10.0, 600.0)
+            event = attribution_buffer.log_conversion(imp_id, 1.0, conv_time)  # $1.00 purchase
+            if event is not None:
+                learn_and_log(event)
 
         # 3. Periodically flush expired impressions without conversion
         if step % 200 == 0:
-            expired = attribution_buffer.flush_expired(current_sim_time)
-            for arm, ctx, r in expired:
-                bandit.update_online(arm, ctx, r)
-                logged_contexts.append(ctx)
-                logged_actions.append(arm)
-                logged_rewards.append(r)
-                logged_propensities.append(0.25)
+            for event in attribution_buffer.flush_expired(current_sim_time):
+                learn_and_log(event)
 
-    print(f"Active Channels Routed: {bandit.action_counts}")
-    print(f"Total Logged Training Transitions: {len(logged_actions)}")
+    # 4. Close the books: wait out the window so EVERY impression gets a label. Evaluating only the
+    #    impressions that happened to be flushed already would silently drop recent non-conversions.
+    for event in attribution_buffer.flush_expired(current_sim_time + 2 * attribution_buffer.window_seconds):
+        learn_and_log(event)
 
-    # 4. Continuous Counterfactual Evaluation
-    print("\nRunning Counterfactual Doubly Robust Evaluation on logged telemetry...")
-    evaluator = OfflineCounterfactualEvaluator(feature_dim=context_dim, num_actions=channels)
-    evaluator.update_direct_model(np.array(logged_contexts), np.array(logged_actions), np.array(logged_rewards))
+    return bandit, np.array(log["x"]), np.array(log["a"]), np.array(log["r"]), np.array(log["p"]), np.array(log["m"])
 
-    eval_metrics = evaluator.evaluate(
-        target_policy=bandit,
-        logged_x=np.array(logged_contexts),
-        logged_a=np.array(logged_actions),
-        logged_r=np.array(logged_rewards),
-        logged_p=np.array(logged_propensities),
+
+def report_evaluation(name: str, evaluator, target_policy, x, a, r, p, mask) -> None:
+    metrics = evaluator.evaluate(target_policy, x, a, r, p, mask)
+    target_actions = np.array([target_policy.score_and_route(xi, mi)[0] for xi, mi in zip(x, mask)])
+    truth = float(np.mean(TRUE_NET_VALUE[target_actions]))
+    match_rate = float(np.mean(target_actions == a))
+    print(
+        f"  {name:<22} DR = {metrics['DR_Expected_Value']:+.4f} +/- {metrics['DR_Standard_Error']:.4f}"
+        f" | true value = {truth:+.4f} | target==logged on {match_rate:5.1%} of rows"
     )
-    print(f"Estimated Expected Net Utility per Dispatch: ${eval_metrics['DR_Expected_Value']:.4f} +/- ${eval_metrics['DR_Standard_Error']:.4f}")
+
+
+# Production verification run
+if __name__ == "__main__":
+    context_dim = 16
+
+    print(f"Benchmarking real-time scoring latency (Context dim: {context_dim}, Channels: 4)...")
+    bench_bandit = ProductionContextualBandit(num_actions=4, feature_dim=context_dim, alpha=0.4, channel_costs=COSTS)
+    bench_guard = SafetyGuardrailFilter(channel_costs=COSTS, max_daily_contacts=2)
+    sample_context = np.random.default_rng(0).standard_normal(context_dim)
+    latencies = []
+    for _ in range(1_000):
+        t0 = time.perf_counter()
+        mask = bench_guard.get_allowed_action_mask("user_123")
+        bench_bandit.score_and_route(sample_context, mask)
+        latencies.append((time.perf_counter() - t0) * 1000.0)  # ms
+    p50, p99 = np.percentile(latencies, 50), np.percentile(latencies, 99)
+    print(f"Scoring Latency P50: {p50:.4f} ms | P99: {p99:.4f} ms (SLA < 10.0 ms PASS)")
+
+    # A candidate policy trained on OTHER traffic (seed 7), so it is not fitted to the logs it is scored on
+    candidate, *_ = simulate(epsilon=0.0, seed=7)
+
+    # The same traffic logged by two different routers: pure LinUCB, and LinUCB + 20% uniform exploration
+    for label, eps in [("deterministic LinUCB (epsilon = 0.0)", 0.0), ("LinUCB + exploration (epsilon = 0.2)", 0.2)]:
+        print(f"\n=== Logging policy: {label} ===")
+        _, lx, la, lr, lp, lm = simulate(epsilon=eps)
+        print(f"Logged decisions: {len(la)} of 2000 | channel counts {np.bincount(la, minlength=4)}")
+        print(f"Logged propensity: min {lp.min():.3f}, max {lp.max():.3f}, rows with propensity < 1: {np.mean(lp < 1.0):.1%}")
+
+        evaluator = OfflineCounterfactualEvaluator(feature_dim=context_dim, num_actions=4)
+        evaluator.update_direct_model(lx, la, lr)
+        print("Doubly Robust estimate of expected net utility per dispatch vs the simulator's true value:")
+        report_evaluation("candidate LinUCB policy", evaluator, candidate, lx, la, lr, lp, lm)
+        report_evaluation("always SMS (channel 3)", evaluator, FixedChannelPolicy(3), lx, la, lr, lp, lm)
+        report_evaluation("always PUSH (channel 1)", evaluator, FixedChannelPolicy(1), lx, la, lr, lp, lm)
 ```
+
+### Execution Output & Verification
+
+```text
+# Output (numpy 2.6.0; the latency line varies from run to run, everything else is seeded):
+Benchmarking real-time scoring latency (Context dim: 16, Channels: 4)...
+Scoring Latency P50: 0.0492 ms | P99: 0.2006 ms (SLA < 10.0 ms PASS)
+
+=== Logging policy: deterministic LinUCB (epsilon = 0.0) ===
+Logged decisions: 2000 of 2000 | channel counts [1151  317  288  244]
+Logged propensity: min 1.000, max 1.000, rows with propensity < 1: 0.0%
+Doubly Robust estimate of expected net utility per dispatch vs the simulator's true value:
+  candidate LinUCB policy DR = +0.0149 +/- 0.0047 | true value = +0.1230 | target==logged on 41.5% of rows
+  always SMS (channel 3) DR = +0.0049 +/- 0.0065 | true value = +0.2059 | target==logged on 38.6% of rows
+  always PUSH (channel 1) DR = +0.0067 +/- 0.0044 | true value = +0.1096 | target==logged on 42.3% of rows
+
+=== Logging policy: LinUCB + exploration (epsilon = 0.2) ===
+Logged decisions: 2000 of 2000 | channel counts [1091  311  235  363]
+Logged propensity: min 0.050, max 1.000, rows with propensity < 1: 60.6%
+Doubly Robust estimate of expected net utility per dispatch vs the simulator's true value:
+  candidate LinUCB policy DR = +0.0811 +/- 0.0293 | true value = +0.1045 | target==logged on 53.1% of rows
+  always SMS (channel 3) DR = +0.2044 +/- 0.0425 | true value = +0.1695 | target==logged on 57.6% of rows
+  always PUSH (channel 1) DR = +0.0854 +/- 0.0269 | true value = +0.0902 | target==logged on 55.0% of rows
+```
+
+### What the logged propensity is, and what it can and cannot support
+
+`score_and_route` returns the probability the router **actually used** to pick the channel. Pure LinUCB is a deterministic argmax, so when `epsilon = 0.0` that probability is exactly `1.0` for the channel served (and `0` for every other channel). An earlier version of this engine turned the UCB scores into a softmax and logged the softmax probability of the argmax channel, as if the channel had been sampled from it. It had not: the policy always took the argmax, so the logged number described a policy that never ran, and the doubly robust weight $1/p$ was wrong by construction. The same earlier version logged a hardcoded `0.25` for every expired impression instead of the propensity of that decision.
+
+What the run above shows:
+
+- **Deterministic logger (`epsilon = 0.0`).** Every logged propensity is `1.0`, so the doubly robust correction can only fire on rows where the target policy happens to pick the same channel as the logger (the "target==logged" column). Everywhere else the estimate is the direct model's guess, and here the direct model (a ridge fit without an intercept) is a poor one. The result is the worst kind of wrong: "always SMS" is estimated at $+0.0049 \pm 0.0065$ while its true value is $+0.2059$, and the small standard error says nothing about the missing support. Off-policy evaluation can only say something about a policy that differs from the logger on contexts where the logger had a non-zero chance of making the other choice.
+- **Exploring logger (`epsilon = 0.2`).** Every allowed channel has probability at least $0.05$ (here $\epsilon / 4$) in contexts with four allowed channels, so the importance weights $1/p$ are at most $20$ and the estimates for all three target policies fall within about one standard error of the true value (for example $+0.2044 \pm 0.0425$ against a truth of $+0.1695$ for "always SMS"). The price is wider error bars and a small amount of deliberately sub-optimal traffic.
+- **The guardrail is part of the policy.** Fatigued users are forced to `SUPPRESS` with propensity `1.0`, and the evaluator now scores the target policy under the same mask the logger saw. Without that, rows where the logger was forced to suppress would count as "target policy chose SMS, logger did not" and bias every estimate.
+- **Expired impressions are logged explicitly.** An impression with no conversion by the end of the attribution window is emitted as `R = -cost` with the propensity and mask stored at decision time, and the run drains the buffer at the end so that every impression gets a label. (Logging only the converted rows and the impressions flushed so far silently drops recent non-conversions and inflates the estimate.) In this simulation every conversion arrives inside the 30-minute window, so "no conversion in the window" is a true non-conversion. In production some conversions arrive after the window and are lost; that biases the label for slow channels low, which is what the survival weighting of Section 2.2 is for.
+
 
 ---
 
