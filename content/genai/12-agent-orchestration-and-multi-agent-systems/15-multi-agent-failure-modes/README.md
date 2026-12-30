@@ -413,6 +413,8 @@ blocked connection attempts: 0
 
 **Reading.** With no budget the planner made 341, 5,461 and 2,047 calls for (b = 4, d = 4), (b = 4, d = 6) and (b = 2, d = 10), matching the sum of b to the power i. A budget of 30 calls stopped the spending at 30, and left 20 of 256 leaves done: the depth-first walk spent the budget on the first branches. A depth limit of 2 stopped it at 21 calls and **no leaf was ever done**, because all the real work happens at the bottom of the tree and every call there was refused. The last row combines a call budget with a depth limit on a depth-6 tree and also finished no work. **A cap makes the cost bounded and says nothing about whether you still get an answer.** Lab step 2 compares three ways of handling the refusal.
 
+<!-- play: genai-ma-spawn -->
+
 ### Program 5: two failures on a real small model
 
 This program loads **Qwen2.5-1.5B-Instruct** on the CPU with greedy decoding and does two experiments. All tools and prompts are made up for this lesson.

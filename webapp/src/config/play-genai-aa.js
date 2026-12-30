@@ -1,4 +1,4 @@
-// The words of four pieces of the Agent Orchestration and Multi-Agent Systems track, lessons 08 to 16 (lib/play/widgets/genaiMa{Board,Vote,Shapes,Fanout}.js, group "genaiaa"): one lost flag and the
+// The words of four pieces of the Agent Orchestration and Multi-Agent Systems track, lessons 08 to 16 (lib/play/widgets/genaiMa{Board,Vote,Shapes,Spawn}.js, group "genaiaa"): one lost flag and the
 // three write rules of a shared board, what a majority of n calls buys, the cost of seven orchestration shapes, and a planner that spawns planners under a budget. Loaded with the piece, never from the
 // first-page bundle. Every figure a piece shows is the lesson's own printed output, a recorded run labelled as one, or computed in the piece; none is written here.
 
@@ -93,5 +93,31 @@ export const PLAY_GENAI_AA = {
     growthHead: ['Shape', ...[2, 4, 8, 16, 32].map((k) => `k = ${k}`)],
     growthNote: 'Under each total, x and the ratio of it to the total before it. A linear design would show x 2.00 every time; fan-out and orchestrator-workers approach it from below, and the designs that re-read a shared history approach x 4.00, which is what quadratic means.',
     ratio: (r) => `x ${r}`
+  },
+  spawn: {
+    toy: 'Program 4 and Lab step 2 of lesson 15: a scripted planner that always splits its task into b parts until depth d, every call paid from a shared ledger first, walked depth-first as the lesson does. No model is involved and nothing is random, so every figure is computed here. A real planner would not always split; the lesson shows the states are reachable and what a guard does, not how often a real model gets there.',
+    bLabel: 'Parts each agent splits its task into (b)',
+    dLabel: 'Depth of the tree (d)',
+    callsLabel: 'Most calls the ledger allows',
+    depthLabel: 'Deepest level the ledger allows',
+    none: 'no limit',
+    strategyLabel: 'What an agent does when the ledger refuses',
+    strategies: { refuse: 'Refuse: return nothing', degrade: 'Degrade: do the work in one coarse step', share: 'Share: hand each child an equal part of what is left' },
+    shareNote: 'With sharing, the total budget is the call limit and the depth limit is not used.',
+    statusNone: (b, d, calls) => `b = ${b}, d = ${d}, no limit: ${calls} calls, the sum of ${b} to the power i for i up to ${d}, and every one of the ${(b ** d).toLocaleString('en-US')} smallest pieces is done.`,
+    status: (r, limits) => `b = ${r.b}, d = ${r.d}, ${limits}: ${r.calls} calls paid, ${r.leaves} leaves${r.wanted ? ` for ${r.wanted.toLocaleString('en-US')} pieces` : ''}, ${r.refused} refused, ${r.pct} percent of the task answered.`,
+    leavesZero: ' No leaf did any work: the real work is at the bottom of the tree and every call there was refused. A cap bounds the cost and says nothing about whether you still get an answer.',
+    leavesSome: ' The depth-first walk spent the calls on the first branches.',
+    leavesAll: ' Everything was answered, some of it coarsely.',
+    limitsText: (maxCalls, maxDepth, strategy) => [maxCalls ? (strategy === 'share' ? `a budget of ${maxCalls} shared down the tree` : `at most ${maxCalls} calls`) : null, maxDepth && strategy !== 'share' ? `no deeper than level ${maxDepth}` : null].filter(Boolean).join(' and '),
+    factsTitle: 'The result',
+    factCalls: 'Calls paid',
+    factLeaves: 'Leaves that did the work',
+    factRefused: 'Calls refused',
+    factCoverage: 'Share of the task answered',
+    byDepth: 'Calls paid at each depth',
+    rowsTitle: 'The lesson\'s rows, computed here: press one to load it',
+    rowsHead: ['Setting', 'Calls', 'Leaves', 'Refused', 'Answered'],
+    rowsNote: 'Program 4 prints the first six rows (calls, leaves done, refusals) and Lab step 2 the last six (calls and coverage). Coverage counts a coarse leaf as answering every piece below it, so read it as "nothing was left unanswered", not "nothing was lost". The unbounded planner needed 341 calls for full detail.'
   }
 };
