@@ -59,8 +59,11 @@ flowchart TD
     G2 --> G3["Gate 3: Guardrail Metrics<br/>Latency, refunds, crashes (BH-FDR)"]
     G3 --> G4["Gate 4: Robustness & Segments<br/>Outlier Winsorization, Simpson's Paradox"]
     G4 --> G5["Gate 5: Bayesian Risk Check<br/>P(T > C) & Expected Loss"]
-    G5 --> Dec{"Ship / Iterate / Rollback"}
+    G5 --> G6{"Gate 6: Decision<br/>CI vs MPE, guardrails, risk"}
+    G6 --> Dec["Ship / Iterate / Rollback"]
 ```
+
+The program in the "Try It Live" section implements these same six gates in the same order, and prints one line per gate.
 
 ---
 
@@ -91,9 +94,13 @@ Notice Treatment wins in **both** Mobile ($2.2\% > 2.0\%$) and Desktop ($10.5\% 
 > [!pitfall]
 > **Confusing Statistical Significance with Practical Significance:** With $n = 5{,}000{,}000$ users per variant, a $+0.01\%$ conversion lift can have $p = 0.0001$ while generating less revenue than the engineering maintenance cost of the model. Always compare the 95% CI against the **Minimum Practical Effect** ($\text{MPE}$).
 
-### Gate 5: Bayesian Expected Loss & Final Decision Matrix
+### Gate 5: Bayesian Expected Loss
+Approximate the posterior of the effect with a Normal centred on the CUPED estimate, draw from it, and report $P(T > C)$ and the expected loss $\mathbb{E}[\max(\mu_C - \mu_T, 0)]$: the average amount you lose, per user, if you ship and Control was in fact better.
 
-| Primary CI | Guardrails | Bayesian Expected Loss | Decision |
+### Gate 6: Final Decision Matrix
+Combine the earlier gates. Ship only when every one of them passes; a failed guardrail (Gate 3) means rollback or fix, and anything else means iterate.
+
+| Primary CI (Gate 2) | Guardrails (Gate 3) and robustness (Gate 4) | Expected Loss (Gate 5) | Decision |
 | :--- | :--- | :--- | :--- |
 | Lower bound $> \text{MPE}$ | All pass | $< \epsilon$ | **Ship to 100%** |
 | Contains $0$ or $< \text{MPE}$ | Pass | Moderate | **Iterate / Increase power** |
@@ -120,7 +127,7 @@ Notice Treatment wins in **both** Mobile ($2.2\% > 2.0\%$) and Desktop ($10.5\% 
 
 ### Try It Live (Browser Python)
 
-Run this complete pure-Python end-to-end experiment analyzer on simulated user-level A/B data (including pre-experiment spend for CUPED, skewed revenue, and a guardrail check):
+Run this complete pure-Python analyzer. It runs all six gates, in the order of the diagram, on simulated user-level A/B data: pre-experiment spend for CUPED, a device split for the Simpson check, four simulated guardrail metrics, and a final decision against a Minimum Practical Effect of $0.50 per user. The data are simulated, with a planted true lift of $1.80 per user, so you can see what each gate does.
 
 ```python
 import math
@@ -128,52 +135,140 @@ import random
 import statistics
 
 random.seed(2026)
+Z95 = 1.96
+MPE = 0.50          # minimum practical effect, dollars per user
+EPS = 0.05          # largest expected loss we accept, dollars per user
+WHALE = None        # set to 5000.0 to plant one whale order in Treatment
 
-# Simulate 1,500 Control and 1,510 Treatment users with pre-experiment spend X
+
+def p_two_sided(z):
+    return math.erfc(abs(z) / math.sqrt(2.0))
+
+
+def ci(est, se):
+    return est - Z95 * se, est + Z95 * se
+
+
+def welch(a, b):
+    """Difference of means b - a with its standard error."""
+    d = statistics.mean(b) - statistics.mean(a)
+    se = math.sqrt(statistics.variance(a) / len(a) + statistics.variance(b) / len(b))
+    return d, se
+
+
+def winsorize(values, pct=0.995):
+    cap = sorted(values)[int(pct * len(values)) - 1]
+    return [min(v, cap) for v in values]
+
+
+# ---- Simulate 1,500 Control and 1,510 Treatment users -------------------------
 n_c, n_t = 1500, 1510
-x_c = [max(0.0, random.gauss(40, 12)) for _ in range(n_c)]
+x_c = [max(0.0, random.gauss(40, 12)) for _ in range(n_c)]   # pre-experiment spend
 x_t = [max(0.0, random.gauss(40, 12)) for _ in range(n_t)]
+y_c = [0.75 * x + random.gauss(0, 10) for x in x_c]            # post spend
+y_t = [1.80 + 0.75 * x + random.gauss(0, 10) for x in x_t]     # true lift +$1.80
+if WHALE:
+    y_t[0] += WHALE
+dev_c = ["mobile" if random.random() < 0.6 else "desktop" for _ in range(n_c)]
+dev_t = ["mobile" if random.random() < 0.6 else "desktop" for _ in range(n_t)]
 
-# Post-experiment spend Y: true lift = +$1.80 + 0.75*X + noise
-y_c = [0.75 * x + random.gauss(0, 10) for x in x_c]
-y_t = [1.80 + 0.75 * x + random.gauss(0, 10) for x in x_t]
-
-# Gate 1: SRM check (50/50)
+# ---- Gate 1: integrity (SRM and pre-experiment balance) -----------------------
 tot = n_c + n_t
 chi2 = (n_c - tot / 2) ** 2 / (tot / 2) + (n_t - tot / 2) ** 2 / (tot / 2)
 p_srm = math.erfc(math.sqrt(chi2 / 2.0))
-print(f"[Gate 1] SRM: n_c={n_c}, n_t={n_t}, chi2={chi2:.3f}, p={p_srm:.3f} -> {'PASS' if p_srm >= 0.001 else 'FAIL'}")
+d_aa, se_aa = welch(x_c, x_t)
+p_aa = p_two_sided(d_aa / se_aa)
+g1 = p_srm >= 0.001 and p_aa > 0.05
+print(f"[Gate 1] SRM chi2={chi2:.3f} p={p_srm:.3f} | pre-spend gap ${d_aa:+.2f} p={p_aa:.3f} -> {'PASS' if g1 else 'FAIL'}")
+if not g1:
+    raise SystemExit("STOP: debug assignment before reading any metric")
 
-# Gate 2: CUPED Primary Metric
-x_all = x_c + x_t
-y_all = y_c + y_t
+# ---- Gate 2: primary metric, CUPED, checked with a bootstrap -------------------
+x_all, y_all = x_c + x_t, y_c + y_t
 mx, my = statistics.mean(x_all), statistics.mean(y_all)
-cov_xy = sum((x - mx) * (y - my) for x, y in zip(x_all, y_all)) / (tot - 1)
-theta = cov_xy / statistics.variance(x_all)
-
+theta = sum((x - mx) * (y - my) for x, y in zip(x_all, y_all)) / (tot - 1) / statistics.variance(x_all)
 yc_cup = [y - theta * (x - mx) for x, y in zip(x_c, y_c)]
 yt_cup = [y - theta * (x - mx) for x, y in zip(x_t, y_t)]
+ate, se = welch(yc_cup, yt_cup)
+lo, hi = ci(ate, se)
+boot = sorted(
+    statistics.mean(random.choices(yt_cup, k=n_t)) - statistics.mean(random.choices(yc_cup, k=n_c))
+    for _ in range(1000)
+)
+print(f"[Gate 2] CUPED ATE ${ate:+.2f} | 95% CI [${lo:.2f}, ${hi:.2f}] | p={p_two_sided(ate / se):.1e} | bootstrap CI [${boot[25]:.2f}, ${boot[975]:.2f}]")
+g2 = lo > MPE
 
-ate = statistics.mean(yt_cup) - statistics.mean(yc_cup)
-se = math.sqrt(statistics.variance(yc_cup) / n_c + statistics.variance(yt_cup) / n_t)
-p_val = math.erfc(abs(ate / se) / math.sqrt(2.0))
-print(f"[Gate 2] CUPED ATE: +${ate:.2f} | 95% CI: [${ate-1.96*se:.2f}, ${ate+1.96*se:.2f}] | p={p_val:.4f}")
+# ---- Gate 3: guardrails, one-sided "Treatment is worse", Benjamini-Hochberg ----
+def rate_p(k_c, k_t):
+    pooled = (k_c + k_t) / tot
+    se_p = math.sqrt(pooled * (1 - pooled) * (1 / n_c + 1 / n_t))
+    return 0.5 * math.erfc(((k_t / n_t - k_c / n_c) / se_p) / math.sqrt(2.0))
 
-# Gate 3: Bootstrap verification (B=1000)
-boot = []
-for _ in range(1000):
-    sc = [yc_cup[random.randrange(n_c)] for _ in range(n_c)]
-    st = [yt_cup[random.randrange(n_t)] for _ in range(n_t)]
-    boot.append(statistics.mean(st) - statistics.mean(sc))
-boot.sort()
-print(f"[Gate 3] Bootstrap 95% CI: [${boot[25]:.2f}, ${boot[975]:.2f}]")
+lat_c = [random.gauss(220, 40) for _ in range(n_c)]
+lat_t = [random.gauss(220, 40) for _ in range(n_t)]
+d_lat, se_lat = welch(lat_c, lat_t)
+guards = {"latency ms": 0.5 * math.erfc((d_lat / se_lat) / math.sqrt(2.0))}
+for name, rate in [("error rate", 0.02), ("refund rate", 0.03), ("unsubscribe", 0.01)]:
+    k_c = sum(random.random() < rate for _ in range(n_c))
+    k_t = sum(random.random() < rate for _ in range(n_t))
+    guards[name] = rate_p(k_c, k_t)
+order = sorted(guards, key=guards.get)
+m, q = len(order), 0.05
+k_max = max([k for k, name in enumerate(order, 1) if guards[name] <= k / m * q], default=0)
+flagged = order[:k_max]
+print("[Gate 3] guardrail p (harm): " + ", ".join(f"{n}={guards[n]:.3f}" for n in order)
+      + f" | BH q={q}: regressions={flagged or 'none'} -> {'FAIL' if flagged else 'PASS'}")
+g3 = not flagged
 
-# Gate 4: Bayesian Expected Loss (Normal posterior approx)
+# ---- Gate 4: robustness, Winsorized whales and segments (Simpson check) --------
+w_ate, w_se = welch(winsorize(yc_cup), winsorize(yt_cup))
+w_lo, w_hi = ci(w_ate, w_se)
+segs = {}
+for s in ("mobile", "desktop"):
+    a = [y for y, d in zip(yc_cup, dev_c) if d == s]
+    b = [y for y, d in zip(yt_cup, dev_t) if d == s]
+    segs[s] = welch(a, b)[0]
+mix_c = dev_c.count("mobile") / n_c
+mix_t = dev_t.count("mobile") / n_t
+stable = abs(ate - w_ate) < 0.25 * abs(ate)   # capping whales moves the estimate by < 25%
+print(f"[Gate 4] Winsorized (99.5th) ATE ${w_ate:+.2f} CI [${w_lo:.2f}, ${w_hi:.2f}] stable={stable} | "
+      f"mobile ${segs['mobile']:+.2f}, desktop ${segs['desktop']:+.2f} | mobile share C={mix_c:.3f} T={mix_t:.3f}")
+g4 = stable and w_lo > MPE and min(segs.values()) > 0 and abs(mix_c - mix_t) < 0.03
+
+# ---- Gate 5: Bayesian risk (Normal posterior approximation) --------------------
 draws = [random.gauss(ate, se) for _ in range(10000)]
-prob_win = sum(1 for d in draws if d > 0) / 10000
-exp_loss = sum(max(-d, 0.0) for d in draws) / 10000
-print(f"[Gate 4] P(T > C)={prob_win:.3f} | Expected Loss=${exp_loss:.4f} -> {'SHIP' if p_srm >= 0.001 and ate - 1.96*se > 0 else 'HOLD'}")
+prob_win = sum(d > 0 for d in draws) / len(draws)
+exp_loss = sum(max(-d, 0.0) for d in draws) / len(draws)
+g5 = exp_loss < EPS
+print(f"[Gate 5] P(T > C)={prob_win:.3f} | Expected Loss=${exp_loss:.4f} (limit ${EPS})")
+
+# ---- Gate 6: decision ------------------------------------------------------------
+gates = {"G1": g1, "G2 CI above MPE": g2, "G3 guardrails": g3, "G4 robust": g4, "G5 risk": g5}
+if not g3:
+    decision = "ROLLBACK / fix the regression"
+elif all(gates.values()):
+    decision = "SHIP"
+else:
+    decision = "ITERATE (more power or a fix)"
+print(f"[Gate 6] MPE=${MPE} | " + ", ".join(f"{k}={'ok' if v else 'NO'}" for k, v in gates.items()) + f" -> {decision}")
 ```
+
+Output (Python 3.12, fixed seed 2026; the program uses only the standard library):
+
+```text
+[Gate 1] SRM chi2=0.033 p=0.855 | pre-spend gap $-0.28 p=0.517 -> PASS
+[Gate 2] CUPED ATE $+2.61 | 95% CI [$1.89, $3.33] | p=1.2e-12 | bootstrap CI [$1.86, $3.35]
+[Gate 3] guardrail p (harm): refund rate=0.047, unsubscribe=0.306, error rate=0.403, latency ms=0.836 | BH q=0.05: regressions=none -> PASS
+[Gate 4] Winsorized (99.5th) ATE $+2.61 CI [$1.89, $3.33] stable=True | mobile $+2.52, desktop $+2.75 | mobile share C=0.596 T=0.601
+[Gate 5] P(T > C)=1.000 | Expected Loss=$0.0000 (limit $0.05)
+[Gate 6] MPE=$0.5 | G1=ok, G2 CI above MPE=ok, G3 guardrails=ok, G4 robust=ok, G5 risk=ok -> SHIP
+```
+
+Three things to notice:
+- The CUPED interval in this one run misses the planted $1.80 by a little. A 95% interval does that about one time in twenty; the bootstrap interval agrees with it, so the interval is a fair description of this sample.
+- The refund-rate guardrail has a raw $p = 0.047$, below 0.05, yet Benjamini-Hochberg does not flag it: with four guardrails the smallest $p$-value must be at most $\frac{1}{4} \cdot 0.05 = 0.0125$. This is the multiplicity control doing its job.
+- Change `WHALE = None` to `WHALE = 5000.0` to plant one $5,000 order in Treatment and run it again. The raw interval jumps to $[-0.55, 12.52]$ with $p = 0.073$, Gate 4 reports `stable=False` because capping the order moves the estimate from $+5.99$ to $+2.70$, and Gate 6 prints `ITERATE (more power or a fix)` instead of `SHIP`.
+
 
 ---
 
@@ -242,4 +337,4 @@ The CI shows the plausible range of effect sizes, while Expected Loss quantifies
 
 ---
 
-[$\leftarrow$ Previous: The Bootstrap and Resampling](../07-the-bootstrap-and-resampling/README.md) | [Track Overview](../README.md) | [Next Track: Unsupervised Learning $\rightarrow$](../../12-unsupervised-learning/README.md)
+[$\leftarrow$ Previous: The Bootstrap and Resampling](../07-the-bootstrap-and-resampling/README.md) | [Track Overview](../README.md) | [Next Track: Optimisation for ML $\rightarrow$](../../12-optimisation-for-ml/README.md)
