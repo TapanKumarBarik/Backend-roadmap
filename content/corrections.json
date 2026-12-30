@@ -2,6 +2,27 @@
   "corrections": [
     {
       "date": "2026-12-30",
+      "page": "ml/03-linear-models-and-svm/00-ordinary-least-squares-and-normal-equation",
+      "title": "Ordinary Least Squares and the Normal Equation",
+      "wrong": "An anti-pattern said that for d above 10,000 the closed-form normal equations \"must be abandoned\", as a hard rule.",
+      "changed": "The text now says what the number stands for: X transposed times X alone is about 800 MB in float64 and its factorisation costs O(d cubed), so iterative methods are usually the practical choice. It is a rule of thumb that depends on memory and time."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/02-math-for-machine-learning/05-gradient-descent-sgd-momentum-and-adam",
+      "title": "Gradient Descent: Batch, SGD, Momentum and Adam",
+      "wrong": "The introduction and the results list called the step 1/lambda_max the \"largest safe step\"; the largest stable fixed step is 2/lambda_max (a step of 0.596, just under 2/lambda_max = 0.602, was run and stayed stable).",
+      "changed": "The text now says \"the standard step 1/lmax (half the stability limit 2/lmax)\". The numbers are unchanged: they were measured at 1/lmax."
+    },
+    {
+      "date": "2026-12-30",
+      "page": "ml/02-math-for-machine-learning/04-gradients-jacobians-and-hessians",
+      "title": "Gradients, Jacobians, Hessians and Convexity",
+      "wrong": "The lesson called the step 1/lambda_max the \"largest safe fixed step\" in its introduction, a section and a program printout, and a code comment said that Cholesky solving with a damping of 1e-4 \"guarantees numerical stability and handles non-positive-definite Hessians gracefully\". The largest stable fixed step of gradient descent on a quadratic is 2/lambda_max (the lesson states this elsewhere), and a damping of 1e-4 cannot repair a Hessian with a large negative eigenvalue.",
+      "changed": "1/lambda_max is now called the standard safe step, half the stability limit 2/lambda_max, in the text and in the program print and its pasted output. The code comment says that a solve is cheaper and more accurate than an inverse, that the tiny damping only helps for a positive semi-definite matrix, and that an indefinite Hessian needs a larger damping or a trust-region method."
+    },
+    {
+      "date": "2026-12-30",
       "page": "ml/04-decision-trees-and-gradient-boosting/00-decision-trees-gini-entropy-and-information-gain",
       "title": "Decision Trees, Gini Impurity and Entropy",
       "wrong": "The lesson said Gini is \"4x to 10x faster\" than entropy, that the two give \"98.5% identical splits\", that trees discard the minority class on imbalanced data, and gave a midpoint formula for cut values that is meant to be safe against rounding. It also told two production incidents (a pricing model and a fraud model) with company types and figures, none with a source.",

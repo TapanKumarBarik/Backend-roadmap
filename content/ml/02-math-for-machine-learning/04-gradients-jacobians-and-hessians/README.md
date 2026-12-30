@@ -21,7 +21,7 @@ Two documented cases show why the second question matters.
 
 **Saddle points (Dauphin et al., 2014).** In "Identifying and attacking the saddle point problem in high-dimensional non-convex optimization" the authors argue, from statistical physics, random matrix theory and experiments, that in high dimensions the main difficulty is not local minima but the proliferation of saddle points, "surrounded by high error plateaus that can dramatically slow down learning, and give the illusory impression of the existence of a local minimum". A saddle is exactly a point where the gradient is zero and the Hessian has eigenvalues of both signs, which only a second-order look can tell apart from a minimum.
 
-Below, the same two diseases are measured on the 569 tumours of the Wisconsin breast cancer data. Unscaled features give the Hessian of a logistic regression a condition number of 2.4e+12 and a longest stable step of 4.8e-06; standardising them gives 1.0e+05 and 0.60; and after 2000 gradient steps of the largest safe size the raw-unit model is at a loss of 0.3043 while the standardised one is at 0.0483.
+Below, the same two diseases are measured on the 569 tumours of the Wisconsin breast cancer data. Unscaled features give the Hessian of a logistic regression a condition number of 2.4e+12 and a longest stable step of 4.8e-06; standardising them gives 1.0e+05 and 0.60; and after 2000 gradient steps of the standard safe size (1/lambda_max, half the stability limit) the raw-unit model is at a loss of 0.3043 while the standardised one is at 0.0483.
 
 ---
 
@@ -553,7 +553,7 @@ The diagonal of $H$ is $H_{jj} = \frac{1}{N}\sum_i p_i(1-p_i)\,x_{ij}^2$: it sca
 | Raw units | 1.75e-07 | 4.16e+05 | 2.4e+12 | 4.8e-06 |
 | Standardised | 3.33e-05 | 3.32e+00 | 1.0e+05 | 0.60 |
 
-With the largest safe fixed step $1/\lambda_{\max}$, 2000 steps from zero reach a loss of 0.3043 in raw units and 0.0483 in standardised units (the fitted model's loss is 0.0049). The step is limited by the one steepest direction, and everything else crawls: this is a condition number at work, not a bug.
+With the standard fixed step $1/\lambda_{\max}$, 2000 steps from zero reach a loss of 0.3043 in raw units and 0.0483 in standardised units (the fitted model's loss is 0.0049). The step is limited by the one steepest direction, and everything else crawls: this is a condition number at work, not a bug.
 
 Standardising removed 7 orders of magnitude of the condition number, from 2.4e+12 to 1.0e+05, and no more, because what is left is correlation: radius, perimeter and area of a tumour move together. Scaling removes units; it does not remove correlated columns (the four-tumour example above has a condition number of 200 after standardising, for the same reason).
 
@@ -871,7 +871,7 @@ for name, A in (("raw units", raw), ("standardised", std)):
     print(f"{name:12s}: smallest eigenvalue {ev[0]:.2e}, largest {ev[-1]:.2e}, condition number {ev[-1] / ev[0]:.1e}, stable step below {2 / ev[-1]:.1e}")
 
 print()
-print("== gradient descent with the largest safe fixed step 1 / lambda_max, 2000 steps from zero ==")
+print("== gradient descent with the standard fixed step 1 / lambda_max, 2000 steps from zero ==")
 for name in ("raw units", "standardised"):
     A, ev = info[name]
     eta = 1 / ev[-1]
@@ -914,7 +914,7 @@ Observed output:
 raw units   : smallest eigenvalue 1.75e-07, largest 4.16e+05, condition number 2.4e+12, stable step below 4.8e-06
 standardised: smallest eigenvalue 3.33e-05, largest 3.32e+00, condition number 1.0e+05, stable step below 6.0e-01
 
-== gradient descent with the largest safe fixed step 1 / lambda_max, 2000 steps from zero ==
+== gradient descent with the standard fixed step 1 / lambda_max, 2000 steps from zero ==
 raw units    step    0: loss 0.6931, gradient norm 9.73e+01
 raw units    step   10: loss 0.6672, gradient norm 2.46e+01
 raw units    step  100: loss 0.5762, gradient norm 1.74e+01
@@ -1037,7 +1037,10 @@ H_inv = np.linalg.inv(H)
 step = -H_inv @ grad
 
 # PRODUCTION ROBUST: Cholesky solve with Levenberg-Marquardt (Tikhonov) damping
-# Guarantees numerical stability and handles non-positive-definite Hessians gracefully
+# A solve is cheaper and more accurate than an explicit inverse. The tiny damping only helps
+# when H is positive semi-definite; for an indefinite H (a negative eigenvalue larger than the
+# damping) the Cholesky fails and the fallback can return an ascent direction: add a larger
+# damping until the factorisation works, or switch to a trust-region method (Module 12)
 damping = 1e-4
 H_damped = H + damping * np.eye(H.shape[0])
 try:
@@ -1045,7 +1048,7 @@ try:
     # Solve L @ y = -grad, then L.T @ step = y
     step = np.linalg.solve(L.T, np.linalg.solve(L, -grad))
 except np.linalg.LinAlgError:
-    # Fallback to damped least-squares if Cholesky fails (indefinite H)
+    # Cholesky failed: H is not positive definite. This solve is NOT a safe descent step; raise the damping instead
     step = np.linalg.solve(H_damped, -grad)
 ```
 

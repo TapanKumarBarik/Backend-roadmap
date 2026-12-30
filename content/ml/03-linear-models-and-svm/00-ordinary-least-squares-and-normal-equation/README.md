@@ -992,7 +992,7 @@ If your feature set contains $d = 100,000$ sparse text features or genomic marke
 - Attempting `X.T @ X` will instantly trigger an out-of-memory (OOM) kill from the OS kernel.
 - **Rule of Thumb:**
   - If $d \le 10,000$ and $n \le 1,000,000$: Normal equation via QR or `solve()` is optimal.
-  - If $d > 10,000$: Closed-form Normal equations must be abandoned in favor of iterative first-order optimization (Gradient Descent, Module 01).
+  - If $d > 10,000$: the $d \times d$ matrix $X^\top X$ alone is about 800 MB in float64 and its factorisation costs $O(d^3)$, so iterative first-order optimization (Gradient Descent, Module 01) is usually the practical choice. The threshold is a rule of thumb that depends on memory and time, not a limit of the method.
 
 ### Anti-Pattern 4: Trusting $R^2$ Without a Plot
 

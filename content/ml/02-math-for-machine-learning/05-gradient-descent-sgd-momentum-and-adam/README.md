@@ -23,7 +23,7 @@ Reading time counts the prose at 200 words a minute; running the programs and do
 
 ## In 60 Seconds
 
-Gradient descent trains a model by stepping the parameters downhill, over and over: new weights = weights - learning rate x gradient. The learning rate is the setting that matters. Too large and the loss diverges (on a quadratic, above 2 divided by the largest curvature); too small and it crawls. Momentum and Adam remember past gradients so that they move faster on badly scaled problems. On the 569 breast tumours of the Wisconsin data (30 standardised features), 1,000 full-batch steps leave the loss at 0.0519 for gradient descent at its largest safe step, 0.0457 for momentum and 0.0348 for Adam at a learning rate of 0.1.
+Gradient descent trains a model by stepping the parameters downhill, over and over: new weights = weights - learning rate x gradient. The learning rate is the setting that matters. Too large and the loss diverges (on a quadratic, above 2 divided by the largest curvature); too small and it crawls. Momentum and Adam remember past gradients so that they move faster on badly scaled problems. On the 569 breast tumours of the Wisconsin data (30 standardised features), 1,000 full-batch steps leave the loss at 0.0519 for gradient descent at the standard step 1/lmax (half the stability limit 2/lmax), 0.0457 for momentum and 0.0348 for Adam at a learning rate of 0.1.
 
 > [!TIP]
 > **The Golden Rule of First-Order Optimization:** Bound your learning rate by the maximum curvature ($\eta < \frac{2}{\lambda_{\max}}$) to prevent divergence, and prefer decoupled weight decay (AdamW) to an $L_2$ penalty when you train with an adaptive optimizer. Inside Adam an $L_2$ penalty is divided by the same running gradient scale as the rest of the gradient, so parameters with small gradients are pulled to zero faster than parameters with large ones.
@@ -38,7 +38,7 @@ Virtually all modern deep learning models are trained with variants of gradient 
 
 **Weight decay inside Adam is not weight decay (Loshchilov and Hutter, ICLR 2019).** In "Decoupled Weight Decay Regularization" the authors show that $L_2$ regularization and weight decay are equivalent for SGD but "not the case for adaptive gradient algorithms, such as Adam", note that common implementations of Adam employ $L_2$ regularization while calling it weight decay, and propose decoupling the decay from the gradient step (AdamW), which, they report, substantially improves Adam's generalization on image classification. The module reproduces the mechanism on a constructed two-weight example, labelled as such.
 
-Between the two stories sits the ordinary work of choosing a step size, a momentum and a batch size. On the 569 breast tumours of the Wisconsin data (30 standardised features), 1,000 full-batch steps leave the loss at 0.0519 for gradient descent at its largest safe step, 0.0457 for momentum and 0.0348 for Adam at a learning rate of 0.1. With the raw, unscaled features, gradient descent at its largest safe step is stuck at 0.3043 after 2,000 steps, while Adam with a learning rate of 0.01 reaches 0.0808, because Adam rescales each coordinate.
+Between the two stories sits the ordinary work of choosing a step size, a momentum and a batch size. On the 569 breast tumours of the Wisconsin data (30 standardised features), 1,000 full-batch steps leave the loss at 0.0519 for gradient descent at the standard step 1/lmax (half the stability limit 2/lmax), 0.0457 for momentum and 0.0348 for Adam at a learning rate of 0.1. With the raw, unscaled features, gradient descent at the standard step 1/lmax (half the stability limit 2/lmax) is stuck at 0.3043 after 2,000 steps, while Adam with a learning rate of 0.01 reaches 0.0808, because Adam rescales each coordinate.
 
 ---
 
@@ -1077,8 +1077,8 @@ full batch, step 0.3 loss at step 3000 0.0463; over the last 500 steps spread 0.
 
 How to read it:
 
-- **Standardised features, full batch.** At the largest safe fixed step gradient descent is at a loss of 0.0519 after 1,000 steps. Momentum is at 0.0457, Nesterov 0.0457, Adam at lr 0.1 0.0348; Adam at lr 0.01 is slow (0.3107 at step 10 and 0.0503 at step 1,000). The nearly unpenalised fit reaches 0.0049, so every method is still descending: the features are correlated (condition number 1.0e+05 in Module 04).
-- **Raw features.** The largest safe fixed step is 2.4e-06 and 2,000 steps leave gradient descent at 0.3043. Adam with a learning rate of 0.01 reaches 0.0808 and with 0.1 reaches 0.1671: it is insensitive to the units, but its learning rate still matters.
+- **Standardised features, full batch.** At the standard fixed step 1/lmax (half the stability limit 2/lmax) gradient descent is at a loss of 0.0519 after 1,000 steps. Momentum is at 0.0457, Nesterov 0.0457, Adam at lr 0.1 0.0348; Adam at lr 0.01 is slow (0.3107 at step 10 and 0.0503 at step 1,000). The nearly unpenalised fit reaches 0.0049, so every method is still descending: the features are correlated (condition number 1.0e+05 in Module 04).
+- **Raw features.** The standard fixed step 1/lmax is 2.4e-06 and 2,000 steps leave gradient descent at 0.3043. Adam with a learning rate of 0.01 reaches 0.0808 and with 0.1 reaches 0.1671: it is insensitive to the units, but its learning rate still matters.
 - **Mini-batches of 32.** With a constant step of 0.3 the loss at the end moves by 0.0032 (max minus min over the last 500 steps) around a mean of 0.0472, against 0.000879 for full batch: that is the noise ball. A step of $0.3/\sqrt{k}$ cuts the spread to 0.0016 but leaves the loss higher (0.0755 at step 3,000), because the steps have become small.
 
 ![Loss of gradient descent, momentum and Adam on the breast cancer logistic regression](images/optimizers-on-tumours.svg)
