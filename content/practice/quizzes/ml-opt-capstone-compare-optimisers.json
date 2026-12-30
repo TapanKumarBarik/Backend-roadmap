@@ -1,0 +1,434 @@
+{
+  "title": "Capstone: comparing optimisers",
+  "topic": "ml",
+  "difficulty": "advanced",
+  "module": "ml/12-optimisation-for-ml/08-capstone-compare-optimisers-on-one-objective/README.md",
+  "description": "The stable step limit 2 over the largest curvature, measured divergence edges of gradient descent, momentum and Nesterov, fair comparison of five optimisers on a logistic loss and a hard quadratic, an exact minimum, iteration counts against cost per iteration, and why a small gradient is not a small gap.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "On f(x, y) = (x^2 + 10 y^2) / 2, gradient descent with step s multiplies the y coordinate by which factor at every step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 - s"
+        },
+        {
+          "id": "b",
+          "text": "1 - 10 s"
+        },
+        {
+          "id": "c",
+          "text": "1 - s / 10"
+        },
+        {
+          "id": "d",
+          "text": "(1 - s)^10"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gradient with respect to y is 10 y, so one step gives y - s * 10 y = (1 - 10 s) y. (a) is the factor on x, whose curvature is 1. (c) divides by the curvature instead of multiplying. (d) has no basis: the update is linear, not a power."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "With step 0.2 on that function, the y coordinate is multiplied by -1 at every step. What happens to it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shrinks to zero slowly"
+        },
+        {
+          "id": "b",
+          "text": "It keeps its size and flips sign every step, so it never converges"
+        },
+        {
+          "id": "c",
+          "text": "It doubles each step"
+        },
+        {
+          "id": "d",
+          "text": "It reaches zero in one step"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A factor of exactly -1 means |y| stays the same: 1, -1, 1, -1. That is the stability edge 2/L = 0.2. (a) needs a factor smaller than 1 in size. (c) would need a factor of 2 in size. (d) is what the factor 0 at step 0.1 gives."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For the same valley, which of the steps 0.1, 0.18, 0.2 and 0.21 reaches f <= 1e-6 in the fewest steps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.1, because it is the safe step 1/L"
+        },
+        {
+          "id": "b",
+          "text": "0.18, where the two factors on x and y have nearly the same size"
+        },
+        {
+          "id": "c",
+          "text": "0.2, because it is the largest step that is allowed"
+        },
+        {
+          "id": "d",
+          "text": "0.21, because bigger steps are faster"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The program printed 36 steps at 0.18, 63 at 0.1, no arrival at 0.2 (the y coordinate only flips sign) and a blow-up at 0.21. The best fixed step balances the factors, 2/(L + mu) = 2/11 = 0.1818. (a) is safe but slow: x shrinks by only 0.9 per step. (c) sits exactly on the edge. (d) is beyond it."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A quadratic has curvatures from 1 to 1,000. Gradient descent is stable for steps below...",
+      "options": [
+        {
+          "id": "a",
+          "text": "1 / 1,000"
+        },
+        {
+          "id": "b",
+          "text": "2 / 1,000"
+        },
+        {
+          "id": "c",
+          "text": "2 / 1"
+        },
+        {
+          "id": "d",
+          "text": "2 / (1 + 1,000)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The limit is 2 divided by the largest curvature, 2/1,000 = 0.002, because the steepest direction is the first to be overshot. (a) is the safe step 1/L, half the limit. (c) uses the smallest curvature, which would be wildly too large. (d) is the best step for the fastest rate, 2/(L + mu), not the limit."
+    },
+    {
+      "id": "q5",
+      "type": "multiple",
+      "text": "Which of these were measured to hold in this capstone? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The bisected divergence edge of gradient descent on the quadratic equals 2/L to three digits"
+        },
+        {
+          "id": "b",
+          "text": "Heavy ball with beta 0.9 diverges at about 3.8 / L"
+        },
+        {
+          "id": "c",
+          "text": "Nesterov with beta 0.9 diverges at about 3.8 / L, like heavy ball"
+        },
+        {
+          "id": "d",
+          "text": "On the logistic loss gradient descent converged at a step 45 times 1/L, far above 2/L"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d"
+      ],
+      "explanation": "The measured edges were 2.000, 3.800 and 1.357 in units of 1/L, so (a) and (b) hold, and (c) is false: Nesterov in this form has the smaller limit (2 + 2 beta)/(1 + 2 beta). (d) holds because the safe bound 2/L uses the largest curvature anywhere, while near the minimum the curvature is only 0.14, which allows 14.30."
+    },
+    {
+      "id": "q6",
+      "type": "truefalse",
+      "text": "On the logistic loss, a step above the stability edge makes the loss explode to infinity.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "The log loss grows only linearly, so above the edge (47.5 / L) the iterate keeps jumping across the valley with a gap of about 1e-4 to 6e-3 instead of exploding. 'It did not blow up' is therefore not the same as 'it converged', and the gap after the run is what to look at."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Gradient descent at step 1/L needed 9,526 iterations on the logistic loss and Nesterov 914. After tuning the step of each on the same grid the counts were 210 and 112. What does this show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nesterov is ten times better than gradient descent"
+        },
+        {
+          "id": "b",
+          "text": "Most of the first gap came from the step size, so methods must be tuned the same way before they are compared"
+        },
+        {
+          "id": "c",
+          "text": "Tuning makes gradient descent better than Nesterov"
+        },
+        {
+          "id": "d",
+          "text": "The grid is too coarse to compare anything"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "At the untuned step the ratio is about 10 and tuned it is below 2, so most of the difference was the learning rate. (a) reads the untuned ranking as a verdict. (c) is false: 210 is still more than 112. (d) is not supported: the grid steps differ by a factor of 1.41 and the conclusion about the step holds."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Why does the capstone compute f* with Newton's method to a gradient of 1e-12 instead of taking the best value any method reached?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Newton is the fastest method in every case"
+        },
+        {
+          "id": "b",
+          "text": "A minimum that is too high makes every method look finished early"
+        },
+        {
+          "id": "c",
+          "text": "Scipy is not allowed in the starter"
+        },
+        {
+          "id": "d",
+          "text": "The tolerance is defined on the gradient"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With f* taken from 300 gradient-descent steps (7.4e-3 too high) the same Nesterov run was declared converged at iteration 53 instead of 112, while its true gap was 7.25e-3. (a) is not a reason. (c) is true but unrelated: Newton is written with NumPy. (d) is false: the tolerance is on f - f*."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "For a mu-strongly convex function, which bound links the gradient to the gap?",
+      "options": [
+        {
+          "id": "a",
+          "text": "f(w) - f* <= |grad f(w)|^2 / (2 mu)"
+        },
+        {
+          "id": "b",
+          "text": "f(w) - f* >= |grad f(w)|^2 / (2 mu)"
+        },
+        {
+          "id": "c",
+          "text": "f(w) - f* <= 2 mu |grad f(w)|^2"
+        },
+        {
+          "id": "d",
+          "text": "f(w) - f* = |grad f(w)|"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Minimising the strong-convexity lower bound over v gives f* >= f(w) - |grad|^2/(2 mu), which is (a). (b) reverses it: a small gradient does not force a small gap, but a large gradient does not force a large one either. (c) has mu in the wrong place. (d) has the wrong units: the gap is in loss units and the gradient is not."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On the logistic loss with mu = 0.001, a gradient tolerance of 1e-3 guarantees a gap of at most...",
+      "options": [
+        {
+          "id": "a",
+          "text": "1e-6"
+        },
+        {
+          "id": "b",
+          "text": "1e-3"
+        },
+        {
+          "id": "c",
+          "text": "5e-4"
+        },
+        {
+          "id": "d",
+          "text": "2e-3"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "(1e-3)^2 / (2 * 1e-3) = 5e-4, which is 500 times the tolerance of the capstone. (a) would need a gradient of 4.5e-5. (b) forgets the square and the 2 mu. (d) multiplies instead of dividing by mu."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Newton's method needed 1 iteration on the quadratic and 8 on the logistic loss. Why is it not simply the best optimiser?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It diverges on every convex problem"
+        },
+        {
+          "id": "b",
+          "text": "One iteration costs a Hessian and a linear solve: 16 gradients at 31 columns and 51,667 at 100,000"
+        },
+        {
+          "id": "c",
+          "text": "It needs a step size that must be tuned on a grid"
+        },
+        {
+          "id": "d",
+          "text": "It cannot be written with NumPy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A gradient costs about 2nd multiply-adds and a Newton step about n d^2 + d^3/3, so the price per step grows with d. (a) is false: it converged in 8. (c) is the first-order methods' problem: here the step is 1. (d) is false: np.linalg.solve does it."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Gradient descent at step 1/L needed 55, 486, 4,658 and 46,503 iterations for condition numbers 10, 100, 1,000 and 10,000. How does the count grow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Like log kappa"
+        },
+        {
+          "id": "b",
+          "text": "Like the square root of kappa"
+        },
+        {
+          "id": "c",
+          "text": "About tenfold for each tenfold of kappa, that is proportional to kappa"
+        },
+        {
+          "id": "d",
+          "text": "Like kappa squared"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The ratios per decade were 8.8, 9.6 and 10.0. (a) would give almost no growth. (b) is Nesterov's law (21, 70, 242, 827: about 3.4 per decade, close to the square root of 10). (d) would give a hundredfold per decade."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why was a heavy ball with beta = 0.8 slower than with beta = 0.5 (55 against 19 steps) at step 0.1 on the small valley?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Momentum never helps on a valley"
+        },
+        {
+          "id": "b",
+          "text": "With complex roots each step shrinks the error by the square root of beta, so more beta means a slower ring-down once the step is adequate"
+        },
+        {
+          "id": "c",
+          "text": "The step 0.1 is above the stability limit for beta = 0.8"
+        },
+        {
+          "id": "d",
+          "text": "Momentum was applied only to x"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The roots had size 0.707 for beta 0.5 and 0.894 for 0.8 (sqrt of beta). (a) is false: beta = 0 needed 63 steps. (c) is false: the limit with beta 0.8 is 2(1.8)/10 = 0.36, far above 0.1. (d) is false: both coordinates carry a velocity."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which of these are real mistakes in a comparison of optimisers? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Using one untuned step for all methods"
+        },
+        {
+          "id": "b",
+          "text": "Taking f* from a short run of a simple method"
+        },
+        {
+          "id": "c",
+          "text": "Reporting gradient and Hessian calls next to the iterations"
+        },
+        {
+          "id": "d",
+          "text": "Testing divergence for only 50 iterations"
+        },
+        {
+          "id": "e",
+          "text": "Ranking Adam from a full-batch run alone"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "d",
+        "e"
+      ],
+      "explanation": "(a) ranks learning rates: the capstone measured a tenfold gap that shrank below two. (b) declares victory too early. (d) reported an edge of 2.028/L instead of 2/L. (e) says nothing about mini-batch training, which Adam is built for. (c) is the right practice, not a mistake: iterations alone hide what a Newton step costs."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Adam's first update, with bias correction, moves each coordinate by exactly the step size times the sign of its gradient (up to the small epsilon).",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "true"
+      ],
+      "explanation": "At t = 1 the corrected first moment equals g and the corrected second moment equals g squared, so the move is step * g / (|g| + eps), which is step times the sign of g. The check M2 relies on this, and a bias correction applied outside the square root moved by 0.000316 instead of 0.01."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "Backtracking from a trial step of 64/L needed 168 iterations on the logistic loss, against 9,526 when it started from 1/L. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Starting from 1/L the search can only shrink the step, so it never finds the large steps that work near the minimum"
+        },
+        {
+          "id": "b",
+          "text": "Backtracking is random"
+        },
+        {
+          "id": "c",
+          "text": "The Armijo condition fails at 64/L"
+        },
+        {
+          "id": "d",
+          "text": "Backtracking changes the loss"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The line search halves a trial step until the loss falls enough; it never grows it. From 1/L the accepted step stays at 1/L or below, so it behaves like the safe fixed step. From 64/L it halves down to a step that suits the local curvature. (b) is false: it is deterministic. (c) is the opposite: failing the condition is what makes it halve. (d) is false."
+    }
+  ]
+}
