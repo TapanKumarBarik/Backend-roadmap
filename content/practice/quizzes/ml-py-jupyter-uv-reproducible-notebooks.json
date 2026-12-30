@@ -1,0 +1,240 @@
+{
+  "title": "Jupyter, uv and reproducible notebooks",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/00-python-data-stack-and-eda/00-jupyter-uv-and-reproducible-data-environments/README.md",
+  "description": "Rebuilding a runtime from a lock, replaying a notebook in a fresh kernel, checking that a result answers the question, stale outputs, seeds and split design, and what a rerun study of published notebooks really measured.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A teammate rebuilds your project from its lockfile, restarts the kernel and gets the same three orders worth 2,150 cents that you reported. Which of the three review questions is still open?",
+      "options": [
+        { "id": "a", "text": "Can the runtime be reconstructed?" },
+        { "id": "b", "text": "Can the computation be replayed from a fresh kernel?" },
+        { "id": "c", "text": "Does the result answer the question that was asked?" },
+        { "id": "d", "text": "None: two people getting the same number settles it" }
+      ],
+      "answer": ["c"],
+      "explanation": "The lock answers the runtime question and the fresh kernel answers the replay question. A filter on the wrong status column reproduces itself perfectly: in the orders exercise the checkout report and the cutoff report both give three orders and 2,150 cents but name different orders (A01, A02, A05 against A01, A03, A05). (a) and (b) are already answered by the teammate's rebuild. (d) confuses agreement with correctness: a consistently wrong filter agrees with itself."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You use Clear All Outputs on a notebook and save it. What can still make a later run differ from what the file shows?",
+      "options": [
+        { "id": "a", "text": "Variables and imports that are still alive in the running kernel" },
+        { "id": "b", "text": "Nothing: clearing outputs resets the kernel as well" },
+        { "id": "c", "text": "The stored outputs of earlier versions of the cells" },
+        { "id": "d", "text": "The installed packages, which are removed from the environment" }
+      ],
+      "answer": ["a"],
+      "explanation": "Clearing outputs edits the saved document only; the kernel is a separate process whose memory keeps its names. That is why a cell can still find a variable that no saved cell defines. (b) is the common belief and it is false: only a restart resets the kernel. (c) is what clearing removes, so it is not the remaining risk. (d) is invented: clearing outputs never touches packages."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If your shell prompt shows the project's environment name, that proves the notebook's kernel is running the project's Python.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The prompt describes one shell. A Jupyter server may already be running, and the kernel may have been launched from another installation, so two executables can both print the same version number. The evidence is sys.executable and sys.prefix printed inside a notebook cell, compared with the project interpreter."
+    },
+    {
+      "id": "q4",
+      "type": "multiple",
+      "text": "You hand the lab to a colleague. Which of these should travel with it? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "pyproject.toml" },
+        { "id": "b", "text": "uv.lock" },
+        { "id": "c", "text": "The local .venv/ directory" },
+        { "id": "d", "text": "expected.json and the input file" }
+      ],
+      "answer": ["a", "b", "d"],
+      "explanation": "The requirements, the reviewed lock, the reviewed expected answer and the input are what let another person rebuild and check the result. The .venv directory is machine-specific (paths, binaries), so the receiving machine recreates it from the project files instead of copying it; that is why (c) is the wrong choice."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Cell A sets prices = [1200, 700, 250] and rate = 10. Cell B sets total = sum(prices) and discount = total * rate // 100. Cell C prints total - discount, and it printed 1935. You change rate to 20 in cell A and run only A and then C. What does C print?",
+      "options": [
+        { "id": "a", "text": "1720" },
+        { "id": "b", "text": "1935" },
+        { "id": "c", "text": "An error, because discount is out of date" },
+        { "id": "d", "text": "1935.0" }
+      ],
+      "answer": ["b"],
+      "explanation": "discount was computed in cell B when it ran, as 2150 * 10 // 100 = 215, and it is a stored integer. Changing rate afterwards does not recompute it, so C prints 2150 - 215 = 1935 and raises nothing. (a) is the answer after a restart and run all (discount = 430, so 1720). (c) is wrong because the name still exists and is valid. (d) invents a float: all the values are integers."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With the same prices [1200, 700, 250], total 2150 and integer division (discount = total * rate // 100), what is total - discount at rate = 15?",
+      "options": [
+        { "id": "a", "text": "1827" },
+        { "id": "b", "text": "1828" },
+        { "id": "c", "text": "1827.5" },
+        { "id": "d", "text": "1830" }
+      ],
+      "answer": ["b"],
+      "explanation": "2150 * 15 = 32,250, and 32,250 // 100 rounds down to 322, so the answer is 2150 - 322 = 1828. (a) rounds the discount up to 323. (c) keeps the half cent, which integer division does not do. (d) rounds the discount to the nearest 10. This is also why the lesson says to state a rounding policy when the inputs do not give whole cents."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In the rerun study of 4,169 notebooks, 245 reproduced the published results. How often did an attempt get all the way to an identical result?",
+      "options": [
+        { "id": "a", "text": "About 5.9%, which is 245 divided by 4,169" },
+        { "id": "b", "text": "About 61.9%, which is 245 divided by 396" },
+        { "id": "c", "text": "About 9.1%, which is 245 divided by 2,684" },
+        { "id": "d", "text": "About 14.8%, which is 396 divided by 2,684" }
+      ],
+      "answer": ["a"],
+      "explanation": "An attempt includes the ones that failed to install or to run, so the denominator is 4,169 and 245 / 4,169 = 5.9%. (b) is the share of completed runs that matched, a different question with a different denominator. (c) divides by the notebooks that installed, which still leaves out the ones that failed while running. (d) is the share of installed notebooks that ran without errors. Always state the denominator."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Of the 2,684 notebooks whose declared dependencies installed, 396 completed without errors. How many installed notebooks did not complete?",
+      "options": [
+        { "id": "a", "text": "1,485" },
+        { "id": "b", "text": "2,288" },
+        { "id": "c", "text": "3,773" },
+        { "id": "d", "text": "396" }
+      ],
+      "answer": ["b"],
+      "explanation": "2,684 - 396 = 2,288. (a) is 4,169 - 2,684, the notebooks that failed at installation, which is a different gate. (c) is 4,169 - 396, which mixes the two gates. (d) is the number that did complete, not the number that did not."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "You run uv add --frozen \"pandas==3.1.2\" and then uv sync --locked, which fails with: The lockfile at uv.lock needs to be updated, but --locked was provided. What does this tell you, and what is the right next step?",
+      "options": [
+        { "id": "a", "text": "The declared requirements and the lock disagree; decide whether pandas was meant to be added, then run uv lock and review the change" },
+        { "id": "b", "text": "The network is down; retry the install later" },
+        { "id": "c", "text": "pandas 3.1.2 does not exist; choose another version" },
+        { "id": "d", "text": "The lock is corrupt; delete uv.lock and the .venv and let CI generate a new one" }
+      ],
+      "answer": ["a"],
+      "explanation": "--frozen added the requirement without refreshing the lock, so pyproject.toml now says something the lock does not. --locked refuses to proceed and that is the useful evidence: a reviewer decides whether the dependency was intended. (b) and (c) are not what the message says. (d) removes the evidence and lets a disposable CI build quietly decide for the team."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "After that disagreement you run uv sync --frozen, then uv run --frozen python -c \"from importlib.util import find_spec; print(find_spec('pandas') is None)\". It prints True. Why?",
+      "options": [
+        { "id": "a", "text": "--frozen trusts the old lock without checking the declarations, so pandas, which the lock does not list, was never installed" },
+        { "id": "b", "text": "find_spec always returns None for packages installed by uv" },
+        { "id": "c", "text": "pandas is installed, but only in the base interpreter and not in the project" },
+        { "id": "d", "text": "--frozen deletes every package that is not imported by the script" }
+      ],
+      "answer": ["a"],
+      "explanation": "A frozen sync installs exactly what the existing lock says, even when the project now declares more. The install succeeds and the library is missing, which is why CI should use --locked. (b) is false: find_spec finds installed packages. (c) is not what happened: the project has its own environment. (d) is invented."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A saved notebook shows price = 110.0 and a final value of 105.0. A fresh run from the same file gives price = 120.0 and then NameError: name 'discount' is not defined. The cell that defined discount was deleted, and rate was edited to 0.20 without rerunning. Which problem should you notice first?",
+      "options": [
+        { "id": "a", "text": "The wrong price: the saved output reflects the old rate, and it is the first disagreement even though the exception comes later" },
+        { "id": "b", "text": "The NameError, because an exception always comes before a wrong number" },
+        { "id": "c", "text": "Neither: the two runs disagree only because of floating-point rounding" },
+        { "id": "d", "text": "The missing import of the decimal module" }
+      ],
+      "answer": ["a"],
+      "explanation": "Reading the two runs top to bottom, the first difference is the price (110.0 stored against 120.0 computed). Debugging only the exception can leave you with a plausible result calculated using the wrong rate. (b) is a rule of thumb the example breaks. (c) is wrong because 110.0 and 120.0 are 10 apart, not a rounding gap. (d) has nothing to do with this notebook."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "def sample(rows): positions = np.random.default_rng(42).choice(len(rows), size=2, replace=False); return [rows[i] for i in positions]. Called with ['A01','A02','A03','A04','A05'] it returns ['A01','A04']. Called with the same list reversed it returns ['A05','A02']. The seed is the same. What is going on?",
+      "options": [
+        { "id": "a", "text": "The generator chooses positions, so reversing the input puts different records at those positions" },
+        { "id": "b", "text": "The seed is ignored when the list is reversed" },
+        { "id": "c", "text": "default_rng(42) is a different generator each time it is called" },
+        { "id": "d", "text": "choice uses record contents, so A05 and A02 are more likely" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both calls draw the same positions (0 and 3 here); position 0 is A01 in one order and A05 in the other, and position 3 is A04 against A02. Sorting by a unique stable ID before sampling fixes this reorder; assigning each ID its own hash bucket fixes inserts as well. (b) and (c) are false: a seeded generator is repeatable. (d) is false: choice never looks at the strings."
+    },
+    {
+      "id": "q13",
+      "type": "truefalse",
+      "text": "import pandas gives an unexpected attribute error, and the import location points at a file named pandas.py in your own folder. Reinstalling pandas will fix it.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A local file named pandas.py is found before the installed distribution, so a reinstall leaves the collision in place. Rename your file, then restart the kernel so the stale module object leaves memory."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "verify.py rejects orders.csv because its SHA-256 digest differs by a final newline. A supplier is allowed to send either Windows or Unix line endings. What is the sensible policy for that supplier's files?",
+      "options": [
+        { "id": "a", "text": "Keep a digest of each received file for traceability, and define a separate comparison of the parsed records if the contract allows equivalent encodings" },
+        { "id": "b", "text": "Overwrite expected.json with the digest of whatever arrives" },
+        { "id": "c", "text": "Delete the digest check so that any file passes" },
+        { "id": "d", "text": "Reject every file that is not byte-identical to the reviewed fixture, in production as well" }
+      ],
+      "answer": ["a"],
+      "explanation": "A byte digest is right for a fixed teaching fixture. For input that may legitimately differ in encoding, keep the received file's digest as a record and compare the meaning (parsed records) under rules you define for quoting, nulls and duplicates. (b) makes the check agree with anything, including a wrong file. (c) removes the only input check. (d) applies the fixture's rule to a source that is allowed to vary."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "A team has 30 notebooks with unpinned dependencies and a slide reporting a score of 0.91 last quarter. Today's run gives a lower score. What should they do first?",
+      "options": [
+        { "id": "a", "text": "Preserve what remains (old outputs, code revision, model, logs, split IDs), record the current state, then recompute the metric from saved predictions and labels before retraining anything" },
+        { "id": "b", "text": "Upgrade every package to its newest version and rerun all 30 notebooks" },
+        { "id": "c", "text": "Try seeds until the printed score rounds to 0.91" },
+        { "id": "d", "text": "Rerun everything and overwrite the old notebooks with the new outputs" }
+      ],
+      "answer": ["a"],
+      "explanation": "The investigation stops at the earliest observable difference: first the metric on fixed predictions, then the saved model on the same rows, then a refit, then one dependency at a time. (b) and (d) destroy the evidence that identifies the cause. (c) tunes a seed to match a rounded number, which proves nothing; the lesson says to publish a new versioned baseline instead."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "In the lab you run uv run --locked python verify.py after a change to a copy of the project. Which of these changes make the check fail? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Filtering on checkout_status instead of cutoff_status" },
+        { "id": "b", "text": "Appending a blank line to orders.csv" },
+        { "id": "c", "text": "Removing the result tag from the last code cell" },
+        { "id": "d", "text": "Restoring cutoff_status in the filter after trying the checkout filter" },
+        { "id": "e", "text": "Leaving a cached output in a cell and replacing its code with pass" }
+      ],
+      "answer": ["a", "b", "c", "e"],
+      "explanation": "(a) gives the same total with the wrong IDs, so the membership check fails. (b) changes the input digest, so it is rejected before execution. (c) leaves no tagged result cell. (e) fails because the verifier clears stored outputs first, so there is no fresh JSON. (d) is the original code again and the check passes."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "The laptop export and the CI export list scikit_learn==1.9.1 and Scikit-Learn==1.9.1, and their normalized fingerprints match (749be571765470d4). What does that establish?",
+      "options": [
+        { "id": "a", "text": "Only that the normalized lists of name==version pins are identical; interpreter build, native libraries, input and notebook state still need their own evidence" },
+        { "id": "b", "text": "That any notebook will produce identical results on both machines" },
+        { "id": "c", "text": "That the two names are different packages that happen to share a version" },
+        { "id": "d", "text": "That the CI runner and the laptop run the same Python version" }
+      ],
+      "answer": ["a"],
+      "explanation": "Under the packaging naming rule, case and runs of dot, dash and underscore are the same name, so after normalization the lists agree. That says nothing about the loaded modules, the interpreter build, the data or the kernel state, so (b) and (d) claim too much. (c) is the opposite of the naming rule."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "Two scores, 0.80100001 and 0.801, pass np.isclose(..., rtol=0, atol=1e-7). The service flags a row when the score is at least 0.801000005. What is the lesson's point?",
+      "options": [
+        { "id": "a", "text": "The two values fall on opposite sides of the threshold, so the decisions differ even though the metric is close; compare the downstream decisions as well as the numbers" },
+        { "id": "b", "text": "isclose is wrong and should never be used" },
+        { "id": "c", "text": "Both values give the same decision, because they agree to seven decimals" },
+        { "id": "d", "text": "The threshold should be rounded to two decimals so that the problem disappears" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.80100001 is at least 0.801000005 and 0.801 is not, so one row is flagged and the other is not. A tolerance can be justified in the units of a measurement, but where a threshold decides which rows are kept you must compare the resulting decisions. (b) overreacts. (c) is false by the comparison itself. (d) changes the policy instead of testing it."
+    }
+  ]
+}

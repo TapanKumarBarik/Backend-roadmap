@@ -1,0 +1,241 @@
+{
+  "title": "NumPy ndarrays, dtypes and memory layout",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout/README.md",
+  "description": "A buffer plus a header of dtype, shape and strides, views against copies, the edges of uint8, int16, float16 and float32, NEP 50 scalar promotion, and why ids do not belong in float32.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What is an ndarray, in the lesson's picture of it?",
+      "options": [
+        { "id": "a", "text": "A buffer of bytes plus a small header (dtype, shape, strides) that says how to read it" },
+        { "id": "b", "text": "A list of pointers, each leading to a separate number object on the heap" },
+        { "id": "c", "text": "A table of rows, where each row is stored in its own separate block of memory" },
+        { "id": "d", "text": "A Python object that stores the numbers as text and converts them when they are used" }
+      ],
+      "answer": ["a"],
+      "explanation": "The numbers sit packed side by side, every one exactly itemsize bytes, and one header describes the whole array. (b) is the design of a Python list, which is why a list of a million floats takes 30.95 MB against 7.63 MB for float64. (c) is wrong: a 2-D array is one buffer and the strides say where each row starts. (d) is invented: values are stored in their binary dtype."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A C-ordered int32 array has shape (3, 4) and strides (16, 4). What does arr.T do to the memory?",
+      "options": [
+        { "id": "a", "text": "Nothing is copied: the result has shape (4, 3) and strides (4, 16) over the same buffer" },
+        { "id": "b", "text": "It copies the twelve numbers into a new buffer laid out column by column" },
+        { "id": "c", "text": "It reverses the bytes of the buffer in place, so the original array changes" },
+        { "id": "d", "text": "It keeps the shape (3, 4) and only changes the dtype" }
+      ],
+      "answer": ["a"],
+      "explanation": "A transpose swaps the two header numbers and keeps the pointer, so it costs the same for 12 numbers as for 12 million. (b) is what np.ascontiguousarray(arr.T) would do. (c) is wrong because the bytes are not touched at all. (d) confuses the shape with the dtype."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "a = np.arange(120, dtype=np.int16).reshape(4, 5, 6) has strides (60, 12, 2). At what byte offset does the element a[1, 2, 3] sit, and what value is stored there?",
+      "options": [
+        { "id": "a", "text": "Byte 90, value 45" },
+        { "id": "b", "text": "Byte 45, value 90" },
+        { "id": "c", "text": "Byte 45, value 45" },
+        { "id": "d", "text": "Byte 90, value 90" }
+      ],
+      "answer": ["a"],
+      "explanation": "offset = 1*60 + 2*12 + 3*2 = 90 bytes. The buffer holds 0, 1, 2, ... in order and every number takes 2 bytes, so the number at byte 90 is 90 / 2 = 45 (check: 1*30 + 2*6 + 3 = 45). (b) swaps the two. (c) forgets the 2 bytes per element in the offset. (d) forgets to divide the offset by the item size to get the value."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A table has 500,000 rows and 128 features. How much memory do its numbers take as float32?",
+      "options": [
+        { "id": "a", "text": "About 244 MiB (256,000,000 bytes)" },
+        { "id": "b", "text": "About 488 MiB (512,000,000 bytes)" },
+        { "id": "c", "text": "About 61 MiB (64,000,000 bytes)" },
+        { "id": "d", "text": "About 976 MiB (1,024,000,000 bytes)" }
+      ],
+      "answer": ["a"],
+      "explanation": "500,000 x 128 = 64,000,000 numbers, and float32 takes 4 bytes each: 256,000,000 bytes, which is 244.1 MiB. (b) is the float64 size (8 bytes each). (c) counts one byte per number. (d) would be float64 for twice the rows."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "frames = np.zeros((50, 32, 32, 3), dtype=np.uint8) is C-contiguous. What are its strides, in bytes?",
+      "options": [
+        { "id": "a", "text": "(3072, 96, 3, 1)" },
+        { "id": "b", "text": "(1, 3, 96, 3072)" },
+        { "id": "c", "text": "(50, 32, 32, 3)" },
+        { "id": "d", "text": "(3072, 96, 3, 3)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The last axis steps 1 byte (one uint8). Each pixel is 3 bytes, a row of 32 pixels is 96 bytes, and a frame of 32 rows is 32 * 96 = 3,072 bytes. (b) is the reverse order, the layout of a Fortran-ordered array. (c) is the shape, not the strides. (d) repeats the 3 for the last axis, which would make channels overlap."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "data = np.arange(12, dtype=np.float32).reshape(3, 4); batch = data.ravel(); batch[0] = -999.0; print(data[0, 0]). What is printed, and why?",
+      "options": [
+        { "id": "a", "text": "-999.0, because ravel on a C-contiguous array returns a view of the same buffer" },
+        { "id": "b", "text": "0.0, because ravel always returns a copy" },
+        { "id": "c", "text": "An error, because ravel returns a read-only array" },
+        { "id": "d", "text": "-999.0, because assigning to any new variable name writes back to the original" }
+      ],
+      "answer": ["a"],
+      "explanation": "ravel returns a view when it can, and a C-contiguous array can be read as one flat block. flatten would have returned a copy and printed 0.0, which is (b)'s claim about ravel and not true of it. (c) is invented. (d) names the wrong reason: a new name for a copy would not write back; it is the shared buffer that does."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A function does buf = np.ascontiguousarray(caller_x, dtype=np.float32) and then buf -= buf.mean(axis=0). A caller reports that their array changed. caller_x was already a C-contiguous float32 array. Why?",
+      "options": [
+        { "id": "a", "text": "Nothing needed converting, so ascontiguousarray returned the same object and the in-place subtraction edited the caller's data" },
+        { "id": "b", "text": "ascontiguousarray always returns a view, even when the dtype changes" },
+        { "id": "c", "text": "buf.mean(axis=0) modifies its argument" },
+        { "id": "d", "text": "float32 arrays are always shared between functions" }
+      ],
+      "answer": ["a"],
+      "explanation": "When the input is already C-contiguous with the requested dtype, ascontiguousarray hands back the same object (buf is caller_x was True in the lesson's run). Use np.array(x, copy=True) or .copy() for an isolated buffer. (b) is wrong because a dtype change forces a copy. (c) is wrong: mean returns a new array. (d) is made up."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "On a uint8 photograph, a = img[:, 1:] and b = img[:, :-1], and diff = a - b is used by an edge detector. Where the right-hand neighbour is darker, the edge detector sees a bright step. What is the fix?",
+      "options": [
+        { "id": "a", "text": "Widen first: a.astype(np.int16) - b.astype(np.int16)" },
+        { "id": "b", "text": "Take np.abs(diff) after the subtraction" },
+        { "id": "c", "text": "Catch the OverflowError that uint8 subtraction raises" },
+        { "id": "d", "text": "Convert the result to int16 after the subtraction" }
+      ],
+      "answer": ["a"],
+      "explanation": "uint8 arithmetic wraps modulo 256: 10 - 20 is 246, so most negative differences (289,416 of 291,959 in the lesson's photo) come out as 128 or more. The values must be widened before the subtraction. (b) and (d) act on numbers that are already wrong; converting 246 to int16 gives 246, not -10. (c) is false: array arithmetic wraps silently with no error."
+    },
+    {
+      "id": "q9",
+      "type": "truefalse",
+      "text": "For a C-ordered 2-D array base, base.T.ravel() returns a view that shares memory with base, just as base.ravel() does.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The transpose is not C-contiguous, so its flattened form is not one block in the original buffer and ravel has to copy (np.shares_memory printed False). base.ravel() is a view. Which one you get depends on the strides, so it can change when someone reorders an axis upstream."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "base is a C-ordered int32 array of shape (3, 4). Which of these always allocate a new buffer? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "base[[0, 2], :]" },
+        { "id": "b", "text": "base[base > 5]" },
+        { "id": "c", "text": "base.flatten()" },
+        { "id": "d", "text": "np.array(base)" },
+        { "id": "e", "text": "base[:, ::2]" },
+        { "id": "f", "text": "base.T" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "Integer-array indexing and boolean masks always copy, flatten always copies, and np.array copies by default. (e) is a basic slice with a doubled column stride, so it is a view; (f) is a transpose, a view with swapped strides. np.asarray, by contrast, returns the same object when nothing needs to change."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "For u8 = np.array([250], dtype=np.uint8), the expression u8 + 10 gives [4] with no error and no warning.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "An in-range Python integer keeps the array's dtype, so the result wraps modulo 256: 260 becomes 4. Only an out-of-range Python integer is refused: u8 + 300 raises OverflowError because 300 does not fit in uint8."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "What does np.array([65519.0, 65520.0]).astype(np.float16) give?",
+      "options": [
+        { "id": "a", "text": "[65504, inf]: 65,519 rounds down to the largest finite float16, and 65,520 rounds past it to infinity" },
+        { "id": "b", "text": "[65519, 65520]: float16 stores every integer below 70,000 exactly" },
+        { "id": "c", "text": "An OverflowError for both values" },
+        { "id": "d", "text": "[inf, inf]: anything above 65,504 becomes infinity" }
+      ],
+      "answer": ["a"],
+      "explanation": "The largest finite float16 is 65,504, and the numbers just above it are rounded, not refused: up to 65,519 rounds down, from 65,520 up it rounds to inf. (b) ignores that the gap between neighbours grows with the size (32 near 40,000). (c) is what struct does for 65,520, not NumPy's astype. (d) overstates the cliff: the top of the range is not sharp."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "The id 95,000,001 is stored in a float32 feature matrix and read back as an integer. What comes back?",
+      "options": [
+        { "id": "a", "text": "95,000,000, because float32 numbers near 9.5e7 are 8 apart" },
+        { "id": "b", "text": "95,000,001, because float32 is exact for any integer below 10^8" },
+        { "id": "c", "text": "95,000,002, because float32 rounds odd numbers up" },
+        { "id": "d", "text": "An error, because the integer does not fit in 32 bits" }
+      ],
+      "answer": ["a"],
+      "explanation": "float32 is exact only up to 2^24 = 16,777,216. Near 95,000,000 the spacing is 8, so 95,000,001 lands on the nearest representable number, 95,000,000. (b) misstates the limit by a factor of six. (c) invents a rounding rule. (d) is wrong: the value fits easily in 32 bits as a number; it is the 24-bit significand that is short."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A colleague wants user_id (10,000,000 to 95,000,000) stored beside 90 normalised telemetry features in one float32 matrix, \"so the whole table is one compact array\". What should you recommend?",
+      "options": [
+        { "id": "a", "text": "Keep ids in an int64 array or a separate column next to the float32 features, so distinct accounts never merge" },
+        { "id": "b", "text": "Use float16 for the ids to make the matrix even smaller" },
+        { "id": "c", "text": "Accept it: only an id above 2^32 would be damaged" },
+        { "id": "d", "text": "Store the ids as float32 but check for duplicates after loading" }
+      ],
+      "answer": ["a"],
+      "explanation": "Most of those ids sit above 2^24, where float32 stores distinct integers as the same number: 22,195 of one million random ids merged with another id in the lesson's run, and a join then attributes one account's events to another with no error. (b) is worse: float16 tops out at 65,504. (c) has the wrong limit. (d) runs a check after the damage, and the check cannot say which original id each value was."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "An engineer stores session length in milliseconds as float16 \"to fit twice the rows\". A 90-second session is 90,000 ms. What goes wrong?",
+      "options": [
+        { "id": "a", "text": "float16 of 90,000 is inf, and nearby large values lose precision (40,000 and 40,015 become the same number)" },
+        { "id": "b", "text": "Nothing: float16 has 16 bits, so it holds integers up to 65,535 and 90,000 is rounded to that" },
+        { "id": "c", "text": "The value wraps around to a negative number, as with int16" },
+        { "id": "d", "text": "Python refuses to create the float16 array" }
+      ],
+      "answer": ["a"],
+      "explanation": "The largest finite float16 is 65,504 and anything from 65,520 up becomes inf; below that the spacing is already 32 near 40,000. Use float32 unless a scaled range has been checked. (b) treats float16 like an unsigned integer type. (c) is the behaviour of an integer conversion, not of a float overflow. (d) is wrong: NumPy converts silently (the lesson wraps the call in np.errstate to hide the warning)."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In the lesson's timing run, summing the columns of a 1 MB float32 matrix cost about the same as summing its rows (ratio 1.2), but on a 64 MB matrix the column loop was 18.4 times slower. What explains it?",
+      "options": [
+        { "id": "a", "text": "A small matrix fits in the cache, so order hardly matters; a large one does not, and a column loop over a C-ordered matrix touches a new cache line for almost every element" },
+        { "id": "b", "text": "NumPy's sum is implemented differently for large matrices" },
+        { "id": "c", "text": "Columns have more elements than rows in a square matrix" },
+        { "id": "d", "text": "The big matrix was copied each time the loop took a column" }
+      ],
+      "answer": ["a"],
+      "explanation": "In C order a row is one contiguous block and a column is a stride apart, so the column loop uses a fraction of each cache line it fetches. The penalty only appears once the matrix is bigger than the cache. (b) is not the cause. (c) is false for a square matrix. (d) is false: a column slice is a view. The lesson also notes that mat.sum(axis=0) is fast because NumPy's C loop walks memory in order; the penalty is for your Python loops."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "After you set base.flags.writeable = False, a view that you made from base before that line is also read-only.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Views made afterwards inherit the read-only flag, which is why the flag protects shared arrays well; a view created before keeps its own, still writeable, flag, and a write through it still reaches the shared buffer."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "base = np.arange(12, dtype=np.int32).reshape(3, 4) and every_other = base[:, ::2]. Which statements are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "every_other has shape (3, 2) and strides (16, 8)" },
+        { "id": "b", "text": "every_other shares memory with base" },
+        { "id": "c", "text": "every_other is not C-contiguous" },
+        { "id": "d", "text": "After every_other[0, 0] = 999, base[0, 0] is 999" },
+        { "id": "e", "text": "every_other is a copy, because it skips some of the columns" },
+        { "id": "f", "text": "every_other has strides (16, 4), the same as base" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "Skipping every other column only doubles the column stride from 4 to 8 bytes; no byte moves, so the result is a view, it is not one contiguous block, and a write through it is a write to base. (e) is wrong because only integer-array and boolean indexing copy. (f) is wrong because the stride has to change to skip columns."
+    }
+  ]
+}

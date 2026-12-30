@@ -1,0 +1,241 @@
+{
+  "title": "NumPy sums, solving and random numbers",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/00-python-data-stack-and-eda/03-numpy-linear-algebra-random-and-aggregations/README.md",
+  "description": "Axes and keepdims, why a plain float32 sum drifts and what fixes it, solve against inverse and the condition number, seeded Generators with spawned streams, and the Patriot clock.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "sales has shape (4, 3): 4 stores by 3 products. What does sales.sum(axis=0) return?",
+      "options": [
+        { "id": "a", "text": "One total per product, with shape (3,): the named axis disappears" },
+        { "id": "b", "text": "One total per store, with shape (4,)" },
+        { "id": "c", "text": "A single number, the grand total" },
+        { "id": "d", "text": "An array of shape (1, 3) in every case" }
+      ],
+      "answer": ["a"],
+      "explanation": "The axis you name is the one that is reduced away: axis 0 runs over the stores, so you get one number per product. (b) is sum(axis=1). (c) is sum() with no axis. (d) is only what keepdims=True would give; without it the reduced axis is removed."
+    },
+    {
+      "id": "q2",
+      "type": "multiple",
+      "text": "You must add a million float32 numbers and want a result close to the exact total. Which approaches help? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "x.sum(dtype=np.float64), which accumulates in float64" },
+        { "id": "b", "text": "x.sum(), which adds in blocks and pairs" },
+        { "id": "c", "text": "Kahan's compensated summation, which carries the lost low part into the next addition" },
+        { "id": "d", "text": "math.fsum(x), an exactly rounded sum of a Python iterable" },
+        { "id": "e", "text": "np.cumsum(x)[-1], which adds one value at a time" }
+      ],
+      "answer": ["a", "b", "c", "d"],
+      "explanation": "Each of (a) to (d) either widens the accumulator or keeps the error from growing with every addition. (e) is the one that fails: cumsum has to add one value at a time, and for a million float32 copies of 0.1 it ended at 100,958.34 against about 100,000."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "A teammate solves A x = b with np.linalg.inv(A) @ b. Why does the lesson recommend np.linalg.solve(A, b) instead?",
+      "options": [
+        { "id": "a", "text": "solve factorizes once and solves directly: never slower, and more accurate, because forming the inverse adds work and rounding error" },
+        { "id": "b", "text": "inv fails with an error on every matrix larger than 100 x 100" },
+        { "id": "c", "text": "solve gives an exact answer for any matrix, including singular ones" },
+        { "id": "d", "text": "inv returns the transpose when the matrix is large" }
+      ],
+      "answer": ["a"],
+      "explanation": "On the lesson's Hilbert matrices the inverse route was worse at every size (error 1.9e-6 against 1.2e-7 at n = 8), and on the well-conditioned 2000 x 2000 system solve took about the same time or less. (b) is false: inv works on large square matrices; it is just the worse route. (c) overclaims: with a huge condition number even solve fails. (d) is invented."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "If np.linalg.solve returns an x whose residual |A x - b| is about 1e-16, the answer must be accurate to about 16 digits.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "For the 12 by 12 Hilbert matrix (condition number 1.8e16) the residual of solve was 4.4e-16, yet the answer was off by 0.70 in entries whose true value is 1. A small residual does not mean a correct answer when the matrix is badly conditioned."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In float32 the running total is 100,000 (between 65,536 and 131,072), where neighbouring numbers are 2^-7 = 0.0078125 apart. You add 0.1. By what amount does the total actually grow?",
+      "options": [
+        { "id": "a", "text": "0.1015625, because 0.1 rounds to 13 gaps (13 x 0.0078125)" },
+        { "id": "b", "text": "0.1, exactly" },
+        { "id": "c", "text": "0.0937500, because 0.1 rounds down to 12 gaps" },
+        { "id": "d", "text": "0.125, because every addition above 65,536 adds 0.125" }
+      ],
+      "answer": ["a"],
+      "explanation": "0.1 / 0.0078125 = 12.8 gaps, which rounds to 13, and 13 x 0.0078125 = 0.1015625: 1.6% too large. The error leans the same way for a long stretch, so it adds up instead of cancelling. (b) forgets that the sum is rounded to the grid. (c) rounds 12.8 down instead of to the nearest. (d) is the increment only above 524,288, where the gap is 0.0625."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The Patriot clock lost 9.537e-8 seconds per tick, and a tick is a tenth of a second. How far behind was the clock after 10 hours of operation?",
+      "options": [
+        { "id": "a", "text": "About 0.034 s (360,000 ticks x 9.537e-8 s)" },
+        { "id": "b", "text": "About 0.343 s" },
+        { "id": "c", "text": "About 0.0034 s" },
+        { "id": "d", "text": "About 3.4 s" }
+      ],
+      "answer": ["a"],
+      "explanation": "10 hours is 10 x 3,600 x 10 = 360,000 ticks, and 360,000 x 9.537e-8 = 0.0343 s. (b) is the figure for 100 hours (3,600,000 ticks). (c) and (d) are off by a power of ten: the error is a rate, so it grows in proportion to the number of ticks."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "x has shape (5, 24, 7): 5 sensors, 24 hours, 7 days. Which expression gives each sensor's mean per day, and what shape does it have?",
+      "options": [
+        { "id": "a", "text": "x.mean(axis=1), shape (5, 7)" },
+        { "id": "b", "text": "x.mean(axis=0), shape (24, 7)" },
+        { "id": "c", "text": "x.mean(axis=2), shape (5, 24)" },
+        { "id": "d", "text": "x.mean(axis=1, keepdims=True), shape (5, 7)" }
+      ],
+      "answer": ["a"],
+      "explanation": "The hours are on axis 1, and the axis you name disappears, leaving sensors by days: (5, 7). (b) averages over sensors. (c) averages over days. (d) has the right axis but keepdims=True keeps it with size 1, so the shape is (5, 1, 7), not (5, 7)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A feature matrix has condition number kappa(X^T X) = 10^12 and you solve the normal equations in float64. By the lesson's rule of thumb, roughly how many reliable digits do the coefficients have?",
+      "options": [
+        { "id": "a", "text": "About 4 (16 - 12), at best" },
+        { "id": "b", "text": "About 12" },
+        { "id": "c", "text": "About 16, because float64 is accurate to 16 digits" },
+        { "id": "d", "text": "About 28 (16 + 12)" }
+      ],
+      "answer": ["a"],
+      "explanation": "You lose about log10(kappa) of float64's 16 digits, so 16 - 12 = 4, and the lesson calls the rule a bound rather than a forecast (n = 8 Hilbert kept 6.9 digits where the rule said 5.8). (b) is the digits lost, not kept. (c) ignores the condition number. (d) adds instead of subtracting."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "The second store sells [90, 110, 30] units of three products. What share of that store's sales is product 1 (the 110)?",
+      "options": [
+        { "id": "a", "text": "About 0.478, from 110 / 230, which is what sales / sales.sum(axis=1, keepdims=True) gives in that row" },
+        { "id": "b", "text": "About 0.297, from 110 / 370" },
+        { "id": "c", "text": "About 0.367, from 110 / 300" },
+        { "id": "d", "text": "About 0.917, from 110 / 120" }
+      ],
+      "answer": ["a"],
+      "explanation": "The store total is 90 + 110 + 30 = 230 and 110 / 230 = 0.478. (b) divides by the total of a different thing: 370 is the product 0 total over all four stores. (c) divides by 300, which is no total of this row. (d) divides by 120, the sum of the other two products, which gives the ratio of one product to the rest rather than its share of the store."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "share = sales / sales.sum(axis=1) raises ValueError: operands could not be broadcast together with shapes (4,3) (4,). What is the smallest correct fix?",
+      "options": [
+        { "id": "a", "text": "sales / sales.sum(axis=1, keepdims=True), so the divisor has shape (4, 1)" },
+        { "id": "b", "text": "sales / sales.sum(axis=0), so the divisor has shape (3,)" },
+        { "id": "c", "text": "sales.T / sales.sum(axis=1)" },
+        { "id": "d", "text": "np.nansum(sales, axis=1) as the divisor, because it skips NaN" }
+      ],
+      "answer": ["a"],
+      "explanation": "Shapes (4, 3) and (4,) are aligned from the right, so 3 meets 4 and fails. Keeping the reduced axis gives (4, 1), which broadcasts so that each row is divided by its own total. (b) would run, but it divides each column by its column total: a different statistic. (c) gives (3, 4) against (4,), which also fails to mean what was asked. (d) changes how NaN is handled, not the shape."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A script starts with np.random.seed(0) and still gives different results from run to run once it imports a helper library. Which change is the right one?",
+      "options": [
+        { "id": "a", "text": "Create rng = np.random.default_rng(seed) and pass rng to every function that draws numbers" },
+        { "id": "b", "text": "Call np.random.seed(0) again after every import" },
+        { "id": "c", "text": "Use a larger seed, because small seeds are overwritten more often" },
+        { "id": "d", "text": "Switch to np.random.rand, which does not use a seed" }
+      ],
+      "answer": ["a"],
+      "explanation": "The legacy functions share one hidden global state that any library can reset: in the lesson the same seed followed by a library call gave [629, 192, 835] instead of [257, 390, 794]. A Generator has its own state that nothing outside your code can disturb. (b) fixes one symptom and not the cause. (c) is invented: the size of a seed does not matter. (d) still draws from the global state."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Workers are seeded with np.random.RandomState(root + worker). The run with root 1, worker 1 and the run with root 2, worker 0 both drew 875688. What is going on, and what should replace it?",
+      "options": [
+        { "id": "a", "text": "Different runs reuse the same stream because root + worker collides; use np.random.default_rng(root).spawn(n) for independent child streams" },
+        { "id": "b", "text": "The two draws are a coincidence; seeds of consecutive integers are always independent" },
+        { "id": "c", "text": "RandomState is faster, so it should only be used with a larger root" },
+        { "id": "d", "text": "Each worker should call np.random.seed with its own id inside the process" }
+      ],
+      "answer": ["a"],
+      "explanation": "1 + 1 and 2 + 0 are the same seed, so two runs that were meant to be independent share a stream: the NumPy guide marks this pattern as unsafe. spawn gives distinct streams and the same four again from the same root. (b) is false here: the match is exact, not chance. (c) is not a property of RandomState. (d) goes back to the global state."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Solving H x = b for the 12 x 12 Hilbert matrix (condition number 1.8e16), the true x is all ones. np.linalg.solve returns an answer off by 0.70 and inv(H) @ b is off by 21. What should you do?",
+      "options": [
+        { "id": "a", "text": "Treat the problem itself as unreliable: rescale, regularize or rethink the features, because past about 1e16 float64 has no digits left for the answer" },
+        { "id": "b", "text": "Keep solve and trust it, because its residual is 4.4e-16" },
+        { "id": "c", "text": "Switch from solve to inv, which is only worse by a constant factor" },
+        { "id": "d", "text": "Cast the matrix to float32 to make it better conditioned" }
+      ],
+      "answer": ["a"],
+      "explanation": "The condition number is a property of the matrix; no routine can give back digits the problem does not carry. (b) is the trap of a tiny residual. (c) is the wrong direction: the inverse was 30 times worse here. (d) only gives fewer digits to start with and does not change kappa."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "For a million float32 copies of 0.1, np.cumsum(x)[-1] is 100958.34, x.sum() is 100000.01 and x.sum(dtype=np.float64) is 100000.0015. Which statement is right?",
+      "options": [
+        { "id": "a", "text": "The float64 accumulation is the exact sum of the stored float32 values; sum is close because it adds in pairs; cumsum is off by almost 1% because it adds one value at a time" },
+        { "id": "b", "text": "cumsum is the most accurate because it keeps every intermediate total" },
+        { "id": "c", "text": "All three differ only by random noise, so any of them is as good" },
+        { "id": "d", "text": "x.sum() and cumsum use the same algorithm, so the difference is a bug in NumPy" }
+      ],
+      "answer": ["a"],
+      "explanation": "Each stored float32 value is slightly more than 0.1 (0.100000001490...), so the exact sum of the stored numbers is 100,000.0015, which the float64 accumulator reproduces. Pairwise summation keeps each value to about log2 n additions; cumsum must go one at a time, so its error grows with every step. (b) and (c) ignore that the error is systematic, not random. (d) is false: they use different algorithms by design."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "np.std(a) with no extra arguments gives the sample standard deviation, dividing by n - 1.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The default ddof=0 divides by n. A sample standard deviation needs ddof=1. The two differ by a factor sqrt(n / (n - 1)), which matters for small samples."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A monitoring service keeps a running total of latencies in float32 to report a daily average, and multiplies a request count by a float period to get uptime. After some weeks the average drifts and the uptime disagrees with the logs. What is the best redesign?",
+      "options": [
+        { "id": "a", "text": "Keep counts and time as integers (for example microseconds or ticks), accumulate sums in float64 per window and combine windows pairwise, and convert units once at the end" },
+        { "id": "b", "text": "Add a larger constant to every latency so the digits survive" },
+        { "id": "c", "text": "Switch the running total to float16 to force it to reset" },
+        { "id": "d", "text": "Keep the design and compare the dashboard against itself every day" }
+      ],
+      "answer": ["a"],
+      "explanation": "A large float32 total loses the low digits of every small latency, and a count times a binary float period accumulates a rate error as in the Patriot clock. Integer units, wider accumulators and one consistent conversion fix both. (b) does not help: a bigger total loses more. (c) has less precision than float32. (d) checks the system against its own error."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Two radar pulses 5 seconds apart, late in the Patriot run: with both times converted the same way the interval was 4.999995 s, and with one converted the improved way and the other the old way it was 5.343323 s. What does this show?",
+      "options": [
+        { "id": "a", "text": "Two quantities computed the same way share their error, so a difference cancels it; computed two ways, the difference carries the whole accumulated error" },
+        { "id": "b", "text": "More precision always removes the error, whichever code path is used" },
+        { "id": "c", "text": "The clock error was too small to affect any interval" },
+        { "id": "d", "text": "Subtracting two times always doubles the error" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both mixed conversions are individually plausible, and the difference is wrong by about 0.3433 s, the clock's accumulated error. Consistency matters as much as precision. (b) misses that the problem was the mismatch. (c) is contradicted by the 0.34 s error. (d) is false: with a common error the subtraction cancels it."
+    },
+    {
+      "id": "q18",
+      "type": "multiple",
+      "text": "Which statements about np.random.default_rng(seed) are true? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The returned Generator has its own state, so a library that reseeds the legacy global generator does not change its stream" },
+        { "id": "b", "text": "Two generators built from the same seed produce the same stream" },
+        { "id": "c", "text": "rng.spawn(n) returns n independent child generators for parallel workers" },
+        { "id": "d", "text": "default_rng(seed + worker_id) is the recommended way to seed parallel workers" },
+        { "id": "e", "text": "The seed should be recorded next to the results so a run can be repeated" }
+      ],
+      "answer": ["a", "b", "c", "e"],
+      "explanation": "(a), (b), (c) and (e) are the points of the Generator design and the lesson's seed hygiene. (d) is the same pattern as RandomState(root + worker), which collides across runs; spawn is the replacement."
+    }
+  ]
+}
