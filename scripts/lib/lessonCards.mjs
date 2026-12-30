@@ -167,7 +167,7 @@ export function extractAllLessonCards() {
         for (const c of gCards) pushUnique(c);
       } else if (/^Key\s+takeaways\b/i.test(sec.heading)) {
         for (const c of extractTakeawayCards(sec.body)) pushUnique(c);
-      } else if (/\b(?:Quiz|Checkpoints?|Self-Check|Practice\s+Questions?)\b/i.test(sec.heading)) {
+      } else if (/\b(?:Quiz|Checkpoints?|Self-Check|Practice\s+Questions?|Check\s+Your\s+Understanding)\b/i.test(sec.heading)) {
         for (const c of extractQuizDetailsCards(sec.body)) pushUnique(c);
       }
     }

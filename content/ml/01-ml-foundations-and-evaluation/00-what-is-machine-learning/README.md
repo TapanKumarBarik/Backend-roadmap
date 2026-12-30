@@ -1,15 +1,37 @@
 # Module 00: What Is Machine Learning? Learning From Examples, Parameters, Loss, and Generalization
 
-> **Prerequisites:** [Track 01 Overview](../README.md). Helpful, not required: [Track 00, Module 01: NumPy Arrays](../../00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout/README.md) for the array vocabulary.  
-> **Estimated Time:** 70-85 minutes with the lab and the programs  
-> **Target Audience:** Backend engineers, data engineers and new ML engineers who will build, run or review a system that contains a model
+## What You Will Learn
+
+- Say what a model, a parameter and a loss are, using a rule with one number in it.
+- Count by hand how many of eight samples a rule gets wrong, and explain why the count on the samples you chose the rule from flatters it.
+- Compare a learned model with a baseline that learns nothing, on samples neither of them has seen.
+
+## Before You Start
+
+- [Track 01 Overview](../README.md).
+- Helpful, not required: [NumPy arrays](../../00-python-data-stack-and-eda/01-numpy-ndarrays-dtypes-and-memory-layout/README.md) for the array vocabulary.
+- Who this is for: backend engineers, data engineers and new ML engineers who will build, run or review a system that contains a model.
+
+## How to Read This Lesson
+
+| Level | Sections | Reading time | You will be able to |
+|---|---|---:|---|
+| Core | Why This Matters, Build It Up, 1, 2 and 3 | about 15 minutes | Explain what learning is, hand-check a rule, and say why only unseen samples give an honest score |
+| Hands-on | 4 to 8 | about 25 minutes, plus the exercises | Write the smallest learner yourself, run real scikit-learn comparisons, and avoid the common mistakes |
+| Advanced | 9 and the senior answers | optional | Answer interview questions on parameters, loss and generalization |
+
+Reading time counts the prose at 200 words a minute; running the programs and doing the exercises takes longer.
+
+## In 60 Seconds
+
+A model is a function with numbers in it, called parameters. Learning is choosing those numbers so that a loss (here, a count of mistakes) is small on examples. Whether the function is any good is a different question: it has to be answered on examples it did not learn from, and compared with a baseline that learns nothing. On the 569 breast-cancer samples that ship with scikit-learn, a rule with one learned number (`radius > 15.05`) scores 0.892 on the 426 samples it was set on and 0.881 on 143 it never saw, against 0.629 for always answering "benign". The rest of the track is that move with more numbers.
 
 > [!TIP]
 > **The Golden Rule of Machine Learning:** Machine learning is **choosing the parameters of a function by measuring it on examples**. Whether the function is any good is a question about **examples it has not seen**, and it can only be answered honestly by holding some examples back and comparing against a simple baseline. Every technique in this track (splits, cross-validation, metrics, calibration, error analysis) exists to answer that one question without fooling yourself.
 
 ---
 
-## Why This Matters
+## Why This Matters (Core)
 
 A model is software whose behaviour was **learned from data instead of written by a person**. That changes what can go wrong. A bug in ordinary code is a line you can point at; a flaw in a model is usually a flaw in the **examples** it learned from, in the **question** it was asked, or in how it was **measured**, and none of those is a line of code. The failures are quiet: the service returns a confident answer and nothing crashes.
 
@@ -17,7 +39,7 @@ Two engineering sources say the same thing from experience. Google's *Rules of M
 
 This module gives you the vocabulary and the three ideas that the rest of the track builds on: **a model is a function with learned parameters**, **training is optimization of a loss on examples**, and **quality means generalization to new data**. You will implement the smallest possible learner in four languages, run real scikit-learn experiments, and read one real, well-documented failure: Google Flu Trends.
 
-## Build It Up: Learning One Number
+## Build It Up: Learning One Number (Core)
 
 ### By Hand: Eight Samples and One Threshold
 
@@ -177,7 +199,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model: Rules, Examples, and Parameters
+## 1. How It Works: Rules, Examples and Parameters (Core)
 
 ### Two Ways to Build Behaviour
 
@@ -260,7 +282,7 @@ and those two sums are exactly the `gradient` function in section 4. The quantit
 
 ---
 
-## 2. Systematic Reference and Comparison Grids
+## 2. Comparing the Approaches (Core)
 
 ### Vocabulary: ML Term, Meaning, and Software Analogy
 
@@ -315,7 +337,7 @@ The two are often different on purpose, and later modules of this track are abou
 
 ---
 
-## 3. Real Case Study: Google Flu Trends
+## 3. Real Case Study: Google Flu Trends (Core)
 
 This case is not an invented incident. It is documented in a peer-reviewed policy forum: David Lazer, Ryan Kennedy, Gary King and Alessandro Vespignani, "The Parable of Google Flu: Traps in Big Data Analysis", *Science* 343 (6176), 14 March 2014, pp. 1203–1205. Every statement in the table is from that paper.
 
@@ -358,7 +380,7 @@ flowchart TD
 
 ---
 
-## 4. The Smallest Learner in Four Languages (`carousel`)
+## 4. The Smallest Learner in Four Languages (Hands-on)
 
 The program below learns a **line** `y = w x + b` from ten examples. The world that made the examples is `y = 3x + 2` plus noise that no line can explain, and the learner never sees that rule, only the pairs. It starts from a flat line at zero, takes 2,000 downhill steps, and compares the result with the **exact least-squares answer**. All four versions print the same ten lines.
 
@@ -688,7 +710,7 @@ Read it as a student of learning:
 
 ---
 
-## 5. Practical Hands-On Verification Workflows (Python 3.13, NumPy 2.5.5, scikit-learn 1.10, statsmodels 0.15)
+## 5. Building a Working Example (Hands-on; Python 3.13, NumPy 2.5.5, scikit-learn 1.10, statsmodels 0.15)
 
 Run the scripts in a virtual environment (verified on **Python 3.13.14, scikit-learn 1.10, NumPy 2.5.5, statsmodels 0.15**):
 
@@ -1035,7 +1057,7 @@ one test sample is 0.007 of accuracy; the training loss falls from alpha = 1 to 
 
 ---
 
-## 6. Hands-On Exercises and Independent Challenge
+## 6. Exercises and an Independent Challenge (Hands-on)
 
 ### Practical Exercises
 
@@ -1071,7 +1093,7 @@ Ship a model when it beats the baseline on future data at the review capacity yo
 
 ---
 
-## 7. Common Mistakes and Troubleshooting
+## 7. Common Mistakes and How to Fix Them (Hands-on)
 
 - **Reporting performance on the training data.** A model can fit its own examples perfectly and be useless on new ones. The only meaningful score is on data it did not learn from.
 - **Skipping the baseline.** "92% accuracy" means nothing until you know that always guessing the common class gives 63%, or that a lagged copy of last week's value gives 90%.
@@ -1084,7 +1106,7 @@ Ship a model when it beats the baseline on future data at the review capacity yo
 
 ---
 
-## 8. Operational Validation Checkpoints and Checkpoint Quiz
+## 8. Check Your Understanding (Hands-on)
 
 <details><summary><strong>Checkpoint 1: A teammate reports 97% accuracy on a fraud model. What do you ask?</strong></summary>
 
@@ -1124,7 +1146,7 @@ At the world, not the code. Compare today's inputs with the training data (a cha
 
 ---
 
-## 9. Interview Practice
+## 9. Interview Practice (Advanced)
 
 > [!interview]
 > Explain to a backend engineer what "training a model" means, and how it differs from writing code.

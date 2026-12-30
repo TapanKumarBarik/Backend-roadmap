@@ -1,15 +1,36 @@
 # Module 05: Gradient Descent: Batch, SGD, Momentum, and Adam
 
-> **Prerequisites:** [Track 02, Module 04: Gradients, Jacobians, Hessians, and Convexity](../04-gradients-jacobians-and-hessians/README.md)  
-> **Estimated Time:** 120-140 minutes with the lab and the programs  
-> **Target Audience:** Backend engineers and machine learning practitioners who need an exhaustive, mathematically rigorous, and production-tested understanding of first-order, accelerated, and adaptive optimization algorithms.
->
+## What You Will Learn
+
+- Apply the update "new weights = weights - learning rate x gradient" by hand for two steps, and say what the learning rate does to each step.
+- State why the learning rate must stay below 2 divided by the largest curvature on a quadratic loss, and check it on a loss whose curvature you have computed.
+- Pick plain gradient descent, momentum or Adam for a small problem by comparing their losses in a run, not by habit.
+
+## Before You Start
+
+- [Track 02, Module 04: Gradients, Jacobians, Hessians, and Convexity](../04-gradients-jacobians-and-hessians/README.md).
+- Who this is for: backend engineers and machine learning practitioners who want to understand, with numbers, how first-order, accelerated and adaptive optimizers behave.
+
+## How to Read This Lesson
+
+| Level | Sections | Reading time | You will be able to |
+|---|---|---:|---|
+| Core | Why This Matters, Build It Up, 1, and 2.1 | about 11 minutes | Take gradient steps by hand, explain the learning rate bound, and see momentum and Adam as one change at a time |
+| Hands-on | 4 to 7 | about 15 minutes, plus the programs and exercises | Implement the optimizers from scratch, reproduce the real-data comparison and avoid the common pitfalls |
+| Advanced | 2.2 to 2.6, 3 and 8 | about 15 minutes | Derive the variance and bias-correction facts, and explain why Adam can fail on a convex problem and why weight decay is not an L2 penalty inside Adam |
+
+Reading time counts the prose at 200 words a minute; running the programs and doing the exercises takes longer.
+
+## In 60 Seconds
+
+Gradient descent trains a model by stepping the parameters downhill, over and over: new weights = weights - learning rate x gradient. The learning rate is the setting that matters. Too large and the loss diverges (on a quadratic, above 2 divided by the largest curvature); too small and it crawls. Momentum and Adam remember past gradients so that they move faster on badly scaled problems. On the 569 breast tumours of the Wisconsin data (30 standardised features), 1,000 full-batch steps leave the loss at 0.0519 for gradient descent at its largest safe step, 0.0457 for momentum and 0.0348 for Adam at a learning rate of 0.1.
+
 > [!TIP]
 > **The Golden Rule of First-Order Optimization:** Bound your learning rate by the maximum curvature ($\eta < \frac{2}{\lambda_{\max}}$) to prevent divergence, and prefer decoupled weight decay (AdamW) to an $L_2$ penalty when you train with an adaptive optimizer. Inside Adam an $L_2$ penalty is divided by the same running gradient scale as the rest of the gradient, so parameters with small gradients are pulled to zero faster than parameters with large ones.
 
 ---
 
-## Why This Matters
+## Why This Matters (Core)
 
 Virtually all modern deep learning models are trained with variants of gradient descent. Backpropagation computes the gradient; the **optimizer** decides how that gradient becomes a parameter update, and the choice has consequences that are not obvious from the update rule.
 
@@ -21,7 +42,7 @@ Between the two stories sits the ordinary work of choosing a step size, a moment
 
 ---
 
-## Build It Up: From One Gradient Step to Adam
+## Build It Up: From One Gradient Step to Adam (Core)
 
 ### By Hand: The First Steps From Zero
 
@@ -344,7 +365,7 @@ Things to try:
 
 ---
 
-## 1. Architectural Mental Model
+## 1. How It Works (Core)
 
 The evolution of modern optimization can be understood as solving three consecutive geometric challenges on ill-conditioned loss surfaces:
 
@@ -386,7 +407,7 @@ flowchart TD
 
 ---
 
-## 2. Mathematical Foundation & Geometric Intuition
+## 2. The Mathematics Behind It (2.1 Core, 2.2 to 2.6 Advanced)
 
 ### 2.1 Batch Gradient Descent and the Learning Rate Upper Bound
 
@@ -657,7 +678,7 @@ Every parameter now experiences true, uniform weight decay proportional to its v
 
 ---
 
-## 3. Real Case Study: Adam's Short Memory and Decoupled Weight Decay
+## 3. Real Case Study: Adam's Short Memory and Decoupled Weight Decay (Advanced)
 
 Two published results change how Adam should be used. This section states what they say and what we measured, and keeps the two apart.
 
@@ -683,7 +704,7 @@ What we measured in Program 3 is the mechanism only, on two weights we made up: 
 
 ---
 
-## 4. Hands-on Implementation from Scratch
+## 4. Building It From Scratch (Hands-on)
 
 We implement vectorized versions of **SGD**, **SGD with Polyak Momentum**, **RMSProp**, **Adam**, and **AdamW** in pure NumPy. We evaluate them on a challenging ill-conditioned quadratic bowl:
 
@@ -1151,7 +1172,7 @@ The solutions in Section 6 use these values. Drill 3's formula gives an "effecti
 
 ---
 
-## 5. Common Pitfalls & Anti-Patterns
+## 5. Common Mistakes and How to Fix Them (Hands-on)
 
 ### Anti-Pattern 1: The Epsilon Placement Trap in Adam
 
@@ -1216,7 +1237,7 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-2)
 
 ---
 
-## 6. Self-Check & Exercises
+## 6. Self-Check and Exercises (Hands-on)
 
 ### Conceptual and Calculation Drills
 
@@ -1326,7 +1347,7 @@ It is inversely proportional to the gradient magnitude $|g_t|$!
 
 ---
 
-## 7. Checkpoints and Checkpoint Quiz
+## 7. Check Your Understanding (Hands-on)
 
 <details><summary><strong>Checkpoint 1: Your loss has stopped moving under Adam. Has it converged?</strong></summary>
 
@@ -1368,7 +1389,7 @@ It can be normal. Adam's step is about the learning rate in every coordinate, so
 
 ---
 
-## 8. Interview Practice
+## 8. Interview Practice (Advanced)
 
 > [!interview]
 > You train with Adam and `weight_decay=0.01`. A colleague says that is not weight decay. Who is right?
