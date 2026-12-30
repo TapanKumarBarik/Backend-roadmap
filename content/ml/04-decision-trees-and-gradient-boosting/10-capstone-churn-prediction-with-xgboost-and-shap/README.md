@@ -1,1013 +1,1475 @@
 # Module 10: Capstone: End-to-End Customer Churn Prediction with XGBoost and SHAP
 
 <!-- hero: hld -->
-**Track 04: Decision Trees & Gradient Boosting · Lesson 11 of 11** · Prerequisites: [Module 09: Model Interpretability: SHAP Values and Partial Dependence](../09-model-interpretability-shap-and-partial-dependence/README.md)
+**Track 04: Decision Trees & Gradient Boosting · Lesson 11 of 11**
 
-> [!sixty]
-> 1. **Churn models are capital-allocation engines, not AUC contests.** Success is measured in Net Expected Dollar Retention Value, not offline ROC-AUC or default $\tau = 0.5$ accuracy.
-> 2. **Point-in-time feature windows prevent temporal leakage.** Aggregating behavioral signals strictly before an observation cutoff ($t_{\text{obs}}$) and predicting churn in a future horizon ($[t_{\text{obs}}, t_{\text{obs}} + H]$) avoids post-intent signals like cancellation tickets.
-> 3. **Probability calibration is mandatory before dollar-utility decisions.** Tree ensembles with shrinkage and regularization distort probabilities; Platt scaling or Isotonic Regression on a dedicated calibration fold aligns $\hat{p}$ with true empirical churn rates.
-> 4. **Optimal thresholds come from asymmetric cost-benefit math.** Sweeping $\tau \in (0, 1)$ against true-positive retention savings, false-positive discount costs, and false-negative LTV losses selects the profit-maximizing cutoff.
-> 5. **Actionable local SHAP turns scores into targeted CRM playbooks.** Exporting top mutable SHAP drivers tells Customer Success *why* an account is at risk and *what* intervention to trigger, while avoiding "Sleeping Dogs" uplift backfires.
+## What You Will Learn
 
-> **Estimated Reading Time:** 50 minutes  
-> **Target Audience:** Staff Machine Learning Engineers, Principal Data Scientists, Enterprise Backend Architects, and Retention Tech Leads deploying revenue-critical predictive systems.
->
+- Work out by hand, from a table of payoffs, which accounts a retention team should contact, and say why the threshold is 0.10 and not 0.50.
+- Build a churn pipeline in five milestones and prove each one: `python checks.py all` prints five PASS lines (four disjoint partitions, no leaked column, calibrated probabilities, a threshold from the costs, one test evaluation).
+- Turn a score into an action: list the actionable drivers of one account's risk with TreeSHAP, and say what SHAP does not tell you.
+
+## Before You Start
+
+- [Module 06: XGBoost: Regularized Trees and Sparsity](../06-xgboost-regularized-trees-and-sparsity/README.md) for what the model is.
+- [Module 08: Hyperparameter Tuning](../08-hyperparameter-tuning-grid-random-and-optuna/README.md) for the Optuna search in the reference solution (the assignment itself does not need it).
+- [Module 09: Model Interpretability: SHAP Values and Partial Dependence](../09-model-interpretability-shap-and-partial-dependence/README.md) for what a SHAP value is.
+- [Track 01, Module 02: Train, Validation and Test Splits and Data Leakage](../../01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md) and [Module 06: Probability Calibration and Error Analysis](../../01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis/README.md), the two ideas this capstone leans on most.
+- You can read Python with pandas and scikit-learn. Who this is for: engineers who will build, or review, a model whose output triggers an action that costs money.
+
+## How to Read This Lesson
+
+| Level | Sections | Reading time | You will be able to |
+|---|---|---:|---|
+| Core | 1 to 3 | about 12 minutes | Read the assignment, decide by hand whom to contact, and know what you must hand in |
+| Hands-on | 4 to 9 and 14 | about 15 minutes, plus the build (2 to 4 hours) and the practice questions | Build the five milestones, run the reference solution, read SHAP output, and fix the usual mistakes |
+| Advanced | 10 to 13, and the last group of questions in 14 | about 8 minutes, optional | Derive the threshold, explain point-in-time features, uplift and governance of explanations in an interview |
+
+Reading time counts the prose at 200 words a minute; code, output and the build itself take longer.
+
+## In 60 Seconds
+
+A churn model is useful only if it changes a decision, so this capstone ends in dollars, not in a score. You get 6,000 synthetic accounts, 919 of which (15.3%) cancel in the next 30 days. You build a pipeline that holds out data for four different jobs, keeps a leaked column out of the model, makes the probabilities mean what they say, and contacts an account only when its expected gain beats the cost of a contact: the probability of churn times 0.40 times \$10,000 must reach \$400, so the threshold is 0.10. On 1,200 test accounts that nothing had touched, the threshold chosen on validation earned \$404,000; the default 0.50 earned \$156,000. The number that tells you it worked is the one on the test partition, in dollars.
+
+| Test partition, 1,200 accounts | Accounts contacted | Dollars added against contacting nobody |
+|---|---:|---:|
+| Contact nobody | 0 | 0 |
+| Threshold 0.50 | 80 | 156,000 |
+| Contact everybody | 1,200 | 256,000 |
+| Threshold 0.09 (chosen on validation) | 610 | 404,000 |
+
+```mermaid
+flowchart TD
+    A["M1: four partitions,<br/>no leaked column"] --> B["M2: a model inside<br/>a Pipeline"]
+    B --> C["M3: calibrate on<br/>its own partition"]
+    C --> D["M4: a threshold from<br/>the payoff table"]
+    D --> E["M5: one test evaluation<br/>and an action card"]
+```
+
 > [!TIP]
-> **The Capstone Golden Rule of Churn Engineering:** An enterprise churn model is not a Kaggle competition where log-loss or ROC-AUC is the terminal objective; it is a financial capital allocation engine. You must engineer leak-free point-in-time features, tune regularized tree ensembles via Bayesian optimization, calibrate posterior probabilities via Platt scaling or isotonic regression, optimize decision thresholds against an asymmetric dollar utility matrix, and export actionable local SHAP drivers directly into CRM workflows.
-
-## Roadmap
-
-Most enterprise churn models fail in production—not because XGBoost underperforms, but because temporal leakage, uncalibrated probabilities, naive $0.5$ thresholds, and unexplainable alerts burn retention budgets without saving customers.
-
-After this lecture you will be able to:
-- Design a leak-free point-in-time temporal split and feature window for subscription churn prediction.
-- Build an end-to-end XGBoost + Optuna pipeline with separate train / validation / calibration / test partitions, preprocessing refitted inside every CV fold, and Platt probability calibration fitted on its own partition (verified via Brier score).
-- Derive and optimize an asymmetric dollar utility threshold $\tau^*$ from customer LTV, save rate, and intervention cost.
-- Operationalize TreeSHAP attributions into actionable CRM playbooks while guarding against "Sleeping Dogs" interventions.
-
-> [!key]
-> Combining point-in-time XGBoost features, calibrated probabilities, dollar-utility thresholding, and actionable TreeSHAP drivers turns a black-box classifier into a measurable retention profit engine.
-
-<!-- play: ml-gbdt-residual-lab -->
+> **The Golden Rule of a Churn Model:** A churn model is a way of spending a retention budget. Score only with what is known on the day you score, make the probabilities mean what they say, contact an account when its expected gain beats the cost of the contact, and judge the whole thing once, in dollars, on data that played no part in any choice.
 
 ---
 
-## Why This Matters
-
-In subscription-based business models—including SaaS, telecommunications, cloud infrastructure, media streaming, and fintech—customer retention is the primary determinant of long-term unit economics:
-- **Customer Acquisition Cost (CAC)** is empirically $5\times$ to $25\times$ more expensive than customer retention.
-- According to research by Bain & Company and the Harvard Business Review, a mere **$5\%$ increase in customer retention rates** increases overall corporate profits by **$25\%$ to $95\%$**, because existing customers generate compounding expansion revenue at near-zero marginal marketing cost.
-
-Yet, over $80\%$ of enterprise churn models deployed to production fail to generate measurable business ROI. These models collapse due to five systemic architectural flaws:
-1. **Target & Temporal Leakage**: Features are engineered using data collected *after* the customer formulated churn intent (e.g., using service cancellation support tickets as an input feature), creating models that look miraculous during offline validation but provide zero proactive lead-time in production.
-2. **The Naive $\tau = 0.5$ Threshold Disaster**: Defaulting to a 0.5 probability cutoff assumes that losing a customer carries the same financial impact as offering an unnecessary retention discount. This burns retention budgets on customers who never intended to leave.
-3. **Probability Miscalibration**: High-capacity tree ensembles with aggressive shrinkage and $L_1/L_2$ penalties frequently produce uncalibrated probabilities that are compressed toward the center or skewed to the extremes, corrupting expected monetary value calculations.
-4. **Actionability Blindness**: Alerting a Customer Success Manager (CSM) that a Fortune 500 account has an "82% churn probability" without providing the specific, actionable root causes leads to alert fatigue and complete abandonment of the ML pipeline.
-
-In this Capstone, you will construct an end-to-end, production-grade Customer Churn Prediction and Intervention Engine from scratch using **XGBoost**, **Optuna Bayesian Optimization**, **Platt Probability Calibration**, **Asymmetric Dollar Utility Optimization**, and **TreeSHAP Explainability**.
-
----
-
-## A Constructed Production Incident (Illustrative)
-
-> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
-
-### The Incident: The \$2.4M Retention Budget Burn: Target Leakage and Blanket 20% Discounting Incident
-
-In Q1 2023, a high-growth enterprise SaaS platform (\$120M Annual Recurring Revenue) launched an automated churn prevention workflow:
-
-```
-+-----------------------------------------------------------------------------------+
-|  Automated Churn Mitigation Workflow                                              |
-|  - Daily Batch Inference: Evaluates 45,000 Active Corporate Accounts              |
-|  - Decision Rule: If Predicted Churn Probability > 0.50 -> Auto-Trigger Discount   |
-|  - Automated Action: Dispatch email offering 20% Annual Contract Renewal Discount |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|  Systemic Production Failures                                                     |
-|  - Defect 1: Uncalibrated XGBoost over-estimated churn probabilities on safe users|
-|  - Defect 2: Feature `cancellation_survey_requested` leaked future churn intent    |
-|  - Defect 3: Target population contained 65% "Sure Things" (Loyal Customers)      |
-+-----------------------------------------+-----------------------------------------+
-                                          |
-                                          v
-+-----------------------------------------------------------------------------------+
-|  Financial & Operational Damage                                                   |
-|  - 4,200 Loyal Accounts claimed the unneeded 20% discount: \$2,420,000 Margin Burn |
-|  - 380 High-Value Enterprise Accounts churned due to unresolved software outages  |
-|  - Model gave zero actionable root cause; discounts failed to retain broken users |
-|  - CFO ordered immediate shutdown of the automated retention engine               |
-+-----------------------------------------------------------------------------------+
-```
-
-### The Root Cause Analysis
-
-A technical audit identified three fundamental breakdowns:
-1. **Severe Ingestion Leakage**: Feature engineering included a column derived from user activity logs: `cancellation_survey_page_views_30d`. In practice, when an enterprise admin views the cancellation survey page, contract termination has already been approved by their executive team. The model achieved an offline ROC-AUC of 0.98 by simply detecting that the customer had already decided to leave. In production, this left customer success teams zero days of proactive operational runway.
-2. **The "Sleeping Dogs" & Blanket Discount Fallacy**: Operating at a static $\tau = 0.5$ threshold without financial calibration resulted in thousands of false positives. Over 4,200 accounts that were completely healthy and satisfied received an unexpected email offering 20% off their renewal contract. Naturally, these customers claimed the discount, destroying **\$2.42M in pure gross margin**. Worse, some dormant accounts were reminded that they were paying for an underutilized tool, prompting them to cancel.
-3. **Absence of Actionable Explanations**: For accounts that genuinely faced churn risk, the root cause was chronic platform API rate limits and unanswered support tickets. Offering a 20% discount insulted technical buyers whose infrastructure was crashing.
-
-### The Remediation Architecture
-
-The ML engineering and customer success teams completely refactored the pipeline:
-- **Strict Temporal Observation Cutoff**: Engineered features using an observation window $[T - 90\text{d}, T - 30\text{d}]$ to predict churn during the outcome window $[T, T + 30\text{d}]$, establishing a mandatory **30-day proactive intervention buffer**.
-- **Optuna Bayesian Optimization with Stratified K-Fold**: Replaced ad-hoc tuning with an automated TPE search optimizing log-loss under strict regularization.
-- **Platt Probability Calibration**: Aligned predicted scores with empirical empirical frequencies via `CalibratedClassifierCV`.
-- **Dollar-Utility Threshold Optimization**: Calibrated decision threshold $\tau^*$ against the true financial payoff matrix, maximizing total enterprise dollar profit.
-- **TreeSHAP Actionable Intervention Cards**: Separated immutable features from actionable drivers, routing automated tickets directly to Engineering for bug fixes and to CSMs for workflow training.
-- Within two quarters, customer gross churn decreased by **$19.4\%$**, saving **\$3.8M in ARR**, while zero unneeded discounts were distributed to healthy accounts.
-
----
-
-## 1. Architectural Mental Model: End-to-End Churn Pipeline
-
-> [!model]
-> Think of an enterprise churn engine like **a hospital triage and resource-allocation desk**: point-in-time features ensure you diagnose from vital signs *before* the patient checks out, calibration ensures a "20% risk" badge truly means 1 in 5, the dollar-utility threshold decides who actually needs an expensive specialist, and TreeSHAP hands the doctor the exact chart of modifiable risk factors.
-
-The production churn engine consists of six interconnected subsystems:
-
-**Step 1: Define observation and intervention windows**
-
-```mermaid
-flowchart TD
-    Events["Logins, invoices,\ntickets, telemetry"] --> Window{"Time windows"}
-    Window --> Obs["Observation [T-90d,T-30d]\nLogin velocity, ticket spikes"]
-    Window --> Buffer["Buffer [T-30d,T]\nOperational intervention"]
-```
-
-**Step 2: Label churn in the outcome window**
-
-```mermaid
-flowchart TD
-    Events["Warehouse events"] --> Outcome["Outcome [T,T+30d]\nChurn label y in {0,1}"]
-```
-
-**Step 3: Preprocess columns without leakage**
-
-```mermaid
-flowchart TD
-    Features["Leak-free ColumnTransformer"] --> Numeric["Usage, billing"]
-    Features --> Categorical["Plan, region"]
-    Numeric --> Scale["StandardScaler / RobustScaler"]
-    Categorical --> Encode["OneHotEncoder(drop='first')"]
-    Scale --> Matrix["Design matrix X in R^(N x D)"]
-    Encode --> Matrix
-```
-
-**Step 4: Tune and validate XGBoost**
-
-```mermaid
-flowchart TD
-    Matrix["Design matrix X"] --> TPE["Optuna TPE\nLearning rate, depth, regularization"]
-    TPE --> CV["5-fold stratified CV"]
-    CV --> Pruner["MedianPruner\nAbort inferior trials"]
-    Pruner --> Best["Best regularized XGBoost"]
-```
-
-**Step 5: Calibrate probabilities and optimize utility**
-
-```mermaid
-flowchart TD
-    Best["Best model"] --> Platt["Platt scaling\nCalibratedClassifierCV"]
-    Platt --> Probs["Calibrated P(Churn | x)"]
-    Probs --> Utility["Dollar utility matrix\nMaximize net expected ARR"]
-    Utility --> Threshold["Optimal threshold tau*"]
-```
-
-**Step 6: Explain predictions and route actions**
-
-```mermaid
-flowchart TD
-    Threshold["Decision and prediction"] --> SHAP["TreeSHAP phi_i(x)"]
-    SHAP --> Filter["Separate actionable\nfrom immutable features"]
-    Filter --> Card["JSON retention action card"]
-    Card --> CRM["CRM / webhook"]
-```
-
----
-
-## 2. Mathematical Foundations & Theoretical Formulations
-
-### 2.1 The Mathematics of Temporal Cutoff Windows
-
-To prevent target leakage and lookahead bias, features must be strictly separated in time from the outcome window.
-
-Let $T_{\text{split}}$ be the point in time at which a batch prediction is executed in production.
-- **Observation Window $[T_{\text{split}} - \Delta t_{\text{obs}}, \; T_{\text{split}} - \Delta t_{\text{buffer}}]$**: 
-  The historical time interval during which user behavioral telemetry is aggregated (e.g., login counts, API call frequency, payment failures).
-- **Buffer Window $[T_{\text{split}} - \Delta t_{\text{buffer}}, \; T_{\text{split}}]$**: 
-  The operational lead-time required for human customer success teams to execute an intervention (e.g., 30 days). No features are engineered within this window to guarantee that predictions provide actionable foresight.
-- **Outcome Window $[T_{\text{split}}, \; T_{\text{split}} + \Delta t_{\text{outcome}}]$**: 
-  The future evaluation period over which the churn label $y_i \in \{0, 1\}$ is measured:
-  $$y_i = \begin{cases} 1 & \text{if customer } i \text{ terminates contract within } [T_{\text{split}}, T_{\text{split}} + \Delta t_{\text{outcome}}] \\ 0 & \text{otherwise} \end{cases}$$
-
-```
-Historical Telemetry ------------->| Operational Buffer |---> Prediction Horizon
-[<--- Observation Window: 60d --->][<-- Buffer: 30d -->][<-- Outcome Window: 30d -->]
-T_start                            T_obs                T_split                     T_end
-Features extracted ONLY here!      No features here!    Predict here!  Label evaluated here!
-```
-
----
-
-### 2.2 The Asymmetric Dollar Utility Matrix
-
-In standard machine learning, the decision threshold defaults to $\tau = 0.5$. In enterprise retention, the economic impact of classification outcomes is wildly asymmetric.
-
-Let:
-- $LTV$: Customer Lifetime Value (e.g., average net subscription margin across the contract horizon, $\$10{,}000$).
-- $C_{\text{offer}}$: Direct cost of the retention intervention (e.g., executive CSM time, tailored engineering support, or special billing discount, $\$500$).
-- $p_{\text{save}}$: Empirical efficacy of the intervention (the probability that an at-risk customer accepts the intervention and renews rather than churning, e.g., $p_{\text{save}} = 0.40$).
-
-#### Derivation of Confusion Matrix Dollar Payoffs
-
-Every payoff below is measured against **one baseline: doing nothing**. In that baseline each churner leaves and takes $LTV$ with them, so that loss is already "in the price" and is not charged again to a customer we fail to flag. A payoff is therefore what the campaign adds or costs compared with leaving everyone alone. (Mixing baselines, for example counting the lost $LTV$ for a missed churner while counting only the *saved* $LTV$ for a caught one, charges $LTV$ twice and pushes the threshold far too low.)
-
-| Classification State | Ground Truth State | Operational Action Taken | Mathematical Net Financial Payoff ($\mathcal{U}$) |
-| :--- | :--- | :--- | :--- |
-| **True Positive ($TP$)** | Customer is churning ($y = 1$) | Intervene with retention offer ($C_{\text{offer}}$) | **$U_{TP} = p_{\text{save}} \cdot LTV - C_{\text{offer}}$** |
-| **False Positive ($FP$)** | Customer is loyal ($y = 0$) | Intervene with retention offer ($C_{\text{offer}}$) | **$U_{FP} = -C_{\text{offer}}$** |
-| **False Negative ($FN$)** | Customer is churning ($y = 1$) | No action taken; customer leaves | **$U_{FN} = 0$** (the $LTV$ loss is already in the do-nothing baseline) |
-| **True Negative ($TN$)** | Customer is loyal ($y = 0$) | No action taken; customer stays | **$U_{TN} = \$0$** |
-
-#### Net Expected Business Utility Function
-For any candidate probability decision threshold $\tau \in [0, 1]$, the model classifies observation $i$ as at-risk if $\hat{p}_i \ge \tau$.
-The total realized financial utility across a portfolio of $N$ customers is:
-
-$$\mathbf{\mathcal{U}(\tau) = TP(\tau) \cdot U_{TP} + FP(\tau) \cdot U_{FP} + FN(\tau) \cdot U_{FN} + TN(\tau) \cdot U_{TN}}$$
-
-Substituting the financial expressions:
-$$\mathcal{U}(\tau) = TP(\tau) \big( p_{\text{save}} \cdot LTV - C_{\text{offer}} \big) - FP(\tau) \cdot C_{\text{offer}}$$
-
-The engineering objective is to find the global optimum:
-$$\mathbf{\tau^* = \arg\max_{\tau \in [0, 1]} \mathcal{U}(\tau)}$$
-
-#### Theoretical Bayes Optimal Cutoff
-If predicted probabilities $\hat{p} = P(y = 1 \mid x)$ are perfectly calibrated, the expected utility of intervening on an individual customer with risk $\hat{p}$ is:
-$$\mathbb{E}[\mathcal{U}_{\text{intervene}} \mid \hat{p}] = \hat{p} \big( p_{\text{save}} \cdot LTV - C_{\text{offer}} \big) + (1 - \hat{p}) (-C_{\text{offer}}) = \hat{p} \cdot p_{\text{save}} \cdot LTV - C_{\text{offer}}$$
-
-The expected utility of not intervening (the baseline) is zero by construction:
-$$\mathbb{E}[\mathcal{U}_{\text{no\_action}} \mid \hat{p}] = \hat{p} \cdot U_{FN} + (1 - \hat{p}) \cdot U_{TN} = 0$$
-
-We should intervene if and only if $\mathbb{E}[\mathcal{U}_{\text{intervene}}] \ge \mathbb{E}[\mathcal{U}_{\text{no\_action}}]$:
-$$\hat{p} \cdot p_{\text{save}} \cdot LTV - C_{\text{offer}} \ge 0$$
-$$\hat{p} \cdot p_{\text{save}} \cdot LTV \ge C_{\text{offer}}$$
-
-$$\mathbf{\tau^*_{\text{theoretical}} = \frac{C_{\text{offer}}}{p_{\text{save}} \cdot LTV}}$$
-
-*Numerical Example*:
-If $LTV = \$10{,}000$, $C_{\text{offer}} = \$500$, and $p_{\text{save}} = 0.40$:
-$$\tau^*_{\text{theoretical}} = \frac{\$500}{0.40 \times \$10{,}000} = \frac{500}{4{,}000} = \mathbf{0.125} \quad (\mathbf{12.5\%})$$
-
-Because a successful save is worth $0.40 \times \$10{,}000 = \$4{,}000$ in expectation while an intervention costs only $\$500$, the business should intervene whenever a customer's calibrated churn probability exceeds **$12.5\%$**. Operating at the naive $\tau = 0.50$ threshold would skip every account between $12.5\%$ and $50\%$ risk, each of which has a positive expected return.
-
----
-
-### 2.3 Probability Calibration: Platt Scaling vs. Isotonic Regression
-
-Because threshold optimization depends entirely on authentic probabilities, uncalibrated models destroy utility.
-
-**Step 1: Choose calibration for small samples**
-
-```mermaid
-flowchart TD
-    Score["Raw margin z in (-inf, +inf)\nor skewed sigmoid"] --> Platt["Small N (<5k)\nPlatt: P(y=1|s)=1/(1+exp(A*s+B))"]
-```
-
-**Step 2: Use isotonic regression for larger samples**
-
-```mermaid
-flowchart TD
-    Score["Raw model score"] --> Isotonic["Large N (>10k)\nMin sum (y_i-m(s_i))^2\nm non-decreasing"]
-```
-
-**Step 3: Both methods produce calibrated posteriors**
-
-```mermaid
-flowchart TD
-    Platt["Platt scaling"] --> Calib["Calibrated posterior probabilities"]
-    Isotonic["Isotonic regression"] --> Calib
-```
-
-#### Brier Score Metric
-Model probability calibration is audited using the **Brier Score**:
-$$\text{BS} = \frac{1}{N} \sum_{i=1}^N (\hat{p}_i - y_i)^2$$
-A lower Brier score represents superior probability accuracy ($0.0$ is perfect deterministic calibration).
-
----
-
-### 2.4 Actionable vs. Immutable SHAP Attribution
-
-Not all features can be modified by customer success teams. In production governance, feature space $\mathcal{X}$ is partitioned into two orthogonal subspaces:
-$$\mathcal{X} = \mathcal{X}_{\text{actionable}} \cup \mathcal{X}_{\text{immutable}}$$
-
-1. **Immutable Features ($\mathcal{X}_{\text{immutable}}$)**: Structural customer characteristics that cannot be influenced by operational intervention:
-   - `tenure_months`, `company_headcount`, `contract_industry`, `geographic_region`.
-2. **Actionable Features ($\mathcal{X}_{\text{actionable}}$)**: Operational interactions that company teams can actively remediate:
-   - `open_unresolved_support_tickets`, `login_frequency_drop_30d`, `feature_adoption_breadth`, `invoice_dispute_count`, `admin_portal_sessions`.
-
-For any at-risk customer ($f(x) \ge \tau^*$), the explanation engine isolates the top actionable drivers $\phi_j(x)$ where $j \in \mathcal{X}_{\text{actionable}}$ and $\phi_j > 0$. The CRM system then maps these drivers directly to operational playbooks.
-
----
-
-## 3. Production Implementation from Scratch
-
-The following comprehensive, fully runnable Python script executes the end-to-end production Capstone pipeline. It needs `scikit-learn >= 1.6` (for `FrozenEstimator`), `xgboost`, `optuna` and `shap`; the output below is from one run with scikit-learn 1.10.0, xgboost 3.5.0, optuna 5.1.0, shap 0.54.1, numpy 2.6.0 and pandas 3.1.2 (about 26 seconds on a laptop CPU).
-
-1. Synthesizes a B2B enterprise subscription dataset ($N = 6{,}000$, $14\%$ churn rate) with class imbalance.
-2. Splits it into **four disjoint partitions**, each with exactly one job:
+## 1. The Assignment (Core)
+
+### The Business Problem
+
+A company sells a subscription to an analytics tool. Every month its customer-success team can contact some accounts with a retention offer: a call from a senior engineer and a discount. A contact costs money whether or not the account was going to leave, and it works only on some of the accounts that were.
+
+Your job: on a score date $S$, give every account the probability that it cancels in the next 30 days, and decide whom to contact.
+
+> **A constructed scenario, not a documented case.** The company, the data and the three payoff numbers below are invented for this assignment. The mechanisms they exercise (a leaked column, probabilities that are not probabilities, a threshold taken from the costs) are real and well documented; the figures are not from any company.
+
+| Payoff number | Symbol | Value | Meaning |
+|---|---|---:|---|
+| Lifetime value of an account that stays | $LTV$ | \$10,000 | What a saved account is worth |
+| Cost of one contact | $C$ | \$400 | Paid for every contact, saved or not |
+| Save rate | $p_{\text{save}}$ | 0.40 | Share of contacted accounts that would have cancelled and stay instead |
+
+### The Data
+
+`churn_data.py` (section 4) writes `churn.csv`: 6,000 accounts, 919 churners (15.3%). **It is synthetic**: a logistic model of the columns below plus a noise term that stands for everything nobody recorded, so the best honest ROC-AUC is about 0.8, not 1.0. A model that scores much higher has found something it should not have.
+
+| Column | Meaning | Known on the score date? | Can the team act on it? |
+|---|---|---|---|
+| `account_id` | Identifier | Yes, but it carries no signal | No |
+| `tenure_months` | Months since signup | Yes | No |
+| `plan` | `annual_enterprise`, `multi_year_custom` or `monthly_flex` | Yes | No |
+| `industry` | `fintech`, `healthcare`, `ecommerce` or `manufacturing` | Yes | No |
+| `contract_value_k` | Contract value, thousands of dollars a year | Yes | No |
+| `login_change_pct` | Change in logins against the quarter before, in percent | Yes | Yes (usage review) |
+| `open_tickets` | Unresolved support tickets | Yes | Yes (escalate) |
+| `feature_adoption` | Share of the core features used, 0 to 100 | Yes | Yes (training) |
+| `last_nps` | Last survey score, 0 to 10; missing for 29.6% of the accounts, and more often for those who leave (55% against 25%) | Yes | A score, not a lever |
+| `cancel_page_views_30d` | Views of the "cancel my plan" page, counted in the 30 days up to the export, which is the end of the outcome window | **No: read the sentence again** | No |
+| `churned` | 1 if the account cancelled in the 30 days after $S$ | The label | n/a |
+
+### The Constraints
+
+1. Use only what is known on the score date. A column counted after $S$ is forbidden whatever it scores.
+2. Use four disjoint partitions, each with one job (the table below), and evaluate on the test partition once.
+3. Anything fitted to data (the encoder, the model, the calibrator) is fitted on the right partition only, and the preprocessing sits inside a scikit-learn `Pipeline`.
+4. Use the payoff numbers above; the threshold comes from them, not from 0.50.
+5. Python 3.13 and the versions in section 4. On the laptop used for this lesson the five checks take a few seconds and the reference solution, with its 30-trial Optuna search, about 20 seconds.
 
 | Partition | Rows | Used for | Never used for |
-| :--- | ---: | :--- | :--- |
-| Train | 3,000 | Fitting the preprocessor and the trees; the 5-fold CV inside Optuna runs on these rows only | Choosing the threshold, calibration |
-| Validation | 900 | Early stopping (how many trees), then the dollar-utility threshold | Calibration, final reporting |
-| Calibration | 900 | Fitting the Platt calibrator | Everything else |
-| Test | 1,200 | One evaluation at the very end, with the model, calibrator and threshold already frozen | Any decision |
+|---|---:|---|---|
+| Train | 3,000 | Fitting the encoder and the trees | Calibration, the threshold |
+| Validation | 900 | Early stopping (how many trees), then the threshold | Calibration, the final report |
+| Calibration | 900 | Fitting the Platt calibrator | Anything else |
+| Test | 1,200 | One evaluation at the end, with everything frozen | Any decision |
 
-3. Puts the `ColumnTransformer` **inside** a `Pipeline`, so every cross-validation fold refits the scaler and the encoder on that fold's training rows only (fitting them once on all training rows and then cross-validating leaks the validation rows' statistics into every fold).
-4. Runs an Optuna Bayesian search with 5-fold stratified CV on the train partition. The number of trees is a tuned hyperparameter, so no fold's validation rows decide when to stop.
-5. Fits the final model on train with early stopping watched on the validation partition, then fits a Platt calibrator (`CalibratedClassifierCV` around a `FrozenEstimator`) on the calibration partition.
-6. Picks the dollar-utility threshold $\tau^*$ on the validation partition using calibrated probabilities, then scores the test partition once.
-7. Computes TreeSHAP attributions and exports a machine-readable JSON Retention Action Card.
+---
+
+## 2. By Hand: Who Should the Team Contact? (Core)
+
+Before any code, the decision. Here is a table of eight accounts. **It is constructed for this lesson, it is not from the data set**: each account has the model's calibrated probability of cancelling and what really happened.
+
+| Account | A | B | C | D | E | F | G | H |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Calibrated probability $p$ | 0.85 | 0.60 | 0.35 | 0.22 | 0.15 | 0.12 | 0.08 | 0.03 |
+| Did it cancel? | yes | no | yes | no | yes | no | no | no |
+
+**The payoffs.** Every payoff is measured against one baseline, contacting nobody, in which a churner leaves and takes its value with it. A contact on an account that was going to leave gains $p_{\text{save}} \cdot LTV - C$; a contact on an account that was staying loses $C$; no contact adds nothing either way.
+
+**The expected value of contacting an account** whose probability of churning is $p$:
+
+$$\mathbb{E}[\text{gain}] = p\,(p_{\text{save}} \cdot LTV - C) + (1-p)(-C) = p \cdot p_{\text{save}} \cdot LTV - C$$
+
+It is worth contacting when this is at least zero, that is when $p \ge \tau^* = \dfrac{C}{p_{\text{save}} \cdot LTV}$.
+
+| Symbol | Meaning |
+|---|---|
+| $p$ | Calibrated probability that the account cancels, between 0 and 1 |
+| $LTV$ | Lifetime value of an account that stays, in dollars |
+| $C$ | Cost of one contact, in dollars |
+| $p_{\text{save}}$ | Probability that a contacted churner stays |
+| $\tau^*$ | The threshold: contact when $p \ge \tau^*$ |
+
+**Substitution:** $\tau^* = \dfrac{400}{0.40 \times 10{,}000} = \dfrac{400}{4{,}000} = 0.10$. Account F ($p = 0.12$) is worth $0.12 \times 4{,}000 - 400 = +80$ on average, and account G ($p = 0.08$) is worth $-80$.
+
+**Questions to answer before you run anything:**
+
+- Why is contacting an account with a 12% chance of leaving worth it, when 88% of such accounts stay?
+- What happens to $\tau^*$ if the contact cost doubles? If the save rate halves?
+- What does the formula assume about $p$? (If $p$ is not a probability, the rule is wrong however clever the model.)
+
+**Predict.** Which of the thresholds 0.50, 0.20, 0.10, 0.05 and 0.00 earns the most on these eight accounts? Write your answer down, then run the program.
+
+<details>
+<summary>Answer to Predict</summary>
+
+0.10 earns \$9,600, the most of the five. Contacting at 0.10 reaches A, B, C, D, E and F: three churners (A, C, E) gain \$3,600 each, three stayers (B, D, F) cost \$400 each. Moving to 0.05 adds account G, a stayer, and loses \$400.
+
+</details>
+
+**Run.**
 
 ```python
-"""
-CAPSTONE PIPELINE: End-to-End Enterprise Customer Churn Prediction Engine.
-Four disjoint partitions (train / validation / calibration / final test), preprocessing
-fitted inside every cross-validation fold, Optuna Bayesian optimization, early stopping and the
-dollar-utility threshold chosen on validation only, Platt calibration on its own partition,
-the final test set touched once, and an actionable TreeSHAP export.
-Needs scikit-learn >= 1.6 (FrozenEstimator).
-"""
+"""Who should the retention team call? Eight accounts, CONSTRUCTED for this lesson (not from the data set), each with the model's calibrated
+probability of cancelling and what really happened. Payoffs are measured against one baseline: contacting nobody."""
+LTV, COST, SAVE = 10_000, 400, 0.40          # lifetime value, cost of one contact, share of contacted churners who stay
 
-import json
+accounts = [  # (calibrated probability of churn, did it churn?)
+    (0.85, 1), (0.60, 0), (0.35, 1), (0.22, 0), (0.15, 1), (0.12, 0), (0.08, 0), (0.03, 0),
+]
+gain_if_churner = round(SAVE * LTV) - COST          # contacted and was going to leave: 0.40 x 10,000 - 400
+loss_if_stayer = -COST                       # contacted but was staying: the contact is wasted
+print(f"contacting a churner adds {gain_if_churner:,}; contacting a stayer adds {loss_if_stayer:,}; contacting nobody adds 0")
+
+print("\nexpected value of contacting each account = p x 4,000 - 400")
+for p, y in accounts:
+    print(f"  p = {p:.2f}   expected {p * SAVE * LTV - COST:>7,.0f}   (it {'churned' if y else 'stayed'})")
+
+
+def utility(threshold):
+    total = 0
+    for p, y in accounts:
+        if p >= threshold:
+            total += gain_if_churner if y else loss_if_stayer
+    return total
+
+
+print("\nwhat really happened, for each threshold (contact when p >= threshold)")
+for threshold in (0.50, 0.20, 0.10, 0.05, 0.00):
+    contacted = sum(1 for p, _ in accounts if p >= threshold)
+    print(f"  threshold {threshold:.2f}: contact {contacted} accounts, utility {utility(threshold):>7,}")
+print(f"\nthe rule 'contact when p x {round(SAVE * LTV):,} >= {COST}' means p >= {COST / (SAVE * LTV):.2f}")
+```
+
+Output:
+
+```text
+contacting a churner adds 3,600; contacting a stayer adds -400; contacting nobody adds 0
+
+expected value of contacting each account = p x 4,000 - 400
+  p = 0.85   expected   3,000   (it churned)
+  p = 0.60   expected   2,000   (it stayed)
+  p = 0.35   expected   1,000   (it churned)
+  p = 0.22   expected     480   (it stayed)
+  p = 0.15   expected     200   (it churned)
+  p = 0.12   expected      80   (it stayed)
+  p = 0.08   expected     -80   (it stayed)
+  p = 0.03   expected    -280   (it stayed)
+
+what really happened, for each threshold (contact when p >= threshold)
+  threshold 0.50: contact 2 accounts, utility   3,200
+  threshold 0.20: contact 4 accounts, utility   6,400
+  threshold 0.10: contact 6 accounts, utility   9,600
+  threshold 0.05: contact 7 accounts, utility   9,200
+  threshold 0.00: contact 8 accounts, utility   8,800
+
+the rule 'contact when p x 4,000 >= 400' means p >= 0.10
+```
+
+**Explain.** Why does the best threshold on these eight accounts agree with the rule $p \ge 0.10$? Would it still, if account E had stayed? (Then the realised best would move to 0.20, with \$6,400, although the rule has not changed: eight accounts decide little, and the rule is about averages. Section 7 repeats this on 1,200 accounts.)
+
+---
+
+## 3. What You Hand In and How It Is Checked (Core)
+
+### Deliverables
+
+1. **`solution.py`**, the starter of section 4 with every TODO filled in. It defines the eight functions of the table below, and `python solution.py` runs without a TODO line.
+2. **Five PASS lines** from `python checks.py all`.
+3. **`notes.md`**, at most ten lines: the columns you excluded and why; your threshold and whether it differs from 0.10 (and why); one sentence a customer-success manager could act on for one flagged account.
+
+### Milestones and Their Checks
+
+Work in this order. Each check is a few `assert` lines in `checks.py` (read it: it is short), and a failing assert says what is wrong.
+
+| Milestone | You write | The check asserts | Taught in |
+|---|---|---|---|
+| M1 Partitions | `make_splits(df)`, `FEATURES` | Four disjoint partitions that together hold every account, near 50/15/15/20%, each with the overall churn rate (within 3 points); `FEATURES` has no label, no identifier and no `cancel_page_views_30d` | Track 01, Module 02 |
+| M2 Model | `build_model(params)`, `fit_model(train, val)` | A `Pipeline` that starts with a `ColumnTransformer`; validation ROC-AUC between 0.72 and 0.90; PR-AUC at least 0.03 above the best single-column rule; predictions do not move when the cancel-page column does; cross-validating `build_model` works | Modules 06, 08 |
+| M3 Calibration | `fit_calibrator(model, cal)` | Given a model trained with `scale_pos_weight` (mean probability about 0.37 against a churn rate of 0.153), your calibrator brings the mean within 0.03 of the rate and the ECE to at most 0.04, without changing the model | Track 01, Module 06 |
+| M4 Threshold | `utility(y, p, tau)`, `choose_threshold(y, p)` | The by-hand toy table gives \$6,400; contacting nobody gives 0; on probabilities that are right by construction the threshold is within 0.03 of $C/(p_{\text{save}} LTV)$ and beats 0.50 | Section 2 |
+| M5 Report and card | `final_report(...)`, `action_card(...)`, `ACTIONABLE` | The report matches what `utility` and scikit-learn compute on the test partition; the threshold earns more than 0.50 and both earn more than nothing; the card has a probability, one to three actionable drivers with positive SHAP values, largest first, and baseline plus SHAP sum equals the model's margin | Section 8 |
+
+| Function | Called by |
+|---|---|
+| `make_splits(df)` returns `train, val, cal, test` | M1, M5 |
+| `build_model(params)` returns an unfitted `Pipeline` | M2 |
+| `fit_model(train, val, params=None)` returns a fitted `Pipeline` | M2, M5 |
+| `fit_calibrator(model, cal)` returns an object with `predict_proba` | M3, M5 |
+| `utility(y, p, tau)` and `choose_threshold(y, p)` | M4, M5 |
+| `final_report(model, calibrator, tau, test)` and `action_card(model, calibrator, row)` | M5 |
+
+### The Rubric
+
+| Criterion | Weight | Evidence |
+|---|---:|---|
+| No column that is unknown on the score date, in the features or in the model | 20 | M1 and M2 pass; `notes.md` says which and why |
+| Four partitions with the jobs of section 1; the test partition evaluated once | 15 | M1, M5; read your code: is `test` touched anywhere before `final_report`? |
+| Preprocessing inside the `Pipeline` | 10 | M2 (cross-validation of `build_model` works) |
+| Calibrator fitted on its own partition, model frozen | 15 | M3 |
+| Threshold from the payoff table, chosen on validation | 15 | M4, M5 |
+| The action card: actionable drivers only, SHAP additivity | 10 | M5 |
+| `notes.md` states a number you measured, not one you assumed | 10 | Read it |
+| Code another person can run and read | 5 | `python solution.py` prints no TODO |
+
+---
+
+## 4. Starter Files (Hands-on)
+
+Versions used for every output in this lesson: Python 3.13.14, NumPy 2.6.0, pandas 3.1.2, scikit-learn 1.10.0 (1.6 or newer is needed for `FrozenEstimator`), XGBoost 3.5.0, SHAP 0.54.1, Optuna 5.1.0.
+
+```bash
+pip install numpy pandas "scikit-learn>=1.6" xgboost shap optuna
+```
+
+### The data: `churn_data.py`
+
+Save this, run `python churn_data.py`, and you have `churn.csv`. Read the generator once to understand the data, then work from the CSV as you would from a real export.
+
+```python
+"""churn_data.py: the capstone's data. SYNTHETIC: generated here, not real customers. One row per account of a subscription (SaaS) company: what was measured in
+the 90 days before the score date S, and whether the account cancelled in the 30 days after S (`churned`). Usage: python churn_data.py (writes churn.csv)."""
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
+
+PLANS = ["annual_enterprise", "multi_year_custom", "monthly_flex"]
+INDUSTRIES = ["fintech", "healthcare", "ecommerce", "manufacturing"]
+
+
+def generate(n=6000, seed=42):
+    rng = np.random.default_rng(seed)
+    tenure = rng.gamma(2.2, 11.0, n) + 1.0                       # months since signup
+    plan = rng.choice(PLANS, n, p=[0.50, 0.30, 0.20])
+    industry = rng.choice(INDUSTRIES, n, p=[0.30, 0.25, 0.25, 0.20])
+    value = rng.lognormal(2.8, 0.6, n)                           # contract value, thousands of dollars a year
+    login = rng.normal(0.0, 22.0, n)                             # change in logins vs the quarter before, in percent
+    tickets = rng.poisson(1.1, n)                                # unresolved support tickets
+    adoption = np.clip(rng.beta(4.0, 3.0, n) * 100.0, 0, 100)    # share of the core features used, 0 to 100
+    nps = np.clip(np.round(rng.normal(6.5, 2.2, n)), 0, 10)      # last survey score, 0 to 10
+
+    # the true risk: a logistic model of the features above PLUS a part nobody recorded (the noise term), so no model can be perfect
+    z = (-2.9
+         - 1.8 * np.tanh(login / 25.0)
+         + 0.30 * np.minimum(tickets, 8)
+         - 0.022 * (adoption - 55.0)
+         + 1.1 * np.exp(-tenure / 7.0)
+         + np.where(plan == "monthly_flex", 0.9, 0.0) - np.where(plan == "multi_year_custom", 0.8, 0.0)
+         + np.where(industry == "ecommerce", 0.3, 0.0)
+         + np.where((tickets >= 3) & (adoption < 40), 0.7, 0.0)
+         - 0.08 * (nps - 6.5)
+         + rng.normal(0.0, 0.9, n))
+    churn = (rng.random(n) < 1.0 / (1.0 + np.exp(-z))).astype(int)
+
+    # a survey that goes missing more often for accounts that are drifting away
+    nps_seen = np.where(rng.random(n) < np.where(churn == 1, 0.45, 0.75), nps, np.nan)
+    # the trap: views of the "cancel my plan" page, counted in the 30 days up to the export, which is the END of the outcome window.
+    # About 60% of the accounts that leave look at that page first, so the column is written by the decision to leave.
+    cancel_views = np.where((churn == 1) & (rng.random(n) < 0.6), rng.poisson(3.0, n), rng.poisson(0.05, n))
+
+    return pd.DataFrame({
+        "account_id": [f"ACC-{i:05d}" for i in range(n)],
+        "tenure_months": tenure.round(1), "plan": plan, "industry": industry, "contract_value_k": value.round(2),
+        "login_change_pct": login.round(1), "open_tickets": tickets, "feature_adoption": adoption.round(1), "last_nps": nps_seen,
+        "cancel_page_views_30d": cancel_views, "churned": churn,
+    })
+
+
+if __name__ == "__main__":
+    frame = generate()
+    frame.to_csv("churn.csv", index=False)
+    print(frame.shape, "churn rate", round(frame["churned"].mean(), 3))
+    print(frame.head(5).to_string(index=False))
+```
+
+Output:
+
+```text
+(6000, 11) churn rate 0.153
+account_id  tenure_months              plan   industry  contract_value_k  login_change_pct  open_tickets  feature_adoption  last_nps  cancel_page_views_30d  churned
+ ACC-00000           26.5 annual_enterprise    fintech             36.56             -20.6             1              64.7      10.0                      0        0
+ ACC-00001           35.0 multi_year_custom healthcare             52.73               5.8             1              55.0       5.0                      0        0
+ ACC-00002           23.5 annual_enterprise    fintech             11.70             -40.4             0              65.4       3.0                      0        0
+ ACC-00003           21.3 multi_year_custom  ecommerce             44.92              30.8             0              86.5       8.0                      0        0
+ ACC-00004           37.8 multi_year_custom healthcare             18.85             -13.7             1              58.7       5.0                      0        0
+```
+
+### Your starting point: `solution.py`
+
+```python
+"""solution.py: your capstone. Fill in the TODOs in order. `python solution.py` lists what is still open; `python checks.py 1` (then 2 to 5) tests one milestone."""
+import numpy as np
+import pandas as pd
+
+LTV, OFFER_COST, SAVE_RATE = 10_000.0, 400.0, 0.40       # dollars, dollars, share of contacted churners who stay (the brief's numbers)
+# TODO M1: this list holds every column of the file. Remove each one that is NOT known on the score date.
+NUMERIC = ["tenure_months", "contract_value_k", "login_change_pct", "open_tickets", "feature_adoption", "last_nps", "cancel_page_views_30d"]
+CATEGORICAL = ["plan", "industry"]
+FEATURES = NUMERIC + CATEGORICAL
+# TODO M5: the columns a customer-success team can change, each with the action to take, for example {"open_tickets": "Escalate the tickets"}
+ACTIONABLE = {}
+
+
+def make_splits(df):
+    """TODO M1: return four disjoint DataFrames (train, validation, calibration, test), about 50% / 15% / 15% / 20%, stratified on `churned`."""
+    raise NotImplementedError("split the accounts four ways")
+
+
+def build_model(params):
+    """TODO M2: return an UNFITTED sklearn Pipeline: a ColumnTransformer (one-hot encode CATEGORICAL) followed by XGBClassifier(**params)."""
+    raise NotImplementedError("a Pipeline with the preprocessing inside")
+
+
+def fit_model(train, val, params=None):
+    """TODO M2: fit on `train`, use `val` only for early stopping, return the fitted Pipeline (it must have .predict_proba)."""
+    raise NotImplementedError("fit with early stopping on validation")
+
+
+def fit_calibrator(model, cal):
+    """TODO M3: return an object with .predict_proba(DataFrame)[:, 1] that maps the model's scores to probabilities, fitted on `cal` only, model left unchanged."""
+    raise NotImplementedError("Platt scaling on the calibration partition")
+
+
+def utility(y, p, tau):
+    """TODO M4: dollars the campaign adds compared with contacting nobody, if every account with p >= tau is contacted."""
+    raise NotImplementedError("the payoff of each outcome, summed")
+
+
+def choose_threshold(y, p):
+    """TODO M4: return the threshold in (0, 1) that maximises utility(y, p, tau)."""
+    raise NotImplementedError("sweep thresholds, keep the best")
+
+
+def action_card(model, calibrator, row):
+    """TODO M5: `row` is a one-row DataFrame. Return a dict with account_id, churn_probability, drivers (at most 3 actionable features with a positive SHAP value,
+    largest first, each a dict with feature, value, shap, action), baseline_margin and shap_sum."""
+    raise NotImplementedError("TreeSHAP restricted to actionable features")
+
+
+def final_report(model, calibrator, tau, test):
+    """TODO M5: the one evaluation on `test`. Return a dict with at least tau, roc_auc, pr_auc, brier, utility_at_tau, utility_at_0_5, n_test."""
+    raise NotImplementedError("evaluate once, with everything frozen")
+
+
+def main():
+    df = pd.read_csv("churn.csv")
+    state = {}
+    steps = [
+        ("M1 four partitions", lambda: state.update(parts=make_splits(df))),
+        ("M2 a model that uses only allowed columns", lambda: state.update(model=fit_model(state["parts"][0], state["parts"][1]))),
+        ("M3 calibrated probabilities", lambda: state.update(calibrator=fit_calibrator(state["model"], state["parts"][2]))),
+        ("M4 a threshold from the costs", lambda: state.update(tau=choose_threshold(state["parts"][1]["churned"],
+                                                  state["calibrator"].predict_proba(state["parts"][1][FEATURES])[:, 1]))),
+        ("M5 one test evaluation", lambda: print(final_report(state["model"], state["calibrator"], state["tau"], state["parts"][3]))),
+    ]
+    for name, step in steps:
+        try:
+            step()
+            print(f"ran   {name}")
+        except NotImplementedError as todo:
+            print(f"TODO  {name}: {todo}")
+        except KeyError:
+            print(f"wait  {name}: an earlier step is still open")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+`python solution.py` runs, and says what is open:
+
+```text
+TODO  M1 four partitions: split the accounts four ways
+wait  M2 a model that uses only allowed columns: an earlier step is still open
+wait  M3 calibrated probabilities: an earlier step is still open
+wait  M4 a threshold from the costs: an earlier step is still open
+wait  M5 one test evaluation: an earlier step is still open
+```
+
+### The checks: `checks.py`
+
+```python
+"""checks.py: the capstone's milestone checks. Each milestone is a few asserts; a failing assert says what is wrong.
+Usage: python checks.py 3            (one milestone)
+       python checks.py all          (all five)
+       python checks.py all reference_solution    (check another module than solution.py)"""
+import importlib
+import sys
+
+import numpy as np
+import pandas as pd
+import xgboost as xgb
+from sklearn.compose import ColumnTransformer
+from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.model_selection import cross_val_score, train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
+
+from churn_data import generate
+
+LEAK, CAT = "cancel_page_views_30d", ["plan", "industry"]
+
+
+def ece(p, y, bins=10):
+    index = np.minimum((np.asarray(p) * bins).astype(int), bins - 1)
+    return float(sum((index == b).mean() * abs(p[index == b].mean() - y[index == b].mean()) for b in range(bins) if (index == b).any()))
+
+
+def m1(sol, df):
+    train, val, cal, test = sol.make_splits(df)
+    parts = [train, val, cal, test]
+    ids = [set(part["account_id"]) for part in parts]
+    assert sum(len(i) for i in ids) == len(df) and set().union(*ids) == set(df["account_id"]), "the four partitions must be disjoint and together hold every account"
+    for part, share, name in zip(parts, (0.50, 0.15, 0.15, 0.20), ("train", "validation", "calibration", "test")):
+        assert abs(len(part) / len(df) - share) <= 0.03, f"{name} holds {len(part) / len(df):.0%} of the accounts, expected about {share:.0%}"
+        assert abs(part["churned"].mean() - df["churned"].mean()) <= 0.03, f"{name} has churn rate {part['churned'].mean():.3f}: stratify on the label"
+    for banned in (LEAK, "churned", "account_id"):
+        assert banned not in sol.FEATURES, f"{banned} must not be a feature (it is the label, an identifier, or written after the score date)"
+    assert set(sol.FEATURES) <= set(df.columns), "FEATURES names a column that does not exist"
+    return f"sizes {[len(p) for p in parts]}, features {len(sol.FEATURES)}"
+
+
+def m2(sol, df):
+    train, val, cal, test = make_reference_splits(df)
+    model = sol.fit_model(train, val)
+    assert isinstance(model, Pipeline) and isinstance(model[0], ColumnTransformer), "the model must be a Pipeline that starts with a ColumnTransformer"
+    full = val.drop(columns="churned")                  # every column the file has, so a model that secretly reads the leak is caught
+    p = model.predict_proba(full)[:, 1]
+    y = val["churned"].to_numpy()
+    auc, ap = roc_auc_score(y, p), average_precision_score(y, p)
+    assert auc < 0.90, f"validation ROC-AUC {auc:.3f} is too good for this problem: look for a column that knows the outcome"
+    assert auc > 0.72, f"validation ROC-AUC {auc:.3f} is too low: a correct model reaches about 0.80"
+    rules = {"login_change_pct": -1, "open_tickets": 1, "feature_adoption": -1, "tenure_months": -1}      # the best one-column scoring rule
+    best_single = max(average_precision_score(y, sign * val[c].fillna(val[c].median())) for c, sign in rules.items())
+    assert ap > best_single + 0.03, f"PR-AUC {ap:.3f} does not beat the best single-column rule ({best_single:.3f}) by 0.03"
+    assert np.allclose(model.predict_proba(full)[:, 1], model.predict_proba(full.assign(**{LEAK: 99}))[:, 1]), "predictions change with the cancel-page column: the model reads it"
+    folds = cross_val_score(sol.build_model({"n_estimators": 40, "max_depth": 3}), train[sol.FEATURES], train["churned"], cv=3, scoring="roc_auc")
+    assert folds.min() > 0.70, f"cross-validating build_model gave ROC-AUC {folds.min():.3f}: is the preprocessing inside the Pipeline?"
+    return f"validation ROC-AUC {auc:.3f}, PR-AUC {ap:.3f} (best single column {best_single:.3f})"
+
+
+def m3(sol, df):
+    train, val, cal, test = make_reference_splits(df)
+    prep = ColumnTransformer([("num", "passthrough", [c for c in sol.FEATURES if c not in CAT]), ("cat", OneHotEncoder(drop="first", sparse_output=False), CAT)])
+    ratio = (train["churned"] == 0).sum() / (train["churned"] == 1).sum()
+    heavy = Pipeline([("prep", prep), ("xgb", xgb.XGBClassifier(n_estimators=150, learning_rate=0.05, max_depth=3, scale_pos_weight=ratio, verbosity=0, random_state=0))])
+    heavy.fit(train[sol.FEATURES], train["churned"])
+    both = pd.concat([val, test])
+    y = both["churned"].to_numpy()
+    before = heavy.predict_proba(both[sol.FEATURES])[:, 1]
+    calibrator = sol.fit_calibrator(heavy, cal)
+    after = calibrator.predict_proba(both[sol.FEATURES])[:, 1]
+    assert np.allclose(heavy.predict_proba(both[sol.FEATURES])[:, 1], before), "fit_calibrator changed the model: freeze it and fit only the calibrator"
+    assert ece(before, y) > 0.10, "internal: the weighted model should be badly calibrated"
+    assert abs(after.mean() - y.mean()) < 0.03, f"mean calibrated probability {after.mean():.3f} but the churn rate is {y.mean():.3f}"
+    assert ece(after, y) <= 0.04, f"ECE after calibration is {ece(after, y):.3f} (limit 0.04): fit the calibrator on the calibration partition"
+    return f"ECE of the over-weighted model {ece(before, y):.3f} -> {ece(after, y):.3f}"
+
+
+def m4(sol, df):
+    y = np.array([1, 1, 0, 0, 1, 0])
+    p = np.array([0.90, 0.20, 0.15, 0.05, 0.08, 0.50])
+    assert abs(sol.utility(y, p, 0.10) - 6400.0) < 1e-6, f"utility at tau 0.10 on the toy table should be 2 x 3,600 - 2 x 400 = 6,400, got {sol.utility(y, p, 0.10)}"
+    assert abs(sol.utility(y, p, 0.99) - 0.0) < 1e-6, "contacting nobody must be worth 0"
+    rng = np.random.default_rng(0)
+    p = rng.beta(1.0, 6.0, 60_000)                       # probabilities that are exactly right by construction
+    y = (rng.random(60_000) < p).astype(int)
+    tau = sol.choose_threshold(y, p)
+    assert abs(tau - 0.10) <= 0.03, f"on perfectly calibrated probabilities the best threshold is C / (p_save x LTV) = 0.10, you chose {tau:.2f}"
+    assert sol.utility(y, p, tau) >= sol.utility(y, p, 0.5), "your threshold earns less than 0.5"
+    return f"toy utility 6,400 and threshold {tau:.2f} on calibrated probabilities (theory 0.10)"
+
+
+def m5(sol, df):
+    train, val, cal, test = sol.make_splits(df)
+    model = sol.fit_model(train, val)
+    calibrator = sol.fit_calibrator(model, cal)
+    tau = sol.choose_threshold(val["churned"], calibrator.predict_proba(val[sol.FEATURES])[:, 1])
+    report = sol.final_report(model, calibrator, tau, test)
+    p, y = calibrator.predict_proba(test[sol.FEATURES])[:, 1], test["churned"].to_numpy()
+    assert abs(report["roc_auc"] - roc_auc_score(y, p)) < 1e-9 and report["n_test"] == len(test), "the report does not describe the test partition"
+    assert abs(report["utility_at_tau"] - sol.utility(y, p, tau)) < 1e-6 and abs(report["utility_at_0_5"] - sol.utility(y, p, 0.5)) < 1e-6, "utilities in the report do not match utility()"
+    assert report["utility_at_tau"] > report["utility_at_0_5"] > 0, "the threshold from the costs should earn more than 0.5, and both more than doing nothing"
+    flagged = test[(p >= tau) & (y == 1)].iloc[[0]]
+    card = sol.action_card(model, calibrator, flagged)
+    assert 0 < card["churn_probability"] < 1 and 1 <= len(card["drivers"]) <= 3, "the card needs a probability and one to three drivers"
+    shap_values = [d["shap"] for d in card["drivers"]]
+    assert shap_values == sorted(shap_values, reverse=True) and min(shap_values) > 0, "drivers must be sorted, largest first, and push the risk up"
+    assert all(d["feature"] in sol.ACTIONABLE for d in card["drivers"]), "a driver is not an actionable feature"
+    margin = float(model[-1].predict(model[:-1].transform(flagged[sol.FEATURES]), output_margin=True)[0])
+    assert abs(card["baseline_margin"] + card["shap_sum"] - margin) < 1e-2, f"SHAP additivity broken: {card['baseline_margin']} + {card['shap_sum']} != {margin:.4f}"
+    return f"tau {tau:.2f}, utility {report['utility_at_tau']:,.0f} against {report['utility_at_0_5']:,.0f} at 0.5"
+
+
+def make_reference_splits(df):
+    """The checker's own partitions, so milestones 2 and 3 do not depend on your make_splits."""
+    dev, test = train_test_split(df, test_size=0.20, stratify=df["churned"], random_state=1)
+    train, hold = train_test_split(dev, test_size=0.375, stratify=dev["churned"], random_state=1)
+    val, cal = train_test_split(hold, test_size=0.50, stratify=hold["churned"], random_state=1)
+    return train, val, cal, test
+
+
+MILESTONES = {"1": m1, "2": m2, "3": m3, "4": m4, "5": m5}
+
+if __name__ == "__main__":
+    which = sys.argv[1] if len(sys.argv) > 1 else "all"
+    sol = importlib.import_module(sys.argv[2] if len(sys.argv) > 2 else "solution")
+    data = generate()
+    for key in (MILESTONES if which == "all" else [which]):
+        try:
+            print(f"[PASS] M{key}: {MILESTONES[key](sol, data)}")
+        except NotImplementedError as todo:
+            print(f"[TODO] M{key}: {todo}")
+        except AssertionError as problem:
+            print(f"[FAIL] M{key}: {problem}")
+```
+
+`python checks.py 1` runs one milestone, `python checks.py all` runs all five. On the unchanged starter every milestone says TODO (M5 stops at its first missing piece):
+
+```text
+[TODO] M1: split the accounts four ways
+[TODO] M2: fit with early stopping on validation
+[TODO] M3: Platt scaling on the calibration partition
+[TODO] M4: the payoff of each outcome, summed
+[TODO] M5: split the accounts four ways
+```
+
+---
+
+## 5. What Goes Wrong: Three Measured Mistakes (Hands-on)
+
+These are the mistakes the checks are built to catch. Each is a reproduced experiment on this data, with the code shown. Try to predict each result first.
+
+### The Leaked Column
+
+**Predict.** Add `cancel_page_views_30d` to the features. The model gets much better offline. Does it get better on the score date, when the column is still 0 for every account?
+
+```python
+"""leak_demo.py: what one leaked column does. Same model and partitions; the only change is the extra column cancel_page_views_30d.
+On the score date that column is still 0 for every account (nobody has opened the cancellation page yet), so 'live' sets it to 0."""
+import pandas as pd
+import xgboost as xgb
+from sklearn.metrics import average_precision_score, roc_auc_score
+
+from churn_data import generate
+from reference_solution import CATEGORICAL, TUNED, FEATURES, make_splits, utility
+
+train, val, cal, test = make_splits(generate())
+LEAK = "cancel_page_views_30d"
+
+
+def fit(columns):
+    encode = lambda d: pd.get_dummies(d[columns], columns=CATEGORICAL, dtype=float)
+    X = encode(train)
+    model = xgb.XGBClassifier(objective="binary:logistic", tree_method="hist", random_state=42, verbosity=0, **TUNED)
+    model.fit(X, train["churned"])
+    return model, (lambda d: model.predict_proba(encode(d).reindex(columns=X.columns, fill_value=0.0))[:, 1])
+
+
+print(f"{'model':<18} {'scored on':<28} {'ROC-AUC':>8} {'PR-AUC':>7} {'mean p':>7}")
+live = test.assign(**{LEAK: 0})
+dollars = {}
+for name, columns in (("honest", FEATURES), ("with the leak", FEATURES + [LEAK])):
+    model, predict = fit(columns)
+    scored = [("validation", val)] + [("test, as on the score date", live)]
+    for where, data in scored:
+        p = predict(data)
+        print(f"{name:<18} {where:<28} {roc_auc_score(data['churned'], p):>8.3f} {average_precision_score(data['churned'], p):>7.3f} {p.mean():>7.3f}")
+        if data is live:
+            dollars[name] = utility(data["churned"], p, 0.10)
+    gain = model.get_booster().get_score(importance_type="total_gain")
+    top = max(gain, key=gain.get)
+    print(f"{'':<18} largest share of total gain: {top} ({gain[top] / sum(gain.values()):.0%})")
+print(f"dollars added at a threshold of 0.10 on the 1,200 test accounts: honest {dollars['honest']:,.0f}, with the leak {dollars['with the leak']:,.0f}")
+print(f"churn rate in validation {val['churned'].mean():.3f}, in test {test['churned'].mean():.3f}")
+```
+
+Output (an uncalibrated model trained on the train partition, so its dollars differ from the reference solution's):
+
+```text
+model              scored on                     ROC-AUC  PR-AUC  mean p
+honest             validation                      0.820   0.532   0.151
+honest             test, as on the score date      0.807   0.453   0.164
+                   largest share of total gain: login_change_pct (37%)
+with the leak      validation                      0.912   0.810   0.147
+with the leak      test, as on the score date      0.809   0.451   0.092
+                   largest share of total gain: cancel_page_views_30d (64%)
+dollars added at a threshold of 0.10 on the 1,200 test accounts: honest 408,000, with the leak 362,000
+churn rate in validation 0.153, in test 0.153
+```
+
+**Explain.** On validation the leaky model scores ROC-AUC 0.912 and PR-AUC 0.810, against 0.820 and 0.532 for the honest one: an enormous gain, and 64% of the model's total gain comes from the one forbidden column. Scored as it will be on the score date, with that column at 0, it reaches 0.809 and 0.451, no better than the honest model's 0.807 and 0.453. The offline estimate was wrong by 0.10 ROC-AUC and 0.36 PR-AUC. And its probabilities are off: the mean predicted probability is 0.092 against a churn rate of 0.153, so a threshold taken from the cost table lands in the wrong place; at 0.10 the leaky model adds \$362,000 on the test accounts and the honest one \$408,000. A near-perfect univariate importance for a column you cannot defend is the warning sign; milestone M2 refuses a validation ROC-AUC above 0.90 for that reason.
+
+### Probabilities That Are Not Probabilities
+
+**Predict.** Imbalanced data tempts people to set XGBoost's `scale_pos_weight` to negatives over positives. Does it change the ranking? Does it change the probabilities?
+
+```python
+"""calibration_demo.py: when calibration earns its place. Same data and partitions, two models: the plain one and one with
+scale_pos_weight = negatives / positives, a common 'fix' for imbalance. The ranking barely moves; the probabilities do."""
+import numpy as np
+import pandas as pd
+from sklearn.metrics import brier_score_loss, roc_auc_score
+
+from churn_data import generate
+from reference_solution import TUNED, FEATURES, build_model, fit_calibrator, make_splits
+
+
+def ece(p, y, bins=10):
+    """Expected calibration error: the gap between predicted and observed rate in each probability bin, weighted by the bin's size."""
+    index = np.minimum((p * bins).astype(int), bins - 1)
+    return float(sum((index == b).mean() * abs(p[index == b].mean() - y[index == b].mean()) for b in range(bins) if (index == b).any()))
+
+
+train, val, cal, test = make_splits(generate())
+both = pd.concat([val, test])                 # 900 + 1200 = 2100 accounts, none used to fit anything
+y = both["churned"].to_numpy()
+ratio = (train["churned"] == 0).sum() / (train["churned"] == 1).sum()
+print(f"churn rate in these 2100 accounts: {y.mean():.3f}; scale_pos_weight would be {ratio:.2f}")
+print(f"{'model':<34} {'ROC-AUC':>8} {'mean p':>7} {'Brier':>7} {'ECE':>7}")
+for name, weight in (("plain", 1.0), ("scale_pos_weight", ratio)):
+    model = build_model({**TUNED, "scale_pos_weight": weight}).fit(train[FEATURES], train["churned"])
+    calibrated = fit_calibrator(model, cal)
+    for label, p in ((f"{name}, raw", model.predict_proba(both[FEATURES])[:, 1]), (f"{name}, Platt", calibrated.predict_proba(both[FEATURES])[:, 1])):
+        print(f"{label:<34} {roc_auc_score(y, p):>8.3f} {p.mean():>7.3f} {brier_score_loss(y, p):>7.4f} {ece(p, y):>7.4f}")
+```
+
+Output:
+
+```text
+churn rate in these 2100 accounts: 0.153; scale_pos_weight would be 5.54
+model                               ROC-AUC  mean p   Brier     ECE
+plain, raw                            0.813   0.158  0.1034  0.0195
+plain, Platt                          0.813   0.156  0.1034  0.0122
+scale_pos_weight, raw                 0.809   0.398  0.1782  0.2448
+scale_pos_weight, Platt               0.809   0.155  0.1043  0.0119
+```
+
+![A reliability diagram with three lines. The plain model and the weighted model after Platt scaling follow the diagonal. The weighted model's raw probabilities lie far below it: in the bin where it predicts about 0.55, 15.5% of the accounts churn.](images/reliability.svg)
+
+*Predicted against observed churn rate in ten bins, for 2,100 accounts that fitted nothing (figure script `m04_10_capstone.py`).*
+
+**Explain.** The ranking barely moves (ROC-AUC 0.813 against 0.809) but the weighted model's mean probability is 0.398 when 15.3% of the accounts churn, and its ECE (expected calibration error, the size-weighted gap between predicted and observed rate in ten bins) is 0.2448. A utility rule that multiplies those numbers by \$4,000 would contact the wrong accounts. Platt scaling on the calibration partition brings the ECE to 0.0119. On the plain model Platt scaling changes little (Brier 0.1034 before and after, ECE 0.0195 to 0.0122): calibration is a step you check, not a step that always helps. XGBoost's own tuning guide says the same about weights: if you care about predicting the right probability, you cannot re-balance the dataset.
+
+### What the Checks Say
+
+Each mistake below was put into the reference solution alone and the checker run. The messages are the checker's own.
+
+```text
+M1  the cancel-page column is a feature
+    FAIL: cancel_page_views_30d must not be a feature (it is the label, an identifier, or written after the score date)
+M2  the model is trained with the cancel-page column
+    FAIL: validation ROC-AUC 0.915 is too good for this problem: look for a column that knows the outcome
+M3  no calibration (the calibrator returns the raw scores)
+    FAIL: mean calibrated probability 0.366 but the churn rate is 0.153
+M4  the threshold is fixed at 0.5
+    FAIL: on perfectly calibrated probabilities the best threshold is C / (p_save x LTV) = 0.10, you chose 0.50
+M4  a missed churner is charged the full LTV as well
+    FAIL: utility at tau 0.10 on the toy table should be 2 x 3,600 - 2 x 400 = 6,400, got -3600.0
+M5  the drivers are listed smallest first
+    FAIL: drivers must be sorted, largest first, and push the risk up
+```
+
+---
+
+## 6. Optional Challenges (Hands-on)
+
+1. **A capacity limit.** The team can contact 150 accounts a month. Rank by expected gain $p \cdot p_{\text{save}} \cdot LTV - C$ and contact the top 150. How many dollars does the limit cost compared with $\tau^*$, on validation? Which number would you show the business?
+2. **Isotonic against Platt.** Change `method="sigmoid"` to `method="isotonic"` and compare the ECE and the Brier score on validation plus test. With 900 calibration rows, which is steadier? (scikit-learn's documentation says Platt scaling is most effective for small samples.)
+3. **Drop the survey.** Remove `last_nps`, which is missing for 29.6% of the accounts and missing more often for churners, and measure what happens to ROC-AUC and to the dollars. Is a missing survey a feature?
+4. **Another score date.** Generate a second data set with `generate(seed=7)` and score it with your frozen model, calibrator and threshold. Do the calibration and the dollars hold? This is what a monthly re-run in production would do.
+
+---
+
+## 7. A Reference Solution (Hands-on)
+
+Open it after your own attempt. It passes all five checks and makes one decision per function that the assignment left open: depth-2 trees with strong regularisation (found by Optuna), Platt scaling on a frozen model, and a threshold swept on a grid of 0.01 to 0.99.
+
+<details>
+<summary>reference_solution.py</summary>
+
+```python
+"""reference_solution.py: one possible solution of the capstone. Open it after your own attempt.
+Needs scikit-learn >= 1.6 (FrozenEstimator), xgboost, optuna and shap. Run: python reference_solution.py  (about 30 seconds)."""
+import json
+
+import numpy as np
+import optuna
+import pandas as pd
+import shap
+import xgboost as xgb
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.frozen import FrozenEstimator
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
-import xgboost as xgb
-import optuna
-import shap
+from sklearn.preprocessing import OneHotEncoder
 
-# Suppress Optuna logging in production
-optuna.logging.set_verbosity(optuna.logging.WARNING)
+from churn_data import generate
 
-
-# =====================================================================
-# 1. Enterprise Synthetic Data Generation
-# =====================================================================
-def generate_enterprise_churn_dataset(
-    n_samples: int = 6000,
-    churn_rate: float = 0.14,
-    random_state: int = 42,
-) -> tuple:
-    """
-    Generates a realistic enterprise SaaS subscription dataset with
-    continuous behavioral telemetry and categorical account metadata.
-    """
-    rng = np.random.default_rng(random_state)
-    n_churn = int(n_samples * churn_rate)
-    n_stay = n_samples - n_churn
-
-    # Feature 0: Contract Inception Tenure (Months) - Immutable
-    tenure_stay = rng.gamma(shape=3.0, scale=8.0, size=n_stay) + 1.0
-    tenure_churn = rng.gamma(shape=1.5, scale=6.0, size=n_churn) + 1.0
-
-    # Feature 1: 30-Day Login Velocity (% change vs prior quarter) - Actionable
-    login_stay = rng.normal(loc=+5.0, scale=12.0, size=n_stay)
-    login_churn = rng.normal(loc=-35.0, scale=18.0, size=n_churn)
-
-    # Feature 2: Unresolved Critical Support Tickets - Actionable
-    tickets_stay = rng.poisson(lam=0.8, size=n_stay)
-    tickets_churn = rng.poisson(lam=4.2, size=n_churn)
-
-    # Feature 3: Monthly Net Contract Value ($k ARR) - Immutable
-    arr_stay = rng.lognormal(mean=2.8, sigma=0.5, size=n_stay)
-    arr_churn = rng.lognormal(mean=2.9, sigma=0.6, size=n_churn)
-
-    # Feature 4: Core Feature Adoption Breadth (0 to 100 score) - Actionable
-    adoption_stay = np.clip(rng.beta(a=6, b=2, size=n_stay) * 100.0, 0, 100)
-    adoption_churn = np.clip(rng.beta(a=2, b=4, size=n_churn) * 100.0, 0, 100)
-
-    # Categorical Feature 5: Subscription Billing Plan
-    plans = ["annual_enterprise", "multi_year_custom", "monthly_flex"]
-    plan_stay = rng.choice(plans, size=n_stay, p=[0.55, 0.35, 0.10])
-    plan_churn = rng.choice(plans, size=n_churn, p=[0.20, 0.10, 0.70])
-
-    # Categorical Feature 6: Customer Industry Vertical
-    industries = ["fintech", "healthcare", "ecommerce", "manufacturing"]
-    ind_stay = rng.choice(industries, size=n_stay, p=[0.3, 0.3, 0.2, 0.2])
-    ind_churn = rng.choice(industries, size=n_churn, p=[0.2, 0.2, 0.4, 0.2])
-
-    # Assemble Arrays
-    X_num = np.vstack([
-        np.column_stack([tenure_stay, login_stay, tickets_stay, arr_stay, adoption_stay]),
-        np.column_stack([tenure_churn, login_churn, tickets_churn, arr_churn, adoption_churn]),
-    ])
-    X_cat = np.vstack([
-        np.column_stack([plan_stay, ind_stay]),
-        np.column_stack([plan_churn, ind_churn]),
-    ])
-    y = np.array([0] * n_stay + [1] * n_churn, dtype=int)
-
-    # Shuffle
-    perm = rng.permutation(n_samples)
-    X_num, X_cat, y = X_num[perm], X_cat[perm], y[perm]
-
-    df = pd.DataFrame({
-        "tenure_months": X_num[:, 0],
-        "login_velocity_30d": X_num[:, 1],
-        "unresolved_support_tickets": X_num[:, 2],
-        "monthly_arr_k": X_num[:, 3],
-        "feature_adoption_score": X_num[:, 4],
-        "billing_plan": X_cat[:, 0],
-        "industry_vertical": X_cat[:, 1],
-    })
-    return df, y
+LTV, OFFER_COST, SAVE_RATE = 10_000.0, 400.0, 0.40          # dollars, dollars, share of contacted churners who stay
+NUMERIC = ["tenure_months", "contract_value_k", "login_change_pct", "open_tickets", "feature_adoption", "last_nps"]
+CATEGORICAL = ["plan", "industry"]
+FEATURES = NUMERIC + CATEGORICAL                              # cancel_page_views_30d and account_id are left out on purpose
+ACTIONABLE = {                                                # the columns a customer-success team can act on, and what to do
+    "login_change_pct": "Logins have dropped: book a usage review",
+    "open_tickets": "Support tickets are piling up: escalate them",
+    "feature_adoption": "Core features are unused: offer training",
+}
+# what tune() finds below (rounded), pasted here so that the other scripts of this lesson do not have to repeat the 20-second search
+TUNED = dict(n_estimators=345, learning_rate=0.0355, max_depth=2, min_child_weight=15.63, subsample=0.856, colsample_bytree=0.504, reg_lambda=6.39)
 
 
-# =====================================================================
-# 2. Helpers: the dollar-utility curve
-# =====================================================================
-LTV = 10000.0         # $10,000 Customer Lifetime Value
-COST_OFFER = 400.0    # $400 Specialized Retention Intervention Cost
-SAVE_RATE = 0.40      # 40% probability of successfully saving an at-risk customer
-
-U_TP = (SAVE_RATE * LTV) - COST_OFFER   # Payoff for detecting churner and intervening: $3,600
-U_FP = -COST_OFFER                      # Penalty for intervening on healthy account: -$400
-U_FN = 0.0                              # Missed churner: the LTV loss is already in the do-nothing baseline
-U_TN = 0.0                              # Payoff for leaving healthy account alone: $0
-# All four payoffs are measured against ONE baseline (contact nobody), so utility is the money the
-# campaign adds. Theory for calibrated probabilities: contact iff p * SAVE_RATE * LTV >= COST_OFFER,
-# i.e. tau* = COST_OFFER / (SAVE_RATE * LTV) = 400 / 4,000 = 0.10.
+def make_splits(df):
+    """Four disjoint partitions: train 3000, validation 900, calibration 900, test 1200 (stratified on the label)."""
+    dev, test = train_test_split(df, test_size=0.20, stratify=df["churned"], random_state=42)
+    train, hold = train_test_split(dev, test_size=0.375, stratify=dev["churned"], random_state=42)
+    val, cal = train_test_split(hold, test_size=0.50, stratify=hold["churned"], random_state=42)
+    return train, val, cal, test
 
 
-def net_utility(y_true: np.ndarray, probs: np.ndarray, tau: float) -> float:
-    preds = probs >= tau
-    tp = np.sum((y_true == 1) & preds)
-    fp = np.sum((y_true == 0) & preds)
-    fn = np.sum((y_true == 1) & ~preds)
-    tn = np.sum((y_true == 0) & ~preds)
-    return float(tp * U_TP + fp * U_FP + fn * U_FN + tn * U_TN)
+def make_preprocessor():
+    """Anything fitted to data (here the one-hot encoder's list of categories) lives inside the Pipeline, so cross-validation refits it per fold."""
+    return ColumnTransformer([("num", "passthrough", NUMERIC),
+                              ("cat", OneHotEncoder(drop="first", sparse_output=False), CATEGORICAL)], verbose_feature_names_out=False)
 
 
-# =====================================================================
-# 3. Main Production Pipeline Execution
-# =====================================================================
-if __name__ == "__main__":
-    print("=" * 80)
-    print("CAPSTONE PIPELINE: ENTERPRISE CHURN PREDICTION & RETENTION ENGINE")
-    print("=" * 80)
+def build_model(params):
+    """An UNFITTED pipeline (used inside cross-validation)."""
+    return Pipeline([("prep", make_preprocessor()),
+                     ("xgb", xgb.XGBClassifier(objective="binary:logistic", tree_method="hist", random_state=42, verbosity=0, **params))])
 
-    # 1. Ingest Data
-    df_raw, y_raw = generate_enterprise_churn_dataset(n_samples=6000, churn_rate=0.14, random_state=42)
-    n_churn = int(np.sum(y_raw))
-    print(f"Data Ingested: {len(y_raw)} Total Enterprise Accounts")
-    print(f"Distribution:  {len(y_raw) - n_churn} Active/Retained (86.0%), {n_churn} Churned Accounts (14.0%)")
 
-    # 2. Four disjoint partitions. Each one has exactly one job.
-    #    train        -> fit preprocessing + trees (and the CV inside Optuna)
-    #    validation   -> early stopping and the dollar-utility threshold
-    #    calibration  -> fit the Platt calibrator (nothing else touches it)
-    #    test         -> evaluated ONCE at the very end
-    X_dev_df, X_test_df, y_dev, y_test = train_test_split(
-        df_raw, y_raw, test_size=0.20, stratify=y_raw, random_state=42
-    )
-    X_train_df, X_hold_df, y_train, y_hold = train_test_split(
-        X_dev_df, y_dev, test_size=0.375, stratify=y_dev, random_state=42
-    )
-    X_val_df, X_cal_df, y_val, y_cal = train_test_split(
-        X_hold_df, y_hold, test_size=0.50, stratify=y_hold, random_state=42
-    )
-    print(f"Partitions:    train={len(y_train)}  validation={len(y_val)}  "
-          f"calibration={len(y_cal)}  test={len(y_test)}")
+def fit_model(train, val, params=None):
+    """Fit on train; early stopping watches validation to pick the number of trees (the test set plays no part)."""
+    params = {k: v for k, v in (TUNED if params is None else params).items() if k != "n_estimators"}   # early stopping sets the number of trees
+    prep = make_preprocessor().fit(train[FEATURES])
+    booster = xgb.XGBClassifier(objective="binary:logistic", eval_metric="logloss", tree_method="hist", random_state=42, verbosity=0,
+                                n_estimators=800, early_stopping_rounds=30, **params)
+    booster.fit(prep.transform(train[FEATURES]), train["churned"], eval_set=[(prep.transform(val[FEATURES]), val["churned"])], verbose=False)
+    return Pipeline([("prep", prep), ("xgb", booster)])
 
-    num_cols = ["tenure_months", "login_velocity_30d", "unresolved_support_tickets", "monthly_arr_k", "feature_adoption_score"]
-    cat_cols = ["billing_plan", "industry_vertical"]
 
-    # 3. Preprocessing is a pipeline step, so every CV fold refits it on that fold's training rows
-    def make_preprocessor() -> ColumnTransformer:
-        return ColumnTransformer(
-            transformers=[
-                ("num", StandardScaler(), num_cols),
-                ("cat", OneHotEncoder(drop="first", sparse_output=False), cat_cols),
-            ]
-        )
-
-    # 4. Optuna Bayesian search. Cross-validation runs on the TRAIN partition only.
-    #    The number of trees is a tuned hyperparameter here (no early stopping inside the CV,
-    #    so no fold's validation rows are used to decide when to stop).
-    print("\nExecuting Optuna Bayesian Optimization (30 Trials, 5-Fold Stratified CV on train only)...")
-
+def tune(train, n_trials=30):
+    """Optuna search; 5-fold stratified cross-validation on the TRAIN partition only, scored by log loss."""
     def objective(trial):
-        model = Pipeline([
-            ("prep", make_preprocessor()),
-            ("xgb", xgb.XGBClassifier(
-                verbosity=0,
-                objective="binary:logistic",
-                tree_method="hist",
-                random_state=42,
-                n_estimators=trial.suggest_int("n_estimators", 50, 400),
-                learning_rate=trial.suggest_float("learning_rate", 0.01, 0.20, log=True),
-                max_depth=trial.suggest_int("max_depth", 3, 7),
-                min_child_weight=trial.suggest_float("min_child_weight", 1.0, 30.0, log=True),
-                subsample=trial.suggest_float("subsample", 0.6, 1.0),
-                colsample_bytree=trial.suggest_float("colsample_bytree", 0.5, 1.0),
-                reg_alpha=trial.suggest_float("reg_alpha", 1e-4, 5.0, log=True),
-                reg_lambda=trial.suggest_float("reg_lambda", 1e-2, 20.0, log=True),
-            )),
-        ])
-        skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-        scores = cross_val_score(model, X_train_df, y_train, cv=skf, scoring="neg_brier_score")
-        return float(-np.mean(scores))   # mean Brier score across folds (lower is better)
-
+        params = dict(n_estimators=trial.suggest_int("n_estimators", 50, 400), learning_rate=trial.suggest_float("learning_rate", 0.01, 0.20, log=True),
+                      max_depth=trial.suggest_int("max_depth", 2, 6), min_child_weight=trial.suggest_float("min_child_weight", 1.0, 30.0, log=True),
+                      subsample=trial.suggest_float("subsample", 0.6, 1.0), colsample_bytree=trial.suggest_float("colsample_bytree", 0.5, 1.0),
+                      reg_lambda=trial.suggest_float("reg_lambda", 0.01, 20.0, log=True))
+        folds = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+        return -cross_val_score(build_model(params), train[FEATURES], train["churned"], cv=folds, scoring="neg_log_loss").mean()
     study = optuna.create_study(direction="minimize", sampler=optuna.samplers.TPESampler(seed=42))
-    study.optimize(objective, n_trials=30)
-    print(f"Bayesian Optimization Complete! Best CV Brier Score: {study.best_value:.4f}")
+    study.optimize(objective, n_trials=n_trials)
+    return study.best_params, study.best_value
 
-    # 5. Fit the final model on TRAIN; early stopping watches VALIDATION (never the test set)
-    best_params = study.best_params.copy()
-    best_params.pop("n_estimators")        # the tree count now comes from early stopping
-    preprocessor = make_preprocessor().fit(X_train_df)
-    booster = xgb.XGBClassifier(
-        verbosity=0,
-        objective="binary:logistic",
-        eval_metric="logloss",
-        tree_method="hist",
-        random_state=42,
-        n_estimators=600,
-        early_stopping_rounds=30,
-        **best_params,
-    )
-    booster.fit(
-        preprocessor.transform(X_train_df), y_train,
-        eval_set=[(preprocessor.transform(X_val_df), y_val)],
-        verbose=False,
-    )
-    raw_model = Pipeline([("prep", preprocessor), ("xgb", booster)])
-    print(f"Early stopping on validation kept {booster.best_iteration + 1} trees")
 
-    # 6. Platt calibration on its OWN partition. FrozenEstimator keeps the fitted model unchanged.
-    calibrated = CalibratedClassifierCV(FrozenEstimator(raw_model), method="sigmoid")
-    calibrated.fit(X_cal_df, y_cal)
+def fit_calibrator(model, cal):
+    """Platt scaling (a logistic curve on the model's score) fitted on the calibration partition; the model itself is frozen."""
+    calibrated = CalibratedClassifierCV(FrozenEstimator(model), method="sigmoid")
+    return calibrated.fit(cal[FEATURES], cal["churned"])
 
-    val_raw = raw_model.predict_proba(X_val_df)[:, 1]
-    val_cal = calibrated.predict_proba(X_val_df)[:, 1]
-    print("\nValidation Brier score (the test set has not been touched yet):")
-    print(f"  Raw XGBoost:        {brier_score_loss(y_val, val_raw):.4f}")
-    print(f"  Platt-calibrated:   {brier_score_loss(y_val, val_cal):.4f}")
 
-    # 7. Choose the dollar-utility threshold on VALIDATION, using the calibrated probabilities
-    thresholds = np.linspace(0.01, 0.99, 300)
-    val_utilities = [net_utility(y_val, val_cal, t) for t in thresholds]
-    opt_tau = float(thresholds[int(np.argmax(val_utilities))])
-    print(f"Threshold chosen on validation: tau* = {opt_tau:.3f}  "
-          f"(theory for perfectly calibrated p: {COST_OFFER / (SAVE_RATE * LTV):.3f})")
+def utility(y, p, tau):
+    """Dollars the campaign adds compared with contacting nobody: contact every account with p >= tau."""
+    y, flagged = np.asarray(y), np.asarray(p) >= tau
+    tp, fp = np.sum(flagged & (y == 1)), np.sum(flagged & (y == 0))
+    return float(tp * (SAVE_RATE * LTV - OFFER_COST) - fp * OFFER_COST)
 
-    # 8. THE ONLY TOUCH OF THE TEST SET: fixed model, fixed calibrator, fixed threshold
-    test_raw = raw_model.predict_proba(X_test_df)[:, 1]
-    test_cal = calibrated.predict_proba(X_test_df)[:, 1]
 
-    print("\nHeld-Out Test Evaluation (single pass):")
-    print(f"  ROC-AUC Score:             {roc_auc_score(y_test, test_cal):.4f}")
-    print(f"  PR-AUC Score:              {average_precision_score(y_test, test_cal):.4f}")
-    print(f"  Brier, raw probabilities:  {brier_score_loss(y_test, test_raw):.4f}")
-    print(f"  Brier, calibrated:         {brier_score_loss(y_test, test_cal):.4f}")
+def choose_threshold(y, p):
+    grid = np.linspace(0.01, 0.99, 99)
+    return float(grid[int(np.argmax([utility(y, p, t) for t in grid]))])
 
-    naive_utility = net_utility(y_test, test_cal, 0.50)
-    max_utility = net_utility(y_test, test_cal, opt_tau)
-    print("\n" + "=" * 80)
-    print("FINANCIAL UTILITY (test set, threshold fixed on validation)")
-    print(f"Financial Constants: LTV = ${LTV:,.0f} | Offer Cost = ${COST_OFFER:,.0f} | Save Efficacy = {SAVE_RATE*100:.0f}%")
-    print(f"Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD {naive_utility:>10,.0f}")
-    print(f"Chosen Cutoff (tau* = {opt_tau:.3f}) Realized Portfolio Value: USD {max_utility:>10,.0f}")
-    print(f"Difference:                                           USD {max_utility - naive_utility:>10,.0f}")
-    print("=" * 80)
 
-    # 9. Actionable TreeSHAP Interpretability & CRM Reason Code Export
-    print("\nComputing TreeSHAP Explanations for At-Risk Enterprise Accounts...")
-    cat_feature_names = list(preprocessor.named_transformers_["cat"].get_feature_names_out(cat_cols))
-    all_feature_names = num_cols + cat_feature_names
+def action_card(model, calibrator, row):
+    """A JSON-ready retention card for one account (a one-row DataFrame): calibrated risk and the actionable SHAP drivers."""
+    prep, booster = model[0], model[-1]
+    names = list(prep.get_feature_names_out())
+    x = prep.transform(row[FEATURES])
     explainer = shap.TreeExplainer(booster)
-    shap_values = explainer.shap_values(preprocessor.transform(X_test_df))
+    phi = explainer.shap_values(x)[0]
+    drivers = [{"feature": names[i], "value": float(row.iloc[0][names[i]]), "shap": round(float(phi[i]), 4), "action": ACTIONABLE[names[i]]}
+               for i in np.argsort(phi)[::-1] if names[i] in ACTIONABLE and phi[i] > 0][:3]
+    return {"account_id": str(row.iloc[0]["account_id"]), "churn_probability": round(float(calibrator.predict_proba(row[FEATURES])[0, 1]), 4),
+            "drivers": drivers, "baseline_margin": round(float(np.ravel(explainer.expected_value)[0]), 4), "shap_sum": round(float(phi.sum()), 4)}
 
-    # An account the model flags at tau* and that really churned (for the demonstration card)
-    flagged_indices = np.where((test_cal >= opt_tau) & (y_test == 1))[0]
-    audit_account_idx = flagged_indices[0]
 
-    account_shap = shap_values[audit_account_idx]
-    account_prob = test_cal[audit_account_idx]
+def final_report(model, calibrator, tau, test):
+    """The ONE evaluation on the test partition: model, calibrator and threshold are already frozen. Everything the lesson quotes from test is computed here."""
+    p, y = calibrator.predict_proba(test[FEATURES])[:, 1], test["churned"].to_numpy()
+    reached = lambda cut: int(((p >= cut) & (y == 1)).sum())
+    return {"tau": tau, "roc_auc": roc_auc_score(y, p), "pr_auc": average_precision_score(y, p), "brier": brier_score_loss(y, p),
+            "utility_at_tau": utility(y, p, tau), "utility_at_0_5": utility(y, p, 0.5), "utility_at_theory_0_10": utility(y, p, 0.10),
+            "utility_contact_everyone": utility(y, p, 0.0), "n_test": len(y), "churners": int(y.sum()),
+            "contacted_at_tau": int((p >= tau).sum()), "reached_at_tau": reached(tau), "contacted_at_0_5": int((p >= 0.5).sum()), "reached_at_0_5": reached(0.5)}
 
-    actionable_features = {
-        "login_velocity_30d": "Significant drop in weekly user logins detected",
-        "unresolved_support_tickets": "Unresolved customer support ticket backlog is high",
-        "feature_adoption_score": "Core product workflow utilization is lagging",
-    }
 
-    # Top actionable churn drivers (positive SHAP values push the margin upward)
-    top_actionable_drivers = []
-    for f_idx in np.argsort(account_shap)[::-1]:
-        fname = all_feature_names[f_idx]
-        if fname in actionable_features and account_shap[f_idx] > 0:
-            top_actionable_drivers.append({
-                "feature": fname,
-                "observed_value": round(float(X_test_df.iloc[audit_account_idx][fname]), 2),
-                "shap_attribution": round(float(account_shap[f_idx]), 4),
-                "recommended_action": actionable_features[fname],
-            })
+def main():
+    df = generate()
+    train, val, cal, test = make_splits(df)
+    print(f"accounts {len(df)}, churn rate {df['churned'].mean():.3f}; partitions train={len(train)} validation={len(val)} calibration={len(cal)} test={len(test)}")
+    print(f"theoretical threshold C / (p_save x LTV) = {OFFER_COST:.0f} / ({SAVE_RATE} x {LTV:,.0f}) = {OFFER_COST / (SAVE_RATE * LTV):.3f}")
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    found, cv_logloss = tune(train)
+    same = all(abs(found[k] - v) <= 0.005 * abs(v) for k, v in TUNED.items())
+    print(f"Optuna, 30 trials, 5-fold CV on train: best log loss {cv_logloss:.4f}; best parameters equal TUNED (rounded): {same}")
+    model = fit_model(train, val)
+    print(f"early stopping on validation kept {model[-1].best_iteration + 1} trees")
+    calibrator = fit_calibrator(model, cal)
+    p_val_raw, p_val = model.predict_proba(val[FEATURES])[:, 1], calibrator.predict_proba(val[FEATURES])[:, 1]
+    print(f"validation Brier: raw {brier_score_loss(val['churned'], p_val_raw):.4f}, Platt {brier_score_loss(val['churned'], p_val):.4f}")
+    tau = choose_threshold(val["churned"], p_val)
+    print(f"threshold chosen on validation: tau* = {tau:.2f}")
+    report = final_report(model, calibrator, tau, test)
+    print(json.dumps({k: round(v, 4) if isinstance(v, float) else v for k, v in report.items()}, indent=2))
+    p_test = calibrator.predict_proba(test[FEATURES])[:, 1]
+    flagged = test[(p_test >= tau) & (test["churned"] == 1)]      # an account the model flags and that really did cancel, to explain
+    card = action_card(model, calibrator, flagged.iloc[[0]])
+    print(json.dumps(card, indent=2))
+    margin = card["baseline_margin"] + card["shap_sum"]
+    print(f"baseline + SHAP values = {margin:.4f} log-odds, a raw probability of {1 / (1 + np.exp(-margin)):.4f}; the calibrated one on the card is {card['churn_probability']:.4f}")
 
-    crm_action_card = {
-        "account_id": f"ACC-ENT-{audit_account_idx:05d}",
-        "calibrated_churn_probability": round(float(account_prob), 4),
-        "decision_action": "TRIGGER_PROACTIVE_RETENTION_INTERVENTION",
-        "contract_arr_usd": round(float(X_test_df.iloc[audit_account_idx]["monthly_arr_k"] * 1000.0), 2),
-        "primary_actionable_drivers": top_actionable_drivers,
-        "compliance_audit": {
-            "baseline_population_margin": round(float(np.ravel(explainer.expected_value)[0]), 4),
-            "account_shap_margin_sum": round(float(np.sum(account_shap)), 4),
-        },
-    }
 
-    print("\n" + "=" * 80)
-    print("PRODUCTION CRM RETENTION ACTION CARD (JSON WEBHOOK PAYLOAD)")
-    print("=" * 80)
-    print(json.dumps(crm_action_card, indent=2))
+if __name__ == "__main__":
+    main()
 ```
 
-### Execution Output & Verification
+</details>
+
+Output of `python reference_solution.py`:
 
 ```text
-# Output:
-================================================================================
-CAPSTONE PIPELINE: ENTERPRISE CHURN PREDICTION & RETENTION ENGINE
-================================================================================
-Data Ingested: 6000 Total Enterprise Accounts
-Distribution:  5160 Active/Retained (86.0%), 840 Churned Accounts (14.0%)
-Partitions:    train=3000  validation=900  calibration=900  test=1200
-
-Executing Optuna Bayesian Optimization (30 Trials, 5-Fold Stratified CV on train only)...
-Bayesian Optimization Complete! Best CV Brier Score: 0.0063
-Early stopping on validation kept 465 trees
-
-Validation Brier score (the test set has not been touched yet):
-  Raw XGBoost:        0.0065
-  Platt-calibrated:   0.0063
-Threshold chosen on validation: tau* = 0.246  (theory for perfectly calibrated p: 0.100)
-
-Held-Out Test Evaluation (single pass):
-  ROC-AUC Score:             0.9993
-  PR-AUC Score:              0.9962
-  Brier, raw probabilities:  0.0046
-  Brier, calibrated:         0.0052
-
-================================================================================
-FINANCIAL UTILITY (test set, threshold fixed on validation)
-Financial Constants: LTV = $10,000 | Offer Cost = $400 | Save Efficacy = 40%
-Naive Cutoff (tau = 0.50) Realized Portfolio Value:   USD    592,400
-Chosen Cutoff (tau* = 0.246) Realized Portfolio Value: USD    590,000
-Difference:                                           USD     -2,400
-================================================================================
-
-Computing TreeSHAP Explanations for At-Risk Enterprise Accounts...
-
-================================================================================
-PRODUCTION CRM RETENTION ACTION CARD (JSON WEBHOOK PAYLOAD)
-================================================================================
+accounts 6000, churn rate 0.153; partitions train=3000 validation=900 calibration=900 test=1200
+theoretical threshold C / (p_save x LTV) = 400 / (0.4 x 10,000) = 0.100
+Optuna, 30 trials, 5-fold CV on train: best log loss 0.3455; best parameters equal TUNED (rounded): True
+early stopping on validation kept 350 trees
+validation Brier: raw 0.0996, Platt 0.0993
+threshold chosen on validation: tau* = 0.09
 {
-  "account_id": "ACC-ENT-00000",
-  "calibrated_churn_probability": 0.9896,
-  "decision_action": "TRIGGER_PROACTIVE_RETENTION_INTERVENTION",
-  "contract_arr_usd": 6895.72,
-  "primary_actionable_drivers": [
+  "tau": 0.09,
+  "roc_auc": 0.8076,
+  "pr_auc": 0.4483,
+  "brier": 0.1064,
+  "utility_at_tau": 404000.0,
+  "utility_at_0_5": 156000.0,
+  "utility_at_theory_0_10": 398800.0,
+  "utility_contact_everyone": 256000.0,
+  "n_test": 1200,
+  "churners": 184,
+  "contacted_at_tau": 610,
+  "reached_at_tau": 162,
+  "contacted_at_0_5": 80,
+  "reached_at_0_5": 47
+}
+{
+  "account_id": "ACC-01023",
+  "churn_probability": 0.8678,
+  "drivers": [
     {
-      "feature": "login_velocity_30d",
-      "observed_value": -41.58,
-      "shap_attribution": 4.7066,
-      "recommended_action": "Significant drop in weekly user logins detected"
+      "feature": "login_change_pct",
+      "value": -44.1,
+      "shap": 1.0954,
+      "action": "Logins have dropped: book a usage review"
     },
     {
-      "feature": "feature_adoption_score",
-      "observed_value": 43.47,
-      "shap_attribution": 1.7799,
-      "recommended_action": "Core product workflow utilization is lagging"
+      "feature": "feature_adoption",
+      "value": 30.5,
+      "shap": 0.4546,
+      "action": "Core features are unused: offer training"
     },
     {
-      "feature": "unresolved_support_tickets",
-      "observed_value": 3.0,
-      "shap_attribution": 0.9865,
-      "recommended_action": "Unresolved customer support ticket backlog is high"
+      "feature": "open_tickets",
+      "value": 2.0,
+      "shap": 0.2997,
+      "action": "Support tickets are piling up: escalate them"
     }
   ],
-  "compliance_audit": {
-    "baseline_population_margin": -1.8208,
-    "account_shap_margin_sum": 6.4681
-  }
+  "baseline_margin": -1.7096,
+  "shap_sum": 3.3872
+}
+baseline + SHAP values = 1.6776 log-odds, a raw probability of 0.8426; the calibrated one on the card is 0.8678
+```
+
+The checks it passes (`python checks.py all reference_solution`):
+
+```text
+[PASS] M1: sizes [3000, 900, 900, 1200], features 8
+[PASS] M2: validation ROC-AUC 0.785, PR-AUC 0.438 (best single column 0.258)
+[PASS] M3: ECE of the over-weighted model 0.213 -> 0.027
+[PASS] M4: toy utility 6,400 and threshold 0.10 on calibrated probabilities (theory 0.10)
+[PASS] M5: tau 0.09, utility 404,000 against 156,000 at 0.5
+```
+
+![Dollars added by the retention campaign against the decision threshold, for the validation and the test accounts. Both curves peak near the theoretical 0.10 and fall steadily as the threshold rises; at 0.50 the test curve is under half of its peak.](images/utility-by-threshold.svg)
+
+*The curve the threshold is read from. The marker on the validation curve is the threshold chosen on validation; the dashed line is the theory (figure script `m04_10_capstone.py`).*
+
+### Reading This Run Honestly
+
+- **The model is decent, not perfect.** Test ROC-AUC 0.8076 and PR-AUC 0.4483. A scorer that ranks at random has a PR-AUC equal to the churn rate, 0.153, so 0.4483 is nearly three times better; it is far from the 0.99 a leaked column produces.
+- **The threshold is chosen on validation and read on test.** The validation sweep chose 0.09, one grid step from the theory's 0.10. On the test partition 0.09 earns \$404,000 and 0.10 earns \$398,800: a difference of 1.3%, which is the noise of a plateau, not a finding. Both sit far above 0.50 (\$156,000) and above contacting everybody (\$256,000).
+- **0.50 misses most of the money.** At 0.50 the team contacts 80 accounts and reaches 47 of the 184 churners; at 0.09 it contacts 610 accounts and reaches 162. The extra 530 contacts reach 115 more churners (162 against 47) and add \$248,000 (404,000 against 156,000), net of what they cost, which is what the payoff table predicts.
+- **Calibration helped by a hair.** Validation Brier 0.0996 raw, 0.0993 after Platt. The plain model was nearly calibrated already, which is why section 5 needs an over-weighted model to show the step working.
+- **610 contacts is half the accounts.** The rule says to contact everyone worth contacting, and with these payoffs that is 51% of the accounts. A real team has a capacity, which turns the problem into a ranking (challenge 1).
+
+---
+
+## 8. From a Score to an Action: SHAP (Hands-on)
+
+A probability tells a customer-success manager that an account is at risk, not what to do. TreeSHAP splits the model's output for one account into a contribution from each feature, so that a baseline plus all the contributions equals the model's raw output, its log-odds. In the reference solution `action_card` keeps only the contributions of actionable features that push the risk up, largest first, and attaches an action to each. The card for the first flagged account that really did cancel:
+
+```json
+{
+  "account_id": "ACC-01023",
+  "churn_probability": 0.8678,
+  "drivers": [
+    {
+      "feature": "login_change_pct",
+      "value": -44.1,
+      "shap": 1.0954,
+      "action": "Logins have dropped: book a usage review"
+    },
+    {
+      "feature": "feature_adoption",
+      "value": 30.5,
+      "shap": 0.4546,
+      "action": "Core features are unused: offer training"
+    },
+    {
+      "feature": "open_tickets",
+      "value": 2.0,
+      "shap": 0.2997,
+      "action": "Support tickets are piling up: escalate them"
+    }
+  ],
+  "baseline_margin": -1.7096,
+  "shap_sum": 3.3872
 }
 ```
 
-**Reading this run honestly.** Two things in the output are worth a second look, and neither is a bug:
+Read it as follows. The baseline of -1.7096 is the model's average log-odds; the contributions sum to 3.3872; together they give 1.6776 log-odds, a raw probability of 0.8426. The card shows 0.8678, the calibrated probability: SHAP explains the raw model, and the calibrator sits on top of it. The largest actionable driver is a 44.1% drop in logins, so the playbook is a usage review.
 
-- **Calibration did not help on the test set here.** The calibrated Brier score is slightly better on validation ($0.0063$ vs $0.0065$) and slightly worse on test ($0.0052$ vs $0.0046$). The synthetic classes barely overlap (test ROC-AUC $0.9993$), so the raw scores are already close to $0$ or $1$ and a sigmoid fitted on 900 rows has little to correct. The point of the step is the procedure: it is a separate partition, it is checked on data it never saw, and you keep it only when it earns its place.
-- **The tuned threshold did not beat $0.50$ on the test set** ($\$590{,}000$ vs $\$592{,}400$; the dollar figures are the money the campaign adds compared with contacting nobody). The validation maximum landed at $\tau^* = 0.246$, not at the theoretical $0.100$ the formula gives for perfectly calibrated probabilities. With nearly separable classes the utility curve is almost flat between a low threshold and $0.9$, so the validation maximum is one point on a plateau and the difference is a handful of accounts. A threshold choice is meant to matter when the score distributions overlap; this dataset cannot show that, and the run does not claim it.
-
-The data is deliberately easy. If you want to watch calibration and the threshold do real work, make the generator's classes overlap (for example, shrink the gap between the `login_velocity_30d` means of the two groups) and rerun.
-
----
-
-## 4. Failure Modes, Edge Cases & Antipatterns
-
-> [!pitfall]
-> **Applying blanket discounts at $\tau = 0.5$ on uncalibrated probabilities or targeting "Sleeping Dogs."** Uncalibrated XGBoost scores distort expected dollar value, a $0.5$ cutoff ignores asymmetric LTV vs. discount costs, and offering retention discounts to accounts whose churn probability *increases* when contacted destroys margin.
-
-### Antipattern 1: The "Sleeping Dogs" Trap in Retention Campaigns
-
-In causal inference and retention economics, customers are partitioned into four distinct behavioral quadrants:
-1. **Persuadables**: Customers who will churn if left alone, but will renew if targeted with a retention intervention. (The ONLY group that generates positive ROI).
-2. **Sure Things**: Customers who will renew regardless of whether they receive an intervention. Sending discounts burns margin for zero incremental retention.
-3. **Lost Causes**: Customers who will churn regardless of intervention (e.g., company went bankrupt). Spending retention dollars is a pure loss.
-4. **Sleeping Dogs**: Customers who are inactive and would have quietly renewed due to auto-rebill, but an intervention email wakes them up, prompting them to cancel!
-
-```
-+-----------------------------------+-----------------------------------+
-|  PERSUADABLES                     |  SURE THINGS                      |
-|  - Churn without offer: YES       |  - Churn without offer: NO        |
-|  - Churn with offer:    NO        |  - Churn with offer:    NO        |
-|  -> ACTION: TARGET AGGRESSIVELY   |  -> ACTION: DO NOT INTERVENE      |
-+-----------------------------------+-----------------------------------+
-|  LOST CAUSES                      |  SLEEPING DOGS                    |
-|  - Churn without offer: YES       |  - Churn without offer: NO        |
-|  - Churn with offer:    YES       |  - Churn with offer:    YES       |
-|  -> ACTION: DO NOT WASTE BUDGET   |  -> ACTION: DO NOT WAKE UP!       |
-+-----------------------------------+-----------------------------------+
-```
-
-Standard supervised classification models $P(\text{churn} \mid x)$ indiscriminately group Persuadables, Lost Causes, and Sleeping Dogs together under the label $y = 1$. 
-
-*Production Remediation*: Combine the churn prediction model with **Uplift Modeling** (Conditional Average Treatment Effect, CATE) to strictly isolate Persuadables.
-
----
-
-### Antipattern 2: Temporal Inconsistency in Rolling Aggregations
+The same explainer over all 1,200 test accounts shows what drives the scores overall, and which playbook the flagged accounts would be routed to:
 
 ```python
-# DISASTROUS TEMPORAL LEAKAGE:
-# Calculating user login drops over the entire dataset table
-df['avg_daily_logins'] = df.groupby('user_id')['login_timestamp'].transform('count') / df['account_age_days']
-# This averages logins across the FUTURE outcome window!
-# In the test set, churned users had 0 logins in their final month, which depresses this average,
-# giving the model an impossible lookahead feature!
+"""shap_summary.py: what drives the model's scores overall, and which playbook the flagged accounts would be routed to."""
+import numpy as np
+import pandas as pd
+import shap
 
-# ROBUST POINT-IN-TIME FEATURE STORE:
-# Filter records strictly by cutoff timestamp T_obs
-def extract_point_in_time_logins(events_df, user_id, t_cutoff):
-    window_start = t_cutoff - pd.Timedelta(days=60)
-    valid_events = events_df[
-        (events_df['user_id'] == user_id) & 
-        (events_df['timestamp'] >= window_start) & 
-        (events_df['timestamp'] < t_cutoff)  # Strict boundary
-    ]
-    return len(valid_events)
+from churn_data import generate
+from reference_solution import ACTIONABLE, FEATURES, choose_threshold, fit_calibrator, fit_model, make_splits
+
+train, val, cal, test = make_splits(generate())
+model = fit_model(train, val)
+calibrator = fit_calibrator(model, cal)
+tau = choose_threshold(val["churned"], calibrator.predict_proba(val[FEATURES])[:, 1])
+
+names = list(model[0].get_feature_names_out())
+phi = shap.TreeExplainer(model[-1]).shap_values(model[0].transform(test[FEATURES]))      # one row per test account, in log-odds
+mean_abs = pd.Series(np.abs(phi).mean(axis=0), index=names).sort_values(ascending=False)
+print(f"mean |SHAP| on the {len(test)} test accounts (log-odds), largest first")
+for name, value in mean_abs.items():
+    print(f"  {name:<24} {value:5.3f}  {'actionable' if name in ACTIONABLE else 'not actionable'}")
+
+flagged = calibrator.predict_proba(test[FEATURES])[:, 1] >= tau
+print(f"\ntau* = {tau:.2f} flags {flagged.sum()} of {len(test)} test accounts; the actionable feature with the largest positive SHAP value for each:")
+action_columns = [names.index(f) for f in ACTIONABLE]
+top = []
+for row in phi[flagged]:
+    pushes_up = [(row[i], names[i]) for i in action_columns if row[i] > 0]
+    top.append(max(pushes_up)[1] if pushes_up else "none (route to finance)")
+for name, count in pd.Series(top).value_counts().items():
+    print(f"  {name:<24} {count:>4}")
 ```
 
----
+```text
+mean |SHAP| on the 1200 test accounts (log-odds), largest first
+  login_change_pct         0.748  actionable
+  last_nps                 0.497  not actionable
+  feature_adoption         0.305  actionable
+  open_tickets             0.281  actionable
+  plan_monthly_flex        0.271  not actionable
+  plan_multi_year_custom   0.242  not actionable
+  tenure_months            0.092  not actionable
+  contract_value_k         0.063  not actionable
+  industry_manufacturing   0.048  not actionable
+  industry_healthcare      0.043  not actionable
+  industry_fintech         0.003  not actionable
 
-## 5. Senior Technical Interview Questions & Model Answers
-
-### Question 1: Mathematical Derivation of the Financial Utility Threshold
-**Interviewer Prompt**: *"In an enterprise churn model, explain why the default threshold $\tau = 0.50$ is commercially suboptimal. Derive the exact mathematical formula for the Bayes-optimal decision threshold $\tau^*$ as a function of Customer Lifetime Value ($LTV$), intervention cost ($C$), and intervention success rate ($p_{\text{save}}$)."*
-
-<details>
-<summary>Show Model Answer</summary>
-
-**Model Answer**:
-The default cutoff $\tau = 0.50$ is only optimal when the cost of a False Positive equals the cost of a False Negative ($C_{FP} = C_{FN}$) and the class distribution is symmetric. In enterprise SaaS, failing to detect an at-risk customer results in an unmitigated loss of customer lifetime value ($-LTV \approx -\$10{,}000$), while falsely intervening on a loyal account incurs only the marginal outreach cost ($-C \approx -\$400$).
-
-To derive $\tau^*$, consider an account with calibrated churn probability $\hat{p} = P(y = 1 \mid x)$.
-1. **Expected Utility of Intervening ($\mathcal{U}_{\text{action}}$)**:
-   Measure everything against the do-nothing baseline, in which a churner leaves and takes $LTV$. If the customer is truly at-risk (probability $\hat{p}$), an intervention succeeds with probability $p_{\text{save}}$, which gains $LTV$ relative to that baseline, and costs $C$ either way. If the customer is healthy (probability $1 - \hat{p}$), we lose cost $C$:
-   $$\mathbb{E}[\mathcal{U}_{\text{action}}] = \hat{p} \left[ p_{\text{save}}(LTV - C) + (1 - p_{\text{save}})(-C) \right] + (1 - \hat{p})(-C)$$
-   $$\mathbb{E}[\mathcal{U}_{\text{action}}] = \hat{p} \cdot p_{\text{save}} \cdot LTV - C$$
-
-2. **Expected Utility of No Intervention ($\mathcal{U}_{\text{no\_action}}$)**:
-   If we do not intervene we are, by definition of the baseline, at zero: the churner's departure is already counted, and a healthy customer stays (payoff $\$0$). Do not subtract $\hat{p} \cdot LTV$ here and also credit the saved $LTV$ above: that would count the same $LTV$ twice.
-   $$\mathbb{E}[\mathcal{U}_{\text{no\_action}}] = 0$$
-
-3. **Bayes Optimal Decision Rule**:
-   The business should intervene if and only if $\mathbb{E}[\mathcal{U}_{\text{action}}] \ge \mathbb{E}[\mathcal{U}_{\text{no\_action}}]$:
-   $$\hat{p} \cdot p_{\text{save}} \cdot LTV - C \ge 0$$
-   $$\mathbf{\tau^* = \frac{C}{p_{\text{save}} \cdot LTV}}$$
-
-If $LTV = \$10{,}000$, $C = \$400$, and $p_{\text{save}} = 0.40$, then $\tau^* = \frac{400}{0.40 \times 10{,}000} = \mathbf{0.10} \quad (10\%)$. Operating at $\tau = 0.50$ leaves every account between $10\%$ and $50\%$ risk untouched even though each has a positive expected return.
-
-</details>
-
----
-
-### Question 2: Uplift Modeling vs. Standard Churn Classification
-**Interviewer Prompt**: *"Why does predicting high churn probability $P(\text{churn} \mid x)$ fail to maximize retention campaign ROI? Formulate the Uplift Modeling objective and explain how it prevents targeting 'Sleeping Dogs'."*
-
-<details>
-<summary>Show Model Answer</summary>
-
-**Model Answer**:
-Standard churn classification models the conditional probability of churn in the absence of treatment:
-$$P(\text{churn} \mid X, T = 0)$$
-Targeting users with high $P(\text{churn} \mid X, T = 0)$ fails because:
-1. **Lost Causes**: Users with $\hat{p} = 0.95$ whose companies are bankrupt cannot be saved regardless of discounts. Targeting them burns retention capital.
-2. **Sleeping Dogs**: Users who are dormant but subscribed on auto-renew. Contacting them with a retention offer reminds them of an unused subscription, prompting immediate cancellation:
-   $$P(\text{churn} \mid X, T = 1) > P(\text{churn} \mid X, T = 0)$$
-
-**The Uplift Formulation**:
-Retention ROI depends not on risk, but on the **Individual Treatment Effect (ITE)**, modeled as the **Conditional Average Treatment Effect (CATE)**:
-$$\tau_{\text{uplift}}(x) = \mathbb{E}[Y \mid X = x, T = 0] - \mathbb{E}[Y \mid X = x, T = 1]$$
-where $Y \in \{0, 1\}$ is the churn indicator and $T \in \{0, 1\}$ is the retention intervention.
-- For **Persuadables**, $\tau_{\text{uplift}} > 0$ (treatment reduces churn probability).
-- For **Sleeping Dogs**, $\tau_{\text{uplift}} < 0$ (treatment increases churn probability).
-
-By training a **Two-Model (T-Learner)** or **Causal Forest** directly on the difference $\tau_{\text{uplift}}(x)$, the pipeline targets only users where $\tau_{\text{uplift}}(x) \cdot LTV > C_{\text{offer}}$, maximizing campaign ROI and shielding Sleeping Dogs from unwanted contact.
-
-</details>
-
----
-
-### Question 3: Point-in-Time Correctness in Feature Stores
-**Interviewer Prompt**: *"Describe the architecture of a point-in-time feature store designed to prevent temporal lookahead bias in churn prediction pipelines."*
-
-<details>
-<summary>Show Model Answer</summary>
-
-**Model Answer**:
-Point-in-time correctness guarantees that feature values computed for training match the exact state of knowledge that existed at the historical prediction cutoff timestamp $T_{\text{split}}$.
-
-```
-Feature Registry (Entity: account_id)
-        |
-        v
-Timestamped Raw Event Log (Immutable Append-Only Table)
-[ event_id | account_id | event_name | event_timestamp | payload ]
-        |
-        v
-AS-OF Join Engine (Point-in-Time Join)
-SELECT 
-    obs.account_id,
-    obs.cutoff_timestamp,
-    COUNT(e.event_id) FILTER (WHERE e.event_timestamp >= obs.cutoff_timestamp - INTERVAL '30 DAYS') as logins_30d
-FROM observation_labels obs
-ASOF JOIN event_log e
-    ON obs.account_id = e.account_id 
-    AND e.event_timestamp < obs.cutoff_timestamp  -- STRICT POINT-IN-TIME INEQUALITY
-GROUP BY obs.account_id, obs.cutoff_timestamp;
+tau* = 0.09 flags 610 of 1200 test accounts; the actionable feature with the largest positive SHAP value for each:
+  login_change_pct          330
+  open_tickets              126
+  feature_adoption          124
+  none (route to finance)    30
 ```
 
-**Architectural Requirements**:
-1. **Append-Only Immutable Event Tables**: The feature store must never overwrite entity records via `UPDATE`. Every state change is recorded as a new timestamped event row.
-2. **AS-OF Joins**: When joining feature metrics to historical training observations with labels at $T_i$, the join engine executes an `ASOF` query that matches only event rows where $\text{event\_time} < T_i$.
-3. **Dual Execution Engine**:
-   - Offline Mode (Training): Executes vectorized point-in-time ASOF joins across millions of historical events.
-   - Online Mode (Real-Time Serving): Queries low-latency Redis/DynamoDB tables maintaining rolling 30-day sliding windows updated via streaming Kafka/Flink pipelines.
+![Horizontal bars of mean absolute SHAP value per feature. Login change is the longest, then the last survey score, feature adoption, open tickets and the two plan indicators. Tenure, contract value and the industry indicators are short. The bars of login change, feature adoption and open tickets are coloured to show that a team can act on them.](images/shap-bars.svg)
 
-</details>
+*Mean absolute SHAP value on the 1,200 test accounts (figure script `m04_10_capstone.py`).*
+
+What to read in it:
+
+- **Login change dominates** (0.748 log-odds on average), then the last survey score (0.497), which is a measurement rather than a lever, so it never appears on a card.
+- **Of the 610 accounts flagged, 580 have at least one actionable driver** and are routed by their largest one: 330 to a usage review, 126 to ticket escalation and 124 to training. 30 have none, and would go to the finance team to watch.
+- **A SHAP value describes the model, not the world.** It says the model scores this account high because its logins fell. It does not say that restoring the logins would stop the account leaving. That second question is causal and needs the experiment of section 12.
 
 ---
 
-### Question 4: Actionable vs. Immutable SHAP Governance in Automated Workflows
-**Interviewer Prompt**: *"You are deploying an automated retention CRM webhook. How do you design an attribution parser that extracts actionable business interventions from TreeSHAP values while filtering out immutable features?"*
+## 9. Common Mistakes and How to Fix Them (Hands-on)
+
+| Mistake | What you see | Fix |
+|---|---|---|
+| A column counted after the score date is a feature | Validation ROC-AUC near 0.91, one column holding most of the gain, a much lower score live (section 5) | Ask of every column "is this known on the score date?"; refuse a validation ROC-AUC above 0.90 here |
+| The threshold is 0.50 by default | \$156,000 where \$404,000 was possible (section 7) | Take it from the payoff table, then sweep it on validation |
+| The model is trained with `scale_pos_weight` and used as a probability | Mean probability 0.398 against a rate of 0.153, ECE 0.2448 | Calibrate on a held-out partition, or do not re-weight |
+| The calibrator is fitted on the training rows | ECE 0.1343 for a deep model, worse than the uncalibrated 0.1069 (section 14, question 6) | Fit it on a partition the model never saw, with the model frozen |
+| The test partition is used to pick the number of trees or the threshold | A test score that no longer estimates anything | Early stopping and the threshold use validation; test is read once |
+| A missed churner is charged the full lifetime value | `utility` returns -3,600 on the toy table where 6,400 is right | One baseline for every payoff: contacting nobody |
+| The card lists immutable features | A manager reads "tenure is the reason" and cannot act | Keep an `ACTIONABLE` registry; route accounts without an actionable driver elsewhere |
+| SHAP read as cause | "Fix the logins and the account stays" | Treat it as a hypothesis; test it with a randomised holdout (section 12) |
+
+---
+
+## 10. Time Windows and Point-in-Time Features (Advanced)
+
+The rule behind milestone M1 is one sentence: a feature may use only events before the score date.
+
+![A timeline with the score date S in the middle. The 90 days before S, the observation window, supply the features. The 30 days after S, the outcome window, supply the label. The cancel-page view count is counted in the outcome window, so it cannot be known on the score date.](images/windows.svg)
+
+*Which window each column comes from (figure script `m04_10_capstone.py`).*
+
+In this assignment one snapshot carries every column, so the discipline is a column check. With a real warehouse you build features from an event log, and the same discipline becomes a join: for each account and score date, aggregate only events in a window that ends before that date. A SQL version, run here on a toy log with SQLite (other databases write the interval as `INTERVAL '30 days'`):
+
+```sql
+SELECT s.account_id, s.score_date, COUNT(e.event_ts) AS logins_30d
+FROM scores AS s
+LEFT JOIN events AS e
+  ON  e.account_id = s.account_id
+  AND e.event_name = 'login'
+  AND e.event_ts >= date(s.score_date, '-30 days')
+  AND e.event_ts <  s.score_date
+GROUP BY s.account_id, s.score_date;
+```
+
+The toy log, scored on 1 March 2026 for both accounts:
+
+| Account | Login events |
+|---|---|
+| A | 5, 20 and 28 February; 1 March and 9 March |
+| B | 10 January and 15 March |
+
+The window starts on 30 January. Account A has three logins inside it; the one on 1 March is at the score date and the one on 9 March is after it, so neither counts. Account B's January login is before the window and its March login is after the score date, so none counts. Run on SQLite the query returned (account, score date, logins):
+
+```text
+('A', '2026-03-01', 3)
+('B', '2026-03-01', 0)
+```
+
+Two details carry the idea. The upper bound is strict (`<`), so an event at the score date itself is not used. And the join is on the score date of each row, not on today: re-running it for last year's score dates gives the features that were available then. [Track 05, Module 08: Feature Stores](../../05-feature-engineering-and-feature-stores/08-feature-stores-offline-online-and-point-in-time-joins/README.md) builds this into a feature store, and [Module 06](../../05-feature-engineering-and-feature-stores/06-preventing-training-serving-skew-and-target-leakage/README.md) of that track covers the matching serving side. If you have several score dates, split by time, not at random ([Track 01, Module 03](../../01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based/README.md)): a random split puts the same account, a month later, on both sides.
+
+---
+
+## 11. The Mathematics Behind the Threshold (Advanced)
+
+**Derivation.** Contact when the expected gain of contacting is at least the expected gain of not contacting, which is zero by the choice of baseline:
+
+$$p\,\big[p_{\text{save}}\,LTV - C\big] + (1-p)(-C) \;\ge\; 0 \quad\Longleftrightarrow\quad p \;\ge\; \frac{C}{p_{\text{save}}\,LTV} = \tau^*.$$
+
+**Why one baseline.** If a missed churner were charged $-LTV$ while a saved one were credited only the saved value, the same $LTV$ would be counted twice and the threshold pushed far too low. The mistake is easy to make; the toy table of milestone M4 exists to catch it (the version that charges it returns -3,600 on a table whose right answer is 6,400).
+
+**What moves the threshold.** $\tau^* \propto C$ and $\tau^* \propto 1/(p_{\text{save}} LTV)$: doubling the contact cost to \$800 moves it from 0.10 to 0.20; halving the save rate to 0.20 does the same; with $p_{\text{save}} = 0.80$ it falls to 0.05. The threshold is only as good as $p_{\text{save}}$, which must itself be measured in an experiment, not assumed.
+
+**Why the plateau.** For perfectly calibrated $p$, the accounts near $\tau^*$ have an expected gain near zero, so moving the threshold by a few hundredths changes the total by little. That is why 0.09 and 0.10 earned within 1.3% of each other in section 7, and why a threshold found on 900 validation accounts is a point on a plateau.
+
+**Calibration methods.** Platt scaling fits $P(y=1\mid f) = 1/(1+\exp(Af+B))$, two numbers, on the model's score $f$; isotonic regression fits a non-decreasing step function and needs more data. scikit-learn's guide says the sigmoid is most effective for small samples, and warns that its assumption of a symmetric calibration error can be a problem for highly imbalanced problems (it worked here, with 15.3% churners: ECE 0.0119). The Brier score $\frac{1}{N}\sum_i (\hat p_i - y_i)^2$ mixes calibration with how well the classes are separated; ECE isolates the calibration part. Fit the calibrator on rows the model never saw: `FrozenEstimator` keeps the fitted model from being refitted, and keeping the data disjoint is, in the documentation's words, up to you.
+
+---
+
+## 12. Who Responds? Uplift and Sleeping Dogs (Advanced)
+
+The threshold rule has a hidden assumption: that a contact saves a fraction $p_{\text{save}}$ of the churners, the same fraction for every account. A churn model estimates the risk of leaving, not the effect of the contact. Gutierrez and Gérardy's review of uplift modelling defines the quantity that matters, the incremental effect of an action on a customer's outcome, and names the case a churn model cannot see: a *Sleeping Dog* churns when exposed to the treatment but does not churn in the control group.
+
+| | Churns without the offer | Stays without the offer |
+|---|---|---|
+| **Churns with the offer** | Lost cause: the offer does not help | Sleeping dog: the offer causes the cancellation |
+| **Stays with the offer** | Persuadable: the only group that pays back | Sure thing: the offer is wasted |
+
+The target is the uplift $\hat\tau(x) = P(\text{churn}\mid x, T{=}0) - P(\text{churn}\mid x, T{=}1)$, and the rule becomes: contact when $\hat\tau(x) \cdot LTV > C$. The capstone's rule is the special case $\hat\tau(x) = p(x)\, p_{\text{save}}$. A two-model (T-learner) estimate fits one model on treated accounts and one on control accounts and subtracts them. All of this needs data from a **randomised** contact experiment, because an account that was contacted last year was probably contacted because it looked at risk. This data set has no treatment column, so nothing in the capstone can measure uplift. [Track 14, Module 07: Uplift Modelling and Heterogeneous Effects](../../14-privacy-and-causal-inference/07-uplift-modelling-and-heterogeneous-effects/README.md) builds it.
+
+---
+
+## 13. Governing the Explanations (Advanced)
+
+Showing raw SHAP values to a customer-success manager produces paralysis: "tenure is the main reason" gives no recourse. A production design keeps three things apart.
+
+- **A registry of features,** one record each: whether it is actionable, who owns it, which playbook it triggers, and which direction is bad.
+
+```json
+{
+  "feature_name": "open_tickets",
+  "actionable": true,
+  "owner_team": "support_engineering",
+  "playbook_id": "PB-TICKET-ESCALATION",
+  "direction_bad": "positive"
+}
+```
+
+- **A filter** that, for a flagged account, takes the SHAP vector, keeps the actionable features with a positive value (those pushing risk up), sorts them, and attaches the playbooks of the top two or three. This is what `action_card` does with a three-entry dictionary.
+- **A fallback** for the accounts with no actionable driver (30 of 610 here): route them to finance or account management for renewal monitoring, and do not contact them with a discount.
+
+Governance also means logging, for every card, the model version, the threshold, the calibrated probability and the SHAP baseline, so that a month later you can say why an account was contacted. And it means saying plainly what the card is: a description of the model's reasoning (section 8), which is a hypothesis about the account, not a verdict.
+
+---
+
+## 14. Practice (Hands-on, then Advanced)
+
+Answers are folded under each question: try first.
+
+### Conceptual
 
 <details>
-<summary>Show Model Answer</summary>
+<summary>1. A teammate's churn model scores ROC-AUC 0.91 on validation; yours scores 0.81. How do you find out which is better?</summary>
 
-**Model Answer**:
-Directly exposing raw SHAP values to Customer Success Managers creates operational paralysis (e.g., seeing that `tenure = 2 months` has a high SHAP value provides zero recourse). 
-
-**The Production Governance Architecture**:
-1. **Feature Metadata Schema Registry**:
-   Every feature in the model registry is tagged with metadata:
-   ```json
-   {
-     "feature_name": "unresolved_support_tickets",
-     "actionable": true,
-     "owner_team": "support_engineering",
-     "playbook_id": "PB-SEV2-ESCALATION",
-     "direction_bad": "positive"
-   }
-   ```
-2. **Attribution Filtering & Normalization**:
-   When an account is flagged ($\hat{p} \ge \tau^*$):
-   - Extract the local TreeSHAP vector $\phi_i \in \mathbb{R}^M$.
-   - Filter features where `metadata.actionable == true` and $\phi_{ij} > 0$ (features worsening churn risk).
-   - Rank actionable features by descending $\phi_{ij}$.
-3. **Automated Playbook Dispatcher**:
-   The top 2 actionable drivers are mapped to predefined business webhooks:
-   - If `unresolved_support_tickets` ranks #1: Post an urgent ticket to the VP of Engineering's Slack channel with an SLA escalation.
-   - If `login_velocity_30d` drop ranks #1: Trigger an automated calendar invite from the designated CSM for an executive workflow review.
-   - If only immutable features are elevated: Route account to finance for renewal risk monitoring without disturbing the customer.
+Ask what each model reads and when each value is known. Score both as they will run: the same columns as on the score date. Section 5 shows a model that gained 0.10 ROC-AUC on validation from a column that is 0 on the score date and scored 0.809 live against the honest model's 0.807. Then compare in dollars on a partition neither model touched.
 
 </details>
 
----
+<details>
+<summary>2. Why must the calibrator not be fitted on the training rows?</summary>
 
-> [!cheatsheet] Capstone: Churn Prediction with XGBoost & SHAP — Master Cheat Sheet
-> ### 1. Leak-Free Temporal & Calibration Architecture
-> - **Point-in-Time Cutoff:** Compute features strictly from $[t_{\text{obs}} - W, t_{\text{obs}}]$; observe churn label in $(t_{\text{obs}}, t_{\text{obs}} + H]$.
-> - **Calibration:** Fit Platt Scaling (`sigmoid`) or Isotonic Regression on a held-out calibration fold (never the training fold); verify with Brier Score & ECE.
->
-> ### 2. Asymmetric Dollar Utility Optimization
-> - **Expected Value Thresholding:** Intervene iff $\hat{p}_i \cdot (\text{SaveRate} \cdot \text{LTV}_i) > C_{\text{intervention}}$ (accounting for false-positive discount waste).
-> - **Sleeping Dogs:** Avoid intervening on segments where treatment uplift $\tau_{\text{uplift}}(x) < 0$.
->
-> ### 3. Production Churn Deployment Checklist
-> - [ ] Audit every feature for post-intent temporal leakage (e.g., cancellation tickets, billing-pause flags)
-> - [ ] Calibrate probabilities before computing expected dollar value or ranking accounts
-> - [ ] Optimize $\tau^*$ directly on the business dollar-utility curve rather than F1 or $0.5$
-> - [ ] Separate mutable SHAP drivers (login drop, feature adoption) from immutable ones in CRM alerts
+The model has seen those rows, so its scores on them are not what its scores on new accounts look like. The calibrator then learns a correction for the wrong distribution. Question 6 below measures it: for a deep model, a calibrator fitted on the training rows has an ECE of 0.1343, worse than the 0.1069 of the uncalibrated model.
 
----
+</details>
 
-### Try It Live (Browser Python)
+<details>
+<summary>3. An account has a 90% chance of cancelling. Is it the best account to contact?</summary>
 
-Evaluate a churn model's calibration (Brier score), Precision@K, and net retention profit under asymmetric intervention costs to pick an optimal action threshold:
+Not necessarily. The chance of cancelling is not the chance that a contact changes the outcome. A lost cause (it leaves anyway) and a sleeping dog (the contact makes it leave) both have high risk and no payback. Expected gain depends on the uplift, which this data cannot measure (section 12).
+
+</details>
+
+### Numerical
+
+<details>
+<summary>4. With LTV = \$6,000, C = \$300 and p_save = 0.25, what is the threshold? What if p_save is 0.05?</summary>
+
+$\tau^* = 300 / (0.25 \times 6{,}000) = 300 / 1{,}500 = 0.20$. With $p_{\text{save}} = 0.05$: $300 / (0.05 \times 6{,}000) = 300 / 300 = 1.0$. No account has a probability of 1, so nobody is worth contacting.
+
+</details>
+
+<details>
+<summary>5. At some threshold, 40 accounts are contacted and 12 of them are churners. With the payoffs of this lesson, how many dollars does the campaign add?</summary>
+
+12 churners gain \$3,600 each, 12 × 3,600 = \$43,200. The other 28 contacts cost \$400 each, 28 × 400 = \$11,200. The campaign adds 43,200 - 11,200 = \$32,000.
+
+</details>
+
+### Implementation and Debugging
+
+<details>
+<summary>6. This calibrator gives worse probabilities than no calibrator at all for a deep model. Why, and what is the fix?</summary>
 
 ```python
-# (predicted_churn_prob, actual_churn_y)
-preds = [
-    (0.88, 1), (0.81, 1), (0.74, 0), (0.68, 1), (0.55, 1),
-    (0.49, 0), (0.35, 1), (0.28, 0), (0.15, 0), (0.08, 0),
-]
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.frozen import FrozenEstimator
 
-brier = sum((p - y) ** 2 for p, y in preds) / len(preds)
-print(f"Brier Score (lower is better): {brier:.4f}")
-
-# Business economics: saving a true churner nets +$200; outreach costs -$25
-save_value, contact_cost = 200.0, 25.0
-print("\nThreshold | Targeted | Precision | Recall | Net Profit ($)")
-print("----------+----------+-----------+--------+---------------")
-total_pos = sum(y for _, y in preds)
-for thr in [0.30, 0.50, 0.65, 0.75]:
-    sel = [(p, y) for p, y in preds if p >= thr]
-    tp = sum(y for _, y in sel)
-    prec = tp / len(sel) if sel else 0.0
-    rec = tp / total_pos if total_pos else 0.0
-    profit = tp * save_value - len(sel) * contact_cost
-    print(f"{thr:>9.2f} | {len(sel):>8} | {prec:>9.2f} | {rec:>6.2f} | {profit:>14.2f}")
+calibrated = CalibratedClassifierCV(FrozenEstimator(model), method="sigmoid")
+calibrated.fit(train[FEATURES], train["churned"])
 ```
 
+It is fitted on the training rows. The fix is `calibrated.fit(cal[FEATURES], cal["churned"])`. Measured on validation plus test, with an over-weighted model:
+
+```python
+"""debug_calibrator.py: where to fit the calibrator. The same over-weighted model, calibrated on the rows it was trained on and on the calibration
+partition, for a shallow model (the reference's depth 2) and a deep one (depth 6, no regularisation to speak of)."""
+import numpy as np
+import pandas as pd
+
+from churn_data import generate
+from reference_solution import FEATURES, TUNED, build_model, fit_calibrator, make_splits
+
+
+def ece(p, y, bins=10):
+    index = np.minimum((p * bins).astype(int), bins - 1)
+    return float(sum((index == b).mean() * abs(p[index == b].mean() - y[index == b].mean()) for b in range(bins) if (index == b).any()))
+
+
+train, val, cal, test = make_splits(generate())
+both = pd.concat([val, test])
+y = both["churned"].to_numpy()
+ratio = (train["churned"] == 0).sum() / (train["churned"] == 1).sum()
+deep = dict(n_estimators=300, learning_rate=0.1, max_depth=6, min_child_weight=1, subsample=1.0, colsample_bytree=1.0, reg_lambda=1.0)
+print(f"churn rate in validation + test: {y.mean():.3f}")
+print(f"{'model':<8} {'calibrator fitted on':<22} {'mean p':>7} {'ECE':>7}")
+for label, params in (("shallow", TUNED), ("deep", deep)):
+    model = build_model({**params, "scale_pos_weight": ratio}).fit(train[FEATURES], train["churned"])
+    for name, rows in (("nothing (raw model)", None), ("the training rows", train), ("the calibration rows", cal)):
+        p = model.predict_proba(both[FEATURES])[:, 1] if rows is None else fit_calibrator(model, rows).predict_proba(both[FEATURES])[:, 1]
+        print(f"{label:<8} {name:<22} {p.mean():>7.3f} {ece(p, y):>7.4f}")
+```
+
+```text
+churn rate in validation + test: 0.153
+model    calibrator fitted on    mean p     ECE
+shallow  nothing (raw model)      0.398  0.2448
+shallow  the training rows        0.159  0.0246
+shallow  the calibration rows     0.155  0.0119
+deep     nothing (raw model)      0.195  0.1069
+deep     the training rows        0.102  0.1343
+deep     the calibration rows     0.155  0.0131
+```
+
+For the shallow model the training rows were a tolerable substitute (ECE 0.0246 against 0.0119); for the deep one the calibrator learned the model's in-sample overconfidence and made things worse (0.1343 against the uncalibrated 0.1069, and 0.0131 when fitted on the calibration rows).
+
+</details>
+
+<details>
+<summary>7. This `utility` returns -3,600 on the toy table of milestone M4 where 6,400 is right. Find the bug.</summary>
+
+```python
+import numpy as np
+
+
+def utility(y, p, tau):
+    y, flagged = np.asarray(y), np.asarray(p) >= tau
+    return float(np.sum(flagged & (y == 1)) * (SAVE_RATE * LTV - OFFER_COST)
+                 - np.sum(flagged & (y == 0)) * OFFER_COST
+                 - np.sum(~flagged & (y == 1)) * LTV)
+```
+
+The last term charges every missed churner the full $LTV$. Against the baseline "contact nobody" that loss is already in the baseline, and the saved accounts were credited only with what the contact saves, so the same value is counted twice. Remove the term. On the toy table, one missed churner at 10,000 turns 6,400 into -3,600.
+
+</details>
+
+### A Decision
+
+<details>
+<summary>8. The team can contact only 200 accounts a month, but the model at the threshold flags 610 of the 1,200 test accounts (51%). What do you do?</summary>
+
+The threshold rule assumes unlimited capacity. With a cap, the problem becomes a ranking: contact the 200 accounts with the highest expected gain $p \cdot p_{\text{save}} \cdot LTV - C$ (the same order as $p$ while the lifetime value is constant). Report the expected gain of the 200th account: if it is far above zero, the cap is binding and the business could pay for more capacity; the shortfall between the capped total and the uncapped total is what the cap costs. Keep the calibrated probabilities: ranking would survive a miscalibrated model, but the dollar figure would not.
+
+</details>
+
+### An Independent Exercise
+
+<details>
+<summary>9. Use each account's own lifetime value instead of a constant \$10,000. Assume it is half the yearly contract value (an assumption for this exercise). Contact when p × 0.40 × LTV_i ≥ \$400, and compare the dollars with the single threshold on the test accounts.</summary>
+
+Pay both rules out with the same per-account values, so that the comparison is fair.
+
+```python
+"""exercise_solution.py: each account's own lifetime value. ASSUMPTION for this exercise: an account's lifetime value is half its yearly contract value
+(contract_value_k is in thousands of dollars). Contact an account when p x SAVE_RATE x LTV_i >= OFFER_COST; both rules are paid out with the same per-account LTV."""
+import numpy as np
+
+from churn_data import generate
+from reference_solution import FEATURES, LTV, OFFER_COST, SAVE_RATE, choose_threshold, fit_calibrator, fit_model, make_splits
+
+train, val, cal, test = make_splits(generate())
+model = fit_model(train, val)
+calibrator = fit_calibrator(model, cal)
+p_val, p_test = (calibrator.predict_proba(part[FEATURES])[:, 1] for part in (val, test))
+tau = choose_threshold(val["churned"], p_val)                   # the capstone's single threshold
+
+
+def payout(part, contacted):
+    """Dollars added against contacting nobody, with each account's own value."""
+    value = 0.5 * 1000.0 * part["contract_value_k"].to_numpy()
+    churned = part["churned"].to_numpy() == 1
+    return float(np.sum(np.where(churned, SAVE_RATE * value - OFFER_COST, -OFFER_COST)[contacted]))
+
+
+value_test = 0.5 * 1000.0 * test["contract_value_k"].to_numpy()
+print(f"mean lifetime value of the test accounts: {value_test.mean():,.0f} (the capstone assumed {LTV:,.0f})")
+one_threshold = p_test >= tau
+own_value = p_test * SAVE_RATE * value_test >= OFFER_COST
+print(f"one threshold tau* = {tau:.2f}:   contacts {one_threshold.sum():>4}, adds {payout(test, one_threshold):>9,.0f}")
+print(f"per-account rule:            contacts {own_value.sum():>4}, adds {payout(test, own_value):>9,.0f}")
+print(f"accounts the two rules disagree on: {int((one_threshold != own_value).sum())}")
+```
+
+```text
+mean lifetime value of the test accounts: 10,224 (the capstone assumed 10,000)
+one threshold tau* = 0.09:   contacts  610, adds   435,966
+per-account rule:            contacts  516, adds   435,668
+accounts the two rules disagree on: 174
+```
+
+The per-account rule contacts fewer accounts (516 against 610) and adds almost the same, \$435,668 against \$435,966; the two rules disagree on 174 accounts. Those accounts have an expected gain close to zero under either rule, so moving them in or out changes little. What would make the per-account rule win by more: a wider spread in lifetime values, or a measured save rate that differs by account. Here the gain from the extra complexity is within noise.
+
+</details>
+
+### Interview Questions
+
+**Beginner**
+
+<details>
+<summary>10. What is churn, and why is accuracy a poor way to judge a churn model?</summary>
+
+Churn is an account cancelling in the period you predict. Only 15.3% of the accounts here cancel, so a model that predicts "stays" for everyone is 84.7% accurate and useless. Use a ranking measure (ROC-AUC, PR-AUC), calibration (Brier, ECE) and, above all, dollars at the chosen threshold.
+
+</details>
+
+<details>
+<summary>11. What is target leakage, and what is the simplest test for it?</summary>
+
+A feature that carries information about the label that would not be available when the model is used. The simplest test: for each column, ask when its value is known relative to the score date. A second test: a feature with suspiciously strong importance or an AUC that is too good (here, above 0.90 where the honest score is about 0.81).
+
+</details>
+
+<details>
+<summary>12. Why not just contact every account with a probability above 0.5?</summary>
+
+Because 0.5 is the right threshold only when a wrong contact and a missed churner cost the same. Here a contact costs \$400 and a saved churner is worth \$4,000 in expectation, so accounts as low as 0.10 are worth contacting. At 0.50 the test accounts earned \$156,000 where 0.09 earned \$404,000.
+
+</details>
+
+**Intermediate**
+
+<details>
+<summary>13. Why does `scale_pos_weight` leave ROC-AUC alone and wreck the probabilities?</summary>
+
+The weight multiplies the loss of every positive example, which moves the model's scores up. The order of accounts barely changes (ROC-AUC 0.813 against 0.809) but the numbers no longer estimate frequencies: mean probability 0.398 where the churn rate is 0.153. Ranking uses the order; the dollar rule uses the numbers. XGBoost's tuning guide makes the same point: if you care about predicting the right probability, you cannot re-balance the dataset.
+
+</details>
+
+<details>
+<summary>14. Why four partitions and not three?</summary>
+
+Validation chooses the number of trees and the threshold, so its scores are slightly optimistic for those choices. The calibrator needs rows that did not influence the model, and the test needs rows that influenced nothing. Reusing validation for calibration would make the calibrated probabilities look better than they are on new accounts; reusing it for test would make the final number optimistic. With 6,000 accounts you can afford four; with few rows you would use cross-validated calibration instead.
+
+</details>
+
+<details>
+<summary>15. Calibration did not improve the Brier score on the plain model. Was the step wasted?</summary>
+
+No. The check that a model is calibrated is itself the point: on the plain model the Brier score was 0.1034 before and after and the ECE improved from 0.0195 to 0.0122, so you learned the model was fine; on the over-weighted model the ECE went from 0.2448 to 0.0119. The step costs one partition and a few lines, and it protects every later dollar figure.
+
+</details>
+
+**Advanced**
+
+<details>
+<summary>16. Derive the threshold that maximises expected profit, as a function of LTV, the cost C and the save rate.</summary>
+
+Measure everything against the baseline of contacting nobody. For an account with calibrated churn probability $\hat p$, contacting gains $p_{\text{save}} \cdot LTV - C$ if it is a churner (probability $\hat p$) and loses $C$ if it is not. Expected gain: $\hat p\,(p_{\text{save}} LTV - C) - (1-\hat p) C = \hat p\, p_{\text{save}} LTV - C$. Contacting nobody is 0 by definition (the churner's loss is already in the baseline). Contact when $\hat p\, p_{\text{save}} LTV - C \ge 0$, so $\tau^* = C / (p_{\text{save}} LTV)$. With \$10,000, \$400 and 0.40 that is 0.10. The derivation needs $\hat p$ to be calibrated and $p_{\text{save}}$ to be the same for every account; uplift modelling relaxes the second assumption.
+
+</details>
+
+<details>
+<summary>17. Why does a high churn probability not maximise retention ROI, and what do you model instead?</summary>
+
+Because ROI depends on the effect of the contact, not on the risk. Lost causes and sleeping dogs have high risk and no payback or a negative one. Model the uplift $\hat\tau(x) = P(\text{churn}\mid x, T{=}0) - P(\text{churn}\mid x, T{=}1)$ from a randomised contact experiment (a two-model T-learner, or a causal forest) and contact when $\hat\tau(x) \cdot LTV > C$.
+
+</details>
+
+<details>
+<summary>18. How do you build point-in-time features for a churn model in a warehouse?</summary>
+
+Keep an append-only event log. For each (account, score date) row of the training table, aggregate only events with `event_ts` inside a window that ends strictly before the score date, as in the SQL of section 10; never join to a "current state" table, which would carry values written after the score date. The same definition runs offline for training and online (or in a daily batch) for serving, so the two cannot drift: that is what a feature store provides.
+
+</details>
+
+<details>
+<summary>19. How do you stop an automated CRM workflow from sending immutable or misleading "reasons"?</summary>
+
+Tag every feature in a registry with actionable or not, an owner and a playbook (section 13). Build the card from actionable features with a positive SHAP value only, largest first, cap it at three, route accounts without an actionable driver to a non-contact queue, and log the model version, threshold and SHAP baseline. State on the card that the drivers describe the model, not a proven cause, and test the playbooks with a randomised holdout.
+
+</details>
+
+You can also take the full [19-question Capstone Churn Prediction Quiz](/practice/quiz/ml-dt-capstone-churn-xgboost/).
+
 ---
 
-## Interview questions
+## Further Reading and Sources
 
-> [!interview]
-> **Why must you calibrate XGBoost probabilities before using an asymmetric dollar-utility threshold for churn retention?**  
-> Regularized GBDTs with shrinkage and `scale_pos_weight` often output uncalibrated probabilities whose ranking (ROC-AUC) is strong but whose absolute values $\hat{p}$ do not match true empirical frequencies. Because dollar-utility thresholding compares $\hat{p} \cdot \text{SaveRate} \cdot \text{LTV}$ directly against intervention cost $C$, miscalibrated probabilities misallocate retention spend.
+- [Zinkevich, "Rules of Machine Learning: Best Practices for ML Engineering"](https://developers.google.com/machine-learning/guides/rules-of-ml): the practical rules behind keeping training and serving consistent.
+- [scikit-learn: Probability calibration](https://scikit-learn.org/stable/modules/calibration.html): the sigmoid (Platt) and isotonic methods, and the advice on small calibration sets and on `FrozenEstimator`.
+- [scikit-learn: `FrozenEstimator`](https://scikit-learn.org/stable/modules/generated/sklearn.frozen.FrozenEstimator.html): wraps a fitted estimator so that calling `fit` does nothing.
+- [XGBoost: Notes on parameter tuning](https://xgboost.readthedocs.io/en/stable/tutorials/param_tuning.html): the section on imbalanced datasets and `scale_pos_weight`.
+- [Lundberg and Lee, "A Unified Approach to Interpreting Model Predictions" (arXiv 1705.07874)](https://arxiv.org/abs/1705.07874): SHAP.
+- [Lundberg et al., "From local explanations to global understanding with explainable AI for trees" (Nature Machine Intelligence, 2020)](https://www.nature.com/articles/s42256-019-0138-9): the TreeSHAP algorithm and its use on tree models.
+- [SHAP: `TreeExplainer`](https://shap.readthedocs.io/en/latest/generated/shap.TreeExplainer.html): the API used by `action_card`.
+- [Kapoor and Narayanan, "Leakage and the Reproducibility Crisis in ML-based Science" (arXiv 2207.07048)](https://arxiv.org/abs/2207.07048): a taxonomy of leakage and a survey of how common it is.
+- [Gutierrez and Gérardy, "Causal Inference and Uplift Modelling: A Review of the Literature" (PMLR 67, 2017)](https://proceedings.mlr.press/v67/gutierrez17a.html): uplift modelling and the Sleeping Dog definition used in section 12.
 
-> [!interview]
-> **How do you detect and prevent temporal leakage in a subscription churn feature pipeline?**  
-> Enforce a strict observation timestamp $t_{\text{obs}}$: all aggregations (login velocity, support tickets, usage drops) must be computed strictly prior to $t_{\text{obs}}$, with a buffer gap before the churn label window $(t_{\text{obs}}, t_{\text{obs}} + H]$. Any feature with near-perfect univariate AUC or suspiciously dominant SHAP importance (like `cancel_page_views`) should be audited as potential post-intent leakage.
+## Cheat Sheet
 
-> [!interview]
-> **What is the "Sleeping Dogs" trap in churn retention, and how does it differ from high-risk churn prediction?**  
-> A high churn probability $\hat{p}$ only measures baseline risk, not treatment effect. "Sleeping Dogs" are customers who would silently renew if left alone, but reminding them of their subscription or offering a discount triggers cancellation (negative uplift). Separating high-risk prediction from uplift/causal modeling prevents self-inflicted churn.
+> [!cheatsheet] Churn model: from score to dollars
+> ### The moves
+> - `train_test_split(..., stratify=y)` twice or three times: train, validation, calibration, test.
+> - `Pipeline([("prep", ColumnTransformer(...)), ("xgb", XGBClassifier(...))])`: everything fitted lives inside.
+> - `CalibratedClassifierCV(FrozenEstimator(model), method="sigmoid").fit(cal_X, cal_y)`: Platt scaling, model frozen.
+> - `utility(y, p, tau)`: `TP x (p_save x LTV - C) - FP x C`, one baseline.
+> - `shap.TreeExplainer(booster).shap_values(X)`: log-odds contributions; baseline + sum = margin.
+>
+> ### Decide
+> - Contact when `p x p_save x LTV >= C`: `tau* = C / (p_save x LTV)` = 400 / 4,000 = 0.10.
+> - If the team has a capacity, rank by `p x p_save x LTV - C` and take the top N.
+> - Calibrate only on rows the model never saw; judge the calibrator by ECE, not by hope.
+> - Choose the threshold on validation; read the dollars on test once.
+>
+> ### Numbers worth remembering
+> - Data: 6,000 accounts, 919 churners (15.3%); honest ROC-AUC about 0.81, test PR-AUC 0.4483.
+> - Test dollars: 0.09 earns 404,000; 0.10 earns 398,800; 0.50 earns 156,000; everybody 256,000.
+> - Leak: ROC-AUC 0.912 on validation, 0.809 on the score date; mean probability 0.092 against 0.153.
+> - `scale_pos_weight` 5.54: mean probability 0.398, ECE 0.2448; Platt brings it to 0.0119.
+> - 0.50 contacts 80 accounts and reaches 47 of 184 churners; 0.09 contacts 610 and reaches 162.
+>
+> ### Traps
+> - A column counted after the score date: validation looks wonderful, live it is not.
+> - `scale_pos_weight` for imbalance: ranking is fine, probabilities are not.
+> - Calibrator fitted on the training rows: ECE 0.1343 for a deep model, worse than none.
+> - Charging a missed churner the full value as well: -3,600 where 6,400 is right.
+> - SHAP read as proof that fixing the driver keeps the account.
+>
+> ### Before you ship
+> - [ ] Every column is known on the score date.
+> - [ ] Four partitions, each used for its job only; test read once.
+> - [ ] Preprocessing inside the Pipeline.
+> - [ ] ECE checked after calibration, on rows that fitted nothing.
+> - [ ] Threshold from the payoff table, swept on validation, dollars read on test.
+> - [ ] Card shows actionable drivers only, with the model version and threshold logged.
 
----
+## Next
 
-## Quiz
-
-Test your understanding with these 6 quick questions, or take the full [16-question Capstone Churn Prediction Quiz](/practice/quiz/ml-dt-capstone-churn-xgboost/).
-
-<details>
-<summary><strong>1. Why did the $2.4M retention budget burn happen when using cancellation support tickets as a feature?</strong></summary>
-
-That is **temporal/target leakage**: the ticket was created *after* the customer had already decided to churn, giving illusory offline AUC while providing zero proactive intervention lead-time in production.
-</details>
-
-<details>
-<summary><strong>2. Why is a default probability threshold of $\tau = 0.5$ almost always suboptimal for enterprise churn?</strong></summary>
-
-Because the cost of a false negative (losing a high-LTV customer) and the cost of a false positive (giving an unnecessary retention discount) are asymmetric; the optimal $\tau^*$ maximizes expected net dollar utility.
-</details>
-
-<details>
-<summary><strong>3. When should you use Platt Scaling vs. Isotonic Regression to calibrate XGBoost probabilities?</strong></summary>
-
-Use **Platt Scaling** (parametric logistic regression on logits) when calibration data is smaller or distortion is sigmoidal; use **Isotonic Regression** (non-parametric monotonic step function) when you have plenty of calibration samples ($>1{,}000+$) and non-sigmoidal distortion.
-</details>
-
-<details>
-<summary><strong>4. Why must probability calibration be fit on a separate held-out or out-of-fold calibration set rather than the XGBoost training set?</strong></summary>
-
-Training-set predictions from XGBoost are overly confident (closer to $0$ and $1$) due to fitting the training labels; fitting a calibrator on them fails to correct out-of-sample miscalibration.
-</details>
-
-<details>
-<summary><strong>5. Why should CRM alerts separate mutable SHAP drivers from immutable attributes (like `account_tenure` or `company_size`)?</strong></summary>
-
-Customer Success Managers can act on mutable behavioral drivers (e.g., `login_velocity_30d` drop triggering an onboarding check-in), whereas immutable attributes offer no actionable intervention.
-</details>
-
-<details>
-<summary><strong>6. What is a "Sleeping Dog" in a retention campaign?</strong></summary>
-
-A customer whose churn probability actually *increases* when contacted with a retention offer or reminder, resulting in negative treatment uplift.
-</details>
-
-## Summary
-
-- **Leakage-Free Tabular Pipeline:** Temporal train/validation/test splits, out-of-fold target encoding, and point-in-time feature joins prevent optimistic offline metrics from collapsing in production.
-- **Cost-Sensitive & Calibrated Decisions:** Under class imbalance, pair PR-AUC and Brier/log-loss calibration with business-driven probability thresholds rather than an arbitrary $0.50$ cutoff.
-- **Regularized GBDT + Optuna:** Combining XGBoost's second-order $L_1/L_2$ regularization, early stopping, and Optuna search delivers strong tabular generalization.
-- **Actionable Explainability & Monitoring:** TreeSHAP surfaces per-customer churn drivers for retention teams, while PSI feature drift, calibration decay, and p99 latency checks protect live SLAs.
-- **Track Complete:** Return to the [Decision Trees & Gradient Boosting Overview](../README.md) or continue to the [Curriculum Overview](../../README.md).
-
----
-
----
-
-[$\leftarrow$ Previous Module](../09-model-interpretability-shap-and-partial-dependence/README.md) | [Track Overview](../README.md) | [Curriculum Overview](../../README.md)
+You have finished Track 04. Return to the **[Decision Trees and Gradient Boosting overview](../README.md)**, or continue with **[Track 05: Feature Engineering and Feature Stores](../../05-feature-engineering-and-feature-stores/README.md)**, whose capstone builds the leak-free pipeline this one assumed.
