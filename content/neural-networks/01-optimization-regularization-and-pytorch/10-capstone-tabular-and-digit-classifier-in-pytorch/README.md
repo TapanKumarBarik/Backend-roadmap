@@ -488,11 +488,11 @@ def run_capstone_pipeline():
     dummy_cat = torch.zeros(1, len(CAT_CARDS), dtype=torch.long, device=device)
     dummy_digit = torch.randn(1, DIGIT_DIM, device=device)
 
-    # 1. Export to TorchScript via Tracing
-    ts_path = os.path.join(tempfile.gettempdir(), "multimodal_model.torchscript")
-    traced_model = torch.jit.trace(model, (dummy_num, dummy_cat, dummy_digit))
-    traced_model.save(ts_path)
-    print(f"✓ TorchScript traced model exported: {ts_path} ({os.path.getsize(ts_path) // 1024} KB)")
+    # 1. Export via torch.export (and save state_dict checkpoint)
+    ts_path = os.path.join(tempfile.gettempdir(), "multimodal_model.pt2")
+    exported_program = torch.export.export(model, (dummy_num, dummy_cat, dummy_digit))
+    torch.export.save(exported_program, ts_path)
+    print(f"✓ torch.export model exported: {ts_path} ({os.path.getsize(ts_path) // 1024} KB)")
 
     # 2. Export to ONNX with Dynamic Axes
     onnx_path = os.path.join(tempfile.gettempdir(), "multimodal_model.onnx")
@@ -514,13 +514,13 @@ def run_capstone_pipeline():
     )
     print(f"✓ ONNX model exported: {onnx_path} ({os.path.getsize(onnx_path) // 1024} KB)")
 
-    # Validate Numerical Equivalence between Native PyTorch and TorchScript
-    loaded_ts = torch.jit.load(ts_path, map_location=device)
+    # Validate Numerical Equivalence between Native PyTorch and Exported Program
+    loaded_ep = torch.export.load(ts_path)
     with torch.inference_mode():
         pt_out = model(dummy_num, dummy_cat, dummy_digit)
-        ts_out = loaded_ts(dummy_num, dummy_cat, dummy_digit)
+        ts_out = loaded_ep.module()(dummy_num, dummy_cat, dummy_digit)
         max_diff = (pt_out - ts_out).abs().max().item()
-        print(f"✓ PyTorch vs TorchScript Numerical Drift: {max_diff:.8e}")
+        print(f"✓ PyTorch vs torch.export Numerical Drift: {max_diff:.8e}")
         assert max_diff < 1e-5, "Numerical drift exceeded tolerance threshold!"
 
     print("\n" + "=" * 70)
@@ -532,15 +532,16 @@ def run_capstone_pipeline():
     latencies = []
 
     # Warmup runs (JIT compile kernels, prime caches)
+    ep_mod = loaded_ep.module()
     for _ in range(50):
-        _ = loaded_ts(dummy_num, dummy_cat, dummy_digit)
+        _ = ep_mod(dummy_num, dummy_cat, dummy_digit)
 
     if device.type == "cuda":
         torch.cuda.synchronize()
 
     for _ in range(NUM_BENCH_STEPS):
         t0 = time.perf_counter()
-        _ = loaded_ts(dummy_num, dummy_cat, dummy_digit)
+        _ = ep_mod(dummy_num, dummy_cat, dummy_digit)
         if device.type == "cuda":
             torch.cuda.synchronize()
         t1 = time.perf_counter()

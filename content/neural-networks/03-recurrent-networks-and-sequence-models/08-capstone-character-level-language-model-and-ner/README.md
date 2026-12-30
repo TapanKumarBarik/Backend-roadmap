@@ -460,32 +460,35 @@ class CharAutoregressiveLM(nn.Module):
         last_logit = logits[:, -1, :]  # Shape: (1, V)
 
         for _ in range(max_generate_len):
-            # 1. Temperature scaling
-            scaled_logits = last_logit / max(temperature, 1e-5)
+            if temperature <= 1e-2:
+                next_token = int(torch.argmax(last_logit, dim=-1).item())
+            else:
+                # 1. Temperature scaling
+                scaled_logits = last_logit / temperature
 
-            # 2. Top-k filtering
-            if top_k > 0:
-                indices_to_remove = scaled_logits < torch.topk(scaled_logits, top_k)[0][..., -1, None]
-                scaled_logits[indices_to_remove] = -float("Inf")
+                # 2. Top-k filtering
+                if top_k > 0:
+                    indices_to_remove = scaled_logits < torch.topk(scaled_logits, top_k)[0][..., -1, None]
+                    scaled_logits[indices_to_remove] = -float("Inf")
 
-            # 3. Top-p (Nucleus) filtering
-            if top_p < 1.0:
-                sorted_logits, sorted_indices = torch.sort(scaled_logits, descending=True)
-                cumulative_probs = torch.cumsum(F.softmax(sorted_logits, dim=-1), dim=-1)
+                # 3. Top-p (Nucleus) filtering
+                if top_p < 1.0:
+                    sorted_logits, sorted_indices = torch.sort(scaled_logits, descending=True)
+                    cumulative_probs = torch.cumsum(F.softmax(sorted_logits, dim=-1), dim=-1)
 
-                # Remove tokens with cumulative probability above the threshold
-                sorted_indices_to_remove = cumulative_probs > top_p
-                # Shift the indices to the right to keep also the first token above the threshold
-                sorted_indices_to_remove[..., 1:] = sorted_indices_to_remove[..., :-1].clone()
-                sorted_indices_to_remove[..., 0] = 0
+                    # Remove tokens with cumulative probability above the threshold
+                    sorted_indices_to_remove = cumulative_probs > top_p
+                    # Shift the indices to the right to keep also the first token above the threshold
+                    sorted_indices_to_remove[..., 1:] = sorted_indices_to_remove[..., :-1].clone()
+                    sorted_indices_to_remove[..., 0] = 0
 
-                # Scatter back to original indices
-                indices_to_remove = sorted_indices_to_remove.scatter(1, sorted_indices, sorted_indices_to_remove)
-                scaled_logits[indices_to_remove] = -float("Inf")
+                    # Scatter back to original indices
+                    indices_to_remove = sorted_indices_to_remove.scatter(1, sorted_indices, sorted_indices_to_remove)
+                    scaled_logits[indices_to_remove] = -float("Inf")
 
-            # 4. Sample from categorical distribution
-            probs = F.softmax(scaled_logits, dim=-1)
-            next_token = torch.multinomial(probs, num_samples=1).item()
+                # 4. Sample from categorical distribution
+                probs = F.softmax(scaled_logits, dim=-1)
+                next_token = int(torch.multinomial(probs, num_samples=1).item())
 
             generated.append(next_token)
 

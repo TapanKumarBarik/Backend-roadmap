@@ -423,7 +423,7 @@ if __name__ == "__main__":
     eval_imgs, eval_cls, eval_seg = generate_synthetic_industrial_dataset(num_samples=32, img_size=128, seed=999)
     train_loader = DataLoader(TensorDataset(train_imgs, train_cls, train_seg), batch_size=8, shuffle=True)
 
-    model = DualHeadDefectNet(pretrained=True).to(device)
+    model = DualHeadDefectNet(pretrained=torch.cuda.is_available()).to(device)
     criterion = MultiTaskDefectLoss(cls_weight=1.0, seg_weight=2.0)
 
     # 2. Phase 1: Linear Probing / Head Warmup (freeze pretrained backbone & BatchNorm stats)
@@ -441,7 +441,7 @@ if __name__ == "__main__":
     warmup_optimizer = torch.optim.AdamW(head_params, lr=1e-3, weight_decay=1e-4)
 
     print("[Phase 1] Warming up task heads with frozen pretrained backbone...")
-    for epoch in range(1, 4):
+    for epoch in range(1, 3):
         model.train()
         model.backbone.eval()  # FrozenBN: preserve ImageNet running stats
         epoch_loss = 0.0
@@ -453,7 +453,7 @@ if __name__ == "__main__":
             losses["total"].backward()
             warmup_optimizer.step()
             epoch_loss += losses["total"].item()
-        print(f"  Warmup Epoch {epoch}/3 | Mean Loss: {epoch_loss / len(train_loader):.4f}")
+        print(f"  Warmup Epoch {epoch}/2 | Mean Loss: {epoch_loss / len(train_loader):.4f}")
 
     # 3. Phase 2: Discriminative-LR Fine-Tuning across backbone stages & heads
     for param in model.backbone.parameters():
@@ -470,7 +470,7 @@ if __name__ == "__main__":
     )
 
     print("[Phase 2] Fine-tuning with discriminative learning rates...")
-    for epoch in range(1, 6):
+    for epoch in range(1, 3):
         model.train()
         epoch_loss = 0.0
         for imgs, targets_cls, targets_seg in train_loader:
@@ -481,7 +481,7 @@ if __name__ == "__main__":
             losses["total"].backward()
             finetune_optimizer.step()
             epoch_loss += losses["total"].item()
-        print(f"  Fine-Tune Epoch {epoch}/5 | Mean Loss: {epoch_loss / len(train_loader):.4f}")
+        print(f"  Fine-Tune Epoch {epoch}/2 | Mean Loss: {epoch_loss / len(train_loader):.4f}")
 
     # 4. Held-Out Evaluation on Unseen Inspection Images
     metrics = evaluate_held_out(model, eval_imgs, eval_cls, eval_seg, device)
