@@ -10,12 +10,26 @@
       "type": "single",
       "text": "In the forward diffusion Markov chain q(x_t | x_{t-1}) = N(sqrt(1 - beta_t) x_{t-1}, beta_t I), why is the mean scaled by sqrt(1 - beta_t)?",
       "options": [
-        { "id": "a", "text": "To keep total variance bounded at 1 when x_0 has unit variance (since (1 - beta_t) + beta_t = 1)" },
-        { "id": "b", "text": "To make the forward process learnable" },
-        { "id": "c", "text": "To double the signal variance at every step" },
-        { "id": "d", "text": "To convert Gaussian noise into uniform noise" }
+        {
+          "id": "a",
+          "text": "To make the forward process learnable"
+        },
+        {
+          "id": "b",
+          "text": "To double the signal variance at every step"
+        },
+        {
+          "id": "c",
+          "text": "To convert Gaussian noise into uniform noise"
+        },
+        {
+          "id": "d",
+          "text": "To keep total variance bounded at 1 when x_0 has unit variance (since (1 - beta_t) + beta_t = 1)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Scaling by sqrt(1 - beta_t) is variance-preserving: Var(x_t) = (1 - beta_t) Var(x_{t-1}) + beta_t = 1 when Var(x_0) = 1."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "What does the cumulative signal retention factor alpha_bar_t equal?",
       "options": [
-        { "id": "a", "text": "sum_{s=1}^t (1 - beta_s)" },
-        { "id": "b", "text": "prod_{s=1}^t (1 - beta_s)" },
-        { "id": "c", "text": "1 / beta_t" },
-        { "id": "d", "text": "exp(-t)" }
+        {
+          "id": "a",
+          "text": "prod_{s=1}^t (1 - beta_s)"
+        },
+        {
+          "id": "b",
+          "text": "1 / beta_t"
+        },
+        {
+          "id": "c",
+          "text": "exp(-t)"
+        },
+        {
+          "id": "d",
+          "text": "sum_{s=1}^t (1 - beta_s)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "With alpha_t = 1 - beta_t, unrolling t Gaussian steps multiplies the mean scaling factors: alpha_bar_t = prod_{s=1}^t alpha_s."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "What is the O(1) closed-form forward diffusion jump to sample x_t directly from x_0?",
       "options": [
-        { "id": "a", "text": "x_t = sqrt(alpha_bar_t) * x_0 + sqrt(1 - alpha_bar_t) * eps, where eps ~ N(0, I)" },
-        { "id": "b", "text": "x_t = alpha_bar_t * x_0 + beta_t * eps" },
-        { "id": "c", "text": "x_t = x_0 + t * eps" },
-        { "id": "d", "text": "x_t = x_0 / sqrt(alpha_bar_t)" }
+        {
+          "id": "a",
+          "text": "x_t = x_0 / sqrt(alpha_bar_t)"
+        },
+        {
+          "id": "b",
+          "text": "x_t = sqrt(alpha_bar_t) * x_0 + sqrt(1 - alpha_bar_t) * eps, where eps ~ N(0, I)"
+        },
+        {
+          "id": "c",
+          "text": "x_t = alpha_bar_t * x_0 + beta_t * eps"
+        },
+        {
+          "id": "d",
+          "text": "x_t = x_0 + t * eps"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Because sums of independent Gaussians are Gaussian, q(x_t | x_0) = N(sqrt(alpha_bar_t) x_0, (1 - alpha_bar_t) I)."
     },
     {
@@ -49,10 +91,18 @@
       "type": "truefalse",
       "text": "Training a diffusion model requires simulating all t sequential forward steps to obtain x_t from x_0.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "The closed-form jump q(x_t | x_0) samples x_t for any random timestep t in O(1) time without intermediate steps."
     },
     {
@@ -60,12 +110,26 @@
       "type": "single",
       "text": "Why is the unconditional reverse transition q(x_{t-1} | x_t) intractable, whereas q(x_{t-1} | x_t, x_0) is closed-form Gaussian?",
       "options": [
-        { "id": "a", "text": "q(x_{t-1} | x_t) depends on the unknown full data distribution p(x_0); conditioning on x_0 makes all Bayes factors Gaussian" },
-        { "id": "b", "text": "q(x_{t-1} | x_t) is discrete" },
-        { "id": "c", "text": "x_0 is always zero" },
-        { "id": "d", "text": "Forward diffusion is non-Gaussian" }
+        {
+          "id": "a",
+          "text": "x_0 is always zero"
+        },
+        {
+          "id": "b",
+          "text": "Forward diffusion is non-Gaussian"
+        },
+        {
+          "id": "c",
+          "text": "q(x_{t-1} | x_t) depends on the unknown full data distribution p(x_0); conditioning on x_0 makes all Bayes factors Gaussian"
+        },
+        {
+          "id": "d",
+          "text": "q(x_{t-1} | x_t) is discrete"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Conditioned on x_0, Bayes' rule multiplies three Gaussians and completes the square to give N(mu_tilde_t(x_t, x_0), beta_tilde_t I)."
     },
     {
@@ -73,12 +137,26 @@
       "type": "single",
       "text": "How is Signal-to-Noise Ratio SNR(t) defined in terms of alpha_bar_t?",
       "options": [
-        { "id": "a", "text": "alpha_bar_t / (1 - alpha_bar_t)" },
-        { "id": "b", "text": "(1 - alpha_bar_t) / alpha_bar_t" },
-        { "id": "c", "text": "sqrt(alpha_bar_t)" },
-        { "id": "d", "text": "1 - beta_t" }
+        {
+          "id": "a",
+          "text": "(1 - alpha_bar_t) / alpha_bar_t"
+        },
+        {
+          "id": "b",
+          "text": "sqrt(alpha_bar_t)"
+        },
+        {
+          "id": "c",
+          "text": "1 - beta_t"
+        },
+        {
+          "id": "d",
+          "text": "alpha_bar_t / (1 - alpha_bar_t)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Signal power scales with (sqrt(alpha_bar_t))^2 = alpha_bar_t and noise variance scales with 1 - alpha_bar_t, so SNR(t) = alpha_bar_t / (1 - alpha_bar_t)."
     },
     {
@@ -86,12 +164,26 @@
       "type": "single",
       "text": "If alpha_bar_t = 0.80, what is SNR(t)?",
       "options": [
-        { "id": "a", "text": "0.25" },
-        { "id": "b", "text": "0.80" },
-        { "id": "c", "text": "4.00" },
-        { "id": "d", "text": "5.00" }
+        {
+          "id": "a",
+          "text": "4.00"
+        },
+        {
+          "id": "b",
+          "text": "5.00"
+        },
+        {
+          "id": "c",
+          "text": "0.25"
+        },
+        {
+          "id": "d",
+          "text": "0.80"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "a"
+      ],
       "explanation": "SNR(t) = 0.80 / (1.0 - 0.80) = 0.80 / 0.20 = 4.00."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "What flaw of the original Linear beta_t schedule did Nichol & Dhariwal's Cosine schedule fix?",
       "options": [
-        { "id": "a", "text": "Linear schedules destroy fine high-frequency structure too early while still leaving non-zero residual signal at t = T" },
-        { "id": "b", "text": "Linear schedules are non-differentiable" },
-        { "id": "c", "text": "Linear schedules cannot be stored in register_buffer" },
-        { "id": "d", "text": "Cosine schedules eliminate the U-Net" }
+        {
+          "id": "a",
+          "text": "Cosine schedules eliminate the U-Net"
+        },
+        {
+          "id": "b",
+          "text": "Linear schedules destroy fine high-frequency structure too early while still leaving non-zero residual signal at t = T"
+        },
+        {
+          "id": "c",
+          "text": "Linear schedules are non-differentiable"
+        },
+        {
+          "id": "d",
+          "text": "Linear schedules cannot be stored in register_buffer"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "The Cosine schedule decays alpha_bar_t smoothly through intermediate steps and reaches ~0 at t = T."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "What happens at inference time if the forward schedule leaves alpha_bar_T > 0 (non-zero terminal SNR)?",
       "options": [
-        { "id": "a", "text": "Train-inference mismatch: training at t=T saw residual x_0 signal, while inference starts from pure N(0, I), biasing brightness/contrast" },
-        { "id": "b", "text": "Inference becomes 10x faster" },
-        { "id": "c", "text": "Images become sharper" },
-        { "id": "d", "text": "Nothing changes" }
+        {
+          "id": "a",
+          "text": "Images become sharper"
+        },
+        {
+          "id": "b",
+          "text": "Nothing changes"
+        },
+        {
+          "id": "c",
+          "text": "Train-inference mismatch: training at t=T saw residual x_0 signal, while inference starts from pure N(0, I), biasing brightness/contrast"
+        },
+        {
+          "id": "d",
+          "text": "Inference becomes 10x faster"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "If alpha_bar_T > 0, the model never learned to denoise pure N(0, I) with zero signal, causing washed-out or medium-gray average bias."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Given x_t and predicted noise eps_theta(x_t, t), how do you recover the predicted clean image x0_hat?",
       "options": [
-        { "id": "a", "text": "x0_hat = (x_t - sqrt(1 - alpha_bar_t) * eps_theta) / sqrt(alpha_bar_t)" },
-        { "id": "b", "text": "x0_hat = x_t - eps_theta" },
-        { "id": "c", "text": "x0_hat = sqrt(alpha_bar_t) * x_t + eps_theta" },
-        { "id": "d", "text": "x0_hat = eps_theta / beta_t" }
+        {
+          "id": "a",
+          "text": "x0_hat = x_t - eps_theta"
+        },
+        {
+          "id": "b",
+          "text": "x0_hat = sqrt(alpha_bar_t) * x_t + eps_theta"
+        },
+        {
+          "id": "c",
+          "text": "x0_hat = eps_theta / beta_t"
+        },
+        {
+          "id": "d",
+          "text": "x0_hat = (x_t - sqrt(1 - alpha_bar_t) * eps_theta) / sqrt(alpha_bar_t)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Inverting x_t = sqrt(alpha_bar_t) * x_0 + sqrt(1 - alpha_bar_t) * eps directly yields x0_hat."
     },
     {
@@ -138,10 +272,18 @@
       "type": "truefalse",
       "text": "Why should precomputed diffusion schedule tensors (alpha_bar_t, sqrt_alpha_bar_t, etc.) be registered with `self.register_buffer(...)` in PyTorch?",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "register_buffer ensures schedule tensors move automatically with .to(device) and save in checkpoints without receiving optimizer gradients."
     },
     {
@@ -149,12 +291,26 @@
       "type": "single",
       "text": "Why do Cosine schedules clamp beta_t <= 0.999 near t = T?",
       "options": [
-        { "id": "a", "text": "To prevent 1 - beta_t = 0 and division-by-zero singularities in posterior variance calculations" },
-        { "id": "b", "text": "To force alpha_bar_T = 1.0" },
-        { "id": "c", "text": "To speed up Adam" },
-        { "id": "d", "text": "Because PyTorch cannot store floats above 1.0" }
+        {
+          "id": "a",
+          "text": "To prevent 1 - beta_t = 0 and division-by-zero singularities in posterior variance calculations"
+        },
+        {
+          "id": "b",
+          "text": "To force alpha_bar_T = 1.0"
+        },
+        {
+          "id": "c",
+          "text": "To speed up Adam"
+        },
+        {
+          "id": "d",
+          "text": "Because PyTorch cannot store floats above 1.0"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "As alpha_bar_t -> 0 at t = T, beta_t = 1 - alpha_bar_t / alpha_bar_{t-1} approaches 1; clamping at 0.999 avoids numerical blowups."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "In diffusion models, what is the distribution of x_T when T is large and alpha_bar_T -> 0?",
       "options": [
-        { "id": "a", "text": "Standard isotropic Gaussian N(0, I)" },
-        { "id": "b", "text": "Uniform distribution on [0, 1]" },
-        { "id": "c", "text": "A Dirac delta at the dataset mean" },
-        { "id": "d", "text": "Bernoulli(0.5)" }
+        {
+          "id": "a",
+          "text": "Bernoulli(0.5)"
+        },
+        {
+          "id": "b",
+          "text": "Standard isotropic Gaussian N(0, I)"
+        },
+        {
+          "id": "c",
+          "text": "Uniform distribution on [0, 1]"
+        },
+        {
+          "id": "d",
+          "text": "A Dirac delta at the dataset mean"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "As alpha_bar_T -> 0, sqrt(alpha_bar_T) x_0 -> 0 and 1 - alpha_bar_T -> 1, so q(x_T | x_0) converges to N(0, I)."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "What is the posterior variance beta_tilde_t of q(x_{t-1} | x_t, x_0)?",
       "options": [
-        { "id": "a", "text": "((1 - alpha_bar_{t-1}) / (1 - alpha_bar_t)) * beta_t" },
-        { "id": "b", "text": "alpha_bar_t * beta_t" },
-        { "id": "c", "text": "1 / beta_t" },
-        { "id": "d", "text": "0.5 * (alpha_t + beta_t)" }
+        {
+          "id": "a",
+          "text": "1 / beta_t"
+        },
+        {
+          "id": "b",
+          "text": "0.5 * (alpha_t + beta_t)"
+        },
+        {
+          "id": "c",
+          "text": "((1 - alpha_bar_{t-1}) / (1 - alpha_bar_t)) * beta_t"
+        },
+        {
+          "id": "d",
+          "text": "alpha_bar_t * beta_t"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Completing the square on the Gaussian Bayes product yields beta_tilde_t = ((1 - alpha_bar_{t-1}) / (1 - alpha_bar_t)) * beta_t."
     },
     {
@@ -188,10 +372,18 @@
       "type": "truefalse",
       "text": "In a diffusion model, the forward noising process has learnable neural network parameters.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Standard DDPM uses a fixed analytical forward variance schedule; only the reverse denoising network is learned."
     },
     {
@@ -199,12 +391,26 @@
       "type": "single",
       "text": "Compared to GANs, what is a major training advantage of diffusion models?",
       "options": [
-        { "id": "a", "text": "Stable L2 regression training with no adversarial discriminator minimax oscillations or mode collapse" },
-        { "id": "b", "text": "Single-step sampling without a neural network" },
-        { "id": "c", "text": "Zero memory usage" },
-        { "id": "d", "text": "No need for a variance schedule" }
+        {
+          "id": "a",
+          "text": "Single-step sampling without a neural network"
+        },
+        {
+          "id": "b",
+          "text": "Zero memory usage"
+        },
+        {
+          "id": "c",
+          "text": "No need for a variance schedule"
+        },
+        {
+          "id": "d",
+          "text": "Stable L2 regression training with no adversarial discriminator minimax oscillations or mode collapse"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Diffusion models optimize a well-behaved regression/ELBO objective rather than a fragile non-cooperative minimax game."
     }
   ]

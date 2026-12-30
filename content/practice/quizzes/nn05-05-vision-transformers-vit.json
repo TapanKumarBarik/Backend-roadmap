@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "196"
-        },
-        {
-          "id": "b",
-          "text": "256"
-        },
-        {
-          "id": "c",
           "text": "768"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "14"
+        },
+        {
+          "id": "c",
+          "text": "196"
+        },
+        {
+          "id": "d",
+          "text": "256"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "N = (H / P) * (W / P) = (224 / 16) * (224 / 16) = 14 * 14 = 196 patch tokens."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "196"
-        },
-        {
-          "id": "b",
-          "text": "588"
-        },
-        {
-          "id": "c",
           "text": "768"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "42"
+        },
+        {
+          "id": "c",
+          "text": "196"
+        },
+        {
+          "id": "d",
+          "text": "588"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Each patch contains P * P * C = 14 * 14 * 3 = 588 scalar pixel values."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Pre-LN preserves an uninterrupted identity residual path, stabilizing gradients without requiring delicate warmup schedules"
+          "text": "Pre-LN reduces sequence length by half"
         },
         {
           "id": "b",
-          "text": "Post-LN cannot run on GPU"
+          "text": "Pre-LN preserves an uninterrupted identity residual path, stabilizing gradients without requiring delicate warmup schedules"
         },
         {
           "id": "c",
-          "text": "Pre-LN eliminates the need for softmax"
+          "text": "Post-LN cannot run on GPU"
         },
         {
           "id": "d",
-          "text": "Pre-LN reduces sequence length by half"
+          "text": "Pre-LN eliminates the need for softmax"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "In Pre-LN, x_{l+1} = x_l + F(LN(x_l)), keeping the residual highway clean so gradients flow directly back to early patch embeddings."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Patch count N quadruples (4x), so quadratic O(N^2) attention cost increases by 16x"
-        },
-        {
-          "id": "b",
-          "text": "Attention cost decreases by 4x"
-        },
-        {
-          "id": "c",
           "text": "Attention cost stays constant"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Attention cost doubles (2x)"
+        },
+        {
+          "id": "c",
+          "text": "Patch count N quadruples (4x), so quadratic O(N^2) attention cost increases by 16x"
+        },
+        {
+          "id": "d",
+          "text": "Attention cost decreases by 4x"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Halving P doubles both H/P and W/P, multiplying N by 4. Since self-attention is O(N^2), attention FLOPs and activation memory jump by 4^2 = 16x."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "ViTs lack CNNs' built-in translation equivariance and 2D spatial locality inductive biases, so they need more data or regularization to learn spatial structure"
-        },
-        {
-          "id": "b",
           "text": "ViTs have zero non-linearities"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "CNNs have O(N^2) global receptive fields in layer 1"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "ViTs cannot classify RGB images"
+        },
+        {
+          "id": "d",
+          "text": "ViTs lack CNNs' built-in translation equivariance and 2D spatial locality inductive biases, so they need more data or regularization to learn spatial structure"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "CNNs hard-code local 3x3 kernels and weight sharing across spatial shifts. ViTs have minimal spatial inductive bias and learn local-to-global attention patterns from data."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "(257, 384)"
+          "text": "(14, 14, 384)"
         },
         {
           "id": "b",
-          "text": "(256, 588)"
+          "text": "(257, 384)"
         },
         {
           "id": "c",
-          "text": "(197, 384)"
+          "text": "(256, 588)"
         },
         {
           "id": "d",
-          "text": "(14, 14, 384)"
+          "text": "(197, 384)"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "224 / 14 = 16, so there are 16 * 16 = 256 patches plus 1 [CLS] token = 257 tokens, each of dimension D = 384."
     },
@@ -266,23 +266,23 @@
       "options": [
         {
           "id": "a",
-          "text": "4x (hidden dimension 4 * D with GELU activation)"
-        },
-        {
-          "id": "b",
-          "text": "0.25x"
-        },
-        {
-          "id": "c",
           "text": "1x"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "16x"
+        },
+        {
+          "id": "c",
+          "text": "4x (hidden dimension 4 * D with GELU activation)"
+        },
+        {
+          "id": "d",
+          "text": "0.25x"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Standard ViT uses a two-layer MLP with hidden width 4 * D and GELU nonlinearity."
     },
@@ -293,23 +293,23 @@
       "options": [
         {
           "id": "a",
-          "text": "All image patches are observed simultaneously, so every patch should attend to both left/top and right/bottom context"
-        },
-        {
-          "id": "b",
           "text": "Causal masking only works on 1D audio"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Unmasked attention is O(N) instead of O(N^2)"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Bidirectional attention removes the need for Q, K, V projections"
+        },
+        {
+          "id": "d",
+          "text": "All image patches are observed simultaneously, so every patch should attend to both left/top and right/bottom context"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Unlike autoregressive text generation, image classification/encoding has the full 2D image available at once, requiring full bidirectional attention across all patches."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "GELU provides a smooth probabilistic gating curve with non-zero gradient near zero, improving optimization in deep Transformers"
+          "text": "GELU outputs strictly integer values"
         },
         {
           "id": "b",
-          "text": "GELU has zero parameters and is piecewise constant"
+          "text": "GELU provides a smooth probabilistic gating curve with non-zero gradient near zero, improving optimization in deep Transformers"
         },
         {
           "id": "c",
-          "text": "ReLU cannot be used with LayerNorm"
+          "text": "GELU has zero parameters and is piecewise constant"
         },
         {
           "id": "d",
-          "text": "GELU outputs strictly integer values"
+          "text": "ReLU cannot be used with LayerNorm"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "GELU smoothly weights inputs by their Gaussian cumulative distribution, avoiding hard zero dead zones and improving Transformer convergence."
     },
@@ -393,23 +393,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To keep dot-product variance at ~1 as d_k grows, preventing softmax from saturating into near-zero gradients"
-        },
-        {
-          "id": "b",
-          "text": "To make Q and K orthogonal"
-        },
-        {
-          "id": "c",
           "text": "To reduce the number of heads"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "To enforce permutation invariance"
+        },
+        {
+          "id": "c",
+          "text": "To keep dot-product variance at ~1 as d_k grows, preventing softmax from saturating into near-zero gradients"
+        },
+        {
+          "id": "d",
+          "text": "To make Q and K orthogonal"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "If Q and K entries have unit variance, their dot product has variance d_k. Dividing by sqrt(d_k) normalizes variance back to 1 so softmax stays in a well-conditioned gradient regime."
     }

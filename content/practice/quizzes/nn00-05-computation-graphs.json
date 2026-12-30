@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The value that v had in the forward pass"
-        },
-        {
-          "id": "b",
-          "text": "The slope of v with respect to the nodes it was computed from"
-        },
-        {
-          "id": "c",
           "text": "The slope of v with respect to the inputs of the function"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The slope of the output f with respect to v"
+        },
+        {
+          "id": "c",
+          "text": "The value that v had in the forward pass"
+        },
+        {
+          "id": "d",
+          "text": "The slope of v with respect to the nodes it was computed from"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
       "explanation": "The adjoint is the slope of the output with respect to that node, the number the backward sweep builds up. The forward value is what the forward pass stores. The slope of v with respect to the nodes it used is the local slope, which is multiplied by the adjoint. The slope of v with respect to the inputs is what forward mode carries (a tangent), not the adjoint."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "0.0"
-        },
-        {
-          "id": "b",
-          "text": "3.0, where the right answer is 6.0"
-        },
-        {
-          "id": "c",
           "text": "6.0"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "9.0"
+        },
+        {
+          "id": "c",
+          "text": "0.0"
+        },
+        {
+          "id": "d",
+          "text": "3.0, where the right answer is 6.0"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "The product node writes 1 * 3 to x's gradient for the first operand and 1 * 3 again for the second: the second assignment replaces the first, so x ends with 3.0 instead of 3 + 3 = 6. A run of the lesson's engine with = prints 3.0 and with += prints 6.0."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because the forward values must be recomputed in reverse"
+          "text": "Because the adjoint of a node is complete only when every node that uses it has already added its term"
         },
         {
           "id": "b",
-          "text": "Because it reduces rounding error"
+          "text": "Because the forward values must be recomputed in reverse"
         },
         {
           "id": "c",
-          "text": "Because multiplication is not commutative"
+          "text": "Because it reduces rounding error"
         },
         {
           "id": "d",
-          "text": "Because the adjoint of a node is complete only when every node that uses it has already added its term"
+          "text": "Because multiplication is not commutative"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "Users come after the node in the forward order, so walking the order backwards visits all the users first; by the time a node is visited its adjoint is the full sum and can be passed on. Nothing is recomputed (the forward values are reused), the order does not change rounding in a way that matters, and commutativity has nothing to do with it."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "3 to each"
-        },
-        {
-          "id": "b",
           "text": "10 to a and 10 to b"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "15 to a and 6 to b"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "6 to a and 15 to b"
+        },
+        {
+          "id": "d",
+          "text": "3 to each"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "The local slope of a product with respect to a is b, and with respect to b is a, so a receives 3 * 5 = 15 and b receives 3 * 2 = 6. Swapping them is the usual slip: each factor is multiplied by the other factor."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "0.5"
+          "text": "4.0"
         },
         {
           "id": "b",
-          "text": "1.0"
+          "text": "0.5"
         },
         {
           "id": "c",
-          "text": "2.0"
+          "text": "1.0"
         },
         {
           "id": "d",
-          "text": "4.0"
+          "text": "2.0"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "The local slope of the sigmoid is s(1 - s) with s = sigmoid(0) = 0.5, which is 0.25, so u receives 4 * 0.25 = 1.0. 4.0 forgets the local slope, 2.0 uses the output 0.5 instead of its slope, and 0.5 is the output itself."
     },
@@ -193,23 +193,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1,302,000"
-        },
-        {
-          "id": "b",
           "text": "651,000"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "2"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "651,000 squared"
+        },
+        {
+          "id": "d",
+          "text": "1,302,000"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Each weight needs f(w + h) and f(w - h): 2 * 651,000 = 1,302,000 evaluations, against one forward and one backward pass for the reverse sweep. 651,000 would be a forward difference, which also needs the unperturbed value. The cost is linear, not quadratic, in the number of weights, and it never depends on the number of outputs being 1 or more."
     },
@@ -220,23 +220,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It keeps falling towards 0"
+          "text": "The error grows again (to about 4e-5), because the two function values are so close that rounding dominates"
         },
         {
           "id": "b",
-          "text": "It stays at 1e-12"
+          "text": "It keeps falling towards 0"
         },
         {
           "id": "c",
-          "text": "It becomes exactly 0"
+          "text": "It stays at 1e-12"
         },
         {
           "id": "d",
-          "text": "The error grows again (to about 4e-5), because the two function values are so close that rounding dominates"
+          "text": "It becomes exactly 0"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "Truncation error falls with h but the difference of two nearly equal numbers loses digits, so below about 1e-5 the rounding error grows. At h = 1e-12 the lesson's run gives 4.4e-5, far worse than at 1e-5. Smaller is not better with finite differences."
     },
@@ -247,23 +247,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Both 1"
-        },
-        {
-          "id": "b",
           "text": "Both 1,000"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Forward mode 1,000 and reverse mode 1"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Forward mode 1 and reverse mode 1,000"
+        },
+        {
+          "id": "d",
+          "text": "Both 1"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "Forward mode gives one column of the Jacobian per sweep (the slope with respect to one input), so it needs one sweep per input. Reverse mode gives one row (one output with respect to every input), and a loss has one row. Workflow 3 of the lesson counts exactly 1,000 and 1."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Neither can compute it"
+          "text": "They cost the same"
         },
         {
           "id": "b",
-          "text": "Forward mode: 2 sweeps, against 1,000 for reverse mode"
+          "text": "Neither can compute it"
         },
         {
           "id": "c",
-          "text": "Reverse mode: 1 sweep"
+          "text": "Forward mode: 2 sweeps, against 1,000 for reverse mode"
         },
         {
           "id": "d",
-          "text": "They cost the same"
+          "text": "Reverse mode: 1 sweep"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Forward mode needs one sweep per input and reverse mode one per output, so with 2 inputs and 1,000 outputs forward mode wins 2 to 1,000. The rule is about the shape of the function, not a preference for one mode. Reverse mode wins for a loss only because it has one output."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The values that the local slopes use (such as the other factor of a product); it costs memory that grows with the graph"
-        },
-        {
-          "id": "b",
           "text": "Nothing: the local slopes are recomputed from the adjoints"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Only the final output; it costs nothing"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "The gradient of every node; it costs time but not memory"
+        },
+        {
+          "id": "d",
+          "text": "The values that the local slopes use (such as the other factor of a product); it costs memory that grows with the graph"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The local slope of a product is the other operand's value, of exp its own value, of a sigmoid s(1 - s): all functions of forward values, which are therefore saved until the backward sweep needs them. Checkpointing saves memory by recomputing some of them, at the price of extra computation. The adjoints do not contain the forward values."
     },
@@ -328,23 +328,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Cbar times B transposed, of shape 3x4"
+          "text": "A transposed times Cbar, of shape 4x2"
         },
         {
           "id": "b",
-          "text": "Cbar times A transposed"
+          "text": "Cbar times B transposed, of shape 3x4"
         },
         {
           "id": "c",
-          "text": "B transposed times Cbar"
+          "text": "Cbar times A transposed"
         },
         {
           "id": "d",
-          "text": "A transposed times Cbar, of shape 4x2"
+          "text": "B transposed times Cbar"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "The adjoint of B is A^T Cbar: (4x3)(3x2) = 4x2, the shape of B. Cbar B^T (3x2)(2x4) = 3x4 is the adjoint of A. The other two products have mismatched shapes (3x2 times 4x3, and 2x4 times 3x2) and are not defined. Checking that the shape of each adjoint equals the shape of its variable catches most mistakes."
     },
@@ -355,23 +355,23 @@
       "options": [
         {
           "id": "a",
-          "text": "96.0"
-        },
-        {
-          "id": "b",
           "text": "16.0"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "144.0"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "48.0"
+        },
+        {
+          "id": "d",
+          "text": "96.0"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "backward() adds into the .grad of a leaf: 48, then 96, then 144. The lesson's run prints exactly these. 48.0 is what you get after clearing .grad (with zero_grad or by setting it to None) before each call, and a training loop must do that once per step."
     },
@@ -382,23 +382,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It behaves exactly like the first call"
+          "text": "The second call returns all zeros"
         },
         {
           "id": "b",
-          "text": "The second call raises a RuntimeError, because the first one released the values the graph saved"
+          "text": "It behaves exactly like the first call"
         },
         {
           "id": "c",
-          "text": "The second call silently doubles .grad"
+          "text": "The second call raises a RuntimeError, because the first one released the values the graph saved"
         },
         {
           "id": "d",
-          "text": "The second call returns all zeros"
+          "text": "The second call silently doubles .grad"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "backward() frees the saved tensors of the graph it walked, and the second call stops with: Trying to backward through the graph a second time. retain_graph=True keeps them, in which case the second call adds into .grad as in the previous question. A silent doubling is what happens when a new graph is built and backward is called without clearing .grad."
     },
@@ -409,23 +409,23 @@
       "options": [
         {
           "id": "a",
-          "text": "A loss tensor kept from a step that never ran backward (for example evaluation outside torch.no_grad())"
-        },
-        {
-          "id": "b",
           "text": "A loss tensor kept from a step after its backward() call"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "loss.item() appended to a list"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "A loss computed under torch.no_grad()"
+        },
+        {
+          "id": "d",
+          "text": "A loss tensor kept from a step that never ran backward (for example evaluation outside torch.no_grad())"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The lesson measured it: after backward() the saved activations are released (0 of 5 still alive, even with the loss kept), but a loss kept from a step with no backward keeps all of them (5 of 5), while .item() or no_grad keeps none. A kept loss after backward still holds a few graph nodes, which is why the FAQ's total_loss += loss grows the graph by 6 nodes a step in the run."
     }

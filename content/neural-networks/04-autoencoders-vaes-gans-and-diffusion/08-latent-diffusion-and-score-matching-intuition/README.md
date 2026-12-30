@@ -218,9 +218,12 @@ Let $s_\theta(x_t, \sigma_t) \triangleq -\frac{\epsilon_\theta(x_t, t)}{\sigma_t
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$2.5M Gaming Studio Generative Asset Pipeline Latent Autoencoder Collapse
+### The \$2.52M Gaming Studio Generative Asset Pipeline Latent Autoencoder Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A AAA video game studio deployed an automated asset production pipeline to generate 3D PBR (Physically Based Rendering) texture maps (diffuse, normal, roughness, metallic) for 100,000 environment props. 

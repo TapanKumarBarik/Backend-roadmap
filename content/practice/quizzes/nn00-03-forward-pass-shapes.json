@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "10,240"
-        },
-        {
-          "id": "b",
-          "text": "2,048"
-        },
-        {
-          "id": "c",
           "text": "13,600"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "2,080"
+        },
+        {
+          "id": "c",
+          "text": "10,240"
+        },
+        {
+          "id": "d",
+          "text": "2,048"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "$B \\cdot d_{in} \\cdot d_{out} = 5 \\cdot 64 \\cdot 32 = 10{,}240$. 2,048 is the number of weights, which does not include the batch. 2,080 is the parameter count with the 32 biases. 13,600 is the multiply-adds of all three layers together."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Only $B = 6$"
-        },
-        {
-          "id": "b",
           "text": "Only $B = 6$ and $B = 1$"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Every $B$"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "No $B$: NumPy always refuses"
+        },
+        {
+          "id": "d",
+          "text": "Only $B = 6$"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Broadcasting lines the shapes up from the last axis, so a vector of length $B$ meets the 6 units: it fits when $B = 6$, and a vector of length 1 repeats along any axis, so $B = 1$ runs as well (then one number is added to every unit). For $B = 4$ NumPy raises `operands could not be broadcast together with shapes (4,6) (4,)`. So it is neither every $B$ nor never; $B = 1$ is the case that is easy to forget."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It runs without an error and computes with the wrong matrix"
+          "text": "NumPy raises a shape error at once"
         },
         {
           "id": "b",
-          "text": "It runs but returns an array of shape $(64, B)$"
+          "text": "It runs without an error and computes with the wrong matrix"
         },
         {
           "id": "c",
-          "text": "It runs and gives the right answer, since the shapes agree"
+          "text": "It runs but returns an array of shape $(64, B)$"
         },
         {
           "id": "d",
-          "text": "NumPy raises a shape error at once"
+          "text": "It runs and gives the right answer, since the shapes agree"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "The inner sizes are both 64, so the product is defined and has the right shape $(B, 64)$, but it uses the transpose of the matrix the layer needs: the numbers are wrong and nothing complains. Only a layer with $d_{in} \\neq d_{out}$ makes the mistake visible as a shape error. The shape is not $(64, B)$, since the left matrix still has $B$ rows."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "$(2, 3)$, and `x @ weight + bias`"
+          "text": "$(3, 2)$, and `weight @ x + bias`"
         },
         {
           "id": "b",
-          "text": "$(2, 3)$, and `x @ weight.T + bias`"
+          "text": "$(2, 3)$, and `x @ weight + bias`"
         },
         {
           "id": "c",
-          "text": "$(3, 2)$, and `x @ weight + bias`"
+          "text": "$(2, 3)$, and `x @ weight.T + bias`"
         },
         {
           "id": "d",
-          "text": "$(3, 2)$, and `weight @ x + bias`"
+          "text": "$(3, 2)$, and `x @ weight + bias`"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "PyTorch stores the weight as (out_features, in_features) and multiplies by its transpose; the lesson checked that `layer(x)` equals `x @ weight.T + bias`. The $(3, 2)$ layout is the one used in the lesson's NumPy code, not PyTorch's. `x @ weight` with a $(2, 3)$ weight would not multiply for a batch of 5 rows of 3 numbers."
     },
@@ -221,23 +221,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The copy was about five times faster, so copying first always pays"
-        },
-        {
-          "id": "b",
-          "text": "The two took about the same time; making the copy cost as much as the product itself"
-        },
-        {
-          "id": "c",
           "text": "The view was about five times faster, since it moves no data"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The view raised an error until it was made contiguous"
+        },
+        {
+          "id": "c",
+          "text": "The copy was about five times faster, so copying first always pays"
+        },
+        {
+          "id": "d",
+          "text": "The two took about the same time; making the copy cost as much as the product itself"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "In all five runs the view and the copy were within 4% of each other, and making the copy cost between 0.5 and 1.3 times the product. NumPy passes the transposition to the matrix library as a flag, so no copy is needed for the product. The advice to copy first is not supported by this measurement, and the view is not faster either; it works without being made contiguous."
     },
@@ -248,23 +248,23 @@
       "options": [
         {
           "id": "a",
-          "text": "A batch makes each individual answer arrive sooner"
+          "text": "The same weights are reused across a batch of independent examples, which reduces the cost of reading them"
         },
         {
           "id": "b",
-          "text": "A batch lets the network learn from several examples at once"
+          "text": "A batch makes each individual answer arrive sooner"
         },
         {
           "id": "c",
-          "text": "A batch removes the need to read the weights"
+          "text": "A batch lets the network learn from several examples at once"
         },
         {
           "id": "d",
-          "text": "The same weights are reused across a batch of independent examples, which reduces the cost of reading them"
+          "text": "A batch removes the need to read the weights"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "The paper says the weights, 5M to 100M per model, take time and energy to read, so \"the same weights are reused across a batch of independent examples during inference or training, which improves performance\". Its Table 4 shows that the individual answers do not arrive sooner: a bigger batch means a longer response time. Nothing is learned at inference, and the weights are still read, once per batch."
     },
@@ -275,23 +275,23 @@
       "options": [
         {
           "id": "a",
-          "text": "16"
-        },
-        {
-          "id": "b",
           "text": "64"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "32"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "128"
+        },
+        {
+          "id": "d",
+          "text": "16"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "Each weight is read once and used for one multiply-add (2 FLOPs) per sample, so the FLOPs per weight are $2B = 128$, and per byte $2B/4 = B/2 = 32$. 64 forgets the factor 2 or the 4 bytes; 128 is per weight, not per byte; 16 divides by 8 instead of 4."
     },
@@ -302,23 +302,23 @@
       "options": [
         {
           "id": "a",
-          "text": "400"
-        },
-        {
-          "id": "b",
-          "text": "200"
-        },
-        {
-          "id": "c",
           "text": "100"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "800"
+        },
+        {
+          "id": "c",
+          "text": "400"
+        },
+        {
+          "id": "d",
+          "text": "200"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "FLOPs per weight byte are $2B/4 = B/2$, so $B/2 \\ge 200$ gives $B = 400$. 200 would be right if each multiply-add counted as one operation and the weight were one byte. 100 is the answer for 8-bit weights when a multiply-add counts as 2 FLOPs ($2B \\ge 200$). 800 doubles the factor again."
     },
@@ -348,23 +348,23 @@
       "options": [
         {
           "id": "a",
-          "text": "468,992"
-        },
-        {
-          "id": "b",
           "text": "203,304"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "872,448"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "1,884,164"
+        },
+        {
+          "id": "d",
+          "text": "468,992"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The input and the output of every layer: $4 \\cdot 256 \\cdot (64 + 256 + 128 + 10) = 468{,}992$. 872,448 is the wrong rule that keeps $Z$ and $A$ both. 203,304 is the bytes of the parameters, which do not depend on the batch. 1,884,164 is the measured amount for a batch of 1,024."
     },
@@ -404,23 +404,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Throughput rises and the response time falls"
+          "text": "Throughput rises to 13,194 per second and the 99th-percentile response rises to 21.3 ms"
         },
         {
           "id": "b",
-          "text": "Throughput falls and the response time falls"
+          "text": "Throughput rises and the response time falls"
         },
         {
           "id": "c",
-          "text": "Both stay about the same"
+          "text": "Throughput falls and the response time falls"
         },
         {
           "id": "d",
-          "text": "Throughput rises to 13,194 per second and the 99th-percentile response rises to 21.3 ms"
+          "text": "Both stay about the same"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "The larger batch gave 2.4 times the throughput and three times the response time, which exceeds the 7 ms limit. That trade is the reason the paper says the CPU and GPU had to use smaller batches than they could have to meet the limit. A bigger batch does not shorten the wait, because every request waits for the whole batch."
     }

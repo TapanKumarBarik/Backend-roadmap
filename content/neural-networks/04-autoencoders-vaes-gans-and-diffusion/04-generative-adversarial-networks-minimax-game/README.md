@@ -231,9 +231,12 @@ The gradient remains strong and non-zero ($\approx -1.0$), providing powerful co
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$2.2M E-Commerce Synthetic Product Catalog Generation Project
+### The \$2.24M E-Commerce Synthetic Product Catalog Generation Project
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A major fashion e-commerce marketplace initiated a \$5M digital transformation program to generate 3D synthetic apparel product catalogs. The pipeline sought to generate 50,000 high-resolution ($1024 \times 1024$) photo-realistic apparel models across varied human demographics, reducing studio photography expenses.

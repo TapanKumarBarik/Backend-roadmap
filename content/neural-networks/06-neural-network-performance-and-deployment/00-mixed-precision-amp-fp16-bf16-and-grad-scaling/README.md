@@ -46,9 +46,12 @@ Engineers operating large-scale distributed clusters must master the micro-archi
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
 ### The \$1.42M Multi-Node Foundation Model Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In October 2024, a leading AI research enterprise initiated a distributed pre-training run of a 105-billion parameter dense transformer across 256 NVIDIA H100 SXM5 nodes (2,048 GPUs) interconnected via 3.2 Tbps InfiniBand. The cluster was provisioned on reserved cloud capacity at a burn rate of approximately \$4.80 per GPU-hour, translating to \$235,929 per day.
 

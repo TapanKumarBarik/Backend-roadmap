@@ -559,13 +559,16 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. Constructed Engineering Scenario
 
 ### The \$2.1M Mobile AR App Thermal Throttling Collapse
 
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #MOBILE-5021
+CONSTRUCTED ENGINEERING SCENARIO: #MOBILE-5021
 SEVERITY: P1 (Mass App Store De-listing & Review Crisis)
 SYSTEM: GlamourVision Real-Time Mobile AR Facial Mesh Segmentation
 DATE: November 04, 2024

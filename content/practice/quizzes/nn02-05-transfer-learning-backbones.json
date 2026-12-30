@@ -10,12 +10,26 @@
       "type": "single",
       "text": "Which layers of an ImageNet-pretrained CNN learn the most domain-agnostic representations?",
       "options": [
-        { "id": "a", "text": "The final linear classification head" },
-        { "id": "b", "text": "The early stem and stage1 layers (Gabor edges, orientations, color blobs)" },
-        { "id": "c", "text": "Only stage4 bottleneck layers" },
-        { "id": "d", "text": "Global Average Pooling" }
+        {
+          "id": "a",
+          "text": "The final linear classification head"
+        },
+        {
+          "id": "b",
+          "text": "The early stem and stage1 layers (Gabor edges, orientations, color blobs)"
+        },
+        {
+          "id": "c",
+          "text": "Only stage4 bottleneck layers"
+        },
+        {
+          "id": "d",
+          "text": "Global Average Pooling"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "CKA and gradient probing show early CNN layers extract universal low-level edges and textures shared across natural, medical, and industrial imagery."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "What causes 'BatchNorm Variance Explosion' when fine-tuning a ResNet on a small target batch size (B <= 8)?",
       "options": [
-        { "id": "a", "text": "Leaving BatchNorm2d in train() mode updates running_mean/running_var with noisy mini-batch estimates, corrupting pretrained statistics" },
-        { "id": "b", "text": "BatchNorm2d has too many parameters" },
-        { "id": "c", "text": "Small batches disable ReLU gradients" },
-        { "id": "d", "text": "ImageNet normalization uses wrong channel order" }
+        {
+          "id": "a",
+          "text": "Small batches disable ReLU gradients"
+        },
+        {
+          "id": "b",
+          "text": "ImageNet normalization uses wrong channel order"
+        },
+        {
+          "id": "c",
+          "text": "Leaving BatchNorm2d in train() mode updates running_mean/running_var with noisy mini-batch estimates, corrupting pretrained statistics"
+        },
+        {
+          "id": "d",
+          "text": "BatchNorm2d has too many parameters"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "With B <= 8, mini-batch mean/variance have high sampling noise and overwrite stable ImageNet running stats unless BatchNorm is frozen in eval() mode."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "Why can calling model.train() accidentally break FrozenBN during a PyTorch training loop?",
       "options": [
-        { "id": "a", "text": "model.train() clears optimizer momentum" },
-        { "id": "b", "text": "model.train() recursively sets all submodules—including BatchNorm2d—back to training=True unless overridden" },
-        { "id": "c", "text": "model.train() freezes gradients on the linear head" },
-        { "id": "d", "text": "model.train() switches tensors to FP16" }
+        {
+          "id": "a",
+          "text": "model.train() freezes gradients on the linear head"
+        },
+        {
+          "id": "b",
+          "text": "model.train() switches tensors to FP16"
+        },
+        {
+          "id": "c",
+          "text": "model.train() clears optimizer momentum"
+        },
+        {
+          "id": "d",
+          "text": "model.train() recursively sets all submodules—including BatchNorm2d—back to training=True unless overridden"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "You must override train() or explicitly re-call m.eval() on frozen BatchNorm modules after model.train()."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "What is 'representational shock' during full fine-tuning?",
       "options": [
-        { "id": "a", "text": "A GPU thermal throttling event" },
-        { "id": "b", "text": "Large chaotic gradients from a randomly initialized classification head distorting pretrained backbone features in early steps" },
-        { "id": "c", "text": "Forgetting to shuffle the validation set" },
-        { "id": "d", "text": "Using a cosine learning rate schedule" }
+        {
+          "id": "a",
+          "text": "Large chaotic gradients from a randomly initialized classification head distorting pretrained backbone features in early steps"
+        },
+        {
+          "id": "b",
+          "text": "Forgetting to shuffle the validation set"
+        },
+        {
+          "id": "c",
+          "text": "Using a cosine learning rate schedule"
+        },
+        {
+          "id": "d",
+          "text": "A GPU thermal throttling event"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "An unaligned random head produces large initial error gradients that warp deep pretrained manifolds and hurt OOD generalization."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "How does Linear-Probe then Fine-Tune (LP-FT) solve representational shock?",
       "options": [
-        { "id": "a", "text": "It trains only the linear head while the backbone is frozen until convergence, then unfreezes the backbone for joint low-LR fine-tuning" },
-        { "id": "b", "text": "It trains the backbone with random weights first" },
-        { "id": "c", "text": "It removes the linear head entirely" },
-        { "id": "d", "text": "It doubles the learning rate on stage1" }
+        {
+          "id": "a",
+          "text": "It doubles the learning rate on stage1"
+        },
+        {
+          "id": "b",
+          "text": "It trains only the linear head while the backbone is frozen until convergence, then unfreezes the backbone for joint low-LR fine-tuning"
+        },
+        {
+          "id": "c",
+          "text": "It trains the backbone with random weights first"
+        },
+        {
+          "id": "d",
+          "text": "It removes the linear head entirely"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Warming up the head first aligns it with pretrained features so subsequent joint fine-tuning starts with well-conditioned gradients."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "In Layer-Wise Learning Rate Decay (LLRD) with eta_head = 1e-3 and decay gamma = 0.8, what is the LR 2 stages earlier?",
       "options": [
-        { "id": "a", "text": "8.0e-4" },
-        { "id": "b", "text": "6.4e-4" },
-        { "id": "c", "text": "5.12e-4" },
-        { "id": "d", "text": "1.0e-3" }
+        {
+          "id": "a",
+          "text": "1.0e-3"
+        },
+        {
+          "id": "b",
+          "text": "8.0e-4"
+        },
+        {
+          "id": "c",
+          "text": "6.4e-4"
+        },
+        {
+          "id": "d",
+          "text": "5.12e-4"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "eta = 1e-3 * 0.8^2 = 1e-3 * 0.64 = 6.4e-4."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "Why should you NOT cache static backbone embeddings to disk once before training a linear probe on a small dataset?",
       "options": [
-        { "id": "a", "text": "Disk reads are slower than GPU forward passes" },
-        { "id": "b", "text": "Static cached features bypass online data augmentation (crops, flips, jitter), causing severe overfitting" },
-        { "id": "c", "text": "PyTorch cannot backpropagate through cached embeddings" },
-        { "id": "d", "text": "Cached embeddings lose FP32 precision" }
+        {
+          "id": "a",
+          "text": "PyTorch cannot backpropagate through cached embeddings"
+        },
+        {
+          "id": "b",
+          "text": "Cached embeddings lose FP32 precision"
+        },
+        {
+          "id": "c",
+          "text": "Disk reads are slower than GPU forward passes"
+        },
+        {
+          "id": "d",
+          "text": "Static cached features bypass online data augmentation (crops, flips, jitter), causing severe overfitting"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Without dynamic augmentations per epoch, the linear probe memorizes the fixed embedding vectors of the small training set."
     },
     {
@@ -101,10 +199,18 @@
       "type": "truefalse",
       "text": "When fine-tuning an ImageNet-pretrained backbone on chest X-rays, you should scale inputs to [0, 1] without applying ImageNet channel mean/std.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Pretrained stem weights and BatchNorm stats expect ImageNet standardization (mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "Which transfer strategy is safest when you have only ~200 labeled images in a domain very similar to ImageNet?",
       "options": [
-        { "id": "a", "text": "Train a ResNet-50 from random initialization" },
-        { "id": "b", "text": "Frozen backbone + regularized linear probe" },
-        { "id": "c", "text": "Unfreeze all layers with LR = 1e-2" },
-        { "id": "d", "text": "Remove all BatchNorm layers" }
+        {
+          "id": "a",
+          "text": "Frozen backbone + regularized linear probe"
+        },
+        {
+          "id": "b",
+          "text": "Unfreeze all layers with LR = 1e-2"
+        },
+        {
+          "id": "c",
+          "text": "Remove all BatchNorm layers"
+        },
+        {
+          "id": "d",
+          "text": "Train a ResNet-50 from random initialization"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "With ~200 samples and low domain shift, freezing the 25M-parameter backbone prevents overfitting while the linear head adapts cleanly."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Which transfer strategy is most appropriate when you have 50,000 labeled images from a distant domain (e.g., SAR radar or microscopy)?",
       "options": [
-        { "id": "a", "text": "Frozen linear probe only" },
-        { "id": "b", "text": "LP-FT (head warmup followed by full backbone fine-tuning with LLRD)" },
-        { "id": "c", "text": "Freeze stage4 and train only the stem" },
-        { "id": "d", "text": "Use k-NN on raw pixels" }
+        {
+          "id": "a",
+          "text": "Frozen linear probe only"
+        },
+        {
+          "id": "b",
+          "text": "LP-FT (head warmup followed by full backbone fine-tuning with LLRD)"
+        },
+        {
+          "id": "c",
+          "text": "Freeze stage4 and train only the stem"
+        },
+        {
+          "id": "d",
+          "text": "Use k-NN on raw pixels"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Large domain shift requires adapting intermediate/deep features, and 50K samples support full fine-tuning safely after LP warmup."
     },
     {
@@ -138,10 +272,18 @@
       "type": "truefalse",
       "text": "Setting requires_grad = False on BatchNorm2d weight and bias also stops BatchNorm2d from updating its running_mean and running_var buffers.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "running_mean and running_var are non-parameter buffers updated during forward() whenever module.training is True; you must call m.eval() to freeze them."
     },
     {
@@ -149,12 +291,26 @@
       "type": "single",
       "text": "In a 5-stage network (stem, stage1..stage4, head), which stage receives the smallest learning rate under LLRD?",
       "options": [
-        { "id": "a", "text": "head" },
-        { "id": "b", "text": "stage4" },
-        { "id": "c", "text": "stem" },
-        { "id": "d", "text": "All stages receive the same LR" }
+        {
+          "id": "a",
+          "text": "head"
+        },
+        {
+          "id": "b",
+          "text": "stage4"
+        },
+        {
+          "id": "c",
+          "text": "stem"
+        },
+        {
+          "id": "d",
+          "text": "All stages receive the same LR"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "c"
+      ],
       "explanation": "LR decays exponentially by gamma^(L-l) toward the earliest layer (stem), preserving universal low-level filters."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "What observable symptom in training logs often signals BatchNorm variance explosion during fine-tuning?",
       "options": [
-        { "id": "a", "text": "Validation accuracy stays at 100%" },
-        { "id": "b", "text": "Loss spikes to NaN or validation accuracy collapses abruptly right after epoch 1" },
-        { "id": "c", "text": "GPU memory usage drops to zero" },
-        { "id": "d", "text": "Training speed doubles" }
+        {
+          "id": "a",
+          "text": "GPU memory usage drops to zero"
+        },
+        {
+          "id": "b",
+          "text": "Training speed doubles"
+        },
+        {
+          "id": "c",
+          "text": "Validation accuracy stays at 100%"
+        },
+        {
+          "id": "d",
+          "text": "Loss spikes to NaN or validation accuracy collapses abruptly right after epoch 1"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Mismatch between noisy training batch stats and corrupted running stats causes eval-mode activations to blow up."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "If you adapt a 1-channel grayscale X-ray image for a 3-channel ImageNet ResNet stem, what is a standard preprocessing approach?",
       "options": [
-        { "id": "a", "text": "Replicate the grayscale channel 3 times (C=3) and apply ImageNet mean/std normalization" },
-        { "id": "b", "text": "Delete the first convolutional layer" },
-        { "id": "c", "text": "Zero-pad two channels with 0.0" },
-        { "id": "d", "text": "Pass a 1-channel tensor directly into Conv2d(3, 64)" }
+        {
+          "id": "a",
+          "text": "Replicate the grayscale channel 3 times (C=3) and apply ImageNet mean/std normalization"
+        },
+        {
+          "id": "b",
+          "text": "Delete the first convolutional layer"
+        },
+        {
+          "id": "c",
+          "text": "Zero-pad two channels with 0.0"
+        },
+        {
+          "id": "d",
+          "text": "Pass a 1-channel tensor directly into Conv2d(3, 64)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Repeating the grayscale channel to 3 channels preserves the pretrained 3-channel stem weights without architectural surgery."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "What is 'catastrophic forgetting' in transfer learning?",
       "options": [
-        { "id": "a", "text": "Running out of disk space for checkpoints" },
-        { "id": "b", "text": "Aggressive gradient updates on a small target set overwriting useful generalized visual representations learned during pretraining" },
-        { "id": "c", "text": "Forgetting to call optimizer.zero_grad()" },
-        { "id": "d", "text": "Dropping the last batch of an epoch" }
+        {
+          "id": "a",
+          "text": "Running out of disk space for checkpoints"
+        },
+        {
+          "id": "b",
+          "text": "Aggressive gradient updates on a small target set overwriting useful generalized visual representations learned during pretraining"
+        },
+        {
+          "id": "c",
+          "text": "Forgetting to call optimizer.zero_grad()"
+        },
+        {
+          "id": "d",
+          "text": "Dropping the last batch of an epoch"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Unconstrained high-LR updates erase generalizable features from pretraining, hurting both OOD and validation performance."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "Why do ConvNeXt and Vision Transformers avoid BatchNorm collapse during small-batch fine-tuning?",
       "options": [
-        { "id": "a", "text": "They use LayerNorm, which normalizes across channels per individual sample independent of batch size B" },
-        { "id": "b", "text": "They do not use any normalization" },
-        { "id": "c", "text": "They force batch size >= 256" },
-        { "id": "d", "text": "They use Local Response Normalization" }
+        {
+          "id": "a",
+          "text": "They force batch size >= 256"
+        },
+        {
+          "id": "b",
+          "text": "They use Local Response Normalization"
+        },
+        {
+          "id": "c",
+          "text": "They use LayerNorm, which normalizes across channels per individual sample independent of batch size B"
+        },
+        {
+          "id": "d",
+          "text": "They do not use any normalization"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "LayerNorm has no batch-dimension dependency and maintains no running_mean/running_var buffers."
     }
   ]

@@ -663,7 +663,10 @@ if __name__ == "__main__":
 
 ---
 
-### Production Incident Post-Mortem: The \$3.4M Warehouse Inventory Scanner Failure
+### Constructed Engineering Scenario: The \$3.4M Warehouse Inventory Scanner Failure
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Executive Summary
 * **Date**: November 18, 2024

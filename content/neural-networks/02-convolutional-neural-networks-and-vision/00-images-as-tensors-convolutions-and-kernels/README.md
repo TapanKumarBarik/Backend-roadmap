@@ -28,11 +28,9 @@ After this lecture you will be able to:
 > [!key]
 > A convolutional layer achieves parameter efficiency and translation equivariance by sliding a shared $C_{in} \times K_h \times K_w$ kernel across spatial coordinates—executed in hardware by lowering patches into a dense GEMM over contiguous `NHWC` cache lines.
 
-<!-- play: nn-conv-shape-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 In classical multi-layer perceptrons (MLPs), an image of spatial dimensions $H \times W$ with $C$ color channels is flattened into a one-dimensional vector $\mathbf{x} \in \mathbb{R}^{H \cdot W \cdot C}$. If this vector is fed into a dense hidden layer of dimension $D$, the weight matrix contains $H \cdot W \cdot C \cdot D$ parameters. For a standard 4K surveillance frame ($3840 \times 2160 \times 3$) and a modest hidden layer of $D = 1024$, a single linear transformation demands over $2.54 \times 10^{10}$ parameters—requiring roughly $101.9\text{ GB}$ of memory just to store weights in single-precision floating point (`FP32`), completely exhausting modern GPU hardware before computing a single activation.
 
@@ -56,11 +54,44 @@ The Convolutional Neural Network (CNN) solves this crisis by imposing two struct
 1. **Local Connectivity (Sparse Interactions):** Neurons in layer $l$ receive inputs only from a localized spatial window (the receptive field) of layer $l-1$.
 2. **Weight Sharing (Stationarity of Statistics):** The exact same kernel parameters are evaluated across all spatial coordinates of the input tensor, guaranteeing that feature extractors learned in one quadrant immediately generalize across the entire visual field.
 
-This module unpacks the end-to-end mathematical, physical, and hardware foundations of spatial convolutions. We examine how multidimensional image tensors inhabit physical DRAM and SRAM caches, formulate the exact distinction between mathematical convolution and deep learning cross-correlation, analyze classical edge-detection and smoothing operators, and build a high-performance vectorized convolution engine from first principles using the `im2col` GEMM formulation.
+This module unpacks the end-to-end mathematical, physical, and hardware foundations of spatial convolutions. We start with an intuitive pixel-grid walkthrough, examine how multidimensional image tensors inhabit physical DRAM and SRAM caches, formulate the distinction between mathematical convolution and deep learning cross-correlation, analyze classical edge-detection and smoothing operators, and build a high-performance vectorized convolution engine from first principles using `im2col` + GEMM.
 
 ---
 
-## 1. Architectural Mental Model & Memory Layouts
+## How it works: Images as Grids & Sliding a 3×3 Edge Kernel
+
+### 1. Images as Grids of Numbers: `(H, W)` and `(C, H, W)`
+
+To a computer, a grayscale image is just a 2D grid of pixel intensities of shape `(H, W)`—where `0` means black and larger numbers mean brighter pixels. A color RGB image stacks three such grids (Red, Green, Blue) into a 3D tensor of shape `(C, H, W)` = `(3, H, W)` (or `(H, W, 3)` in channels-last order).
+
+### 2. Sliding a 3×3 Edge Kernel Over a 5×5 Image by Hand
+
+Suppose we have a tiny `5×5` grayscale image `X` (`shape (5, 5)`) with a sharp vertical edge—dark (`0`) on the left two columns and bright (`10`) on the right three columns—and a `3×3` vertical edge-detection kernel `K` (`shape (3, 3)`):
+
+$$X = \begin{bmatrix} 0 & 0 & 10 & 10 & 10 \\ 0 & 0 & 10 & 10 & 10 \\ 0 & 0 & 10 & 10 & 10 \\ 0 & 0 & 10 & 10 & 10 \\ 0 & 0 & 10 & 10 & 10 \end{bmatrix} \text{ shape } (5, 5), \qquad K = \begin{bmatrix} -1 & 0 & +1 \\ -2 & 0 & +2 \\ -1 & 0 & +1 \end{bmatrix} \text{ shape } (3, 3)$$
+
+With `stride = 1` and `padding = 0`, the `3×3` kernel can land at `3` vertical positions and `3` horizontal positions, producing a `3×3` output feature map `Y` (`shape (3, 3)`). At each position, we multiply overlapping numbers element-wise and sum them up:
+
+- **Column 0 (`j = 0`, covering image columns `0..2`: `[0, 0, 10]`):**
+  $$(-1 \cdot 0 + 0 \cdot 0 + 1 \cdot 10) + (-2 \cdot 0 + 0 \cdot 0 + 2 \cdot 10) + (-1 \cdot 0 + 0 \cdot 0 + 1 \cdot 10) = 10 + 20 + 10 = 40$$
+- **Column 1 (`j = 1`, covering image columns `1..3`: `[0, 10, 10]`):**
+  $$(-1 \cdot 0 + 0 \cdot 10 + 1 \cdot 10) + (-2 \cdot 0 + 0 \cdot 10 + 2 \cdot 10) + (-1 \cdot 0 + 0 \cdot 10 + 1 \cdot 10) = 10 + 20 + 10 = 40$$
+- **Column 2 (`j = 2`, covering image columns `2..4`: `[10, 10, 10]`):**
+  $$(-1 \cdot 10 + 0 \cdot 10 + 1 \cdot 10) + (-2 \cdot 10 + 0 \cdot 10 + 2 \cdot 10) + (-1 \cdot 10 + 0 \cdot 10 + 1 \cdot 10) = 0$$
+
+Every row is identical, so the resulting `3×3` feature map is:
+
+$$Y = \begin{bmatrix} 40 & 40 & 0 \\ 40 & 40 & 0 \\ 40 & 40 & 0 \end{bmatrix} \quad \text{shape } (3, 3)$$
+
+Notice what happened: the feature map lights up (`40`) right along the vertical boundary where intensity jumps from `0` to `10`, and outputs `0` in the flat bright region where pixels don't change.
+
+**Predict before you slide:** For an input of height `32`, kernel `3×3`, `stride = 2`, and `padding = 1`, what is the output height? Predict the number first, then check it in the interactive lab:
+
+<!-- play: nn-conv-shape-lab -->
+
+---
+
+## Memory layouts: NCHW vs. NHWC
 
 > [!model]
 > Think of a 2D convolutional kernel like **a calibrated magnifying glass sliding across a blueprint**: every stop inspects a small $K \times K$ neighborhood with the exact same lens weights, producing a new map that lights up wherever that local pattern appears.
@@ -113,7 +144,7 @@ Modern GPU Tensor Cores execute fused Multiply-Accumulate operations on dense 2D
 
 ---
 
-## 2. Mathematical Formulations & Theoretical Foundations
+## The mathematics behind it
 
 ### 2.1 Discrete 2D Cross-Correlation vs. Mathematical Convolution
 
@@ -204,7 +235,7 @@ Standard convolution layers are **equivariant, not invariant**. If a cat moves 2
 
 ---
 
-## 3. Classical Image Processing Kernels
+## Classical image processing kernels
 
 Before deep learning automated feature extraction, computer vision relied on analytical spatial filters derived from differential geometry and continuous signal processing. Modern deep CNNs initialize randomly or learn these exact spatial filter structures in their earliest layers.
 
@@ -301,7 +332,7 @@ $$K_{\text{sharp}} = \begin{bmatrix} 0 & -1 & 0 \\ -1 & 5 & -1 \\ 0 & -1 & 0 \en
 
 ---
 
-## 4. The `im2col` GEMM Formulation
+## Fast convolutions with im2col and GEMM
 
 In production high-performance computing, deep learning frameworks do **not** execute nested `for` loops across image dimensions. A naive implementation of multi-channel 2D convolution requires six nested loops:
 1. Batch index $n \in [0, N-1]$
@@ -358,7 +389,7 @@ For a $3 \times 3$ kernel with stride 1, `im2col` requires roughly $9\times$ the
 
 ---
 
-## 5. From-Scratch Production Implementation
+## Build it step by step
 
 Below is a complete, production-grade, highly vectorized implementation in NumPy and PyTorch. It features:
 - A naive 6-loop convolution baseline for mathematical validation.
@@ -697,13 +728,16 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## Common mistakes and debugging
 
-### The \$1.4M High-Throughput Video Analytics Pipeline Collapse
+### Constructed Engineering Scenario: The \$1.42M High-Throughput Video Analytics Pipeline Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #VISION-8492
+CONSTRUCTED ENGINEERING SCENARIO: #VISION-8492
 SEVERITY: P1 (High Impact Production Outage)
 SYSTEM: UltraEdge 4K Real-Time Traffic Violation Detection Infrastructure
 DATE: March 14, 2024
@@ -790,7 +824,7 @@ Following the adoption of `torch.channels_last`, inference latency dropped to **
 
 ---
 
-## 7. Failure Modes, Edge Cases & Antipatterns
+### Common Failure Modes & Antipatterns
 
 > [!pitfall]
 > Slicing spatial patches (`tensor[:, :, y0:y1, x0:x1]`) creates non-contiguous views whose strides no longer match row-major layout; passing them to custom C++/CUDA kernels or `view()` silently corrupts memory reads or forces hidden DRAM copies.
@@ -838,7 +872,7 @@ conv_reflect = nn.Conv2d(in_channels=3, out_channels=64, kernel_size=11, padding
 
 ---
 
-## 8. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Mathematical Foundations
 **Interviewer:** *"Why do deep learning libraries implement cross-correlation instead of true mathematical convolution? Under what exact condition would cross-correlation and mathematical convolution produce identical numerical results?"*
@@ -942,9 +976,40 @@ $$I_{\text{im2col}} \approx \frac{2 \cdot C_{out} \cdot (C_{in} K^2) \cdot (H_{o
 
 ---
 
-## 9. Practical Exercises & Self-Assessment Drills
+### Quick Interview Checks
 
-### Drill 1: Manual Strided Convolution Calculation
+> [!interview]
+> **Why does `NHWC` (channels-last) outperform `NCHW` on modern GPU Tensor Cores?**  
+> Tensor Cores execute matrix-multiply-accumulate (`MMA`) tiles that reduce across input channels $C_{in}$ at each spatial coordinate. In `NHWC`, all channels of a pixel occupy contiguous DRAM addresses, so a single 128-byte cache-line fetch serves coalesced reads across channels, whereas `NCHW` separates channel elements by $H \times W$ strides.
+
+> [!interview]
+> **Why does PyTorch's `nn.Conv2d` implement cross-correlation instead of mathematical convolution?**  
+> Mathematical convolution flips the kernel horizontally and vertically ($I(i-m, j-n)K(m,n)$) to preserve commutativity. In neural networks, kernels are learned via gradient descent, so skipping the flip saves compute while learning the exact flipped weights $K(-m, -n)$ automatically.
+
+> [!interview]
+> **When does explicit `im2col` + GEMM become memory-bandwidth bound instead of compute bound?**  
+> `im2col` materializes an unrolled matrix of size $(C_{in} K^2) \times (H_{out} W_{out})$ in DRAM, capping operational intensity at roughly $C_{out} / \text{sizeof(float)}$. When $C_{out}$ is small (early stem layers) or $K = 1$ (where unfolding is pure overhead), memory traffic dominates and Winograd or direct $1 \times 1$ GEMM is preferred.
+
+---
+
+> [!cheatsheet] Images as Tensors, Convolutions & Kernels — Master Cheat Sheet
+> ### 1. Tensor Strides & Hardware Layouts
+> - **`NCHW` (PyTorch default):** $\mathbf{s} = (CHW, HW, W, 1)$; consecutive addresses hold horizontal neighbors in the same channel.
+> - **`NHWC` (Channels-Last):** $\mathbf{s} = (HWC, WC, C, 1)$; consecutive addresses hold all channels at pixel $(h, w)$ for coalesced Tensor Core MMA loads.
+> - **Parameter Count:** $\text{Params} = C_{out} \cdot (C_{in} \cdot K_h \cdot K_w + 1)$ (with bias).
+>
+> ### 2. Operators & `im2col` GEMM
+> - **Cross-Correlation (`nn.Conv2d`):** Slides kernel without $180^\circ$ flip; equivariant to translation ($\Phi(T_{\mathbf{v}} I) = T_{\mathbf{v}} \Phi(I)$).
+> - **`im2col` Matrix Shape:** Input unfolds to $(C_{in} K_h K_w) \times (H_{out} W_{out})$; weights reshape to $C_{out} \times (C_{in} K_h K_w)$.
+>
+> ### 3. Production Convolution Checklist
+> - [ ] Convert vision backbones to `torch.channels_last` (`NHWC`) with FP16/BF16 AMP for Tensor Core throughput
+> - [ ] Pad channel counts to multiples of 8 or 16 on Ampere/Hopper GPUs to avoid unaligned MMA tiles
+> - [ ] Call `.contiguous()` after spatial slicing before `.view()` or custom kernel dispatch
+
+## Check your understanding
+
+### Manual Strided Convolution Calculation
 Consider a 1-channel $4 \times 4$ input matrix $X$ and a $3 \times 3$ kernel $K$:
 
 $$X = \begin{bmatrix} 1 & 2 & 0 & 1 \\ 0 & 1 & 3 & 2 \\ 2 & 0 & 1 & 1 \\ 1 & 2 & 0 & 3 \end{bmatrix}, \quad K = \begin{bmatrix} 1 & 0 & -1 \\ 1 & 0 & -1 \\ 1 & 0 & -1 \end{bmatrix}$$
@@ -997,23 +1062,6 @@ $$K \star P = \sum(\text{col}_0) - \sum(\text{col}_2)$$
 $$Y = \begin{bmatrix} -1 & -1 \\ -1 & -3 \end{bmatrix}$$
 
 </details>
-
----
-
-> [!cheatsheet] Images as Tensors, Convolutions & Kernels — Master Cheat Sheet
-> ### 1. Tensor Strides & Hardware Layouts
-> - **`NCHW` (PyTorch default):** $\mathbf{s} = (CHW, HW, W, 1)$; consecutive addresses hold horizontal neighbors in the same channel.
-> - **`NHWC` (Channels-Last):** $\mathbf{s} = (HWC, WC, C, 1)$; consecutive addresses hold all channels at pixel $(h, w)$ for coalesced Tensor Core MMA loads.
-> - **Parameter Count:** $\text{Params} = C_{out} \cdot (C_{in} \cdot K_h \cdot K_w + 1)$ (with bias).
->
-> ### 2. Operators & `im2col` GEMM
-> - **Cross-Correlation (`nn.Conv2d`):** Slides kernel without $180^\circ$ flip; equivariant to translation ($\Phi(T_{\mathbf{v}} I) = T_{\mathbf{v}} \Phi(I)$).
-> - **`im2col` Matrix Shape:** Input unfolds to $(C_{in} K_h K_w) \times (H_{out} W_{out})$; weights reshape to $C_{out} \times (C_{in} K_h K_w)$.
->
-> ### 3. Production Convolution Checklist
-> - [ ] Convert vision backbones to `torch.channels_last` (`NHWC`) with FP16/BF16 AMP for Tensor Core throughput
-> - [ ] Pad channel counts to multiples of 8 or 16 on Ampere/Hopper GPUs to avoid unaligned MMA tiles
-> - [ ] Call `.contiguous()` after spatial slicing before `.view()` or custom kernel dispatch
 
 ---
 
@@ -1072,22 +1120,6 @@ y_gemm = im2col_gemm(image, edge_k)
 assert y_direct == y_gemm
 print("Direct & im2col GEMM match:", y_direct)
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **Why does `NHWC` (channels-last) outperform `NCHW` on modern GPU Tensor Cores?**  
-> Tensor Cores execute matrix-multiply-accumulate (`MMA`) tiles that reduce across input channels $C_{in}$ at each spatial coordinate. In `NHWC`, all channels of a pixel occupy contiguous DRAM addresses, so a single 128-byte cache-line fetch serves coalesced reads across channels, whereas `NCHW` separates channel elements by $H \times W$ strides.
-
-> [!interview]
-> **Why does PyTorch's `nn.Conv2d` implement cross-correlation instead of mathematical convolution?**  
-> Mathematical convolution flips the kernel horizontally and vertically ($I(i-m, j-n)K(m,n)$) to preserve commutativity. In neural networks, kernels are learned via gradient descent, so skipping the flip saves compute while learning the exact flipped weights $K(-m, -n)$ automatically.
-
-> [!interview]
-> **When does explicit `im2col` + GEMM become memory-bandwidth bound instead of compute bound?**  
-> `im2col` materializes an unrolled matrix of size $(C_{in} K^2) \times (H_{out} W_{out})$ in DRAM, capping operational intensity at roughly $C_{out} / \text{sizeof(float)}$. When $C_{out}$ is small (early stem layers) or $K = 1$ (where unfolding is pure overhead), memory traffic dominates and Winograd or direct $1 \times 1$ GEMM is preferred.
 
 ---
 

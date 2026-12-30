@@ -270,11 +270,14 @@ Calling `.detach()` strips the `grad_fn` pointer, freeing the backward computati
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The Catastrophe: Axiom Alpha \$6.8M Quantitative Flash Crash
+### The \$6.84M Quantitative Flash Crash
 
-**Company:** Axiom Alpha Partners (High-Frequency Quantitative Hedge Fund)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** High-Frequency Quantitative Trading Platform  
 **Date:** March 18, 2024  
 **Impact:** \$6,840,000 in liquidated futures contracts, automated risk trigger shutdown, 14 trading pairs disabled.
 
@@ -296,7 +299,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-Axiom Alpha deployed a multi-layer Vanilla RNN to forecast microsecond order book volatility. The model unrolled over sequences of $T = 256$ order book snapshots.
+the trading platform deployed a multi-layer Vanilla RNN to forecast microsecond order book volatility. The model unrolled over sequences of $T = 256$ order book snapshots.
 
 During an unexpected macroeconomic announcement, market volatility spiked by $800\%$. The sequential updates contained massive input feature deviations ($\mathbf{x}_t \gg 10$). 
 

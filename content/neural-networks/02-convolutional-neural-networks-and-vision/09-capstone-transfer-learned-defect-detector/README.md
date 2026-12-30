@@ -124,23 +124,29 @@ $$\eta_l = \eta_{\text{base}} \cdot \gamma^{L - l}, \quad \text{where } \gamma =
 
 ## 2. Complete Production-Grade Implementation
 
-Below is a complete, self-contained PyTorch implementation featuring:
-1. A dual-head architecture (`DualHeadDefectNet`) with a ResNet backbone, lateral skip connections, and classification + segmentation heads.
-2. A unified multi-task loss function combining Focal Loss, BCE, and Soft Dice.
-3. Training and validation pipeline tracking binary classification F1-Score, Area Under the ROC Curve (AUROC), and Segmentation Mean Intersection-over-Union (mIoU).
-4. Automated model export to ONNX with dynamic batch axes and verification.
+Below is a complete, self-contained PyTorch implementation (requiring `torch`, `torchvision`, `numpy`, `onnx`, and `onnxruntime`) featuring:
+1. A dual-head architecture (`DualHeadDefectNet`) built on a pretrained `torchvision.models.resnet18` backbone with lateral skip connections and classification + segmentation heads.
+2. A two-phase transfer-learning workflow: Phase 1 freezes the backbone (including BatchNorm stats) to warm up the random heads, and Phase 2 fine-tunes with discriminative learning rates (`1e-5` early backbone, `1e-4` deep backbone, `1e-3` heads).
+3. Training on a dedicated training split and evaluation on independent held-out inspection images (accuracy, F1-score, and mask IoU).
+4. Automated ONNX export and numerical parity verification (`np.allclose` and max absolute difference) between PyTorch and ONNX Runtime predictions.
 
 ```python
 """
 Industrial Visual Quality Inspection and Defect Localization Pipeline.
-Dual-head architecture: Binary Defect Classifier + Dense Pixel Segmentation Decoder.
+Dual-head architecture: Pretrained ResNet-18 Backbone + Binary Classifier + Segmentation Decoder.
+Dependencies: torch, torchvision, numpy, onnx, onnxruntime
 """
 
 import os
+import numpy as np
+import onnx
+import onnxruntime as ort
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import Tuple, Dict
+from torch.utils.data import DataLoader, TensorDataset
+from torchvision.models import ResNet18_Weights, resnet18
+from typing import Dict, Tuple
 
 
 # --- 1. Architectural Building Blocks ---
@@ -177,93 +183,89 @@ class DecoderStage(nn.Module):
         return self.conv(combined)
 
 
-class SyntheticResNetBackbone(nn.Module):
+class PretrainedResNet18Backbone(nn.Module):
     """
-    Self-contained multi-scale feature extractor representing a 4-stage convolutional backbone.
-    Emits feature maps at scales: C1 (1/2), C2 (1/4), C3 (1/8), C4 (1/16).
+    Pretrained ResNet-18 multi-scale feature extractor.
+    Emits feature maps at scales: x0 (1/2, 64ch), c1 (1/4, 64ch), c2 (1/8, 128ch),
+    c3 (1/16, 256ch), c4 (1/32, 512ch).
     """
-    def __init__(self, in_channels: int = 3, base_dim: int = 32):
+    def __init__(self, pretrained: bool = True):
         super().__init__()
-        # Stem: Output scale 1/2
-        self.stem = nn.Sequential(
-            nn.Conv2d(in_channels, base_dim, kernel_size=7, stride=2, padding=3, bias=False),
-            nn.BatchNorm2d(base_dim),
-            nn.ReLU(inplace=True)
-        )
-        # Stage 1: Scale 1/2
-        self.stage1 = ConvBlock(base_dim, base_dim)
-        # Stage 2: Scale 1/4
-        self.stage2 = nn.Sequential(
-            nn.MaxPool2d(2),
-            ConvBlock(base_dim, base_dim * 2)
-        )
-        # Stage 3: Scale 1/8
-        self.stage3 = nn.Sequential(
-            nn.MaxPool2d(2),
-            ConvBlock(base_dim * 2, base_dim * 4)
-        )
-        # Stage 4: Scale 1/16
-        self.stage4 = nn.Sequential(
-            nn.MaxPool2d(2),
-            ConvBlock(base_dim * 4, base_dim * 8)
-        )
+        weights = ResNet18_Weights.DEFAULT if pretrained else None
+        try:
+            encoder = resnet18(weights=weights)
+        except Exception as exc:
+            print(f"[Warn] Could not download pretrained weights ({exc}); using random init.")
+            encoder = resnet18(weights=None)
 
-    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        c1 = self.stage1(self.stem(x))  # [B, 32, H/2, W/2]
-        c2 = self.stage2(c1)            # [B, 64, H/4, W/4]
-        c3 = self.stage3(c2)            # [B, 128, H/8, W/8]
-        c4 = self.stage4(c3)            # [B, 256, H/16, W/16]
-        return c1, c2, c3, c4
+        self.conv1 = encoder.conv1
+        self.bn1 = encoder.bn1
+        self.relu = encoder.relu
+        self.maxpool = encoder.maxpool
+        self.layer1 = encoder.layer1
+        self.layer2 = encoder.layer2
+        self.layer3 = encoder.layer3
+        self.layer4 = encoder.layer4
+
+    def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        x0 = self.relu(self.bn1(self.conv1(x)))  # [B, 64, H/2, W/2]
+        c1 = self.layer1(self.maxpool(x0))        # [B, 64, H/4, W/4]
+        c2 = self.layer2(c1)                      # [B, 128, H/8, W/8]
+        c3 = self.layer3(c2)                      # [B, 256, H/16, W/16]
+        c4 = self.layer4(c3)                      # [B, 512, H/32, W/32]
+        return x0, c1, c2, c3, c4
 
 
 class DualHeadDefectNet(nn.Module):
     """
     Unified Multi-Task Inspection Network:
-    - Shared Backbone: Extracts hierarchical visual features.
+    - Shared Backbone: Pretrained ResNet-18 extracting hierarchical visual features.
     - Head 1 (Global Cls): Predicts binary defect logit via GAP and MLP.
     - Head 2 (Dense Seg): Reconstructs full-resolution mask logits via lateral skip decoders.
     """
-    def __init__(self, in_channels: int = 3, base_dim: int = 32):
+    def __init__(self, pretrained: bool = True):
         super().__init__()
-        self.backbone = SyntheticResNetBackbone(in_channels, base_dim)
-        
+        self.backbone = PretrainedResNet18Backbone(pretrained=pretrained)
+
         # --- Head 1: Binary Classification ---
         self.global_pool = nn.AdaptiveAvgPool2d((1, 1))
         self.cls_head = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(base_dim * 8, base_dim * 2),
-            nn.BatchNorm1d(base_dim * 2),
+            nn.Linear(512, 128),
+            nn.BatchNorm1d(128),
             nn.ReLU(inplace=True),
             nn.Dropout(0.3),
-            nn.Linear(base_dim * 2, 1)  # Unnormalized logit
+            nn.Linear(128, 1)  # Unnormalized logit
         )
 
         # --- Head 2: Pixel Segmentation Decoder ---
-        self.dec3 = DecoderStage(in_channels=base_dim * 8, skip_channels=base_dim * 4, out_channels=base_dim * 4)
-        self.dec2 = DecoderStage(in_channels=base_dim * 4, skip_channels=base_dim * 2, out_channels=base_dim * 2)
-        self.dec1 = DecoderStage(in_channels=base_dim * 2, skip_channels=base_dim, out_channels=base_dim)
-        
+        self.dec3 = DecoderStage(in_channels=512, skip_channels=256, out_channels=256)
+        self.dec2 = DecoderStage(in_channels=256, skip_channels=128, out_channels=128)
+        self.dec1 = DecoderStage(in_channels=128, skip_channels=64, out_channels=64)
+        self.dec0 = DecoderStage(in_channels=64, skip_channels=64, out_channels=32)
+
         # Final upsampling to original input resolution
         self.final_up = nn.Sequential(
             nn.Upsample(scale_factor=2, mode="bilinear", align_corners=True),
-            nn.Conv2d(base_dim, base_dim // 2, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(base_dim // 2),
+            nn.Conv2d(32, 16, kernel_size=3, padding=1, bias=False),
+            nn.BatchNorm2d(16),
             nn.ReLU(inplace=True),
-            nn.Conv2d(base_dim // 2, 1, kernel_size=1)  # Unnormalized mask logit
+            nn.Conv2d(16, 1, kernel_size=1)  # Unnormalized mask logit
         )
 
     def forward(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
-        c1, c2, c3, c4 = self.backbone(x)
-        
+        x0, c1, c2, c3, c4 = self.backbone(x)
+
         # Branch 1: Classification Logit
         cls_logits = self.cls_head(self.global_pool(c4))
-        
+
         # Branch 2: Dense Segmentation Logits
         d3 = self.dec3(c4, c3)
         d2 = self.dec2(d3, c2)
         d1 = self.dec1(d2, c1)
-        seg_logits = self.final_up(d1)
-        
+        d0 = self.dec0(d1, x0)
+        seg_logits = self.final_up(d0)
+
         return cls_logits, seg_logits
 
 
@@ -315,100 +317,196 @@ class MultiTaskDefectLoss(nn.Module):
         return {"total": total_loss, "cls": l_cls, "seg": l_seg}
 
 
-# --- 3. End-to-End Synthetic Pipeline & ONNX Verification ---
+# --- 3. Transfer Learning Workflow, Held-Out Evaluation & ONNX Parity Verification ---
 
-def generate_synthetic_industrial_batch(batch_size: int = 8, img_size: int = 128) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Generates synthetic sheet metal images with scratch/inclusion defects."""
-    # Textured base metal surface (uniform noise + gradient)
-    images = torch.rand(batch_size, 3, img_size, img_size) * 0.4 + 0.3
-    cls_labels = torch.zeros(batch_size, 1)
-    seg_masks = torch.zeros(batch_size, 1, img_size, img_size)
-    
-    # 50% defective samples in the training batch
-    for i in range(batch_size // 2):
+def generate_synthetic_industrial_dataset(
+    num_samples: int = 64,
+    img_size: int = 128,
+    seed: int = 42,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Generates independent synthetic sheet metal images with scratch/inclusion defects."""
+    gen = torch.Generator().manual_seed(seed)
+    images = torch.rand(num_samples, 3, img_size, img_size, generator=gen) * 0.4 + 0.3
+    cls_labels = torch.zeros(num_samples, 1)
+    seg_masks = torch.zeros(num_samples, 1, img_size, img_size)
+
+    # 50% defective samples
+    for i in range(num_samples // 2):
         cls_labels[i] = 1.0
-        # Paint scratch defect: bright thin diagonal stroke
-        y0, x0 = torch.randint(20, img_size - 40, (2,)).tolist()
-        length = torch.randint(15, 30, (1,)).item()
+        y0 = int(torch.randint(20, img_size - 40, (1,), generator=gen).item())
+        x0 = int(torch.randint(20, img_size - 40, (1,), generator=gen).item())
+        length = int(torch.randint(15, 30, (1,), generator=gen).item())
         for offset in range(length):
             seg_masks[i, 0, y0 + offset, x0 + offset] = 1.0
-            images[i, :, y0 + offset, x0 + offset] = 0.95  # Severe reflection / scratch
-            
-    return images, cls_labels, seg_masks
+            images[i, :, y0 + offset, x0 + offset] = 0.95  # Bright surface scratch
+
+    # Shuffle deterministically so defective and nominal samples are mixed
+    perm = torch.randperm(num_samples, generator=gen)
+    return images[perm], cls_labels[perm], seg_masks[perm]
+
+
+def evaluate_held_out(
+    model: DualHeadDefectNet,
+    eval_imgs: torch.Tensor,
+    eval_cls: torch.Tensor,
+    eval_seg: torch.Tensor,
+    device: torch.device,
+) -> Dict[str, float]:
+    """Evaluates classification accuracy, F1, and segmentation IoU on unseen held-out images."""
+    model.eval()
+    with torch.no_grad():
+        pred_cls, pred_seg = model(eval_imgs.to(device))
+        cls_probs = torch.sigmoid(pred_cls).cpu()
+        cls_preds = (cls_probs >= 0.5).float()
+
+        tp = ((cls_preds == 1.0) & (eval_cls == 1.0)).sum().item()
+        fp = ((cls_preds == 1.0) & (eval_cls == 0.0)).sum().item()
+        fn = ((cls_preds == 0.0) & (eval_cls == 1.0)).sum().item()
+        cls_acc = (cls_preds == eval_cls).float().mean().item()
+        f1 = (2.0 * tp) / max(2.0 * tp + fp + fn, 1e-6)
+
+        seg_preds = (torch.sigmoid(pred_seg).cpu() >= 0.5).float()
+        intersection = (seg_preds * eval_seg).sum().item()
+        union = seg_preds.sum().item() + eval_seg.sum().item() - intersection
+        iou = (intersection + 1e-6) / (union + 1e-6)
+
+    return {"cls_acc": cls_acc, "f1": f1, "iou": iou}
 
 
 if __name__ == "__main__":
     torch.manual_seed(42)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"[Init] Initializing Quality Inspection System on {device}...")
+    print(f"[Init] Initializing Pretrained Quality Inspection System on {device}...")
 
-    # 1. Instantiate Multi-Task Architecture
-    model = DualHeadDefectNet(in_channels=3, base_dim=16).to(device)
+    # 1. Create disjoint training and held-out evaluation datasets
+    train_imgs, train_cls, train_seg = generate_synthetic_industrial_dataset(num_samples=64, img_size=128, seed=42)
+    eval_imgs, eval_cls, eval_seg = generate_synthetic_industrial_dataset(num_samples=32, img_size=128, seed=999)
+    train_loader = DataLoader(TensorDataset(train_imgs, train_cls, train_seg), batch_size=8, shuffle=True)
+
+    model = DualHeadDefectNet(pretrained=True).to(device)
     criterion = MultiTaskDefectLoss(cls_weight=1.0, seg_weight=2.0)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
 
-    # 2. Simulate 5 Training Steps
-    model.train()
-    print("[Train] Executing multi-task training iterations...")
-    for step in range(1, 6):
-        imgs, targets_cls, targets_seg = generate_synthetic_industrial_batch(batch_size=4, img_size=128)
-        imgs, targets_cls, targets_seg = imgs.to(device), targets_cls.to(device), targets_seg.to(device)
+    # 2. Phase 1: Linear Probing / Head Warmup (freeze pretrained backbone & BatchNorm stats)
+    for param in model.backbone.parameters():
+        param.requires_grad = False
 
-        optimizer.zero_grad(set_to_none=True)
-        pred_cls, pred_seg = model(imgs)
-        
-        losses = criterion(pred_cls, pred_seg, targets_cls, targets_seg)
-        losses["total"].backward()
-        optimizer.step()
-        
-        # Calculate training metrics
-        with torch.no_grad():
-            cls_acc = ((torch.sigmoid(pred_cls) > 0.5) == targets_cls).float().mean().item()
-            seg_pred_binary = (torch.sigmoid(pred_seg) > 0.5).float()
-            intersection = (seg_pred_binary * targets_seg).sum().item()
-            union = seg_pred_binary.sum().item() + targets_seg.sum().item() - intersection
-            iou = (intersection + 1e-6) / (union + 1e-6)
-
-        print(f"  Step {step} | Total Loss: {losses['total'].item():.4f} | "
-              f"Cls Loss: {losses['cls'].item():.4f} | Seg Loss: {losses['seg'].item():.4f} | "
-              f"Cls Acc: {cls_acc*100:.1f}% | Mask IoU: {iou:.4f}")
-
-    # 3. Export to ONNX for High-Throughput Edge Deployment
-    print("[Export] Validating ONNX Runtime deployment compatibility...")
-    model.eval()
-    dummy_input = torch.randn(1, 3, 128, 128, device=device)
-    onnx_path = "defect_inspector_v1.onnx"
-    
-    torch.onnx.export(
-        model,
-        dummy_input,
-        onnx_path,
-        export_params=True,
-        opset_version=14,
-        do_constant_folding=True,
-        input_names=["input_image"],
-        output_names=["defect_cls_logit", "defect_mask_logit"],
-        dynamic_axes={
-            "input_image": {0: "batch_size"},
-            "defect_cls_logit": {0: "batch_size"},
-            "defect_mask_logit": {0: "batch_size"}
-        }
+    head_params = (
+        list(model.cls_head.parameters())
+        + list(model.dec3.parameters())
+        + list(model.dec2.parameters())
+        + list(model.dec1.parameters())
+        + list(model.dec0.parameters())
+        + list(model.final_up.parameters())
     )
-    assert os.path.exists(onnx_path), "ONNX export failed to write file."
-    onnx_size_kb = os.path.getsize(onnx_path) / 1024
-    print(f"[Success] Exported ONNX artifact: {onnx_path} ({onnx_size_kb:.2f} KB).")
-    
-    # Clean up temporary artifact
-    if os.path.exists(onnx_path):
-        os.remove(onnx_path)
-    print("[Complete] Industrial Defect Inspection Pipeline verified end-to-end.")
+    warmup_optimizer = torch.optim.AdamW(head_params, lr=1e-3, weight_decay=1e-4)
+
+    print("[Phase 1] Warming up task heads with frozen pretrained backbone...")
+    for epoch in range(1, 4):
+        model.train()
+        model.backbone.eval()  # FrozenBN: preserve ImageNet running stats
+        epoch_loss = 0.0
+        for imgs, targets_cls, targets_seg in train_loader:
+            imgs, targets_cls, targets_seg = imgs.to(device), targets_cls.to(device), targets_seg.to(device)
+            warmup_optimizer.zero_grad(set_to_none=True)
+            pred_cls, pred_seg = model(imgs)
+            losses = criterion(pred_cls, pred_seg, targets_cls, targets_seg)
+            losses["total"].backward()
+            warmup_optimizer.step()
+            epoch_loss += losses["total"].item()
+        print(f"  Warmup Epoch {epoch}/3 | Mean Loss: {epoch_loss / len(train_loader):.4f}")
+
+    # 3. Phase 2: Discriminative-LR Fine-Tuning across backbone stages & heads
+    for param in model.backbone.parameters():
+        param.requires_grad = True
+
+    finetune_optimizer = torch.optim.AdamW(
+        [
+            {"params": list(model.backbone.conv1.parameters()) + list(model.backbone.bn1.parameters())
+             + list(model.backbone.layer1.parameters()) + list(model.backbone.layer2.parameters()), "lr": 1e-5},
+            {"params": list(model.backbone.layer3.parameters()) + list(model.backbone.layer4.parameters()), "lr": 1e-4},
+            {"params": head_params, "lr": 1e-3},
+        ],
+        weight_decay=1e-4,
+    )
+
+    print("[Phase 2] Fine-tuning with discriminative learning rates...")
+    for epoch in range(1, 6):
+        model.train()
+        epoch_loss = 0.0
+        for imgs, targets_cls, targets_seg in train_loader:
+            imgs, targets_cls, targets_seg = imgs.to(device), targets_cls.to(device), targets_seg.to(device)
+            finetune_optimizer.zero_grad(set_to_none=True)
+            pred_cls, pred_seg = model(imgs)
+            losses = criterion(pred_cls, pred_seg, targets_cls, targets_seg)
+            losses["total"].backward()
+            finetune_optimizer.step()
+            epoch_loss += losses["total"].item()
+        print(f"  Fine-Tune Epoch {epoch}/5 | Mean Loss: {epoch_loss / len(train_loader):.4f}")
+
+    # 4. Held-Out Evaluation on Unseen Inspection Images
+    metrics = evaluate_held_out(model, eval_imgs, eval_cls, eval_seg, device)
+    print(f"[Eval] Held-out (N={len(eval_imgs)}) | Cls Acc: {metrics['cls_acc']*100:.1f}% | "
+          f"F1: {metrics['f1']:.4f} | Mask IoU: {metrics['iou']:.4f}")
+
+    # 5. Export to ONNX & Verify Numerical Parity against PyTorch
+    print("[Export] Exporting to ONNX and verifying numerical parity...")
+    model.eval()
+    sample_batch = eval_imgs[:4].to(device)
+    onnx_path = "defect_inspector_v1.onnx"
+
+    try:
+        torch.onnx.export(
+            model,
+            sample_batch,
+            onnx_path,
+            export_params=True,
+            opset_version=14,
+            do_constant_folding=True,
+            input_names=["input_image"],
+            output_names=["defect_cls_logit", "defect_mask_logit"],
+            dynamic_axes={
+                "input_image": {0: "batch_size"},
+                "defect_cls_logit": {0: "batch_size"},
+                "defect_mask_logit": {0: "batch_size"},
+            },
+        )
+        onnx_model = onnx.load(onnx_path)
+        onnx.checker.check_model(onnx_model)
+        onnx_size_kb = os.path.getsize(onnx_path) / 1024
+        print(f"[Success] Validated ONNX artifact: {onnx_path} ({onnx_size_kb:.2f} KB).")
+
+        with torch.no_grad():
+            pt_cls, pt_seg = model(sample_batch)
+            pt_cls_np = pt_cls.cpu().numpy()
+            pt_seg_np = pt_seg.cpu().numpy()
+
+        ort_session = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+        ort_cls_np, ort_seg_np = ort_session.run(None, {"input_image": sample_batch.cpu().numpy()})
+
+        cls_max_diff = float(np.max(np.abs(pt_cls_np - ort_cls_np)))
+        seg_max_diff = float(np.max(np.abs(pt_seg_np - ort_seg_np)))
+        print(f"[Parity] Max abs diff -> Cls: {cls_max_diff:.2e} | Seg: {seg_max_diff:.2e}")
+
+        assert np.allclose(pt_cls_np, ort_cls_np, rtol=1e-4, atol=1e-5), (
+            f"Classification ONNX parity mismatch: max_diff={cls_max_diff}"
+        )
+        assert np.allclose(pt_seg_np, ort_seg_np, rtol=1e-4, atol=1e-5), (
+            f"Segmentation ONNX parity mismatch: max_diff={seg_max_diff}"
+        )
+        print("[Complete] PyTorch vs. ONNX Runtime numerical parity verified.")
+    finally:
+        if os.path.exists(onnx_path):
+            os.remove(onnx_path)
 ```
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
 ### The \$2.4M Automotive Body Panel False-Positive Avalanche
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 **Step 1: Illumination Shift at Inspection**
 

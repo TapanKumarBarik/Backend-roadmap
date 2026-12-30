@@ -298,9 +298,12 @@ KL Weight beta
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$3.1M Autonomous Vehicle Synthetic Sensor Pipeline Collapse
+### The \$3.15M Autonomous Vehicle Synthetic Sensor Pipeline Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 An autonomous vehicle (AV) company operating a fleet of Level 4 robotaxis built a cloud simulation pipeline to stress-test their perception stack on rare, high-risk edge cases (e.g., sudden pedestrian incursions, jaywalkers obscured by fog, construction barricades).

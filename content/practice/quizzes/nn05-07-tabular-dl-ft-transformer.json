@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "They map each category ID into a dense low-dimensional vector R^D, avoiding 50,000-dim sparse blowup and capturing semantic similarity between categories"
+          "text": "They convert categoricals into image patches"
         },
         {
           "id": "b",
-          "text": "They delete rare categories from the dataset"
+          "text": "They map each category ID into a dense low-dimensional vector R^D, avoiding 50,000-dim sparse blowup and capturing semantic similarity between categories"
         },
         {
           "id": "c",
-          "text": "They sort categories alphabetically"
+          "text": "They delete rare categories from the dataset"
         },
         {
           "id": "d",
-          "text": "They convert categoricals into image patches"
+          "text": "They sort categories alphabetically"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "One-hot encoding creates ultra-sparse, orthogonal 50,000-dim vectors; entity embeddings (nn.Embedding(K, D)) learn dense D-dim representations where related entities cluster together."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "By multiplying the scalar by a feature-specific weight vector and adding a feature-specific bias: t_j = b_j + x_j * w_j"
-        },
-        {
-          "id": "b",
-          "text": "By rounding x_j to an integer and looking up an embedding table"
-        },
-        {
-          "id": "c",
           "text": "By concatenating all numerical features into one token"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "By applying a 2D convolution"
+        },
+        {
+          "id": "c",
+          "text": "By multiplying the scalar by a feature-specific weight vector and adding a feature-specific bias: t_j = b_j + x_j * w_j"
+        },
+        {
+          "id": "d",
+          "text": "By rounding x_j to an integer and looking up an embedding table"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Each numerical feature j has its own learnable vector w_j in R^D and bias b_j in R^D, projecting the scalar x_j into a D-dim token."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "(32, 8, 16)"
-        },
-        {
-          "id": "b",
           "text": "(32, 7, 16)"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "(32, 16)"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "(32, 4, 3)"
+        },
+        {
+          "id": "d",
+          "text": "(32, 8, 16)"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Total tokens = 4 numerical + 3 categorical + 1 [CLS] = 8 tokens, each of dimension D = 16, giving shape (32, 8, 16)."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "O(M^2 * D) per row"
+          "text": "O(1)"
         },
         {
           "id": "b",
-          "text": "O(B^2 * D) across rows"
+          "text": "O(M^2 * D) per row"
         },
         {
           "id": "c",
-          "text": "O(M^3)"
+          "text": "O(B^2 * D) across rows"
         },
         {
           "id": "d",
-          "text": "O(1)"
+          "text": "O(M^3)"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Self-attention runs across the M + 1 feature tokens of each row independently, scaling as O(M^2 * D) per sample."
     },
@@ -193,23 +193,23 @@
       "options": [
         {
           "id": "a",
-          "text": "When fusing tabular metadata end-to-end with images, text, or graphs in a multimodal network, or on massive streaming datasets requiring online SGD updates"
-        },
-        {
-          "id": "b",
-          "text": "On a clean 5,000-row CSV with 10 numerical columns and strict 1ms CPU latency"
-        },
-        {
-          "id": "c",
           "text": "When interpretability via single-tree rules is mandatory"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "When zero GPU hardware is available"
+        },
+        {
+          "id": "c",
+          "text": "When fusing tabular metadata end-to-end with images, text, or graphs in a multimodal network, or on massive streaming datasets requiring online SGD updates"
+        },
+        {
+          "id": "d",
+          "text": "On a clean 5,000-row CSV with 10 numerical columns and strict 1ms CPU latency"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "GBDTs excel on small/medium pure tabular CSVs, whereas neural tabular models shine in multimodal end-to-end backprop (e.g., tabular + ViT + GNN) and streaming/continual learning."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "They break smooth-function bias by allowing neural networks to represent sharp, tree-like threshold boundaries along continuous axes"
-        },
-        {
-          "id": "b",
           "text": "They remove all categorical columns"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "They reduce the number of Transformer layers to 0"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "They normalize labels to [-1, 1]"
+        },
+        {
+          "id": "d",
+          "text": "They break smooth-function bias by allowing neural networks to represent sharp, tree-like threshold boundaries along continuous axes"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Gorishniy et al. (2022) showed that encoding continuous scalars into sinusoidal or piecewise-linear bins gives neural networks high-frequency axis-aligned resolution."
     },
@@ -293,23 +293,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Multi-head self-attention dynamically computes pairwise and higher-order feature interactions conditioned on each sample's values"
+          "text": "It uses 1D convolutions across adjacent columns"
         },
         {
           "id": "b",
-          "text": "It computes all 2^M subsets explicitly"
+          "text": "Multi-head self-attention dynamically computes pairwise and higher-order feature interactions conditioned on each sample's values"
         },
         {
           "id": "c",
-          "text": "It processes each feature independently with no cross-feature mixing"
+          "text": "It computes all 2^M subsets explicitly"
         },
         {
           "id": "d",
-          "text": "It uses 1D convolutions across adjacent columns"
+          "text": "It processes each feature independently with no cross-feature mixing"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Treating each column as a token lets self-attention model arbitrary sample-dependent feature interactions regardless of column order."
     },
@@ -339,23 +339,23 @@
       "options": [
         {
           "id": "a",
-          "text": "128"
-        },
-        {
-          "id": "b",
-          "text": "64"
-        },
-        {
-          "id": "c",
           "text": "2,048"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "2,176"
+        },
+        {
+          "id": "c",
+          "text": "128"
+        },
+        {
+          "id": "d",
+          "text": "64"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "4 * 16 = 64 weights + 4 * 16 = 64 biases = 128 numerical tokenizer parameters."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Self-attention across M = 5,000 tokens requires a 5,000 x 5,000 attention matrix per row, causing O(M^2) memory and latency explosion"
-        },
-        {
-          "id": "b",
           "text": "PyTorch nn.Linear only supports up to 1,024 columns"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "GBDTs cannot handle 5,000 columns either"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "5,000 columns cannot fit in float32"
+        },
+        {
+          "id": "d",
+          "text": "Self-attention across M = 5,000 tokens requires a 5,000 x 5,000 attention matrix per row, causing O(M^2) memory and latency explosion"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "O(M^2) attention over 5,000 feature tokens per sample is prohibitive; wide tables require feature grouping/chunking, linear attention, or GBDT/ResNet-like backbones."
     },

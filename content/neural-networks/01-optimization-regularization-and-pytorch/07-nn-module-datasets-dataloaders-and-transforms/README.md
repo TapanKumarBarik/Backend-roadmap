@@ -674,9 +674,12 @@ docker run --gpus all --shm-size=16g my_training_image:latest
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. Constructed Engineering Scenario
 
 ### The \$1,200,000 Cluster Stall: Distributed Training Deadlock via CUDA Context Initialization Before Multiprocessing Fork
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Profile
 - **Environment:** 256-node Slurm supercluster (2,048 NVIDIA A100 80GB SXM4 GPUs) training a 30B parameter multilingual foundation model.

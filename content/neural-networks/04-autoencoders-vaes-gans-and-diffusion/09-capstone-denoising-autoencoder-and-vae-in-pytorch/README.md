@@ -154,9 +154,12 @@ where $P$ is the cycle period in steps, and $R \in (0, 1]$ is the ramp ratio (e.
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$4.2M Satellite Imagery Defect Removal Pipeline Outage
+### The \$4.25M Satellite Imagery Defect Removal Pipeline Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A defense intelligence geospatial platform ingested high-resolution synthetic aperture radar (SAR) and optical satellite imagery covering 400,000 square kilometers daily. Raw satellite downlink feeds suffered from radiation-induced cosmic ray strikes (hot pixels), high-frequency atmospheric thermal turbulence, and sensor blooming.
@@ -613,6 +616,11 @@ if __name__ == "__main__":
     print("[*] Generating Synthetic Shape Dataset (N=2000, 1x28x28)...")
     dataset_tensors = generate_synthetic_image_dataset(n_samples=2000).to(device)
 
+    # Reserve unseen held-out clean images BEFORE training (disjoint 1600 train / 400 test split)
+    train_tensors = dataset_tensors[:1600]
+    test_tensors = dataset_tensors[1600:]
+    print(f"    Split: {len(train_tensors)} train / {len(test_tensors)} unseen held-out test images")
+
     # -------------------------------------------------------------
     # 1. Benchmark Pipeline A: Convolutional Denoising Autoencoder
     # -------------------------------------------------------------
@@ -624,16 +632,16 @@ if __name__ == "__main__":
     corruptor = CompositeCorruptor(gaussian_std=0.25, sp_prob=0.08, mask_prob=0.10)
     optimizer_cdae = optim.AdamW(cdae.parameters(), lr=3e-3, weight_decay=1e-5)
 
-    loader_cdae = torch.utils.data.DataLoader(
-        torch.utils.data.TensorDataset(dataset_tensors), 
-        batch_size=32, 
+    train_loader = torch.utils.data.DataLoader(
+        torch.utils.data.TensorDataset(train_tensors),
+        batch_size=32,
         shuffle=True
     )
 
     cdae.train()
     for epoch in range(12):
         epoch_loss = 0.0
-        for batch_clean, in loader_cdae:
+        for batch_clean, in train_loader:
             batch_noisy = corruptor(batch_clean)
             
             optimizer_cdae.zero_grad(set_to_none=True)
@@ -644,25 +652,34 @@ if __name__ == "__main__":
             epoch_loss += loss.item()
             
         if (epoch + 1) % 4 == 0:
-            print(f"    Epoch {epoch+1:02d}/12 | Mean Log-Cosh Loss: {epoch_loss / len(loader_cdae):.4f}")
+            print(f"    Epoch {epoch+1:02d}/12 | Mean Log-Cosh Loss: {epoch_loss / len(train_loader):.4f}")
 
-    # Evaluate Restoration Fidelity
+    # Evaluate Restoration Fidelity on unseen held-out images across multiple corruption levels
+    corruption_levels = [
+        ("Low", CompositeCorruptor(gaussian_std=0.10, sp_prob=0.02, mask_prob=0.05)),
+        ("Medium", CompositeCorruptor(gaussian_std=0.25, sp_prob=0.08, mask_prob=0.10)),
+        ("High", CompositeCorruptor(gaussian_std=0.45, sp_prob=0.15, mask_prob=0.20)),
+    ]
+
+    print(f"\n[*] CDAE Held-Out Restoration Evaluation ({len(test_tensors)} unseen images):")
     cdae.eval()
     with torch.no_grad():
-        test_clean = dataset_tensors[:50]
-        test_corrupted = corruptor(test_clean)
-        test_restored, _ = cdae(test_corrupted)
-        
-        corrupted_mse = nn.functional.mse_loss(test_corrupted, test_clean).item()
-        restored_mse = nn.functional.mse_loss(test_restored, test_clean).item()
+        for level_name, eval_corruptor in corruption_levels:
+            test_corrupted = eval_corruptor(test_tensors)
+            test_restored, _ = cdae(test_corrupted)
 
-    print(f"\n[*] CDAE Restoration Evaluation:")
-    print(f"    Raw Corrupted Input MSE:  {corrupted_mse:.4f}")
-    print(f"    Restored Output MSE:      {restored_mse:.4f}")
-    print(f"    Denoising Gain Factor:    {corrupted_mse / restored_mse:.2f}x")
+            corrupted_mse = nn.functional.mse_loss(test_corrupted, test_tensors).item()
+            restored_mse = nn.functional.mse_loss(test_restored, test_tensors).item()
+            gain = corrupted_mse / max(restored_mse, 1e-8)
 
-    assert restored_mse < corrupted_mse * 0.40, "CDAE failed to remove at least 60% of noise distortion!"
-    assert not torch.isnan(test_restored).any(), "CDAE output contains NaNs!"
+            print(f"    [{level_name:<6}] Corrupted MSE: {corrupted_mse:.4f} -> "
+                  f"Restored MSE: {restored_mse:.4f} (Gain: {gain:.2f}x)")
+
+            assert not torch.isnan(test_restored).any(), f"CDAE output contains NaNs at {level_name} corruption!"
+            assert restored_mse < corrupted_mse * 0.40, (
+                f"CDAE failed to remove at least 60% of noise distortion at {level_name} corruption!"
+            )
+
     print("    [PASSED] Pipeline A (CDAE) verified: Manifold projection operational.")
 
     # -------------------------------------------------------------
@@ -687,7 +704,7 @@ if __name__ == "__main__":
 
         epoch_rec = 0.0
         epoch_kl = 0.0
-        for batch_x, in loader_cdae:
+        for batch_x, in train_loader:
             optimizer_vae.zero_grad(set_to_none=True)
             x_recon, mu, log_var = beta_vae(batch_x)
             
@@ -699,13 +716,13 @@ if __name__ == "__main__":
             epoch_kl += loss_dict["kl_loss"].item()
 
         if (epoch + 1) % 5 == 0:
-            print(f"    Epoch {epoch+1:02d}/{total_epochs} | Beta: {current_beta:.2f} | Rec: {epoch_rec/len(loader_cdae):.2f} | KL: {epoch_kl/len(loader_cdae):.2f}")
+            print(f"    Epoch {epoch+1:02d}/{total_epochs} | Beta: {current_beta:.2f} | Rec: {epoch_rec/len(train_loader):.2f} | KL: {epoch_kl/len(train_loader):.2f}")
 
-    # Evaluate Generative Capacity
+    # Evaluate Generative Capacity on unseen held-out test images
     beta_vae.eval()
     with torch.no_grad():
         # 1. Active Unit Telemetry
-        eval_x = dataset_tensors[:100]
+        eval_x = test_tensors[:100]
         eval_mu, eval_log_var = beta_vae.encode(eval_x)
         kl_dims = -0.5 * torch.mean(1.0 + eval_log_var - eval_mu.pow(2) - eval_log_var.exp(), dim=0)
         active_units = (kl_dims > 0.1).sum().item()

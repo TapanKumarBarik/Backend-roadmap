@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The product of the induced L2 operator norms (largest singular values) of each transition Jacobian"
+          "text": "The trace of the first weight matrix W_1"
         },
         {
           "id": "b",
-          "text": "The sum of the layer biases"
+          "text": "The product of the induced L2 operator norms (largest singular values) of each transition Jacobian"
         },
         {
           "id": "c",
-          "text": "The minimum eigenvalue of the input covariance matrix"
+          "text": "The sum of the layer biases"
         },
         {
           "id": "d",
-          "text": "The trace of the first weight matrix W_1"
+          "text": "The minimum eigenvalue of the input covariance matrix"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "By the submultiplicative property of induced matrix norms, ||delta_k||_2 <= ||delta_L||_2 * prod ||diag(sigma'(z_l)) W_{l+1}^T||_2, where ||M||_2 is the largest singular value sigma_max(M)."
     },
@@ -85,23 +85,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It only clips biases and ignores weight matrices"
-        },
-        {
-          "id": "b",
-          "text": "It clamps large coordinates while leaving small coordinates unchanged, rotating the gradient vector"
-        },
-        {
-          "id": "c",
           "text": "It sets all negative gradients to zero"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It divides every parameter by the batch size twice"
+        },
+        {
+          "id": "c",
+          "text": "It only clips biases and ignores weight matrices"
+        },
+        {
+          "id": "d",
+          "text": "It clamps large coordinates while leaving small coordinates unchanged, rotating the gradient vector"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Clamping g = [100, 0.1] to [-1, 1] produces [1, 0.1], rotating the direction by nearly 45 degrees. Global L2 clipping multiplies all coordinates by the same scalar, preserving direction."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "[1.0, 1.0]"
-        },
-        {
-          "id": "b",
           "text": "[0.6, 0.8]"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "[3.0, 4.0]"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "[0.3, 0.4]"
+        },
+        {
+          "id": "d",
+          "text": "[1.0, 1.0]"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "||g||_2 = sqrt(3^2 + 4^2) = 5.0. Scaling by c / ||g||_2 = 1.0 / 5.0 = 0.2 yields [0.6, 0.8], which has norm 1.0 and the exact same unit direction."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "clip_grad_norm_ -> scaler.unscale_ -> scaler.step"
-        },
-        {
-          "id": "b",
           "text": "scaler.step -> clip_grad_norm_ -> scaler.unscale_"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "scaler.unscale_ -> clip_grad_norm_ -> scaler.step"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "scaler.update -> clip_grad_norm_ -> loss.backward"
+        },
+        {
+          "id": "d",
+          "text": "clip_grad_norm_ -> scaler.unscale_ -> scaler.step"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "GradScaler multiplies gradients by a large scale factor (e.g., 65536). You must call scaler.unscale_(optimizer) first so clip_grad_norm_ sees the true gradient norm before scaler.step(optimizer)."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The effective norm bound becomes K * c instead of c, and outlier microbatches are clipped unevenly"
-        },
-        {
-          "id": "b",
-          "text": "PyTorch raises a RuntimeError on the second microbatch"
-        },
-        {
-          "id": "c",
           "text": "All gradients are zeroed out after microbatch 1"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The learning rate is multiplied by K"
+        },
+        {
+          "id": "c",
+          "text": "The effective norm bound becomes K * c instead of c, and outlier microbatches are clipped unevenly"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch raises a RuntimeError on the second microbatch"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "By the triangle inequality, summing K individually clipped gradients bounds ||G_tilde||_2 <= K * c rather than c, and distorts the relative weighting of microbatches."
     },
@@ -193,23 +193,23 @@
       "options": [
         {
           "id": "a",
-          "text": "They force all weights W_l to be diagonal"
-        },
-        {
-          "id": "b",
-          "text": "Their Jacobian I + dF/dx_l creates an identity highway for gradients to flow backward"
-        },
-        {
-          "id": "c",
           "text": "They double the learning rate for early layers"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "They replace backpropagation with forward finite differences"
+        },
+        {
+          "id": "c",
+          "text": "They force all weights W_l to be diagonal"
+        },
+        {
+          "id": "d",
+          "text": "Their Jacobian I + dF/dx_l creates an identity highway for gradients to flow backward"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Adding x_l contributes an identity matrix I to the layer Jacobian, preventing repeated multiplication by small Jacobians from collapsing early-layer gradients to zero."
     },
@@ -220,23 +220,23 @@
       "options": [
         {
           "id": "a",
-          "text": "None"
-        },
-        {
-          "id": "b",
-          "text": "The post-clip gradient norm (always <= 1.0)"
-        },
-        {
-          "id": "c",
           "text": "The pre-clip total global norm of the gradients"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "A boolean indicating whether clipping occurred"
+        },
+        {
+          "id": "c",
+          "text": "None"
+        },
+        {
+          "id": "d",
+          "text": "The post-clip gradient norm (always <= 1.0)"
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "clip_grad_norm_ modifies .grad tensors in place and returns the pre-clip total norm, making it ideal for telemetry logging of gradient spikes."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It divides each weight matrix W_l by its largest singular value sigma_max(W_l) via power iteration"
-        },
-        {
-          "id": "b",
-          "text": "It clips gradients after backward() using L1 norm"
-        },
-        {
-          "id": "c",
           "text": "It zeroes out singular values smaller than 0.1"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It converts all weights to FP16"
+        },
+        {
+          "id": "c",
+          "text": "It divides each weight matrix W_l by its largest singular value sigma_max(W_l) via power iteration"
+        },
+        {
+          "id": "d",
+          "text": "It clips gradients after backward() using L1 norm"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Dividing W_l by sigma_max(W_l) enforces ||W_tilde||_2 = 1.0, bounding the Lipschitz constant of each linear layer and preventing gradient norms from growing across layers."
     },
@@ -320,23 +320,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To compute the exact L2 norm of the concatenated full-model gradient vector without allocating a giant flat copy"
-        },
-        {
-          "id": "b",
           "text": "Because PyTorch cannot compute L2 norms on GPU tensors"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "To approximate the L1 norm"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "To ensure biases are weighted more heavily than weights"
+        },
+        {
+          "id": "d",
+          "text": "To compute the exact L2 norm of the concatenated full-model gradient vector without allocating a giant flat copy"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The squared L2 norm of a concatenated vector equals the sum of squared L2 norms of its sub-vectors, avoiding a memory-expensive concatenation."
     },
@@ -347,23 +347,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The learning rate automatically halves"
-        },
-        {
-          "id": "b",
           "text": "Logits overflow to Inf, causing Softmax/loss and backward gradients to become NaN and corrupt optimizer states"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "PyTorch silently casts the tensor to float64"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "The DataLoader drops the batch before forward()"
+        },
+        {
+          "id": "d",
+          "text": "The learning rate automatically halves"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "FP16's maximum representable finite value is ~65,504; exceeding it produces Inf, which propagates into NaN during softmax and backpropagation."
     },
@@ -374,23 +374,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Sigmoid"
-        },
-        {
-          "id": "b",
           "text": "Tanh"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "ReLU"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Softplus"
+        },
+        {
+          "id": "d",
+          "text": "Sigmoid"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "ReLU(z) = max(0, z) has slope 1 for all z > 0, avoiding the saturation decay of sigmoid and tanh in positive regimes."
     },

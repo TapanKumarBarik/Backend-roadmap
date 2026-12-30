@@ -451,6 +451,217 @@
       "next": "genai-foundations"
     },
     {
+      "id": "cv-engineer",
+      "title": "Computer Vision Engineer",
+      "topic": "Deep Learning",
+      "goal": "Master convolutional architectures, residual networks, object detection, semantic segmentation, Vision Transformers (ViT), CLIP multimodal alignment, and quantized ONNX vision deployment.",
+      "audience": "Engineers building visual recognition, inspection, and multimodal vision systems.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "Deep Learning from Scratch (Tracks 00 and 01)",
+        "Comfort with PyTorch tensors, DataLoaders, and training loops"
+      ],
+      "skills": [
+        "Convolutions, Pooling & Receptive Fields",
+        "ResNets, BatchNorm & Transfer Learning",
+        "Object Detection, Segmentation & Grad-CAM",
+        "Vision Transformers (ViT) & CLIP",
+        "Quantized ONNX Vision Serving"
+      ],
+      "steps": [
+        "neural-networks/00-perceptrons-mlps-and-backpropagation",
+        "neural-networks/01-optimization-regularization-and-pytorch",
+        "neural-networks/02-convolutional-neural-networks-and-vision",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/05-vision-transformers-vit-patch-embeddings",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/06-multimodal-contrastive-learning-clip-and-siglip",
+        "neural-networks/06-neural-network-performance-and-deployment"
+      ],
+      "milestone": {
+        "title": "Transfer-Learned & Quantized Vision Service",
+        "description": "Train a defect classifier with a pretrained backbone, inspect Grad-CAM failure modes, export to ONNX, and benchmark INT8 serving latency.",
+        "deliverables": [
+          "Transfer-learned classifier evaluated on held-out test images",
+          "PyTorch vs ONNX numerical parity check",
+          "FP32 vs INT8 accuracy and latency benchmark"
+        ]
+      },
+      "next": "dl-production-engineer"
+    },
+    {
+      "id": "nlp-transformer-engineer",
+      "title": "NLP & Transformer Engineer",
+      "topic": "Deep Learning",
+      "goal": "Progress from recurrent sequence modeling (RNNs, BPTT, LSTMs, GRUs, TCNs) and encoder-decoder attention into self-attention and full Transformer architectures.",
+      "audience": "Engineers building sequence models, text classifiers, taggers, and LLM foundations.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "Deep Learning from Scratch (Tracks 00 and 01)"
+      ],
+      "skills": [
+        "Sequence Masking, Padding & PackedSequence",
+        "RNNs, BPTT, LSTMs & GRUs",
+        "Word Embeddings & Subword Representations",
+        "Bahdanau/Luong Attention & Self-Attention",
+        "Transformer Blocks in PyTorch"
+      ],
+      "steps": [
+        "neural-networks/00-perceptrons-mlps-and-backpropagation",
+        "neural-networks/01-optimization-regularization-and-pytorch",
+        "neural-networks/03-recurrent-networks-and-sequence-models",
+        "genai/02-transformer-architecture"
+      ],
+      "milestone": {
+        "title": "Character LM & Sequence Tagger to Transformer",
+        "description": "Build an autoregressive character LM with Nucleus sampling and a BiLSTM-CRF tagger with valid BIO decoding, then bridge into multi-head Transformer blocks.",
+        "deliverables": [
+          "BiLSTM-CRF tagger enforcing valid BIO start/transition constraints",
+          "Autoregressive sampler comparing temperature, top-k, and top-p",
+          "Mini Transformer block verified on sequence modeling"
+        ]
+      },
+      "next": "genai-foundations"
+    },
+    {
+      "id": "generative-ai-research-foundations",
+      "title": "Generative AI Research Foundations",
+      "topic": "Deep Learning",
+      "goal": "Understand representation learning, manifolds, VAEs (ELBO and reparameterization), VQ-VAE, GAN stability (WGAN-GP), and thermodynamic diffusion (DDPM, DDIM, CFG, Latent Diffusion).",
+      "audience": "Practitioners and researchers learning how modern image and latent generative models work mathematically and in code.",
+      "difficulty": "advanced",
+      "prerequisites": [
+        "Deep Learning from Scratch (Tracks 00 and 01)",
+        "CNN fundamentals (Track 02)"
+      ],
+      "skills": [
+        "Manifold Hypothesis & Denoising Autoencoders",
+        "ELBO, KL Divergence & Reparameterization Trick",
+        "VQ-VAE & Straight-Through Estimators",
+        "WGAN-GP & Adversarial Stability",
+        "DDPM, DDIM, Classifier-Free Guidance & Latent Diffusion"
+      ],
+      "steps": [
+        "neural-networks/00-perceptrons-mlps-and-backpropagation",
+        "neural-networks/01-optimization-regularization-and-pytorch",
+        "neural-networks/02-convolutional-neural-networks-and-vision",
+        "neural-networks/04-autoencoders-vaes-gans-and-diffusion"
+      ],
+      "milestone": {
+        "title": "Denoising Autoencoder & Disentangled Beta-VAE",
+        "description": "Train a convolutional denoising autoencoder on held-out corrupted images and a Beta-VAE with cyclical KL annealing and SLERP latent interpolation.",
+        "deliverables": [
+          "Held-out denoising restoration across multiple noise levels",
+          "Beta-VAE active-unit telemetry and KL annealing curve",
+          "Smooth SLERP manifold traversals"
+        ]
+      },
+      "next": "genai-foundations"
+    },
+    {
+      "id": "graph-machine-learning",
+      "title": "Graph Machine Learning",
+      "topic": "Deep Learning",
+      "goal": "Model relational, molecular, social, and fraud networks using message passing, GCN, GraphSAGE, Graph Attention Networks (GAT), and link prediction.",
+      "audience": "ML engineers working on fraud graphs, recommendations, knowledge graphs, and relational data.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "Deep Learning from Scratch (Tracks 00 and 01)"
+      ],
+      "skills": [
+        "Graph Representations & Adjacency Normalization",
+        "Message Passing Neural Networks (MPNN)",
+        "GCN, GraphSAGE & Graph Attention (GAT)",
+        "Over-Smoothing & Heterophily Mitigation",
+        "Link Prediction & Fraud Graph Calibration"
+      ],
+      "steps": [
+        "neural-networks/00-perceptrons-mlps-and-backpropagation",
+        "neural-networks/01-optimization-regularization-and-pytorch",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/00-graphs-as-ml-data-molecules-social-and-fraud-nets",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/01-message-passing-neural-networks-mpnn",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/02-graph-convolutional-networks-gcn-and-graphsage",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/03-graph-attention-networks-gat",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/04-over-smoothing-heterophily-and-link-prediction",
+        "neural-networks/05-graph-neural-networks-and-vision-transformers/08-capstone-fraud-graph-and-vit-classifier"
+      ],
+      "milestone": {
+        "title": "Calibrated Fraud Graph Classifier",
+        "description": "Train a graph neural network on labeled fraud graphs and evaluate ROC-AUC, PR-AUC, probability calibration, and P50/P95/P99 serving latency.",
+        "deliverables": [
+          "Held-out ROC-AUC, PR-AUC, and Brier calibration report",
+          "Inductive vs transductive split verification",
+          "Distinguished batch vs per-request latency benchmark"
+        ]
+      }
+    },
+    {
+      "id": "dl-production-engineer",
+      "title": "Deep Learning Production Engineer",
+      "topic": "Deep Learning",
+      "goal": "Take trained neural networks to fast, reliable production: AMP mixed precision, torch.compile, DDP, pruning, knowledge distillation, INT8 quantization, ONNX export, and HTTP serving.",
+      "audience": "Backend and ML systems engineers deploying neural networks under strict latency, memory, and cost budgets.",
+      "difficulty": "advanced",
+      "prerequisites": [
+        "Deep Learning from Scratch (Tracks 00 and 01)",
+        "At least one architecture track (Vision or Sequences)"
+      ],
+      "skills": [
+        "AMP Mixed Precision & GradScaler",
+        "torch.compile & PyTorch Profiler",
+        "DDP & Gradient Accumulation",
+        "Pruning, Distillation & INT8 Quantization",
+        "ONNX Serving, Batching & P99 Latency Budgets"
+      ],
+      "steps": [
+        "neural-networks/00-perceptrons-mlps-and-backpropagation",
+        "neural-networks/01-optimization-regularization-and-pytorch",
+        "neural-networks/02-convolutional-neural-networks-and-vision",
+        "neural-networks/06-neural-network-performance-and-deployment"
+      ],
+      "milestone": {
+        "title": "Profiled, Distilled & Quantized ONNX HTTP Service",
+        "description": "Distill a teacher model, quantize to INT8, verify ONNX numerical parity against PyTorch on held-out data, and benchmark an HTTP inference server.",
+        "deliverables": [
+          "Held-out teacher vs student vs INT8 accuracy table",
+          "ONNX numerical parity verification",
+          "End-to-end HTTP service P50/P95/P99 latency benchmark"
+        ]
+      }
+    },
+    {
+      "id": "nn-interview-prep",
+      "title": "Neural Networks Interview Preparation",
+      "topic": "Deep Learning",
+      "goal": "Drill the highest-yield mathematical derivations, debugging scenarios, architecture trade-offs, and production deployment questions across deep learning.",
+      "audience": "Engineers preparing for ML Engineer, Deep Learning, and AI Systems interviews.",
+      "difficulty": "intermediate",
+      "prerequisites": [
+        "Familiarity with Python, NumPy, and PyTorch"
+      ],
+      "skills": [
+        "Backpropagation & Jacobian Gradient Flow",
+        "Initialization, Normalization & Optimizer Trade-offs",
+        "Debugging Dead ReLUs, NaNs & Posterior Collapse",
+        "CNN, Attention, GNN & Diffusion Architecture Choice",
+        "Mixed Precision, Quantization & Latency Math"
+      ],
+      "steps": [
+        "neural-networks/00-perceptrons-mlps-and-backpropagation/06-backpropagation-step-by-step-derivation",
+        "neural-networks/01-optimization-regularization-and-pytorch/00-vanishing-exploding-gradients-and-gradient-clipping",
+        "neural-networks/01-optimization-regularization-and-pytorch/02-normalization-batchnorm-layernorm-and-rmsnorm",
+        "neural-networks/01-optimization-regularization-and-pytorch/03-optimizers-sgd-momentum-rmsprop-adam-adamw",
+        "neural-networks/01-optimization-regularization-and-pytorch/09-debugging-neural-networks-dead-relus-and-nan-losses",
+        "neural-networks/02-convolutional-neural-networks-and-vision/03-resnet-skip-connections-and-highway-gradients",
+        "neural-networks/03-recurrent-networks-and-sequence-models/07-self-attention-bridge-to-transformers",
+        "neural-networks/04-autoencoders-vaes-gans-and-diffusion/02-variational-autoencoders-elbo-and-reparameterization",
+        "neural-networks/06-neural-network-performance-and-deployment/05-post-training-quantization-and-qat-int8",
+        "neural-networks/06-neural-network-performance-and-deployment/07-hardware-aware-architecture-design-and-latency-budgets"
+      ],
+      "milestone": {
+        "title": "Deep Learning Systems & Math Mock Drill",
+        "description": "Complete the Neural Networks PRACTICE workbook and score >=85% across core derivation, debugging, and deployment quizzes."
+      }
+    },
+    {
       "id": "neo4j-knowledge-graphs",
       "title": "Neo4j and Knowledge Graphs",
       "topic": "Graph Databases",

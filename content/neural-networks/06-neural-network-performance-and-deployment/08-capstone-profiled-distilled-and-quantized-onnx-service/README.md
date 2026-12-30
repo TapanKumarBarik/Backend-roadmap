@@ -1,4 +1,4 @@
-# Module 08: Capstone: End-to-End Profiled, Distilled, Quantized ONNX Inference Service
+# Capstone: Profiled, Distilled, and Quantized ONNX Service
 
 <!-- hero: hld -->
 **Track 06: Neural Network Performance & Deployment · Lesson 9 of 9** · Prerequisites: [Track 06 Overview](../README.md), Modules 00–07, and AsyncIO/FastAPI serving basics
@@ -57,9 +57,12 @@ This capstone module synthesizes all preceding disciplines into a single unified
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
-### The \$2.85M Black Friday Ad-Bidding Latency Cascade
+### The \$3.19M Peak-Traffic Ad-Bidding Latency Cascade
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In November 2024, a leading global ad-tech exchange processed real-time ad bidding requests from major demand-side platforms (DSPs). The bidding engine evaluated incoming user context against millions of ad campaigns using a deep click-through rate (CTR) prediction model. The contractual SLA with ad exchanges was strict: **P99 latency $\le 10.0\text{ ms}$**. If a bid response was delayed beyond $10.0\text{ ms}$, the exchange treated the bid as a timeout, discarding the response and forfeiting the ad auction.
 
@@ -138,7 +141,7 @@ sequenceDiagram
 
 ---
 
-## Deep Mathematical Mental Model & Theoretical Foundations
+## How the Optimization Stack Compounds
 
 > [!model]
 > Think of **the end-to-end serving pipeline like an express airport security lane**: distillation shrinks each passenger's luggage from a steamer trunk to a carry-on, INT8 quantization packs it into uniform bins, ONNX fusion merges three checkpoints into one scanner, and `asyncio.to_thread` keeps the ticket counter open while bags are scanned in parallel.
@@ -229,7 +232,32 @@ AsyncIO Event Loop vs Worker Thread Pool:
 
 ---
 
-## Production-Grade Implementation: The Complete End-to-End Pipeline
+## Deliverables, Baseline & Evaluation Rubric
+
+> [!NOTE]
+> **CPU-Compatible Verification:** All stages of this capstone—teacher training, knowledge distillation, ONNX export, dynamic INT8 quantization, `CPUExecutionProvider` inference, and `httpx.ASGITransport` concurrent HTTP benchmarking—run end-to-end on a standard CPU without requiring a CUDA GPU.
+
+### Required Deliverables
+1. **Distilled & Quantized Artifacts:** Trained `HeavyTeacherModel` and `LightweightStudentModel` checkpoints plus validated `fp32` and `int8` ONNX graphs (`onnx.checker.check_model`).
+2. **Baseline Comparison Table:** Held-out test accuracy, parameter count, disk size (KB), peak Python memory, and P50/P95/P99 latency across FP32 Teacher, FP32 Student, FP32 ONNX, and INT8 ONNX.
+3. **Parity & Safety Gate Report:** Zero `NaN`s, top-1 prediction agreement $\ge 98\%$, and cosine similarity $\ge 0.99$ between FP32 ONNX and INT8 ONNX outputs.
+4. **Async Serving & Load Test:** FastAPI `/healthz/ready` + `/v1/predict` using `asyncio.to_thread(...)` with startup warmup and concurrent HTTP benchmark results (direct P99 $< 5\text{ ms}$).
+
+### Evaluation Rubric
+
+| Criterion | Weight | What Strong Work Demonstrates |
+| :--- | :---: | :--- |
+| **Mathematical understanding** | 15% | Correct $T^2$-scaled KL distillation loss, compression ratio math, and quantization trade-offs |
+| **Correct implementation** | 25% | Clean teacher/student architectures, valid ONNX export with dynamic axes, non-blocking `asyncio.to_thread` serving |
+| **Data prep & evaluation** | 20% | Strictly disjoint train/val/test splits, held-out accuracy tracking, and FP32-vs-INT8 parity checks |
+| **Debugging & experimentation** | 15% | Diagnosing cold-start spikes, event-loop blocking, or thread oversubscription (`intra_op_num_threads`) |
+| **Reproducibility** | 10% | Fixed random seeds, deterministic verification script, and clean artifact cleanup |
+| **Performance & engineering** | 10% | Measuring P50/P95/P99 latency, throughput (req/s), disk footprint, and HTTP serialization overhead |
+| **Explanation of results** | 5% | Clear interpretation of accuracy/latency/memory trade-offs across each optimization stage |
+
+---
+
+## End-to-End Implementation
 
 > [!pitfall]
 > **Calling synchronous `ort_session.run()` directly inside an `async def` FastAPI endpoint blocks the entire AsyncIO event loop, serializing all concurrent requests and causing P99 latency cascades.** Always offload inference to a worker thread (`await asyncio.to_thread`) and execute synthetic warmup passes before Kubernetes readiness probes pass.
@@ -252,6 +280,7 @@ Track: Neural Network Performance & Deployment
 import asyncio
 import os
 import time
+import tracemalloc
 from typing import Dict, List, Optional, Tuple
 import numpy as np
 import torch
@@ -259,6 +288,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 import onnx
 import onnxruntime as ort
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+import httpx
 
 
 # =====================================================================
@@ -458,9 +490,104 @@ class ProductionInferenceService:
         return await asyncio.to_thread(self._sync_predict, features)
 
 
+class PredictRequest(BaseModel):
+    features: List[List[float]]
+
+
+def create_inference_app(service: ProductionInferenceService, in_features: int = 128) -> FastAPI:
+    """Builds the FastAPI ASGI service with readiness probe and non-blocking /v1/predict."""
+    app = FastAPI(title="Distilled INT8 ONNX Inference Service")
+    app.state.is_ready = False
+
+    # Pre-warm ONNX Runtime arenas before marking pod ready
+    warmup_input = np.zeros((1, in_features), dtype=np.float32)
+    for _ in range(5):
+        _ = service._sync_predict(warmup_input)
+    app.state.is_ready = True
+
+    @app.get("/healthz/ready")
+    async def ready() -> Dict[str, str]:
+        if not app.state.is_ready:
+            raise HTTPException(status_code=503, detail="Warming up")
+        return {"status": "ready"}
+
+    @app.post("/v1/predict")
+    async def predict(req: PredictRequest) -> Dict[str, object]:
+        arr = np.asarray(req.features, dtype=np.float32)
+        if arr.ndim != 2 or arr.shape[1] != in_features:
+            raise HTTPException(status_code=422, detail=f"Expected shape (B, {in_features}), got {arr.shape}")
+        logits = await service.predict_async(arr)
+        preds = np.argmax(logits, axis=-1).tolist()
+        return {"predictions": preds, "logits": logits.tolist()}
+
+    return app
+
+
 # =====================================================================
 # End-to-End Verification and Benchmark Pipeline
 # =====================================================================
+
+async def _benchmark_async_method(
+    service: ProductionInferenceService,
+    samples: List[np.ndarray],
+) -> Tuple[float, float, float, float]:
+    """Benchmarks direct async method calls (thread-pool offload + ORT compute)."""
+    for s in samples[:5]:
+        _ = await service.predict_async(s)
+
+    latencies_ms: List[float] = []
+
+    async def _call(feat: np.ndarray) -> None:
+        t0 = time.perf_counter()
+        _ = await service.predict_async(feat)
+        latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    t_wall0 = time.perf_counter()
+    await asyncio.gather(*[_call(f) for f in samples])
+    wall_s = time.perf_counter() - t_wall0
+    throughput = len(samples) / max(wall_s, 1e-9)
+
+    return (
+        float(np.percentile(latencies_ms, 50)),
+        float(np.percentile(latencies_ms, 95)),
+        float(np.percentile(latencies_ms, 99)),
+        throughput,
+    )
+
+
+async def _benchmark_http_service(
+    app: FastAPI,
+    payloads: List[Dict[str, List[List[float]]]],
+) -> Tuple[float, float, float, float]:
+    """Benchmarks end-to-end HTTP requests through FastAPI ASGI + JSON + Pydantic + ORT."""
+    transport = httpx.ASGITransport(app=app)
+    latencies_ms: List[float] = []
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        ready_resp = await client.get("/healthz/ready")
+        assert ready_resp.status_code == 200, f"Readiness probe failed: {ready_resp.text}"
+
+        for p in payloads[:5]:
+            _ = await client.post("/v1/predict", json=p)
+
+        async def _post(payload: Dict[str, List[List[float]]]) -> None:
+            t0 = time.perf_counter()
+            resp = await client.post("/v1/predict", json=payload)
+            assert resp.status_code == 200, f"HTTP predict failed: {resp.text}"
+            latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+
+        t_wall0 = time.perf_counter()
+        await asyncio.gather(*[_post(p) for p in payloads])
+        wall_s = time.perf_counter() - t_wall0
+
+    throughput = len(payloads) / max(wall_s, 1e-9)
+    return (
+        float(np.percentile(latencies_ms, 50)),
+        float(np.percentile(latencies_ms, 95)),
+        float(np.percentile(latencies_ms, 99)),
+        throughput,
+    )
+
 
 async def run_capstone_pipeline() -> None:
     """Executes the full Capstone optimization, compilation, and serving suite."""
@@ -473,12 +600,17 @@ async def run_capstone_pipeline() -> None:
 
     in_features = 128
     num_classes = 4
-    num_samples = 1000
 
-    # Synthetic Dataset
-    X = torch.randn(num_samples, in_features)
+    # Held-out Train / Validation / Test Datasets (strictly disjoint splits)
     W_truth = torch.randn(in_features, num_classes)
-    Y = torch.argmax(X @ W_truth, dim=-1)
+    X_train = torch.randn(1000, in_features)
+    Y_train = torch.argmax(X_train @ W_truth, dim=-1)
+
+    X_val = torch.randn(250, in_features)
+    Y_val = torch.argmax(X_val @ W_truth, dim=-1)
+
+    X_test = torch.randn(500, in_features)
+    Y_test = torch.argmax(X_test @ W_truth, dim=-1)
 
     # 1. Instantiate Teacher and Student
     teacher = HeavyTeacherModel(in_features=in_features, hidden_dim=512, num_classes=num_classes)
@@ -487,35 +619,39 @@ async def run_capstone_pipeline() -> None:
     teacher_params = sum(p.numel() for p in teacher.parameters())
     student_params = sum(p.numel() for p in student.parameters())
     print(f"\n[Model Metrics]")
-    print(f"  Teacher Parameters: {teacher_params:,} (FP32 Size: {teacher_params * 4 / 1024:.1f} KB)")
-    print(f"  Student Parameters: {student_params:,} (FP32 Size: {student_params * 4 / 1024:.1f} KB)")
+    print(f"  Teacher Parameters: {teacher_params:,} (FP32 Weights: {teacher_params * 4 / 1024:.1f} KB)")
+    print(f"  Student Parameters: {student_params:,} (FP32 Weights: {student_params * 4 / 1024:.1f} KB)")
     print(f"  Architectural Parameter Reduction: {teacher_params / student_params:.1f}x")
 
-    # 2. Pre-train Teacher
+    # 2. Pre-train Teacher on Train Split; Evaluate on Held-Out Val & Test Splits
     print("\n[Stage 1] Pre-training Heavy Teacher Model...")
     t_opt = torch.optim.Adam(teacher.parameters(), lr=5e-3)
     for _ in range(30):
         t_opt.zero_grad()
-        loss = F.cross_entropy(teacher(X), Y)
+        loss = F.cross_entropy(teacher(X_train), Y_train)
         loss.backward()
         t_opt.step()
 
     teacher.eval()
     with torch.no_grad():
-        t_acc = (torch.argmax(teacher(X), dim=-1) == Y).float().mean().item()
-    print(f"  Teacher Model Trained Accuracy: {t_acc * 100:.1f}%")
+        t_val_acc = (torch.argmax(teacher(X_val), dim=-1) == Y_val).float().mean().item()
+        t_test_acc = (torch.argmax(teacher(X_test), dim=-1) == Y_test).float().mean().item()
+    print(f"  Teacher Held-Out Val Accuracy:  {t_val_acc * 100:.1f}%")
+    print(f"  Teacher Held-Out Test Accuracy: {t_test_acc * 100:.1f}%")
 
-    # 3. Distill into Student
+    # 3. Distill into Student on Train Split; Evaluate on Held-Out Val & Test Splits
     print("\n[Stage 2] Distilling Teacher into Lightweight Student...")
     distiller = KnowledgeDistillationTrainer(teacher, student, temperature=4.0, alpha=0.7, lr=5e-3)
-    for epoch in range(40):
-        total_l, kd_l, ce_l = distiller.train_step(X, Y)
+    for _ in range(40):
+        _ = distiller.train_step(X_train, Y_train)
 
     student.eval()
     with torch.no_grad():
-        s_acc = (torch.argmax(student(X), dim=-1) == Y).float().mean().item()
-    print(f"  Distilled Student Accuracy: {s_acc * 100:.1f}% (Teacher was {t_acc * 100:.1f}%)")
-    assert s_acc >= 0.85, "Distilled student failed to reach target accuracy threshold!"
+        s_val_acc = (torch.argmax(student(X_val), dim=-1) == Y_val).float().mean().item()
+        s_test_acc = (torch.argmax(student(X_test), dim=-1) == Y_test).float().mean().item()
+    print(f"  Distilled Student Held-Out Val Accuracy:  {s_val_acc * 100:.1f}%")
+    print(f"  Distilled Student Held-Out Test Accuracy: {s_test_acc * 100:.1f}% (Teacher Test: {t_test_acc * 100:.1f}%)")
+    assert s_test_acc >= 0.85, f"Distilled student held-out test accuracy too low: {s_test_acc:.3f}"
 
     # 4. Export to ONNX & Quantize
     fp32_onnx_path = "capstone_student_fp32.onnx"
@@ -527,42 +663,66 @@ async def run_capstone_pipeline() -> None:
 
     fp32_size_bytes = os.path.getsize(fp32_onnx_path)
     int8_size_bytes = os.path.getsize(int8_onnx_path)
-    print(f"\n[Storage Metrics]")
-    print(f"  FP32 ONNX Model Size: {fp32_size_bytes / 1024:.2f} KB")
-    print(f"  INT8 ONNX Model Size: {int8_size_bytes / 1024:.2f} KB")
-    print(f"  Binary File Compression: {fp32_size_bytes / int8_size_bytes:.2f}x")
 
-    # 5. Initialize Production Serving Engine
-    print("\n[Stage 3] Deploying Asynchronous Serving Service...")
-    service = ProductionInferenceService(int8_onnx_path)
+    # 5. Explicit FP32 vs INT8 Comparison: Accuracy, Numerical Parity, Latency & Memory
+    print("\n[Stage 3] FP32 ONNX vs INT8 ONNX Audit (Held-Out Test Set, N=500)...")
+    fp32_service = ProductionInferenceService(fp32_onnx_path)
+    int8_service = ProductionInferenceService(int8_onnx_path)
 
-    # 6. Benchmark High-Concurrency Production Traffic
-    print("\n[Stage 4] Simulating 100 Concurrent Async Requests...")
-    test_features = [np.random.randn(1, in_features).astype(np.float32) for _ in range(100)]
+    x_test_np = X_test.numpy().astype(np.float32)
+    y_test_np = Y_test.numpy()
 
-    latencies_ms: List[float] = []
+    tracemalloc.start()
+    fp32_logits = fp32_service._sync_predict(x_test_np)
+    _, fp32_peak_mem = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
 
-    async def _client_request(feat: np.ndarray) -> None:
-        t0 = time.perf_counter()
-        _ = await service.predict_async(feat)
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        latencies_ms.append(elapsed_ms)
+    tracemalloc.start()
+    int8_logits = int8_service._sync_predict(x_test_np)
+    _, int8_peak_mem = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
 
-    # Dispatch 100 concurrent async tasks
-    await asyncio.gather(*[_client_request(f) for f in test_features])
+    assert not np.isnan(int8_logits).any(), "NaN detected in INT8 ONNX outputs!"
 
-    p50_latency = float(np.percentile(latencies_ms, 50))
-    p95_latency = float(np.percentile(latencies_ms, 95))
-    p99_latency = float(np.percentile(latencies_ms, 99))
+    fp32_preds = np.argmax(fp32_logits, axis=-1)
+    int8_preds = np.argmax(int8_logits, axis=-1)
+    fp32_test_acc = float(np.mean(fp32_preds == y_test_np))
+    int8_test_acc = float(np.mean(int8_preds == y_test_np))
 
-    print(f"\n[Production Latency SLA Report]")
-    print(f"  Total Requests Serviced: {len(latencies_ms)}")
-    print(f"  P50 Latency: {p50_latency:.3f} ms")
-    print(f"  P95 Latency: {p95_latency:.3f} ms")
-    print(f"  P99 Latency: {p99_latency:.3f} ms (Target SLA: < 5.0 ms)")
+    # Numerical Parity Metrics
+    abs_diff = np.abs(fp32_logits - int8_logits)
+    max_abs_diff = float(np.max(abs_diff))
+    mean_abs_diff = float(np.mean(abs_diff))
+    fp32_norms = np.linalg.norm(fp32_logits, axis=-1, keepdims=True) + 1e-12
+    int8_norms = np.linalg.norm(int8_logits, axis=-1, keepdims=True) + 1e-12
+    cosine_sim = float(np.mean(np.sum((fp32_logits / fp32_norms) * (int8_logits / int8_norms), axis=-1)))
+    top1_agreement = float(np.mean(fp32_preds == int8_preds))
 
-    assert p99_latency < 5.0, f"SLA Violation! P99 latency {p99_latency:.2f} ms exceeded 5.0 ms target!"
-    print("  [PASSED] Sub-5ms P99 Latency SLA achieved under concurrent traffic.")
+    test_samples = [np.random.randn(1, in_features).astype(np.float32) for _ in range(100)]
+    fp32_p50, fp32_p95, fp32_p99, fp32_rps = await _benchmark_async_method(fp32_service, test_samples)
+    int8_p50, int8_p95, int8_p99, int8_rps = await _benchmark_async_method(int8_service, test_samples)
+
+    print("\n  --- FP32 vs INT8 Comparison Summary ---")
+    print(f"  Disk Size:        FP32={fp32_size_bytes / 1024:.2f} KB | INT8={int8_size_bytes / 1024:.2f} KB ({fp32_size_bytes / int8_size_bytes:.2f}x smaller)")
+    print(f"  Py Peak Mem:      FP32={fp32_peak_mem / 1024:.2f} KB | INT8={int8_peak_mem / 1024:.2f} KB")
+    print(f"  Held-Out Acc:     FP32={fp32_test_acc * 100:.2f}% | INT8={int8_test_acc * 100:.2f}%")
+    print(f"  Numerical Parity: MaxAbsDiff={max_abs_diff:.5f} | MeanAbsDiff={mean_abs_diff:.5f} | CosineSim={cosine_sim:.6f} | Top1Agree={top1_agreement * 100:.2f}%")
+    print(f"  Direct Async P50/P99: FP32=({fp32_p50:.3f}/{fp32_p99:.3f} ms, {fp32_rps:.1f} req/s) | INT8=({int8_p50:.3f}/{int8_p99:.3f} ms, {int8_rps:.1f} req/s)")
+
+    assert top1_agreement >= 0.98, f"FP32 vs INT8 top-1 agreement {top1_agreement:.3f} < 0.98!"
+    assert cosine_sim >= 0.99, f"FP32 vs INT8 cosine similarity {cosine_sim:.4f} < 0.99!"
+
+    # 6. Separate End-to-End HTTP Service Benchmark (FastAPI + JSON + ASGI)
+    print("\n[Stage 4] Running Separate End-to-End HTTP Service Benchmark (100 concurrent POST /v1/predict)...")
+    app = create_inference_app(int8_service, in_features=in_features)
+    http_payloads = [{"features": s.tolist()} for s in test_samples]
+    http_p50, http_p95, http_p99, http_rps = await _benchmark_http_service(app, http_payloads)
+
+    print(f"\n[Latency Benchmark Comparison: Direct Async vs End-to-End HTTP]")
+    print(f"  Direct predict_async(): P50={int8_p50:.3f} ms | P95={int8_p95:.3f} ms | P99={int8_p99:.3f} ms | Throughput={int8_rps:.1f} req/s")
+    print(f"  HTTP POST /v1/predict:  P50={http_p50:.3f} ms | P95={http_p95:.3f} ms | P99={http_p99:.3f} ms | Throughput={http_rps:.1f} req/s")
+    print(f"  HTTP/JSON Overhead:     +{max(0.0, http_p50 - int8_p50):.3f} ms median serialization + ASGI routing")
+    assert int8_p99 < 5.0, f"Direct inference SLA violation! P99={int8_p99:.2f} ms >= 5.0 ms"
 
     # Cleanup artifacts
     for p in [fp32_onnx_path, int8_onnx_path]:
@@ -580,7 +740,7 @@ if __name__ == "__main__":
 
 ---
 
-## Senior Technical Interview Questions & Drill Scenarios
+## Interview Questions
 
 ### Question 1: Eliminating Cold-Start Latency in Production ONNX Runtimes
 **Scenario:** You deploy an ONNX Runtime microservice on a Kubernetes cluster with Horizontal Pod Autoscaling (HPA). When traffic spikes and new pods spin up, the first 50 incoming requests to a new pod experience a $350\text{ ms}$ latency penalty (causing SLA breaches), after which latency stabilizes at $2\text{ ms}$. Detail the micro-architectural causes of this cold-start spike and provide the zero-downtime remediation.
@@ -727,7 +887,7 @@ if __name__ == "__main__":
 
 ---
 
-## Architectural Verification & Diagnostics Checklist
+## Verification Checklist
 
 - [ ] **Multi-Stage Compression Audit:** Track and document parameter reduction ($N_{\text{teacher}} / N_{\text{student}}$), storage reduction (bytes), and throughput speedup across every pipeline phase.
 - [ ] **Non-Blocking Async Serving:** Ensure the web framework never executes synchronous forward passes inside the main AsyncIO event loop; use `asyncio.to_thread`.
@@ -780,7 +940,7 @@ print(f"End-to-End Speedup:   {total_speedup:5.1f}x (SLA <= 5.0 ms: {student_int
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > **Why does calling `ort_session.run()` directly inside an `async def` FastAPI route destroy P99 latency even though ONNX Runtime releases the GIL?**  

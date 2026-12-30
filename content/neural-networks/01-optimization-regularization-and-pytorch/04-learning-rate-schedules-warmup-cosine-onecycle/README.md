@@ -508,9 +508,12 @@ Parameter updates cease completely. If training runs for 100,000 steps, the fina
 
 ---
 
-## Production Incident Post-Mortem: The \$120,000 Cluster Loss Divergence
+## Constructed Engineering Scenario: The \$121,600 Cluster Loss Divergence
 
-### Incident Metadata
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+### Scenario Assumptions & Metadata
 - **System:** Multi-Node Large Vision-Language Pre-training (ViT-Giant + 7B LLaMA backbone).
 - **Cluster Hardware:** 32 nodes $\times$ 8 NVIDIA H100 80GB SXM5 GPUs (256 GPUs total).
 - **Financial Loss:** \$121,600 in wasted cluster reservation fees and engineer triage overhead.

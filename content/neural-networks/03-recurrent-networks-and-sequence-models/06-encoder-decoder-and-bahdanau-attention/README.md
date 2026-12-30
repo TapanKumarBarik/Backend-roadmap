@@ -271,11 +271,14 @@ $$\text{Inverse Sigmoid: } \epsilon_k = \frac{\mu}{\mu + \exp(k / \mu)}$$
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The Catastrophe: LexiTrans \$2.8M Patent Translation Failure
+### The \$2.8M Patent Translation Failure in Legal Translation
 
-**Company:** LexiTrans International (Cross-Border Legal & Intellectual Property Translation)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Cross-Border Legal & Intellectual Property Translation Service  
 **Date:** September 05, 2024  
 **Impact:** \$2,800,000 in liquidated damages, missed European Patent Office filing deadline, forfeiture of exclusive pharmaceutical patent rights.
 
@@ -298,7 +301,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-LexiTrans deployed an attentive Bidirectional GRU Seq2Seq model with Bahdanau attention to translate German patent claims into English. 
+the translation service deployed an attentive Bidirectional GRU Seq2Seq model with Bahdanau attention to translate German patent claims into English. 
 
 During an infrastructure refactoring, a junior engineer rewritten the attention layer in PyTorch:
 ```python

@@ -214,9 +214,12 @@ At inference time, we run **two forward passes** per step (or a single forward p
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$1.9M Text-to-Image Marketing Studio Latency & Quality Collapse
+### The \$1.92M Text-to-Image Marketing Studio Latency & Quality Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 An automated marketing content platform serving 250 enterprise retail brands deployed a commercial Text-to-Image generator. The service allowed marketing teams to generate personalized, high-resolution product banners by submitting textual prompts (e.g., *"Luxury Italian leather handbag on marble pedestal in warm sunset lighting"*).

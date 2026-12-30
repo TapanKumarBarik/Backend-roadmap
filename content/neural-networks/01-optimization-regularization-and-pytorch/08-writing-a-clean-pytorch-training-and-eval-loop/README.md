@@ -606,9 +606,12 @@ torch.save(checkpoint, "checkpoint_latest.pt")
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. Constructed Engineering Scenario
 
 ### The \$3,500,000 Foundation Model Silent Corruption: Learning Rate Scheduler Desynchronization from Scaler Inf/NaN Skips
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Profile
 - **Model:** 40-billion parameter dense decoder-only Transformer.

@@ -256,13 +256,16 @@ $$\hat{y} = \arg\max_{k \in \{1, \dots, K\}} \left( \hat{\mathbf{u}} \cdot \hat{
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The \$6.8M Visual Search Engine Outage
+### The \$6.82M Visual Search Engine Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #SEARCH-MULTI-9921
+CONSTRUCTED ENGINEERING SCENARIO: #SEARCH-MULTI-9921
 SEVERITY: P1 (Massive Cluster Hardware Lockup & Pipeline Outage)
 SYSTEM: Distributed Multi-Modal Search Pretraining Cluster (VectorSearch-V3)
 DATE: May 12, 2024

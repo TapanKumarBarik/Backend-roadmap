@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Different edge types carry distinct semantics and node schemas, so relation-specific W_r and attention vectors a_r are needed to weigh each relation appropriately"
-        },
-        {
-          "id": "b",
-          "text": "Homogeneous GAT cannot run on graphs with more than 100 nodes"
-        },
-        {
-          "id": "c",
           "text": "RGAT eliminates the need for softmax"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "TransfersTo edges are always undirected"
+        },
+        {
+          "id": "c",
+          "text": "Different edge types carry distinct semantics and node schemas, so relation-specific W_r and attention vectors a_r are needed to weigh each relation appropriately"
+        },
+        {
+          "id": "d",
+          "text": "Homogeneous GAT cannot run on graphs with more than 100 nodes"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "A SharedDevice edge between a device and a user means something completely different from a TransfersTo edge between two accounts; relation-specific projections W_r model each edge semantics cleanly."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To inspect KYC identity documents or receipts as patch sequences, detecting visual tampering, synthetic fonts, or layout inconsistencies"
-        },
-        {
-          "id": "b",
           "text": "To compute the Graph Laplacian of transaction edges"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "To replace the database index"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "To sample 2-hop neighbors"
+        },
+        {
+          "id": "d",
+          "text": "To inspect KYC identity documents or receipts as patch sequences, detecting visual tampering, synthetic fonts, or layout inconsistencies"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "ViT's global self-attention across image patches captures long-range visual inconsistencies (e.g., mismatched fonts or spliced regions) across KYC documents."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Substitute a learned missing-modality embedding (or zero tensor + modality-present flag) and train with stochastic modality dropout so the gate learns fallback behavior"
+          "text": "Always predict 100% fraud when no image is present"
         },
         {
           "id": "b",
-          "text": "Drop the transaction from production scoring completely"
+          "text": "Substitute a learned missing-modality embedding (or zero tensor + modality-present flag) and train with stochastic modality dropout so the gate learns fallback behavior"
         },
         {
           "id": "c",
-          "text": "Pass NaN pixels into the ViT"
+          "text": "Drop the transaction from production scoring completely"
         },
         {
           "id": "d",
-          "text": "Always predict 100% fraud when no image is present"
+          "text": "Pass NaN pixels into the ViT"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Modality dropout during training teaches the gated fusion layer to rely cleanly on the RGAT graph branch whenever the document modality is absent."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "alpha_1 ≈ 0.2689, alpha_2 ≈ 0.7311"
-        },
-        {
-          "id": "b",
-          "text": "alpha_1 = 0.3333, alpha_2 = 0.6667"
-        },
-        {
-          "id": "c",
           "text": "alpha_1 = 0.5000, alpha_2 = 0.5000"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "alpha_1 = 0.1000, alpha_2 = 0.9000"
+        },
+        {
+          "id": "c",
+          "text": "alpha_1 ≈ 0.2689, alpha_2 ≈ 0.7311"
+        },
+        {
+          "id": "d",
+          "text": "alpha_1 = 0.3333, alpha_2 = 0.6667"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "exp(1) / (exp(1) + exp(2)) = 1 / (1 + e) ≈ 0.2689, and exp(2) / (exp(1) + exp(2)) ≈ 0.7311."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "A trivial all-zero classifier gets 99.9% accuracy; Focal Loss down-weights easy legitimate examples and PR-AUC measures precision-recall trade-offs on the rare fraud class"
-        },
-        {
-          "id": "b",
           "text": "Accuracy cannot be computed on binary labels"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Focal Loss removes the need for a sigmoid head"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "PR-AUC is always equal to 1.0"
+        },
+        {
+          "id": "d",
+          "text": "A trivial all-zero classifier gets 99.9% accuracy; Focal Loss down-weights easy legitimate examples and PR-AUC measures precision-recall trade-offs on the rare fraud class"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Under extreme class imbalance, accuracy and even ROC-AUC can look deceptively high while precision at operational recall collapses; PR-AUC and Recall@FPR=0.1% are the right metrics."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "ViT has much higher parameter count and memory footprint than a 2-layer RGAT, and lower LR/mixed precision prevents catastrophic forgetting of pretrained visual features"
+          "text": "BF16 increases the image resolution"
         },
         {
           "id": "b",
-          "text": "RGAT cannot backpropagate in FP32"
+          "text": "ViT has much higher parameter count and memory footprint than a 2-layer RGAT, and lower LR/mixed precision prevents catastrophic forgetting of pretrained visual features"
         },
         {
           "id": "c",
-          "text": "ViT cannot accept batch sizes larger than 1 in FP32"
+          "text": "RGAT cannot backpropagate in FP32"
         },
         {
           "id": "d",
-          "text": "BF16 increases the image resolution"
+          "text": "ViT cannot accept batch sizes larger than 1 in FP32"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Differential learning rates (smaller LR for pretrained ViT, larger LR for randomly initialized RGAT and fusion head) plus AMP prevent the noisy initial graph gradients from destabilizing ViT."
     },
@@ -266,23 +266,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Combining modality dropout during training with auxiliary per-modality supervision losses forces both RGAT and ViT branches to remain discriminative"
-        },
-        {
-          "id": "b",
-          "text": "Setting the gate g = 1.0 permanently"
-        },
-        {
-          "id": "c",
           "text": "Deleting the graph edges during validation"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Using a single linear layer without activations"
+        },
+        {
+          "id": "c",
+          "text": "Combining modality dropout during training with auxiliary per-modality supervision losses forces both RGAT and ViT branches to remain discriminative"
+        },
+        {
+          "id": "d",
+          "text": "Setting the gate g = 1.0 permanently"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Without modality dropout or auxiliary unimodal losses, joint training often converges to whichever modality learns faster (usually tabular/graph), starving the ViT branch of gradient."
     },
@@ -293,23 +293,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Source nodes of different types (e.g., Device vs. Account) may live in different feature spaces and must be mapped into a shared hidden space"
-        },
-        {
-          "id": "b",
           "text": "To guarantee that all relations have identical attention weights"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "To convert directed edges to self-loops"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "To eliminate the need for edge indices"
+        },
+        {
+          "id": "d",
+          "text": "Source nodes of different types (e.g., Device vs. Account) may live in different feature spaces and must be mapped into a shared hidden space"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Heterogeneous nodes (devices, IPs, accounts) have different input schemas; relation/node-type projections align them into a common D-dimensional space."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The fused representation weights the RGAT graph branch at 87% and the Document ViT branch at 13%"
+          "text": "The ViT used 87 patches"
         },
         {
           "id": "b",
-          "text": "There is an 87% probability of fraud"
+          "text": "The fused representation weights the RGAT graph branch at 87% and the Document ViT branch at 13%"
         },
         {
           "id": "c",
-          "text": "87% of graph edges were dropped"
+          "text": "There is an 87% probability of fraud"
         },
         {
           "id": "d",
-          "text": "The ViT used 87 patches"
+          "text": "87% of graph edges were dropped"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "In h_fused = g * h_graph + (1 - g) * h_doc, g in (0, 1) directly controls the convex weighting between the graph and document modalities."
     },
@@ -393,23 +393,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Fraud analysts and compliance teams can inspect which suspicious device/transfer edge or tampered document region triggered an alert"
-        },
-        {
-          "id": "b",
-          "text": "Attention weights automatically encrypt user data"
-        },
-        {
-          "id": "c",
           "text": "It eliminates the need for ground-truth chargeback labels"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It halves GPU VRAM usage"
+        },
+        {
+          "id": "c",
+          "text": "Fraud analysts and compliance teams can inspect which suspicious device/transfer edge or tampered document region triggered an alert"
+        },
+        {
+          "id": "d",
+          "text": "Attention weights automatically encrypt user data"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "High-stakes financial decisions require auditable rationales; RGAT edge weights and ViT patch saliency maps highlight the exact relational and visual evidence behind a block."
     }

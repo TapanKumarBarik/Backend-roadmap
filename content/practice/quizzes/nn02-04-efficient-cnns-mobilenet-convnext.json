@@ -10,12 +10,26 @@
       "type": "single",
       "text": "On a 45nm CMOS process, how does the energy cost of a 32-bit DRAM read compare to a 32-bit FP multiplication?",
       "options": [
-        { "id": "a", "text": "They cost roughly the same energy" },
-        { "id": "b", "text": "A 32-bit DRAM read (~640 pJ) costs ~173x more energy than an FP32 multiply (~3.7 pJ)" },
-        { "id": "c", "text": "An FP32 multiply costs 100x more than a DRAM read" },
-        { "id": "d", "text": "DRAM reads consume zero energy" }
+        {
+          "id": "a",
+          "text": "DRAM reads consume zero energy"
+        },
+        {
+          "id": "b",
+          "text": "They cost roughly the same energy"
+        },
+        {
+          "id": "c",
+          "text": "A 32-bit DRAM read (~640 pJ) costs ~173x more energy than an FP32 multiply (~3.7 pJ)"
+        },
+        {
+          "id": "d",
+          "text": "An FP32 multiply costs 100x more than a DRAM read"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Off-chip DRAM movement dominates both energy and latency, which is why minimizing Memory Access Cost (MAC) matters as much as minimizing FLOPs."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "What is Operational (Arithmetic) Intensity I in the Roofline Model?",
       "options": [
-        { "id": "a", "text": "Total Parameters / Batch Size" },
-        { "id": "b", "text": "Total FLOPs / Total Memory Traffic in Bytes" },
-        { "id": "c", "text": "Peak GFLOPS * Memory Bandwidth" },
-        { "id": "d", "text": "Activation Size / Weight Size" }
+        {
+          "id": "a",
+          "text": "Peak GFLOPS * Memory Bandwidth"
+        },
+        {
+          "id": "b",
+          "text": "Activation Size / Weight Size"
+        },
+        {
+          "id": "c",
+          "text": "Total Parameters / Batch Size"
+        },
+        {
+          "id": "d",
+          "text": "Total FLOPs / Total Memory Traffic in Bytes"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Operational intensity measures FLOPs executed per byte transferred from/to DRAM, determining whether a kernel is memory-bound or compute-bound."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "What two operations make up a Depthwise Separable Convolution in MobileNetV1?",
       "options": [
-        { "id": "a", "text": "A 3x3 depthwise spatial filter (groups = C_in) followed by a 1x1 pointwise channel-mixing conv" },
-        { "id": "b", "text": "A 1x1 conv followed by 2x2 MaxPool" },
-        { "id": "c", "text": "Two 5x5 convolutions in parallel" },
-        { "id": "d", "text": "A 7x7 conv followed by Global Average Pooling" }
+        {
+          "id": "a",
+          "text": "A 3x3 depthwise spatial filter (groups = C_in) followed by a 1x1 pointwise channel-mixing conv"
+        },
+        {
+          "id": "b",
+          "text": "A 1x1 conv followed by 2x2 MaxPool"
+        },
+        {
+          "id": "c",
+          "text": "Two 5x5 convolutions in parallel"
+        },
+        {
+          "id": "d",
+          "text": "A 7x7 conv followed by Global Average Pooling"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Depthwise convolution filters each channel independently, and pointwise 1x1 convolution linearly combines channels."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "What is the exact FLOP/MAC ratio of a K x K Depthwise Separable Convolution relative to a standard K x K convolution?",
       "options": [
-        { "id": "a", "text": "1 / C_out + 1 / K^2" },
-        { "id": "b", "text": "1 / (C_in * K^2)" },
-        { "id": "c", "text": "K^2 / C_out" },
-        { "id": "d", "text": "1 / 2" }
+        {
+          "id": "a",
+          "text": "1 / 2"
+        },
+        {
+          "id": "b",
+          "text": "1 / C_out + 1 / K^2"
+        },
+        {
+          "id": "c",
+          "text": "1 / (C_in * K^2)"
+        },
+        {
+          "id": "d",
+          "text": "K^2 / C_out"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Depthwise+Pointwise costs H*W*C_in*(K^2 + C_out) versus H*W*C_in*C_out*K^2, giving the ratio 1/C_out + 1/K^2 (~1/9 for K=3)."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Why can a depthwise 3x3 convolution with 8x fewer FLOPs still underutilize GPU Tensor Cores?",
       "options": [
-        { "id": "a", "text": "It has very low arithmetic intensity (zero cross-channel reuse), making it memory-bandwidth bound" },
-        { "id": "b", "text": "It uses 64-bit integers" },
-        { "id": "c", "text": "It requires dynamic control flow per pixel" },
-        { "id": "d", "text": "It cannot run in FP16" }
+        {
+          "id": "a",
+          "text": "It requires dynamic control flow per pixel"
+        },
+        {
+          "id": "b",
+          "text": "It cannot run in FP16"
+        },
+        {
+          "id": "c",
+          "text": "It has very low arithmetic intensity (zero cross-channel reuse), making it memory-bandwidth bound"
+        },
+        {
+          "id": "d",
+          "text": "It uses 64-bit integers"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Each channel filter only performs 9 MACs per pixel without reusing data across C_out channels, stalling on HBM bandwidth."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "In MobileNetV2, why is the final 1x1 projection inside an Inverted Residual block kept strictly linear (no ReLU)?",
       "options": [
-        { "id": "a", "text": "To save 10% of FLOPs" },
-        { "id": "b", "text": "Applying ReLU to a low-dimensional narrow bottleneck zeroes out negative coordinates and collapses the feature manifold" },
-        { "id": "c", "text": "ReLU is incompatible with 1x1 convolutions" },
-        { "id": "d", "text": "Linear projections automatically normalize batch statistics" }
+        {
+          "id": "a",
+          "text": "ReLU is incompatible with 1x1 convolutions"
+        },
+        {
+          "id": "b",
+          "text": "Linear projections automatically normalize batch statistics"
+        },
+        {
+          "id": "c",
+          "text": "To save 10% of FLOPs"
+        },
+        {
+          "id": "d",
+          "text": "Applying ReLU to a low-dimensional narrow bottleneck zeroes out negative coordinates and collapses the feature manifold"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Sandler et al. showed that non-linearities destroy information when channel dimensionality is compressed; non-linearities belong in the expanded space."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "How does MobileNetV2's Inverted Residual differ from ResNet's Bottleneck in channel width?",
       "options": [
-        { "id": "a", "text": "ResNet compresses wide -> narrow -> wide with skips on wide tensors; MobileNetV2 expands narrow -> wide -> narrow with skips on narrow tensors" },
-        { "id": "b", "text": "Both expand channels in the middle by 6x" },
-        { "id": "c", "text": "MobileNetV2 has no skip connections" },
-        { "id": "d", "text": "ResNet uses depthwise 7x7 kernels" }
+        {
+          "id": "a",
+          "text": "ResNet compresses wide -> narrow -> wide with skips on wide tensors; MobileNetV2 expands narrow -> wide -> narrow with skips on narrow tensors"
+        },
+        {
+          "id": "b",
+          "text": "Both expand channels in the middle by 6x"
+        },
+        {
+          "id": "c",
+          "text": "MobileNetV2 has no skip connections"
+        },
+        {
+          "id": "d",
+          "text": "ResNet uses depthwise 7x7 kernels"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Inverted residuals keep memory-resident skip tensors thin (narrow) while expanding only temporarily for the depthwise step."
     },
     {
@@ -101,10 +199,18 @@
       "type": "truefalse",
       "text": "In MobileNetV2, a stride-2 Inverted Residual block omits the residual skip connection.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Residual shortcuts are only added when stride == 1 and C_in == C_out."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "What stem does ConvNeXt adopt from Vision Transformers (ViT) instead of ResNet's 7x7 conv + MaxPool?",
       "options": [
-        { "id": "a", "text": "A 4x4 convolution with stride 4 (patchify stem) + LayerNorm" },
-        { "id": "b", "text": "An 11x11 convolution with stride 4" },
-        { "id": "c", "text": "Three 3x3 valid convolutions" },
-        { "id": "d", "text": "Global Average Pooling" }
+        {
+          "id": "a",
+          "text": "Global Average Pooling"
+        },
+        {
+          "id": "b",
+          "text": "A 4x4 convolution with stride 4 (patchify stem) + LayerNorm"
+        },
+        {
+          "id": "c",
+          "text": "An 11x11 convolution with stride 4"
+        },
+        {
+          "id": "d",
+          "text": "Three 3x3 valid convolutions"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "ConvNeXt replaces the ResNet stem with non-overlapping 4x4 stride-4 patches, matching ViT's patch embedding."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "What depthwise kernel size does ConvNeXt use in every block?",
       "options": [
-        { "id": "a", "text": "3 x 3" },
-        { "id": "b", "text": "5 x 5" },
-        { "id": "c", "text": "7 x 7" },
-        { "id": "d", "text": "1 x 1" }
+        {
+          "id": "a",
+          "text": "3 x 3"
+        },
+        {
+          "id": "b",
+          "text": "5 x 5"
+        },
+        {
+          "id": "c",
+          "text": "7 x 7"
+        },
+        {
+          "id": "d",
+          "text": "1 x 1"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "c"
+      ],
       "explanation": "ConvNeXt uses 7x7 depthwise convolutions (padding=3, groups=dim) to match the 7x7 local window of Swin Transformers."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "Which normalization and activation pair does ConvNeXt use instead of BatchNorm + ReLU?",
       "options": [
-        { "id": "a", "text": "GroupNorm + Sigmoid" },
-        { "id": "b", "text": "LayerNorm + GELU" },
-        { "id": "c", "text": "LocalResponseNorm + Tanh" },
-        { "id": "d", "text": "InstanceNorm + ReLU6" }
+        {
+          "id": "a",
+          "text": "LocalResponseNorm + Tanh"
+        },
+        {
+          "id": "b",
+          "text": "InstanceNorm + ReLU6"
+        },
+        {
+          "id": "c",
+          "text": "GroupNorm + Sigmoid"
+        },
+        {
+          "id": "d",
+          "text": "LayerNorm + GELU"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "ConvNeXt adopts LayerNorm and GELU (with only one LayerNorm and one GELU per block) following Transformer conventions."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "Why does ConvNeXt place the 7x7 depthwise convolution *before* the 4x channel expansion?",
       "options": [
-        { "id": "a", "text": "Moving the expensive spatial 7x7 conv to the narrower C-channel tensor drastically reduces FLOPs and memory traffic" },
-        { "id": "b", "text": "Because PyTorch does not support 7x7 convs after 1x1 convs" },
-        { "id": "c", "text": "To double the receptive field" },
-        { "id": "d", "text": "To eliminate LayerNorm" }
+        {
+          "id": "a",
+          "text": "Moving the expensive spatial 7x7 conv to the narrower C-channel tensor drastically reduces FLOPs and memory traffic"
+        },
+        {
+          "id": "b",
+          "text": "Because PyTorch does not support 7x7 convs after 1x1 convs"
+        },
+        {
+          "id": "c",
+          "text": "To double the receptive field"
+        },
+        {
+          "id": "d",
+          "text": "To eliminate LayerNorm"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Running 7x7 depthwise at C channels instead of 4C channels saves 4x spatial FLOPs, mirroring MSA before the MLP in Transformers."
     },
     {
@@ -164,12 +326,26 @@
       "type": "single",
       "text": "In PyTorch, how do you instantiate a depthwise convolution for 64 channels?",
       "options": [
-        { "id": "a", "text": "nn.Conv2d(64, 64, kernel_size=3, padding=1, groups=1)" },
-        { "id": "b", "text": "nn.Conv2d(64, 64, kernel_size=3, padding=1, groups=64)" },
-        { "id": "c", "text": "nn.Conv2d(64, 1, kernel_size=3, padding=1)" },
-        { "id": "d", "text": "nn.Conv2d(1, 64, kernel_size=3, padding=1)" }
+        {
+          "id": "a",
+          "text": "nn.Conv2d(64, 64, kernel_size=3, padding=1, groups=1)"
+        },
+        {
+          "id": "b",
+          "text": "nn.Conv2d(64, 64, kernel_size=3, padding=1, groups=64)"
+        },
+        {
+          "id": "c",
+          "text": "nn.Conv2d(64, 1, kernel_size=3, padding=1)"
+        },
+        {
+          "id": "d",
+          "text": "nn.Conv2d(1, 64, kernel_size=3, padding=1)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Setting groups=in_channels assigns each input channel its own dedicated 2D spatial filter."
     },
     {
@@ -177,10 +353,18 @@
       "type": "truefalse",
       "text": "Lowering theoretical FLOPs always guarantees lower wall-clock inference latency on a GPU.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Operators with low arithmetic intensity (like depthwise convs or fragmented multi-branch ops) are memory-bandwidth bound and can run slower despite fewer FLOPs."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "How many parameters are in a 3x3 Depthwise Separable Conv (no bias) mapping 64 -> 128 channels?",
       "options": [
-        { "id": "a", "text": "73,728" },
-        { "id": "b", "text": "8,768" },
-        { "id": "c", "text": "576" },
-        { "id": "d", "text": "8,192" }
+        {
+          "id": "a",
+          "text": "8,192"
+        },
+        {
+          "id": "b",
+          "text": "73,728"
+        },
+        {
+          "id": "c",
+          "text": "8,768"
+        },
+        {
+          "id": "d",
+          "text": "576"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Depthwise: 64 * 9 = 576; Pointwise: 64 * 128 = 8,192; Total = 576 + 8,192 = 8,768 (versus 73,728 for standard 3x3 conv)."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "What role does LayerScale play in deep ConvNeXt blocks?",
       "options": [
-        { "id": "a", "text": "A learnable per-channel scalar (initialized near 1e-6) multiplying the residual branch before addition to stabilize deep training" },
-        { "id": "b", "text": "A spatial pooling layer" },
-        { "id": "c", "text": "A replacement for AdamW" },
-        { "id": "d", "text": "A quantization-aware scaling factor for INT8 only" }
+        {
+          "id": "a",
+          "text": "A spatial pooling layer"
+        },
+        {
+          "id": "b",
+          "text": "A replacement for AdamW"
+        },
+        {
+          "id": "c",
+          "text": "A quantization-aware scaling factor for INT8 only"
+        },
+        {
+          "id": "d",
+          "text": "A learnable per-channel scalar (initialized near 1e-6) multiplying the residual branch before addition to stabilize deep training"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "LayerScale initializes residual branches near zero per channel, stabilizing deep ConvNeXt and ViT optimization."
     }
   ]

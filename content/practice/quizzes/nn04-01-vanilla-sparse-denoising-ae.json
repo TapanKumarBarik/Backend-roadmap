@@ -10,12 +10,26 @@
       "type": "single",
       "text": "How does a Sparse Autoencoder (SAE) prevent an overcomplete latent layer (d > D) from learning the trivial identity mapping?",
       "options": [
-        { "id": "a", "text": "By removing all non-linear activations" },
-        { "id": "b", "text": "By penalizing neuron firing rates so only a small fraction of latent units activate per input" },
-        { "id": "c", "text": "By freezing decoder weights to zero" },
-        { "id": "d", "text": "By setting batch size to 1" }
+        {
+          "id": "a",
+          "text": "By freezing decoder weights to zero"
+        },
+        {
+          "id": "b",
+          "text": "By setting batch size to 1"
+        },
+        {
+          "id": "c",
+          "text": "By removing all non-linear activations"
+        },
+        {
+          "id": "d",
+          "text": "By penalizing neuron firing rates so only a small fraction of latent units activate per input"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Sparsity penalties (Bernoulli KL or L1) force each input to be reconstructed from a small active subset of a large overcomplete dictionary."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "In the SAE Bernoulli KL sparsity penalty KL(rho || rho_hat_j), what is rho_hat_j?",
       "options": [
-        { "id": "a", "text": "The target sparsity hyperparameter (e.g., 0.05)" },
-        { "id": "b", "text": "The empirical average activation of hidden unit j across the batch or EMA window" },
-        { "id": "c", "text": "The L2 norm of the decoder weight matrix" },
-        { "id": "d", "text": "The input noise standard deviation" }
+        {
+          "id": "a",
+          "text": "The empirical average activation of hidden unit j across the batch or EMA window"
+        },
+        {
+          "id": "b",
+          "text": "The L2 norm of the decoder weight matrix"
+        },
+        {
+          "id": "c",
+          "text": "The input noise standard deviation"
+        },
+        {
+          "id": "d",
+          "text": "The target sparsity hyperparameter (e.g., 0.05)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "rho_hat_j is the observed mean activation of unit j, which is regularized toward the small target firing probability rho."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "What happens to the Bernoulli KL penalty KL(0.05 || rho_hat_j) when rho_hat_j equals 0.05?",
       "options": [
-        { "id": "a", "text": "It equals 1.0" },
-        { "id": "b", "text": "It equals 0.0" },
-        { "id": "c", "text": "It diverges to +infinity" },
-        { "id": "d", "text": "It becomes negative" }
+        {
+          "id": "a",
+          "text": "It equals 1.0"
+        },
+        {
+          "id": "b",
+          "text": "It equals 0.0"
+        },
+        {
+          "id": "c",
+          "text": "It diverges to +infinity"
+        },
+        {
+          "id": "d",
+          "text": "It becomes negative"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "KL(p || q) = 0 if and only if p = q everywhere, so matching the target firing rate rho = 0.05 yields zero sparsity penalty."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "Why should rho_hat_j be clamped to [eps, 1 - eps] before computing the Bernoulli KL divergence?",
       "options": [
-        { "id": "a", "text": "To speed up matrix multiplication" },
-        { "id": "b", "text": "To prevent log(0) and 0/0 NaN gradients when a unit is completely dead or saturated" },
-        { "id": "c", "text": "To convert ReLU into Sigmoid" },
-        { "id": "d", "text": "To double the learning rate" }
+        {
+          "id": "a",
+          "text": "To double the learning rate"
+        },
+        {
+          "id": "b",
+          "text": "To speed up matrix multiplication"
+        },
+        {
+          "id": "c",
+          "text": "To prevent log(0) and 0/0 NaN gradients when a unit is completely dead or saturated"
+        },
+        {
+          "id": "d",
+          "text": "To convert ReLU into Sigmoid"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "If rho_hat_j hits 0 or 1, log(rho / rho_hat_j) or log((1 - rho)/(1 - rho_hat_j)) diverges and produces NaN gradients."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "According to Alain & Bengio (2014), what does the denoising residual r(x_tilde) - x_tilde of an optimal Gaussian DAE approximate for small noise sigma?",
       "options": [
-        { "id": "a", "text": "sigma^2 * grad_{x_tilde} log p(x_tilde), proportional to the score function" },
-        { "id": "b", "text": "The exact Hessian of the encoder weights" },
-        { "id": "c", "text": "A uniform random vector independent of x_tilde" },
-        { "id": "d", "text": "The negative mean of the training set" }
+        {
+          "id": "a",
+          "text": "The exact Hessian of the encoder weights"
+        },
+        {
+          "id": "b",
+          "text": "A uniform random vector independent of x_tilde"
+        },
+        {
+          "id": "c",
+          "text": "The negative mean of the training set"
+        },
+        {
+          "id": "d",
+          "text": "sigma^2 * grad_{x_tilde} log p(x_tilde), proportional to the score function"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "By Tweedie's formula, r(x_tilde) - x_tilde = sigma^2 * grad log p(x_tilde) + O(sigma^4), pointing orthogonally back toward high-density regions of the data manifold."
     },
     {
@@ -75,10 +145,18 @@
       "type": "truefalse",
       "text": "A Denoising Autoencoder learns a vector field that projects off-manifold corrupted points back onto the true data manifold.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Corrupting x -> x_tilde pushes points off the manifold, and minimizing ||r(x_tilde) - x||^2 forces r(x_tilde) - x_tilde to point back onto M."
     },
     {
@@ -86,12 +164,26 @@
       "type": "single",
       "text": "In Tweedie's formula for 1D Gaussian data N(mu, std^2) corrupted by N(0, sigma^2), what does (E[x | x_tilde] - x_tilde) / sigma^2 equal?",
       "options": [
-        { "id": "a", "text": "The true score grad_{x_tilde} log p(x_tilde)" },
-        { "id": "b", "text": "Zero everywhere" },
-        { "id": "c", "text": "The variance std^2" },
-        { "id": "d", "text": "The prior mean mu" }
+        {
+          "id": "a",
+          "text": "The true score grad_{x_tilde} log p(x_tilde)"
+        },
+        {
+          "id": "b",
+          "text": "Zero everywhere"
+        },
+        {
+          "id": "c",
+          "text": "The variance std^2"
+        },
+        {
+          "id": "d",
+          "text": "The prior mean mu"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Tweedie's identity states E[x | x_tilde] = x_tilde + sigma^2 * grad_{x_tilde} log p(x_tilde), so dividing the residual by sigma^2 recovers the exact score."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "Why do Masked Autoencoders (MAEs) mask out a large fraction (e.g., 75%) of input patches during training?",
       "options": [
-        { "id": "a", "text": "To make the encoder larger than the input" },
-        { "id": "b", "text": "To prevent trivial local pixel interpolation and force high-level semantic reasoning" },
-        { "id": "c", "text": "Because PyTorch cannot process unmasked images" },
-        { "id": "d", "text": "To eliminate the need for a decoder" }
+        {
+          "id": "a",
+          "text": "To make the encoder larger than the input"
+        },
+        {
+          "id": "b",
+          "text": "To prevent trivial local pixel interpolation and force high-level semantic reasoning"
+        },
+        {
+          "id": "c",
+          "text": "Because PyTorch cannot process unmasked images"
+        },
+        {
+          "id": "d",
+          "text": "To eliminate the need for a decoder"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Natural images have high spatial redundancy; heavy masking removes nearby clues so the model must infer global structure."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "Why did an industrial IoT DAE trained solely with isotropic Gaussian noise fail in production anomaly detection?",
       "options": [
-        { "id": "a", "text": "Gaussian noise is incompatible with MSE loss" },
-        { "id": "b", "text": "Production sensors suffered impulsive burst spikes and ground-fault dropouts outside the Gaussian training shell" },
-        { "id": "c", "text": "The DAE had too few parameters to memorize Gaussian noise" },
-        { "id": "d", "text": "Sparse autoencoders cannot run on GPUs" }
+        {
+          "id": "a",
+          "text": "Sparse autoencoders cannot run on GPUs"
+        },
+        {
+          "id": "b",
+          "text": "Gaussian noise is incompatible with MSE loss"
+        },
+        {
+          "id": "c",
+          "text": "Production sensors suffered impulsive burst spikes and ground-fault dropouts outside the Gaussian training shell"
+        },
+        {
+          "id": "d",
+          "text": "The DAE had too few parameters to memorize Gaussian noise"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "If training corruption only covers small Gaussian jitter, the DAE's behavior under impulse spikes or zeroed-out channels is unconstrained."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Which activation function is naturally paired with the Bernoulli KL sparsity penalty KL(rho || rho_hat_j)?",
       "options": [
-        { "id": "a", "text": "Linear (identity)" },
-        { "id": "b", "text": "Sigmoid, because its outputs lie strictly in (0, 1) and can be interpreted as firing probabilities" },
-        { "id": "c", "text": "Softmax across the batch dimension" },
-        { "id": "d", "text": "Sine" }
+        {
+          "id": "a",
+          "text": "Softmax across the batch dimension"
+        },
+        {
+          "id": "b",
+          "text": "Sine"
+        },
+        {
+          "id": "c",
+          "text": "Linear (identity)"
+        },
+        {
+          "id": "d",
+          "text": "Sigmoid, because its outputs lie strictly in (0, 1) and can be interpreted as firing probabilities"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Bernoulli KL requires probabilities in (0, 1), which sigmoid provides naturally; ReLU-based SAEs typically use L1 penalties instead."
     },
     {
@@ -138,10 +272,18 @@
       "type": "truefalse",
       "text": "Tracking rho_hat_j with an exponential moving average (EMA) across batches reduces gradient noise in Sparse Autoencoders.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Small mini-batches produce high-variance firing rate estimates; EMA smoothing stabilizes the sparsity gradient."
     },
     {
@@ -149,12 +291,26 @@
       "type": "single",
       "text": "What is the target of the MSE loss in a Denoising Autoencoder?",
       "options": [
-        { "id": "a", "text": "The corrupted input x_tilde" },
-        { "id": "b", "text": "The clean uncorrupted input x" },
-        { "id": "c", "text": "The added noise vector epsilon" },
-        { "id": "d", "text": "A random Gaussian vector" }
+        {
+          "id": "a",
+          "text": "The clean uncorrupted input x"
+        },
+        {
+          "id": "b",
+          "text": "The added noise vector epsilon"
+        },
+        {
+          "id": "c",
+          "text": "A random Gaussian vector"
+        },
+        {
+          "id": "d",
+          "text": "The corrupted input x_tilde"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "A DAE takes corrupted x_tilde as input and minimizes ||g_phi(f_theta(x_tilde)) - x||^2 against the clean original x."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "Which three corruption types are commonly combined in a composite DAE sensor corruptor?",
       "options": [
-        { "id": "a", "text": "Gaussian jitter, Bernoulli feature masking, and salt-and-pepper impulses" },
-        { "id": "b", "text": "Weight decay, momentum, and learning rate warmup" },
-        { "id": "c", "text": "SVD, PCA, and TwoNN" },
-        { "id": "d", "text": "Softmax, LayerNorm, and GELU" }
+        {
+          "id": "a",
+          "text": "Softmax, LayerNorm, and GELU"
+        },
+        {
+          "id": "b",
+          "text": "Gaussian jitter, Bernoulli feature masking, and salt-and-pepper impulses"
+        },
+        {
+          "id": "c",
+          "text": "Weight decay, momentum, and learning rate warmup"
+        },
+        {
+          "id": "d",
+          "text": "SVD, PCA, and TwoNN"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Combining additive Gaussian noise, random masking (dropouts), and salt-and-pepper impulses covers diverse real-world sensor faults."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "How does a Contractive Autoencoder (CAE) regularize its encoder differently from a DAE?",
       "options": [
-        { "id": "a", "text": "CAE explicitly penalizes the Frobenius norm of the encoder Jacobian ||J_f(x)||_F^2" },
-        { "id": "b", "text": "CAE uses discrete codebook lookup" },
-        { "id": "c", "text": "CAE trains an adversarial discriminator" },
-        { "id": "d", "text": "CAE removes the encoder completely" }
+        {
+          "id": "a",
+          "text": "CAE trains an adversarial discriminator"
+        },
+        {
+          "id": "b",
+          "text": "CAE removes the encoder completely"
+        },
+        {
+          "id": "c",
+          "text": "CAE explicitly penalizes the Frobenius norm of the encoder Jacobian ||J_f(x)||_F^2"
+        },
+        {
+          "id": "d",
+          "text": "CAE uses discrete codebook lookup"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Contractive Autoencoders add an explicit Jacobian norm penalty to make representations invariant to small local perturbations."
     },
     {
@@ -188,10 +372,18 @@
       "type": "truefalse",
       "text": "An undercomplete autoencoder with linear activations and MSE loss learns the same subspace as a Sparse Autoencoder with d > D.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "An undercomplete linear AE recovers the orthogonal PCA subspace, whereas an overcomplete SAE learns a non-orthogonal, sparse dictionary of localized features."
     },
     {
@@ -199,12 +391,26 @@
       "type": "single",
       "text": "Why are Sparse Autoencoders widely used in mechanistic interpretability of large language models?",
       "options": [
-        { "id": "a", "text": "They compress 4096-dim residual streams into 2 dimensions" },
-        { "id": "b", "text": "Overcomplete sparse dictionaries disentangle polysemantic neurons into monosemantic interpretable features" },
-        { "id": "c", "text": "They replace attention layers during inference" },
-        { "id": "d", "text": "They eliminate tokenization" }
+        {
+          "id": "a",
+          "text": "They replace attention layers during inference"
+        },
+        {
+          "id": "b",
+          "text": "They eliminate tokenization"
+        },
+        {
+          "id": "c",
+          "text": "They compress 4096-dim residual streams into 2 dimensions"
+        },
+        {
+          "id": "d",
+          "text": "Overcomplete sparse dictionaries disentangle polysemantic neurons into monosemantic interpretable features"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Superposition packs many features into fewer neurons; an overcomplete SAE unpacks those superposed directions into sparse, monosemantic dictionary atoms."
     }
   ]

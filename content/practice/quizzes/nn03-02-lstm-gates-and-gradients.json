@@ -10,12 +10,26 @@
       "type": "single",
       "text": "Which equation updates the LSTM Cell State C_t?",
       "options": [
-        { "id": "a", "text": "C_t = tanh(W_c [h_{t-1}, x_t] + b_c)" },
-        { "id": "b", "text": "C_t = f_t * C_{t-1} + i_t * C_tilde_t" },
-        { "id": "c", "text": "C_t = o_t * tanh(h_{t-1})" },
-        { "id": "d", "text": "C_t = f_t * C_tilde_t" }
+        {
+          "id": "a",
+          "text": "C_t = tanh(W_c [h_{t-1}, x_t] + b_c)"
+        },
+        {
+          "id": "b",
+          "text": "C_t = f_t * C_{t-1} + i_t * C_tilde_t"
+        },
+        {
+          "id": "c",
+          "text": "C_t = o_t * tanh(h_{t-1})"
+        },
+        {
+          "id": "d",
+          "text": "C_t = f_t * C_tilde_t"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "The cell state combines retained prior memory (f_t * C_{t-1}) and gated candidate memory (i_t * C_tilde_t) additively."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "Why does the LSTM cell state C_t resolve horizontal vanishing gradients?",
       "options": [
-        { "id": "a", "text": "It uses ReLU instead of tanh" },
-        { "id": "b", "text": "Its additive recurrence makes dC_t/dC_{t-1} dominated by f_t, avoiding repeated W_hh^T matrix products" },
-        { "id": "c", "text": "It eliminates backpropagation" },
-        { "id": "d", "text": "It doubles the learning rate" }
+        {
+          "id": "a",
+          "text": "It doubles the learning rate"
+        },
+        {
+          "id": "b",
+          "text": "It uses ReLU instead of tanh"
+        },
+        {
+          "id": "c",
+          "text": "Its additive recurrence makes dC_t/dC_{t-1} dominated by f_t, avoiding repeated W_hh^T matrix products"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates backpropagation"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "The Constant Error Carousel routes gradients element-wise through f_t rather than through dense matrix multiplications and tanh derivatives at every step."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "Why do LSTM forget, input, and output gates use sigmoid (sigma) rather than tanh?",
       "options": [
-        { "id": "a", "text": "Sigmoid outputs (0, 1) as non-inverting soft masks; tanh would produce negative values that flip feature signs" },
-        { "id": "b", "text": "Sigmoid is faster on GPUs" },
-        { "id": "c", "text": "Tanh is not differentiable" },
-        { "id": "d", "text": "Sigmoid outputs [-1, 1]" }
+        {
+          "id": "a",
+          "text": "Sigmoid is faster on GPUs"
+        },
+        {
+          "id": "b",
+          "text": "Tanh is not differentiable"
+        },
+        {
+          "id": "c",
+          "text": "Sigmoid outputs [-1, 1]"
+        },
+        {
+          "id": "d",
+          "text": "Sigmoid outputs (0, 1) as non-inverting soft masks; tanh would produce negative values that flip feature signs"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Gates scale information between 0 (block) and 1 (pass). A negative gate activation from tanh would invert stored signs."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "Why does the candidate state C_tilde_t use tanh instead of sigmoid?",
       "options": [
-        { "id": "a", "text": "Zero-centered [-1, 1] values allow both incrementing and decrementing C_t; sigmoid would only ever add positive values" },
-        { "id": "b", "text": "Sigmoid cannot be used with bias terms" },
-        { "id": "c", "text": "Tanh outputs probabilities" },
-        { "id": "d", "text": "Tanh has zero derivative at 0" }
+        {
+          "id": "a",
+          "text": "Zero-centered [-1, 1] values allow both incrementing and decrementing C_t; sigmoid would only ever add positive values"
+        },
+        {
+          "id": "b",
+          "text": "Sigmoid cannot be used with bias terms"
+        },
+        {
+          "id": "c",
+          "text": "Tanh outputs probabilities"
+        },
+        {
+          "id": "d",
+          "text": "Tanh has zero derivative at 0"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Since C_t accumulates updates additively, strictly positive sigmoid candidates would cause C_t to grow monotonically."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Why is tanh applied to C_t in h_t = o_t * tanh(C_t)?",
       "options": [
-        { "id": "a", "text": "To make h_t positive" },
-        { "id": "b", "text": "To bound the emitted hidden state to [-1, 1] so unbounded C_t does not saturate downstream gate sigmoids" },
-        { "id": "c", "text": "To halve the hidden dimension" },
-        { "id": "d", "text": "To replace the forget gate" }
+        {
+          "id": "a",
+          "text": "To make h_t positive"
+        },
+        {
+          "id": "b",
+          "text": "To bound the emitted hidden state to [-1, 1] so unbounded C_t does not saturate downstream gate sigmoids"
+        },
+        {
+          "id": "c",
+          "text": "To halve the hidden dimension"
+        },
+        {
+          "id": "d",
+          "text": "To replace the forget gate"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "C_t is an unconstrained accumulator; squashing with tanh prevents large C_t magnitudes from saturating gate sigmoids at the next step."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "Why should the forget gate bias b_f be initialized to +1.0 or +2.0 instead of 0.0?",
       "options": [
-        { "id": "a", "text": "So sigma(b_f) starts near 0.73-0.88 instead of 0.5, preventing 0.5^T gradient decay at epoch 0" },
-        { "id": "b", "text": "To force the forget gate to 0.0" },
-        { "id": "c", "text": "To reduce parameter count" },
-        { "id": "d", "text": "Because PyTorch throws an error for b_f = 0" }
+        {
+          "id": "a",
+          "text": "To reduce parameter count"
+        },
+        {
+          "id": "b",
+          "text": "Because PyTorch throws an error for b_f = 0"
+        },
+        {
+          "id": "c",
+          "text": "So sigma(b_f) starts near 0.73-0.88 instead of 0.5, preventing 0.5^T gradient decay at epoch 0"
+        },
+        {
+          "id": "d",
+          "text": "To force the forget gate to 0.0"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "At b_f = 0, f_t = 0.5 causes gradients to shrink by 0.5^T initially. Positive b_f keeps the error highway open from step 1."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "How many parameters does an LSTM layer have compared to a Vanilla RNN with the same input dim d and hidden dim h?",
       "options": [
-        { "id": "a", "text": "2x" },
-        { "id": "b", "text": "3x" },
-        { "id": "c", "text": "4x" },
-        { "id": "d", "text": "8x" }
+        {
+          "id": "a",
+          "text": "8x"
+        },
+        {
+          "id": "b",
+          "text": "2x"
+        },
+        {
+          "id": "c",
+          "text": "3x"
+        },
+        {
+          "id": "d",
+          "text": "4x"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "d"
+      ],
       "explanation": "An LSTM computes four gate projections (f, i, c_tilde, o), each of size h x (d + h) + h, totaling 4x a Vanilla RNN."
     },
     {
@@ -101,12 +199,26 @@
       "type": "single",
       "text": "Approximately how much more activation VRAM does an LSTM store per step for BPTT compared to a Vanilla RNN?",
       "options": [
-        { "id": "a", "text": "Same amount (1x)" },
-        { "id": "b", "text": "2x" },
-        { "id": "c", "text": "4x" },
-        { "id": "d", "text": "About 8x ((d + 8h) vs (d + h) floats)" }
+        {
+          "id": "a",
+          "text": "About 8x ((d + 8h) vs (d + h) floats)"
+        },
+        {
+          "id": "b",
+          "text": "Same amount (1x)"
+        },
+        {
+          "id": "c",
+          "text": "2x"
+        },
+        {
+          "id": "d",
+          "text": "4x"
+        }
       ],
-      "answer": ["d"],
+      "answer": [
+        "a"
+      ],
       "explanation": "An LSTM caches h_{t-1}, four gate activations (4h), C_{t-1}, C_t, and tanh(C_t) alongside x_t, totaling roughly (d + 8h) floats per step."
     },
     {
@@ -114,12 +226,26 @@
       "type": "single",
       "text": "Why do production LSTM implementations fuse W_f, W_i, W_c, W_o into one W_gate matrix of shape (4h, d+h)?",
       "options": [
-        { "id": "a", "text": "It reduces parameter count by 75%" },
-        { "id": "b", "text": "It executes all four gates in 1 GPU GEMM kernel launch instead of 4, cutting memory bus traffic" },
-        { "id": "c", "text": "It eliminates the cell state" },
-        { "id": "d", "text": "It makes the LSTM bidirectional" }
+        {
+          "id": "a",
+          "text": "It reduces parameter count by 75%"
+        },
+        {
+          "id": "b",
+          "text": "It executes all four gates in 1 GPU GEMM kernel launch instead of 4, cutting memory bus traffic"
+        },
+        {
+          "id": "c",
+          "text": "It eliminates the cell state"
+        },
+        {
+          "id": "d",
+          "text": "It makes the LSTM bidirectional"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Fusing the four projections into one matrix multiply reduces kernel launch overhead and memory bandwidth traffic by 75%."
     },
     {
@@ -127,10 +253,18 @@
       "type": "truefalse",
       "text": "An LSTM can still suffer from vanishing gradients across stacked vertical layers if no vertical residual connections are used.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "The Constant Error Carousel runs horizontally across time t, not vertically across layers l -> l-1; deep stacked LSTMs still need vertical skip connections."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "Which condition causes gradients to vanish even inside an LSTM's cell state?",
       "options": [
-        { "id": "a", "text": "f_t = 1.0 for all t" },
-        { "id": "b", "text": "f_t <= 0.7 sustained over 50+ steps, or severe saturation of tanh(C_t)" },
-        { "id": "c", "text": "Using fused GEMMs" },
-        { "id": "d", "text": "Setting b_f = 2.0" }
+        {
+          "id": "a",
+          "text": "Setting b_f = 2.0"
+        },
+        {
+          "id": "b",
+          "text": "f_t = 1.0 for all t"
+        },
+        {
+          "id": "c",
+          "text": "f_t <= 0.7 sustained over 50+ steps, or severe saturation of tanh(C_t)"
+        },
+        {
+          "id": "d",
+          "text": "Using fused GEMMs"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Sustained f_t < 1 decays the product prod f_j exponentially, and large |C_t| saturates tanh'(C_t) -> 0, blocking error from entering C_t."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "How is the LSTM cell state update mathematically isomorphic to a ResNet residual block?",
       "options": [
-        { "id": "a", "text": "When f_t = 1, C_t = C_{t-1} + G(h_{t-1}, x_t), mirroring x_{l+1} = x_l + F(x_l)" },
-        { "id": "b", "text": "Both use 3x3 convolutions" },
-        { "id": "c", "text": "Both use BatchNorm" },
-        { "id": "d", "text": "Both use Softmax gates" }
+        {
+          "id": "a",
+          "text": "Both use 3x3 convolutions"
+        },
+        {
+          "id": "b",
+          "text": "Both use BatchNorm"
+        },
+        {
+          "id": "c",
+          "text": "Both use Softmax gates"
+        },
+        {
+          "id": "d",
+          "text": "When f_t = 1, C_t = C_{t-1} + G(h_{t-1}, x_t), mirroring x_{l+1} = x_l + F(x_l)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Both convert multiplicative layer compositions into additive identity highways plus a learned residual perturbation."
     },
     {
@@ -164,10 +326,18 @@
       "type": "truefalse",
       "text": "In an LSTM, the cell state C_t is strictly bounded to [-1, 1] at every time step.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "C_t is an unbounded additive accumulator and can grow well beyond [-1, 1]; only tanh(C_t) and h_t are bounded."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "What role does the output gate o_t play in h_t = o_t * tanh(C_t)?",
       "options": [
-        { "id": "a", "text": "It erases C_t" },
-        { "id": "b", "text": "It controls how much of the internal cell memory C_t is exposed to the visible hidden state h_t" },
-        { "id": "c", "text": "It normalizes x_t" },
-        { "id": "d", "text": "It computes the cross-entropy loss" }
+        {
+          "id": "a",
+          "text": "It controls how much of the internal cell memory C_t is exposed to the visible hidden state h_t"
+        },
+        {
+          "id": "b",
+          "text": "It normalizes x_t"
+        },
+        {
+          "id": "c",
+          "text": "It computes the cross-entropy loss"
+        },
+        {
+          "id": "d",
+          "text": "It erases C_t"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "o_t acts as a read gate, allowing the cell to store long-term state privately in C_t without exposing all of it at step t."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "What was the key addition introduced by Gers et al. (2000) to the original 1997 LSTM?",
       "options": [
-        { "id": "a", "text": "The output gate" },
-        { "id": "b", "text": "The forget gate f_t, enabling the network to reset stale cell memory" },
-        { "id": "c", "text": "Multi-head attention" },
-        { "id": "d", "text": "Layer normalization" }
+        {
+          "id": "a",
+          "text": "The output gate"
+        },
+        {
+          "id": "b",
+          "text": "The forget gate f_t, enabling the network to reset stale cell memory"
+        },
+        {
+          "id": "c",
+          "text": "Multi-head attention"
+        },
+        {
+          "id": "d",
+          "text": "Layer normalization"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "The 1997 LSTM had f_t = 1 fixed; Gers et al. (2000) added the learnable forget gate so C_t can reset when contexts change."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "In the 1D impulse retention experiment over 12 steps, which forget gate bias preserves the largest cell state C_12?",
       "options": [
-        { "id": "a", "text": "b_f = -1.0" },
-        { "id": "b", "text": "b_f = 0.0" },
-        { "id": "c", "text": "b_f = +2.0" },
-        { "id": "d", "text": "All three produce identical C_12" }
+        {
+          "id": "a",
+          "text": "b_f = -1.0"
+        },
+        {
+          "id": "b",
+          "text": "b_f = 0.0"
+        },
+        {
+          "id": "c",
+          "text": "b_f = +2.0"
+        },
+        {
+          "id": "d",
+          "text": "All three produce identical C_12"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "c"
+      ],
       "explanation": "b_f = +2.0 keeps f_t ≈ 0.88+, preserving C_12 ≈ 0.937, whereas b_f = 0.0 decays C_12 to 0.0057 and b_f = -1.0 decays it to 0.00003."
     }
   ]

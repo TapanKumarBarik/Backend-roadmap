@@ -485,9 +485,12 @@ if __name__ == "__main__":
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
 ### The \$1.7M Clinical Radiotherapy Plan Invalidation (The Checkerboard Artifact Disaster)
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 **Step 1: CT Ingestion and Segmentation**
 

@@ -222,13 +222,16 @@ Deploying deep learning on tabular data requires navigating profound systems and
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The \$8.5M Algorithmic Trading Liquidation Incident
+### The \$8.52M Algorithmic Trading Liquidation Scenario
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #FIN-QUANT-5021
+CONSTRUCTED ENGINEERING SCENARIO: #FIN-QUANT-5021
 SEVERITY: P1 (Catastrophic Systematic Algorithmic Trading Loss)
 SYSTEM: Real-Time Options Volatility & Liquidity Arbitrage Engine (AlphaTab-Net)
 DATE: August 05, 2024

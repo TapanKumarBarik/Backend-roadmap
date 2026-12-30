@@ -41,14 +41,14 @@ flowchart TD
 - Dynamic range vs machine precision, subnormals, and underflow/overflow thresholds.
 - Safe vs unsafe mixed-precision operations (Tensor Core GEMMs vs FP32 reductions/norms).
 - Dynamic gradient scaling derivation: backpropagation scaling math, gradient unscaling, Inf/NaN detection, step-skipping, and exponential growth/backoff mechanics.
-- Production post-mortem: \$1.42M multi-node foundation model NaN collapse.
+- Constructed Engineering Scenario (illustrative): \$1.42M multi-node foundation model NaN collapse.
 
 ### 2. [PyTorch 2.x Compilation Stack, Operator Fusion, and Hardware Profiling](01-torch-compile-operator-fusion-and-profiling/README.md)
 - PyTorch 2.x compilation stack: TorchDynamo bytecode capture (PEP 523), AOTAutograd joint graph differentiation, Min-Cut partitioning, and TorchInductor Triton codegen.
 - Theoretical derivation of operator fusion: eliminating DRAM round-trips via on-chip SM registers.
 - Identifying and eliminating graph breaks, guard failures, and dynamic shape recompilation storms.
 - PyTorch Profiler execution trace analysis: diagnosing CPU kernel launch starvation and host-device synchronization bubbles.
-- Production post-mortem: \$1.85M autonomous vehicle real-time latency regression.
+- Constructed Engineering Scenario (illustrative): \$1.85M autonomous vehicle real-time latency regression.
 
 ### 3. [Distributed Data Parallel (DDP), Ring AllReduce, and Gradient Accumulation](02-distributed-data-parallel-ddp-and-gradient-accumulation/README.md)
 - Single-process multi-threaded DataParallel (DP) vs multi-process Distributed Data Parallel (DDP).
@@ -56,7 +56,7 @@ flowchart TD
 - Tree AllReduce vs Ring AllReduce latency and bandwidth bounds.
 - Parameter bucketing, autograd hooks, and computation-communication pipeline overlap.
 - Effective batch size scaling laws, linear vs square root learning rate adaptation, and exact gradient accumulation loss normalization.
-- Production post-mortem: \$1.15M multi-node deadlock and gradient desynchronization.
+- Constructed Engineering Scenario (illustrative): \$1.21M multi-node deadlock and gradient desynchronization.
 
 ### 4. [Neural Network Pruning, Structured Sparsity, and the Lottery Ticket Hypothesis](03-model-compression-pruning-and-lottery-tickets/README.md)
 - Mathematical formulation of pruning: binary masks and $L_0$ minimization.
@@ -64,7 +64,7 @@ flowchart TD
 - The sparsity illusion: cache thrashing, CSR pointer indirection, and why random zeros fail to accelerate dense hardware.
 - NVIDIA Ampere 2:4 structured hardware sparsity mechanics.
 - The Lottery Ticket Hypothesis (Frankle & Carbin) and Iterative Magnitude Pruning (IMP) with weight rewinding to step $k$.
-- Production post-mortem: \$1.60M edge drone fleet battery depletion and latency regression.
+- Constructed Engineering Scenario (illustrative): \$1.60M edge drone fleet battery depletion and latency regression.
 
 ### 5. [Knowledge Distillation: Soft Targets, Logit Matching, and Feature Distillation](04-knowledge-distillation-teacher-student-training/README.md)
 - Dark knowledge and softened probability distributions: softmax with temperature $T$.
@@ -72,7 +72,7 @@ flowchart TD
 - The mandatory $T^2$ loss normalization factor to balance distillation with hard-label cross-entropy.
 - Intermediate layer feature distillation (FitNets) with learned regression projection adapters.
 - Self-distillation as structured label smoothing and Hessian curvature regularization.
-- Production post-mortem: \$1.28M high-throughput fraud detection model collapse.
+- Constructed Engineering Scenario (illustrative): \$1.43M high-throughput fraud detection model collapse.
 
 ### 6. [Post-Training Quantization (PTQ) and Quantization-Aware Training (QAT) in INT8](05-post-training-quantization-and-qat-int8/README.md)
 - Affine quantization formulation: scale ($S$) and zero-point ($Z$) mapping real values to INT8 grids.
@@ -80,21 +80,21 @@ flowchart TD
 - PTQ calibration strategies: Min-Max, Percentile, and Kullback-Leibler (KL) Divergence (TensorRT Entropy Calibration).
 - Quantization-Aware Training (QAT) with FakeQuantize and the Straight-Through Estimator (STE).
 - Learnable Step Size Quantization (LSQ) dynamics.
-- Production post-mortem: \$2.10M e-commerce search ranking INT8 outlier clipping outage.
+- Constructed Engineering Scenario (illustrative): \$2.17M e-commerce search ranking INT8 outlier clipping outage.
 
 ### 7. [Production Model Export: TorchScript, ONNX Runtime, and NVIDIA TensorRT](06-exporting-models-onnx-torchscript-and-tensorrt/README.md)
 - PyTorch serialization paradigms: tracing (`torch.jit.trace`) vs scripting (`torch.jit.script`) and the constant-baking hazard.
 - The ONNX intermediate representation: protobuf DAG schema, opsets, and symbolic dynamic axes.
 - NVIDIA TensorRT compilation pipeline: parser, constant folding, horizontal/vertical layer fusion, kernel auto-tuning, and dynamic shape optimization profiles.
 - Zero-copy inference via ONNX Runtime IOBinding.
-- Production post-mortem: \$1.75M Black Friday payment authorization tracing outage.
+- Constructed Engineering Scenario (illustrative): \$2.07M peak-traffic payment authorization tracing outage.
 
 ### 8. [Hardware-Aware Architecture Design, Roofline Modeling, and SLA Budgeting](07-hardware-aware-architecture-design-and-latency-budgets/README.md)
 - Hardware accelerator anatomy: peak compute ($P_{\text{peak}}$), peak bandwidth ($B_{\text{peak}}$), and machine balance ($I_{\text{crit}} = \frac{P_{\text{peak}}}{B_{\text{peak}}}$).
 - The Roofline Model: analytical boundaries separating memory-bandwidth-bound from compute-bound regimes.
 - Arithmetic intensity derivations for Standard Convolutions, Depthwise Separable Convolutions, and Attention (Standard vs FlashAttention).
 - Production SLA budgeting and queueing theory: $M/M/1$ and $M/M/c$ response time distributions, utilization ($\rho$), and P99 tail latency modeling.
-- Production post-mortem: \$2.40M telecommunications edge routing SLA disaster.
+- Constructed Engineering Scenario (illustrative): \$2.58M telecommunications edge routing SLA disaster.
 
 ### 9. [Capstone: End-to-End Profiled, Distilled, Quantized ONNX Inference Service](08-capstone-profiled-distilled-and-quantized-onnx-service/README.md)
 - Complete production optimization pipeline:
@@ -104,7 +104,7 @@ flowchart TD
   4. Export to ONNX with dynamic axes and graph optimization.
   5. Deploy inside an asynchronous FastAPI inference service with non-blocking thread offloading.
 - Sub-5ms P99 latency SLA verification under concurrent multi-client load testing.
-- Production post-mortem: \$2.85M Black Friday ad-bidding latency cascade and AsyncIO event loop freezing.
+- Constructed Engineering Scenario (illustrative): \$3.19M peak-traffic ad-bidding latency cascade and AsyncIO event loop freezing.
 
 ---
 

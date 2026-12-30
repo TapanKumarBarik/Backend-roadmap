@@ -221,13 +221,16 @@ $$\mathbf{m}_{uv}^{(t)} = \mathbf{W}_n \mathbf{h}_u^{(t-1)} + \mathbf{W}_e \math
 
 ---
 
-## 4. Real-World Production Incident Post-Mortem
+## 4. Constructed Engineering Scenario
 
-### The \$4.1M Drug Discovery Candidate Pipeline Crash
+### The \$4.12M Drug Discovery Candidate Pipeline Crash
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #BIO-PHARMA-7731
+CONSTRUCTED ENGINEERING SCENARIO: #BIO-PHARMA-7731
 SEVERITY: P1 (High Impact Pipeline Failure & Compute Loss)
 SYSTEM: Lead Optimization Molecular Affinity Screening Cluster (BioGraph-AI)
 DATE: August 22, 2024

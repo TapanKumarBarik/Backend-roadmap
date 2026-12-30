@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "4"
-        },
-        {
-          "id": "b",
           "text": "50"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "100"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "10,000"
+        },
+        {
+          "id": "d",
+          "text": "4"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "ceil(sqrt(10000)) = 100, which is capped at 50 to prevent excessive memory consumption on high-cardinality features."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It leaks across test batches and produces NaN/zero-division at batch size N = 1 where std() is 0"
-        },
-        {
-          "id": "b",
-          "text": "mean() and std() are not supported on GPU"
-        },
-        {
-          "id": "c",
           "text": "It doubles the number of trainable parameters"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "ONNX cannot export addition"
+        },
+        {
+          "id": "c",
+          "text": "It leaks across test batches and produces NaN/zero-division at batch size N = 1 where std() is 0"
+        },
+        {
+          "id": "d",
+          "text": "mean() and std() are not supported on GPU"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Continuous features must be standardized using frozen training-set mu and sigma stored in persistent nn.Module buffers."
     },
@@ -93,23 +93,23 @@
       "options": [
         {
           "id": "a",
-          "text": "As nn.Parameter tensors"
-        },
-        {
-          "id": "b",
-          "text": "Via register_buffer(..., persistent=True) so they move with .to(device) and save in state_dict() without being optimized"
-        },
-        {
-          "id": "c",
           "text": "As plain Python lists"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Via register_buffer(..., persistent=False)"
+        },
+        {
+          "id": "c",
+          "text": "As nn.Parameter tensors"
+        },
+        {
+          "id": "d",
+          "text": "Via register_buffer(..., persistent=True) so they move with .to(device) and save in state_dict() without being optimized"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Persistent buffers ensure mu and sigma are saved into checkpoints and automatically moved to GPU/CPU alongside weights."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "ONNX Runtime automatically supports any batch size"
-        },
-        {
-          "id": "b",
           "text": "The ONNX graph hardcodes batch dimension 1 and rejects any inference request with batch_size > 1"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "The model exports in FP64"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "ONNX converts embeddings to one-hot vectors"
+        },
+        {
+          "id": "d",
+          "text": "ONNX Runtime automatically supports any batch size"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Declare dynamic_axes={'num': {0: 'batch_size'}, ...} for every variable-batch input and output tensor."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "When forward() contains input-dependent Python if/else control flow, because trace only records the branch taken by the dummy input"
+          "text": "Whenever batch_size > 1"
         },
         {
           "id": "b",
-          "text": "When the model uses nn.Linear"
+          "text": "When forward() contains input-dependent Python if/else control flow, because trace only records the branch taken by the dummy input"
         },
         {
           "id": "c",
-          "text": "When the model uses LayerNorm"
+          "text": "When the model uses nn.Linear"
         },
         {
           "id": "d",
-          "text": "Whenever batch_size > 1"
+          "text": "When the model uses LayerNorm"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "torch.jit.trace records a static trace of one dummy execution; torch.jit.script compiles the Python AST so dynamic branches are preserved."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The Jacobian contains an unimpeded identity matrix I from the unnormalized residual stream"
-        },
-        {
-          "id": "b",
-          "text": "GELU has derivative 2.0 everywhere"
-        },
-        {
-          "id": "c",
           "text": "Dropout increases gradient norm by 10x"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "LayerNorm is only applied during eval()"
+        },
+        {
+          "id": "c",
+          "text": "The Jacobian contains an unimpeded identity matrix I from the unnormalized residual stream"
+        },
+        {
+          "id": "d",
+          "text": "GELU has derivative 2.0 everywhere"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "dh_{l+1}/dh_l = I + dF/dh_tilde * J_LN, allowing gradients to flow straight from the output head to early modality projections."
     },
@@ -201,23 +201,23 @@
       "options": [
         {
           "id": "a",
-          "text": "One-hot vectors explode input width and cannot capture semantic similarity, whereas dense embeddings learn compact continuous representations"
-        },
-        {
-          "id": "b",
           "text": "PyTorch cannot backpropagate through one-hot vectors"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Embeddings require zero parameters"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "One-hot encoding only works for binary classes"
+        },
+        {
+          "id": "d",
+          "text": "One-hot vectors explode input width and cannot capture semantic similarity, whereas dense embeddings learn compact continuous representations"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Dense embeddings project C_k categories into D_k <= 50 continuous dimensions, capturing cross-category similarities with bounded memory."
     },
@@ -347,23 +347,23 @@
       "options": [
         {
           "id": "a",
-          "text": "By concatenating [e_1, ..., e_M, x_norm, h_digit] along the feature dimension and projecting through Linear + LayerNorm"
-        },
-        {
-          "id": "b",
           "text": "By averaging them element-wise without projection"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "By training three completely separate models and taking max()"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "By multiplying all categorical IDs by the digit vector"
+        },
+        {
+          "id": "d",
+          "text": "By concatenating [e_1, ..., e_M, x_norm, h_digit] along the feature dimension and projecting through Linear + LayerNorm"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Concatenation + linear projection + LayerNorm enables cross-modal interactions across all three modalities inside the residual blocks."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It executes in the C++ LibTorch runtime without Python GIL contention, reducing P99 tail latency"
+          "text": "It eliminates the need for input validation"
         },
         {
           "id": "b",
-          "text": "It automatically retrains itself on every request"
+          "text": "It executes in the C++ LibTorch runtime without Python GIL contention, reducing P99 tail latency"
         },
         {
           "id": "c",
-          "text": "It converts all weights to strings"
+          "text": "It automatically retrains itself on every request"
         },
         {
           "id": "d",
-          "text": "It eliminates the need for input validation"
+          "text": "It converts all weights to strings"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Removing Python interpreter and GIL overhead enables predictable, low-latency multi-threaded serving."
     }

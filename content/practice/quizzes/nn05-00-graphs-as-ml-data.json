@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "An MLP cannot compute non-linear activations on binary inputs"
-        },
-        {
-          "id": "b",
-          "text": "There are N! equivalent node orderings of the same graph, and an MLP treats each permutation as a different input vector"
-        },
-        {
-          "id": "c",
           "text": "The adjacency matrix always has rank 1, so gradients vanish immediately"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "MLPs require directed acyclic graphs and diverge on undirected edges"
+        },
+        {
+          "id": "c",
+          "text": "An MLP cannot compute non-linear activations on binary inputs"
+        },
+        {
+          "id": "d",
+          "text": "There are N! equivalent node orderings of the same graph, and an MLP treats each permutation as a different input vector"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "A graph with N nodes has no canonical node ordering, yielding up to N! distinct adjacency matrices for the exact same topology. A standard MLP is not permutation invariant or equivariant, so reordering nodes produces completely different outputs."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "L = A - D"
-        },
-        {
-          "id": "b",
           "text": "L = D - A"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "L = D^(-1) A"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "L = I + D^(-1/2) A D^(-1/2)"
+        },
+        {
+          "id": "d",
+          "text": "L = A - D"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "The unnormalized Graph Laplacian is defined as L = D - A, which has node degrees on the diagonal and -A_ij on off-diagonal entries."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The maximum node degree in the graph"
+          "text": "The diameter of the graph"
         },
         {
           "id": "b",
-          "text": "The number of connected components in the graph"
+          "text": "The maximum node degree in the graph"
         },
         {
           "id": "c",
-          "text": "The number of triangles in the graph"
+          "text": "The number of connected components in the graph"
         },
         {
           "id": "d",
-          "text": "The diameter of the graph"
+          "text": "The number of triangles in the graph"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Each connected component supports an independent constant indicator vector in the null space of L, so the multiplicity of lambda = 0 equals the number of connected components k."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The Frobenius norm"
-        },
-        {
-          "id": "b",
-          "text": "The Fiedler value (algebraic connectivity)"
-        },
-        {
-          "id": "c",
           "text": "The Perron-Frobenius root"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The Dirichlet bound"
+        },
+        {
+          "id": "c",
+          "text": "The Frobenius norm"
+        },
+        {
+          "id": "d",
+          "text": "The Fiedler value (algebraic connectivity)"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "For a connected graph, lambda_0 = 0 and lambda_1 > 0. This second eigenvalue lambda_1 is the Fiedler value or spectral gap, measuring algebraic connectivity."
     },
@@ -193,23 +193,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Invariance requires f(PX, PAP^T) = f(X, A); equivariance requires f(PX, PAP^T) = P f(X, A)"
+          "text": "They are identical properties for all linear layers"
         },
         {
           "id": "b",
-          "text": "Invariance applies only to directed graphs; equivariance applies only to undirected graphs"
+          "text": "Invariance requires f(PX, PAP^T) = f(X, A); equivariance requires f(PX, PAP^T) = P f(X, A)"
         },
         {
           "id": "c",
-          "text": "Equivariance discards node ordering completely; invariance preserves node ordering"
+          "text": "Invariance applies only to directed graphs; equivariance applies only to undirected graphs"
         },
         {
           "id": "d",
-          "text": "They are identical properties for all linear layers"
+          "text": "Equivariance discards node ordering completely; invariance preserves node ordering"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Graph-level tasks (e.g., molecular property prediction) require permutation invariance: permuting nodes leaves the global output unchanged. Node-level tasks require permutation equivariance: permuting input nodes permutes the output node representations by the same P."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "[-1, 1]"
+          "text": "[-infinity, +infinity)"
         },
         {
           "id": "b",
-          "text": "[0, 2]"
+          "text": "[-1, 1]"
         },
         {
           "id": "c",
-          "text": "[0, d_max]"
+          "text": "[0, 2]"
         },
         {
           "id": "d",
-          "text": "[-infinity, +infinity)"
+          "text": "[0, d_max]"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "All eigenvalues of L_sym lie in [0, 2], with lambda_max = 2 achieved if and only if the graph has a bipartite connected component."
     },
@@ -266,23 +266,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Dense takes ~4 TB while COO/CSR takes ~40-60 MB"
-        },
-        {
-          "id": "b",
           "text": "Dense takes ~4 MB while COO/CSR takes ~400 MB"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Both use O(N^2) memory, but CSR is faster on GPUs"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "COO uses O(N^2) memory while dense uses O(M)"
+        },
+        {
+          "id": "d",
+          "text": "Dense takes ~4 TB while COO/CSR takes ~40-60 MB"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "A dense 10^6 x 10^6 float32 matrix requires 10^12 * 4 bytes = 4 TB, whereas storing M = 5 x 10^6 edges in COO/CSR format uses O(N + M) memory (~40-60 MB)."
     },
@@ -293,23 +293,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Graph-level classification"
-        },
-        {
-          "id": "b",
           "text": "Edge-level / link prediction"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Node degree regression"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Spectral clustering"
+        },
+        {
+          "id": "d",
+          "text": "Graph-level classification"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Predicting the existence or properties of an edge (u, v) between pairs of nodes is an edge-level / link prediction task."
     },
@@ -320,23 +320,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Division by zero produces Inf or NaN on the diagonal of D^(-1/2)"
+          "text": "Isolated nodes double the memory of CSR"
         },
         {
           "id": "b",
-          "text": "Isolated nodes make A asymmetric"
+          "text": "Division by zero produces Inf or NaN on the diagonal of D^(-1/2)"
         },
         {
           "id": "c",
-          "text": "Isolated nodes force all eigenvalues to exceed 2"
+          "text": "Isolated nodes make A asymmetric"
         },
         {
           "id": "d",
-          "text": "Isolated nodes double the memory of CSR"
+          "text": "Isolated nodes force all eigenvalues to exceed 2"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "If d_i = 0, then 1 / sqrt(d_i) divides by zero and produces Inf/NaN. Production pipelines either add self-loops (A + I) or mask zero-degree entries when inverting."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "[1, 1, 1]"
+          "text": "[0, 2, 0]"
         },
         {
           "id": "b",
-          "text": "[1, 2, 1]"
+          "text": "[1, 1, 1]"
         },
         {
           "id": "c",
-          "text": "[2, 2, 2]"
+          "text": "[1, 2, 1]"
         },
         {
           "id": "d",
-          "text": "[0, 2, 0]"
+          "text": "[2, 2, 2]"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Nodes 1 and 3 each have degree 1, while the middle node 2 has degree 2. Since diag(L) = diag(D), the diagonal is [1, 2, 1]."
     },
@@ -393,23 +393,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The overall pipeline becomes permutation invariant"
-        },
-        {
-          "id": "b",
           "text": "The overall pipeline becomes sensitive to node order"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "The Dirichlet energy becomes negative"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "The output dimension must equal N"
+        },
+        {
+          "id": "d",
+          "text": "The overall pipeline becomes permutation invariant"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Composing permutation-equivariant layers with a symmetric, permutation-invariant readout (such as sum, mean, or max over all nodes) yields a strictly permutation-invariant graph-level predictor."
     }

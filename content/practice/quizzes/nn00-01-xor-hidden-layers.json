@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The rows for (0,0) and (1,1), which both need a sum of at most 0"
-        },
-        {
-          "id": "b",
-          "text": "The rows for (0,0) and (0,1)"
-        },
-        {
-          "id": "c",
           "text": "The rows for (1,0) and (1,1)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The rows for (0,1) and (1,0), which both need a positive sum"
+        },
+        {
+          "id": "c",
+          "text": "The rows for (0,0) and (1,1), which both need a sum of at most 0"
+        },
+        {
+          "id": "d",
+          "text": "The rows for (0,0) and (0,1)"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
       "explanation": "Adding w2 + b > 0 and w1 + b > 0 gives w1 + w2 + 2b > 0. The row for (1,1) says w1 + w2 + b <= 0, which makes w1 + w2 + 2b <= b, and the row for (0,0) says b <= 0, so the sum would have to be both above 0 and at most 0. The other pairs do not lead to a contradiction."
     },
@@ -58,23 +58,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1"
+          "text": "4"
         },
         {
           "id": "b",
-          "text": "3"
+          "text": "1"
         },
         {
           "id": "c",
-          "text": "2"
+          "text": "3"
         },
         {
           "id": "d",
-          "text": "4"
+          "text": "2"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Three: for example the line x1 + x2 = 0.5 gets (0,0), (0,1) and (1,0) right and misses (1,1). Four is impossible because the class-1 segment and the class-0 segment cross at (0.5, 0.5). The grid search of 9,261 settings never found more than 3."
     },
@@ -85,23 +85,23 @@
       "options": [
         {
           "id": "a",
-          "text": "14: all except XOR and XNOR"
-        },
-        {
-          "id": "b",
           "text": "15: all except XOR"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "12: all except XOR, XNOR, AND and OR"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "16: all of them, if the weights are large enough"
+        },
+        {
+          "id": "d",
+          "text": "14: all except XOR and XNOR"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The grid search and the exact linear-programming test both give 14. XOR and XNOR are the two that need the cross of the diagonals to be cut. AND and OR (and NAND and NOR) are computed by one unit, and no choice of weights helps the other two."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "256"
+          "text": "104"
         },
         {
           "id": "b",
-          "text": "128"
+          "text": "256"
         },
         {
           "id": "c",
-          "text": "14"
+          "text": "128"
         },
         {
           "id": "d",
-          "text": "104"
+          "text": "14"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "104, which is 40.6% of 256. Two inputs gave 14 of 16 (87.5%), three give 104 of 256 and four give 1,882 of 65,536 (2.9%): the share falls quickly as inputs are added."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It learned XOR in the same number of steps as a random start"
-        },
-        {
-          "id": "b",
           "text": "The two hidden units drifted apart after the first step"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "After 500 steps the two hidden units still gave identical outputs on every input and not all four inputs were right"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It learned XOR faster, because the starting point is symmetric"
+        },
+        {
+          "id": "d",
+          "text": "It learned XOR in the same number of steps as a random start"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "With equal weights the two hidden units compute the same thing and receive the same gradient, so they stay equal: the layer behaves as one unit and cannot compute XOR. The run ended at a loss of 0.478 with identical hidden outputs. Random initial weights are what break the symmetry."
     },
@@ -194,23 +194,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Both at (1,1), the same point"
-        },
-        {
-          "id": "b",
-          "text": "At (0,1) and (1,0) respectively"
-        },
-        {
-          "id": "c",
           "text": "At (0,0)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "At (1,0) and (1,1) respectively"
+        },
+        {
+          "id": "c",
+          "text": "Both at (1,1), the same point"
+        },
+        {
+          "id": "d",
+          "text": "At (0,1) and (1,0) respectively"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "NAND(0,1) = NAND(1,0) = 1 and OR(0,1) = OR(1,0) = 1, so both inputs are mapped to (1,1). The class-0 inputs land at (1,0) and (0,1), and the line h1 + h2 = 1.5 separates (1,1) from them."
     },
@@ -240,23 +240,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Weights W2 W1 and bias b1 W2 + b2"
+          "text": "Weights W1 W2 and bias b1 + b2"
         },
         {
           "id": "b",
-          "text": "Weights W1 + W2 and bias b1 + b2"
+          "text": "Weights W2 W1 and bias b1 W2 + b2"
         },
         {
           "id": "c",
-          "text": "Weights W1 W2 and bias b1 W2 + b2"
+          "text": "Weights W1 + W2 and bias b1 + b2"
         },
         {
           "id": "d",
-          "text": "Weights W1 W2 and bias b1 + b2"
+          "text": "Weights W1 W2 and bias b1 W2 + b2"
         }
       ],
       "answer": [
-        "c"
+        "d"
       ],
       "explanation": "(xW1 + b1)W2 + b2 = x(W1 W2) + (b1 W2 + b2). The first bias passes through the second layer's weights, and the second bias is added at the end. The order of the matrix product matters, and the weights multiply, they do not add."
     },
@@ -267,23 +267,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Units s + 1 to n"
-        },
-        {
-          "id": "b",
           "text": "Units 1 to s"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Only unit s"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Units s to n"
+        },
+        {
+          "id": "d",
+          "text": "Units s + 1 to n"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Unit k fires when s >= k, that is for k = 1, ..., s. The output unit adds the hidden answers with signs +1, -1, +1, ..., and the running sum of the first s of them is 1 when s is odd and 0 when s is even."
     },
@@ -322,23 +322,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1000 of 1000 with 2 units"
-        },
-        {
-          "id": "b",
-          "text": "About the same for 1 unit and for 20 units"
-        },
-        {
-          "id": "c",
           "text": "0 of 1000 for every number of units"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "0 of 1000 with 1 unit, 20 with 2 units, 964 with 20 units"
+        },
+        {
+          "id": "c",
+          "text": "1000 of 1000 with 2 units"
+        },
+        {
+          "id": "d",
+          "text": "About the same for 1 unit and for 20 units"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
       "explanation": "One unit cannot work, two work in 2% of draws, and twenty in 96.4%. Random features can solve XOR, but they spend many units on directions that do not matter."
     },
@@ -376,23 +376,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The network was too small; with more units it would win"
-        },
-        {
-          "id": "b",
-          "text": "The hidden layer gained nothing here; the data did not need it"
-        },
-        {
-          "id": "c",
           "text": "Neural networks are never better than logistic regression"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The cross-validation was wrong"
+        },
+        {
+          "id": "c",
+          "text": "The network was too small; with more units it would win"
+        },
+        {
+          "id": "d",
+          "text": "The hidden layer gained nothing here; the data did not need it"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Same score, fold for fold. A hidden layer adds capacity, which pays when the classes cannot be cut by a line (the moons) and does not when a line is nearly enough. It says nothing about every data set, and nothing about what more units might do."
     },

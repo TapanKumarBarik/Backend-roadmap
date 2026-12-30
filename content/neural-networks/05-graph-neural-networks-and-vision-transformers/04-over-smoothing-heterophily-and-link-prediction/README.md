@@ -262,13 +262,16 @@ $$\text{Hits@K} = \frac{1}{|\mathcal{E}_{\text{test}}|} \sum_{(u, v) \in \mathca
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The \$5.6M Credit Card Account Takeover Botnet Breach
+### The \$5.64M Credit Card Account Takeover Botnet Breach
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #FIN-SEC-8804
+CONSTRUCTED ENGINEERING SCENARIO: #FIN-SEC-8804
 SEVERITY: P1 (Catastrophic Fraud Surveillance Breakdown)
 SYSTEM: Multi-Layer Fraud Ring GNN Classifier (GraphSentry-Deep)
 DATE: July 19, 2024

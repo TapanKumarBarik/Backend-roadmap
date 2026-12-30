@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Optimal convergence speed"
+          "text": "That weight decay is too small"
         },
         {
           "id": "b",
-          "text": "Destructive updates that overshoot minima, destabilize norms, and push ReLUs into dead regimes"
+          "text": "Optimal convergence speed"
         },
         {
           "id": "c",
-          "text": "Vanishing gradients"
+          "text": "Destructive updates that overshoot minima, destabilize norms, and push ReLUs into dead regimes"
         },
         {
           "id": "d",
-          "text": "That weight decay is too small"
+          "text": "Vanishing gradients"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Updates exceeding 1% per step are too coarse; lower the learning rate or apply proper gradient clipping."
     },
@@ -93,23 +93,23 @@
       "options": [
         {
           "id": "a",
-          "text": "d/du(sqrt(u)) = 1 / (2 * sqrt(u)), which divides by zero (Inf) when u = 0"
-        },
-        {
-          "id": "b",
           "text": "sqrt(0) is undefined in IEEE 754"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "PyTorch cannot differentiate subtraction"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "sum() returns an integer"
+        },
+        {
+          "id": "d",
+          "text": "d/du(sqrt(u)) = 1 / (2 * sqrt(u)), which divides by zero (Inf) when u = 0"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "While sqrt(0) = 0 in the forward pass, its derivative 1/(2*sqrt(0)) = Inf in the backward pass; guard with sqrt(u + 1e-7)."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Dying ReLUs; switch to LeakyReLU/GELU, reduce learning rate, or add warmup"
-        },
-        {
-          "id": "b",
-          "text": "Exploding gradients; increase learning rate 10x"
-        },
-        {
-          "id": "c",
           "text": "DataLoader deadlock; set num_workers=0"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Overfitting; remove all normalization"
+        },
+        {
+          "id": "c",
+          "text": "Dying ReLUs; switch to LeakyReLU/GELU, reduce learning rate, or add warmup"
+        },
+        {
+          "id": "d",
+          "text": "Exploding gradients; increase learning rate 10x"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "High exact-zero activation fractions indicate dead ReLU units; LeakyReLU/GELU keep a non-zero slope for negative pre-activations."
     },
@@ -220,23 +220,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1e-12 underflows to 0.0 in FP16, so constant-valued vectors cause division by sqrt(0) = 0"
-        },
-        {
-          "id": "b",
           "text": "FP16 does not support division"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "LayerNorm requires eps >= 1.0"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "RMSNorm multiplies by eps"
+        },
+        {
+          "id": "d",
+          "text": "1e-12 underflows to 0.0 in FP16, so constant-valued vectors cause division by sqrt(0) = 0"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "FP16 cannot represent 1e-12 (subnormal limit ~5.96e-8), so eps rounds to 0; always use eps >= 1e-5 in FP16."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because exp(z_i - m) / sum_j exp(z_j - m) = (exp(-m) * exp(z_i)) / (exp(-m) * sum_j exp(z_j)) cancels exp(-m)"
+          "text": "It only works for 2 classes"
         },
         {
           "id": "b",
-          "text": "Because max(z) is always 0"
+          "text": "Because exp(z_i - m) / sum_j exp(z_j - m) = (exp(-m) * exp(z_i)) / (exp(-m) * sum_j exp(z_j)) cancels exp(-m)"
         },
         {
           "id": "c",
-          "text": "Because softmax only uses the minimum logit"
+          "text": "Because max(z) is always 0"
         },
         {
           "id": "d",
-          "text": "It only works for 2 classes"
+          "text": "Because softmax only uses the minimum logit"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Factoring out exp(-m) keeps the largest exponent at exp(0) = 1.0, preventing overflow while remaining mathematically identical."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "They maintain a non-zero derivative for negative pre-activations, allowing gradients to push weights back into active regimes"
-        },
-        {
-          "id": "b",
-          "text": "They clamp all pre-activations above 1.0"
-        },
-        {
-          "id": "c",
           "text": "They normalize every neuron across the batch"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "They double the bias term automatically"
+        },
+        {
+          "id": "c",
+          "text": "They maintain a non-zero derivative for negative pre-activations, allowing gradients to push weights back into active regimes"
+        },
+        {
+          "id": "d",
+          "text": "They clamp all pre-activations above 1.0"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Non-zero negative-region slopes ensure dL/dw != 0 even when z < 0, keeping recovery possible."
     },
@@ -347,23 +347,23 @@
       "options": [
         {
           "id": "a",
-          "text": "A specific sub-head (e.g., small-object ReLU branch) suffered neuron death while easy background losses dominated total loss"
-        },
-        {
-          "id": "b",
           "text": "The GPU ran out of disk space"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "CrossEntropyLoss cannot decrease when mAP is low"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "BatchNorm froze only on pedestrians"
+        },
+        {
+          "id": "d",
+          "text": "A specific sub-head (e.g., small-object ReLU branch) suffered neuron death while easy background losses dominated total loss"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Scalar total loss can hide localized collapse in a specific branch; per-layer dead-neuron telemetry and per-class metrics catch it immediately."
     },
@@ -374,23 +374,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Vanishing gradients"
-        },
-        {
-          "id": "b",
           "text": "Exploding gradients; apply global L2 gradient clipping and lower peak LR / add warmup"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "100% dead ReLUs"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Too much weight decay"
+        },
+        {
+          "id": "d",
+          "text": "Vanishing gradients"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Large global gradient norms and oscillating loss point to excessive step sizes or unclipped gradient spikes."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Vanishing gradients in early layers (check Kaiming init, residual connections, or Pre-LN placement)"
+          "text": "ONNX dynamic_axes misconfiguration"
         },
         {
           "id": "b",
-          "text": "Exploding gradients in early layers"
+          "text": "Vanishing gradients in early layers (check Kaiming init, residual connections, or Pre-LN placement)"
         },
         {
           "id": "c",
-          "text": "Too large a learning rate"
+          "text": "Exploding gradients in early layers"
         },
         {
           "id": "d",
-          "text": "ONNX dynamic_axes misconfiguration"
+          "text": "Too large a learning rate"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Tiny early-layer update ratios relative to the output layer are the classic signature of vanishing gradients across depth."
     }

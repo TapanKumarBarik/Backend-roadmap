@@ -604,9 +604,12 @@ optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, eps=1e-6)
 
 ---
 
-## Production Incident Post-Mortem: The \$85,000 LLM Fine-Tuning Weight Explosion
+## Constructed Engineering Scenario: The \$85,400 LLM Fine-Tuning Weight Explosion
 
-### Incident Metadata
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+### Scenario Assumptions & Metadata
 - **System:** 7B Parameter Instruction-Tuning Run on Domain-Specific Legal Corpus.
 - **Hardware:** 8 Nodes $\times$ 8 NVIDIA A100 80GB SXM4 GPUs (64 GPUs total).
 - **Financial Loss:** \$85,400 in wasted cloud compute and engineer triage time.

@@ -289,13 +289,16 @@ To resolve this without re-training from scratch, ViT applies **2D Bicubic Inter
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The \$2.1M Autonomous Driving Vision Pipeline Outage
+### The \$2.15M Autonomous Driving Vision Pipeline Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #AUTO-AV-3091
+CONSTRUCTED ENGINEERING SCENARIO: #AUTO-AV-3091
 SEVERITY: P1 (Safety-Critical Autonomous Perception Failure)
 SYSTEM: Edge Perception Multi-Camera Object Detection Stack (NeuroDrive-ViT)
 DATE: November 04, 2024

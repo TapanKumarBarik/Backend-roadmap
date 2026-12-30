@@ -585,7 +585,10 @@ if __name__ == "__main__":
 
 ---
 
-### Production Incident Post-Mortem: The \$4.2M Chest X-Ray Diagnostic Collapse
+### Constructed Engineering Scenario: The \$4.2M Chest X-Ray Diagnostic Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Executive Summary
 * **Date**: October 14, 2024

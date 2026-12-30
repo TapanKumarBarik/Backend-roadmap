@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Flat minima always have zero training loss"
-        },
-        {
-          "id": "b",
-          "text": "Small Hessian eigenvalues lambda_max mean small parameter/data shifts cause minimal quadratic loss increase"
-        },
-        {
-          "id": "c",
           "text": "Sharp minima cannot be reached by AdamW"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Flat minima have fewer model parameters"
+        },
+        {
+          "id": "c",
+          "text": "Flat minima always have zero training loss"
+        },
+        {
+          "id": "d",
+          "text": "Small Hessian eigenvalues lambda_max mean small parameter/data shifts cause minimal quadratic loss increase"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "By second-order Taylor expansion, loss change scales as 0.5 * lambda_max * ||delta||^2; small lambda_max makes the minimum robust to distribution shifts."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "B / eta"
-        },
-        {
-          "id": "b",
           "text": "(eta / B) * Sigma"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "eta * B"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "1 / (eta * B)"
+        },
+        {
+          "id": "d",
+          "text": "B / eta"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Higher learning rate eta or smaller batch size B increases gradient noise scale, helping escape sharp valleys early before cooling down."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Large batch sizes drastically reduce steps per epoch, shrinking an epoch-based warmup to too few steps to calibrate Adam moments"
+          "text": "Warmup only applies to the first batch of each epoch"
         },
         {
           "id": "b",
-          "text": "PyTorch schedulers do not accept epoch counts"
+          "text": "Large batch sizes drastically reduce steps per epoch, shrinking an epoch-based warmup to too few steps to calibrate Adam moments"
         },
         {
           "id": "c",
-          "text": "Epochs are undefined for image datasets"
+          "text": "PyTorch schedulers do not accept epoch counts"
         },
         {
           "id": "d",
-          "text": "Warmup only applies to the first batch of each epoch"
+          "text": "Epochs are undefined for image datasets"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "At batch size 32,768 on 1M samples, 5 epochs is only ~152 steps—far too short for Adam's second moments and attention norms to stabilize."
     },
@@ -93,23 +93,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The learning rate jumps back to eta_max at step 95,000"
+          "text": "Cosine Annealing automatically switches to StepLR"
         },
         {
           "id": "b",
-          "text": "During the final ~5% of steps, eta_t is near zero, stalling weight updates and wasting GPU compute"
+          "text": "The learning rate jumps back to eta_max at step 95,000"
         },
         {
           "id": "c",
-          "text": "Weight decay doubles during the final 5,000 steps"
+          "text": "During the final ~5% of steps, eta_t is near zero, stalling weight updates and wasting GPU compute"
         },
         {
           "id": "d",
-          "text": "Cosine Annealing automatically switches to StepLR"
+          "text": "Weight decay doubles during the final 5,000 steps"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Setting eta_min = 0.01 * eta_max to 0.05 * eta_max keeps parameters refining through the final steps instead of freezing."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It causes discontinuous shocks where momentum buffers still carry old large-LR velocities"
-        },
-        {
-          "id": "b",
           "text": "It increases the learning rate every epoch"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It requires computing the Hessian"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It cannot be used with SGD"
+        },
+        {
+          "id": "d",
+          "text": "It causes discontinuous shocks where momentum buffers still carry old large-LR velocities"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Sudden multiplicative drops (e.g., 0.1x) create an abrupt change in kinetic energy while momentum buffers lag behind."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Momentum increases from 0.85 to 0.95"
-        },
-        {
-          "id": "b",
           "text": "Momentum decreases inversely from 0.95 down to 0.85 as LR rises to eta_max"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Momentum is fixed at 0.0"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Momentum oscillates randomly"
+        },
+        {
+          "id": "d",
+          "text": "Momentum increases from 0.85 to 0.95"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Lowering momentum while LR peaks prevents overshooting; as LR anneals down in phase 2, momentum rises back up to 0.95."
     },
@@ -201,23 +201,23 @@
       "options": [
         {
           "id": "a",
-          "text": "eta_max"
+          "text": "eta_min"
         },
         {
           "id": "b",
-          "text": "0.5 * (eta_max + eta_min)"
+          "text": "eta_max"
         },
         {
           "id": "c",
-          "text": "sqrt(eta_max * eta_min)"
+          "text": "0.5 * (eta_max + eta_min)"
         },
         {
           "id": "d",
-          "text": "eta_min"
+          "text": "sqrt(eta_max * eta_min)"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "At progress = 0.5, cos(pi * 0.5) = 0, so eta_t = eta_min + 0.5 * (eta_max - eta_min) = 0.5 * (eta_max + eta_min)."
     },
@@ -247,23 +247,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The scheduler restarts from step 0 (re-running warmup or jumping back to eta_max), causing a loss spike"
-        },
-        {
-          "id": "b",
           "text": "PyTorch deletes the model weights"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "The batch size halves automatically"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Nothing; optimizer.state_dict() stores the scheduler step"
+        },
+        {
+          "id": "d",
+          "text": "The scheduler restarts from step 0 (re-running warmup or jumping back to eta_max), causing a loss spike"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Scheduler step counters live in scheduler.state_dict(), not optimizer.state_dict(); omitting it resets the LR schedule on resume."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "ReduceLROnPlateau is reactive—it decays LR only after a monitored metric (e.g., val_loss) stops improving for 'patience' epochs"
+          "text": "ReduceLROnPlateau requires knowing total_steps in advance"
         },
         {
           "id": "b",
-          "text": "ReduceLROnPlateau increases LR on plateaus"
+          "text": "ReduceLROnPlateau is reactive—it decays LR only after a monitored metric (e.g., val_loss) stops improving for 'patience' epochs"
         },
         {
           "id": "c",
-          "text": "ReduceLROnPlateau has no hyperparameters"
+          "text": "ReduceLROnPlateau increases LR on plateaus"
         },
         {
           "id": "d",
-          "text": "ReduceLROnPlateau requires knowing total_steps in advance"
+          "text": "ReduceLROnPlateau has no hyperparameters"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Unlike deterministic step/cosine schedules, ReduceLROnPlateau triggers decay dynamically based on validation metric stagnation."
     },
@@ -328,23 +328,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Divide eta by k"
+          "text": "Keep eta unchanged"
         },
         {
           "id": "b",
-          "text": "Multiply eta by k (paired with linear warmup)"
+          "text": "Divide eta by k"
         },
         {
           "id": "c",
-          "text": "Multiply eta by k^2"
+          "text": "Multiply eta by k (paired with linear warmup)"
         },
         {
           "id": "d",
-          "text": "Keep eta unchanged"
+          "text": "Multiply eta by k^2"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Summing k times more samples reduces gradient variance by k, allowing SGD's LR to scale by k (while AdamW typically scales closer to sqrt(k))."
     },
@@ -374,23 +374,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Training converges 2x faster"
-        },
-        {
-          "id": "b",
-          "text": "Uncalibrated Adam moments take huge initial steps, saturating attention logits and causing NaN divergence within a few steps"
-        },
-        {
-          "id": "c",
           "text": "PyTorch automatically inserts a 1000-step warmup"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Only the final layer updates"
+        },
+        {
+          "id": "c",
+          "text": "Training converges 2x faster"
+        },
+        {
+          "id": "d",
+          "text": "Uncalibrated Adam moments take huge initial steps, saturating attention logits and causing NaN divergence within a few steps"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Without warmup, step-1/step-2 adaptive updates with tiny sample counts blow up patch/attention projections into softmax saturation and NaNs."
     },

@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It optimizes the tensor with AdamW"
+          "text": "It deletes the tensor after one forward pass"
         },
         {
           "id": "b",
-          "text": "The tensor moves with model.to(device) but is omitted from state_dict() checkpoints"
+          "text": "It optimizes the tensor with AdamW"
         },
         {
           "id": "c",
-          "text": "It stores the tensor on disk instead of RAM"
+          "text": "The tensor moves with model.to(device) but is omitted from state_dict() checkpoints"
         },
         {
           "id": "d",
-          "text": "It deletes the tensor after one forward pass"
+          "text": "It stores the tensor on disk instead of RAM"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Non-persistent buffers track device/dtype transitions via .to() without bloating checkpoints with recomputable masks or tables."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It is automatically moved to CUDA when model.cuda() is called"
-        },
-        {
-          "id": "b",
-          "text": "It stays on CPU when model.to('cuda') is called and is omitted from state_dict()"
-        },
-        {
-          "id": "c",
           "text": "PyTorch raises a TypeError"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It is treated as an nn.Parameter"
+        },
+        {
+          "id": "c",
+          "text": "It is automatically moved to CUDA when model.cuda() is called"
+        },
+        {
+          "id": "d",
+          "text": "It stays on CPU when model.to('cuda') is called and is omitted from state_dict()"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Plain tensor attributes are not registered in _parameters or _buffers, causing device mismatch errors when model inputs are on GPU."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Reading Python objects increments reference counts (ob_refcnt), dirtying OS memory pages and triggering Copy-On-Write duplication per worker"
+          "text": "PyTorch copies the dictionary to GPU VRAM on every worker"
         },
         {
           "id": "b",
-          "text": "Python pickles the dictionary 10 times per batch"
+          "text": "Reading Python objects increments reference counts (ob_refcnt), dirtying OS memory pages and triggering Copy-On-Write duplication per worker"
         },
         {
           "id": "c",
-          "text": "Linux disables virtual memory for DataLoader workers"
+          "text": "Python pickles the dictionary 10 times per batch"
         },
         {
           "id": "d",
-          "text": "PyTorch copies the dictionary to GPU VRAM on every worker"
+          "text": "Linux disables virtual memory for DataLoader workers"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Python ref-counting mutates object headers on read, breaking OS Copy-On-Write sharing across forked workers; use np.memmap or Arrow instead."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "They compress tensors by 4x on CPU"
+          "text": "They run DataLoader workers directly on GPU SMs"
         },
         {
           "id": "b",
-          "text": "Pinned (page-locked) host RAM enables direct GPU DMA transfers overlapped asynchronously with GPU compute"
+          "text": "They compress tensors by 4x on CPU"
         },
         {
           "id": "c",
-          "text": "They skip backpropagation for frozen layers"
+          "text": "Pinned (page-locked) host RAM enables direct GPU DMA transfers overlapped asynchronously with GPU compute"
         },
         {
           "id": "d",
-          "text": "They run DataLoader workers directly on GPU SMs"
+          "text": "They skip backpropagation for frozen layers"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Page-locked memory avoids an intermediate OS pageable-to-pinned copy and allows CUDA streams to overlap host-to-device DMA with kernel execution."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Docker's default 64 MB /dev/shm (POSIX shared memory) is exhausted by worker IPC tensors"
-        },
-        {
-          "id": "b",
           "text": "The GPU has too much VRAM"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "batch_size is a power of 2"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "persistent_workers is set to True"
+        },
+        {
+          "id": "d",
+          "text": "Docker's default 64 MB /dev/shm (POSIX shared memory) is exhausted by worker IPC tensors"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "PyTorch passes batch tensors from workers to the main process via /dev/shm; increase --shm-size in Docker/Kubernetes."
     },
@@ -201,23 +201,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Saves worker states to disk"
-        },
-        {
-          "id": "b",
           "text": "Keeps worker processes alive across epochs instead of tearing down and respawning them each epoch"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Forces num_workers to equal the number of GPUs"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Disables shuffling"
+        },
+        {
+          "id": "d",
+          "text": "Saves worker states to disk"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Respawning workers every epoch wastes seconds re-importing libraries and re-opening datasets; persistent_workers=True eliminates that overhead."
     },
@@ -247,23 +247,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It pads each batch only to the longest sequence in that batch rather than a huge global max_length, saving compute"
+          "text": "It converts tokens to float16"
         },
         {
           "id": "b",
-          "text": "It removes the need for attention masks"
+          "text": "It pads each batch only to the longest sequence in that batch rather than a huge global max_length, saving compute"
         },
         {
           "id": "c",
-          "text": "It sorts all classes alphabetically"
+          "text": "It removes the need for attention masks"
         },
         {
           "id": "d",
-          "text": "It converts tokens to float16"
+          "text": "It sorts all classes alphabetically"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Padding to batch-local max length avoids wasted FLOPs on padding tokens when most sequences are shorter than the global maximum."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "PyTorch ignores the return value"
+          "text": "The module's weights are overwritten"
         },
         {
           "id": "b",
-          "text": "The returned tensor replaces the module's output in the downstream computation graph"
+          "text": "PyTorch ignores the return value"
         },
         {
           "id": "c",
-          "text": "PyTorch raises a RuntimeError"
+          "text": "The returned tensor replaces the module's output in the downstream computation graph"
         },
         {
           "id": "d",
-          "text": "The module's weights are overwritten"
+          "text": "PyTorch raises a RuntimeError"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "If a forward hook returns None, the original output is kept; if it returns a tensor, downstream layers receive that modified tensor."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Hooks hold closures/references that can leak memory or slow down every future forward/backward pass"
-        },
-        {
-          "id": "b",
           "text": "state_dict() fails to save if hooks are attached"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Hooks disable AdamW"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "PyTorch only allows 1 hook per process"
+        },
+        {
+          "id": "d",
+          "text": "Hooks hold closures/references that can leak memory or slow down every future forward/backward pass"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Unremoved hooks stay in _forward_hooks / _backward_hooks indefinitely, adding callback overhead and potentially retaining tensor references."
     },
@@ -328,23 +328,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It loads all 500 GB into RAM at __init__"
-        },
-        {
-          "id": "b",
           "text": "It maps file offsets into virtual address space and pages in only the requested 4 KB slices on demand"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It stores the dataset inside GPU VRAM"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It compresses the file with gzip on every read"
+        },
+        {
+          "id": "d",
+          "text": "It loads all 500 GB into RAM at __init__"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Memory mapping lets processes read arbitrary slices of multi-hundred-GB files with near-zero startup RAM and OS page-cache sharing."
     },
@@ -374,23 +374,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It can corrupt downstream gradient accumulators or trigger autograd version-counter errors"
+          "text": "It automatically clips gradients"
         },
         {
           "id": "b",
-          "text": "It halves VRAM usage safely"
+          "text": "It can corrupt downstream gradient accumulators or trigger autograd version-counter errors"
         },
         {
           "id": "c",
-          "text": "It is required by PyTorch"
+          "text": "It halves VRAM usage safely"
         },
         {
           "id": "d",
-          "text": "It automatically clips gradients"
+          "text": "It is required by PyTorch"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Backward hooks should never mutate grad tuples in-place; if modifying gradients, return a new tuple matching grad_input's structure."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To avoid a tiny final remainder batch that can destabilize BatchNorm or cause uneven tensor shapes across DDP ranks"
-        },
-        {
-          "id": "b",
-          "text": "Because PyTorch cannot process odd batch sizes"
-        },
-        {
-          "id": "c",
           "text": "To skip the validation set"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "To double the learning rate"
+        },
+        {
+          "id": "c",
+          "text": "To avoid a tiny final remainder batch that can destabilize BatchNorm or cause uneven tensor shapes across DDP ranks"
+        },
+        {
+          "id": "d",
+          "text": "Because PyTorch cannot process odd batch sizes"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "A 1-sample remainder batch breaks BatchNorm variance and can cause shape/sync issues in compiled or distributed graphs."
     }

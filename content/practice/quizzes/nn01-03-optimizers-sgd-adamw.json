@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "((kappa - 1) / (kappa + 1))^t"
-        },
-        {
-          "id": "b",
-          "text": "(1 / kappa)^t"
-        },
-        {
-          "id": "c",
           "text": "1 / sqrt(t)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "((kappa + 1) / (kappa - 1))^t"
+        },
+        {
+          "id": "c",
+          "text": "((kappa - 1) / (kappa + 1))^t"
+        },
+        {
+          "id": "d",
+          "text": "(1 / kappa)^t"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "The classical GD contraction factor is ((kappa - 1) / (kappa + 1))^t, which approaches 1^t (no progress) when kappa is 10^4 or larger."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It computes the exact inverse Hessian at every step"
-        },
-        {
-          "id": "b",
-          "text": "Its velocity buffer averages out alternating transverse oscillations while compounding consistent gradients along the valley floor"
-        },
-        {
-          "id": "c",
           "text": "It sets all negative gradients to zero"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It increases the batch size automatically"
+        },
+        {
+          "id": "c",
+          "text": "It computes the exact inverse Hessian at every step"
+        },
+        {
+          "id": "d",
+          "text": "Its velocity buffer averages out alternating transverse oscillations while compounding consistent gradients along the valley floor"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Oscillating +/- gradients across the steep walls cancel in the exponential moving average v_t, while consistent gradients along the valley add up."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Its denominator sums all squared gradients monotonically, driving the effective learning rate toward zero"
+          "text": "It requires exact second derivatives"
         },
         {
           "id": "b",
-          "text": "It cannot run on GPUs"
+          "text": "Its denominator sums all squared gradients monotonically, driving the effective learning rate toward zero"
         },
         {
           "id": "c",
-          "text": "It ignores the sign of the gradient"
+          "text": "It cannot run on GPUs"
         },
         {
           "id": "d",
-          "text": "It requires exact second derivatives"
+          "text": "It ignores the sign of the gradient"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Because G_t = G_{t-1} + g_t^2 never decays, early large gradients permanently inflate sqrt(G_t) and freeze late-stage learning."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "By resetting G_t to zero every epoch"
+          "text": "By clipping all weights to [-1, 1]"
         },
         {
           "id": "b",
-          "text": "By replacing the cumulative sum with an exponential moving average v_t = alpha * v_{t-1} + (1 - alpha) * g_t^2"
+          "text": "By resetting G_t to zero every epoch"
         },
         {
           "id": "c",
-          "text": "By removing the square root from the denominator"
+          "text": "By replacing the cumulative sum with an exponential moving average v_t = alpha * v_{t-1} + (1 - alpha) * g_t^2"
         },
         {
           "id": "d",
-          "text": "By clipping all weights to [-1, 1]"
+          "text": "By removing the square root from the denominator"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "An EMA restricts gradient memory to a sliding window of ~1/(1 - alpha) steps so the learning rate can recover on flat plateaus."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To implement cosine learning rate decay"
-        },
-        {
-          "id": "b",
-          "text": "To correct the zero-initialization bias of m_0 = 0 and v_0 = 0 during early iterations"
-        },
-        {
-          "id": "c",
           "text": "To apply L2 weight decay"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "To convert gradients from FP32 to FP16"
+        },
+        {
+          "id": "c",
+          "text": "To implement cosine learning rate decay"
+        },
+        {
+          "id": "d",
+          "text": "To correct the zero-initialization bias of m_0 = 0 and v_0 = 0 during early iterations"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Because m_0 = v_0 = 0, E[m_t] = (1 - beta_1^t) E[g]. Dividing by (1 - beta^t) makes the early moment estimates unbiased."
     },
@@ -255,23 +255,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1e-8 can underflow in half precision when v_t is tiny, risking division by zero and NaNs"
-        },
-        {
-          "id": "b",
-          "text": "PyTorch refuses to run FP16 with eps=1e-8"
-        },
-        {
-          "id": "c",
           "text": "Larger eps doubles GPU tensor-core throughput"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "1e-6 disables momentum"
+        },
+        {
+          "id": "c",
+          "text": "1e-8 can underflow in half precision when v_t is tiny, risking division by zero and NaNs"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch refuses to run FP16 with eps=1e-8"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "FP16 subnormal resolution ends near 5.96e-8; increasing eps to 1e-6 prevents denominator underflow and stabilizes adaptive updates."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "0 bytes (stateless)"
+          "text": "32 bytes per parameter"
         },
         {
           "id": "b",
-          "text": "4 bytes per parameter"
+          "text": "0 bytes (stateless)"
         },
         {
           "id": "c",
-          "text": "8 bytes per parameter (FP32 m_t and FP32 v_t)"
+          "text": "4 bytes per parameter"
         },
         {
           "id": "d",
-          "text": "32 bytes per parameter"
+          "text": "8 bytes per parameter (FP32 m_t and FP32 v_t)"
         }
       ],
       "answer": [
-        "c"
+        "d"
       ],
       "explanation": "AdamW maintains two FP32 state tensors (first moment m and second moment v), each requiring 4 bytes per parameter for 8 bytes total."
     },
@@ -328,23 +328,23 @@
       "options": [
         {
           "id": "a",
-          "text": "0.1"
-        },
-        {
-          "id": "b",
           "text": "0.001"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "0.999"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "1.0"
+        },
+        {
+          "id": "d",
+          "text": "0.1"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "1 - beta_2^1 = 1 - 0.999 = 0.001, which rescales v_1 = 0.001 * g_1^2 back to g_1^2."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "SGD+Momentum cannot overfit"
+          "text": "SGD+Momentum uses larger batch sizes"
         },
         {
           "id": "b",
-          "text": "SGD+Momentum has an implicit bias toward flatter, lower-norm solutions in convolutional weight spaces when well-tuned"
+          "text": "SGD+Momentum cannot overfit"
         },
         {
           "id": "c",
-          "text": "AdamW does not support Conv2d layers"
+          "text": "SGD+Momentum has an implicit bias toward flatter, lower-norm solutions in convolutional weight spaces when well-tuned"
         },
         {
           "id": "d",
-          "text": "SGD+Momentum uses larger batch sizes"
+          "text": "AdamW does not support Conv2d layers"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "With well-tuned schedules on CNNs, SGD+Momentum's isotropic noise tends to find flatter minima than coordinate-wise adaptive scaling."
     }

@@ -223,11 +223,14 @@ This decouples the optimization of the weight vector's directional trajectory fr
 
 ---
 
-## 2. Real-World Production Incident Post-Mortem
+## 2. Constructed Engineering Scenario
 
-### The Catastrophe: SensoryGrid \$1.6M Wind Turbine Seizure
+### The \$1.6M Wind Turbine Seizure in Industrial IoT Monitoring
 
-**Company:** SensoryGrid (Industrial IoT Predictive Maintenance & Smart Grid Monitoring)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Industrial IoT Predictive Maintenance & Smart Grid Monitoring Platform  
 **Date:** August 12, 2024  
 **Impact:** \$1,600,000 catastrophic mechanical loss, complete destruction of a 3.4 MW wind turbine gearbox, emergency regional power curtailment.
 
@@ -248,7 +251,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-SensoryGrid deployed a deep 1D CNN to monitor vibration accelerometer feeds (1,000 samples/sec) across high-value wind turbines. The model was designed to trigger an emergency aerodynamic brake if high-frequency bearing anomalies were detected.
+the IoT monitoring platform deployed a deep 1D CNN to monitor vibration accelerometer feeds (1,000 samples/sec) across high-value wind turbines. The model was designed to trigger an emergency aerodynamic brake if high-frequency bearing anomalies were detected.
 
 The engineering team trained the model using PyTorch:
 ```python

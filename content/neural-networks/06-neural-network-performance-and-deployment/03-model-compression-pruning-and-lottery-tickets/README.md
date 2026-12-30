@@ -44,9 +44,12 @@ Modern deep neural networks are overwhelmingly over-parameterized. A state-of-th
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
 ### The \$1.6M Edge Vision Fleet Battery Depletion and Latency Regression
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In November 2024, a major security robotics enterprise deployed an upgraded pedestrian detection convolutional model to a fleet of 80,000 battery-powered surveillance drones equipped with ARM Cortex-A78 CPUs and low-power embedded GPUs. The engineering goal was to reduce model size by $60\%$ using neural network pruning to meet an aggressive edge latency SLA of $\le 15\text{ ms}$.
 

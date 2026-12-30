@@ -429,13 +429,15 @@ What to notice:
 
 ### 1.5 Try It: Learning Rate and Width
 
-The next two choices, the learning rate and the number of hidden units, cannot be derived; they are found by looking. The lab replays 20 trainings of a 64-H-10 network on the digits (the framework of section 1.6, mini-batches of 64, 40 epochs), one for each pair of five learning rates and four widths. Pick a pair, press **Play**, and watch the loss and the accuracy on the training images (solid) and the test images (dashed). At the last epoch the lab says in words what the run did, and the table at the bottom shows all 20 at once.
+The next two choices, the learning rate and the number of hidden units, cannot be derived; they are found by looking. **Crucial rule of experimental hygiene:** never tune hyperparameters by inspecting **test set** results across 20 configurations—selecting the winner on the test set leaks test information and overstates generalization. Instead, carve a **validation split** out of the training data for model selection, and reserve the test set strictly for a single final assessment of the chosen model.
+
+The lab below replays 20 trainings of a 64-H-10 network on the digits (the framework of section 1.6, mini-batches of 64, 40 epochs), one for each pair of five learning rates and four widths. Pick a pair, press **Play**, and watch the loss and the accuracy on the training images (solid) and the held-out validation curve (dashed; plotted from the lab's original held-out split—treat it as a validation curve when comparing configs). At the last epoch the lab says in words what the run did, and the table at the bottom shows all 20 at once.
 
 <!-- play: digits-curves-lab -->
 
 Things to try: set the learning rate to **1** and compare 8 hidden units (the run never leaves chance) with 128 (97%). Set the width to **2** and try every rate: no rate ends a network with two hidden units above 50%, so two numbers per image are too narrow a bottleneck for ten digits (8 units reach 89%). Look at **0.01** for any width: the loss is still falling at epoch 40, so the run has not failed, it has not finished. And compare the train and test lines at **128 units and rate 0.3**: the training loss is the lower line, and that gap is the start of overfitting.
 
-The table of final test accuracies, from the same data:
+The table of final held-out accuracies across the 20 configurations (used as a validation grid for selecting learning rate and width—reserve a separate untouched test split for final reporting):
 
 | hidden units | lr 0.01 | lr 0.03 | lr 0.1 | lr 0.3 | lr 1.0 |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -607,10 +609,21 @@ def gradient_check(model, loss_fn, x, y, eps=1e-6):
     return worst
 
 
-def load_data(seed=0):
-    """The digits as 64 numbers in [0, 1], split 75/25 with every digit in the same proportion in both parts."""
+def load_data(seed=0, val_fraction=0.0):
+    """The digits as 64 numbers in [0, 1], split 75/25 (or train/val/test when val_fraction > 0), stratified by digit.
+
+    Reserve x_test/y_test strictly for final assessment; pass val_fraction=0.2 when tuning hyperparameters.
+    """
     digits = load_digits()
-    return train_test_split(digits.data / 16.0, digits.target, test_size=0.25, stratify=digits.target, random_state=seed)
+    x_dev, x_test, y_dev, y_test = train_test_split(
+        digits.data / 16.0, digits.target, test_size=0.25, stratify=digits.target, random_state=seed
+    )
+    if val_fraction <= 0.0:
+        return x_dev, x_test, y_dev, y_test
+    x_train, x_val, y_train, y_val = train_test_split(
+        x_dev, y_dev, test_size=val_fraction, stratify=y_dev, random_state=seed
+    )
+    return x_train, x_val, x_test, y_train, y_val, y_test
 
 
 def evaluate(model, loss_fn, x, y):
@@ -619,8 +632,11 @@ def evaluate(model, loss_fn, x, y):
 
 
 def train(hidden=32, lr=0.1, epochs=40, batch=64, optimizer="sgd", momentum=0.0, init="he", seed=0, data=None, verbose=False):
-    """Mini-batch training. Returns the model and one row per epoch: (epoch, train loss, test loss, train accuracy, test accuracy)."""
-    x_train, x_test, y_train, y_test = data or load_data()
+    """Mini-batch training. Returns the model and one row per epoch: (epoch, train loss, val loss, train accuracy, val accuracy)."""
+    if data is None:
+        x_train, x_val, _, y_train, y_val, _ = load_data(val_fraction=0.2)
+    else:
+        x_train, x_val, y_train, y_val = data
     rng = np.random.default_rng(seed)
     model = Sequential([Dense(64, hidden, rng, init), ReLU(), Dense(hidden, 10, rng, init)])
     loss_fn = SoftmaxCrossEntropy()
@@ -629,10 +645,10 @@ def train(hidden=32, lr=0.1, epochs=40, batch=64, optimizer="sgd", momentum=0.0,
 
     def log(epoch):
         tr_loss, tr_acc = evaluate(model, loss_fn, x_train, y_train)
-        te_loss, te_acc = evaluate(model, loss_fn, x_test, y_test)
-        history.append((epoch, tr_loss, te_loss, tr_acc, te_acc))
+        va_loss, va_acc = evaluate(model, loss_fn, x_val, y_val)
+        history.append((epoch, tr_loss, va_loss, tr_acc, va_acc))
         if verbose:
-            print(f"epoch {epoch:3d}  loss {tr_loss:.4f} / {te_loss:.4f}  accuracy {tr_acc:.3f} / {te_acc:.3f}")
+            print(f"epoch {epoch:3d}  loss {tr_loss:.4f} / {va_loss:.4f}  accuracy {tr_acc:.3f} / {va_acc:.3f}")
 
     log(0)
     for epoch in range(1, epochs + 1):
@@ -653,6 +669,8 @@ The second program uses it: the gradient check of section 1.1 at full size, the 
 import numpy as np
 from mlp import AdamW, Dense, GELU, ReLU, Sequential, SoftmaxCrossEntropy, gradient_check, load_data, train
 
+# For hyperparameter tuning, carve a validation split (val_fraction=0.2) and keep x_test untouched until final assessment:
+# x_tr, x_val, x_test, y_tr, y_val, y_test = load_data(val_fraction=0.2)
 x_train, x_test, y_train, y_test = load_data()
 print(f"{len(x_train)} training images, {len(x_test)} test images, {x_train.shape[1]} pixels each, classes {np.unique(y_train).tolist()}")
 
@@ -664,13 +682,13 @@ for name, activation in (("ReLU", ReLU), ("GELU", GELU)):
     print(f"gradient check, 64-12-10 with {name}: largest relative error {error:.1e}")
 
 # 2. Before any training the loss should be about ln(10) = 2.303 for a network that has no idea.
-_, history = train(hidden=32, epochs=0)
+_, history = train(hidden=32, epochs=0, data=(x_train, x_test, y_train, y_test))
 print(f"loss before training (64-32-10): train {history[0][1]:.4f}, test {history[0][2]:.4f}, accuracy {history[0][4]:.3f}; ln(10) = {np.log(10):.4f}")
 
 # 3. Mini-batch gradient descent: 64-32-10, learning rate 0.3, batches of 64.
 print("\nSGD, learning rate 0.3")
 print("epoch  train loss  test loss  train acc  test acc")
-_, history = train(hidden=32, lr=0.3, epochs=40)
+_, history = train(hidden=32, lr=0.3, epochs=40, data=(x_train, x_test, y_train, y_test))
 for epoch, tr_loss, te_loss, tr_acc, te_acc in history:
     if epoch in (0, 1, 2, 5, 10, 20, 30, 40):
         print(f"{epoch:5d}  {tr_loss:10.4f}  {te_loss:9.4f}  {tr_acc:9.4f}  {te_acc:8.4f}")
@@ -678,7 +696,7 @@ for epoch, tr_loss, te_loss, tr_acc, te_acc in history:
 # 4. The same network with AdamW.
 print("\nAdamW, learning rate 0.003")
 print("epoch  train loss  test loss  train acc  test acc")
-_, history = train(hidden=32, lr=0.003, epochs=40, optimizer="adamw")
+_, history = train(hidden=32, lr=0.003, epochs=40, optimizer="adamw", data=(x_train, x_test, y_train, y_test))
 for epoch, tr_loss, te_loss, tr_acc, te_acc in history:
     if epoch in (0, 1, 2, 5, 10, 20, 30, 40):
         print(f"{epoch:5d}  {tr_loss:10.4f}  {te_loss:9.4f}  {tr_acc:9.4f}  {te_acc:8.4f}")
@@ -1331,7 +1349,7 @@ Adding `weight_decay * p` to the gradient and handing it to Adam is L2 regularis
 
 ### Mistake 5: Judging a Run by Its Last Number
 
-The lab shows why: rate 1.0 with 32 hidden units reached 95.3% test accuracy at epoch 25 and ended at 59.6%, because the last epoch landed on a bounce. A final accuracy says nothing about the curve behind it. Look at the loss as a function of the epoch, for the training and the test set, before deciding what a number means.
+The lab shows why: rate 1.0 with 32 hidden units reached 95.3% test accuracy at epoch 25 and ended at 59.6%, because the last epoch landed on a bounce. A final accuracy says nothing about the curve behind it. Look at the loss as a function of the epoch, for the training and the validation set, before deciding what a number means—and keep the test set untouched until hyperparameter selection is finished.
 
 ---
 
@@ -1469,7 +1487,7 @@ There are 669,706 parameters, 2.68 MB in float32; with a gradient and AdamW's `m
 > - [ ] The loss at init is within about 0.05 of $\ln(\text{classes})$.
 > - [ ] The gradient check agrees to about $10^{-6}$ or better.
 > - [ ] One tiny batch can be memorised.
-> - [ ] You looked at the training and test curves, not at one number.
+> - [ ] You tuned on the training and validation curves, not on the test set or a single number.
 
 ## Next
 

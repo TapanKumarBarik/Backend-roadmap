@@ -236,9 +236,12 @@ This derivation proves that training a neural network to remove infinitesimal Ga
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$2.4M Industrial IoT Sensor Anomaly Detection Failure
+### The \$2.41M Industrial IoT Sensor Anomaly Detection Failure
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A major green energy operator deployed a predictive maintenance infrastructure across 1,200 offshore wind turbines. Each turbine nacelle was outfitted with a 64-channel high-frequency vibration and acoustic telemetry sensor sampling at 10 kHz. 

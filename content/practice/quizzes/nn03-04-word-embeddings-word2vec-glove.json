@@ -10,12 +10,26 @@
       "type": "single",
       "text": "Why do one-hot word vectors fail to capture semantic similarity?",
       "options": [
-        { "id": "a", "text": "Every pair of distinct words is mutually orthogonal (dot product 0, Euclidean distance sqrt(2))" },
-        { "id": "b", "text": "One-hot vectors are too small" },
-        { "id": "c", "text": "They cannot be stored in RAM" },
-        { "id": "d", "text": "They require negative numbers" }
+        {
+          "id": "a",
+          "text": "One-hot vectors are too small"
+        },
+        {
+          "id": "b",
+          "text": "They cannot be stored in RAM"
+        },
+        {
+          "id": "c",
+          "text": "They require negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "Every pair of distinct words is mutually orthogonal (dot product 0, Euclidean distance sqrt(2))"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "In one-hot space, 'hotel' is equidistant from 'motel' and 'alligator', destroying all semantic geometry."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "What does the Distributional Hypothesis (Firth, 1957) state?",
       "options": [
-        { "id": "a", "text": "Word order never matters" },
-        { "id": "b", "text": "Words appearing in similar local contexts have similar meanings" },
-        { "id": "c", "text": "All words follow a Gaussian distribution" },
-        { "id": "d", "text": "Longer words are rarer" }
+        {
+          "id": "a",
+          "text": "Words appearing in similar local contexts have similar meanings"
+        },
+        {
+          "id": "b",
+          "text": "All words follow a Gaussian distribution"
+        },
+        {
+          "id": "c",
+          "text": "Longer words are rarer"
+        },
+        {
+          "id": "d",
+          "text": "Word order never matters"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "'You shall know a word by the company it keeps' motivates learning embeddings from context co-occurrence."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "How do CBOW and Skip-Gram differ in Word2Vec?",
       "options": [
-        { "id": "a", "text": "CBOW predicts the center word from surrounding context; Skip-Gram predicts surrounding context words from the center word" },
-        { "id": "b", "text": "CBOW uses character n-grams; Skip-Gram uses bytes" },
-        { "id": "c", "text": "CBOW is supervised; Skip-Gram is reinforcement learning" },
-        { "id": "d", "text": "They are identical" }
+        {
+          "id": "a",
+          "text": "They are identical"
+        },
+        {
+          "id": "b",
+          "text": "CBOW predicts the center word from surrounding context; Skip-Gram predicts surrounding context words from the center word"
+        },
+        {
+          "id": "c",
+          "text": "CBOW uses character n-grams; Skip-Gram uses bytes"
+        },
+        {
+          "id": "d",
+          "text": "CBOW is supervised; Skip-Gram is reinforcement learning"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "CBOW averages context vectors to predict the target center word; Skip-Gram uses the center word to predict each context word."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "Why does Word2Vec replace the full Softmax with Negative Sampling (SGNS)?",
       "options": [
-        { "id": "a", "text": "Full Softmax requires summing over all |V| vocabulary words per step; SGNS reduces this to k binary negatives (O(k))" },
-        { "id": "b", "text": "Full Softmax is non-differentiable" },
-        { "id": "c", "text": "Negative Sampling eliminates the embedding matrix" },
-        { "id": "d", "text": "Softmax only works for images" }
+        {
+          "id": "a",
+          "text": "Negative Sampling eliminates the embedding matrix"
+        },
+        {
+          "id": "b",
+          "text": "Softmax only works for images"
+        },
+        {
+          "id": "c",
+          "text": "Full Softmax requires summing over all |V| vocabulary words per step; SGNS reduces this to k binary negatives (O(k))"
+        },
+        {
+          "id": "d",
+          "text": "Full Softmax is non-differentiable"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "SGNS approximates the normalization constant by contrasting 1 positive pair against k (e.g., 5-20) sampled negative words."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Why does Word2Vec sample negative words from U(w)^{3/4} rather than raw unigram frequencies U(w)?",
       "options": [
-        { "id": "a", "text": "To boost the sampling probability of rare words relative to overwhelmingly frequent stop words" },
-        { "id": "b", "text": "To sample only the top 10 words" },
-        { "id": "c", "text": "To make all words equally probable" },
-        { "id": "d", "text": "To avoid floating-point division" }
+        {
+          "id": "a",
+          "text": "To sample only the top 10 words"
+        },
+        {
+          "id": "b",
+          "text": "To make all words equally probable"
+        },
+        {
+          "id": "c",
+          "text": "To avoid floating-point division"
+        },
+        {
+          "id": "d",
+          "text": "To boost the sampling probability of rare words relative to overwhelmingly frequent stop words"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Raising U(w) to 0.75 dampens Zipfian dominance of stop words ('the', 'a') while still keeping frequent words well-sampled."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "What does GloVe optimize directly?",
       "options": [
-        { "id": "a", "text": "Weighted least-squares regression fitting w_i^T w_tilde_j + b_i + b_tilde_j to log(X_ij) of global co-occurrence counts" },
-        { "id": "b", "text": "Cross-entropy over next-character prediction" },
-        { "id": "c", "text": "K-means clustering on TF-IDF vectors" },
-        { "id": "d", "text": "Autoregressive LSTM hidden states" }
+        {
+          "id": "a",
+          "text": "Weighted least-squares regression fitting w_i^T w_tilde_j + b_i + b_tilde_j to log(X_ij) of global co-occurrence counts"
+        },
+        {
+          "id": "b",
+          "text": "Cross-entropy over next-character prediction"
+        },
+        {
+          "id": "c",
+          "text": "K-means clustering on TF-IDF vectors"
+        },
+        {
+          "id": "d",
+          "text": "Autoregressive LSTM hidden states"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "GloVe builds a global co-occurrence matrix X and trains log-bilinear regression on nonzero pairs weighted by f(X_ij)."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "What is the purpose of GloVe's weighting function f(X_ij) = min(1, (X_ij / x_max)^alpha)?",
       "options": [
-        { "id": "a", "text": "It caps the influence of ultra-frequent stop-word pairs while down-weighting noisy rare pairs" },
-        { "id": "b", "text": "It converts counts to binary 0/1" },
-        { "id": "c", "text": "It removes all words with X_ij > 100" },
-        { "id": "d", "text": "It computes cosine similarity" }
+        {
+          "id": "a",
+          "text": "It computes cosine similarity"
+        },
+        {
+          "id": "b",
+          "text": "It caps the influence of ultra-frequent stop-word pairs while down-weighting noisy rare pairs"
+        },
+        {
+          "id": "c",
+          "text": "It converts counts to binary 0/1"
+        },
+        {
+          "id": "d",
+          "text": "It removes all words with X_ij > 100"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "f(X_ij) prevents massive stop-word co-occurrences from dominating the regression loss."
     },
     {
@@ -101,12 +199,26 @@
       "type": "single",
       "text": "How does FastText represent an Out-of-Vocabulary (OOV) word like a novel typo or brand name?",
       "options": [
-        { "id": "a", "text": "It returns a zero vector" },
-        { "id": "b", "text": "It sums the vectors of its boundary-padded character n-grams (e.g., 3 <= n <= 6)" },
-        { "id": "c", "text": "It throws a KeyError" },
-        { "id": "d", "text": "It averages all vectors in the vocabulary" }
+        {
+          "id": "a",
+          "text": "It averages all vectors in the vocabulary"
+        },
+        {
+          "id": "b",
+          "text": "It returns a zero vector"
+        },
+        {
+          "id": "c",
+          "text": "It sums the vectors of its boundary-padded character n-grams (e.g., 3 <= n <= 6)"
+        },
+        {
+          "id": "d",
+          "text": "It throws a KeyError"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Even if the full word is unseen, its character n-grams (like '<wa', 'wal', 'ing>') are present in the subword table and produce a coherent vector."
     },
     {
@@ -114,12 +226,26 @@
       "type": "single",
       "text": "Why does FastText wrap each word in '<' and '>' before extracting character n-grams?",
       "options": [
-        { "id": "a", "text": "For HTML formatting" },
-        { "id": "b", "text": "To distinguish prefixes and suffixes from identical substrings inside longer words" },
-        { "id": "c", "text": "To make all words the same length" },
-        { "id": "d", "text": "To remove vowels" }
+        {
+          "id": "a",
+          "text": "To make all words the same length"
+        },
+        {
+          "id": "b",
+          "text": "To remove vowels"
+        },
+        {
+          "id": "c",
+          "text": "For HTML formatting"
+        },
+        {
+          "id": "d",
+          "text": "To distinguish prefixes and suffixes from identical substrings inside longer words"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Boundary markers ensure '<her' (prefix) and 'her>' (suffix) map to different n-grams than 'her' inside 'there'."
     },
     {
@@ -127,10 +253,18 @@
       "type": "truefalse",
       "text": "In PyTorch, nn.Embedding(V, D) performs a dense one-hot matrix multiplication under the hood.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "nn.Embedding computes memory byte offsets (index * D * sizeof(float)) and performs an indirect memory gather with zero FLOPs."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "Why is cosine similarity preferred over dot product when querying semantic nearest neighbors?",
       "options": [
-        { "id": "a", "text": "Cosine normalizes by vector norms, isolating semantic direction from word-frequency magnitude bias" },
-        { "id": "b", "text": "Cosine is always positive" },
-        { "id": "c", "text": "Dot product cannot be computed in Python" },
-        { "id": "d", "text": "Cosine ignores all dimensions except the first" }
+        {
+          "id": "a",
+          "text": "Cosine normalizes by vector norms, isolating semantic direction from word-frequency magnitude bias"
+        },
+        {
+          "id": "b",
+          "text": "Cosine is always positive"
+        },
+        {
+          "id": "c",
+          "text": "Dot product cannot be computed in Python"
+        },
+        {
+          "id": "d",
+          "text": "Cosine ignores all dimensions except the first"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "High-frequency words often acquire larger L2 norms during training; dividing by ||u||*||v|| prevents frequency from skewing similarity."
     },
     {
@@ -151,10 +299,18 @@
       "type": "truefalse",
       "text": "Static word embeddings (Word2Vec, GloVe, FastText) assign distinct vectors to different meanings of a polysemous word like 'bank'.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Static lookup tables store one vector per word type, conflating 'river bank' and 'bank account' into a single weighted average."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "In an e-commerce search engine using closed-vocabulary Word2Vec, what happens when a user searches for a new brand name not in the training vocabulary?",
       "options": [
-        { "id": "a", "text": "The token maps to <UNK> or zero, collapsing dense retrieval relevance" },
-        { "id": "b", "text": "Word2Vec automatically scrapes the web" },
-        { "id": "c", "text": "Word2Vec hashes its characters automatically" },
-        { "id": "d", "text": "Accuracy improves" }
+        {
+          "id": "a",
+          "text": "Accuracy improves"
+        },
+        {
+          "id": "b",
+          "text": "The token maps to <UNK> or zero, collapsing dense retrieval relevance"
+        },
+        {
+          "id": "c",
+          "text": "Word2Vec automatically scrapes the web"
+        },
+        {
+          "id": "d",
+          "text": "Word2Vec hashes its characters automatically"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Closed-vocabulary Word2Vec/GloVe cannot vectorize unseen tokens, motivating FastText subwords and hybrid BM25 + dense retrieval."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "How many character n-grams of length n=3..5 are extracted from '<walking>' (length 9)?",
       "options": [
-        { "id": "a", "text": "9" },
-        { "id": "b", "text": "18" },
-        { "id": "c", "text": "27" },
-        { "id": "d", "text": "5" }
+        {
+          "id": "a",
+          "text": "5"
+        },
+        {
+          "id": "b",
+          "text": "9"
+        },
+        {
+          "id": "c",
+          "text": "18"
+        },
+        {
+          "id": "d",
+          "text": "27"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "For length 9: (9-3+1)=7 trigrams + (9-4+1)=6 four-grams + (9-5+1)=5 five-grams = 18 n-grams."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "Why does FastText hash subword n-grams modulo a fixed bucket size (e.g., 2,000,000) instead of storing every unique substring?",
       "options": [
-        { "id": "a", "text": "To bound the embedding table memory size regardless of how many rare substrings appear" },
-        { "id": "b", "text": "To encrypt user queries" },
-        { "id": "c", "text": "To sort strings alphabetically" },
-        { "id": "d", "text": "To enforce causality" }
+        {
+          "id": "a",
+          "text": "To encrypt user queries"
+        },
+        {
+          "id": "b",
+          "text": "To sort strings alphabetically"
+        },
+        {
+          "id": "c",
+          "text": "To enforce causality"
+        },
+        {
+          "id": "d",
+          "text": "To bound the embedding table memory size regardless of how many rare substrings appear"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "The hashing trick caps memory at B_buckets * D while allowing arbitrary unseen character n-grams to map deterministically."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "Which operation executes much faster for sampling 100,000 negative indices in PyTorch?",
       "options": [
-        { "id": "a", "text": "Python's random.choices in a loop" },
-        { "id": "b", "text": "Vectorized torch.multinomial on GPU" },
-        { "id": "c", "text": "Sorting the vocabulary every step" },
-        { "id": "d", "text": "Computing full Softmax" }
+        {
+          "id": "a",
+          "text": "Vectorized torch.multinomial on GPU"
+        },
+        {
+          "id": "b",
+          "text": "Sorting the vocabulary every step"
+        },
+        {
+          "id": "c",
+          "text": "Computing full Softmax"
+        },
+        {
+          "id": "d",
+          "text": "Python's random.choices in a loop"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Vectorized GPU torch.multinomial avoids Python interpreter overhead and is >100x faster than random.choices."
     }
   ]

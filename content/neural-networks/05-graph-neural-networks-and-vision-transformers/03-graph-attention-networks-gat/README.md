@@ -199,13 +199,16 @@ This endows GATv2 with **universal dynamic attention expressiveness**.
 
 ---
 
-## 4. Real-World Production Incident Post-Mortem
+## 4. Constructed Engineering Scenario
 
-### The \$3.2M AML (Anti-Money Laundering) False-Negative Disaster
+### The \$3.2M AML (Anti-Money Laundering) False-Negative Scenario
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #FIN-AML-1094
+CONSTRUCTED ENGINEERING SCENARIO: #FIN-AML-1094
 SEVERITY: P1 (Regulatory Non-Compliance & Severe Financial Fraud Evasion)
 SYSTEM: Global Tier-1 Bank Anti-Money Laundering Graph Surveillance (Sentinel-AML)
 DATE: September 14, 2024

@@ -46,9 +46,12 @@ However, compressing real numbers from a 32-bit floating-point space of $4.29 \t
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
-### The \$2.1M E-Commerce Search Ranking INT8 Outlier Outage
+### The \$2.17M E-Commerce Search Ranking INT8 Outlier Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In September 2024, a tier-1 e-commerce marketplace serving 45,000 queries per second migrated its cross-encoder search ranking transformer from FP16 to static INT8 Post-Training Quantization on a fleet of 500 AWS EC2 `g5.xlarge` instances (NVIDIA A10G GPUs). The engineering objective was to halve inference p99 latency from $28\text{ ms}$ to $12\text{ ms}$, saving \$180,000 monthly in infrastructure costs.
 

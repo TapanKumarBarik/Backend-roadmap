@@ -181,4 +181,163 @@ flowchart LR
 - [ ] **4. Softmax Cross-Entropy Derivative:** For multiclass classification with logits $z$ and one-hot labels $y$, the analytical gradient of the cross-entropy loss with respect to logit $z$ is simply $\nabla_z L = `_______`$. *(Answer: $p - y$)*
 - [ ] **5. Inverted Dropout Inference:** Inverted dropout multiplies active neurons by $1 / (1 - p)$ during `_______` (training/testing), which ensures that testing/inference requires `____` extra computations or parameter alterations. *(Answer: training; zero)*
 
+---
+
+## 🧮 Architecture & Systems Calculation Drills
+
+Work through each drill on paper before expanding the `<details>` solution.
+
+### Drill 3: CNN Output Dimensions & Receptive Field
+1. An input feature map of shape `(B, 32, 32, 32)` passes through `Conv2d(32, 64, kernel_size=3, padding=1, stride=2)`. What is the output spatial shape?
+2. A 3-layer conv stack has: Layer 1 (`K=3, S=1`), Layer 2 (`K=3, S=2`), Layer 3 (`K=3, S=1`). What is the receptive field of a single neuron in Layer 3?
+
+<details>
+<summary>Show Solution</summary>
+
+1. Using $H_{\text{out}} = \left\lfloor \frac{H_{\text{in}} + 2P - K}{S} \right\rfloor + 1$:
+   $$H_{\text{out}} = \left\lfloor \frac{32 + 2(1) - 3}{2} \right\rfloor + 1 = \left\lfloor \frac{31}{2} \right\rfloor + 1 = 15 + 1 = 16$$
+   Output shape: **`(B, 64, 16, 16)`**.
+2. Track receptive field $R$ and effective stride (jump) $j$:
+   - Start: $R_0 = 1, j_0 = 1$
+   - Layer 1 ($K=3, S=1$): $R_1 = 1 + (3 - 1)\cdot 1 = 3$, $j_1 = 1 \cdot 1 = 1$
+   - Layer 2 ($K=3, S=2$): $R_2 = 3 + (3 - 1)\cdot 1 = 5$, $j_2 = 1 \cdot 2 = 2$
+   - Layer 3 ($K=3, S=1$): $R_3 = 5 + (3 - 1)\cdot 2 = \mathbf{9}$
+
+</details>
+
+---
+
+### Drill 4: Parameter & GPU Memory Accounting
+A Transformer block has $d_{\text{model}} = 1024$ and MLP expansion $4\times$ ($d_{\text{ff}} = 4096$).
+1. Roughly how many parameters are in a single Attention + MLP block (ignoring biases and LayerNorm)?
+2. For a 1B-parameter model trained with AdamW in mixed precision (FP16 weights + FP32 master weights + FP32 Adam $m, v$ states + FP16 gradients), how many GB of static GPU memory are required *before* activations?
+
+<details>
+<summary>Show Solution</summary>
+
+1. **Block parameters:**
+   - Self-Attention ($W_Q, W_K, W_V, W_O$, each $d_{\text{model}} \times d_{\text{model}}$): $4 d_{\text{model}}^2 = 4(1024^2) \approx 4.19\text{M}$
+   - MLP ($W_{\text{up}}, W_{\text{down}}$, each $d_{\text{model}} \times 4 d_{\text{model}}$): $8 d_{\text{model}}^2 = 8(1024^2) \approx 8.39\text{M}$
+   - Total per block: $12 d_{\text{model}}^2 \approx \mathbf{12.58\text{M}}$ parameters.
+2. **Mixed-precision AdamW static memory ($16$ bytes/param):**
+   - FP16 weights: $2\text{ B}$ + FP16 gradients: $2\text{ B}$ + FP32 master weights: $4\text{ B}$ + Adam $m, v$: $8\text{ B}$ = **$16\text{ bytes/param}$**.
+   - For $10^9$ params: $16 \times 10^9\text{ B} \approx \mathbf{16\text{ GB}}$ (or $14.9\text{ GiB}$).
+
+</details>
+
+---
+
+### Drill 5: RNN & LSTM Numerical Gate Step
+Consider a 1D LSTM cell with $x_t = 1.0$, $h_{t-1} = 0.5$, $c_{t-1} = 1.0$, and zero biases:
+- Forget gate logit: $z_f = 0.5 x_t + 0.5 h_{t-1}$
+- Input gate logit: $z_i = 1.0 x_t - 0.5 h_{t-1}$
+- Candidate cell logit: $z_g = 1.0 x_t + 0.0 h_{t-1}$
+- Output gate logit: $z_o = 0.5 x_t + 0.5 h_{t-1}$
+
+Compute $f_t, i_t, g_t, c_t, o_t,$ and $h_t$.
+
+<details>
+<summary>Show Solution</summary>
+
+1. $z_f = 0.5(1.0) + 0.5(0.5) = 0.75 \implies f_t = \sigma(0.75) \approx \mathbf{0.6792}$
+2. $z_i = 1.0(1.0) - 0.5(0.5) = 0.75 \implies i_t = \sigma(0.75) \approx \mathbf{0.6792}$
+3. $z_g = 1.0 \implies g_t = \tanh(1.0) \approx \mathbf{0.7616}$
+4. New cell state: $c_t = f_t c_{t-1} + i_t g_t = 0.6792(1.0) + 0.6792(0.7616) \approx \mathbf{1.1964}$
+5. Output gate & hidden state: $o_t = \sigma(0.75) \approx 0.6792 \implies h_t = o_t \tanh(c_t) = 0.6792 \cdot \tanh(1.1964) \approx \mathbf{0.5655}$
+
+</details>
+
+---
+
+### Drill 6: Self-Attention Score & $\sqrt{d_k}$ Calculation
+Given $d_k = 4$, query $\mathbf{q} = [1, 0, 1, 0]$, keys $\mathbf{k}_0 = [1, 0, 1, 0]$, $\mathbf{k}_1 = [0, 1, 0, 1]$, $\mathbf{k}_2 = [1, 1, 0, 0]$, and values $\mathbf{v}_0 = [1, 0]$, $\mathbf{v}_1 = [0, 1]$, $\mathbf{v}_2 = [0.5, 0.5]$:
+1. Compute the scaled attention logits $\mathbf{q}\mathbf{K}^T / \sqrt{d_k}$.
+2. Compute the Softmax attention weights and the resulting context vector.
+
+<details>
+<summary>Show Solution</summary>
+
+1. Raw dot products: $[2.0, 0.0, 1.0]$. Dividing by $\sqrt{4} = 2$ gives scaled logits: **$[1.0, 0.0, 0.5]$**.
+2. Softmax: $\exp([1.0, 0.0, 0.5]) \approx [2.7183, 1.0000, 1.6487]$ (sum $= 5.3670$).
+   - Weights: **$[0.5065, 0.1863, 0.3072]$**.
+   - Output: $0.5065[1, 0] + 0.1863[0, 1] + 0.3072[0.5, 0.5] = \mathbf{[0.6601, 0.3399]}$.
+
+</details>
+
+---
+
+### Drill 7: VAE ELBO / KL & GAN Loss Interpretation
+1. For a 1D VAE latent with encoder outputs $\mu = 1.0$ and $\log \sigma^2 = 0.0$, compute the KL divergence $D_{\text{KL}}(\mathcal{N}(\mu, \sigma^2) \,\|\, \mathcal{N}(0, 1))$.
+2. In a standard GAN, the discriminator loss drops rapidly to $0.001$ while the generator loss climbs above $8.0$ and generated images look noisy. What failure mode is occurring and what is the fix?
+
+<details>
+<summary>Show Solution</summary>
+
+1. Using $D_{\text{KL}} = -\frac{1}{2}\left(1 + \log \sigma^2 - \mu^2 - \sigma^2\right)$:
+   $$D_{\text{KL}} = -\frac{1}{2}\left(1 + 0 - 1.0^2 - e^0\right) = -\frac{1}{2}(1 - 1 - 1) = \mathbf{0.5}$$
+2. **Discriminator Saturation / Vanishing Generator Gradients:** The discriminator separates real and fake samples with near-100% confidence, leaving the generator with flat gradients. Fixes include using the **non-saturating generator loss** ($-\log D(G(z))$), **Wasserstein loss with gradient penalty (WGAN-GP)**, or **spectral normalization** on discriminator weights.
+
+</details>
+
+---
+
+### Drill 8: Diffusion Forward Timestep Calculation
+In a DDPM forward noising process, $x_t = \sqrt{\bar{\alpha}_t}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \epsilon$.
+If $x_0 = 2.0$, $\bar{\alpha}_t = 0.64$, and sampled noise $\epsilon = -0.5$, what is $x_t$, and what happens to the signal-to-noise ratio $\text{SNR}(t) = \frac{\bar{\alpha}_t}{1 - \bar{\alpha}_t}$ as $t \to T$?
+
+<details>
+<summary>Show Solution</summary>
+
+1. $x_t = \sqrt{0.64}(2.0) + \sqrt{1 - 0.64}(-0.5) = 0.8(2.0) + 0.6(-0.5) = 1.6 - 0.3 = \mathbf{1.3}$.
+2. As $t \to T$, $\bar{\alpha}_t \to 0$, so $\text{SNR}(t) \to 0$ and $x_T$ approaches pure isotropic Gaussian noise $\mathcal{N}(0, I)$.
+
+</details>
+
+---
+
+### Drill 9: Graph Adjacency Normalization & Message Passing
+In a Graph Convolutional Network (GCN), the normalized adjacency is $\hat{A} = \tilde{D}^{-1/2} \tilde{A} \tilde{D}^{-1/2}$ where $\tilde{A} = A + I$.
+If node $0$ has degree $2$ (including self-loop) and node $1$ has degree $3$ (including self-loop), what edge weight $\hat{A}_{0, 1}$ scales the message from node $1$ to node $0$?
+
+<details>
+<summary>Show Solution</summary>
+
+$$\hat{A}_{0, 1} = \frac{1}{\sqrt{\tilde{d}_0 \cdot \tilde{d}_1}} = \frac{1}{\sqrt{2 \times 3}} = \frac{1}{\sqrt{6}} \approx \mathbf{0.4082}$$
+Symmetric normalization prevents high-degree hub nodes from blowing up feature magnitudes during aggregation.
+
+</details>
+
+---
+
+### Drill 10: Deployment Latency Percentiles, Throughput & Quantization Sizing
+1. A model has $80\text{M}$ parameters in FP32 ($4\text{ bytes/param}$). After $2\times$ distillation ($40\text{M}$ params) and INT8 quantization ($1\text{ byte/param}$), what is the new weight footprint and total compression ratio?
+2. An inference endpoint has mean latency $W = 4\text{ ms}$ per request and runs $c = 8$ concurrent worker threads. By Little's Law ($L = \lambda W$), what is the maximum sustainable throughput $\lambda$ before queueing begins, and why can P99 latency be $3\times$ higher than P50 even when mean CPU utilization is $50\%$?
+
+<details>
+<summary>Show Solution</summary>
+
+1. Original FP32 size: $80\text{M} \times 4\text{ B} = 320\text{ MB}$. Distilled INT8 size: $40\text{M} \times 1\text{ B} = \mathbf{40\text{ MB}}$, an **$8\times$ compression ratio**.
+2. Max sustainable throughput: $\lambda = \frac{c}{W} = \frac{8}{0.004\text{ s}} = \mathbf{2,000\text{ req/s}}$.
+   P99 spikes far above P50 due to **Poisson burst arrivals** (micro-bursts queueing behind busy workers), **GC pauses**, **cold-start allocations**, or **event-loop blocking**.
+
+</details>
+
+---
+
+### Drill 11: Debugging Unfamiliar Training Logs
+Diagnose each real-world training log symptom and state the first fix to try:
+
+1. **Log A:** `Epoch 1: train_loss=2.302, val_loss=2.303 | Epoch 10: train_loss=2.301, val_loss=2.302` (10-class classifier)
+2. **Log B:** `Step 420: loss=0.41, grad_norm=3.2 | Step 421: loss=18.9, grad_norm=1420.5 | Step 422: loss=NaN`
+3. **Log C:** `Epoch 1: train_acc=99.4%, val_acc=51.2%`
+
+<details>
+<summary>Show Diagnosis & Fixes</summary>
+
+1. **Log A ($\ln(10) \approx 2.3026$ — stuck at random-guess entropy):** Gradients are not updating weights (learning rate too low, detached graph / missing `optimizer.step()`, or all ReLUs dead). Verify with a single-batch overfit test and inspect `grad_norm`.
+2. **Log B (Gradient explosion into `NaN`):** Learning rate is too high or an unstable op (`log(0)`, `sqrt(0)`, FP16 overflow) triggered divergence. Add `clip_grad_norm_(model.parameters(), 1.0)`, lower LR or add warmup, and check mixed-precision `GradScaler`.
+3. **Log C (Severe overfitting or train/val normalization leakage):** Model memorized training data (or `model.eval()` / `BatchNorm` / preprocessing differs between train and val). Verify `model.eval()` + identical normalization, then add weight decay, dropout, or data augmentation.
+
+</details>
+
 

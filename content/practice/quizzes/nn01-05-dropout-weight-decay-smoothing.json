@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To keep the expected activation E[x_tilde] = x unchanged so inference (eval()) requires no scaling"
-        },
-        {
-          "id": "b",
-          "text": "To increase training variance at eval() time"
-        },
-        {
-          "id": "c",
           "text": "To make gradients exactly zero for dropped units"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Because PyTorch cannot multiply tensors during eval()"
+        },
+        {
+          "id": "c",
+          "text": "To keep the expected activation E[x_tilde] = x unchanged so inference (eval()) requires no scaling"
+        },
+        {
+          "id": "d",
+          "text": "To increase training variance at eval() time"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Since each unit is kept with probability (1 - p), multiplying by 1/(1 - p) keeps E[x_tilde] = x and leaves test-time forward passes as a clean identity."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Test accuracy improves by 5%"
-        },
-        {
-          "id": "b",
-          "text": "Training variance is inflated by 1/(1 - p) in running_var, causing eval() activations to be attenuated by sqrt(1 - p)"
-        },
-        {
-          "id": "c",
           "text": "BatchNorm disables Dropout automatically"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Gradients explode during backward()"
+        },
+        {
+          "id": "c",
+          "text": "Test accuracy improves by 5%"
+        },
+        {
+          "id": "d",
+          "text": "Training variance is inflated by 1/(1 - p) in running_var, causing eval() activations to be attenuated by sqrt(1 - p)"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "At eval(), Dropout turns off (variance = sigma^2), but BatchNorm divides by sqrt(running_var) ~ sqrt(sigma^2 / (1 - p)), shrinking outputs by sqrt(1 - p)."
     },
@@ -93,23 +93,23 @@
       "options": [
         {
           "id": "a",
-          "text": "100%"
-        },
-        {
-          "id": "b",
-          "text": "50%"
-        },
-        {
-          "id": "c",
           "text": "~3.1% (sqrt(0.5)^10 ~ 0.031)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "200%"
+        },
+        {
+          "id": "c",
+          "text": "100%"
+        },
+        {
+          "id": "d",
+          "text": "50%"
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "Each block attenuates amplitude by sqrt(0.5) ~ 0.707; across 10 blocks, (0.707)^10 ~ 0.031, collapsing feature magnitudes."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Transformers use LayerNorm/RMSNorm, which compute statistics per token at inference without cross-batch running_var"
+          "text": "Attention weights sum to 0"
         },
         {
           "id": "b",
-          "text": "Transformers never use Dropout"
+          "text": "Transformers use LayerNorm/RMSNorm, which compute statistics per token at inference without cross-batch running_var"
         },
         {
           "id": "c",
-          "text": "Transformers only run in training mode"
+          "text": "Transformers never use Dropout"
         },
         {
           "id": "d",
-          "text": "Attention weights sum to 0"
+          "text": "Transformers only run in training mode"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "LayerNorm and RMSNorm have no running_var buffer; they normalize each test token dynamically, avoiding train/eval variance mismatch."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "True: 0.90, Wrong: 0.025"
+          "text": "True: 0.95, Wrong: 0.0125"
         },
         {
           "id": "b",
-          "text": "True: 0.92, Wrong: 0.02"
+          "text": "True: 0.90, Wrong: 0.025"
         },
         {
           "id": "c",
-          "text": "True: 0.80, Wrong: 0.05"
+          "text": "True: 0.92, Wrong: 0.02"
         },
         {
           "id": "d",
-          "text": "True: 0.95, Wrong: 0.0125"
+          "text": "True: 0.80, Wrong: 0.05"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "q_true = (1 - 0.1) + 0.1/5 = 0.92; q_wrong = 0.1/5 = 0.02. Sum = 0.92 + 4 * 0.02 = 1.00."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Logits are pushed toward +/- infinity, causing extreme overconfidence (e.g., 99.9%) even on misclassified OOD inputs"
-        },
-        {
-          "id": "b",
           "text": "Cross-entropy loss becomes negative"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Softmax outputs sum to more than 1"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Weights collapse to zero"
+        },
+        {
+          "id": "d",
+          "text": "Logits are pushed toward +/- infinity, causing extreme overconfidence (e.g., 99.9%) even on misclassified OOD inputs"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Since softmax can only reach 1.0 as z_true - z_wrong -> +inf, hard targets drive logits to extremes and ruin probability calibration."
     },
@@ -201,23 +201,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Test risk monotonically decreases forever as P grows"
-        },
-        {
-          "id": "b",
           "text": "Test risk spikes near P ~ N (where training error hits 0 and the Hessian is near-singular), then drops again for P >> N"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Training error increases when P > N"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Regularization only works when P < N"
+        },
+        {
+          "id": "d",
+          "text": "Test risk monotonically decreases forever as P grows"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "At P ~ N there is barely one exact interpolating solution with huge norm; for P >> N, SGD's implicit bias finds smoother low-norm interpolators."
     },
@@ -228,23 +228,23 @@
       "options": [
         {
           "id": "a",
-          "text": "By turning Dropout ON for T stochastic forward passes and measuring the variance across predictions"
+          "text": "By setting label_smoothing = 0.5"
         },
         {
           "id": "b",
-          "text": "By increasing weight decay during inference"
+          "text": "By turning Dropout ON for T stochastic forward passes and measuring the variance across predictions"
         },
         {
           "id": "c",
-          "text": "By inspecting the batch size"
+          "text": "By increasing weight decay during inference"
         },
         {
           "id": "d",
-          "text": "By setting label_smoothing = 0.5"
+          "text": "By inspecting the batch size"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Multiple stochastic sub-network passes agree on in-distribution data (low variance) and disagree on out-of-distribution inputs (high variance)."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1 + eta * lambda"
+          "text": "eta / lambda"
         },
         {
           "id": "b",
-          "text": "1 - eta * lambda"
+          "text": "1 + eta * lambda"
         },
         {
           "id": "c",
-          "text": "1 / (1 - eta * lambda)"
+          "text": "1 - eta * lambda"
         },
         {
           "id": "d",
-          "text": "eta / lambda"
+          "text": "1 / (1 - eta * lambda)"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Decoupled weight decay updates theta_{t+1} = (1 - eta * lambda) * theta_t - eta * step_grad."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "As training an implicit ensemble of 2^N weight-sharing sub-networks"
-        },
-        {
-          "id": "b",
           "text": "As L1 pruning that permanently deletes weights"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "As a learning rate warmup"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "As BatchNorm along the sequence axis"
+        },
+        {
+          "id": "d",
+          "text": "As training an implicit ensemble of 2^N weight-sharing sub-networks"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Each Bernoulli mask samples one of 2^N thinned sub-networks that share weights, preventing brittle feature co-adaptation."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "When distilling teacher logits into a student model, since smoothing erases fine-grained inter-class similarity structure ('dark knowledge')"
-        },
-        {
-          "id": "b",
-          "text": "When training an image classifier on 1,000 classes"
-        },
-        {
-          "id": "c",
           "text": "When using AdamW"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "When training on GPUs"
+        },
+        {
+          "id": "c",
+          "text": "When distilling teacher logits into a student model, since smoothing erases fine-grained inter-class similarity structure ('dark knowledge')"
+        },
+        {
+          "id": "d",
+          "text": "When training an image classifier on 1,000 classes"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "As Muller et al. (2019) showed, label smoothing clusters penultimate representations tightly, erasing relative class similarities needed for knowledge distillation."
     }

@@ -10,12 +10,26 @@
       "type": "single",
       "text": "In Hinton et al.'s Knowledge Distillation, what is 'dark knowledge'?",
       "options": [
-        { "id": "a", "text": "Unlabeled test data" },
-        { "id": "b", "text": "The relative probabilities assigned by the teacher to incorrect classes, encoding inter-class similarity" },
-        { "id": "c", "text": "Weights that are exactly zero" },
-        { "id": "d", "text": "Gradients clipped during backpropagation" }
+        {
+          "id": "a",
+          "text": "The relative probabilities assigned by the teacher to incorrect classes, encoding inter-class similarity"
+        },
+        {
+          "id": "b",
+          "text": "Weights that are exactly zero"
+        },
+        {
+          "id": "c",
+          "text": "Gradients clipped during backpropagation"
+        },
+        {
+          "id": "d",
+          "text": "Unlabeled test data"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Soft teacher probabilities (e.g., car=0.85, truck=0.14, carrot=1e-8) convey structural similarity among classes that one-hot labels throw away."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "What effect does increasing temperature T > 1 in softmax p_i = exp(z_i / T) / sum_j exp(z_j / T) have?",
       "options": [
-        { "id": "a", "text": "It sharpens the distribution toward a one-hot vector" },
-        { "id": "b", "text": "It softens the distribution, increasing entropy and amplifying probability mass on secondary classes" },
-        { "id": "c", "text": "It reverses the argmax class" },
-        { "id": "d", "text": "It sets all logits to zero" }
+        {
+          "id": "a",
+          "text": "It sharpens the distribution toward a one-hot vector"
+        },
+        {
+          "id": "b",
+          "text": "It softens the distribution, increasing entropy and amplifying probability mass on secondary classes"
+        },
+        {
+          "id": "c",
+          "text": "It reverses the argmax class"
+        },
+        {
+          "id": "d",
+          "text": "It sets all logits to zero"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Dividing logits by T > 1 compresses differences between large and small logits, raising tail probabilities so the student receives richer gradients."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "In the high-temperature limit (T >> |z_i|), how does the gradient of D_KL(p^T(T) || p^S(T)) with respect to student logits z^S scale?",
       "options": [
-        { "id": "a", "text": "Proportional to T^2" },
-        { "id": "b", "text": "Proportional to 1 / T^2" },
-        { "id": "c", "text": "Independent of T" },
-        { "id": "d", "text": "Proportional to exp(T)" }
+        {
+          "id": "a",
+          "text": "Proportional to exp(T)"
+        },
+        {
+          "id": "b",
+          "text": "Proportional to T^2"
+        },
+        {
+          "id": "c",
+          "text": "Proportional to 1 / T^2"
+        },
+        {
+          "id": "d",
+          "text": "Independent of T"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "The Jacobian of softmax(z/T) introduces one 1/T factor and the logit difference (z^S - z^T)/T introduces another, giving a 1/(C * T^2) gradient scale."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "Why must the KL divergence distillation loss be multiplied by T^2 when combined with hard-label cross-entropy?",
       "options": [
-        { "id": "a", "text": "To make the loss strictly negative" },
-        { "id": "b", "text": "To cancel the 1/T^2 gradient attenuation so soft-target and hard-label gradients stay balanced across temperatures" },
-        { "id": "c", "text": "To convert KL divergence into L2 norm" },
-        { "id": "d", "text": "To double the batch size" }
+        {
+          "id": "a",
+          "text": "To convert KL divergence into L2 norm"
+        },
+        {
+          "id": "b",
+          "text": "To double the batch size"
+        },
+        {
+          "id": "c",
+          "text": "To make the loss strictly negative"
+        },
+        {
+          "id": "d",
+          "text": "To cancel the 1/T^2 gradient attenuation so soft-target and hard-label gradients stay balanced across temperatures"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Without T^2, raising T (e.g., T=8) shrinks distillation gradients by 64x, causing the student to ignore the teacher and only learn from hard labels."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "When using `torch.nn.KLDivLoss(reduction='batchmean')` for distillation, what should you pass as the first argument (input) and second argument (target)?",
       "options": [
-        { "id": "a", "text": "Raw student logits and raw teacher logits" },
-        { "id": "b", "text": "F.log_softmax(z_S / T, dim=-1) as input, and F.softmax(z_T / T, dim=-1) as target" },
-        { "id": "c", "text": "F.softmax(z_S / T, dim=-1) as input, and F.log_softmax(z_T / T, dim=-1) as target" },
-        { "id": "d", "text": "Argmax class indices for both" }
+        {
+          "id": "a",
+          "text": "F.log_softmax(z_S / T, dim=-1) as input, and F.softmax(z_T / T, dim=-1) as target"
+        },
+        {
+          "id": "b",
+          "text": "F.softmax(z_S / T, dim=-1) as input, and F.log_softmax(z_T / T, dim=-1) as target"
+        },
+        {
+          "id": "c",
+          "text": "Argmax class indices for both"
+        },
+        {
+          "id": "d",
+          "text": "Raw student logits and raw teacher logits"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "PyTorch's KLDivLoss expects log-probabilities for the input (student) and probabilities for the target (teacher) by default."
     },
     {
@@ -75,10 +145,18 @@
       "type": "truefalse",
       "text": "During knowledge distillation, the teacher model should be kept in `teacher.eval()` mode with `torch.no_grad()` so its parameters and BatchNorm running stats are frozen.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Freezing the teacher prevents wasted gradient memory, keeps Dropout deterministic, and stops BatchNorm running stats from drifting."
     },
     {
@@ -86,12 +164,26 @@
       "type": "single",
       "text": "What is the key idea of FitNets (intermediate feature distillation)?",
       "options": [
-        { "id": "a", "text": "Matching only the final softmax output" },
-        { "id": "b", "text": "Training a learned projection adapter W_proj so intermediate student hidden states match intermediate teacher feature maps" },
-        { "id": "c", "text": "Pruning 90% of the teacher's weights" },
-        { "id": "d", "text": "Training the student without any labels" }
+        {
+          "id": "a",
+          "text": "Matching only the final softmax output"
+        },
+        {
+          "id": "b",
+          "text": "Training a learned projection adapter W_proj so intermediate student hidden states match intermediate teacher feature maps"
+        },
+        {
+          "id": "c",
+          "text": "Pruning 90% of the teacher's weights"
+        },
+        {
+          "id": "d",
+          "text": "Training the student without any labels"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "FitNets align internal representations using an MSE loss ||F^T - W_proj(F^S)||_2^2, bridging width mismatches between teacher and student."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "In FitNets, why is it critical to include the projection adapter `W_proj.parameters()` in the student optimizer?",
       "options": [
-        { "id": "a", "text": "Otherwise W_proj stays frozen at random initialization, forcing the student to match a random projection" },
-        { "id": "b", "text": "Otherwise PyTorch raises a CUDA OOM" },
-        { "id": "c", "text": "Because W_proj is used at inference time in production" },
-        { "id": "d", "text": "To update the teacher weights" }
+        {
+          "id": "a",
+          "text": "Because W_proj is used at inference time in production"
+        },
+        {
+          "id": "b",
+          "text": "To update the teacher weights"
+        },
+        {
+          "id": "c",
+          "text": "Otherwise W_proj stays frozen at random initialization, forcing the student to match a random projection"
+        },
+        {
+          "id": "d",
+          "text": "Otherwise PyTorch raises a CUDA OOM"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "W_proj is a trainable adapter used only during distillation training (discarded at inference); it must be updated by the optimizer to align feature spaces."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "What is the 'student capacity mismatch' (student saturation) problem?",
       "options": [
-        { "id": "a", "text": "When the student is larger than the teacher" },
-        { "id": "b", "text": "When a massive teacher's complex logit distribution cannot be represented by a tiny student, hurting student accuracy compared to a medium-sized teacher" },
-        { "id": "c", "text": "When T = 1.0" },
-        { "id": "d", "text": "When the dataset is too small" }
+        {
+          "id": "a",
+          "text": "When T = 1.0"
+        },
+        {
+          "id": "b",
+          "text": "When the dataset is too small"
+        },
+        {
+          "id": "c",
+          "text": "When the student is larger than the teacher"
+        },
+        {
+          "id": "d",
+          "text": "When a massive teacher's complex logit distribution cannot be represented by a tiny student, hurting student accuracy compared to a medium-sized teacher"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "A huge capacity gap (e.g., 100B -> 10M) can overwhelm the student; using an intermediate Teacher Assistant (TAK-D) or FitNets bridges the gap."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "What is the main advantage of offline logit caching over online joint distillation?",
       "options": [
-        { "id": "a", "text": "It supports arbitrary random data augmentations every epoch without re-running the teacher" },
-        { "id": "b", "text": "It eliminates teacher forward-pass compute and GPU memory during student training epochs" },
-        { "id": "c", "text": "It requires zero disk space" },
-        { "id": "d", "text": "It updates the teacher automatically" }
+        {
+          "id": "a",
+          "text": "It eliminates teacher forward-pass compute and GPU memory during student training epochs"
+        },
+        {
+          "id": "b",
+          "text": "It requires zero disk space"
+        },
+        {
+          "id": "c",
+          "text": "It updates the teacher automatically"
+        },
+        {
+          "id": "d",
+          "text": "It supports arbitrary random data augmentations every epoch without re-running the teacher"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Pre-computing and caching teacher logits once frees GPU memory for larger student batches, though it cannot reflect per-epoch random augmentations."
     },
     {
@@ -138,10 +272,18 @@
       "type": "truefalse",
       "text": "Using a temperature T = 1.0 for the student's hard-label cross-entropy loss while using T > 1 for the KL distillation loss is standard practice.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Hard-label cross-entropy always uses T = 1 so the student's inference-time logits remain calibrated, while soft-target KL uses T > 1."
     },
     {
@@ -149,12 +291,26 @@
       "type": "single",
       "text": "How does self-distillation (where teacher and student share the exact same architecture) improve generalization?",
       "options": [
-        { "id": "a", "text": "It shrinks the parameter count by 10x" },
-        { "id": "b", "text": "It acts as sample-specific learned label smoothing, flattening loss curvature and reducing Expected Calibration Error (ECE)" },
-        { "id": "c", "text": "It removes the need for a validation set" },
-        { "id": "d", "text": "It doubles the inference speed" }
+        {
+          "id": "a",
+          "text": "It shrinks the parameter count by 10x"
+        },
+        {
+          "id": "b",
+          "text": "It acts as sample-specific learned label smoothing, flattening loss curvature and reducing Expected Calibration Error (ECE)"
+        },
+        {
+          "id": "c",
+          "text": "It removes the need for a validation set"
+        },
+        {
+          "id": "d",
+          "text": "It doubles the inference speed"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Born-Again Networks / self-distillation regularize confidence via soft teacher targets, improving calibration and test accuracy."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "In the combined loss L = (1 - alpha) * L_CE + alpha * T^2 * L_KL, what happens if alpha = 0?",
       "options": [
-        { "id": "a", "text": "The student trains purely on teacher soft targets" },
-        { "id": "b", "text": "The student trains purely on hard ground-truth labels (standard supervised learning)" },
-        { "id": "c", "text": "Training diverges immediately" },
-        { "id": "d", "text": "The teacher is fine-tuned" }
+        {
+          "id": "a",
+          "text": "The teacher is fine-tuned"
+        },
+        {
+          "id": "b",
+          "text": "The student trains purely on teacher soft targets"
+        },
+        {
+          "id": "c",
+          "text": "The student trains purely on hard ground-truth labels (standard supervised learning)"
+        },
+        {
+          "id": "d",
+          "text": "Training diverges immediately"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "At alpha = 0, the KL distillation weight is zero and only hard-label cross-entropy remains."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "Which metric best verifies that a distilled student model's predicted probabilities are well-calibrated rather than overconfident?",
       "options": [
-        { "id": "a", "text": "Expected Calibration Error (ECE)" },
-        { "id": "b", "text": "Parameter count" },
-        { "id": "c", "text": "Peak GPU VRAM" },
-        { "id": "d", "text": "Epoch count" }
+        {
+          "id": "a",
+          "text": "Parameter count"
+        },
+        {
+          "id": "b",
+          "text": "Peak GPU VRAM"
+        },
+        {
+          "id": "c",
+          "text": "Epoch count"
+        },
+        {
+          "id": "d",
+          "text": "Expected Calibration Error (ECE)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "ECE measures how closely predicted confidence matches empirical accuracy across probability bins."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "At inference time in production, what happens to FitNets projection adapters (W_proj) and temperature T?",
       "options": [
-        { "id": "a", "text": "Both are kept in the production ONNX graph" },
-        { "id": "b", "text": "W_proj is discarded and student inference runs at T = 1.0" },
-        { "id": "c", "text": "T is increased to 20.0" },
-        { "id": "d", "text": "The teacher runs alongside the student" }
+        {
+          "id": "a",
+          "text": "W_proj is discarded and student inference runs at T = 1.0"
+        },
+        {
+          "id": "b",
+          "text": "T is increased to 20.0"
+        },
+        {
+          "id": "c",
+          "text": "The teacher runs alongside the student"
+        },
+        {
+          "id": "d",
+          "text": "Both are kept in the production ONNX graph"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "FitNets adapters and temperature T > 1 are training-time scaffolding only; the deployed student runs standalone at T = 1.0."
     },
     {
@@ -201,10 +399,18 @@
       "type": "truefalse",
       "text": "As T -> 0+, temperature-scaled softmax approaches a one-hot argmax distribution.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Dividing logits by a tiny T magnifies the gap between the largest logit and all others, concentrating probability mass onto the argmax."
     }
   ]

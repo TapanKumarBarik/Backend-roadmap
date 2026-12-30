@@ -216,11 +216,14 @@ This eliminates $\mathbf{W}_i$ and $\mathbf{b}_i$, saving $25\%$ of gate paramet
 
 ---
 
-## 2. Real-World Production Incident Post-Mortem
+## 2. Constructed Engineering Scenario
 
-### The Catastrophe: SipMatrix \$1.9M Emergency Call Drop Outage
+### The \$1.92M Emergency Call Drop Outage in Cloud VoIP Routing
 
-**Company:** SipMatrix Global (Tier-1 Cloud PBX & Real-Time VoIP Routing)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Tier-1 Cloud PBX & Real-Time VoIP Routing Service  
 **Date:** November 29, 2024  
 **Impact:** \$1,920,000 in regulatory fines, 42,000 dropped emergency/corporate calls, automated 911 routing failure during regional hurricane event.
 
@@ -242,7 +245,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-SipMatrix engineered a low-latency C++ / CUDA inference engine for real-time speech activity and voice quality monitoring on 100,000 concurrent SIP channels. 
+the VoIP routing service engineered a low-latency C++ / CUDA inference engine for real-time speech activity and voice quality monitoring on 100,000 concurrent SIP channels. 
 
 The inference model was trained using an internal custom LSTM implementation built from scratch for custom ASIC/FPGA deployment. 
 During the codebase migration:

@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Var(W) = 2 / n_in"
+          "text": "Var(W) = 1 / sqrt(n_in * n_out)"
         },
         {
           "id": "b",
-          "text": "Var(W) = 2 / (n_in + n_out)"
+          "text": "Var(W) = 2 / n_in"
         },
         {
           "id": "c",
-          "text": "Var(W) = 1 / (3 * n_in)"
+          "text": "Var(W) = 2 / (n_in + n_out)"
         },
         {
           "id": "d",
-          "text": "Var(W) = 1 / sqrt(n_in * n_out)"
+          "text": "Var(W) = 1 / (3 * n_in)"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Xavier initialization averages the forward constraint (1/n_in) and backward constraint (1/n_out) via harmonic mean: Var(W) = 2 / (n_in + n_out)."
     },
@@ -93,23 +93,23 @@
       "options": [
         {
           "id": "a",
-          "text": "ReLU doubles the gradient norm during backward()"
-        },
-        {
-          "id": "b",
-          "text": "ReLU zeroes out negative pre-activations, halving E[a^2] to (1/2) Var(z), so weight variance must double to preserve signal variance"
-        },
-        {
-          "id": "c",
           "text": "ReLU requires n_out to be ignored in all matrix multiplications"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Kaiming init assumes biases are initialized to 1.0"
+        },
+        {
+          "id": "c",
+          "text": "ReLU doubles the gradient norm during backward()"
+        },
+        {
+          "id": "d",
+          "text": "ReLU zeroes out negative pre-activations, halving E[a^2] to (1/2) Var(z), so weight variance must double to preserve signal variance"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "For symmetric zero-mean z, E[ReLU(z)^2] = (1/2) Var(z). Multiplying by n_in * Var(W) = 2 cancels the 1/2 factor and keeps Var(z_l) constant."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1 / n_in"
-        },
-        {
-          "id": "b",
-          "text": "2 / n_in"
-        },
-        {
-          "id": "c",
           "text": "1 / (3 * n_in)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "1 / (12 * n_in)"
+        },
+        {
+          "id": "c",
+          "text": "1 / n_in"
+        },
+        {
+          "id": "d",
+          "text": "2 / n_in"
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "The variance of U(-a, a) is a^2 / 3. With a = 1 / sqrt(n_in), Var(W) = 1 / (3 * n_in), which is 6x smaller than Kaiming's 2 / n_in."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1/2"
-        },
-        {
-          "id": "b",
           "text": "1/3"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "1/6"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "1"
+        },
+        {
+          "id": "d",
+          "text": "1/2"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "Each ReLU layer multiplies variance by (1/2) * n_in * Var(W) = (1/2) * (1/3) = 1/6, decaying to (1/6)^30 ~ 4.5e-24 after 30 layers."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "2 / ((1 + alpha^2) * n_in)"
-        },
-        {
-          "id": "b",
-          "text": "2 * (1 + alpha^2) / n_in"
-        },
-        {
-          "id": "c",
           "text": "1 / ((1 - alpha) * n_in)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "2 / (alpha * n_in)"
+        },
+        {
+          "id": "c",
+          "text": "2 / ((1 + alpha^2) * n_in)"
+        },
+        {
+          "id": "d",
+          "text": "2 * (1 + alpha^2) / n_in"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "E[LeakyReLU(z)^2] = (1/2)(1 + alpha^2) Var(z), so setting n_in * Var(W) * (1 + alpha^2) / 2 = 1 gives Var(W) = 2 / ((1 + alpha^2) * n_in)."
     },
@@ -201,23 +201,23 @@
       "options": [
         {
           "id": "a",
-          "text": "sqrt(2 / (n_in + n_out))"
-        },
-        {
-          "id": "b",
-          "text": "sqrt(6 / (n_in + n_out))"
-        },
-        {
-          "id": "c",
           "text": "sqrt(3 / n_in)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "6 / (n_in + n_out)"
+        },
+        {
+          "id": "c",
+          "text": "sqrt(2 / (n_in + n_out))"
+        },
+        {
+          "id": "d",
+          "text": "sqrt(6 / (n_in + n_out))"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Setting U(-a, a) variance a^2 / 3 equal to 2 / (n_in + n_out) gives a^2 = 6 / (n_in + n_out), so a = sqrt(6 / (n_in + n_out))."
     },
@@ -247,23 +247,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Multiplied by sqrt(2L)"
-        },
-        {
-          "id": "b",
           "text": "Scaled by 1 / sqrt(2L)"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Initialized to identity matrices"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Zeroed out except for the last layer"
+        },
+        {
+          "id": "d",
+          "text": "Multiplied by sqrt(2L)"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Scaling residual output projection standard deviations by 1 / sqrt(2L) keeps the total accumulated variance across 2L residual additions bounded at O(1)."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To make sigmoid(b_f) close to 1 so long-term cell memory does not decay by 0.5^T at step 0"
+          "text": "To double the hidden state dimension"
         },
         {
           "id": "b",
-          "text": "Because PyTorch raises an error if forget gate bias is 0"
+          "text": "To make sigmoid(b_f) close to 1 so long-term cell memory does not decay by 0.5^T at step 0"
         },
         {
           "id": "c",
-          "text": "To force ReLU activations to stay positive"
+          "text": "Because PyTorch raises an error if forget gate bias is 0"
         },
         {
           "id": "d",
-          "text": "To double the hidden state dimension"
+          "text": "To force ReLU activations to stay positive"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "With b_f = 0, sigmoid(0) = 0.5 forgets half the cell state each step; setting b_f = 1.0 keeps the forget gate mostly open at initialization."
     },
@@ -301,23 +301,23 @@
       "options": [
         {
           "id": "a",
-          "text": "All its entries are strictly positive"
+          "text": "It sets all eigenvalues to 0"
         },
         {
           "id": "b",
-          "text": "All its singular values equal 1.0, preserving Euclidean vector norms exactly"
+          "text": "All its entries are strictly positive"
         },
         {
           "id": "c",
-          "text": "It is sparse with 90% zeros"
+          "text": "All its singular values equal 1.0, preserving Euclidean vector norms exactly"
         },
         {
           "id": "d",
-          "text": "It sets all eigenvalues to 0"
+          "text": "It is sparse with 90% zeros"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Orthogonal matrices have unit singular values, ensuring ||Wx||_2 = ||x||_2 and avoiding spectral explosion or collapse."
     },
@@ -328,23 +328,23 @@
       "options": [
         {
           "id": "a",
-          "text": "C_in"
-        },
-        {
-          "id": "b",
-          "text": "k * k * C_in"
-        },
-        {
-          "id": "c",
           "text": "C_out * k"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "H * W"
+        },
+        {
+          "id": "c",
+          "text": "C_in"
+        },
+        {
+          "id": "d",
+          "text": "k * k * C_in"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Each output neuron in a 2D convolution sums over k * k * C_in receptive field weights, so fan_in = C_in * k_h * k_w."
     },

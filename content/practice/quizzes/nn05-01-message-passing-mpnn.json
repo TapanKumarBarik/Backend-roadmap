@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Eigendecomposition, Fourier transform, and inverse transform"
-        },
-        {
-          "id": "b",
           "text": "Message generation, permutation-invariant neighborhood aggregation, and node state update"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Patchification, positional encoding, and causal masking"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Tokenization, softmax temperature scaling, and negative sampling"
+        },
+        {
+          "id": "d",
+          "text": "Eigendecomposition, Fourier transform, and inverse transform"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "At each step t, an MPNN computes directional messages m_vu^(t) along edges, aggregates incoming messages with a permutation-invariant operator, and updates each node's hidden state h_v^(t)."
     },
@@ -85,23 +85,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Without edge features, single, double, and aromatic bonds between identical atoms look identical"
-        },
-        {
-          "id": "b",
-          "text": "Edge features eliminate the need for a readout function"
-        },
-        {
-          "id": "c",
           "text": "Edge features convert directed graphs into trees"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Edge features reduce the number of nodes in the graph"
+        },
+        {
+          "id": "c",
+          "text": "Without edge features, single, double, and aromatic bonds between identical atoms look identical"
+        },
+        {
+          "id": "d",
+          "text": "Edge features eliminate the need for a readout function"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "In chemistry, fraud networks, and 3D point clouds, edge attributes (bond order, transaction amount, Euclidean distance) carry essential relational semantics that node features alone cannot represent."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Memory scales as O(M * D^2), causing OOM on large graphs or high hidden dimensions"
-        },
-        {
-          "id": "b",
           "text": "Memory scales as O(N) regardless of edge count"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It forces the graph to become bipartite"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It prevents backpropagation through node features"
+        },
+        {
+          "id": "d",
+          "text": "Memory scales as O(M * D^2), causing OOM on large graphs or high hidden dimensions"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Materializing a D x D matrix per edge requires M * D^2 floats (for example, 10^6 edges with D = 256 would consume >260 GB). Production systems use low-rank factorization, gating, or MLP concatenation over (h_u || h_v || e_uv) instead."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "torch.matmul on dense N x N matrices"
-        },
-        {
-          "id": "b",
           "text": "scatter_add_ (or index_add_) indexed by the target node indices edge_index[1]"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "torch.nn.Conv2d with stride 1"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "torch.sort along the feature dimension"
+        },
+        {
+          "id": "d",
+          "text": "torch.matmul on dense N x N matrices"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Sparse MPNNs gather source node states via edge_index[0], compute M edge messages in parallel, and scatter-add them onto target nodes indexed by edge_index[1] in O(M * D) time and memory."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Each node aggregates information from its T-hop neighborhood"
+          "text": "Only nodes with degree >= T receive messages"
         },
         {
           "id": "b",
-          "text": "Each node still only sees its immediate 1-hop neighbors"
+          "text": "Each node aggregates information from its T-hop neighborhood"
         },
         {
           "id": "c",
-          "text": "The graph shrinks by a factor of T"
+          "text": "Each node still only sees its immediate 1-hop neighbors"
         },
         {
           "id": "d",
-          "text": "Only nodes with degree >= T receive messages"
+          "text": "The graph shrinks by a factor of T"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Each MPNN layer propagates information by 1 hop, so stacking T layers expands every node's receptive field to its T-hop neighborhood."
     },
@@ -212,23 +212,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It approximates any injective multiset function by the Universal Approximation Theorem"
-        },
-        {
-          "id": "b",
-          "text": "It enforces orthogonality of the adjacency matrix"
-        },
-        {
-          "id": "c",
           "text": "It replaces the need for edge indices"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It converts sum aggregation into max pooling"
+        },
+        {
+          "id": "c",
+          "text": "It approximates any injective multiset function by the Universal Approximation Theorem"
+        },
+        {
+          "id": "d",
+          "text": "It enforces orthogonality of the adjacency matrix"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Xu et al. (2019) proved that sum aggregation followed by a multi-layer perceptron (MLP) can represent injective functions over countable multisets, matching the 1-WL graph isomorphism test."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Global mean pooling"
-        },
-        {
-          "id": "b",
-          "text": "Global sum pooling"
-        },
-        {
-          "id": "c",
           "text": "Single-node index-0 pooling"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Random node sampling"
+        },
+        {
+          "id": "c",
+          "text": "Global mean pooling"
+        },
+        {
+          "id": "d",
+          "text": "Global sum pooling"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "Global mean pooling normalizes away the number of atoms N, whereas global sum pooling preserves extensive properties that scale with molecule size."
     },
@@ -339,23 +339,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Isolated nodes receive zero messages and lose their initial features, and connected nodes forget their own prior state"
-        },
-        {
-          "id": "b",
-          "text": "The model becomes equivalent to a 2-WL test"
-        },
-        {
-          "id": "c",
           "text": "Training converges in a single epoch"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Edge features are automatically inferred"
+        },
+        {
+          "id": "c",
+          "text": "Isolated nodes receive zero messages and lose their initial features, and connected nodes forget their own prior state"
+        },
+        {
+          "id": "d",
+          "text": "The model becomes equivalent to a 2-WL test"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Without self-loops or an explicit self-state input to U_t, a node's updated representation depends solely on its neighbors' messages, erasing its own identity (and zeroing out isolated nodes)."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1.75"
-        },
-        {
-          "id": "b",
-          "text": "3.5"
-        },
-        {
-          "id": "c",
           "text": "2.0"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "0.5"
+        },
+        {
+          "id": "c",
+          "text": "1.75"
+        },
+        {
+          "id": "d",
+          "text": "3.5"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "The sum-aggregated message is m_2^(1) = 2.0 + 1.5 = 3.5, and adding it to h_2^(0) = 0.0 yields 3.5."
     },

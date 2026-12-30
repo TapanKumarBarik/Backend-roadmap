@@ -48,9 +48,12 @@ Designing neural architectures without modeling **Arithmetic Intensity**, the **
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
-### The \$2.4M Telecommunications Network Routing SLA Disaster
+### The \$2.58M Telecommunications Network Routing SLA Scenario
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In May 2024, a major telecommunications provider deployed a real-time deep reinforcement learning model to dynamically route packet traffic across 4,000 edge cell towers. To minimize hardware power consumption, the company deployed dual-core ARM Cortex-A55 edge embedded SoCs at every base station. The contractual service level agreement (SLA) dictated that packet routing decisions must complete within **$\le 4.0\text{ ms}$ at P99.9** to prevent packet buffer overflow and cellular dropped-call cascades.
 

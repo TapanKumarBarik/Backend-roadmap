@@ -48,9 +48,12 @@ When executed with mathematical precision, knowledge distillation enables lightw
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
-### The \$1.28M High-Throughput Fraud Detection Collapse
+### The \$1.43M High-Throughput Fraud Detection Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In July 2024, a major global payments fintech company sought to replace its cluster of 32 dual-GPU servers running a massive ensemble of ResNet-152 and Transformer models for real-time transaction fraud scoring. To meet an executive directive to slash cloud infrastructure costs by $70\%$, the ML platform team distilled the ensemble into a lightweight 4-layer MLP student model designed to run on cheap commodity CPU instances.
 

@@ -47,11 +47,14 @@ Mastering multi-process DDP, deriving the exact algorithmic complexity of Ring A
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
-### The \$1.15M Multi-Node Deadlock and Gradient Desynchronization
+### The \$1.21M Multi-Node Deadlock and Gradient Desynchronization
 
-In March 2024, a major autonomous robotics enterprise was pre-training a multi-modal foundation model across 64 nodes (512 NVIDIA A100 80GB GPUs) interconnected with 200 Gbps InfiniBand. On day 4 of the training run, the training cluster locked into an unrecoverable deadlock. After cluster restarts, loss diverged wildly, generating garbage token outputs and costing the organization over \$1,150,000 in wasted cloud compute reservations and engineering downtime.
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+In March 2024, a major autonomous robotics enterprise was pre-training a multi-modal foundation model across 64 nodes (512 NVIDIA A100 80GB GPUs) interconnected with 200 Gbps InfiniBand. On day 4 of the training run, the training cluster locked into an unrecoverable deadlock. After cluster restarts, loss diverged wildly, generating garbage token outputs and costing the organization over \$1,214,000 in wasted cloud compute reservations and engineering downtime.
 
 #### Timeline of Failure
 

@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "w = (3, 4), b = 1.5"
+          "text": "w = (-1, -2), b = -0.5"
         },
         {
           "id": "b",
-          "text": "w = (1, 1), b = 0.5, because the point is already classified correctly"
+          "text": "w = (3, 4), b = 1.5"
         },
         {
           "id": "c",
-          "text": "w = (-1, -2), b = 0.5"
+          "text": "w = (1, 1), b = 0.5, because the point is already classified correctly"
         },
         {
           "id": "d",
-          "text": "w = (-1, -2), b = -0.5"
+          "text": "w = (-1, -2), b = 0.5"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "The score is 1*2 + 1*3 + 0.5 = 5.5, but the label is -1, so label times score is -5.5, which is at most 0: a mistake. The rule adds label times the point to w and label to b: w = (1, 1) - (2, 3) = (-1, -2) and b = 0.5 - 1 = -0.5. The tempting mistakes are adding the point instead of subtracting it, reading the score as correct without comparing it with the label, and forgetting to update the bias."
     },
@@ -85,23 +85,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The bound becomes four times smaller; the actual count is only guaranteed to stay below it"
-        },
-        {
-          "id": "b",
-          "text": "The bound becomes two times smaller; the count halves"
-        },
-        {
-          "id": "c",
           "text": "The bound does not change, because the bound depends only on R"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The bound becomes four times smaller, and the count becomes exactly four times smaller"
+        },
+        {
+          "id": "c",
+          "text": "The bound becomes four times smaller; the actual count is only guaranteed to stay below it"
+        },
+        {
+          "id": "d",
+          "text": "The bound becomes two times smaller; the count halves"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "gamma sits squared in the denominator, so doubling it divides the bound by 4. The bound is a ceiling that holds for every order of the data; the real count depends on the order and can be far below it (305 against at most 23 on Iris setosa and versicolor), so it need not shrink by any particular factor."
     },
@@ -140,23 +140,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because b is subtracted from every point before the dot product"
+          "text": "Because the learning rule always adds vectors at right angles to w"
         },
         {
           "id": "b",
-          "text": "It is only true when b = 0"
+          "text": "Because b is subtracted from every point before the dot product"
         },
         {
           "id": "c",
-          "text": "For two points x_A and x_B on the boundary, w.(x_A - x_B) = 0, so w is orthogonal to every direction along the boundary"
+          "text": "It is only true when b = 0"
         },
         {
           "id": "d",
-          "text": "Because the learning rule always adds vectors at right angles to w"
+          "text": "For two points x_A and x_B on the boundary, w.(x_A - x_B) = 0, so w is orthogonal to every direction along the boundary"
         }
       ],
       "answer": [
-        "c"
+        "d"
       ],
       "explanation": "Subtracting w.x_A + b = 0 and w.x_B + b = 0 gives w.(x_A - x_B) = 0, and x_A - x_B can be any direction lying in the boundary. The bias only shifts the boundary and does not change the direction of its normal, so the statement holds for every b."
     },
@@ -167,23 +167,23 @@
       "options": [
         {
           "id": "a",
-          "text": "About 0.45"
-        },
-        {
-          "id": "b",
           "text": "About 1.79"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "8"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "4"
+        },
+        {
+          "id": "d",
+          "text": "About 0.45"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "The score is 4*3 - 2*2 + 0 = 8, and the distance divides it by the length of w, sqrt(16 + 4) = sqrt(20) = 4.47, which gives 1.79. Eight is the score without the division, and 0.45 is the margin of the closest point of the lesson's data, (1, 3), not the distance of this one."
     },
@@ -213,23 +213,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Hebb uses a smooth activation; the perceptron uses a step"
-        },
-        {
-          "id": "b",
-          "text": "The perceptron rule is unsupervised; Hebb's rule needs labels"
-        },
-        {
-          "id": "c",
           "text": "There is none: the two rules are the same"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Hebb strengthens the weights on every example; the perceptron rule changes them only after a mistake"
+        },
+        {
+          "id": "c",
+          "text": "Hebb uses a smooth activation; the perceptron uses a step"
+        },
+        {
+          "id": "d",
+          "text": "The perceptron rule is unsupervised; Hebb's rule needs labels"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
       "explanation": "A Hebbian update adds y*x whether the unit was right or wrong, so the weights grow without limit and an error is never corrected (in the lesson's run, 500 updates and still 2 of 5 points wrong). The perceptron rule needs the label and acts only on mistakes, which is what lets it stop. Both use the same step output in this setting."
     },
@@ -267,23 +267,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The step has a derivative that is too large"
-        },
-        {
-          "id": "b",
-          "text": "The step is flat except at 0, so its derivative is 0 where it exists and the gradient of the loss is 0"
-        },
-        {
-          "id": "c",
           "text": "The step is not defined for negative numbers"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Gradient descent only works with at least two layers"
+        },
+        {
+          "id": "c",
+          "text": "The step has a derivative that is too large"
+        },
+        {
+          "id": "d",
+          "text": "The step is flat except at 0, so its derivative is 0 where it exists and the gradient of the loss is 0"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "The chain rule multiplies by the derivative of the activation, which is 0 for every z other than 0, so the whole gradient is 0 and the weights never move. PyTorch's torch.heaviside has no derivative implemented, while torch.sigmoid backpropagates."
     },
@@ -323,23 +323,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because every update is orthogonal to w"
+          "text": "Expanding the square gives a cross term 2 y w.x that is at most 0, because the point was a mistake, leaving at most R^2 added"
         },
         {
           "id": "b",
-          "text": "Because the weights are normalised after every update"
+          "text": "Because every update is orthogonal to w"
         },
         {
           "id": "c",
-          "text": "Because R is defined as the length of the weights"
+          "text": "Because the weights are normalised after every update"
         },
         {
           "id": "d",
-          "text": "Expanding the square gives a cross term 2 y w.x that is at most 0, because the point was a mistake, leaving at most R^2 added"
+          "text": "Because R is defined as the length of the weights"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "||w + y x||^2 = ||w||^2 + 2 y w.x + ||x||^2. A mistake means y w.x <= 0, so the middle term cannot increase the length, and ||x||^2 <= R^2. The update is not orthogonal to w in general, and nothing normalises the weights."
     },
@@ -350,23 +350,23 @@
       "options": [
         {
           "id": "a",
-          "text": "w = (2, 1), b = 3"
-        },
-        {
-          "id": "b",
           "text": "w = (3, -3), b = 1"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "w = (2, -1), b = 1"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "w = (1, -1), b = 0"
+        },
+        {
+          "id": "d",
+          "text": "w = (2, 1), b = 3"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "Every update adds label times the point to w and label to b, so w = 2*(+1)*(1, 0) + 1*(-1)*(0, 1) = (2, -1) and b = 2*(+1) + 1*(-1) = 1. This 'weights are a sum of mistakes' form is what the kernel perceptron builds on."
     },
@@ -377,23 +377,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Only the photocells"
+          "text": "None: its weights were set by hand like a McCulloch-Pitts unit"
         },
         {
           "id": "b",
-          "text": "Only the connections from the association units to the response units, whose weights were potentiometers turned by motors"
+          "text": "Only the photocells"
         },
         {
           "id": "c",
-          "text": "All connections, including the random wiring from the photocells to the association units"
+          "text": "Only the connections from the association units to the response units, whose weights were potentiometers turned by motors"
         },
         {
           "id": "d",
-          "text": "None: its weights were set by hand like a McCulloch-Pitts unit"
+          "text": "All connections, including the random wiring from the photocells to the association units"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "The photocell-to-association-unit wiring was fixed and random, set through a plugboard. Only the weights into the response units were adjusted during training (per the encyclopedia articles on the perceptron and the Mark I, which cite the machine's operators' manual)."
     },
@@ -404,23 +404,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Every boundary it can represent passes through the origin, so it can never separate the classes and never stops"
-        },
-        {
-          "id": "b",
           "text": "Nothing: the bias is optional for separable data"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It converges, but more slowly"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It converges to the same line as with a bias"
+        },
+        {
+          "id": "d",
+          "text": "Every boundary it can represent passes through the origin, so it can never separate the classes and never stops"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "With b = 0 the boundary w.x = 0 always contains the origin, and here no such line separates the classes: the lesson's run still made 3 mistakes in its last of 1000 passes. With a bias it stops, and after subtracting the mean from every point it needed only 2 updates."
     }

@@ -275,11 +275,14 @@ If an unseen word arrives at inference time (*"unhappification"*), FastText extr
 
 ---
 
-## 4. Real-World Production Incident Post-Mortem
+## 4. Constructed Engineering Scenario
 
-### The Catastrophe: CatalogMax \$2.4M Black Friday OOV Failure
+### The \$2.4M Peak-Traffic OOV Failure in E-Commerce Search
 
-**Company:** CatalogMax (Tier-1 E-Commerce Marketplace)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Tier-1 E-Commerce Marketplace  
 **Date:** November 24, 2023 (Black Friday)  
 **Impact:** \$2,400,000 in lost gross merchandise value (GMV), 340,000 empty or irrelevant search results, $18\%$ surge in search bounce rates.
 
@@ -301,7 +304,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-CatalogMax indexed 50 million catalog products using dense semantic retrieval powered by a pre-trained Word2Vec Skip-Gram model ($d = 300$). 
+the marketplace indexed 50 million catalog products using dense semantic retrieval powered by a pre-trained Word2Vec Skip-Gram model ($d = 300$). 
 During Black Friday:
 1. **The OOV Zero-Vector Fallback:** The embedding service was configured to return a zero vector $\mathbf{0} \in \mathbb{R}^{300}$ for any token missing from the static vocabulary table.
 2. **Trending Brand Mismatch:** Several trending viral brand queries ("Lululemon", "Dyson Airwrap", "Stanley Cup 40oz") were not in the legacy vocabulary table extracted 18 months prior.

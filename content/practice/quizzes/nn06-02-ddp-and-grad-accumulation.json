@@ -10,12 +10,26 @@
       "type": "single",
       "text": "Why is `torch.nn.DataParallel` (DP) unsuitable for multi-GPU and multi-node production training?",
       "options": [
-        { "id": "a", "text": "It only supports CPU execution" },
-        { "id": "b", "text": "It runs in a single Python process (GIL contention) and bottlenecks memory/compute on Rank 0 for output gathering and gradient scattering" },
-        { "id": "c", "text": "It cannot use AdamW" },
-        { "id": "d", "text": "It requires InfiniBand even on a single machine" }
+        {
+          "id": "a",
+          "text": "It runs in a single Python process (GIL contention) and bottlenecks memory/compute on Rank 0 for output gathering and gradient scattering"
+        },
+        {
+          "id": "b",
+          "text": "It cannot use AdamW"
+        },
+        {
+          "id": "c",
+          "text": "It requires InfiniBand even on a single machine"
+        },
+        {
+          "id": "d",
+          "text": "It only supports CPU execution"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "DP uses Python threads in one process and gathers all GPU outputs onto GPU 0 to compute loss, creating severe GIL and Rank 0 memory/bandwidth bottlenecks."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "In `DistributedDataParallel` (DDP), how many Python processes are launched on an 8-GPU node?",
       "options": [
-        { "id": "a", "text": "1 process with 8 threads" },
-        { "id": "b", "text": "8 independent processes (1 per GPU), each with its own Python interpreter and GIL" },
-        { "id": "c", "text": "2 processes (1 master, 1 worker)" },
-        { "id": "d", "text": "64 processes" }
+        {
+          "id": "a",
+          "text": "1 process with 8 threads"
+        },
+        {
+          "id": "b",
+          "text": "8 independent processes (1 per GPU), each with its own Python interpreter and GIL"
+        },
+        {
+          "id": "c",
+          "text": "2 processes (1 master, 1 worker)"
+        },
+        {
+          "id": "d",
+          "text": "64 processes"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "DDP uses one dedicated OS process per GPU (typically launched via torchrun), eliminating GIL contention and Rank 0 centralization."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "What are the two sequential phases of the Ring AllReduce algorithm across P GPUs?",
       "options": [
-        { "id": "a", "text": "Broadcast followed by Reduce" },
-        { "id": "b", "text": "Scatter-Reduce followed by Allgather" },
-        { "id": "c", "text": "Allgather followed by Scatter-Reduce" },
-        { "id": "d", "text": "Gather followed by Scatter" }
+        {
+          "id": "a",
+          "text": "Gather followed by Scatter"
+        },
+        {
+          "id": "b",
+          "text": "Broadcast followed by Reduce"
+        },
+        {
+          "id": "c",
+          "text": "Scatter-Reduce followed by Allgather"
+        },
+        {
+          "id": "d",
+          "text": "Allgather followed by Scatter-Reduce"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Ring AllReduce runs P-1 steps of Scatter-Reduce so each GPU holds 1/P of the fully summed tensor, then P-1 steps of Allgather so every GPU receives all summed chunks."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "For a gradient tensor of total size S bytes distributed across P GPUs, how many bytes does each GPU send and receive in a full Ring AllReduce?",
       "options": [
-        { "id": "a", "text": "P * S bytes" },
-        { "id": "b", "text": "2 * ((P - 1) / P) * S bytes" },
-        { "id": "c", "text": "S / P bytes" },
-        { "id": "d", "text": "log2(P) * S bytes" }
+        {
+          "id": "a",
+          "text": "S / P bytes"
+        },
+        {
+          "id": "b",
+          "text": "log2(P) * S bytes"
+        },
+        {
+          "id": "c",
+          "text": "P * S bytes"
+        },
+        {
+          "id": "d",
+          "text": "2 * ((P - 1) / P) * S bytes"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Each of the 2(P-1) steps transfers S/P bytes per GPU, totaling 2((P-1)/P)S bytes, which is bounded by 2S regardless of P."
     },
     {
@@ -62,10 +118,18 @@
       "type": "truefalse",
       "text": "In the large-message (bandwidth-bound) regime, Ring AllReduce per-GPU communication volume grows linearly with the number of GPUs P.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Per-GPU volume is 2((P-1)/P)S < 2S, which is asymptotically constant in P. However, latency (number of ring hops) grows linearly as 2(P-1)."
     },
     {
@@ -73,12 +137,26 @@
       "type": "single",
       "text": "Why does Tree AllReduce often outperform Ring AllReduce for very small tensors at large GPU counts (e.g., 512+ GPUs)?",
       "options": [
-        { "id": "a", "text": "Tree AllReduce has O(log P) hop latency instead of Ring's O(P) hop latency" },
-        { "id": "b", "text": "Tree AllReduce transfers zero bytes" },
-        { "id": "c", "text": "Ring AllReduce cannot run over NCCL" },
-        { "id": "d", "text": "Tree AllReduce skips the backward pass" }
+        {
+          "id": "a",
+          "text": "Tree AllReduce has O(log P) hop latency instead of Ring's O(P) hop latency"
+        },
+        {
+          "id": "b",
+          "text": "Tree AllReduce transfers zero bytes"
+        },
+        {
+          "id": "c",
+          "text": "Ring AllReduce cannot run over NCCL"
+        },
+        {
+          "id": "d",
+          "text": "Tree AllReduce skips the backward pass"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "When messages are small, network latency dominates bandwidth; Tree AllReduce reduces steps from 2(P-1) to O(log P)."
     },
     {
@@ -86,12 +164,26 @@
       "type": "single",
       "text": "How does DDP overlap gradient communication with backward computation?",
       "options": [
-        { "id": "a", "text": "It waits until backward() finishes completely, then compresses gradients" },
-        { "id": "b", "text": "It groups parameters into buckets in reverse topological order and launches async NCCL AllReduce as soon as each bucket's gradients are ready" },
-        { "id": "c", "text": "It runs AllReduce during the DataLoader read" },
-        { "id": "d", "text": "It only synchronizes gradients every 10 epochs" }
+        {
+          "id": "a",
+          "text": "It waits until backward() finishes completely, then compresses gradients"
+        },
+        {
+          "id": "b",
+          "text": "It groups parameters into buckets in reverse topological order and launches async NCCL AllReduce as soon as each bucket's gradients are ready"
+        },
+        {
+          "id": "c",
+          "text": "It runs AllReduce during the DataLoader read"
+        },
+        {
+          "id": "d",
+          "text": "It only synchronizes gradients every 10 epochs"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Autograd hooks fire as each layer's backward completes; once a bucket (~25 MB default) is full, NCCL AllReduce runs on a separate CUDA stream while earlier layers still compute."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "What is the effective global batch size when training across 8 GPUs with microbatch size 16 per GPU and 4 gradient accumulation steps?",
       "options": [
-        { "id": "a", "text": "128" },
-        { "id": "b", "text": "256" },
-        { "id": "c", "text": "512" },
-        { "id": "d", "text": "64" }
+        {
+          "id": "a",
+          "text": "128"
+        },
+        {
+          "id": "b",
+          "text": "256"
+        },
+        {
+          "id": "c",
+          "text": "512"
+        },
+        {
+          "id": "d",
+          "text": "64"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "c"
+      ],
       "explanation": "B_eff = B_micro * N_GPUs * N_accum = 16 * 8 * 4 = 512."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "When accumulating gradients over K microbatches in DDP, how should you handle `model.no_sync()`?",
       "options": [
-        { "id": "a", "text": "Wrap all K microbatches in model.no_sync() and never synchronize" },
-        { "id": "b", "text": "Wrap the first K - 1 microbatches in `with model.no_sync():` and run the K-th microbatch outside it so AllReduce happens once" },
-        { "id": "c", "text": "Call model.no_sync() only on Rank 0" },
-        { "id": "d", "text": "Wrap only the optimizer.step() in model.no_sync()" }
+        {
+          "id": "a",
+          "text": "Call model.no_sync() only on Rank 0"
+        },
+        {
+          "id": "b",
+          "text": "Wrap only the optimizer.step() in model.no_sync()"
+        },
+        {
+          "id": "c",
+          "text": "Wrap all K microbatches in model.no_sync() and never synchronize"
+        },
+        {
+          "id": "d",
+          "text": "Wrap the first K - 1 microbatches in `with model.no_sync():` and run the K-th microbatch outside it so AllReduce happens once"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "no_sync() suppresses AllReduce during the first K-1 local backward passes; leaving the final K-th pass outside triggers AllReduce on the accumulated gradients."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Why must you divide the microbatch loss by `accumulation_steps` (K) before calling `.backward()`?",
       "options": [
-        { "id": "a", "text": "To prevent FP32 overflow" },
-        { "id": "b", "text": "Because PyTorch accumulates (.grad +=) gradients across backward() calls, so dividing by K yields the exact mean gradient over all K microbatches" },
-        { "id": "c", "text": "Because NCCL only accepts losses below 1.0" },
-        { "id": "d", "text": "To halve the memory of activations" }
+        {
+          "id": "a",
+          "text": "Because PyTorch accumulates (.grad +=) gradients across backward() calls, so dividing by K yields the exact mean gradient over all K microbatches"
+        },
+        {
+          "id": "b",
+          "text": "Because NCCL only accepts losses below 1.0"
+        },
+        {
+          "id": "c",
+          "text": "To halve the memory of activations"
+        },
+        {
+          "id": "d",
+          "text": "To prevent FP32 overflow"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Since loss.backward() sums gradients into .grad, scaling each microbatch loss by 1/K ensures the final .grad equals (1/K) * sum(grad_k), matching a single large batch."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "What causes an unrecoverable NCCL deadlock if Rank 0 drops a malformed sample and runs 10 microbatches while Ranks 1-7 run 11 microbatches?",
       "options": [
-        { "id": "a", "text": "Rank 0 enters AllReduce/barrier while Ranks 1-7 are still in an earlier collective or local backward step, breaking collective lockstep" },
-        { "id": "b", "text": "NCCL automatically deletes Rank 0 from the cluster" },
-        { "id": "c", "text": "The learning rate becomes negative" },
-        { "id": "d", "text": "PyTorch converts DDP back to DataParallel" }
+        {
+          "id": "a",
+          "text": "PyTorch converts DDP back to DataParallel"
+        },
+        {
+          "id": "b",
+          "text": "Rank 0 enters AllReduce/barrier while Ranks 1-7 are still in an earlier collective or local backward step, breaking collective lockstep"
+        },
+        {
+          "id": "c",
+          "text": "NCCL automatically deletes Rank 0 from the cluster"
+        },
+        {
+          "id": "d",
+          "text": "The learning rate becomes negative"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "All ranks in a process group must enter the exact same sequence of collectives. Mismatched step counts leave ranks blocked indefinitely waiting on each other."
     },
     {
@@ -151,10 +299,18 @@
       "type": "truefalse",
       "text": "Setting `drop_last=True` on `DistributedSampler` helps guarantee that every rank executes the exact same number of batches per epoch.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "DistributedSampler pads or drops remainder samples so every rank receives identical batch counts, preventing end-of-epoch collective mismatches."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "How does standard `nn.BatchNorm2d` behave under DDP with gradient accumulation if you do not convert it?",
       "options": [
-        { "id": "a", "text": "It computes batch statistics over the full global accumulated batch automatically" },
-        { "id": "b", "text": "It computes statistics only over each GPU's local microbatch, which can degrade accuracy if microbatch size is very small" },
-        { "id": "c", "text": "It raises a RuntimeError" },
-        { "id": "d", "text": "It disables running mean updates" }
+        {
+          "id": "a",
+          "text": "It disables running mean updates"
+        },
+        {
+          "id": "b",
+          "text": "It computes batch statistics over the full global accumulated batch automatically"
+        },
+        {
+          "id": "c",
+          "text": "It computes statistics only over each GPU's local microbatch, which can degrade accuracy if microbatch size is very small"
+        },
+        {
+          "id": "d",
+          "text": "It raises a RuntimeError"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Standard BatchNorm computes mean/variance per local forward microbatch; use SyncBatchNorm across GPUs (or LayerNorm/GroupNorm) when microbatches are tiny."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "What happens in DDP if you forget to call `sampler.set_epoch(epoch)` at the start of each epoch?",
       "options": [
-        { "id": "a", "text": "The cluster deadlocks immediately" },
-        { "id": "b", "text": "DistributedSampler uses the same random seed every epoch, repeating the identical data order" },
-        { "id": "c", "text": "All ranks read the exact same shard" },
-        { "id": "d", "text": "Gradient bucketing is disabled" }
+        {
+          "id": "a",
+          "text": "All ranks read the exact same shard"
+        },
+        {
+          "id": "b",
+          "text": "Gradient bucketing is disabled"
+        },
+        {
+          "id": "c",
+          "text": "The cluster deadlocks immediately"
+        },
+        {
+          "id": "d",
+          "text": "DistributedSampler uses the same random seed every epoch, repeating the identical data order"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "DistributedSampler seeds shuffling deterministically from `seed + epoch`; without calling set_epoch(epoch), every epoch sees the exact same shuffle."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "Which `init_process_group` parameter helps prevent a hung rank from stalling a multi-node training job indefinitely?",
       "options": [
-        { "id": "a", "text": "timeout=datetime.timedelta(seconds=120)" },
-        { "id": "b", "text": "bucket_cap_mb=0" },
-        { "id": "c", "text": "find_unused_parameters=True" },
-        { "id": "d", "text": "gradient_as_bucket_view=False" }
+        {
+          "id": "a",
+          "text": "timeout=datetime.timedelta(seconds=120)"
+        },
+        {
+          "id": "b",
+          "text": "bucket_cap_mb=0"
+        },
+        {
+          "id": "c",
+          "text": "find_unused_parameters=True"
+        },
+        {
+          "id": "d",
+          "text": "gradient_as_bucket_view=False"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Configuring a finite NCCL watchdog timeout causes stalled collectives to fail fast with a diagnostic trace instead of hanging silently."
     },
     {
@@ -201,10 +399,18 @@
       "type": "truefalse",
       "text": "In DDP, setting `find_unused_parameters=True` when all parameters are actually used adds unnecessary graph traversal overhead on every step.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "find_unused_parameters=True walks the autograd graph every iteration to detect unused weights; only enable it when conditional branches genuinely skip parameters."
     }
   ]

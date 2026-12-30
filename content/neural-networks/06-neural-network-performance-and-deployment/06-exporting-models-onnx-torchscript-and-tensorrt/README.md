@@ -46,9 +46,12 @@ Exporting neural networks to serialized, framework-agnostic intermediate represe
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
-### The \$1.75M Tracing Constant-Baking Black Friday Outage
+### The \$2.07M Tracing Constant-Baking Peak-Traffic Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In November 2024, a premier fintech and fraud prevention platform processed real-time credit card authorization streams for global payment processors. To achieve sub-10ms response times, the platform team migrated their sequence fraud transformer from eager PyTorch to a traced C++ LibTorch binary running on an AWS EC2 cluster.
 

@@ -269,13 +269,16 @@ Possesses high expressive capacity, but LSTMs are inherently sequence-dependent 
 
 ---
 
-## 4. Real-World Production Incident Post-Mortem
+## 4. Constructed Engineering Scenario
 
-### The \$1.8M E-Commerce Graph Recommendation Outage
+### The \$1.84M E-Commerce Graph Recommendation Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #ECOMM-REC-4412
+CONSTRUCTED ENGINEERING SCENARIO: #ECOMM-REC-4412
 SEVERITY: P1 (Catastrophic Black Friday Revenue Loss)
 SYSTEM: Real-Time Personalized Collaborative Filtering Graph (ShopGraph-V2)
 DATE: November 29, 2024 (Black Friday Peak)

@@ -10,12 +10,26 @@
       "type": "single",
       "text": "What is the effective receptive field of two stacked 3x3 stride-1 convolutions?",
       "options": [
-        { "id": "a", "text": "3 x 3" },
-        { "id": "b", "text": "5 x 5" },
-        { "id": "c", "text": "6 x 6" },
-        { "id": "d", "text": "7 x 7" }
+        {
+          "id": "a",
+          "text": "3 x 3"
+        },
+        {
+          "id": "b",
+          "text": "5 x 5"
+        },
+        {
+          "id": "c",
+          "text": "6 x 6"
+        },
+        {
+          "id": "d",
+          "text": "7 x 7"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "RF_1 = 3, RF_2 = 3 + (3 - 1) * 1 = 5."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "For C_in = C_out = C (ignoring biases), how many parameters do two 3x3 convs use compared to one 5x5 conv?",
       "options": [
-        { "id": "a", "text": "18 C^2 vs 25 C^2 (28% fewer parameters)" },
-        { "id": "b", "text": "9 C^2 vs 25 C^2 (64% fewer parameters)" },
-        { "id": "c", "text": "27 C^2 vs 25 C^2 (8% more parameters)" },
-        { "id": "d", "text": "18 C^2 vs 49 C^2" }
+        {
+          "id": "a",
+          "text": "27 C^2 vs 25 C^2 (8% more parameters)"
+        },
+        {
+          "id": "b",
+          "text": "18 C^2 vs 49 C^2"
+        },
+        {
+          "id": "c",
+          "text": "18 C^2 vs 25 C^2 (28% fewer parameters)"
+        },
+        {
+          "id": "d",
+          "text": "9 C^2 vs 25 C^2 (64% fewer parameters)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Two 3x3 layers cost 2 * 9 * C^2 = 18 C^2 parameters versus 25 C^2 for a single 5x5 layer."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "How many parameters do three stacked 3x3 convs save compared to a single 7x7 conv (C_in = C_out = C)?",
       "options": [
-        { "id": "a", "text": "28.0%" },
-        { "id": "b", "text": "44.9% (27 C^2 vs 49 C^2)" },
-        { "id": "c", "text": "55.1%" },
-        { "id": "d", "text": "12.5%" }
+        {
+          "id": "a",
+          "text": "55.1%"
+        },
+        {
+          "id": "b",
+          "text": "12.5%"
+        },
+        {
+          "id": "c",
+          "text": "28.0%"
+        },
+        {
+          "id": "d",
+          "text": "44.9% (27 C^2 vs 49 C^2)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "(49 - 27) / 49 = 22 / 49 = 44.9% parameter reduction, while also inserting 3 ReLU non-linearities instead of 1."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "In VGG-16, roughly what percentage of the 138.4M total parameters reside in the three fully connected classification layers?",
       "options": [
-        { "id": "a", "text": "10.6%" },
-        { "id": "b", "text": "45.0%" },
-        { "id": "c", "text": "89.4% (~123.6M parameters)" },
-        { "id": "d", "text": "5.0%" }
+        {
+          "id": "a",
+          "text": "89.4% (~123.6M parameters)"
+        },
+        {
+          "id": "b",
+          "text": "5.0%"
+        },
+        {
+          "id": "c",
+          "text": "10.6%"
+        },
+        {
+          "id": "d",
+          "text": "45.0%"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "a"
+      ],
       "explanation": "The convolutional blocks total only ~14.7M parameters, while the FC head (25088->4096->4096->1000) consumes ~123.6M parameters (89.4%)."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Where do the vast majority of FLOPs and peak activation memory occur in VGG-16?",
       "options": [
-        { "id": "a", "text": "In the final 4096-unit dense layers" },
-        { "id": "b", "text": "In the early convolutional blocks where spatial resolution (224x224, 112x112) is largest" },
-        { "id": "c", "text": "In the softmax layer" },
-        { "id": "d", "text": "In the bias additions" }
+        {
+          "id": "a",
+          "text": "In the final 4096-unit dense layers"
+        },
+        {
+          "id": "b",
+          "text": "In the early convolutional blocks where spatial resolution (224x224, 112x112) is largest"
+        },
+        {
+          "id": "c",
+          "text": "In the softmax layer"
+        },
+        {
+          "id": "d",
+          "text": "In the bias additions"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Conv FLOPs scale with H * W; the early 224x224 and 112x112 feature maps dominate both multiply-adds and activation VRAM."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "Which activation function did AlexNet adopt to accelerate training by 6x over tanh?",
       "options": [
-        { "id": "a", "text": "Sigmoid" },
-        { "id": "b", "text": "ReLU: max(0, x)" },
-        { "id": "c", "text": "Scaled tanh" },
-        { "id": "d", "text": "Step function" }
+        {
+          "id": "a",
+          "text": "Step function"
+        },
+        {
+          "id": "b",
+          "text": "Sigmoid"
+        },
+        {
+          "id": "c",
+          "text": "ReLU: max(0, x)"
+        },
+        {
+          "id": "d",
+          "text": "Scaled tanh"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "ReLU avoids saturation for positive activations, eliminating vanishing gradients in the positive regime."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "Why did AlexNet split its convolutional channels across two GTX 580 GPUs?",
       "options": [
-        { "id": "a", "text": "To double the batch size automatically" },
-        { "id": "b", "text": "Because a single GTX 580 only had 3 GB of VRAM, too small for 60M parameters and activations" },
-        { "id": "c", "text": "Because CUDA did not support 5x5 convolutions on one GPU" },
-        { "id": "d", "text": "To implement Batch Normalization" }
+        {
+          "id": "a",
+          "text": "Because CUDA did not support 5x5 convolutions on one GPU"
+        },
+        {
+          "id": "b",
+          "text": "To implement Batch Normalization"
+        },
+        {
+          "id": "c",
+          "text": "To double the batch size automatically"
+        },
+        {
+          "id": "d",
+          "text": "Because a single GTX 580 only had 3 GB of VRAM, too small for 60M parameters and activations"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Model parallelism across two 3 GB GPUs was required to fit the 60M-parameter network in memory in 2012."
     },
     {
@@ -101,10 +199,18 @@
       "type": "truefalse",
       "text": "AlexNet's Local Response Normalization (LRN) is still widely used in modern ResNet and ConvNeXt backbones.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "LRN was shown ineffective by VGG and completely replaced by BatchNorm and LayerNorm."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "How does Global Average Pooling (GAP) solve VGG's dense head bottleneck?",
       "options": [
-        { "id": "a", "text": "It averages each H x W channel to a single scalar, cutting classifier weights by >99% and allowing arbitrary input sizes" },
-        { "id": "b", "text": "It replaces all 3x3 convolutions with 1x1 convolutions" },
-        { "id": "c", "text": "It freezes the convolutional backbone" },
-        { "id": "d", "text": "It increases the FC hidden dimension from 4096 to 8192" }
+        {
+          "id": "a",
+          "text": "It averages each H x W channel to a single scalar, cutting classifier weights by >99% and allowing arbitrary input sizes"
+        },
+        {
+          "id": "b",
+          "text": "It replaces all 3x3 convolutions with 1x1 convolutions"
+        },
+        {
+          "id": "c",
+          "text": "It freezes the convolutional backbone"
+        },
+        {
+          "id": "d",
+          "text": "It increases the FC hidden dimension from 4096 to 8192"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "GAP collapses (N, 512, H, W) to (N, 512) regardless of H and W, reducing a 1000-class head to 512*1000 + 1000 = 513K parameters."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "What happens if you feed a 448x448 image into a standard VGG-16 with a flattened Linear(7*7*512, 4096) head?",
       "options": [
-        { "id": "a", "text": "Accuracy improves automatically" },
-        { "id": "b", "text": "It crashes with a shape mismatch because the flattened vector becomes 14*14*512 = 100,352 instead of 25,088" },
-        { "id": "c", "text": "PyTorch automatically crops the image to 224x224" },
-        { "id": "d", "text": "The stride doubles automatically" }
+        {
+          "id": "a",
+          "text": "Accuracy improves automatically"
+        },
+        {
+          "id": "b",
+          "text": "It crashes with a shape mismatch because the flattened vector becomes 14*14*512 = 100,352 instead of 25,088"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch automatically crops the image to 224x224"
+        },
+        {
+          "id": "d",
+          "text": "The stride doubles automatically"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Flattened dense heads hardcode the spatial dimensions of the final feature map."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "What standard design rule did VGG-16 follow across all convolutional blocks?",
       "options": [
-        { "id": "a", "text": "11x11 kernels with stride 4 everywhere" },
-        { "id": "b", "text": "Uniform 3x3 kernels (stride 1, padding 1) with 2x2 stride-2 max pooling that doubles channels after each downsample" },
-        { "id": "c", "text": "No pooling layers" },
-        { "id": "d", "text": "Sigmoid activations" }
+        {
+          "id": "a",
+          "text": "Sigmoid activations"
+        },
+        {
+          "id": "b",
+          "text": "11x11 kernels with stride 4 everywhere"
+        },
+        {
+          "id": "c",
+          "text": "Uniform 3x3 kernels (stride 1, padding 1) with 2x2 stride-2 max pooling that doubles channels after each downsample"
+        },
+        {
+          "id": "d",
+          "text": "No pooling layers"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "VGG halved spatial resolution via 2x2 stride-2 max pooling and doubled channel width (64 -> 128 -> 256 -> 512) to keep compute per stage balanced."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "Approximately how many parameters did LeNet-5 (1998) contain?",
       "options": [
-        { "id": "a", "text": "60,850" },
-        { "id": "b", "text": "60,000,000" },
-        { "id": "c", "text": "138,000,000" },
-        { "id": "d", "text": "5,000" }
+        {
+          "id": "a",
+          "text": "60,000,000"
+        },
+        {
+          "id": "b",
+          "text": "138,000,000"
+        },
+        {
+          "id": "c",
+          "text": "5,000"
+        },
+        {
+          "id": "d",
+          "text": "60,850"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "LeNet-5 had ~60.85K parameters for 32x32 grayscale digit classification."
     },
     {
@@ -164,10 +326,18 @@
       "type": "truefalse",
       "text": "Beyond parameter savings, stacking two 3x3 convolutions with ReLU between them increases the model's non-linear expressive power compared to one 5x5 convolution.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Two layers apply two non-linear activation functions instead of one, making the decision function more discriminative."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "In VGG-16, how many parameters are in the very first FC layer (25,088 -> 4,096) alone?",
       "options": [
-        { "id": "a", "text": "~14.7 million" },
-        { "id": "b", "text": "~102.76 million" },
-        { "id": "c", "text": "~4.1 million" },
-        { "id": "d", "text": "~513 thousand" }
+        {
+          "id": "a",
+          "text": "~102.76 million"
+        },
+        {
+          "id": "b",
+          "text": "~4.1 million"
+        },
+        {
+          "id": "c",
+          "text": "~513 thousand"
+        },
+        {
+          "id": "d",
+          "text": "~14.7 million"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "25,088 * 4,096 + 4,096 = 102,764,544 parameters (~74.2% of the entire VGG-16 model)."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "What happens when you double channel width C whenever spatial height and width are halved by 2x2 pooling?",
       "options": [
-        { "id": "a", "text": "Total FLOPs per conv layer stay roughly constant (H/2 * W/2 * 2C * 2C = H * W * C^2)" },
-        { "id": "b", "text": "Total FLOPs grow by 16x per stage" },
-        { "id": "c", "text": "Parameter count drops to zero" },
-        { "id": "d", "text": "Receptive field stops growing" }
+        {
+          "id": "a",
+          "text": "Receptive field stops growing"
+        },
+        {
+          "id": "b",
+          "text": "Total FLOPs per conv layer stay roughly constant (H/2 * W/2 * 2C * 2C = H * W * C^2)"
+        },
+        {
+          "id": "c",
+          "text": "Total FLOPs grow by 16x per stage"
+        },
+        {
+          "id": "d",
+          "text": "Parameter count drops to zero"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Halving H and W reduces spatial positions by 4x, which exactly balances the 4x increase in C_in * C_out when channels double."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "Which 1998 architectural pattern from LeNet-5 still underpins modern CNN stems?",
       "options": [
-        { "id": "a", "text": "Alternating spatial convolution layers with spatial subsampling layers" },
-        { "id": "b", "text": "RBF Euclidean distance output heads" },
-        { "id": "c", "text": "Hand-crafted sparse channel connection tables" },
-        { "id": "d", "text": "Unpadded 5x5 convolutions everywhere" }
+        {
+          "id": "a",
+          "text": "Hand-crafted sparse channel connection tables"
+        },
+        {
+          "id": "b",
+          "text": "Unpadded 5x5 convolutions everywhere"
+        },
+        {
+          "id": "c",
+          "text": "Alternating spatial convolution layers with spatial subsampling layers"
+        },
+        {
+          "id": "d",
+          "text": "RBF Euclidean distance output heads"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Alternating local convolutions with spatial downsampling while expanding channel depth remains the core CNN hierarchy."
     }
   ]

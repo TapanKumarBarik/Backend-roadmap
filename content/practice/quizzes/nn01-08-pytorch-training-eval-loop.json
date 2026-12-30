@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It deallocates .grad tensors so backward() performs direct memory assignment instead of read-modify-write, saving memory and CUDA kernels"
-        },
-        {
-          "id": "b",
-          "text": "It disables weight decay"
-        },
-        {
-          "id": "c",
           "text": "It automatically clips gradients to 1.0"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It converts gradients to int8"
+        },
+        {
+          "id": "c",
+          "text": "It deallocates .grad tensors so backward() performs direct memory assignment instead of read-modify-write, saving memory and CUDA kernels"
+        },
+        {
+          "id": "d",
+          "text": "It disables weight decay"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Setting p.grad = None frees gradient memory during the forward pass and avoids launching zero-fill kernels."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "FP16 has only 5 exponent bits and underflows gradients < 5.96e-8 to zero, while BF16 has 8 exponent bits matching FP32's dynamic range"
-        },
-        {
-          "id": "b",
           "text": "BF16 has higher mantissa precision than FP32"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "GradScaler crashes on BF16 tensors"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "FP16 cannot represent negative numbers"
+        },
+        {
+          "id": "d",
+          "text": "FP16 has only 5 exponent bits and underflows gradients < 5.96e-8 to zero, while BF16 has 8 exponent bits matching FP32's dynamic range"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "BF16 trades mantissa bits (7 vs FP16's 10) for 8 exponent bits, preserving FP32's ~10^-38 to 10^38 range without underflowing small gradients."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "scaler.scale(loss).backward() -> clip_grad_norm_ -> scaler.unscale_(opt) -> scaler.step(opt) -> scaler.update()"
-        },
-        {
-          "id": "b",
           "text": "scaler.scale(loss).backward() -> scaler.unscale_(opt) -> clip_grad_norm_ -> scaler.step(opt) -> scaler.update()"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "scaler.unscale_(opt) -> scaler.scale(loss).backward() -> scaler.step(opt)"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "clip_grad_norm_ -> scaler.scale(loss).backward() -> scaler.update()"
+        },
+        {
+          "id": "d",
+          "text": "scaler.scale(loss).backward() -> clip_grad_norm_ -> scaler.unscale_(opt) -> scaler.step(opt) -> scaler.update()"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "You must unscale gradients before clipping so clip_grad_norm_ sees true gradient magnitudes rather than S * g."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because backward() sums gradients across calls; dividing by K makes the accumulated gradient equal the true global-batch mean gradient"
-        },
-        {
-          "id": "b",
-          "text": "To keep loss values below 1.0 for CrossEntropyLoss"
-        },
-        {
-          "id": "c",
           "text": "Because PyTorch divides gradients by K inside optimizer.step()"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "To disable BatchNorm updates"
+        },
+        {
+          "id": "c",
+          "text": "Because backward() sums gradients across calls; dividing by K makes the accumulated gradient equal the true global-batch mean gradient"
+        },
+        {
+          "id": "d",
+          "text": "To keep loss values below 1.0 for CrossEntropyLoss"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Without dividing by K, summing K microbatch gradients produces K times the intended gradient magnitude."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It eliminates tensor version-counter and view-tracking metadata overhead in addition to disabling autograd"
-        },
-        {
-          "id": "b",
           "text": "It automatically quantizes weights to INT4"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It disables Dropout and BatchNorm without model.eval()"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It compiles the model with TensorRT"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates tensor version-counter and view-tracking metadata overhead in addition to disabling autograd"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "inference_mode() is strictly faster than no_grad() for pure evaluation/serving because it skips autograd version/view bookkeeping."
     },
@@ -247,23 +247,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The final batch may be smaller than batch_size; weighting by actual batch_size computes the exact dataset mean, and .item() prevents VRAM leaks"
-        },
-        {
-          "id": "b",
-          "text": "loss.item() multiplies the loss by 2"
-        },
-        {
-          "id": "c",
           "text": "PyTorch requires integer multiplication for validation"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Averaging batch losses raises a ZeroDivisionError"
+        },
+        {
+          "id": "c",
+          "text": "The final batch may be smaller than batch_size; weighting by actual batch_size computes the exact dataset mean, and .item() prevents VRAM leaks"
+        },
+        {
+          "id": "d",
+          "text": "loss.item() multiplies the loss by 2"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Unweighted averaging over batches overweights a small remainder batch; multiplying by x.size(0) and dividing by total samples gives the exact mean."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1.17e-38"
-        },
-        {
-          "id": "b",
-          "text": "6.10e-5 (2^-14)"
-        },
-        {
-          "id": "c",
           "text": "1.0e-8"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "0.5"
+        },
+        {
+          "id": "c",
+          "text": "1.17e-38"
+        },
+        {
+          "id": "d",
+          "text": "6.10e-5 (2^-14)"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "FP16's exponent bias is 15, so the smallest normal exponent is 2^(1-15) = 2^-14 ~ 6.10e-5 (subnormals extend down to ~5.96e-8)."
     },
@@ -374,23 +374,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Subsequent training epochs run with Dropout disabled and BatchNorm frozen in eval mode"
-        },
-        {
-          "id": "b",
-          "text": "PyTorch raises a RuntimeError on the next backward()"
-        },
-        {
-          "id": "c",
           "text": "The optimizer stops updating weights"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Nothing; DataLoader resets model.train()"
+        },
+        {
+          "id": "c",
+          "text": "Subsequent training epochs run with Dropout disabled and BatchNorm frozen in eval mode"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch raises a RuntimeError on the next backward()"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "model.eval() mutates module.training = False persistently until model.train() is explicitly called again."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Wrap the first K - 1 microbatches in with model.no_sync(): and sync only on the K-th microbatch"
-        },
-        {
-          "id": "b",
           "text": "Set pin_memory=False"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Call dist.barrier() after every microbatch"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Disable GradScaler"
+        },
+        {
+          "id": "d",
+          "text": "Wrap the first K - 1 microbatches in with model.no_sync(): and sync only on the K-th microbatch"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "model.no_sync() accumulates local gradients on each GPU without triggering all_reduce until the final microbatch of the accumulation window."
     }

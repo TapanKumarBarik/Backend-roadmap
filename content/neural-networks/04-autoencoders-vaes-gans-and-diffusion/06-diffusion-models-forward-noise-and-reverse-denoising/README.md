@@ -285,9 +285,12 @@ $$\text{SNR}(t) \triangleq \frac{\text{Signal Variance}}{\text{Noise Variance}} 
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$2.8M Medical Imaging Synthesis Pipeline Outage
+### The \$2.82M Medical Imaging Synthesis Pipeline Outage
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A healthcare AI diagnostic startup built a synthetic data generation platform to augment scarce MRI brain oncology datasets. The system trained a high-resolution 3D diffusion model to synthesize rare glioblastoma multiforme micro-lesions for radiologist benchmarking and downstream classifier pretraining.

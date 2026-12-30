@@ -10,12 +10,26 @@
       "type": "single",
       "text": "How does the GRU simplify the LSTM architecture?",
       "options": [
-        { "id": "a", "text": "It removes all nonlinearities" },
-        { "id": "b", "text": "It merges C_t and h_t into one state and couples forget/input into a single update gate z_t" },
-        { "id": "c", "text": "It uses 5 gates instead of 4" },
-        { "id": "d", "text": "It replaces BPTT with 1D convolutions" }
+        {
+          "id": "a",
+          "text": "It replaces BPTT with 1D convolutions"
+        },
+        {
+          "id": "b",
+          "text": "It removes all nonlinearities"
+        },
+        {
+          "id": "c",
+          "text": "It merges C_t and h_t into one state and couples forget/input into a single update gate z_t"
+        },
+        {
+          "id": "d",
+          "text": "It uses 5 gates instead of 4"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "The GRU maintains only h_t and uses two gates (update z_t and reset r_t) plus a candidate state, saving 25% of parameters."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "In the GRU update h_t = (1 - z_t) * h_{t-1} + z_t * h_tilde_t, what happens when z_t = 0?",
       "options": [
-        { "id": "a", "text": "The hidden state is reset to zero" },
-        { "id": "b", "text": "The previous state h_{t-1} is copied unchanged to h_t" },
-        { "id": "c", "text": "Only h_tilde_t is kept" },
-        { "id": "d", "text": "The reset gate r_t becomes 1" }
+        {
+          "id": "a",
+          "text": "Only h_tilde_t is kept"
+        },
+        {
+          "id": "b",
+          "text": "The reset gate r_t becomes 1"
+        },
+        {
+          "id": "c",
+          "text": "The hidden state is reset to zero"
+        },
+        {
+          "id": "d",
+          "text": "The previous state h_{t-1} is copied unchanged to h_t"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "(1 - 0)*h_{t-1} + 0*h_tilde_t = h_{t-1}, passing both state and gradients straight through."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "How many parameters does a GRU have compared to an LSTM of the same input dim d and hidden dim h?",
       "options": [
-        { "id": "a", "text": "25% fewer (3 gate projections vs 4)" },
-        { "id": "b", "text": "50% fewer" },
-        { "id": "c", "text": "25% more" },
-        { "id": "d", "text": "Exact same count" }
+        {
+          "id": "a",
+          "text": "25% fewer (3 gate projections vs 4)"
+        },
+        {
+          "id": "b",
+          "text": "50% fewer"
+        },
+        {
+          "id": "c",
+          "text": "25% more"
+        },
+        {
+          "id": "d",
+          "text": "Exact same count"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "GRU computes 3 projections (z, r, h_tilde) compared to LSTM's 4 (f, i, c_tilde, o), a 25% parameter reduction."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "What is the role of the GRU reset gate r_t?",
       "options": [
-        { "id": "a", "text": "To normalize the output logits" },
-        { "id": "b", "text": "To control how much of h_{t-1} is exposed when computing the candidate state h_tilde_t" },
-        { "id": "c", "text": "To clip gradients" },
-        { "id": "d", "text": "To reverse the sequence" }
+        {
+          "id": "a",
+          "text": "To normalize the output logits"
+        },
+        {
+          "id": "b",
+          "text": "To control how much of h_{t-1} is exposed when computing the candidate state h_tilde_t"
+        },
+        {
+          "id": "c",
+          "text": "To clip gradients"
+        },
+        {
+          "id": "d",
+          "text": "To reverse the sequence"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "When r_t -> 0, the candidate h_tilde_t ignores h_{t-1} and acts as if reading the start of a new segment."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Why does PyTorch's GRU compute W_hh * h_{t-1} + b_hh before multiplying by r_t?",
       "options": [
-        { "id": "a", "text": "So all three recurrent projections can be fused into a single (3H x H) GEMM kernel launch" },
-        { "id": "b", "text": "Because r_t * h_{t-1} is not differentiable" },
-        { "id": "c", "text": "To reduce hidden dimension by half" },
-        { "id": "d", "text": "To make the GRU bidirectional" }
+        {
+          "id": "a",
+          "text": "To reduce hidden dimension by half"
+        },
+        {
+          "id": "b",
+          "text": "To make the GRU bidirectional"
+        },
+        {
+          "id": "c",
+          "text": "So all three recurrent projections can be fused into a single (3H x H) GEMM kernel launch"
+        },
+        {
+          "id": "d",
+          "text": "Because r_t * h_{t-1} is not differentiable"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Fusing W_hz, W_hr, W_hh into one matrix multiply on h_{t-1} avoids separate kernel launches and speeds up GPU execution."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "What is the output hidden dimension at each time step of a Bidirectional GRU with hidden_size = H?",
       "options": [
-        { "id": "a", "text": "H / 2" },
-        { "id": "b", "text": "H" },
-        { "id": "c", "text": "2H" },
-        { "id": "d", "text": "4H" }
+        {
+          "id": "a",
+          "text": "4H"
+        },
+        {
+          "id": "b",
+          "text": "H / 2"
+        },
+        {
+          "id": "c",
+          "text": "H"
+        },
+        {
+          "id": "d",
+          "text": "2H"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "d"
+      ],
       "explanation": "A BiGRU concatenates forward state (H) and backward state (H) at every step t, producing [h_fwd_t ; h_bwd_t] of size 2H."
     },
     {
@@ -88,10 +172,18 @@
       "type": "truefalse",
       "text": "A Bidirectional RNN (bidirectional=True) can emit low-latency frame-by-frame predictions in a real-time streaming audio pipeline without waiting for future frames.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "The backward RNN starts at step T and runs backward to t=1, so no backward state is available until the entire sequence (or a bounded lookahead chunk) arrives."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "How does Chunked BiGRU bound streaming latency while keeping local future context?",
       "options": [
-        { "id": "a", "text": "It drops the backward RNN completely" },
-        { "id": "b", "text": "It runs the backward pass only over finite lookahead windows (e.g., 1.0 second chunks)" },
-        { "id": "c", "text": "It uses BatchNorm" },
-        { "id": "d", "text": "It sorts tokens alphabetically" }
+        {
+          "id": "a",
+          "text": "It runs the backward pass only over finite lookahead windows (e.g., 1.0 second chunks)"
+        },
+        {
+          "id": "b",
+          "text": "It uses BatchNorm"
+        },
+        {
+          "id": "c",
+          "text": "It sorts tokens alphabetically"
+        },
+        {
+          "id": "d",
+          "text": "It drops the backward RNN completely"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Restricting backward recurrence to bounded lookahead chunks caps maximum latency to the chunk duration."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "How should a Seq2Seq decoder's initial state s_0 be initialized from a Bidirectional encoder?",
       "options": [
-        { "id": "a", "text": "Discard the backward state and use h_fwd_T only" },
-        { "id": "b", "text": "Project [h_fwd_T ; h_bwd_1] through a learned tanh(W_bridge * [h_fwd_T ; h_bwd_1] + b)" },
-        { "id": "c", "text": "Average all time steps and set to zero" },
-        { "id": "d", "text": "Use h_bwd_T" }
+        {
+          "id": "a",
+          "text": "Discard the backward state and use h_fwd_T only"
+        },
+        {
+          "id": "b",
+          "text": "Project [h_fwd_T ; h_bwd_1] through a learned tanh(W_bridge * [h_fwd_T ; h_bwd_1] + b)"
+        },
+        {
+          "id": "c",
+          "text": "Average all time steps and set to zero"
+        },
+        {
+          "id": "d",
+          "text": "Use h_bwd_T"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "h_fwd_T summarizes the sequence left-to-right and h_bwd_1 summarizes right-to-left; projecting their concatenation preserves both summaries."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Why do deep stacked GRUs/LSTMs (3+ layers) still suffer from vanishing gradients across layers?",
       "options": [
-        { "id": "a", "text": "The gating highway runs horizontally across time t, not vertically across layers l -> l-1" },
-        { "id": "b", "text": "PyTorch disables autograd after 2 layers" },
-        { "id": "c", "text": "GRUs have no update gate in layer 3" },
-        { "id": "d", "text": "Bidirectional layers cancel each other" }
+        {
+          "id": "a",
+          "text": "GRUs have no update gate in layer 3"
+        },
+        {
+          "id": "b",
+          "text": "Bidirectional layers cancel each other"
+        },
+        {
+          "id": "c",
+          "text": "The gating highway runs horizontally across time t, not vertically across layers l -> l-1"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch disables autograd after 2 layers"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Vertical transitions between layers pass through linear projections and nonlinearities without an identity highway unless residual skip connections are added."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "What architectural fix resolves vertical vanishing gradients in deep stacked RNNs?",
       "options": [
-        { "id": "a", "text": "Adding inter-layer residual skip connections: h_t^(l) = h_t^(l) + h_t^(l-1)" },
-        { "id": "b", "text": "Removing the reset gate" },
-        { "id": "c", "text": "Increasing batch size" },
-        { "id": "d", "text": "Using sigmoid instead of tanh for candidates" }
+        {
+          "id": "a",
+          "text": "Removing the reset gate"
+        },
+        {
+          "id": "b",
+          "text": "Increasing batch size"
+        },
+        {
+          "id": "c",
+          "text": "Using sigmoid instead of tanh for candidates"
+        },
+        {
+          "id": "d",
+          "text": "Adding inter-layer residual skip connections: h_t^(l) = h_t^(l) + h_t^(l-1)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Residual skip connections between recurrent layers provide an identity gradient path vertically from layer L back to layer 1."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "Why does standard per-step nn.Dropout degrade RNN performance?",
       "options": [
-        { "id": "a", "text": "Resampling a new mask at every step t injects high-frequency noise that erases recurrent memory" },
-        { "id": "b", "text": "Dropout cannot run on GPUs" },
-        { "id": "c", "text": "It sets all weights to 1.0" },
-        { "id": "d", "text": "It doubles parameter count" }
+        {
+          "id": "a",
+          "text": "Resampling a new mask at every step t injects high-frequency noise that erases recurrent memory"
+        },
+        {
+          "id": "b",
+          "text": "Dropout cannot run on GPUs"
+        },
+        {
+          "id": "c",
+          "text": "It sets all weights to 1.0"
+        },
+        {
+          "id": "d",
+          "text": "It doubles parameter count"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Multiplying by an independent random mask at every step compounds dropout noise across T steps, disrupting state persistence."
     },
     {
@@ -164,12 +326,26 @@
       "type": "single",
       "text": "How does Variational Dropout (Gal & Ghahramani) regularize recurrent networks safely?",
       "options": [
-        { "id": "a", "text": "It applies dropout only at t=0" },
-        { "id": "b", "text": "It samples one mask per sequence and reuses that exact locked mask across all time steps t = 1..T" },
-        { "id": "c", "text": "It drops entire layers at random" },
-        { "id": "d", "text": "It uses L1 weight decay instead of masks" }
+        {
+          "id": "a",
+          "text": "It applies dropout only at t=0"
+        },
+        {
+          "id": "b",
+          "text": "It samples one mask per sequence and reuses that exact locked mask across all time steps t = 1..T"
+        },
+        {
+          "id": "c",
+          "text": "It drops entire layers at random"
+        },
+        {
+          "id": "d",
+          "text": "It uses L1 weight decay instead of masks"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Locking the dropout mask across all steps t in a sequence preserves coherent feature channels through time."
     },
     {
@@ -177,10 +353,18 @@
       "type": "truefalse",
       "text": "In a GRU, the update gate z_t uses sigmoid activation so that (1 - z_t) and z_t form a convex combination in [0, 1].",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Because z_t in (0, 1), the weights (1 - z_t) and z_t are non-negative and sum to 1, forming a smooth convex interpolation."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "When might an LSTM still outperform a GRU?",
       "options": [
-        { "id": "a", "text": "On tasks requiring strict unbounded counting or decoupling internal memory C_t from exposed output h_t" },
-        { "id": "b", "text": "Never; GRU strictly dominates LSTM on all tasks" },
-        { "id": "c", "text": "Only when sequence length T = 1" },
-        { "id": "d", "text": "Only when using BatchNorm" }
+        {
+          "id": "a",
+          "text": "Only when sequence length T = 1"
+        },
+        {
+          "id": "b",
+          "text": "Only when using BatchNorm"
+        },
+        {
+          "id": "c",
+          "text": "On tasks requiring strict unbounded counting or decoupling internal memory C_t from exposed output h_t"
+        },
+        {
+          "id": "d",
+          "text": "Never; GRU strictly dominates LSTM on all tasks"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "LSTM's separate unbounded cell state C_t and output gate o_t give it an edge on formal counting and deeply nested context tasks."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "If Variational Dropout has drop probability p = 0.2, what scaling factor is applied to kept activations during training?",
       "options": [
-        { "id": "a", "text": "0.8" },
-        { "id": "b", "text": "1.25 (i.e., 1 / (1 - 0.2))" },
-        { "id": "c", "text": "0.2" },
-        { "id": "d", "text": "5.0" }
+        {
+          "id": "a",
+          "text": "0.2"
+        },
+        {
+          "id": "b",
+          "text": "5.0"
+        },
+        {
+          "id": "c",
+          "text": "0.8"
+        },
+        {
+          "id": "d",
+          "text": "1.25 (i.e., 1 / (1 - 0.2))"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Inverted dropout scales kept units by 1 / (1 - p) = 1 / 0.8 = 1.25 so expected activation magnitude matches inference."
     }
   ]

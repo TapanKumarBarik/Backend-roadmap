@@ -27,11 +27,9 @@ After this lecture you will be able to:
 > [!key]
 > A PyTorch tensor separates logical metadata (shape, strides, offset, `grad_fn`) from physical 1D storage—mastering strides, broadcasting, and DAG detachment prevents both OOM leaks and memory-bandwidth stalls.
 
-<!-- play: nn-init-gradient-lab -->
-
 ---
 
-## Executive Overview & Industry Context
+## Why this matters
 
 At the core of modern deep learning infrastructure lies a profound abstraction: the multi-dimensional array, or **Tensor**. While developers commonly treat tensors as mathematical arrays, a production-grade tensor in PyTorch is an architectural bridge between high-level algebraic expressions and low-level physical memory pages allocated on host RAM or GPU High-Bandwidth Memory (HBM).
 
@@ -45,7 +43,54 @@ This module deconstructs the PyTorch Tensor architecture down to raw byte offset
 
 ---
 
-## 1. Physical Memory Layout: Storage, Offsets, Strides, and Views
+## How it works: 2×2 Tensor, Broadcasting & 2-Node Autograd
+
+Before diving into `UntypedStorage` and a full autograd engine, trace a tiny `2×2` example by hand with shapes tracked at every step.
+
+### 1. A 2×2 Tensor + Zero-Copy Broadcast
+
+Suppose we have a `2×2` batch of 2-feature inputs `X` and a `1×2` bias vector `b`:
+
+$$X = \begin{bmatrix} 1.0 & 2.0 \\ 3.0 & 4.0 \end{bmatrix} \quad \text{shape } (2, 2), \qquad b = \begin{bmatrix} 10.0 & 20.0 \end{bmatrix} \quad \text{shape } (1, 2)$$
+
+When we compute `Y = X + b`:
+- **Step 1 (Right-align shapes):** `(2, 2)` and `(1, 2)` already have 2 dimensions.
+- **Step 2 (Virtual stride expansion):** PyTorch does **not** copy `b` into a `2×2` buffer. It sets `b`'s row stride to `0` (`stride = (0, 1)`), virtually broadcasting `shape (1, 2) -> (2, 2)`:
+  $$b_{\text{expanded}} = \begin{bmatrix} 10.0 & 20.0 \\ 10.0 & 20.0 \end{bmatrix} \quad \text{shape } (2, 2), \text{ stride } (0, 1)$$
+- **Step 3 (Element-wise add):**
+  $$Y = X + b = \begin{bmatrix} 11.0 & 22.0 \\ 13.0 & 24.0 \end{bmatrix} \quad \text{shape } (2, 2)$$
+
+### 2. A 2-Node Autograd Walkthrough (Forward & Backward)
+
+Now trace a 2-node computation graph over `2×2` tensors:
+
+- **Inputs:**
+  - `x = [[1.0, 2.0], [3.0, 4.0]]` — `shape (2, 2)`, `requires_grad=False`
+  - `w = [[2.0, 0.5], [1.0, -1.0]]` — `shape (2, 2)`, `requires_grad=True`
+  - `b = [[1.0, -1.0]]` — `shape (1, 2)`, `requires_grad=True`
+
+**Forward pass (building the 2-node DAG):**
+1. **Node 1 (`MulBackward0`):** `u = x * w` (`shape (2, 2) * shape (2, 2) -> shape (2, 2)`):
+   $$u = \begin{bmatrix} 1.0 \cdot 2.0 & 2.0 \cdot 0.5 \\ 3.0 \cdot 1.0 & 4.0 \cdot (-1.0) \end{bmatrix} = \begin{bmatrix} 2.0 & 1.0 \\ 3.0 & -4.0 \end{bmatrix} \quad \text{shape } (2, 2)$$
+2. **Node 2 (`AddBackward0` + `SumBackward0`):** `y = u + b` (`shape (2, 2) + shape (1, 2) -> shape (2, 2)`), then `loss = y.sum()` (`shape (2, 2) -> shape ()`):
+   $$y = \begin{bmatrix} 3.0 & 0.0 \\ 4.0 & -5.0 \end{bmatrix} \quad \text{shape } (2, 2), \qquad \text{loss} = 3.0 + 0.0 + 4.0 - 5.0 = 2.0 \quad \text{shape } ()$$
+
+**Backward pass (`loss.backward()`):**
+1. **Seed gradient at `loss`:** $\frac{\partial \text{loss}}{\partial y} = \begin{bmatrix} 1.0 & 1.0 \\ 1.0 & 1.0 \end{bmatrix}$ (`shape (2, 2)`).
+2. **Across Node 2 (`y = u + b`):**
+   - For `u` (`shape (2, 2)`): $\frac{\partial \text{loss}}{\partial u} = \begin{bmatrix} 1.0 & 1.0 \\ 1.0 & 1.0 \end{bmatrix}$ (`shape (2, 2)`).
+   - For broadcasted `b` (`shape (1, 2)`): autograd **sums** along the broadcasted row axis (`dim=0`) to collapse `shape (2, 2) -> shape (1, 2)`:
+     $$\frac{\partial \text{loss}}{\partial b} = \begin{bmatrix} 1.0 + 1.0 & 1.0 + 1.0 \end{bmatrix} = \begin{bmatrix} 2.0 & 2.0 \end{bmatrix} \quad \text{shape } (1, 2)$$
+3. **Across Node 1 (`u = x * w`):**
+   - For `w` (`shape (2, 2)`): $\frac{\partial \text{loss}}{\partial w} = \frac{\partial \text{loss}}{\partial u} \odot x = \begin{bmatrix} 1.0 & 2.0 \\ 3.0 & 4.0 \end{bmatrix}$ (`shape (2, 2)`).
+
+**Predict before you slide:** Before testing the lab below, predict how changing depth and initialization scale affects gradient flow across layers when autograd chains many nodes together:
+
+<!-- play: nn-init-gradient-lab -->
+
+---
+
+## Physical memory layout: storage, strides, and views
 
 ### The Decoupling of Logical Views from Physical Storage
 
@@ -134,7 +179,7 @@ flowchart TD
 
 ---
 
-## 2. Broadcasting Semantics and Virtual Strides
+## Broadcasting and virtual strides
 
 Broadcasting allows arithmetic operations between tensors of different shapes without copying data. PyTorch and NumPy follow the **trailing-dimension alignment rule** derived from the early Array Programming paradigms (APL / BLAS).
 
@@ -205,7 +250,7 @@ Backward Pass (Gradient Reduction via Summation):
 
 ---
 
-## 3. The Autograd Engine: DAG, Dynamic Tape, and In-Place Safety
+## How the autograd engine works
 
 PyTorch uses a **tape-based dynamic automatic differentiation engine** (reverse-mode autograd). Unlike static computational graph frameworks (like legacy TensorFlow 1.x), the graph is constructed on the fly as operations execute.
 
@@ -283,7 +328,7 @@ The backward pass requires the **original value of $x$ during the forward pass**
 
 ---
 
-## 4. Production Implementation: Tensor Autograd Engine from Scratch
+## Build it step by step
 
 Below is a self-contained, publication-grade implementation of a multi-dimensional Tensor Autograd Engine built purely on Python and NumPy. It features:
 - Explicit shape, stride, and storage offset management.
@@ -595,7 +640,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Failure Modes, Edge Cases & Antipatterns
+## Common mistakes and debugging
 
 ### 1. Storing Graph Tensors in Python Containers (Memory Leak)
 
@@ -667,9 +712,10 @@ del large_tensor
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+### Constructed Engineering Scenario: The \$480,000 OOM Cascade
 
-### The \$480,000 OOM Cascade: Memory Leak in an Online E-Commerce Recommendation Service
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Profile
 - **Service:** Real-time deep candidate retrieval service serving personalized product rankings.
@@ -736,7 +782,7 @@ Even though inference was executing inside `torch.no_grad()` in the main serving
 
 ---
 
-## 7. Senior Technical Interview Questions & Model Answers
+## Interview practice
 
 ### Question 1: Explain why `tensor.view()` fails on a transposed tensor, but `tensor.reshape()` succeeds. What are the concrete hardware and cache locality implications?
 
@@ -877,6 +923,22 @@ On NVIDIA GPUs, memory coalescing is the consolidation of global memory accesses
 
 ---
 
+### Quick Interview Checks
+
+> [!interview]
+> **What is the difference between `tensor.view()` and `tensor.reshape()` in PyTorch?**  
+> `view()` strictly returns a zero-copy metadata view sharing the same `UntypedStorage` and raises a `RuntimeError` if the target shape is incompatible with the tensor's strides (e.g., after `.t()`). `reshape()` returns a view when possible, but silently allocates a new `.contiguous()` memory copy if the strides are incompatible.
+
+> [!interview]
+> **Why does appending `loss` directly to a Python list cause a GPU Out-Of-Memory (OOM) crash?**  
+> A scalar `loss` tensor holds a reference to `grad_fn`, which points to the entire dynamic autograd DAG and all saved intermediate activations from that forward pass. Storing `loss` in a list prevents Python's garbage collector from freeing those activations across steps; always log `loss.item()` or `loss.detach()`.
+
+> [!interview]
+> **How does PyTorch represent a broadcasted tensor in memory without copying data?**  
+> It creates a new tensor view pointing to the same storage with the expanded dimension's stride set to `0` (`S_k = 0`). Indexing `i_k * 0 = 0` reads the exact same element for every index along that axis, and CUDA warps can service inner-dimension zero-stride reads via a hardware broadcast.
+
+---
+
 > [!cheatsheet] PyTorch Tensors, Broadcasting & Autograd — Master Cheat Sheet
 > ### 1. Memory Layout & Strides
 > - **Index Equation:** $I(\mathbf{i}) = \text{storage\_offset} + \sum_{k=0}^{d-1} i_k S_k$.
@@ -889,6 +951,8 @@ On NVIDIA GPUs, memory coalescing is the consolidation of global memory accesses
 > - [ ] Call `.clone()` when keeping a small slice of a large tensor so the parent `UntypedStorage` can be freed
 > - [ ] Avoid in-place ops (`x.add_()`, `x[i] = ...`) on tensors needed for `backward()` (version counter errors)
 > - [ ] Assert tensor shapes before arithmetic to catch `(B, 1) - (B,) -> (B, B)` broadcast bugs
+
+## Check your understanding
 
 ### Try It Live (Browser Python)
 
@@ -949,22 +1013,6 @@ loss = (a * b) + c
 loss.backward()
 print(f"loss={loss.data}, dloss/da={a.grad}, dloss/db={b.grad}, dloss/dc={c.grad}")
 ```
-
----
-
-## Interview questions
-
-> [!interview]
-> **What is the difference between `tensor.view()` and `tensor.reshape()` in PyTorch?**  
-> `view()` strictly returns a zero-copy metadata view sharing the same `UntypedStorage` and raises a `RuntimeError` if the target shape is incompatible with the tensor's strides (e.g., after `.t()`). `reshape()` returns a view when possible, but silently allocates a new `.contiguous()` memory copy if the strides are incompatible.
-
-> [!interview]
-> **Why does appending `loss` directly to a Python list cause a GPU Out-Of-Memory (OOM) crash?**  
-> A scalar `loss` tensor holds a reference to `grad_fn`, which points to the entire dynamic autograd DAG and all saved intermediate activations from that forward pass. Storing `loss` in a list prevents Python's garbage collector from freeing those activations across steps; always log `loss.item()` or `loss.detach()`.
-
-> [!interview]
-> **How does PyTorch represent a broadcasted tensor in memory without copying data?**  
-> It creates a new tensor view pointing to the same storage with the expanded dimension's stride set to `0` (`S_k = 0`). Indexing `i_k * 0 = 0` reads the exact same element for every index along that axis, and CUDA warps can service inner-dimension zero-stride reads via a hardware broadcast.
 
 ---
 

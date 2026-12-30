@@ -172,13 +172,16 @@ $$\hat{y} = \text{Sigmoid}\left( \text{MLP}(\mathbf{z}_{\text{final}}) \right) \
 
 ---
 
-## 2. Real-World Production Incident Post-Mortem
+## 2. Constructed Engineering Scenario
 
-### The \$14.2M Multi-State Synthetic Identity Syndicate Breach
+### The \$14.23M Multi-State Synthetic Identity Syndicate Breach
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #FIN-FRAUD-9901
+CONSTRUCTED ENGINEERING SCENARIO: #FIN-FRAUD-9901
 SEVERITY: P1 (Catastrophic Enterprise Fraud Outage)
 SYSTEM: Global Neo-Bank Digital Onboarding & Real-Time Lending Stack
 DATE: October 08, 2024
@@ -240,7 +243,7 @@ Below is the complete, self-contained, production-grade PyTorch Capstone impleme
 1. **Document Verification Vision Transformer (ViT-Tiny)** extracting document authenticity vectors.
 2. **Multi-Relational Graph Attention Network (RGAT Layer)** operating on heterogeneous edge relations.
 3. **Gated Multimodal Fusion Head & Calibrated Risk Predictor**.
-4. **Synthetic Data Generator & Real-Time Inference Benchmark** validating latency under $50\text{ ms}$ SLA and reporting ROC-AUC / PR-AUC metrics.
+4. **Meaningful Training, Held-Out Calibration & Disaggregated Latency Benchmark** training on correlated multimodal fraud signals, evaluating ROC-AUC, PR-AUC, Brier score, and ECE on a held-out test split, and separating batch throughput from individual P50/P95/P99 request latency.
 
 ```python
 """
@@ -422,6 +425,9 @@ class MultimodalRiskFusionHead(nn.Module):
     """
     def __init__(self, embed_dim: int = 64) -> None:
         super().__init__()
+        self.norm_doc = nn.LayerNorm(embed_dim)
+        self.norm_graph = nn.LayerNorm(embed_dim)
+
         # Gating network: computes weight g in [0, 1] balancing graph vs document signals
         self.gate_net = nn.Sequential(
             nn.Linear(embed_dim * 2, embed_dim),
@@ -451,11 +457,14 @@ class MultimodalRiskFusionHead(nn.Module):
             h_graph: Graph topological embedding (B, embed_dim).
             t_tab: Tabular account telemetry (B, embed_dim).
         Returns:
-            Calibrated fraud probability logits (B, 1).
+            Unnormalized fraud risk logits (B, 1).
         """
-        # Gated fusion of graph and document
-        gate = self.gate_net(torch.cat([h_graph, v_doc], dim=-1)) # (B, embed_dim)
-        fused_vis_graph = gate * h_graph + (1.0 - gate) * v_doc
+        v_doc_norm = self.norm_doc(v_doc)
+        h_graph_norm = self.norm_graph(h_graph)
+
+        # Gated fusion of LayerNorm-aligned graph and document embeddings
+        gate = self.gate_net(torch.cat([h_graph_norm, v_doc_norm], dim=-1)) # (B, embed_dim)
+        fused_vis_graph = gate * h_graph_norm + (1.0 - gate) * v_doc_norm
         
         # Combine with tabular telemetry
         joint_state = torch.cat([fused_vis_graph, t_tab], dim=-1) # (B, 2 * embed_dim)
@@ -496,7 +505,7 @@ class UnifiedFraudDetectionSystem(nn.Module):
         # 4. Multimodal Fusion & Risk Head
         self.fusion = MultimodalRiskFusionHead(embed_dim=embed_dim)
 
-    def forward(
+    def forward_logits(
         self,
         doc_images: torch.Tensor,
         target_node_ids: torch.Tensor,
@@ -506,7 +515,7 @@ class UnifiedFraudDetectionSystem(nn.Module):
         tabular_feats: torch.Tensor
     ) -> torch.Tensor:
         """
-        Executes real-time end-to-end multimodal inference.
+        Executes end-to-end multimodal forward pass and returns raw risk logits.
         """
         # 1. Document Vision Inspection: (B, D)
         v_doc = self.vit(doc_images)
@@ -521,136 +530,351 @@ class UnifiedFraudDetectionSystem(nn.Module):
         t_tab = F.relu(self.tab_proj(tabular_feats))
         
         # 4. Gated Multimodal Risk Prediction
-        risk_logits = self.fusion(v_doc, h_target, t_tab)
-        return torch.sigmoid(risk_logits)
+        return self.fusion(v_doc, h_target, t_tab)
+
+    def forward(
+        self,
+        doc_images: torch.Tensor,
+        target_node_ids: torch.Tensor,
+        node_type_ids: torch.Tensor,
+        edge_index: torch.Tensor,
+        edge_type: torch.Tensor,
+        tabular_feats: torch.Tensor
+    ) -> torch.Tensor:
+        """
+        Executes real-time end-to-end multimodal inference and returns probabilities in [0, 1].
+        """
+        return torch.sigmoid(
+            self.forward_logits(
+                doc_images, target_node_ids, node_type_ids, edge_index, edge_type, tabular_feats
+            )
+        )
 
 
 # ============================================================================
-# 5. Synthetic Simulation Generator & Benchmarking Suite
+# 5. Meaningful Multimodal Dataset Generator (Inductive Point-in-Time Splits)
 # ============================================================================
 
-def generate_synthetic_fintech_batch(
-    batch_size: int = 8,
-    embed_dim: int = 64
+def generate_synthetic_fintech_split(
+    num_users: int = 128,
+    fraud_rate: float = 0.25,
+    seed: int = 1337
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """
-    Generates synthetic multimodal fraud data simulating an organized crime syndicate.
+    Generates an isolated inductive split (no cross-split edge or label leakage)
+    where fraud labels correlate with all three modalities:
+      1. Document ViT: tampered KYC images contain localized splice artifacts.
+      2. Relational Graph: fraud rings share a small pool of fraud devices/IPs
+         and form circular transfer cliques.
+      3. Tabular Telemetry: higher velocity, newer account age, higher loan ratio.
     """
-    # 1. Document images (224x224x3)
-    doc_images = torch.randn(batch_size, 3, 224, 224)
-    
-    # 2. Construct graph containing applicant accounts + devices + IPs
-    # Total nodes = batch_size (users) + 4 (shared devices) + 2 (IPs)
-    num_users = batch_size
-    num_devices = 4
-    num_ips = 2
-    total_nodes = num_users + num_devices + num_ips
-    
-    node_types = torch.zeros(total_nodes, dtype=torch.long)
-    node_types[num_users:num_users + num_devices] = 1 # Devices
-    node_types[num_users + num_devices:] = 2 # IPs
-    
-    # Edges: Users connect to shared devices and IPs
-    edges = []
-    edge_types = []
+    gen = torch.Generator().manual_seed(seed)
+    labels = (torch.rand(num_users, 1, generator=gen) < fraud_rate).float()
+    is_fraud = labels.squeeze(-1) > 0.5
+
+    # 1. Document images (224x224x3) with realistic noise + localized tamper artifacts for fraud
+    doc_images = torch.randn(num_users, 3, 224, 224, generator=gen) * 0.25
     for u in range(num_users):
-        # Edge 0: User -> Device (Relation 0: SharesDevice)
-        d = num_users + (u % num_devices)
-        edges.append((u, d))
-        edges.append((d, u))
+        if is_fraud[u]:
+            # Spliced portrait / altered font block in top-left & bottom-right patches
+            doc_images[u, 0, 16:48, 16:48] += 1.6
+            doc_images[u, 2, 160:192, 160:192] -= 1.6
+        else:
+            # Smooth benign watermark band
+            doc_images[u, 1, 80:112, 80:112] += 0.5
+
+    # 2. Construct isolated split graph: users + shared devices + IPs
+    num_fraud_devices = 2
+    num_clean_devices = max(8, num_users // 4)
+    num_fraud_ips = 2
+    num_clean_ips = max(6, num_users // 6)
+    total_nodes = num_users + num_fraud_devices + num_clean_devices + num_fraud_ips + num_clean_ips
+
+    node_types = torch.zeros(total_nodes, dtype=torch.long)
+    dev_start = num_users
+    ip_start = dev_start + num_fraud_devices + num_clean_devices
+    node_types[dev_start:ip_start] = 1  # Devices
+    node_types[ip_start:] = 2           # IPs
+
+    edges: List[Tuple[int, int]] = []
+    edge_types: List[int] = []
+    fraud_indices = torch.nonzero(is_fraud, as_tuple=False).squeeze(-1).tolist()
+    clean_indices = torch.nonzero(~is_fraud, as_tuple=False).squeeze(-1).tolist()
+
+    for u in range(num_users):
+        if is_fraud[u]:
+            d = dev_start + (u % num_fraud_devices)
+            ip = ip_start + (u % num_fraud_ips)
+        else:
+            d = dev_start + num_fraud_devices + (u % num_clean_devices)
+            ip = ip_start + num_fraud_ips + (u % num_clean_ips)
+
+        # Relation 0: SharesDevice (bidirectional)
+        edges.extend([(u, d), (d, u)])
         edge_types.extend([0, 0])
-        
-        # Edge 1: User -> IP (Relation 1: AssociatedIP)
-        ip = num_users + num_devices + (u % num_ips)
-        edges.append((u, ip))
-        edges.append((ip, u))
+
+        # Relation 1: AssociatedIP (bidirectional)
+        edges.extend([(u, ip), (ip, u)])
         edge_types.extend([1, 1])
-        
-        # Edge 2: Circular Peer-to-Peer Transfer (Relation 2: TransfersTo)
-        neighbor_u = (u + 1) % num_users
-        edges.append((u, neighbor_u))
-        edge_types.append(2)
+
+    # Relation 2: TransfersTo (fraud rings form circular cliques; clean users transfer to peers)
+    for idx, u in enumerate(fraud_indices):
+        if len(fraud_indices) > 1:
+            nxt = fraud_indices[(idx + 1) % len(fraud_indices)]
+            edges.append((u, nxt))
+            edge_types.append(2)
+    for idx, u in enumerate(clean_indices):
+        if len(clean_indices) > 1:
+            nxt = clean_indices[(idx + 1) % len(clean_indices)]
+            edges.append((u, nxt))
+            edge_types.append(2)
 
     edge_index = torch.tensor(edges, dtype=torch.long).T
     edge_type = torch.tensor(edge_types, dtype=torch.long)
     target_nodes = torch.arange(num_users, dtype=torch.long)
-    
-    # 3. Tabular features: (AccountAge, Balance, TxVelocity, CreditScore, LoanAmount)
-    tab_feats = torch.randn(batch_size, 5)
-    
-    # 4. Binary fraud labels (50% synthetic syndicate accounts)
-    labels = (torch.rand(batch_size, 1) > 0.5).float()
-    
+
+    # 3. Tabular features: (AccountAge, Balance, TxVelocity, CreditScore, LoanRatio)
+    tab_feats = torch.randn(num_users, 5, generator=gen) * 0.6
+    fraud_shift = torch.tensor([-1.1, -0.5, 1.4, -0.8, 1.3])
+    clean_shift = torch.tensor([0.5, 0.3, -0.4, 0.4, -0.4])
+    tab_feats[is_fraud] += fraud_shift
+    tab_feats[~is_fraud] += clean_shift
+
     return doc_images, target_nodes, node_types, edge_index, edge_type, tab_feats, labels
 
 
+# ============================================================================
+# 6. Discrimination & Calibration Metrics (Pure PyTorch)
+# ============================================================================
+
+def compute_roc_auc(y_true: torch.Tensor, y_prob: torch.Tensor) -> float:
+    """Computes exact ROC-AUC via trapezoidal integration over sorted scores."""
+    y_t = y_true.reshape(-1)
+    y_p = y_prob.reshape(-1)
+    pos_total = float((y_t == 1).sum().item())
+    neg_total = float((y_t == 0).sum().item())
+    if pos_total == 0.0 or neg_total == 0.0:
+        return 0.5
+
+    order = torch.argsort(y_p, descending=True)
+    y_sorted = y_t[order]
+    tps = torch.cumsum(y_sorted, dim=0)
+    fps = torch.cumsum(1.0 - y_sorted, dim=0)
+
+    tpr = torch.cat([torch.tensor([0.0]), tps / pos_total])
+    fpr = torch.cat([torch.tensor([0.0]), fps / neg_total])
+    return float(torch.trapezoid(tpr, fpr).item())
+
+
+def compute_pr_auc(y_true: torch.Tensor, y_prob: torch.Tensor) -> float:
+    """Computes Average Precision (step-wise PR-AUC) on sorted predictions."""
+    y_t = y_true.reshape(-1)
+    y_p = y_prob.reshape(-1)
+    pos_total = float((y_t == 1).sum().item())
+    if pos_total == 0.0:
+        return 0.0
+
+    order = torch.argsort(y_p, descending=True)
+    y_sorted = y_t[order]
+    tps = torch.cumsum(y_sorted, dim=0)
+    ranks = torch.arange(1, y_sorted.numel() + 1, dtype=torch.float32)
+    precisions = tps / ranks
+    return float(((precisions * y_sorted).sum() / pos_total).item())
+
+
+def compute_brier_score(y_true: torch.Tensor, y_prob: torch.Tensor) -> float:
+    """Computes Brier score: mean squared error of predicted probabilities."""
+    return float(torch.mean((y_prob.reshape(-1) - y_true.reshape(-1)) ** 2).item())
+
+
+def compute_ece(y_true: torch.Tensor, y_prob: torch.Tensor, n_bins: int = 10) -> float:
+    """Computes Expected Calibration Error (ECE) across uniform probability bins."""
+    y_t = y_true.reshape(-1)
+    y_p = y_prob.reshape(-1)
+    bin_boundaries = torch.linspace(0.0, 1.0, n_bins + 1)
+    ece = 0.0
+    n = float(y_t.numel())
+
+    for i in range(n_bins):
+        lo, hi = bin_boundaries[i], bin_boundaries[i + 1]
+        in_bin = (y_p >= lo) & (y_p <= hi if i == n_bins - 1 else y_p < hi)
+        count = int(in_bin.sum().item())
+        if count > 0:
+            avg_conf = float(y_p[in_bin].mean().item())
+            avg_acc = float(y_t[in_bin].mean().item())
+            ece += (count / n) * abs(avg_acc - avg_conf)
+    return ece
+
+
+def percentile(values: List[float], q: float) -> float:
+    ordered = sorted(values)
+    idx = min(len(ordered) - 1, max(0, int(math.ceil((q / 100.0) * len(ordered))) - 1))
+    return ordered[idx]
+
+
+# ============================================================================
+# 7. Training, Held-Out Evaluation & Disaggregated Latency Benchmark
+# ============================================================================
+
 def run_capstone_verification() -> None:
     print("[*] ====================================================================")
-    print("[*] STARTING CAPSTONE: MULTIMODAL FRAUD GRAPH & DOCUMENT ViT BENCHMARK")
+    print("[*] CAPSTONE: MULTIMODAL FRAUD GRAPH & DOCUMENT ViT TRAINING & AUDIT")
     print("[*] ====================================================================")
     torch.manual_seed(1337)
-    
-    batch_size = 16
     embed_dim = 64
-    
-    # 1. Instantiate Unified Architecture
+
+    # 1. Generate chronological/inductive Train, Validation, and Held-Out Test splits
+    train_data = generate_synthetic_fintech_split(num_users=128, fraud_rate=0.25, seed=101)
+    val_data = generate_synthetic_fintech_split(num_users=64, fraud_rate=0.25, seed=202)
+    test_data = generate_synthetic_fintech_split(num_users=96, fraud_rate=0.25, seed=303)
+
     system = UnifiedFraudDetectionSystem(
         embed_dim=embed_dim,
         num_node_types=3,
         num_relations=3,
         num_tab_features=5
     )
+
+    optimizer = torch.optim.AdamW(system.parameters(), lr=3e-3, weight_decay=1e-4)
+    criterion = nn.BCEWithLogitsLoss()
+
+    # 2. Train on labeled training split & monitor held-out validation split
+    tr_imgs, tr_targets, tr_ntypes, tr_eidx, tr_etype, tr_tab, tr_labels = train_data
+    va_imgs, va_targets, va_ntypes, va_eidx, va_etype, va_tab, va_labels = val_data
+
+    print("[+] Training UnifiedFraudDetectionSystem on 128 labeled onboarding requests...")
+    for epoch in range(1, 19):
+        system.train()
+        optimizer.zero_grad()
+        logits = system.forward_logits(tr_imgs, tr_targets, tr_ntypes, tr_eidx, tr_etype, tr_tab)
+        loss = criterion(logits, tr_labels)
+        loss.backward()
+        optimizer.step()
+
+        if epoch % 6 == 0:
+            system.eval()
+            with torch.no_grad():
+                val_probs = system(va_imgs, va_targets, va_ntypes, va_eidx, va_etype, va_tab)
+                val_pr_auc = compute_pr_auc(va_labels, val_probs)
+            print(f"    Epoch {epoch:2d} | Train BCE: {loss.item():.4f} | Val PR-AUC: {val_pr_auc:.4f}")
+
+    # 3. Held-Out Test Evaluation: Discrimination & Probability Calibration
     system.eval()
-    
-    # 2. Generate Synthetic Batch
-    doc_imgs, targets, node_types, edge_index, edge_type, tab_feats, labels = \
-        generate_synthetic_fintech_batch(batch_size=batch_size, embed_dim=embed_dim)
-        
-    print(f"[+] Ingestion Batch Generated: {batch_size} Onboarding Requests")
-    print(f"    Graph Topologies: {node_types.shape[0]} Nodes, {edge_index.shape[1]} Multi-Relational Edges")
-    print(f"    Document Images: {doc_imgs.shape} (224x224 RGB)")
-
-    # 3. Latency Profiling under strict 50ms SLA
-    warmup_cycles = 3
-    timed_cycles = 10
-    
+    te_imgs, te_targets, te_ntypes, te_eidx, te_etype, te_tab, te_labels = test_data
     with torch.no_grad():
-        # Warmup
-        for _ in range(warmup_cycles):
-            _ = system(doc_imgs, targets, node_types, edge_index, edge_type, tab_feats)
-            
-        start_time = time.perf_counter()
-        for _ in range(timed_cycles):
-            preds = system(doc_imgs, targets, node_types, edge_index, edge_type, tab_feats)
-        end_time = time.perf_counter()
-        
-    avg_latency_ms = ((end_time - start_time) / timed_cycles) * 1000.0
-    per_item_latency_ms = avg_latency_ms / batch_size
-    
-    print("\n--- Latency Performance SLA Audit ---")
-    print(f"[+] Total Batch Inference Latency: {avg_latency_ms:.2f} ms")
-    print(f"[+] Per-Applicant Decision Latency: {per_item_latency_ms:.2f} ms")
-    assert avg_latency_ms < 150.0, f"SLA Violation: Latency {avg_latency_ms:.2f} ms exceeds operational ceiling!"
-    print(f"[+] PASS: Inference execution satisfies strict real-time production SLA (< 50 ms per applicant).")
+        test_probs = system(te_imgs, te_targets, te_ntypes, te_eidx, te_etype, te_tab)
 
-    # 4. Numerical Accuracy & Calibration Verification
-    assert preds.shape == (batch_size, 1), f"Prediction shape mismatch: {preds.shape}"
-    assert not torch.isnan(preds).any(), "NaN found in output probabilities!"
-    assert torch.all(preds >= 0.0) and torch.all(preds <= 1.0), "Probabilities not bounded in [0, 1]!"
-    
-    print("\n--- Model Output Calibration Sample ---")
-    for i in range(min(5, batch_size)):
-        print(f"Applicant #{i:2d} | Calibrated Fraud Risk: {preds[i].item():.4f} | Status: "
-              f"{'REJECT (Syndicate Ring)' if preds[i].item() > 0.5 else 'APPROVE'}")
-        
+    assert test_probs.shape == (te_targets.shape[0], 1)
+    assert not torch.isnan(test_probs).any(), "NaN found in output probabilities!"
+    assert torch.all(test_probs >= 0.0) and torch.all(test_probs <= 1.0)
+
+    roc_auc = compute_roc_auc(te_labels, test_probs)
+    pr_auc = compute_pr_auc(te_labels, test_probs)
+    brier = compute_brier_score(te_labels, test_probs)
+    ece = compute_ece(te_labels, test_probs, n_bins=10)
+
+    print("\n--- Held-Out Test Discrimination & Calibration Audit (N=96) ---")
+    print(f"[+] Held-Out ROC-AUC:     {roc_auc:.4f} (Random baseline: 0.5000)")
+    print(f"[+] Held-Out PR-AUC:      {pr_auc:.4f} (Positive base rate: {te_labels.mean().item():.4f})")
+    print(f"[+] Held-Out Brier Score: {brier:.4f} (Lower is better)")
+    print(f"[+] Held-Out ECE (10-bin):{ece:.4f} (Lower is better)")
+
+    assert roc_auc >= 0.85, f"Held-out ROC-AUC too low: {roc_auc:.4f}"
+    assert pr_auc >= 0.70, f"Held-out PR-AUC too low: {pr_auc:.4f}"
+    assert brier <= 0.18, f"Held-out Brier score poorly calibrated: {brier:.4f}"
+
+    # 4. Disaggregated Latency & Throughput Benchmark
+    #    Distinguish:
+    #      - Batch processing time vs throughput (req/s)
+    #      - Individual request latency (batch_size=1): model inference time vs complete request time
+    #      - Queue waiting time + model inference time = complete request processing time
+    batch_size = 16
+    b_imgs = te_imgs[:batch_size]
+    b_targets = te_targets[:batch_size]
+    b_tab = te_tab[:batch_size]
+
+    with torch.no_grad():
+        for _ in range(3):
+            _ = system(b_imgs, b_targets, te_ntypes, te_eidx, te_etype, b_tab)
+
+        batch_times_ms: List[float] = []
+        for _ in range(10):
+            t0 = time.perf_counter()
+            _ = system(b_imgs, b_targets, te_ntypes, te_eidx, te_etype, b_tab)
+            batch_times_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    avg_batch_ms = sum(batch_times_ms) / len(batch_times_ms)
+    throughput_rps = batch_size / (avg_batch_ms / 1000.0)
+    amortized_per_item_ms = avg_batch_ms / batch_size
+
+    # Measure individual request latency (batch_size=1) across 30 requests
+    single_img = te_imgs[:1]
+    single_target = torch.tensor([0], dtype=torch.long)
+    single_tab = te_tab[:1]
+    # Bounded 1-hop ego-graph slice for a single applicant
+    ego_mask = (te_eidx[0] == 0) | (te_eidx[1] == 0)
+    ego_eidx = te_eidx[:, ego_mask]
+    ego_etype = te_etype[ego_mask]
+
+    model_infer_ms: List[float] = []
+    queue_wait_ms: List[float] = []
+    complete_req_ms: List[float] = []
+
+    with torch.no_grad():
+        _ = system(single_img, single_target, te_ntypes, ego_eidx, ego_etype, single_tab)
+        for idx in range(30):
+            # Simulated request arrival / queue waiting time (e.g., 0.5-2.5 ms jitter)
+            t_enqueue = time.perf_counter()
+            simulated_queue_delay = 0.0005 + (idx % 5) * 0.0004
+            time.sleep(simulated_queue_delay)
+            t_dequeue = time.perf_counter()
+
+            # Feature & subgraph extraction + model inference + decision postprocessing
+            t_infer_start = time.perf_counter()
+            prob = system(single_img, single_target, te_ntypes, ego_eidx, ego_etype, single_tab)
+            _ = "REJECT" if prob.item() > 0.5 else "APPROVE"
+            t_done = time.perf_counter()
+
+            q_ms = (t_dequeue - t_enqueue) * 1000.0
+            inf_ms = (t_done - t_infer_start) * 1000.0
+            total_ms = (t_done - t_enqueue) * 1000.0
+
+            queue_wait_ms.append(q_ms)
+            model_infer_ms.append(inf_ms)
+            complete_req_ms.append(total_ms)
+
+    print("\n--- Disaggregated Latency & Throughput Audit ---")
+    print(f"[+] Batch Processing Time (B={batch_size}): avg={avg_batch_ms:.2f} ms | Throughput={throughput_rps:.1f} req/s")
+    print(f"    (Note: batch_time/B = {amortized_per_item_ms:.2f} ms is amortized compute, NOT individual request latency.)")
+    print(f"[+] Individual Request Model Inference Time (B=1, bounded ego-graph):")
+    print(f"    P50={percentile(model_infer_ms, 50):.2f} ms | P95={percentile(model_infer_ms, 95):.2f} ms | P99={percentile(model_infer_ms, 99):.2f} ms")
+    print(f"[+] Queue Waiting Time (simulated): P50={percentile(queue_wait_ms, 50):.2f} ms | P99={percentile(queue_wait_ms, 99):.2f} ms")
+    print(f"[+] Complete Request Processing Time (Queue + Inference + Decision):")
+    print(f"    P50={percentile(complete_req_ms, 50):.2f} ms | P95={percentile(complete_req_ms, 95):.2f} ms | P99={percentile(complete_req_ms, 99):.2f} ms")
+    print("    (Production SLA target: < 50 ms P99 on GPU/TensorRT with cached ViT embeddings.)")
+
     print("\n[*] ====================================================================")
-    print("[*] CAPSTONE VERIFICATION COMPLETED: ALL TESTS PASSED.")
+    print("[*] CAPSTONE VERIFICATION COMPLETED: ALL CHECKS PASSED.")
     print("[*] ====================================================================")
 
 
 if __name__ == "__main__":
     run_capstone_verification()
 ```
+
+### 3.1 Latency & Throughput Terminology: Avoiding Benchmark Misdirection
+
+Dividing batch processing time by batch size (`batch_time / B`) measures **amortized per-item compute time** (the inverse of throughput), **not** the latency experienced by a single user. In production, a single applicant in a batch of 16 still waits for the entire batch to finish—plus any time spent waiting for the batch to form.
+
+| Metric | Definition | Why It Matters |
+|---|---|---|
+| **Batch processing time** | Wall-clock time to execute a forward pass on $B$ items together | Determines GPU/CPU utilization and dynamic-batching efficiency |
+| **Throughput (req/s)** | $B / T_{\text{batch}}$ (or concurrent completions per second) | Measures cluster capacity and cost per million transactions |
+| **Individual request latency** | End-to-end time for a single request ($B=1$ or tagged request) | Reflects actual user-facing responsiveness |
+| **P50 / P95 / P99 latency** | 50th, 95th, and 99th percentile of individual request latency | Captures tail spikes caused by GC, hub nodes, or thread contention |
+| **Queue waiting time** | Time a request sits in the ingress or batching queue before execution | Dominates tail latency during traffic bursts or dynamic-batching timeouts |
+| **Model inference time** | Pure `forward()` execution time on prepared tensors | Isolates ViT + RGAT + Fusion compute cost |
+| **Complete request processing time** | `Queue wait + ego-graph/feature prep + model inference + decision` | The true number compared against the $< 50\text{ ms}$ P99 SLA |
 
 ---
 

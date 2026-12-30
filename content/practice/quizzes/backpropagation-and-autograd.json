@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Reverse-mode computes the gradient of a scalar loss with respect to all N parameters in a single backward pass (O(1) graph traversals), whereas forward-mode requires N separate passes"
-        },
-        {
-          "id": "b",
-          "text": "Forward-mode differentiation cannot calculate non-linear activation derivatives"
-        },
-        {
-          "id": "c",
           "text": "Reverse-mode requires zero memory to store intermediate activations"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "PyTorch GPUs only support reverse matrix multiplication"
+        },
+        {
+          "id": "c",
+          "text": "Reverse-mode computes the gradient of a scalar loss with respect to all N parameters in a single backward pass (O(1) graph traversals), whereas forward-mode requires N separate passes"
+        },
+        {
+          "id": "d",
+          "text": "Forward-mode differentiation cannot calculate non-linear activation derivatives"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "In deep learning, the loss function maps millions or billions of parameters (R^N) to a single scalar loss in R^1. Reverse-mode automatic differentiation (backprop) propagates from the scalar loss backward, computing all N parameter gradients in a single backward traversal. Forward-mode would require evaluating the graph once per parameter, which is completely intractable."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The multivariable chain rule states that the total derivative dL/dx is the SUM of contributions across all pathways from x to the loss"
-        },
-        {
-          "id": "b",
           "text": "Python garbage collection deletes gradients if they are assigned with ="
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "To prevent floating point underflow"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It is an arbitrary design convention used by PyTorch"
+        },
+        {
+          "id": "d",
+          "text": "The multivariable chain rule states that the total derivative dL/dx is the SUM of contributions across all pathways from x to the loss"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "By the multivariable chain rule, if a node's output fans out to multiple downstream operations, each downstream path contributes to the rate of change of the loss with respect to that node. Overwriting with = keeps only the last visited branch's gradient, dropping all other branches and producing mathematically wrong gradients."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Large logit values in exp(z) cause floating-point overflow to +inf, and tiny probabilities in log(p) cause underflow to -inf or NaN; subtracting max(z) guarantees mathematical equivalence without overflow"
+          "text": "It automatically applies dropout to the logits"
         },
         {
           "id": "b",
-          "text": "Log-Sum-Exp converts multiclass classification into binary classification"
+          "text": "Large logit values in exp(z) cause floating-point overflow to +inf, and tiny probabilities in log(p) cause underflow to -inf or NaN; subtracting max(z) guarantees mathematical equivalence without overflow"
         },
         {
           "id": "c",
-          "text": "The log-sum-exp trick reduces memory consumption from O(N) to O(1)"
+          "text": "Log-Sum-Exp converts multiclass classification into binary classification"
         },
         {
           "id": "d",
-          "text": "It automatically applies dropout to the logits"
+          "text": "The log-sum-exp trick reduces memory consumption from O(N) to O(1)"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "In 32-bit floating point, exp(x) overflows to +inf when x > 88. By shifting logits z_i - max(z), the maximum exponent is exp(0) = 1, completely preventing overflow while preserving exact probability and log-loss values."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because ReLU sets all negative activations to zero, halving the signal variance; the factor of 2 compensates for this loss to maintain constant variance across deep layers"
-        },
-        {
-          "id": "b",
-          "text": "Xavier initialization only works for 1D inputs"
-        },
-        {
-          "id": "c",
           "text": "He initialization prevents matrix dimensions from changing"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It guarantees that no neuron ever dies"
+        },
+        {
+          "id": "c",
+          "text": "Because ReLU sets all negative activations to zero, halving the signal variance; the factor of 2 compensates for this loss to maintain constant variance across deep layers"
+        },
+        {
+          "id": "d",
+          "text": "Xavier initialization only works for 1D inputs"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Xavier assumes linear or symmetric zero-centered activations (like tanh). ReLU zeros out roughly 50% of activations at random initialization, cutting layer output variance in half at each step. In a 20-layer network, variance would shrink by (0.5)^20 ~ 10^-6 without the factor of 2 in He initialization."
     },
@@ -287,23 +287,23 @@
       "options": [
         {
           "id": "a",
-          "text": "(delta[l+1] @ W[l+1]) * f'(Z[l])"
-        },
-        {
-          "id": "b",
-          "text": "(delta[l+1] @ W[l+1].T) * f'(Z[l])"
-        },
-        {
-          "id": "c",
           "text": "(W[l+1] @ delta[l+1]) * f'(Z[l])"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "delta[l+1] @ W[l+1].T, with no activation slope, because the slope only matters at the output"
+        },
+        {
+          "id": "c",
+          "text": "(delta[l+1] @ W[l+1]) * f'(Z[l])"
+        },
+        {
+          "id": "d",
+          "text": "(delta[l+1] @ W[l+1].T) * f'(Z[l])"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "A unit's delta is a sum over the units it feeds, the sum over k of delta[l+1][i,k] * W[l+1][j,k], which runs over the second index of W: that is delta[l+1] @ W[l+1].T, a B x d_l matrix, which is then multiplied element by element by the slope f'(Z[l]). Option a leaves out the transpose: its shapes (B x d_{l+1} times d_l x d_{l+1}) fit only when the matrix is square, and then the numbers are wrong anyway. Option c swaps the order of the factors and cannot give B x d_l. Option d drops the slope, but every hidden layer's activation has its own derivative in the chain."
     },
@@ -314,23 +314,23 @@
       "options": [
         {
           "id": "a",
-          "text": "(1/B) * A[l-1] @ delta[l]"
+          "text": "(1/B) * A[l-1].T @ delta[l]"
         },
         {
           "id": "b",
-          "text": "(1/B) * delta[l].T @ A[l-1]"
+          "text": "(1/B) * A[l-1] @ delta[l]"
         },
         {
           "id": "c",
-          "text": "(1/B) * delta[l] @ A[l-1].T"
+          "text": "(1/B) * delta[l].T @ A[l-1]"
         },
         {
           "id": "d",
-          "text": "(1/B) * A[l-1].T @ delta[l]"
+          "text": "(1/B) * delta[l] @ A[l-1].T"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "The gradient of W[l][j,k] is the average over examples i of A[l-1][i,j] * delta[l][i,k]. The sum over the batch index i must be the inner dimension of the product, so the batch is the columns of the left matrix: (d_{l-1} x B) @ (B x d_l) = d_{l-1} x d_l, the shape of W[l]. Options a and c do not have compatible shapes in general; option b gives d_l x d_{l-1}, the transpose of what is needed, and would run without an error only when d_l equals d_{l-1}."
     },
@@ -341,23 +341,23 @@
       "options": [
         {
           "id": "a",
-          "text": "-0.1119"
-        },
-        {
-          "id": "b",
-          "text": "0.4517"
-        },
-        {
-          "id": "c",
           "text": "-0.5483"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "-0.4517"
+        },
+        {
+          "id": "c",
+          "text": "-0.1119"
+        },
+        {
+          "id": "d",
+          "text": "0.4517"
         }
       ],
       "answer": [
-        "d"
+        "b"
       ],
       "explanation": "With a sigmoid output and cross-entropy the slope of the sigmoid cancels and delta2 = a2 - y = 0.5483 - 1 = -0.4517. The value -0.1119 is what you get if you also multiply by the sigmoid slope a2(1 - a2) = 0.2477, which is the squared-error loss with a sigmoid output, not cross-entropy. 0.4517 has the wrong sign: raising z2 raises a2 towards the target y = 1 and lowers the loss, so the derivative is negative. -0.5483 is a2 with a sign and ignores y."
     },
@@ -387,23 +387,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The backward pass is wrong in float32 only, because the derivative formulas change with the data type"
+          "text": "The loss is not differentiable in float32"
         },
         {
           "id": "b",
-          "text": "float32 carries about seven digits, so subtracting two nearly equal losses 1e-6 apart destroys the finite difference; the backward pass is fine"
+          "text": "The backward pass is wrong in float32 only, because the derivative formulas change with the data type"
         },
         {
           "id": "c",
-          "text": "Central differences are only valid in double precision because they use two evaluations"
+          "text": "float32 carries about seven digits, so subtracting two nearly equal losses 1e-6 apart destroys the finite difference; the backward pass is fine"
         },
         {
           "id": "d",
-          "text": "The loss is not differentiable in float32"
+          "text": "Central differences are only valid in double precision because they use two evaluations"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "The finite difference divides the difference of two losses by 2e-6. In float32 each loss is rounded to about 1e-7 relative, which is comparable to the difference being measured, so the estimate is mostly rounding noise and shows a large error even for a correct backward pass. The formulas do not depend on the type (a), central differences work in any precision when the nudge suits it (c), and differentiability is a property of the function, not of the data type (d). That is why gradient checks are run in float64."
     },

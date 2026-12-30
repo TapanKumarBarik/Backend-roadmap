@@ -584,13 +584,16 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. Constructed Engineering Scenario
 
 ### The \$1.8M Satellite Multi-Spectral Segmentation Failure
 
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #GEO-7731
+CONSTRUCTED ENGINEERING SCENARIO: #GEO-7731
 SEVERITY: P1 (Critical Geospatial Model Retraining Loss)
 SYSTEM: OrbitalEye Global Crop Yield & Wildfire Predictive Segmentation Engine
 DATE: January 18, 2024

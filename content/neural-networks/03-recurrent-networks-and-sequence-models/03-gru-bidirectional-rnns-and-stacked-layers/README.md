@@ -257,11 +257,14 @@ This maintains a consistent subnet throughout the temporal trajectory, regulariz
 
 ---
 
-## 4. Real-World Production Incident Post-Mortem
+## 4. Constructed Engineering Scenario
 
-### The Catastrophe: Vocalis AI \$3.1M Streaming Latency Timeout
+### The \$3.1M Streaming Latency Timeout in Contact-Center Speech Transcription
 
-**Company:** Vocalis AI (Enterprise Contact Center Speech-to-Text & Sentiment Platform)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Enterprise Contact Center Speech-to-Text & Sentiment Platform  
 **Date:** January 22, 2025  
 **Impact:** \$3,100,000 SLA penalty, termination of Fortune 50 banking client contract, complete collapse of real-time streaming telephony pipeline.
 
@@ -282,7 +285,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-Vocalis AI replaced its legacy HMM-GMM acoustic model with an 8-layer Stacked Bidirectional GRU to improve Word Error Rate (WER). During offline evaluation on pre-recorded benchmark datasets (LibriSpeech), the model achieved state-of-the-art $4.2\%$ WER.
+the speech platform replaced its legacy HMM-GMM acoustic model with an 8-layer Stacked Bidirectional GRU to improve Word Error Rate (WER). During offline evaluation on pre-recorded benchmark datasets (LibriSpeech), the model achieved state-of-the-art $4.2\%$ WER.
 
 When deployed to production for live telephone call transcription:
 1. **The Non-Causality Trap in Streaming:** The backward GRU requires backward recurrence:

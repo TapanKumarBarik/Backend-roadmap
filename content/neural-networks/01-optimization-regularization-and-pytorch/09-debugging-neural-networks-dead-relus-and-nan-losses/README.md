@@ -445,9 +445,12 @@ torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=0.0001)
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
 ### The Silent Perception Collapse: 82% Dead Neurons in an Autonomous Driving Perception Head
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Profile
 - **Domain:** Autonomous vehicle 3D bounding-box perception model (Camera + LiDAR fusion).

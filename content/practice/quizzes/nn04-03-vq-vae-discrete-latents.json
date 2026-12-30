@@ -10,12 +10,26 @@
       "type": "single",
       "text": "How does VQ-VAE map continuous encoder output vectors z_e(x) to discrete latent representations?",
       "options": [
-        { "id": "a", "text": "By sampling from a continuous Gaussian N(mu, sigma^2)" },
-        { "id": "b", "text": "By snapping each z_e(x) to its nearest neighbor e_k in a learned codebook E" },
-        { "id": "c", "text": "By applying PCA and rounding to the nearest integer" },
-        { "id": "d", "text": "By thresholding activations at zero" }
+        {
+          "id": "a",
+          "text": "By sampling from a continuous Gaussian N(mu, sigma^2)"
+        },
+        {
+          "id": "b",
+          "text": "By snapping each z_e(x) to its nearest neighbor e_k in a learned codebook E"
+        },
+        {
+          "id": "c",
+          "text": "By applying PCA and rounding to the nearest integer"
+        },
+        {
+          "id": "d",
+          "text": "By thresholding activations at zero"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "VQ-VAE finds k = argmin_j ||z_e(x) - e_j||_2 and passes the discrete codebook embedding e_k to the decoder."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "Why does standard backpropagation fail through the nearest-neighbor argmin lookup?",
       "options": [
-        { "id": "a", "text": "argmin is piecewise constant and has zero derivative almost everywhere" },
-        { "id": "b", "text": "Codebook vectors are stored as strings" },
-        { "id": "c", "text": "Euclidean distance is not differentiable" },
-        { "id": "d", "text": "Decoders cannot take discrete embeddings" }
+        {
+          "id": "a",
+          "text": "Euclidean distance is not differentiable"
+        },
+        {
+          "id": "b",
+          "text": "Decoders cannot take discrete embeddings"
+        },
+        {
+          "id": "c",
+          "text": "argmin is piecewise constant and has zero derivative almost everywhere"
+        },
+        {
+          "id": "d",
+          "text": "Codebook vectors are stored as strings"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Small changes in z_e do not change the discrete index k (except on measure-zero boundaries), so d(e_k)/d(z_e) = 0."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "In the Straight-Through Estimator `z_q = z_e + (e_k - z_e).detach()`, what happens during forward and backward passes?",
       "options": [
-        { "id": "a", "text": "Forward outputs z_e; backward blocks all gradients" },
-        { "id": "b", "text": "Forward outputs e_k exactly; backward copies the gradient dL/dz_q unchanged to z_e" },
-        { "id": "c", "text": "Forward outputs 0; backward updates only the codebook" },
-        { "id": "d", "text": "Forward averages z_e and e_k; backward multiplies gradient by beta" }
+        {
+          "id": "a",
+          "text": "Forward outputs 0; backward updates only the codebook"
+        },
+        {
+          "id": "b",
+          "text": "Forward averages z_e and e_k; backward multiplies gradient by beta"
+        },
+        {
+          "id": "c",
+          "text": "Forward outputs z_e; backward blocks all gradients"
+        },
+        {
+          "id": "d",
+          "text": "Forward outputs e_k exactly; backward copies the gradient dL/dz_q unchanged to z_e"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "In the forward pass z_e cancels out leaving e_k; in the backward pass (e_k - z_e).detach() has zero gradient so dz_q/dz_e = I."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "What are the three terms in the standard VQ-VAE training loss?",
       "options": [
-        { "id": "a", "text": "Reconstruction loss + Codebook loss ||sg[z_e] - e_k||^2 + Commitment loss beta * ||z_e - sg[e_k]||^2" },
-        { "id": "b", "text": "MSE + Gaussian KL divergence + Wasserstein penalty" },
-        { "id": "c", "text": "Cross-entropy + L1 sparsity + Spectral norm" },
-        { "id": "d", "text": "Adversarial loss + Hinge loss + Perceptual loss" }
+        {
+          "id": "a",
+          "text": "Reconstruction loss + Codebook loss ||sg[z_e] - e_k||^2 + Commitment loss beta * ||z_e - sg[e_k]||^2"
+        },
+        {
+          "id": "b",
+          "text": "MSE + Gaussian KL divergence + Wasserstein penalty"
+        },
+        {
+          "id": "c",
+          "text": "Cross-entropy + L1 sparsity + Spectral norm"
+        },
+        {
+          "id": "d",
+          "text": "Adversarial loss + Hinge loss + Perceptual loss"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Reconstruction trains encoder+decoder, codebook loss moves e_k toward z_e, and commitment loss binds z_e to e_k."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Why is the commitment loss beta * ||z_e(x) - sg[e_k]||^2 necessary when training VQ-VAE?",
       "options": [
-        { "id": "a", "text": "To keep encoder outputs z_e from growing unboundedly and drifting away from codebook embeddings" },
-        { "id": "b", "text": "To force the decoder to ignore the codebook" },
-        { "id": "c", "text": "To convert discrete indices into continuous Gaussians" },
-        { "id": "d", "text": "To make the codebook orthogonal" }
+        {
+          "id": "a",
+          "text": "To make the codebook orthogonal"
+        },
+        {
+          "id": "b",
+          "text": "To keep encoder outputs z_e from growing unboundedly and drifting away from codebook embeddings"
+        },
+        {
+          "id": "c",
+          "text": "To force the decoder to ignore the codebook"
+        },
+        {
+          "id": "d",
+          "text": "To convert discrete indices into continuous Gaussians"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Without commitment loss, z_e receives only reconstruction gradients and can grow arbitrarily large while e_k lags behind."
     },
     {
@@ -75,10 +145,18 @@
       "type": "truefalse",
       "text": "VQ-VAE eliminates posterior collapse because its discrete uniform prior over K codebook entries yields a constant KL term log(K).",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "With a deterministic nearest-neighbor posterior and uniform prior 1/K, KL(q || p) = log(K) is constant and exerts zero collapse pressure."
     },
     {
@@ -86,12 +164,26 @@
       "type": "single",
       "text": "What does EMA (Exponential Moving Average) codebook updating replace?",
       "options": [
-        { "id": "a", "text": "The gradient-descent codebook loss term ||sg[z_e] - e_k||^2" },
-        { "id": "b", "text": "The reconstruction loss" },
-        { "id": "c", "text": "The encoder network" },
-        { "id": "d", "text": "The Straight-Through Estimator" }
+        {
+          "id": "a",
+          "text": "The encoder network"
+        },
+        {
+          "id": "b",
+          "text": "The Straight-Through Estimator"
+        },
+        {
+          "id": "c",
+          "text": "The gradient-descent codebook loss term ||sg[z_e] - e_k||^2"
+        },
+        {
+          "id": "d",
+          "text": "The reconstruction loss"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "EMA updates track cluster counts N_k and sums m_k of assigned encoder vectors, setting e_k = m_k / N_k without gradient descent on e_k."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "What is codebook collapse?",
       "options": [
-        { "id": "a", "text": "A failure mode where almost all encoder vectors map to a tiny fraction of codebook entries, leaving most codes unused" },
-        { "id": "b", "text": "When every codebook entry is used with equal probability" },
-        { "id": "c", "text": "When the decoder weights become orthogonal" },
-        { "id": "d", "text": "When perplexity equals K" }
+        {
+          "id": "a",
+          "text": "When every codebook entry is used with equal probability"
+        },
+        {
+          "id": "b",
+          "text": "When the decoder weights become orthogonal"
+        },
+        {
+          "id": "c",
+          "text": "When perplexity equals K"
+        },
+        {
+          "id": "d",
+          "text": "A failure mode where almost all encoder vectors map to a tiny fraction of codebook entries, leaving most codes unused"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Bad initialization or missing commitment/EMA stabilization causes a few centroids to capture all assignments while others become dormant."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "If a codebook has K = 256 entries and all 256 codes are used with equal probability 1/256, what is the codebook perplexity?",
       "options": [
-        { "id": "a", "text": "1.0" },
-        { "id": "b", "text": "8.0" },
-        { "id": "c", "text": "256.0" },
-        { "id": "d", "text": "0.0" }
+        {
+          "id": "a",
+          "text": "256.0"
+        },
+        {
+          "id": "b",
+          "text": "0.0"
+        },
+        {
+          "id": "c",
+          "text": "1.0"
+        },
+        {
+          "id": "d",
+          "text": "8.0"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Perplexity = exp(-sum p_k log p_k) = exp(log 256) = 256.0, indicating 100% active codebook utilization."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "How can dormant (unused) codebook entries be revived during VQ-VAE training?",
       "options": [
-        { "id": "a", "text": "Re-seed dead centroids to randomly sampled active encoder vectors z_e from the current batch" },
-        { "id": "b", "text": "Set all dead centroids to zero forever" },
-        { "id": "c", "text": "Remove the decoder" },
-        { "id": "d", "text": "Increase beta to 1000" }
+        {
+          "id": "a",
+          "text": "Increase beta to 1000"
+        },
+        {
+          "id": "b",
+          "text": "Re-seed dead centroids to randomly sampled active encoder vectors z_e from the current batch"
+        },
+        {
+          "id": "c",
+          "text": "Set all dead centroids to zero forever"
+        },
+        {
+          "id": "d",
+          "text": "Remove the decoder"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Resetting unused centroids to active encoder outputs (plus small jitter) places them back into the occupied region of latent space."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "How does Residual Vector Quantization (RVQ), used in codecs like SoundStream and EnCodec, improve fidelity?",
       "options": [
-        { "id": "a", "text": "It cascades M codebooks where each stage quantizes the residual error left by the previous stage" },
-        { "id": "b", "text": "It replaces the codebook with a single 1D scalar" },
-        { "id": "c", "text": "It trains a GAN discriminator without an encoder" },
-        { "id": "d", "text": "It removes all temporal downsampling" }
+        {
+          "id": "a",
+          "text": "It trains a GAN discriminator without an encoder"
+        },
+        {
+          "id": "b",
+          "text": "It removes all temporal downsampling"
+        },
+        {
+          "id": "c",
+          "text": "It cascades M codebooks where each stage quantizes the residual error left by the previous stage"
+        },
+        {
+          "id": "d",
+          "text": "It replaces the codebook with a single 1D scalar"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Cascading M stages of size K achieves K^M effective combinations with only M*K stored vectors."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "Why can't you generate novel images from a VQ-VAE simply by sampling uniform random codebook indices?",
       "options": [
-        { "id": "a", "text": "Spatial codebook indices are strongly correlated; you must train a second-stage autoregressive prior (e.g., Transformer) over the index grid" },
-        { "id": "b", "text": "VQ-VAE decoders only accept continuous noise" },
-        { "id": "c", "text": "Codebook indices cannot be decoded" },
-        { "id": "d", "text": "Random indices cause division by zero" }
+        {
+          "id": "a",
+          "text": "VQ-VAE decoders only accept continuous noise"
+        },
+        {
+          "id": "b",
+          "text": "Codebook indices cannot be decoded"
+        },
+        {
+          "id": "c",
+          "text": "Random indices cause division by zero"
+        },
+        {
+          "id": "d",
+          "text": "Spatial codebook indices are strongly correlated; you must train a second-stage autoregressive prior (e.g., Transformer) over the index grid"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Independent random indices produce incoherent patch mosaics; an autoregressive Transformer or PixelCNN learns p(k_1, ..., k_N) first."
     },
     {
@@ -164,10 +326,18 @@
       "type": "truefalse",
       "text": "In the expanded squared distance formula ||z_e - e_k||^2 = ||z_e||^2 + ||e_k||^2 - 2 z_e^T e_k, computing distances via matrix multiplication avoids materializing a huge (N, K, D) intermediate tensor.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Expanding the norm lets you use fast GEMM (z_e @ E.T) in O(N*K) memory instead of O(N*K*D)."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "What typical value is used for the commitment loss weight beta in VQ-VAE?",
       "options": [
-        { "id": "a", "text": "0.25 (typically in [0.1, 2.0])" },
-        { "id": "b", "text": "1000.0" },
-        { "id": "c", "text": "-1.0" },
-        { "id": "d", "text": "0.0" }
+        {
+          "id": "a",
+          "text": "0.25 (typically in [0.1, 2.0])"
+        },
+        {
+          "id": "b",
+          "text": "1000.0"
+        },
+        {
+          "id": "c",
+          "text": "-1.0"
+        },
+        {
+          "id": "d",
+          "text": "0.0"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "van den Oord et al. found training is robust for beta in [0.1, 2.0], with beta = 0.25 as the standard default."
     },
     {
@@ -188,10 +372,18 @@
       "type": "truefalse",
       "text": "In VQ-VAE, the Straight-Through Estimator computes the exact analytical Jacobian of the argmin operator.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "STE is a biased gradient approximation that pretends dz_q / dz_e = I because the true Jacobian of argmin is zero almost everywhere."
     },
     {
@@ -199,12 +391,26 @@
       "type": "single",
       "text": "Why are discrete VQ-VAE tokenizers paired with autoregressive Transformers in systems like DALL-E and VideoGPT?",
       "options": [
-        { "id": "a", "text": "They convert continuous images/audio into discrete token sequences that Transformers can model with standard cross-entropy" },
-        { "id": "b", "text": "Transformers cannot process embeddings" },
-        { "id": "c", "text": "VQ-VAE removes the need for attention" },
-        { "id": "d", "text": "It eliminates GPU memory usage" }
+        {
+          "id": "a",
+          "text": "It eliminates GPU memory usage"
+        },
+        {
+          "id": "b",
+          "text": "They convert continuous images/audio into discrete token sequences that Transformers can model with standard cross-entropy"
+        },
+        {
+          "id": "c",
+          "text": "Transformers cannot process embeddings"
+        },
+        {
+          "id": "d",
+          "text": "VQ-VAE removes the need for attention"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Discrete spatial/temporal codebooks allow multimodal signals to be modeled uniformly alongside text tokens using next-token prediction."
     }
   ]

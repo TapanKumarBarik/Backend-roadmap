@@ -250,9 +250,12 @@ Variance sigma_i^2
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
 ### The \$1.8M Financial Fraud High-Dimensional Embedding Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A tier-1 fintech unicorn deployed an unsupervised real-time anomaly detection pipeline processing \$450M in daily cross-border credit card transactions. The system ingested transaction feature vectors with ambient dimension $D = 842$ (including transaction velocity, geographic displacement, merchant categories, and behavioral graph embeddings).

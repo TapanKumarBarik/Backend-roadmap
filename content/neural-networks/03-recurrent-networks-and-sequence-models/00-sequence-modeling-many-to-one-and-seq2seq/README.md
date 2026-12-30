@@ -240,11 +240,14 @@ Total matrix operations execute over exactly $\sum L_i = 7$ tokens instead of $B
 
 ---
 
-## 2. Real-World Production Incident Post-Mortem
+## 2. Constructed Engineering Scenario
 
-### The Catastrophe: PayStream Global $4.2M False-Positive Fraud Outage
+### The \$4.2M Cross-Border Payment Gateway False-Positive Fraud Outage
 
-**Company:** PayStream Global (Tier-1 Cross-Border Payment Gateway)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Tier-1 Cross-Border Payment Gateway  
 **Date:** October 14, 2024  
 **Impact:** \$4,200,000 in blocked legitimate corporate transactions, 18,400 user transaction failures, 4-hour SLA breach, merchant chargeback penalties.
 
@@ -266,7 +269,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-PayStream upgraded its transaction risk scoring engine from an XGBoost tabular model to a Bidirectional LSTM processing historical transaction sequences (up to 120 past transactions per user). 
+The payment gateway upgraded its transaction risk scoring engine from an XGBoost tabular model to a Bidirectional LSTM processing historical transaction sequences (up to 120 past transactions per user). 
 
 In production, micro-batches arrived with extreme sequence length variance:
 - Established corporate accounts had 120 transactions ($L = 120$).

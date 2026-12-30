@@ -612,9 +612,12 @@ Pre-LN can be trained stably without warmup even at depths exceeding 100 layers.
 
 ---
 
-## Production Incident Post-Mortem: The 40% Accuracy Drop in Batch-Size-1 Deployment
+## Constructed Engineering Scenario: The 40% Accuracy Drop in Batch-Size-1 Deployment
 
-### Incident Metadata
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+### Scenario Assumptions & Metadata
 - **System:** Edge-Deployed Real-Time Pedestrian Detection Microservice (YOLOv8-based backbone utilizing `BatchNorm2d`).
 - **Deployment Platform:** Kubernetes cluster auto-scaling Triton Inference Server pods handling single-frame camera streams.
 - **Impact:** Production detection accuracy (mAP@50) dropped from 84.2% on validation to 44.1% upon canary deployment. False positive alerts surged by $600\%$, triggering automated emergency braking alerts.

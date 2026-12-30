@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "74 evaluations of the loss, and one backward sweep"
-        },
-        {
-          "id": "b",
           "text": "37 evaluations of the loss, and 37 backward sweeps"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "37 evaluations of the loss, and one backward sweep"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "74 evaluations of the loss, and 37 backward sweeps"
+        },
+        {
+          "id": "d",
+          "text": "74 evaluations of the loss, and one backward sweep"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Each parameter needs two evaluations (one nudged up, one nudged down), so 2 x 37 = 74, and the count grows with the number of parameters. Reverse mode computes the gradient of a scalar with respect to every parameter in one sweep over the graph, at a cost of a small multiple of one forward pass. The option with 37 evaluations forgets the second nudge of the central difference; the options with 37 sweeps describe forward mode, which needs one pass per input."
     },
@@ -120,23 +120,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The shared node w v ran its backward step before the node g that also feeds into it had contributed"
-        },
-        {
-          "id": "b",
           "text": "The additions were rounded, because floating point addition is not associative"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "The derivative of the square was written as 2x instead of 2x times the upstream gradient"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Python evaluated h + g before g + h and changed the values"
+        },
+        {
+          "id": "d",
+          "text": "The shared node w v ran its backward step before the node g that also feeds into it had contributed"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "The product w v is used twice: by h directly and by g = (w v)^2. In the order [e, h, ...] it is processed right after h, before g has added its share, so it sends on an incomplete gradient and everything below it is wrong by the missing term. The same graph with e = g + h happens to be visited in a valid order, which is why the bug stays hidden until the operands are swapped. Rounding, a missing upstream factor or the evaluation order of Python would not change a result by a factor of ten."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The backward step needs the input of tanh, and t is the same as the input"
-        },
-        {
-          "id": "b",
           "text": "The derivative of tanh is 1 - tanh(x)^2, so the forward result already contains everything the backward step needs"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It avoids calling math.tanh a second time, because math.tanh is not differentiable"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "The derivative of tanh is a constant, so there is nothing else to compute"
+        },
+        {
+          "id": "d",
+          "text": "The backward step needs the input of tanh, and t is the same as the input"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "d tanh(x)/dx = 1 - tanh(x)^2, which is a function of the output. Keeping the output in the closure lets the backward step use it without recomputing; this is also why frameworks save activations during the forward pass, which is the memory cost of training. tanh is differentiable everywhere, its derivative is not constant, and its output is not equal to its input."
     },
@@ -193,23 +193,23 @@
       "options": [
         {
           "id": "a",
-          "text": "60"
-        },
-        {
-          "id": "b",
           "text": "30"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "31"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "1,073,741,824"
+        },
+        {
+          "id": "d",
+          "text": "60"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "The graph has one node for x and one node for each of the 30 additions, 31 nodes in all, and the sweep visits each once. Each addition node sends its gradient to the same input twice, and the accumulation turns that into a doubling per level. This is the reason backprop is cheap: the sum over exponentially many paths is computed by dynamic programming over the nodes. 2^30 would be the cost of enumerating paths. 30 forgets the leaf, and 60 counts each addition twice."
     },
@@ -249,23 +249,23 @@
       "options": [
         {
           "id": "a",
-          "text": "37"
-        },
-        {
-          "id": "b",
-          "text": "28"
-        },
-        {
-          "id": "c",
           "text": "32"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "110"
+        },
+        {
+          "id": "c",
+          "text": "37"
+        },
+        {
+          "id": "d",
+          "text": "28"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "The first layer has 4 neurons with 2 weights and a bias each, 4 x 3 = 12. The second has 4 neurons with 4 weights and a bias, 4 x 5 = 20. The output neuron has 4 weights and a bias, 5. The total is 37. 28 is the number of weights without the biases, and 110 is the number of nodes in the graph of the lesson (the parameters plus every product, sum and tanh), not the parameters alone."
     },
@@ -276,23 +276,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The loss fell faster and reached exactly zero in one step"
-        },
-        {
-          "id": "b",
-          "text": "The loss stayed as high as 3.43 after step 5, above its starting value of 2.87, because every step used the sum of all earlier gradients"
-        },
-        {
-          "id": "c",
           "text": "The loss became NaN after two steps"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Nothing changed, because the optimiser resets the gradients itself"
+        },
+        {
+          "id": "c",
+          "text": "The loss fell faster and reached exactly zero in one step"
+        },
+        {
+          "id": "d",
+          "text": "The loss stayed as high as 3.43 after step 5, above its starting value of 2.87, because every step used the sum of all earlier gradients"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "The gradient the step uses is the running sum of the gradients of all earlier steps, so the effective step is much larger than the intended one; at 0.08 the loss was still as high as 3.43 after step 5 (it started at 2.87, and the zeroed run stayed below 0.04 from step 5 on) before falling again, and at 0.3 it got stuck at 4.0. The loss did not become NaN in this network, a claim often made about this bug. Nothing resets the gradients behind your back in this engine, and it did not train in one step."
     },
@@ -303,23 +303,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It returns a wrong gradient, because recursion visits nodes in the wrong order"
-        },
-        {
-          "id": "b",
-          "text": "It runs correctly, because Python removes the recursion automatically"
-        },
-        {
-          "id": "c",
           "text": "It raises RecursionError, because the default limit is 1000 frames; the fix is an explicit stack"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It runs, but 3000 times slower than an iterative version"
+        },
+        {
+          "id": "c",
+          "text": "It returns a wrong gradient, because recursion visits nodes in the wrong order"
+        },
+        {
+          "id": "d",
+          "text": "It runs correctly, because Python removes the recursion automatically"
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "The recursive visit goes about 3000 levels deep and CPython's default limit is 1000 frames, so it raises RecursionError. The order of a correct recursive depth-first visit is fine; the only problem is the depth, which is why long graphs, such as an unrolled recurrent network, need a version with an explicit stack. Python does not remove recursion."
     },
@@ -330,23 +330,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The backward step of exp needs its own output, and the in-place += changed that output and bumped its version counter"
+          "text": "The sum must be taken before the addition"
         },
         {
           "id": "b",
-          "text": "In-place operations on tensors are always forbidden"
+          "text": "The backward step of exp needs its own output, and the in-place += changed that output and bumped its version counter"
         },
         {
           "id": "c",
-          "text": "The tensor y has no gradient, because exp is not differentiable"
+          "text": "In-place operations on tensors are always forbidden"
         },
         {
           "id": "d",
-          "text": "The sum must be taken before the addition"
+          "text": "The tensor y has no gradient, because exp is not differentiable"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "The gradient of exp(x) is exp(x), so autograd keeps the output y for the backward pass. Adding 1 in place overwrites it and bumps its version counter from 0 to 1; at backward time autograd sees version 1 where it expected 0 and refuses, which is the message \"is at version 1; expected version 0 instead\". In-place operations are allowed when no saved value is overwritten, and exp is differentiable."
     },
@@ -357,23 +357,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The version counter is not bumped, so no error is raised, but the backward step uses the changed values and the gradient is silently wrong"
-        },
-        {
-          "id": "b",
-          "text": "The gradient is correct, because .data is the safe way to do an in-place update"
-        },
-        {
-          "id": "c",
           "text": "The gradient is zero, because .data detaches the tensor from the graph"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The program crashes later, in the optimiser"
+        },
+        {
+          "id": "c",
+          "text": "The version counter is not bumped, so no error is raised, but the backward step uses the changed values and the gradient is silently wrong"
+        },
+        {
+          "id": "d",
+          "text": "The gradient is correct, because .data is the safe way to do an in-place update"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Changes made through .data skip the version counter, which is the only thing that lets autograd notice a modified saved tensor. The backward step then multiplies by the modified output and returns [14.03, 27.65, 60.10] where the correct gradient of the unmodified formula is [5.44, 14.78, 40.17], and nothing tells you. That silence is why .data is discouraged for anything but the optimiser's own updates."
     },
@@ -403,23 +403,23 @@
       "options": [
         {
           "id": "a",
-          "text": "-b"
+          "text": "b ** -1"
         },
         {
           "id": "b",
-          "text": "1 / b"
+          "text": "-b"
         },
         {
           "id": "c",
-          "text": "-1 * b ** -2"
+          "text": "1 / b"
         },
         {
           "id": "d",
-          "text": "b ** -1"
+          "text": "-1 * b ** -2"
         }
       ],
       "answer": [
-        "c"
+        "d"
       ],
       "explanation": "For out = b ** p the step adds p * b ** (p - 1) * out.grad, and with p = -1 that is -1 * b ** -2 times the upstream gradient. Together with the product node, which sends a * (the upstream gradient) to b ** -1, the chain gives the textbook -a / b^2. The other options are the value b ** -1 itself, a plain -b and the slope of 1 / b with the wrong exponent."
     }

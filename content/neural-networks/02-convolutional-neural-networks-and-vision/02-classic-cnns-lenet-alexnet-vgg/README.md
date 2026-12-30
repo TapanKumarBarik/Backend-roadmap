@@ -494,13 +494,16 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The \$1.8M Edge Inspection Crash: OOM Storm on 1GB Embedded Nodes
+### The \$1.85M Edge Inspection Crash: OOM Storm on 1GB Embedded Nodes
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #EDGE-4401
+CONSTRUCTED ENGINEERING SCENARIO: #EDGE-4401
 SEVERITY: P1 (Complete Factory Line Stoppage)
 SYSTEM: OptiCheck Industrial PCB Surface Defect Inspection Appliance
 DATE: July 19, 2024

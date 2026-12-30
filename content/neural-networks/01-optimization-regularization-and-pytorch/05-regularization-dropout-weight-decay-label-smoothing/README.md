@@ -547,9 +547,12 @@ Let $x$ be an activation vector with variance $\operatorname{Var}(x) = \sigma^2$
 
 ---
 
-## Production Incident Post-Mortem: The \$4.5M Medical Diagnostic Calibration Recall
+## Constructed Engineering Scenario: The \$4.5M Medical Diagnostic Calibration Recall
 
-### Incident Metadata
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+### Scenario Assumptions & Metadata
 - **System:** Automated Diabetic Retinopathy Diagnostic Screening System (Deep Vision Model predicting referral urgency from retinal fundus images).
 - **Deployment Context:** 140 Regional Clinical Ophthalmology Centers.
 - **Regulatory / Financial Impact:** FDA Class II Recall, \$4,500,000 in liability, clinical re-screening costs, and legal remediation.

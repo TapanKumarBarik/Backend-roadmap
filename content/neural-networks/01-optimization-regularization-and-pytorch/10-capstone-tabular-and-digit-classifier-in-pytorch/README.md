@@ -69,7 +69,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    Input["Digit vector<br/>x_digit ∈ R^(B×D)<br/>D = 784"] --> Project["Linear(D, H_proj) + GELU"]
+    Input["Digit vector<br/>x_digit ∈ R^(B×D)<br/>D = 64 (8×8 flattened)"] --> Project["Linear(D, H_proj) + GELU"]
     Project --> Feature["Projected digit feature h_digit"]
 ```
 
@@ -209,7 +209,7 @@ class SyntheticMultimodalDataset(Dataset):
     Simulates enterprise multimodal data:
     - num_features: continuous metrics (e.g. financial transaction amounts)
     - cat_features: discrete IDs (e.g. merchant categories, device types)
-    - digit_features: 784-dim continuous vectors representing scanned signatures/digits
+    - digit_features: 64-dim continuous vectors representing flattened 8x8 scanned signatures/digits (matching DIGIT_DIM = 64)
     """
     def __init__(self, n_samples: int, num_cols: int, cat_cardinalities: List[int], digit_dim: int):
         self.n_samples = n_samples
@@ -393,6 +393,7 @@ def run_capstone_pipeline():
     for epoch in range(EPOCHS):
         model.train()
         train_loss = 0.0
+        processed_samples = 0
         for batch in train_loader:
             x_num = batch["x_num"].to(device, non_blocking=True)
             x_cat = batch["x_cat"].to(device, non_blocking=True)
@@ -411,10 +412,12 @@ def run_capstone_pipeline():
             scaler.step(optimizer)
             scaler.update()
 
-            train_loss += loss.item() * targets.size(0)
+            batch_size = targets.size(0)
+            train_loss += loss.item() * batch_size
+            processed_samples += batch_size
 
         scheduler.step()
-        train_loss /= len(train_dataset)
+        train_loss /= processed_samples  # drop_last=True processes 1,984 of 2,000 samples per epoch
 
         # Validation Pass
         model.eval()
@@ -592,9 +595,12 @@ x_norm = (x_test - x_test.mean()) / (x_test.std() + 1e-5) # 💥 Variance of sin
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
 ### The P99 Latency Cliff: ONNX Runtime Microservice Degradation via Dynamic Shape Memory Re-Allocations
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Profile
 - **Service:** High-throughput real-time payment fraud evaluation microservice.

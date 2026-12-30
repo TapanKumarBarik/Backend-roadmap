@@ -10,12 +10,26 @@
       "type": "single",
       "text": "How does instance segmentation differ from semantic segmentation?",
       "options": [
-        { "id": "a", "text": "Semantic segmentation assigns one class per pixel without separating adjacent objects of the same class; instance segmentation outputs a distinct mask per object" },
-        { "id": "b", "text": "Semantic segmentation only outputs bounding boxes" },
-        { "id": "c", "text": "Instance segmentation cannot run on RGB images" },
-        { "id": "d", "text": "They are identical" }
+        {
+          "id": "a",
+          "text": "Semantic segmentation only outputs bounding boxes"
+        },
+        {
+          "id": "b",
+          "text": "Instance segmentation cannot run on RGB images"
+        },
+        {
+          "id": "c",
+          "text": "They are identical"
+        },
+        {
+          "id": "d",
+          "text": "Semantic segmentation assigns one class per pixel without separating adjacent objects of the same class; instance segmentation outputs a distinct mask per object"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "If two pedestrians overlap, semantic segmentation labels all their pixels 'person', while instance segmentation separates 'person_1' and 'person_2'."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "What does panoptic segmentation unify?",
       "options": [
-        { "id": "a", "text": "Semantic segmentation for uncountable 'stuff' (sky, road) and instance segmentation for countable 'things' (cars, people)" },
-        { "id": "b", "text": "3D point clouds and audio" },
-        { "id": "c", "text": "Only grayscale medical images" },
-        { "id": "d", "text": "Classification and image compression" }
+        {
+          "id": "a",
+          "text": "Semantic segmentation for uncountable 'stuff' (sky, road) and instance segmentation for countable 'things' (cars, people)"
+        },
+        {
+          "id": "b",
+          "text": "3D point clouds and audio"
+        },
+        {
+          "id": "c",
+          "text": "Only grayscale medical images"
+        },
+        {
+          "id": "d",
+          "text": "Classification and image compression"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Panoptic segmentation assigns every pixel both a semantic class and, for 'thing' classes, a unique instance ID."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "Why does U-Net concatenate encoder feature maps into matching decoder stages?",
       "options": [
-        { "id": "a", "text": "To combine deep semantic context ('what') from the bottleneck with high-resolution spatial boundaries ('where') from early encoder stages" },
-        { "id": "b", "text": "To double the batch size" },
-        { "id": "c", "text": "To replace backpropagation" },
-        { "id": "d", "text": "To remove all 3x3 convolutions" }
+        {
+          "id": "a",
+          "text": "To remove all 3x3 convolutions"
+        },
+        {
+          "id": "b",
+          "text": "To combine deep semantic context ('what') from the bottleneck with high-resolution spatial boundaries ('where') from early encoder stages"
+        },
+        {
+          "id": "c",
+          "text": "To double the batch size"
+        },
+        {
+          "id": "d",
+          "text": "To replace backpropagation"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Downsampling discards fine spatial localization; skip concatenations restore crisp edges during decoding."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "Why does nn.ConvTranspose2d(..., kernel_size=3, stride=2) produce checkerboard artifacts?",
       "options": [
-        { "id": "a", "text": "Because kernel_size (3) is not divisible by stride (2), causing uneven periodic filter overlap across adjacent output pixels" },
-        { "id": "b", "text": "Because ReLU alternates signs" },
-        { "id": "c", "text": "Because stride=2 skips channels" },
-        { "id": "d", "text": "Because BatchNorm uses odd numbers" }
+        {
+          "id": "a",
+          "text": "Because stride=2 skips channels"
+        },
+        {
+          "id": "b",
+          "text": "Because BatchNorm uses odd numbers"
+        },
+        {
+          "id": "c",
+          "text": "Because kernel_size (3) is not divisible by stride (2), causing uneven periodic filter overlap across adjacent output pixels"
+        },
+        {
+          "id": "d",
+          "text": "Because ReLU alternates signs"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Adjacent output pixels receive contributions from either 1 or 2 kernel weights, creating periodic grid modulation."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Which two upsampling patterns eliminate transposed-convolution checkerboard artifacts?",
       "options": [
-        { "id": "a", "text": "Bilinear/Bicubic interpolation followed by Conv2d(3x3), or Conv2d(r^2 * C_out) followed by PixelShuffle(r)" },
-        { "id": "b", "text": "MaxPool2d followed by Dropout" },
-        { "id": "c", "text": "ConvTranspose2d(kernel=3, stride=2) with zero bias" },
-        { "id": "d", "text": "Global Average Pooling" }
+        {
+          "id": "a",
+          "text": "MaxPool2d followed by Dropout"
+        },
+        {
+          "id": "b",
+          "text": "ConvTranspose2d(kernel=3, stride=2) with zero bias"
+        },
+        {
+          "id": "c",
+          "text": "Global Average Pooling"
+        },
+        {
+          "id": "d",
+          "text": "Bilinear/Bicubic interpolation followed by Conv2d(3x3), or Conv2d(r^2 * C_out) followed by PixelShuffle(r)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Resize+Conv and PixelShuffle apply standard stride-1 convolutions uniformly without uneven strided splatting."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "How does PixelShuffle(r=2) upsample a tensor of shape (N, 4*C, H, W)?",
       "options": [
-        { "id": "a", "text": "It rearranges every 4 channels into a 2x2 spatial block, producing (N, C, 2H, 2W)" },
-        { "id": "b", "text": "It averages 4 channels into (N, C, H, W)" },
-        { "id": "c", "text": "It crops the tensor to (N, C, H/2, W/2)" },
-        { "id": "d", "text": "It duplicates pixels without convolution" }
+        {
+          "id": "a",
+          "text": "It rearranges every 4 channels into a 2x2 spatial block, producing (N, C, 2H, 2W)"
+        },
+        {
+          "id": "b",
+          "text": "It averages 4 channels into (N, C, H, W)"
+        },
+        {
+          "id": "c",
+          "text": "It crops the tensor to (N, C, H/2, W/2)"
+        },
+        {
+          "id": "d",
+          "text": "It duplicates pixels without convolution"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Periodic shuffling maps r^2 channel planes into r x r sub-pixel spatial tiles."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "What happens to Soft Dice Loss without Laplace smoothing (eps) on an all-negative image where targets y_i = 0 and predictions p_i -> 0?",
       "options": [
-        { "id": "a", "text": "It evaluates to 0/0 = NaN, corrupting model weights during backpropagation" },
-        { "id": "b", "text": "It returns 0.0 safely" },
-        { "id": "c", "text": "It returns 1.0 safely" },
-        { "id": "d", "text": "It automatically switches to Cross-Entropy" }
+        {
+          "id": "a",
+          "text": "It automatically switches to Cross-Entropy"
+        },
+        {
+          "id": "b",
+          "text": "It evaluates to 0/0 = NaN, corrupting model weights during backpropagation"
+        },
+        {
+          "id": "c",
+          "text": "It returns 0.0 safely"
+        },
+        {
+          "id": "d",
+          "text": "It returns 1.0 safely"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Adding eps >= 1e-6 to both numerator and denominator ensures (0 + eps)/(0 + eps) = 1.0 (loss = 0.0) instead of NaN."
     },
     {
@@ -101,12 +199,26 @@
       "type": "single",
       "text": "What is the mathematical relationship between Pixel IoU (Jaccard) and Dice (F1) for binary masks?",
       "options": [
-        { "id": "a", "text": "Dice = 2 * IoU / (1 + IoU)" },
-        { "id": "b", "text": "Dice = IoU^2" },
-        { "id": "c", "text": "Dice = 1 - IoU" },
-        { "id": "d", "text": "Dice = IoU / 2" }
+        {
+          "id": "a",
+          "text": "Dice = 1 - IoU"
+        },
+        {
+          "id": "b",
+          "text": "Dice = IoU / 2"
+        },
+        {
+          "id": "c",
+          "text": "Dice = 2 * IoU / (1 + IoU)"
+        },
+        {
+          "id": "d",
+          "text": "Dice = IoU^2"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "IoU = TP/(TP+FP+FN) and Dice = 2TP/(2TP+FP+FN), so Dice is strictly >= IoU and equals 2*IoU/(1+IoU)."
     },
     {
@@ -114,12 +226,26 @@
       "type": "single",
       "text": "Why do production segmentation pipelines combine Soft Dice Loss with BCE or Focal Loss?",
       "options": [
-        { "id": "a", "text": "BCE/Focal gives smooth per-pixel gradients from step 1, while Dice directly optimizes global region overlap under class imbalance" },
-        { "id": "b", "text": "To double the output resolution" },
-        { "id": "c", "text": "Because PyTorch requires two losses for U-Net" },
-        { "id": "d", "text": "To avoid computing softmax" }
+        {
+          "id": "a",
+          "text": "To double the output resolution"
+        },
+        {
+          "id": "b",
+          "text": "Because PyTorch requires two losses for U-Net"
+        },
+        {
+          "id": "c",
+          "text": "To avoid computing softmax"
+        },
+        {
+          "id": "d",
+          "text": "BCE/Focal gives smooth per-pixel gradients from step 1, while Dice directly optimizes global region overlap under class imbalance"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Hybrid BCE/Focal + Dice combines stable local gradient conditioning with overlap-based calibration."
     },
     {
@@ -127,12 +253,26 @@
       "type": "single",
       "text": "What are the three components of Meta's Segment Anything Model (SAM)?",
       "options": [
-        { "id": "a", "text": "A heavy ViT Image Encoder, a Prompt Encoder (points/boxes/masks), and a lightweight Two-Way Transformer Mask Decoder" },
-        { "id": "b", "text": "ResNet-18, RPN, and Greedy NMS" },
-        { "id": "c", "text": "VGG-16, ConvTranspose2d, and K-Means" },
-        { "id": "d", "text": "LeNet-5 and a Softmax classifier" }
+        {
+          "id": "a",
+          "text": "A heavy ViT Image Encoder, a Prompt Encoder (points/boxes/masks), and a lightweight Two-Way Transformer Mask Decoder"
+        },
+        {
+          "id": "b",
+          "text": "ResNet-18, RPN, and Greedy NMS"
+        },
+        {
+          "id": "c",
+          "text": "VGG-16, ConvTranspose2d, and K-Means"
+        },
+        {
+          "id": "d",
+          "text": "LeNet-5 and a Softmax classifier"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "SAM caches the ViT image embedding once per frame so interactive prompts decode masks in milliseconds."
     },
     {
@@ -140,10 +280,18 @@
       "type": "truefalse",
       "text": "In SAM, the heavy ViT Image Encoder must be re-run from scratch every time the user clicks a new foreground point on the same image.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "The image embedding is computed once and cached; only the lightweight Prompt Encoder and Mask Decoder execute per click."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "Why does PixelShuffle save FLOPs compared to upsampling first and then applying a 3x3 convolution at high resolution?",
       "options": [
-        { "id": "a", "text": "Convolutions run at low resolution H x W instead of (rH) x (rW), cutting spatial FLOPs by r^2" },
-        { "id": "b", "text": "PixelShuffle uses 1-bit weights" },
-        { "id": "c", "text": "PixelShuffle skips 75% of channels" },
-        { "id": "d", "text": "PixelShuffle does not require memory" }
+        {
+          "id": "a",
+          "text": "PixelShuffle does not require memory"
+        },
+        {
+          "id": "b",
+          "text": "Convolutions run at low resolution H x W instead of (rH) x (rW), cutting spatial FLOPs by r^2"
+        },
+        {
+          "id": "c",
+          "text": "PixelShuffle uses 1-bit weights"
+        },
+        {
+          "id": "d",
+          "text": "PixelShuffle skips 75% of channels"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Evaluating convolutions before spatial expansion operates on r^2 fewer spatial pixels."
     },
     {
@@ -164,12 +326,26 @@
       "type": "single",
       "text": "Why is overall pixel accuracy a misleading metric for medical lesion or industrial crack segmentation?",
       "options": [
-        { "id": "a", "text": "If 99% of pixels are background, predicting all-background trivially achieves 99% pixel accuracy while missing 100% of defects" },
-        { "id": "b", "text": "Pixel accuracy is always 0" },
-        { "id": "c", "text": "Pixel accuracy requires bounding boxes" },
-        { "id": "d", "text": "Pixel accuracy cannot be computed on GPU" }
+        {
+          "id": "a",
+          "text": "Pixel accuracy requires bounding boxes"
+        },
+        {
+          "id": "b",
+          "text": "Pixel accuracy cannot be computed on GPU"
+        },
+        {
+          "id": "c",
+          "text": "If 99% of pixels are background, predicting all-background trivially achieves 99% pixel accuracy while missing 100% of defects"
+        },
+        {
+          "id": "d",
+          "text": "Pixel accuracy is always 0"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Class imbalance makes pixel accuracy blind to foreground recall; mIoU and Dice evaluate foreground overlap directly."
     },
     {
@@ -177,12 +353,26 @@
       "type": "single",
       "text": "Why does SAM predict multiple mask outputs (typically 3) for a single point prompt?",
       "options": [
-        { "id": "a", "text": "To resolve spatial ambiguity (e.g., a click on a shirt could mean the shirt, the pocket, or the whole person) ranked by predicted IoU" },
-        { "id": "b", "text": "Because RGB images have 3 channels" },
-        { "id": "c", "text": "To average out checkerboard noise" },
-        { "id": "d", "text": "To support 3D depth estimation" }
+        {
+          "id": "a",
+          "text": "Because RGB images have 3 channels"
+        },
+        {
+          "id": "b",
+          "text": "To average out checkerboard noise"
+        },
+        {
+          "id": "c",
+          "text": "To support 3D depth estimation"
+        },
+        {
+          "id": "d",
+          "text": "To resolve spatial ambiguity (e.g., a click on a shirt could mean the shirt, the pocket, or the whole person) ranked by predicted IoU"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Multi-mask prediction handles part-vs-whole ambiguity inherent to single-point prompts."
     },
     {
@@ -190,10 +380,18 @@
       "type": "truefalse",
       "text": "In U-Net, center-cropping or padding is required before skip concatenation if unpadded (valid) convolutions shrink encoder feature maps.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Original U-Net used valid 3x3 convs and cropped encoder maps to match decoder spatial dimensions; modern U-Nets typically use padding=1."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "If a binary mask has TP = 80, FP = 10, FN = 10, what is its Pixel IoU?",
       "options": [
-        { "id": "a", "text": "0.80" },
-        { "id": "b", "text": "0.89" },
-        { "id": "c", "text": "0.90" },
-        { "id": "d", "text": "0.75" }
+        {
+          "id": "a",
+          "text": "0.80"
+        },
+        {
+          "id": "b",
+          "text": "0.89"
+        },
+        {
+          "id": "c",
+          "text": "0.90"
+        },
+        {
+          "id": "d",
+          "text": "0.75"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "IoU = TP / (TP + FP + FN) = 80 / (80 + 10 + 10) = 80 / 100 = 0.80."
     }
   ]

@@ -340,13 +340,16 @@ Graph learning tasks are classified by the granularity of the target label $y$:
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. Constructed Engineering Scenario
 
-### The \$2.4M Financial Fraud Ring Evasion Incident
+### The \$2.43M Financial Fraud Ring Evasion Incident
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #FIN-GRAPH-9021
+CONSTRUCTED ENGINEERING SCENARIO: #FIN-GRAPH-9021
 SEVERITY: P1 (Critical Financial Fraud & Infrastructure Incident)
 SYSTEM: Real-Time Synthetic Identity Ring Detection Engine (GraphGuardian)
 DATE: October 18, 2024

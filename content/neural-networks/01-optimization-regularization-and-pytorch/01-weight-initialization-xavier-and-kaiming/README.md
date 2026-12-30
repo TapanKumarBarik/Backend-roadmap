@@ -561,9 +561,12 @@ The network is completely dead upon initialization. Always explicitly initialize
 
 ---
 
-## Production Incident Post-Mortem: The \$2.1 Million Epoch-0 Divergence
+## Constructed Engineering Scenario: The \$2.14M Epoch-0 Divergence
 
-### Incident Metadata
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+### Scenario Assumptions & Metadata
 - **System:** 175B Parameter Multimodal Foundation Model Training Run.
 - **Infrastructure:** 1,024 NVIDIA H100 80GB SXM5 nodes (8,192 GPUs total) running Megatron-LM 3D Parallelism (Tensor Parallelism = 8, Pipeline Parallelism = 16, Data Parallelism = 64).
 - **Financial Impact:** \$2,140,000 in lost cloud compute credits and cluster re-staging engineering hours.

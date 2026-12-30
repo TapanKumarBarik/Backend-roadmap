@@ -260,9 +260,12 @@ where $J_w = \frac{\partial g(w)}{\partial w}$ is the Jacobian of the generator,
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$3.8M Hollywood VFX Studio Deepfake & De-Aging Pipeline Collapse
+### The \$3.85M VFX Studio Generative De-Aging Pipeline Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A visual effects (VFX) studio contracted by a major Hollywood studio was tasked with digitally de-aging a prominent lead actor across 42 minutes of high-resolution IMAX footage (4K resolution, $4096 \times 2160$ at 24 fps).

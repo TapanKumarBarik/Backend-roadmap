@@ -10,12 +10,26 @@
       "type": "single",
       "text": "Which two hardware bottlenecks dominate eager-mode PyTorch execution of chains of small elementwise operators?",
       "options": [
-        { "id": "a", "text": "Disk I/O latency and PCIe bandwidth" },
-        { "id": "b", "text": "CPU kernel launch overhead and HBM/DRAM memory bandwidth round-trips" },
-        { "id": "c", "text": "FP64 ALU throughput and L1 instruction cache misses" },
-        { "id": "d", "text": "Network AllReduce latency and tokenizer speed" }
+        {
+          "id": "a",
+          "text": "Disk I/O latency and PCIe bandwidth"
+        },
+        {
+          "id": "b",
+          "text": "CPU kernel launch overhead and HBM/DRAM memory bandwidth round-trips"
+        },
+        {
+          "id": "c",
+          "text": "FP64 ALU throughput and L1 instruction cache misses"
+        },
+        {
+          "id": "d",
+          "text": "Network AllReduce latency and tokenizer speed"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Each eager op incurs 3-10 microseconds of CPU launch overhead and writes/reads its intermediate tensor to/from HBM, starving SMs and hitting the memory wall."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "Which Python mechanism allows TorchDynamo to intercept and rewrite Python bytecode at runtime?",
       "options": [
-        { "id": "a", "text": "PEP 484 Type Hints" },
-        { "id": "b", "text": "PEP 523 Frame Evaluation API" },
-        { "id": "c", "text": "Python's multiprocessing.shared_memory" },
-        { "id": "d", "text": "The ctypes FFI bridge" }
+        {
+          "id": "a",
+          "text": "The ctypes FFI bridge"
+        },
+        {
+          "id": "b",
+          "text": "PEP 484 Type Hints"
+        },
+        {
+          "id": "c",
+          "text": "PEP 523 Frame Evaluation API"
+        },
+        {
+          "id": "d",
+          "text": "Python's multiprocessing.shared_memory"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "PEP 523 provides a CPython frame evaluation hook that lets TorchDynamo inspect bytecode as a function executes, extract FX subgraphs, and attach runtime guards."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "What is the role of AOTAutograd in the PyTorch 2.x compilation stack?",
       "options": [
-        { "id": "a", "text": "It converts ONNX files into TensorRT engines" },
-        { "id": "b", "text": "It traces both forward and backward passes ahead-of-time into FX graphs and applies Min-Cut partitioning" },
-        { "id": "c", "text": "It schedules multi-node NCCL collectives" },
-        { "id": "d", "text": "It tokenizes text inputs on CPU" }
+        {
+          "id": "a",
+          "text": "It schedules multi-node NCCL collectives"
+        },
+        {
+          "id": "b",
+          "text": "It tokenizes text inputs on CPU"
+        },
+        {
+          "id": "c",
+          "text": "It converts ONNX files into TensorRT engines"
+        },
+        {
+          "id": "d",
+          "text": "It traces both forward and backward passes ahead-of-time into FX graphs and applies Min-Cut partitioning"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "AOTAutograd captures the joint forward+backward graph before execution and uses Min-Cut partitioning to decide which activations to save vs. recompute."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "What code does TorchInductor generate for NVIDIA GPUs?",
       "options": [
-        { "id": "a", "text": "Fused Triton kernels" },
-        { "id": "b", "text": "JVM bytecode" },
-        { "id": "c", "text": "WebAssembly modules" },
-        { "id": "d", "text": "Pure Python loops" }
+        {
+          "id": "a",
+          "text": "Fused Triton kernels"
+        },
+        {
+          "id": "b",
+          "text": "JVM bytecode"
+        },
+        {
+          "id": "c",
+          "text": "WebAssembly modules"
+        },
+        {
+          "id": "d",
+          "text": "Pure Python loops"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "TorchInductor lowers FX graphs into fused Triton GPU kernels (and C++/OpenMP code on CPUs)."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "Suppose a 3-op elementwise chain (mul -> add -> relu) on N FP32 elements is fused into a single Triton kernel. Approximately how does HBM traffic change?",
       "options": [
-        { "id": "a", "text": "It stays the same because the FLOP count is unchanged" },
-        { "id": "b", "text": "Intermediate tensors stay in SM registers/SRAM, cutting HBM reads/writes by roughly 3x-4x" },
-        { "id": "c", "text": "It increases by 2x due to register spilling" },
-        { "id": "d", "text": "It drops to zero because weights live in CPU RAM" }
+        {
+          "id": "a",
+          "text": "It stays the same because the FLOP count is unchanged"
+        },
+        {
+          "id": "b",
+          "text": "Intermediate tensors stay in SM registers/SRAM, cutting HBM reads/writes by roughly 3x-4x"
+        },
+        {
+          "id": "c",
+          "text": "It increases by 2x due to register spilling"
+        },
+        {
+          "id": "d",
+          "text": "It drops to zero because weights live in CPU RAM"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Eager mode writes and re-reads every intermediate result to HBM; a fused kernel loads inputs once, executes all ops in SM registers, and writes only the final output."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "How is arithmetic intensity (I) defined in the Roofline model?",
       "options": [
-        { "id": "a", "text": "Peak TFLOP/s divided by GPU TDP in Watts" },
-        { "id": "b", "text": "Total FLOPs executed divided by total bytes transferred to/from DRAM/HBM" },
-        { "id": "c", "text": "Batch size multiplied by sequence length" },
-        { "id": "d", "text": "Number of CUDA streams divided by SM count" }
+        {
+          "id": "a",
+          "text": "Number of CUDA streams divided by SM count"
+        },
+        {
+          "id": "b",
+          "text": "Peak TFLOP/s divided by GPU TDP in Watts"
+        },
+        {
+          "id": "c",
+          "text": "Total FLOPs executed divided by total bytes transferred to/from DRAM/HBM"
+        },
+        {
+          "id": "d",
+          "text": "Batch size multiplied by sequence length"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Arithmetic intensity I = FLOPs / Bytes measures how much math is performed per byte moved from main memory, determining whether a kernel is memory-bound or compute-bound."
     },
     {
@@ -88,10 +172,18 @@
       "type": "truefalse",
       "text": "A TorchDynamo graph break occurs when the compiler encounters unsupported Python constructs like `.item()` or data-dependent control flow, splitting the model into multiple smaller FX graphs.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Graph breaks force TorchDynamo to emit the graph collected so far, fall back to eager Python for the unsupported op, and start a new subgraph afterward, blocking cross-boundary fusion."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "Which diagnostic tool reports the exact number of captured FX graphs and the reasons for any graph breaks in a model?",
       "options": [
-        { "id": "a", "text": "torch._dynamo.explain(model, sample_input)" },
-        { "id": "b", "text": "torch.cuda.empty_cache()" },
-        { "id": "c", "text": "torch.nn.utils.clip_grad_norm_" },
-        { "id": "d", "text": "torch.onnx.checker" }
+        {
+          "id": "a",
+          "text": "torch.cuda.empty_cache()"
+        },
+        {
+          "id": "b",
+          "text": "torch.nn.utils.clip_grad_norm_"
+        },
+        {
+          "id": "c",
+          "text": "torch.onnx.checker"
+        },
+        {
+          "id": "d",
+          "text": "torch._dynamo.explain(model, sample_input)"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "torch._dynamo.explain inspects bytecode capture and returns graph_count, op_count, and break_reasons."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "What happens in production if you deploy `torch.compile(model)` with default static shape guards to a service receiving variable sequence lengths?",
       "options": [
-        { "id": "a", "text": "The model automatically pads all inputs to 512 tokens" },
-        { "id": "b", "text": "Each unseen shape fails the guard and triggers expensive JIT recompilation on the live request path" },
-        { "id": "c", "text": "TorchInductor disables Triton and runs on CPU" },
-        { "id": "d", "text": "Nothing; static guards ignore tensor shapes" }
+        {
+          "id": "a",
+          "text": "Each unseen shape fails the guard and triggers expensive JIT recompilation on the live request path"
+        },
+        {
+          "id": "b",
+          "text": "TorchInductor disables Triton and runs on CPU"
+        },
+        {
+          "id": "c",
+          "text": "Nothing; static guards ignore tensor shapes"
+        },
+        {
+          "id": "d",
+          "text": "The model automatically pads all inputs to 512 tokens"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Default compilation specializes on exact tensor shapes; unseen shapes fail the guard and trigger a 100ms-1000ms recompilation stall unless dynamic=True or shape bucketing is used."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Which flag tells `torch.compile` to compile symbolic-shape kernels so variable batch sizes or sequence lengths do not trigger recompilation?",
       "options": [
-        { "id": "a", "text": "fullgraph=False" },
-        { "id": "b", "text": "dynamic=True" },
-        { "id": "c", "text": "backend='eager'" },
-        { "id": "d", "text": "disable=True" }
+        {
+          "id": "a",
+          "text": "fullgraph=False"
+        },
+        {
+          "id": "b",
+          "text": "dynamic=True"
+        },
+        {
+          "id": "c",
+          "text": "backend='eager'"
+        },
+        {
+          "id": "d",
+          "text": "disable=True"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "dynamic=True (or mark_dynamic on specific dimensions) generates symbolic shape expressions in FX/Triton instead of specializing on exact integer dimensions."
     },
     {
@@ -138,12 +272,26 @@
       "type": "single",
       "text": "In a `torch.profiler` Chrome trace, you observe large empty gaps between tiny GPU kernel blocks while the CPU thread is continuously active. What is the bottleneck?",
       "options": [
-        { "id": "a", "text": "Tensor Core saturation" },
-        { "id": "b", "text": "CPU kernel launch overhead / starvation" },
-        { "id": "c", "text": "NVLink bandwidth saturation" },
-        { "id": "d", "text": "Excessive model parameter count" }
+        {
+          "id": "a",
+          "text": "Excessive model parameter count"
+        },
+        {
+          "id": "b",
+          "text": "Tensor Core saturation"
+        },
+        {
+          "id": "c",
+          "text": "CPU kernel launch overhead / starvation"
+        },
+        {
+          "id": "d",
+          "text": "NVLink bandwidth saturation"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "When GPU kernels finish faster than the CPU can enqueue the next kernel (~3-10 us each), the GPU timeline shows idle bubbles between launches."
     },
     {
@@ -151,12 +299,26 @@
       "type": "single",
       "text": "Why does `torch.compile(..., mode='reduce-overhead')` use CUDA Graphs, and what is its main constraint?",
       "options": [
-        { "id": "a", "text": "It eliminates Python/driver launch overhead by replaying a recorded static kernel graph, but requires fixed tensor shapes and static memory addresses" },
-        { "id": "b", "text": "It runs the model in INT4 automatically on CPU" },
-        { "id": "c", "text": "It removes the need for a GPU driver" },
-        { "id": "d", "text": "It dynamically resizes tensors inside CUDA kernels" }
+        {
+          "id": "a",
+          "text": "It runs the model in INT4 automatically on CPU"
+        },
+        {
+          "id": "b",
+          "text": "It removes the need for a GPU driver"
+        },
+        {
+          "id": "c",
+          "text": "It dynamically resizes tensors inside CUDA kernels"
+        },
+        {
+          "id": "d",
+          "text": "It eliminates Python/driver launch overhead by replaying a recorded static kernel graph, but requires fixed tensor shapes and static memory addresses"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "CUDA Graphs replay an entire sequence of GPU kernels with near-zero CPU launch overhead, but any shape change requires capturing a separate graph and memory pool."
     },
     {
@@ -164,10 +326,18 @@
       "type": "truefalse",
       "text": "Passing `fullgraph=True` to `torch.compile` silently ignores graph breaks and falls back to eager mode without raising an error.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "fullgraph=True enforces a strict single-graph contract and raises an exception immediately if TorchDynamo encounters any graph break."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "In AOTAutograd Min-Cut partitioning, what is the trade-off being optimized?",
       "options": [
-        { "id": "a", "text": "Network bandwidth vs. disk I/O" },
-        { "id": "b", "text": "Recomputing cheap elementwise activations during backward vs. saving them in HBM" },
-        { "id": "c", "text": "FP16 vs. INT8 quantization accuracy" },
-        { "id": "d", "text": "CPU thread count vs. batch size" }
+        {
+          "id": "a",
+          "text": "Recomputing cheap elementwise activations during backward vs. saving them in HBM"
+        },
+        {
+          "id": "b",
+          "text": "FP16 vs. INT8 quantization accuracy"
+        },
+        {
+          "id": "c",
+          "text": "CPU thread count vs. batch size"
+        },
+        {
+          "id": "d",
+          "text": "Network bandwidth vs. disk I/O"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Min-Cut partitioning finds the minimum-bandwidth cut between forward and backward graphs so cheap activations are recomputed in-kernel rather than occupying HBM."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "Which Python pattern inside `forward()` is guaranteed to cause a host-device synchronization bubble and a graph break?",
       "options": [
-        { "id": "a", "text": "torch.where(x > 0, x, 0)" },
-        { "id": "b", "text": "if x.sum().item() > 0:" },
-        { "id": "c", "text": "x = x @ weight.t()" },
-        { "id": "d", "text": "torch.nn.functional.gelu(x)" }
+        {
+          "id": "a",
+          "text": "torch.where(x > 0, x, 0)"
+        },
+        {
+          "id": "b",
+          "text": "if x.sum().item() > 0:"
+        },
+        {
+          "id": "c",
+          "text": "x = x @ weight.t()"
+        },
+        {
+          "id": "d",
+          "text": "torch.nn.functional.gelu(x)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Calling .item() forces a synchronous GPU-to-CPU transfer and branches in Python, breaking the Dynamo graph; use tensor-level torch.where instead."
     },
     {
@@ -201,10 +399,18 @@
       "type": "truefalse",
       "text": "Warming up a `torch.compile` model with representative input shapes before serving live traffic prevents first-request JIT compilation latency spikes.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "The first forward pass triggers Dynamo tracing and Inductor/Triton compilation; running warmup passes during readiness startup keeps compilation off the live SLA path."
     }
   ]

@@ -10,12 +10,26 @@
       "type": "single",
       "text": "Why does 85% unstructured magnitude pruning often fail to reduce—or even worsen—inference latency on standard CPUs and GPUs?",
       "options": [
-        { "id": "a", "text": "Zeroed weights still execute in dense GEMM, or sparse CSR/CSC formats add pointer indirection and uncoalesced memory reads that thrash caches" },
-        { "id": "b", "text": "PyTorch converts pruned weights to FP64 automatically" },
-        { "id": "c", "text": "Unstructured pruning increases the number of layers" },
-        { "id": "d", "text": "Batch normalization cannot run after pruning" }
+        {
+          "id": "a",
+          "text": "Batch normalization cannot run after pruning"
+        },
+        {
+          "id": "b",
+          "text": "Zeroed weights still execute in dense GEMM, or sparse CSR/CSC formats add pointer indirection and uncoalesced memory reads that thrash caches"
+        },
+        {
+          "id": "c",
+          "text": "PyTorch converts pruned weights to FP64 automatically"
+        },
+        {
+          "id": "d",
+          "text": "Unstructured pruning increases the number of layers"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Without specialized sparse hardware, binary masks keep dense shapes, while CSR/CSC sparse kernels suffer from irregular memory access and index overhead unless sparsity exceeds >95%."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "How does structured channel/filter pruning achieve universal inference speedup across commodity CPUs and GPUs?",
       "options": [
-        { "id": "a", "text": "By setting small weights to NaN" },
-        { "id": "b", "text": "By physically removing entire channels/filters and contracting adjacent weight tensors into smaller contiguous dense matrices" },
-        { "id": "c", "text": "By storing weights in Python dictionaries" },
-        { "id": "d", "text": "By disabling gradient computation" }
+        {
+          "id": "a",
+          "text": "By disabling gradient computation"
+        },
+        {
+          "id": "b",
+          "text": "By setting small weights to NaN"
+        },
+        {
+          "id": "c",
+          "text": "By physically removing entire channels/filters and contracting adjacent weight tensors into smaller contiguous dense matrices"
+        },
+        {
+          "id": "d",
+          "text": "By storing weights in Python dictionaries"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Physically slicing out pruned channels shrinks tensor dimensions (d_out x d_in), letting standard dense BLAS/cuBLAS kernels run faster with zero sparse overhead."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "What structural constraint defines NVIDIA Ampere 2:4 sparsity?",
       "options": [
-        { "id": "a", "text": "2 out of every 4 layers are deleted" },
-        { "id": "b", "text": "In every contiguous block of 4 weights, at most 2 are non-zero (exactly 50% sparsity)" },
-        { "id": "c", "text": "Weights are quantized to 2 or 4 bits" },
-        { "id": "d", "text": "Only 2 of every 4 attention heads are kept" }
+        {
+          "id": "a",
+          "text": "Weights are quantized to 2 or 4 bits"
+        },
+        {
+          "id": "b",
+          "text": "Only 2 of every 4 attention heads are kept"
+        },
+        {
+          "id": "c",
+          "text": "2 out of every 4 layers are deleted"
+        },
+        {
+          "id": "d",
+          "text": "In every contiguous block of 4 weights, at most 2 are non-zero (exactly 50% sparsity)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Ampere/Hopper Sparse Tensor Cores require 2 non-zero values per 4-element contiguous block, enabling hardware-native 2x math throughput and 50% weight memory reduction."
     },
     {
@@ -49,10 +91,18 @@
       "type": "truefalse",
       "text": "Multiplying a weight tensor by a binary mask `W_pruned = M * W` without removing dimensions reduces theoretical FLOPs on paper, even though dense hardware still computes all multiplications.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "A binary mask zeroes entries without changing tensor dimensions, so dense matrix-multiply instructions still multiply and accumulate those zeros."
     },
     {
@@ -60,12 +110,26 @@
       "type": "single",
       "text": "When you physically prune output channel `c` from `Conv1` in a residual block `x + Conv2(ReLU(Conv1(x)))`, what else must be updated?",
       "options": [
-        { "id": "a", "text": "Only the bias of Conv1" },
-        { "id": "b", "text": "Input channel `c` of Conv2 must also be removed, and if pruning the output of Conv2, the residual skip branch must prune matching channel indices" },
-        { "id": "c", "text": "Nothing; PyTorch broadcasts mismatched channel counts automatically" },
-        { "id": "d", "text": "The learning rate must be doubled" }
+        {
+          "id": "a",
+          "text": "Input channel `c` of Conv2 must also be removed, and if pruning the output of Conv2, the residual skip branch must prune matching channel indices"
+        },
+        {
+          "id": "b",
+          "text": "Nothing; PyTorch broadcasts mismatched channel counts automatically"
+        },
+        {
+          "id": "c",
+          "text": "The learning rate must be doubled"
+        },
+        {
+          "id": "d",
+          "text": "Only the bias of Conv1"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Downstream layers expect matching in_channels, and residual additions `x + F(x)` require identical channel dimensions across both branches."
     },
     {
@@ -73,12 +137,26 @@
       "type": "single",
       "text": "How does first-order Taylor pruning score the importance of weight $W_i$?",
       "options": [
-        { "id": "a", "text": "By |W_i| alone" },
-        { "id": "b", "text": "By |g_i * W_i|, approximating the change in loss |Delta L| when W_i is set to zero" },
-        { "id": "c", "text": "By the index i of the layer" },
-        { "id": "d", "text": "By random uniform sampling" }
+        {
+          "id": "a",
+          "text": "By |W_i| alone"
+        },
+        {
+          "id": "b",
+          "text": "By |g_i * W_i|, approximating the change in loss |Delta L| when W_i is set to zero"
+        },
+        {
+          "id": "c",
+          "text": "By the index i of the layer"
+        },
+        {
+          "id": "d",
+          "text": "By random uniform sampling"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "First-order Taylor expansion gives Delta L ≈ -g_i * W_i when removing W_i, so |g_i * W_i| identifies weights whose removal hurts the loss least."
     },
     {
@@ -86,12 +164,26 @@
       "type": "single",
       "text": "Why can first-order Taylor pruning outperform pure magnitude pruning when compressing pre-trained foundation models for a downstream task?",
       "options": [
-        { "id": "a", "text": "It ignores gradients completely" },
-        { "id": "b", "text": "It removes large weights in flat loss regions (g ≈ 0) while keeping small weights that have steep task gradients" },
-        { "id": "c", "text": "It runs without a backward pass" },
-        { "id": "d", "text": "It guarantees 100% sparsity" }
+        {
+          "id": "a",
+          "text": "It guarantees 100% sparsity"
+        },
+        {
+          "id": "b",
+          "text": "It ignores gradients completely"
+        },
+        {
+          "id": "c",
+          "text": "It removes large weights in flat loss regions (g ≈ 0) while keeping small weights that have steep task gradients"
+        },
+        {
+          "id": "d",
+          "text": "It runs without a backward pass"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Pre-trained models often have large weights irrelevant to the downstream task (g ≈ 0) and small adapted weights with large gradients; Taylor saliency captures both."
     },
     {
@@ -99,12 +191,26 @@
       "type": "single",
       "text": "What does the Lottery Ticket Hypothesis (Frankle & Carbin, 2018) state?",
       "options": [
-        { "id": "a", "text": "Randomly initialized sparse networks always beat dense networks" },
-        { "id": "b", "text": "Dense randomly-initialized networks contain sparse subnetworks ('winning tickets') that, when trained in isolation from early weights, match the full network's accuracy" },
-        { "id": "c", "text": "Only 1% of weights ever receive gradients" },
-        { "id": "d", "text": "Pruning works only with SGD and never with Adam" }
+        {
+          "id": "a",
+          "text": "Only 1% of weights ever receive gradients"
+        },
+        {
+          "id": "b",
+          "text": "Pruning works only with SGD and never with Adam"
+        },
+        {
+          "id": "c",
+          "text": "Randomly initialized sparse networks always beat dense networks"
+        },
+        {
+          "id": "d",
+          "text": "Dense randomly-initialized networks contain sparse subnetworks ('winning tickets') that, when trained in isolation from early weights, match the full network's accuracy"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Winning tickets are sparse subnetworks whose surviving topology and early initialization allow them to reach full-network test accuracy."
     },
     {
@@ -112,12 +218,26 @@
       "type": "single",
       "text": "In Iterative Magnitude Pruning (IMP), if you prune p = 20% of remaining weights per round for 2 rounds, what fraction of original weights remains?",
       "options": [
-        { "id": "a", "text": "60%" },
-        { "id": "b", "text": "64%" },
-        { "id": "c", "text": "80%" },
-        { "id": "d", "text": "40%" }
+        {
+          "id": "a",
+          "text": "64%"
+        },
+        {
+          "id": "b",
+          "text": "80%"
+        },
+        {
+          "id": "c",
+          "text": "40%"
+        },
+        {
+          "id": "d",
+          "text": "60%"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Remaining density after r rounds is (1 - p)^r = (1 - 0.2)^2 = 0.64 (64%)."
     },
     {
@@ -125,12 +245,26 @@
       "type": "single",
       "text": "Why does rewinding surviving weights to initialization step 0 fail on deep networks like ResNet-50, whereas rewinding to an early step k (1%-5% of training) succeeds?",
       "options": [
-        { "id": "a", "text": "Step 0 weights are all zeros" },
-        { "id": "b", "text": "Early optimization in deep networks is chaotic; rewinding to step k preserves the stable optimization basin established after warmup" },
-        { "id": "c", "text": "Step 0 rewinding violates PyTorch autograd" },
-        { "id": "d", "text": "Step k rewinding increases the parameter count" }
+        {
+          "id": "a",
+          "text": "Step 0 weights are all zeros"
+        },
+        {
+          "id": "b",
+          "text": "Early optimization in deep networks is chaotic; rewinding to step k preserves the stable optimization basin established after warmup"
+        },
+        {
+          "id": "c",
+          "text": "Step 0 rewinding violates PyTorch autograd"
+        },
+        {
+          "id": "d",
+          "text": "Step k rewinding increases the parameter count"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Late rewinding (Frankle et al., 2020) keeps weights from an early step k where gradient noise has settled into a linearly mode-connected basin."
     },
     {
@@ -138,10 +272,18 @@
       "type": "truefalse",
       "text": "Training a winning ticket's sparse mask with freshly re-sampled random weights (instead of rewinding) typically achieves the same accuracy as the original winning ticket.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Frankle & Carbin showed that re-initializing with fresh random weights degrades accuracy significantly at high sparsity—the specific early weights + mask pairing matters."
     },
     {
@@ -149,12 +291,26 @@
       "type": "single",
       "text": "How does Compressed Sparse Row (CSR) format store a sparse matrix, and why can it hurt latency at moderate sparsity (e.g., 70%)?",
       "options": [
-        { "id": "a", "text": "It stores values, column indices, and row pointers; indirect indexing breaks coalesced loads and adds memory overhead unless sparsity is very high" },
-        { "id": "b", "text": "It stores every zero as an FP64 float" },
-        { "id": "c", "text": "It requires compiling a new CUDA kernel for every sample" },
-        { "id": "d", "text": "It duplicates the matrix 4 times" }
+        {
+          "id": "a",
+          "text": "It requires compiling a new CUDA kernel for every sample"
+        },
+        {
+          "id": "b",
+          "text": "It duplicates the matrix 4 times"
+        },
+        {
+          "id": "c",
+          "text": "It stores values, column indices, and row pointers; indirect indexing breaks coalesced loads and adds memory overhead unless sparsity is very high"
+        },
+        {
+          "id": "d",
+          "text": "It stores every zero as an FP64 float"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "CSR requires extra index arrays and irregular indirect lookups (`x[col_idx[j]]`), destroying SIMD/cache locality unless sparsity is extreme (>95%)."
     },
     {
@@ -162,12 +318,26 @@
       "type": "single",
       "text": "Which norm is commonly used to rank entire convolutional filters for structured L1/L2 filter pruning?",
       "options": [
-        { "id": "a", "text": "The sum of absolute values (L1 norm) or Euclidean norm (L2 norm) of all weights in each output filter" },
-        { "id": "b", "text": "The batch size" },
-        { "id": "c", "text": "The learning rate" },
-        { "id": "d", "text": "Only the bias scalar" }
+        {
+          "id": "a",
+          "text": "The batch size"
+        },
+        {
+          "id": "b",
+          "text": "The learning rate"
+        },
+        {
+          "id": "c",
+          "text": "Only the bias scalar"
+        },
+        {
+          "id": "d",
+          "text": "The sum of absolute values (L1 norm) or Euclidean norm (L2 norm) of all weights in each output filter"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Filters with small L1/L2 norms produce weak output feature maps and are pruned first in structured magnitude pruning."
     },
     {
@@ -175,12 +345,26 @@
       "type": "single",
       "text": "What happens in a Transformer when you perform structured head pruning?",
       "options": [
-        { "id": "a", "text": "Individual attention weights are masked to zero" },
-        { "id": "b", "text": "Entire attention heads are removed from Q, K, V, and output projection matrices, shrinking the effective num_heads" },
-        { "id": "c", "text": "The vocabulary size is halved" },
-        { "id": "d", "text": "Positional embeddings are deleted" }
+        {
+          "id": "a",
+          "text": "Entire attention heads are removed from Q, K, V, and output projection matrices, shrinking the effective num_heads"
+        },
+        {
+          "id": "b",
+          "text": "The vocabulary size is halved"
+        },
+        {
+          "id": "c",
+          "text": "Positional embeddings are deleted"
+        },
+        {
+          "id": "d",
+          "text": "Individual attention weights are masked to zero"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Removing redundant attention heads physically shrinks Q/K/V/O projections and reduces attention compute and KV-cache size."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "When deploying a pruned model to an edge ARM CPU, which metric should gate release sign-off?",
       "options": [
-        { "id": "a", "text": "Zero-count percentage in state_dict" },
-        { "id": "b", "text": "Measured end-to-end wall-clock latency, memory footprint, and power draw on the target device" },
-        { "id": "c", "text": "Theoretical dense FLOPs before compilation" },
-        { "id": "d", "text": "Training loss on epoch 1" }
+        {
+          "id": "a",
+          "text": "Zero-count percentage in state_dict"
+        },
+        {
+          "id": "b",
+          "text": "Measured end-to-end wall-clock latency, memory footprint, and power draw on the target device"
+        },
+        {
+          "id": "c",
+          "text": "Theoretical dense FLOPs before compilation"
+        },
+        {
+          "id": "d",
+          "text": "Training loss on epoch 1"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Paper sparsity or FLOP counts can mislead when sparse formats thrash caches; only on-device wall-clock latency and power confirm real gains."
     },
     {
@@ -201,10 +399,18 @@
       "type": "truefalse",
       "text": "One-shot pruning (removing 90% of weights in a single step without fine-tuning) generally preserves accuracy as well as Iterative Magnitude Pruning.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "One-shot high-sparsity pruning causes severe accuracy collapse; iterative prune-and-retrain cycles let remaining weights adapt."
     }
   ]

@@ -51,9 +51,12 @@ Understanding how to profile these kernels, diagnose graph breaks, and orchestra
 
 ---
 
-## Real-World Production Incident Post-Mortem
+## Constructed Engineering Scenario
 
 ### The \$1.85M Autonomous Driving Real-Time Latency Violation
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 In August 2024, an autonomous vehicle enterprise deployed a multi-camera bird's-eye-view (BEV) perception transformer model to a centralized fleet validation simulator and shadow deployment pipeline. The inference engine ran across 1,024 NVIDIA Orin and A100 inference instances processing real-time sensor streams at a contracted SLA budget of $\le 33.3\text{ ms}$ (30 FPS) at P99.9.
 

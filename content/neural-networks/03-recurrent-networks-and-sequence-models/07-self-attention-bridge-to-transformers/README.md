@@ -33,7 +33,7 @@ After this lecture you will be able to:
 
 ---
 
-## Executive Overview & The Paradigm Shift
+## Overview & The Paradigm Shift
 
 For over three decades, recurrent neural architectures (RNNs, LSTMs, GRUs) stood as the undisputed foundational paradigm of temporal modeling. Even when augmented with Bahdanau and Luong attention (Module 06), the attention mechanism was treated merely as an **auxiliary bridge**—a subordinate routing module sitting atop a sequential recurrent backbone:
 
@@ -63,9 +63,9 @@ This module deconstructs the mathematical, geometric, and hardware-level mechani
 
 ---
 
-## 1. Deep Mathematical Mental Model: Deconstructing Self-Attention
+## 1. How Self-Attention Works
 
-### 1.1 The Information Retrieval Analogy: Query, Key, and Value
+### 1.1 Query, Key, and Value
 
 In Bahdanau attention, the "query" was the decoder state $\mathbf{s}_{i-1}$, while the "keys" and "values" were the encoder states $\mathbf{h}_j$. 
 
@@ -105,7 +105,7 @@ $$\mathbf{V} = \mathbf{X} \mathbf{W}_V, \quad \mathbf{W}_V \in \mathbb{R}^{d_{mo
 
 ---
 
-### 1.2 Mathematical Derivation of Scaled Dot-Product Attention
+### 1.2 Scaled Dot-Product Attention
 
 The core attention operation is formulated as:
 
@@ -217,7 +217,7 @@ Because the projection dimension is scaled down ($d_k = d_{model} / h$), computi
 
 ---
 
-### 1.4 Positional Encodings: The Permutation Invariance Crisis
+### 1.4 Positional Encodings & Permutation Equivariance
 
 In an RNN or TCN, order is baked into the computation graph topology: step $t$ must physically follow step $t-1$.
 
@@ -279,11 +279,14 @@ The rotation matrix depends strictly on the relative distance $k$, not the absol
 
 ---
 
-## 2. Real-World Production Incident Post-Mortem
+## 2. Constructed Engineering Scenario
 
-### The Catastrophe: DevAutoma \$1.3M GPU Cluster Divergence
+### The \$1.34M GPU Cluster Divergence in AI Code Generation
 
-**Company:** DevAutoma (Enterprise AI Code Generation & Developer Infrastructure)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Enterprise AI Code Generation & Developer Infrastructure Platform  
 **Date:** May 19, 2024  
 **Impact:** \$1,340,000 in unrecoverable cloud compute spend, 14 days of idle cluster time across 256 NVIDIA H100 GPUs, 3-month product launch delay.
 
@@ -304,7 +307,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-DevAutoma was pre-training a 7-billion parameter code model on a custom cluster. To maximize token throughput, a performance engineer wrote a custom CUDA FlashAttention-style kernel. 
+the code-generation platform was pre-training a 7-billion parameter code model on a custom cluster. To maximize token throughput, a performance engineer wrote a custom CUDA FlashAttention-style kernel. 
 
 During the C++/CUDA kernel implementation:
 ```cpp
@@ -332,7 +335,7 @@ attn_matrix[row * T + col] = score;
 
 ---
 
-## 3. Asymptotic Systems Comparison: RNN vs CNN vs Self-Attention
+## 3. Complexity Comparison: RNN vs CNN vs Self-Attention
 
 Vaswani et al. formalized the systems complexity tradeoffs that explain why self-attention conquered recurrent networks:
 
@@ -354,7 +357,33 @@ Vaswani et al. formalized the systems complexity tradeoffs that explain why self
 
 ---
 
-## 4. Production-Grade PyTorch Implementation
+## 4. PyTorch Implementation
+
+### Worked 3-Token Numerical Walkthrough
+
+Before reading the full PyTorch module, trace a 3-token sequence ($T = 3, d_k = 4, d_v = 2$) by hand so every matrix operation is concrete:
+
+- **Queries & Keys** ($\mathbf{Q} = \mathbf{K} \in \mathbb{R}^{3 \times 4}$):
+  $$\mathbf{q}_0 = [1, 0, 1, 0], \quad \mathbf{q}_1 = [0, 1, 0, 1], \quad \mathbf{q}_2 = [1, 1, 0, 0]$$
+- **Values** ($\mathbf{V} \in \mathbb{R}^{3 \times 2}$):
+  $$\mathbf{v}_0 = [1.0, 0.0], \quad \mathbf{v}_1 = [0.0, 1.0], \quad \mathbf{v}_2 = [0.5, 0.5]$$
+
+1. **Raw dot products ($\mathbf{Q}\mathbf{K}^T$):**
+   - Token 0 vs $[0, 1, 2]$: $[2.0, 0.0, 1.0]$
+   - Token 1 vs $[0, 1, 2]$: $[0.0, 2.0, 1.0]$
+   - Token 2 vs $[0, 1, 2]$: $[1.0, 1.0, 2.0]$
+2. **Scale by $\sqrt{d_k} = \sqrt{4} = 2$:**
+   - Token 0 scaled logits: $[1.0, 0.0, 0.5]$
+   - Token 1 scaled logits: $[0.0, 1.0, 0.5]$
+   - Token 2 scaled logits: $[0.5, 0.5, 1.0]$
+3. **Softmax attention weights** ($\text{Softmax}(\mathbf{z})_j = e^{z_j} / \sum_m e^{z_m}$):
+   - Token 0: $[0.5065, 0.1863, 0.3072]$
+   - Token 1: $[0.1863, 0.5065, 0.3072]$
+   - Token 2: $[0.2741, 0.2741, 0.4519]$
+4. **Weighted sum of Values ($\mathbf{A}\mathbf{V}$):**
+   - Token 0 output: $0.5065[1, 0] + 0.1863[0, 1] + 0.3072[0.5, 0.5] = [0.6601, 0.3399]$
+   - Token 1 output: $[0.3399, 0.6601]$
+   - Token 2 output: $[0.5000, 0.5000]$
 
 ### Try It Live (Browser Python)
 
@@ -625,7 +654,7 @@ if __name__ == "__main__":
 
 ---
 
-## 5. Senior Technical Interview Questions & Model Answers
+## Interview Questions
 
 ### Question 1: Derive mathematically why the variance of $\mathbf{q} \cdot \mathbf{k}$ equals $d_k$ when elements are independent random variables with mean 0 and variance 1.
 <details>
@@ -784,7 +813,7 @@ Because previous tokens do not change, their Key and Value vectors $(\mathbf{k}_
 
 ---
 
-## Interview questions
+### Quick-Fire Interview Checks
 
 > [!interview]
 > Why do we divide $\mathbf{Q}\mathbf{K}^T$ by $\sqrt{d_k}$ in Scaled Dot-Product Attention?
@@ -865,3 +894,10 @@ The previously computed Key ($\mathbf{K}$) and Value ($\mathbf{V}$) tensors for 
 - Self-attention eliminates $\mathcal{O}(T)$ recurrent serialization, connecting all token pairs in $\mathcal{O}(1)$ sequential depth and $\mathcal{O}(1)$ path length.
 - Scaling by $1/\sqrt{d_k}$ keeps dot-product variance at $1$ to prevent Softmax gradient collapse, while Multi-Head Attention captures diverse subspaces in parallel.
 - Positional Encodings break permutation equivariance, and KV-Caching reduces autoregressive decoding cost from $\mathcal{O}(t^2 d)$ to $\mathcal{O}(t d)$ per step.
+
+## Next Steps: Crossing the Bridge to Transformers
+
+Now that you have Scaled Dot-Product Attention, Multi-Head Attention, and Positional Encodings, continue directly into the GenAI Transformer track to assemble full Transformer blocks and train a complete mini-Transformer:
+
+- [The Complete Transformer Block](../../../genai/02-transformer-architecture/14-the-complete-transformer-block/README.md) — Add Pre-LN residual connections, feed-forward networks (FFN/SwiGLU), and causal masking around Multi-Head Attention.
+- [Implementing a Mini Transformer in PyTorch](../../../genai/02-transformer-architecture/17-implementing-a-mini-transformer-in-pytorch/README.md) — Wire stacked Transformer blocks, token embeddings, and autoregressive decoding into an end-to-end language model.

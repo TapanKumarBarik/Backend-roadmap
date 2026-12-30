@@ -676,13 +676,16 @@ if __name__ == "__main__":
 
 ---
 
-## 7. Real-World Production Incident Post-Mortem
+## 7. Constructed Engineering Scenario
 
 ### The \$2.3M Sub-Pixel Localization Collapse in a Robotic Microsurgery Vision System
 
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
 ```
 ================================================================================
-INCIDENT RETROSPECTIVE: POST-MORTEM #SURGICAL-9912
+CONSTRUCTED ENGINEERING SCENARIO: #SURGICAL-9912
 SEVERITY: P1 (Safety-Critical Robotic Calibration Failure)
 SYSTEM: PrecisionEye Sub-Millimeter Laser Tissue Ablation Controller
 DATE: October 22, 2024

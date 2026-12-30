@@ -229,9 +229,12 @@ INFERENCE:
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. Constructed Engineering Scenario
 
-### The \$1.6M Neural Audio Codec Streaming Dropouts & Codebook Collapse
+### The \$1.62M Neural Audio Codec Streaming Dropouts & Codebook Collapse
+
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
 
 #### Incident Context
 A global teleconferencing platform with 80M daily active users rolled out an ultra-low-bitrate AI voice codec (targeting $3\text{ kbps}$ transmission for low-bandwidth cellular connections in emerging markets). 

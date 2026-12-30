@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "GCN uses static topological degree weights 1 / sqrt(d_i d_j), whereas GAT learns data-dependent anisotropic attention weights alpha_ij from node features"
-        },
-        {
-          "id": "b",
-          "text": "GAT ignores graph edges and runs full N x N all-to-all attention"
-        },
-        {
-          "id": "c",
           "text": "GAT uses fixed uniform weights 1 / d_i"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "GCN learns attention weights via reinforcement learning"
+        },
+        {
+          "id": "c",
+          "text": "GCN uses static topological degree weights 1 / sqrt(d_i d_j), whereas GAT learns data-dependent anisotropic attention weights alpha_ij from node features"
+        },
+        {
+          "id": "d",
+          "text": "GAT ignores graph edges and runs full N x N all-to-all attention"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "GCN's aggregation weights depend strictly on structural node degrees. GAT computes feature-conditioned attention coefficients alpha_ij across each node's neighborhood, enabling anisotropic weighting."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Because the linear maps a_src^T W h_i and a_dst^T W h_j are separated before LeakyReLU, the ranking of neighbor keys j is independent of the query node i"
-        },
-        {
-          "id": "b",
           "text": "GAT weights are frozen at initialization and never updated by Adam"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "LeakyReLU forces all attention scores to be negative"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Softmax cannot run on directed graphs"
+        },
+        {
+          "id": "d",
+          "text": "Because the linear maps a_src^T W h_i and a_dst^T W h_j are separated before LeakyReLU, the ranking of neighbor keys j is independent of the query node i"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Brody et al. (2021) proved that in original GAT, a^T [W h_i || W h_j] = a_1^T W h_i + a_2^T W h_j, and since LeakyReLU and softmax are monotonic, the argmax neighbor key j is identical for every query node i."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Concatenated in intermediate layers (yielding K * D_head dims) and averaged in the final prediction layer"
+          "text": "Always summed across all layers"
         },
         {
           "id": "b",
-          "text": "Averaged in intermediate layers and multiplied in the final layer"
+          "text": "Concatenated in intermediate layers (yielding K * D_head dims) and averaged in the final prediction layer"
         },
         {
           "id": "c",
-          "text": "Max-pooled in intermediate layers and concatenated in the final layer"
+          "text": "Averaged in intermediate layers and multiplied in the final layer"
         },
         {
           "id": "d",
-          "text": "Always summed across all layers"
+          "text": "Max-pooled in intermediate layers and concatenated in the final layer"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Velickovic et al. (2018) concatenate the K heads in hidden layers to preserve multi-subspace representations, and average the K heads in the final layer before softmax/classification."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "To inject structural graph inductive bias and keep complexity O(M) instead of O(N^2)"
-        },
-        {
-          "id": "b",
-          "text": "Because PyTorch does not support N x N softmax"
-        },
-        {
-          "id": "c",
           "text": "Because all-to-all attention cannot handle self-loops"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Because GAT requires acyclic graphs"
+        },
+        {
+          "id": "c",
+          "text": "To inject structural graph inductive bias and keep complexity O(M) instead of O(N^2)"
+        },
+        {
+          "id": "d",
+          "text": "Because PyTorch does not support N x N softmax"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Restricting attention to edges (u, v) in E preserves graph topology and scales linearly with edge count M rather than quadratically with node count N."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Subtracting the per-target-node maximum logit (log-sum-exp trick) before exponentiating"
-        },
-        {
-          "id": "b",
           "text": "Clamping all attention logits to [0, 1] before exp"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Dividing logits by N^2"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Replacing exp(x) with x^2"
+        },
+        {
+          "id": "d",
+          "text": "Subtracting the per-target-node maximum logit (log-sum-exp trick) before exponentiating"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Without subtracting the per-node max logit m_i = max_{j in N(i)} e_ij, large positive logits overflow FP16/FP32 exp() to Inf/NaN during sparse scatter softmax."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Those tasks require each query node to select a different matching neighbor conditioned on its own state, which static GAT cannot represent"
+          "text": "GAT cannot run on bipartite graphs"
         },
         {
           "id": "b",
-          "text": "GATv2 removes all learnable parameters"
+          "text": "Those tasks require each query node to select a different matching neighbor conditioned on its own state, which static GAT cannot represent"
         },
         {
           "id": "c",
-          "text": "GATv2 uses 2D convolutions"
+          "text": "GATv2 removes all learnable parameters"
         },
         {
           "id": "d",
-          "text": "GAT cannot run on bipartite graphs"
+          "text": "GATv2 uses 2D convolutions"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "In query-dependent matching tasks, different queries must attend to different keys. Static GAT ranks keys identically for all queries, whereas GATv2 computes dynamic query-key interactions."
     },
@@ -266,23 +266,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It allocates 10^10 elements (~40 GB in FP32 per head), causing immediate GPU OOM"
-        },
-        {
-          "id": "b",
-          "text": "It speeds up sparse softmax by 10x"
-        },
-        {
-          "id": "c",
           "text": "It only uses 40 MB of VRAM"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It automatically converts GAT into GATv2"
+        },
+        {
+          "id": "c",
+          "text": "It allocates 10^10 elements (~40 GB in FP32 per head), causing immediate GPU OOM"
+        },
+        {
+          "id": "d",
+          "text": "It speeds up sparse softmax by 10x"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Dense N x N attention matrices scale quadratically in N, making them impossible for large graphs; sparse edge-indexed scatter softmax is required."
     },
@@ -293,23 +293,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It stochastically drops neighbor edges during training, acting as DropEdge regularization against overfitting to noisy connections"
-        },
-        {
-          "id": "b",
           "text": "It permanently deletes edges from the dataset"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It forces alpha_ij to sum to 0"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It turns GAT into an MLP"
+        },
+        {
+          "id": "d",
+          "text": "It stochastically drops neighbor edges during training, acting as DropEdge regularization against overfitting to noisy connections"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Applying dropout to the attention weights alpha_ij means each node aggregates from a random subset of its neighborhood at each training step, improving generalization."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "LeakyReLU preserves non-zero gradients when pre-activations are negative, preventing dead attention logits"
+          "text": "LeakyReLU eliminates the need for softmax"
         },
         {
           "id": "b",
-          "text": "LeakyReLU makes all attention weights equal"
+          "text": "LeakyReLU preserves non-zero gradients when pre-activations are negative, preventing dead attention logits"
         },
         {
           "id": "c",
-          "text": "Standard ReLU cannot be differentiated in PyTorch"
+          "text": "LeakyReLU makes all attention weights equal"
         },
         {
           "id": "d",
-          "text": "LeakyReLU eliminates the need for softmax"
+          "text": "Standard ReLU cannot be differentiated in PyTorch"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Standard ReLU zeroes out negative pre-activations and their gradients; LeakyReLU (slope 0.2) keeps gradient flow alive for negative attention scores."
     },
@@ -393,23 +393,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Yes, because attention parameters (W, a) are shared across all nodes and edges and do not depend on N"
-        },
-        {
-          "id": "b",
-          "text": "No, because GAT requires eigendecomposition of each test graph"
-        },
-        {
-          "id": "c",
           "text": "Only if test graphs have the exact same N as training graphs"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Only for unweighted trees"
+        },
+        {
+          "id": "c",
+          "text": "Yes, because attention parameters (W, a) are shared across all nodes and edges and do not depend on N"
+        },
+        {
+          "id": "d",
+          "text": "No, because GAT requires eigendecomposition of each test graph"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Because W and a are node-count-agnostic shared weights evaluated over local neighborhoods, GAT generalizes inductively to unseen nodes and entirely new graphs."
     }

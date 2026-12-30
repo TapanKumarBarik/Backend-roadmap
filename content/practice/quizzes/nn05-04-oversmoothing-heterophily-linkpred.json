@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "As depth L increases, repeated neighborhood averaging drives all node representations within a connected component toward a single indistinguishable subspace (Dirichlet energy -> 0)"
-        },
-        {
-          "id": "b",
-          "text": "The learning rate decays to zero after 5 epochs"
-        },
-        {
-          "id": "c",
           "text": "Edges are randomly deleted during inference"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Node features become infinitely large"
+        },
+        {
+          "id": "c",
+          "text": "As depth L increases, repeated neighborhood averaging drives all node representations within a connected component toward a single indistinguishable subspace (Dirichlet energy -> 0)"
+        },
+        {
+          "id": "d",
+          "text": "The learning rate decays to zero after 5 epochs"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Repeatedly applying low-pass graph smoothing (like A_hat) attenuates high-frequency differences between nodes, causing Dirichlet energy to decay exponentially and collapsing node embeddings."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Over-squashing occurs when an exponentially growing k-hop receptive field must be compressed through a narrow topological bottleneck (negative Ricci curvature) into a fixed-size D-dim vector"
-        },
-        {
-          "id": "b",
           "text": "Over-squashing only happens in 1-layer MLPs"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Over-squashing increases the hidden dimension D automatically"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "They are identical terms for weight decay"
+        },
+        {
+          "id": "d",
+          "text": "Over-squashing occurs when an exponentially growing k-hop receptive field must be compressed through a narrow topological bottleneck (negative Ricci curvature) into a fixed-size D-dim vector"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Over-smoothing is an optimization/diffusion collapse toward constant vectors, whereas over-squashing is an information-theoretic bottleneck where O(d^k) distant messages are squeezed across a few bridge edges."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Decoupled ego-vs-neighbor concatenation (H2GCN), initial residual connections (APPNP/GCNII), and Jumping Knowledge (JK-Net) multi-layer aggregation"
+          "text": "Deleting self-loops and increasing weight decay to 10.0"
         },
         {
           "id": "b",
-          "text": "Removing all skip connections and stacking 64 plain GCN layers"
+          "text": "Decoupled ego-vs-neighbor concatenation (H2GCN), initial residual connections (APPNP/GCNII), and Jumping Knowledge (JK-Net) multi-layer aggregation"
         },
         {
           "id": "c",
-          "text": "Replacing ReLU with Sigmoid"
+          "text": "Removing all skip connections and stacking 64 plain GCN layers"
         },
         {
           "id": "d",
-          "text": "Deleting self-loops and increasing weight decay to 10.0"
+          "text": "Replacing ReLU with Sigmoid"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Separating ego embeddings from neighbor embeddings, injecting initial features H^(0) at every layer, and aggregating intermediate representations preserve high-frequency class signals."
     },
@@ -139,23 +139,23 @@
       "options": [
         {
           "id": "a",
-          "text": "The fraction of edges (u, v) in E where y_u == y_v"
-        },
-        {
-          "id": "b",
-          "text": "The ratio of nodes to edges N / M"
-        },
-        {
-          "id": "c",
           "text": "The largest eigenvalue of the adjacency matrix"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The average shortest path length"
+        },
+        {
+          "id": "c",
+          "text": "The fraction of edges (u, v) in E where y_u == y_v"
+        },
+        {
+          "id": "d",
+          "text": "The ratio of nodes to edges N / M"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Edge homophily h_edge = |{(u, v) in E : y_u = y_v}| / |E|. Values near 1 indicate strong homophily; values near 0 indicate strong heterophily."
     },
@@ -166,23 +166,23 @@
       "options": [
         {
           "id": "a",
-          "text": "If validation/test target edges remain in the message-passing graph during training, the GNN directly passes messages across the exact edges it is supposed to predict"
-        },
-        {
-          "id": "b",
           "text": "Because negative edges are always positive in test sets"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "Because dot products are non-differentiable"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "Because AdamW leaks gradients across epochs"
+        },
+        {
+          "id": "d",
+          "text": "If validation/test target edges remain in the message-passing graph during training, the GNN directly passes messages across the exact edges it is supposed to predict"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "In link prediction, you must partition edges into disjoint message-passing edges and supervision (target) edges, and strictly remove val/test edges from the message-passing graph during training."
     },
@@ -239,23 +239,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Independent node embeddings z_u and z_v lose structural pair-wise overlap information (like common neighbors or shortest-path distance) unless pair-aware labeling (SEAL) is used"
+          "text": "Because ReLU removes all common neighbors"
         },
         {
           "id": "b",
-          "text": "Because dot products cannot output positive numbers"
+          "text": "Independent node embeddings z_u and z_v lose structural pair-wise overlap information (like common neighbors or shortest-path distance) unless pair-aware labeling (SEAL) is used"
         },
         {
           "id": "c",
-          "text": "Because GNNs cannot run on undirected graphs"
+          "text": "Because dot products cannot output positive numbers"
         },
         {
           "id": "d",
-          "text": "Because ReLU removes all common neighbors"
+          "text": "Because GNNs cannot run on undirected graphs"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Zhang & Chen (2018) showed that independent node-embedding decoders cannot count common neighbors between (u, v) on symmetric subgraphs; subgraph-based methods (SEAL) or NBFNet fix this."
     },
@@ -266,23 +266,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Hits@K and Mean Reciprocal Rank (MRR)"
-        },
-        {
-          "id": "b",
-          "text": "BLEU and ROUGE"
-        },
-        {
-          "id": "c",
           "text": "Mean Squared Error of node degrees"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Perplexity"
+        },
+        {
+          "id": "c",
+          "text": "Hits@K and Mean Reciprocal Rank (MRR)"
+        },
+        {
+          "id": "d",
+          "text": "BLEU and ROUGE"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Link prediction is fundamentally a ranking problem, so Hits@K (fraction of true links ranked in top K) and MRR (average of 1 / rank) are the standard evaluation metrics."
     },
@@ -293,23 +293,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It decays exponentially toward zero"
-        },
-        {
-          "id": "b",
           "text": "It grows linearly with depth"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "It oscillates between 1 and 2"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "It remains constant regardless of graph topology"
+        },
+        {
+          "id": "d",
+          "text": "It decays exponentially toward zero"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "Because the normalized propagation matrix has spectral radius <= 1 and contracts orthogonal components to the stationary subspace, Dirichlet energy collapses exponentially toward zero."
     },
@@ -366,23 +366,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Sampling non-edges that are structurally close (e.g., 2-hop neighbors) or high-scoring under the current model, rather than purely uniform random pairs"
+          "text": "Sampling only isolated nodes"
         },
         {
           "id": "b",
-          "text": "Training only on positive edges"
+          "text": "Sampling non-edges that are structurally close (e.g., 2-hop neighbors) or high-scoring under the current model, rather than purely uniform random pairs"
         },
         {
           "id": "c",
-          "text": "Setting all negative labels to -100"
+          "text": "Training only on positive edges"
         },
         {
           "id": "d",
-          "text": "Sampling only isolated nodes"
+          "text": "Setting all negative labels to -100"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Uniform random negatives are trivially far apart and give weak gradients; hard negatives (like 2-hop non-edges) force the model to learn fine-grained link boundaries."
     },
@@ -393,23 +393,23 @@
       "options": [
         {
           "id": "a",
-          "text": "An MLP first maps raw node features to initial logits H^(0), and then personalized PageRank iterations propagate logits with a teleport factor alpha back to H^(0)"
-        },
-        {
-          "id": "b",
-          "text": "Graph propagation runs first for 100 layers before any linear layer"
-        },
-        {
-          "id": "c",
           "text": "Edges are removed during MLP training"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Attention weights are computed without node features"
+        },
+        {
+          "id": "c",
+          "text": "An MLP first maps raw node features to initial logits H^(0), and then personalized PageRank iterations propagate logits with a teleport factor alpha back to H^(0)"
+        },
+        {
+          "id": "d",
+          "text": "Graph propagation runs first for 100 layers before any linear layer"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "APPNP's teleport term alpha * H^(0) guarantees that node representations never collapse to a constant vector even as propagation steps K -> infinity."
     }

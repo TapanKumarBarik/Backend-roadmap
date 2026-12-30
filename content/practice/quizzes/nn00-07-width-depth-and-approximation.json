@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Gradient descent will find the weights of such a network from any starting point"
-        },
-        {
-          "id": "b",
-          "text": "A one-hidden-layer network matches any function, also outside the bounded set it was fitted on"
-        },
-        {
-          "id": "c",
           "text": "For any continuous function on a bounded closed set and any tolerance, some one-hidden-layer network with a non-polynomial activation stays within that tolerance"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "A one-hidden-layer network needs only a number of units that grows polynomially with the input dimension"
+        },
+        {
+          "id": "c",
+          "text": "Gradient descent will find the weights of such a network from any starting point"
+        },
+        {
+          "id": "d",
+          "text": "A one-hidden-layer network matches any function, also outside the bounded set it was fitted on"
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "It is an existence result on a compact set. It says nothing about training (gradient descent finding the weights), nothing about how many units are needed (a construction through a grid needs about m to the power d), and nothing about points outside the set: a ReLU network simply continues in a straight line there."
     },
@@ -58,23 +58,23 @@
       "options": [
         {
           "id": "a",
-          "text": "2m units, one rising and one falling hinge per piece, with output weights 1 and -1"
-        },
-        {
-          "id": "b",
           "text": "m + 1 units; every output weight is the height of its point"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "m units; the first output weight is the first slope and each later one is the change of slope at its bend"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "One unit per input, with the slopes as the input weights"
+        },
+        {
+          "id": "d",
+          "text": "2m units, one rising and one falling hinge per piece, with output weights 1 and -1"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "A hinge ReLU(x - k) adds slope 1 to the right of k. Walking from the left, the slope after the i-th bend is the sum of the weights so far, so weight i must be s[i] - s[i-1] with the first weight equal to s[0]; the output bias is the first y value. That is m units for m pieces."
     },
@@ -85,23 +85,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It falls by a factor of 4"
-        },
-        {
-          "id": "b",
-          "text": "It stays the same, because x squared is already smooth"
-        },
-        {
-          "id": "c",
           "text": "It falls by a factor of 2 only until m = 8"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "It halves"
+        },
+        {
+          "id": "c",
+          "text": "It falls by a factor of 4"
+        },
+        {
+          "id": "d",
+          "text": "It stays the same, because x squared is already smooth"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "The gap is proportional to 1/m squared, so doubling m divides it by 4: from 0.0625 at m = 2 to 0.0156 at m = 4 to 0.0039 at m = 8, as in the program of the lesson."
     },
@@ -112,23 +112,23 @@
       "options": [
         {
           "id": "a",
-          "text": "0.625"
-        },
-        {
-          "id": "b",
           "text": "0.875"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "0.25"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "0.5625"
+        },
+        {
+          "id": "d",
+          "text": "0.625"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "0.5 x 0.75 = 0.375 and 1.0 x (0.75 - 0.5) = 0.25, which add to 0.625. The curve x squared is 0.5625 there, so the broken line lies 0.0625 above it, the gap of the lesson."
     },
@@ -167,23 +167,23 @@
       "options": [
         {
           "id": "a",
-          "text": "1.0, because |x| has a corner"
-        },
-        {
-          "id": "b",
-          "text": "It goes to 0 as the width grows"
-        },
-        {
-          "id": "c",
           "text": "0.125, whatever the width"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "0.5, reached by a single unit"
+        },
+        {
+          "id": "c",
+          "text": "1.0, because |x| has a corner"
+        },
+        {
+          "id": "d",
+          "text": "It goes to 0 as the width grows"
         }
       ],
       "answer": [
-        "c"
+        "a"
       ],
       "explanation": "The output is c0 + c1 x + c2 x squared. The best such polynomial for |x| is x squared + 1/8, whose gap |x| - x squared - 1/8 is -1/8, +1/8, -1/8, +1/8, -1/8 at x = 0, +-1/2, +-1, the alternating pattern of the best approximation. A linear program on a grid gave the same polynomial."
     },
@@ -221,23 +221,23 @@
       "options": [
         {
           "id": "a",
-          "text": "2 to the power k pieces, 2 to the power k units"
-        },
-        {
-          "id": "b",
           "text": "k pieces, k units"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "2k pieces, 2 to the power k units"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "2 to the power k pieces, 2k units"
+        },
+        {
+          "id": "d",
+          "text": "2 to the power k pieces, 2 to the power k units"
         }
       ],
       "answer": [
-        "d"
+        "c"
       ],
       "explanation": "Each layer doubles the number of pieces: the tent has 2, folded twice 4, folded three times 8, and in general 2 to the k. Every layer costs two units, so 2k in all."
     },
@@ -267,23 +267,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Trained networks were always better, because training can use any weights"
-        },
-        {
-          "id": "b",
-          "text": "The hand-built interpolant was better than every trained network of its size, so a network that exists is not necessarily one that training finds"
-        },
-        {
-          "id": "c",
           "text": "Every trained network matched the interpolant, so existence and search are the same thing"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The results depended only on the learning rate"
+        },
+        {
+          "id": "c",
+          "text": "Trained networks were always better, because training can use any weights"
+        },
+        {
+          "id": "d",
+          "text": "The hand-built interpolant was better than every trained network of its size, so a network that exists is not necessarily one that training finds"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "At 8, 16 and 32 units the best trained network (0.080, 0.038, 0.010) was still behind the interpolant (0.070, 0.019, 0.0048), and from PyTorch's default start the median was 15 times worse at 32 units. At 4 units a trained network can win, since it need not pass through the points."
     },
@@ -294,23 +294,23 @@
       "options": [
         {
           "id": "a",
-          "text": "12"
+          "text": "22"
         },
         {
           "id": "b",
-          "text": "64"
+          "text": "12"
         },
         {
           "id": "c",
-          "text": "36"
+          "text": "64"
         },
         {
           "id": "d",
-          "text": "22"
+          "text": "36"
         }
       ],
       "answer": [
-        "d"
+        "a"
       ],
       "explanation": "Six lines in general position cut the plane into 1 + 6 + C(6, 2) = 22 regions. In d dimensions the count is the sum of C(W, j) for j up to d: a polynomial in the width W, not an exponential."
     },
@@ -369,23 +369,23 @@
       "options": [
         {
           "id": "a",
-          "text": "14, that is n + 4"
+          "text": "20, that is 2n"
         },
         {
           "id": "b",
-          "text": "Any width, however narrow, is enough"
+          "text": "14, that is n + 4"
         },
         {
           "id": "c",
-          "text": "10, that is n"
+          "text": "Any width, however narrow, is enough"
         },
         {
           "id": "d",
-          "text": "20, that is 2n"
+          "text": "10, that is n"
         }
       ],
       "answer": [
-        "a"
+        "b"
       ],
       "explanation": "Their abstract proves that width n + 4 ReLU networks are universal approximators and that, except for a measure zero set, functions cannot be approximated by width n ReLU networks. It is again a statement about existence, with whatever depth it takes."
     },
@@ -396,23 +396,23 @@
       "options": [
         {
           "id": "a",
-          "text": "3m, so 669"
-        },
-        {
-          "id": "b",
           "text": "m + 1, so 224"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "2m + 1, so 447"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "3m + 1, so 670"
+        },
+        {
+          "id": "d",
+          "text": "3m, so 669"
         }
       ],
       "answer": [
-        "d"
+        "c"
       ],
       "explanation": "Each unit has an input weight, an input bias and an output weight (3m), plus the output bias: 3m + 1 = 670 for m = 223, the number of units the lesson needs for a gap of 1e-4 on a sine wave."
     }

@@ -218,11 +218,14 @@ This solves the global sequence decoding in **$\mathcal{O}(T \cdot K^2)$ time**,
 
 ---
 
-## 2. Real-World Production Incident Post-Mortem
+## 2. Constructed Engineering Scenario
 
-### The Catastrophe: ThreatPulse \$2.1M Cyber Breach & Missing APT Alert
+### The \$2.1M Cyber Breach & Missing APT Alert in Log-Parsing NER
 
-**Company:** ThreatPulse Global (Autonomous Cyber Threat Intelligence & Log Parsing)  
+> [!NOTE]
+> **Constructed Engineering Scenario:** This is a hypothetical failure scenario constructed to illustrate a real engineering failure mechanism. Any system names, timelines, and cost or impact figures are illustrative estimates (based on assumed cluster rates, traffic, or transaction volumes) rather than a documented historical incident.
+
+**System Context:** Autonomous Cyber Threat Intelligence & Log Parsing Pipeline  
 **Date:** February 10, 2025  
 **Impact:** \$2,100,000 in regulatory damages, 14-day undetected exfiltration of corporate source code, P1 enterprise security SLA breach.
 
@@ -243,7 +246,7 @@ sequenceDiagram
 
 ### 1. Root Cause Analysis (RCA)
 
-ThreatPulse ingested 200 million syslog entries per day. To extract threat indicators (IPs, malware names, CVE identifiers), they deployed a high-speed BiLSTM sequence tagger.
+the threat-intelligence pipeline ingested 200 million syslog entries per day. To extract threat indicators (IPs, malware names, CVE identifiers), they deployed a high-speed BiLSTM sequence tagger.
 
 To maximize inference frames per second, the engineering team omitted the CRF layer, using a dense linear projection directly to independent Softmax logits:
 ```python
@@ -517,17 +520,23 @@ class ViterbiTrellisDecoder:
         self.idx_to_tag = {v: k for k, v in tag_to_idx.items()}
         self.num_tags = len(tag_to_idx)
 
-        # Initialize transition matrix: A[from_tag, to_tag]
+        # Initialize transition matrix: A[from_tag, to_tag] and start-of-sequence scores
         self.transitions = torch.zeros(self.num_tags, self.num_tags)
+        self.start_transitions = torch.zeros(self.num_tags)
         self._enforce_bio_grammar()
 
     def _enforce_bio_grammar(self) -> None:
         """
         Hardcodes -1e4 penalty on illegal BIO transitions:
+        - START -> I-X is forbidden (a sequence cannot begin inside an entity)
         - I-X cannot follow O (unless it's the same entity)
         - I-X cannot follow B-Y or I-Y where X != Y
         """
         ILLEGAL_PENALTY = -10000.0
+
+        for to_tag, to_idx in self.tag_to_idx.items():
+            if to_tag.startswith("I-"):
+                self.start_transitions[to_idx] = ILLEGAL_PENALTY
 
         for from_tag, from_idx in self.tag_to_idx.items():
             for to_tag, to_idx in self.tag_to_idx.items():
@@ -545,8 +554,8 @@ class ViterbiTrellisDecoder:
         viterbi_trellis = torch.zeros(T, K)
         backpointers = torch.zeros(T, K, dtype=torch.long)
 
-        # Step 0: Initial emissions (assuming uniform start)
-        viterbi_trellis[0] = emissions[0]
+        # Step 0: Initial emissions + start-of-sequence BIO constraints
+        viterbi_trellis[0] = emissions[0] + self.start_transitions
 
         # Dynamic programming forward pass
         for t in range(1, T):
@@ -617,6 +626,24 @@ def run_capstone_verification() -> None:
     # Assert Viterbi chose the grammatically legal path [O, B-PER]
     assert viterbi_preds == [0, 1], f"Viterbi permitted illegal transition! Got: {viterbi_preds}"
     print("  PASS: Viterbi decoder successfully suppressed illegal [O -> I-PER] transition.\n")
+
+    print("[TEST 2b] Verifying Viterbi Rejection of Illegal Start Tag (START -> I-*)...")
+    # Step 0 strongly prefers invalid 'I-PER' (15.0) over 'B-PER' (2.0) and 'O' (1.0)
+    illegal_start_emissions = torch.tensor([
+        [1.0, 2.0, 15.0],   # Step 0: unconstrained argmax picks 'I-PER'
+        [8.0, 0.0, -5.0],   # Step 1: 'O'
+    ])
+    unconstrained_start = illegal_start_emissions.argmax(dim=-1).tolist()
+    assert unconstrained_start == [2, 0], "Synthetic setup did not prefer illegal I-PER start!"
+
+    viterbi_start_preds = decoder.decode(illegal_start_emissions)
+    print(f"  Unconstrained Argmax        : {[decoder.idx_to_tag[i] for i in unconstrained_start]}")
+    print(f"  Viterbi Constrained Path    : {[decoder.idx_to_tag[i] for i in viterbi_start_preds]}")
+    assert not decoder.idx_to_tag[viterbi_start_preds[0]].startswith("I-"), (
+        f"Viterbi permitted illegal I-* start! Got: {viterbi_start_preds}"
+    )
+    assert viterbi_start_preds == [1, 0], f"Expected [B-PER, O], got: {viterbi_start_preds}"
+    print("  PASS: Viterbi decoder enforced valid B-*/O start despite high I-PER emission.\n")
 
     print("[TEST 3] Verifying Autoregressive Character LM Sampling Diversity...")
     lm = CharAutoregressiveLM(vocab_size=30, embed_dim=16, hidden_dim=32, num_layers=1)

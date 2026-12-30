@@ -12,23 +12,23 @@
       "options": [
         {
           "id": "a",
-          "text": "A flat 1D UntypedStorage of raw bytes and a lightweight TensorImpl metadata view (shape, stride, storage_offset, dtype)"
-        },
-        {
-          "id": "b",
-          "text": "A Python list of floats and a NumPy array"
-        },
-        {
-          "id": "c",
           "text": "An optimizer state and a DataLoader worker"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "A BatchNorm buffer and a weight matrix"
+        },
+        {
+          "id": "c",
+          "text": "A flat 1D UntypedStorage of raw bytes and a lightweight TensorImpl metadata view (shape, stride, storage_offset, dtype)"
+        },
+        {
+          "id": "d",
+          "text": "A Python list of floats and a NumPy array"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "PyTorch separates physical 1D byte storage from logical view metadata, allowing O(1) zero-copy transposes, slices, and broadcasts."
     },
@@ -39,23 +39,23 @@
       "options": [
         {
           "id": "a",
-          "text": "(1, 2, 3)"
-        },
-        {
-          "id": "b",
-          "text": "(12, 4, 1)"
-        },
-        {
-          "id": "c",
           "text": "(24, 12, 4)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "(4, 3, 2)"
+        },
+        {
+          "id": "c",
+          "text": "(1, 2, 3)"
+        },
+        {
+          "id": "d",
+          "text": "(12, 4, 1)"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "In row-major order, S_2 = 1, S_1 = 1 * 4 = 4, and S_0 = 4 * 3 = 12."
     },
@@ -66,23 +66,23 @@
       "options": [
         {
           "id": "a",
-          "text": "PyTorch allocates a new transposed buffer and copies all 6 elements"
-        },
-        {
-          "id": "b",
           "text": "PyTorch returns a view with shape (3, 2) and stride (1, 3) sharing the exact same data_ptr()"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "PyTorch raises a RuntimeError unless x is on CUDA"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "The tensor is converted to float64"
+        },
+        {
+          "id": "d",
+          "text": "PyTorch allocates a new transposed buffer and copies all 6 elements"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Transpose is an O(1) metadata operation that swaps shape and stride without touching UntypedStorage."
     },
@@ -147,23 +147,23 @@
       "options": [
         {
           "id": "a",
-          "text": "By setting the stride of that dimension to 0 (S_k = 0)"
-        },
-        {
-          "id": "b",
           "text": "By duplicating the slice M times in UntypedStorage"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "By running a background thread to copy elements on demand"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "By converting the tensor to sparse COO format"
+        },
+        {
+          "id": "d",
+          "text": "By setting the stride of that dimension to 0 (S_k = 0)"
         }
       ],
       "answer": [
-        "a"
+        "d"
       ],
       "explanation": "With S_k = 0, i_k * 0 = 0 for all indices i_k in [0, M-1], so every index reads the same storage element."
     },
@@ -174,23 +174,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Python lists cannot hold float32 numbers"
-        },
-        {
-          "id": "b",
           "text": "loss retains grad_fn, pinning the entire autograd DAG and intermediate activations in VRAM"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "append() triggers an all_reduce across GPUs"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "loss.backward() deletes the Python list"
+        },
+        {
+          "id": "d",
+          "text": "Python lists cannot hold float32 numbers"
         }
       ],
       "answer": [
-        "b"
+        "a"
       ],
       "explanation": "Logging a raw tensor with grad_fn prevents GC from freeing the computation graph; always use loss.item() or loss.detach()."
     },
@@ -201,23 +201,23 @@
       "options": [
         {
           "id": "a",
-          "text": "4,096 bytes"
-        },
-        {
-          "id": "b",
           "text": "0 bytes"
         },
         {
-          "id": "c",
+          "id": "b",
           "text": "All ~40 MB, because row is a view referencing the original UntypedStorage"
         },
         {
-          "id": "d",
+          "id": "c",
           "text": "20 MB"
+        },
+        {
+          "id": "d",
+          "text": "4,096 bytes"
         }
       ],
       "answer": [
-        "c"
+        "b"
       ],
       "explanation": "A slice shares the parent's UntypedStorage; call big[0].clone() to allocate an isolated 4 KB storage before deleting big."
     },
@@ -228,23 +228,23 @@
       "options": [
         {
           "id": "a",
-          "text": "It hashes the entire tensor before and after every op"
+          "text": "It silently ignores in-place mutations"
         },
         {
           "id": "b",
-          "text": "It checks a monotonic _version counter on the tensor; a mismatch at backward() raises a RuntimeError"
+          "text": "It hashes the entire tensor before and after every op"
         },
         {
           "id": "c",
-          "text": "It disables all underscore methods on GPU"
+          "text": "It checks a monotonic _version counter on the tensor; a mismatch at backward() raises a RuntimeError"
         },
         {
           "id": "d",
-          "text": "It silently ignores in-place mutations"
+          "text": "It disables all underscore methods on GPU"
         }
       ],
       "answer": [
-        "b"
+        "c"
       ],
       "explanation": "Every in-place op increments the tensor's _version counter; if a backward node saved an older version, autograd aborts rather than computing wrong gradients."
     },
@@ -274,23 +274,23 @@
       "options": [
         {
           "id": "a",
-          "text": "Bytes"
-        },
-        {
-          "id": "b",
-          "text": "Elements (tensor items, independent of dtype byte width)"
-        },
-        {
-          "id": "c",
           "text": "Cache lines (128 bytes)"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "Memory pages (4 KB)"
+        },
+        {
+          "id": "c",
+          "text": "Bytes"
+        },
+        {
+          "id": "d",
+          "text": "Elements (tensor items, independent of dtype byte width)"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "PyTorch strides S_k and storage_offset are measured in units of elements, not raw bytes."
     },
@@ -374,23 +374,23 @@
       "options": [
         {
           "id": "a",
-          "text": "So that every downstream consumer's upstream gradient dL/d(node) is fully accumulated before propagating to its inputs"
-        },
-        {
-          "id": "b",
-          "text": "Because Python sets are ordered backward"
-        },
-        {
-          "id": "c",
           "text": "To sort parameters alphabetically"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "To avoid computing gradients for biases"
+        },
+        {
+          "id": "c",
+          "text": "So that every downstream consumer's upstream gradient dL/d(node) is fully accumulated before propagating to its inputs"
+        },
+        {
+          "id": "d",
+          "text": "Because Python sets are ordered backward"
         }
       ],
       "answer": [
-        "a"
+        "c"
       ],
       "explanation": "Reverse topological order guarantees all outgoing paths from a node have contributed their partial derivatives before that node runs _backward()."
     },
@@ -401,23 +401,23 @@
       "options": [
         {
           "id": "a",
-          "text": "A 0-D detached GPU tensor"
-        },
-        {
-          "id": "b",
-          "text": "A standard Python float (or int) with zero reference to the autograd DAG"
-        },
-        {
-          "id": "c",
           "text": "A NumPy array sharing GPU memory"
         },
         {
-          "id": "d",
+          "id": "b",
           "text": "The gradient norm of the model"
+        },
+        {
+          "id": "c",
+          "text": "A 0-D detached GPU tensor"
+        },
+        {
+          "id": "d",
+          "text": "A standard Python float (or int) with zero reference to the autograd DAG"
         }
       ],
       "answer": [
-        "b"
+        "d"
       ],
       "explanation": "loss.item() copies the scalar value to a plain Python number, severing all links to grad_fn and GPU storage."
     }

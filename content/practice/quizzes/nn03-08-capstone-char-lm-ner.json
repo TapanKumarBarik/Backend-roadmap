@@ -10,12 +10,26 @@
       "type": "single",
       "text": "What is the primary trade-off of a character-level language model compared to a BPE subword model?",
       "options": [
-        { "id": "a", "text": "Tiny embedding table (~256 x D) and zero OOVs, at the cost of ~5x longer sequences" },
-        { "id": "b", "text": "5x shorter sequences and huge embedding tables" },
-        { "id": "c", "text": "Zero training compute required" },
-        { "id": "d", "text": "Cannot generate spaces or punctuation" }
+        {
+          "id": "a",
+          "text": "Tiny embedding table (~256 x D) and zero OOVs, at the cost of ~5x longer sequences"
+        },
+        {
+          "id": "b",
+          "text": "5x shorter sequences and huge embedding tables"
+        },
+        {
+          "id": "c",
+          "text": "Zero training compute required"
+        },
+        {
+          "id": "d",
+          "text": "Cannot generate spaces or punctuation"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Character models have a tiny byte/char vocabulary and never hit <UNK>, but sequences are ~5x longer than subwords."
     },
     {
@@ -23,12 +37,26 @@
       "type": "single",
       "text": "How is Perplexity (PPL) computed from average token cross-entropy loss L_CE (in nats)?",
       "options": [
-        { "id": "a", "text": "log(L_CE)" },
-        { "id": "b", "text": "exp(L_CE)" },
-        { "id": "c", "text": "1 / L_CE" },
-        { "id": "d", "text": "L_CE^2" }
+        {
+          "id": "a",
+          "text": "log(L_CE)"
+        },
+        {
+          "id": "b",
+          "text": "exp(L_CE)"
+        },
+        {
+          "id": "c",
+          "text": "1 / L_CE"
+        },
+        {
+          "id": "d",
+          "text": "L_CE^2"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "PPL = exp(L_CE), representing the effective uniform branching factor of the model's next-token prediction."
     },
     {
@@ -36,12 +64,26 @@
       "type": "single",
       "text": "If a language model has cross-entropy loss L_CE = 1.25 nats, what is its Perplexity?",
       "options": [
-        { "id": "a", "text": "1.25" },
-        { "id": "b", "text": "2.50" },
-        { "id": "c", "text": "3.49" },
-        { "id": "d", "text": "10.0" }
+        {
+          "id": "a",
+          "text": "1.25"
+        },
+        {
+          "id": "b",
+          "text": "2.50"
+        },
+        {
+          "id": "c",
+          "text": "3.49"
+        },
+        {
+          "id": "d",
+          "text": "10.0"
+        }
       ],
-      "answer": ["c"],
+      "answer": [
+        "c"
+      ],
       "explanation": "exp(1.25) ≈ 3.490."
     },
     {
@@ -49,12 +91,26 @@
       "type": "single",
       "text": "What happens to Softmax(logits / temperature) as temperature approaches 0+?",
       "options": [
-        { "id": "a", "text": "It converges to a uniform distribution" },
-        { "id": "b", "text": "It sharpens onto the argmax token, becoming deterministic greedy decoding" },
-        { "id": "c", "text": "All probabilities become 0" },
-        { "id": "d", "text": "It reverses the token ranking" }
+        {
+          "id": "a",
+          "text": "All probabilities become 0"
+        },
+        {
+          "id": "b",
+          "text": "It reverses the token ranking"
+        },
+        {
+          "id": "c",
+          "text": "It converges to a uniform distribution"
+        },
+        {
+          "id": "d",
+          "text": "It sharpens onto the argmax token, becoming deterministic greedy decoding"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Dividing logits by tiny tau magnifies differences, concentrating probability mass on the highest logit."
     },
     {
@@ -62,12 +118,26 @@
       "type": "single",
       "text": "How does Top-p (Nucleus) sampling select candidate tokens?",
       "options": [
-        { "id": "a", "text": "It keeps the smallest set of highest-probability tokens whose cumulative probability reaches at least p, then renormalizes" },
-        { "id": "b", "text": "It always keeps a fixed number k=10 tokens" },
-        { "id": "c", "text": "It drops the top p% of tokens" },
-        { "id": "d", "text": "It averages all logits" }
+        {
+          "id": "a",
+          "text": "It keeps the smallest set of highest-probability tokens whose cumulative probability reaches at least p, then renormalizes"
+        },
+        {
+          "id": "b",
+          "text": "It always keeps a fixed number k=10 tokens"
+        },
+        {
+          "id": "c",
+          "text": "It drops the top p% of tokens"
+        },
+        {
+          "id": "d",
+          "text": "It averages all logits"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Top-p adapts dynamically: few tokens when confident, more tokens when uncertain, while truncating the low-probability tail."
     },
     {
@@ -75,12 +145,26 @@
       "type": "single",
       "text": "Why is high temperature (e.g., tau = 1.2) dangerous without Top-p or Top-k filtering?",
       "options": [
-        { "id": "a", "text": "It flattens the tail, allowing absurd or unparseable rare tokens to be sampled frequently" },
-        { "id": "b", "text": "It forces greedy decoding" },
-        { "id": "c", "text": "It freezes the LSTM hidden state" },
-        { "id": "d", "text": "It halves the vocabulary" }
+        {
+          "id": "a",
+          "text": "It halves the vocabulary"
+        },
+        {
+          "id": "b",
+          "text": "It flattens the tail, allowing absurd or unparseable rare tokens to be sampled frequently"
+        },
+        {
+          "id": "c",
+          "text": "It forces greedy decoding"
+        },
+        {
+          "id": "d",
+          "text": "It freezes the LSTM hidden state"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Raising temperature boosts the long tail of unlikely characters/tokens unless truncated by Top-p or Top-k."
     },
     {
@@ -88,12 +172,26 @@
       "type": "single",
       "text": "Why does an independent per-token Softmax BiLSTM fail on BIO Named Entity Recognition?",
       "options": [
-        { "id": "a", "text": "It predicts each token independently and can emit structurally illegal transitions like O -> I-PER" },
-        { "id": "b", "text": "BiLSTMs cannot read backward" },
-        { "id": "c", "text": "Softmax cannot output more than 2 classes" },
-        { "id": "d", "text": "It requires character tokenization" }
+        {
+          "id": "a",
+          "text": "Softmax cannot output more than 2 classes"
+        },
+        {
+          "id": "b",
+          "text": "It requires character tokenization"
+        },
+        {
+          "id": "c",
+          "text": "It predicts each token independently and can emit structurally illegal transitions like O -> I-PER"
+        },
+        {
+          "id": "d",
+          "text": "BiLSTMs cannot read backward"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Without modeling tag-to-tag transition dependencies, local argmax predictions violate BIO span grammar."
     },
     {
@@ -101,12 +199,26 @@
       "type": "single",
       "text": "What two components make up the sequence score Score(X, y) in a BiLSTM-CRF?",
       "options": [
-        { "id": "a", "text": "Sum of per-step BiLSTM emission scores P_{t, y_t} plus sum of CRF transition scores A_{y_t, y_{t+1}}" },
-        { "id": "b", "text": "Only the final hidden state" },
-        { "id": "c", "text": "Cosine similarity and Euclidean distance" },
-        { "id": "d", "text": "Top-p and temperature" }
+        {
+          "id": "a",
+          "text": "Only the final hidden state"
+        },
+        {
+          "id": "b",
+          "text": "Cosine similarity and Euclidean distance"
+        },
+        {
+          "id": "c",
+          "text": "Top-p and temperature"
+        },
+        {
+          "id": "d",
+          "text": "Sum of per-step BiLSTM emission scores P_{t, y_t} plus sum of CRF transition scores A_{y_t, y_{t+1}}"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "The CRF combines token-level emission scores from the BiLSTM with learned tag-transition scores across adjacent steps."
     },
     {
@@ -114,12 +226,26 @@
       "type": "single",
       "text": "How does a BiLSTM-CRF enforce that 'O -> I-PER' is never decoded?",
       "options": [
-        { "id": "a", "text": "By assigning a large negative penalty (e.g., -10,000) to illegal transitions in the transition matrix and decoding with Viterbi" },
-        { "id": "b", "text": "By deleting all 'O' tokens" },
-        { "id": "c", "text": "By running Top-p sampling" },
-        { "id": "d", "text": "By using BatchNorm" }
+        {
+          "id": "a",
+          "text": "By assigning a large negative penalty (e.g., -10,000) to illegal transitions in the transition matrix and decoding with Viterbi"
+        },
+        {
+          "id": "b",
+          "text": "By deleting all 'O' tokens"
+        },
+        {
+          "id": "c",
+          "text": "By running Top-p sampling"
+        },
+        {
+          "id": "d",
+          "text": "By using BatchNorm"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Viterbi maximizes total path score over the trellis, so illegal transitions with -10^4 scores are never chosen on valid paths."
     },
     {
@@ -127,12 +253,26 @@
       "type": "single",
       "text": "What is the time complexity of Viterbi decoding for sequence length T and K tag classes?",
       "options": [
-        { "id": "a", "text": "O(K^T)" },
-        { "id": "b", "text": "O(T * K^2)" },
-        { "id": "c", "text": "O(T^2 * K)" },
-        { "id": "d", "text": "O(T)" }
+        {
+          "id": "a",
+          "text": "O(K^T)"
+        },
+        {
+          "id": "b",
+          "text": "O(T * K^2)"
+        },
+        {
+          "id": "c",
+          "text": "O(T^2 * K)"
+        },
+        {
+          "id": "d",
+          "text": "O(T)"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "b"
+      ],
       "explanation": "Dynamic programming avoids enumerating all K^T paths, evaluating K x K transitions at each of the T steps in O(T * K^2)."
     },
     {
@@ -140,12 +280,26 @@
       "type": "single",
       "text": "What does the CRF forward algorithm compute during training?",
       "options": [
-        { "id": "a", "text": "The log partition function log Z(X) = log sum_{y'} exp(Score(X, y')) across all possible tag paths" },
-        { "id": "b", "text": "The Top-k character probabilities" },
-        { "id": "c", "text": "The perplexity of the encoder" },
-        { "id": "d", "text": "The subword n-grams" }
+        {
+          "id": "a",
+          "text": "The perplexity of the encoder"
+        },
+        {
+          "id": "b",
+          "text": "The subword n-grams"
+        },
+        {
+          "id": "c",
+          "text": "The log partition function log Z(X) = log sum_{y'} exp(Score(X, y')) across all possible tag paths"
+        },
+        {
+          "id": "d",
+          "text": "The Top-k character probabilities"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "c"
+      ],
       "explanation": "Exact CRF negative log-likelihood is log Z(X) - Score(X, y*), computed in log-sum-exp space in O(T * K^2)."
     },
     {
@@ -153,10 +307,18 @@
       "type": "truefalse",
       "text": "A BiLSTM-CRF is strictly a causal streaming model that emits tags before seeing future words in the sentence.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["false"],
+      "answer": [
+        "false"
+      ],
       "explanation": "Both the backward LSTM pass and Viterbi backtracking require the full sentence (or chunk) up to step T."
     },
     {
@@ -164,12 +326,26 @@
       "type": "single",
       "text": "In which domain is a character/byte-level model often preferred over BPE subword tokenization?",
       "options": [
-        { "id": "a", "text": "Noisy logs, malware shellcode, DNA genomics, or arbitrary code with infinite/unseen symbols" },
-        { "id": "b", "text": "Only 10-word English sentiment" },
-        { "id": "c", "text": "Image classification" },
-        { "id": "d", "text": "Never; BPE is strictly better everywhere" }
+        {
+          "id": "a",
+          "text": "Only 10-word English sentiment"
+        },
+        {
+          "id": "b",
+          "text": "Image classification"
+        },
+        {
+          "id": "c",
+          "text": "Never; BPE is strictly better everywhere"
+        },
+        {
+          "id": "d",
+          "text": "Noisy logs, malware shellcode, DNA genomics, or arbitrary code with infinite/unseen symbols"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "d"
+      ],
       "explanation": "Byte/char models handle arbitrary alphabets, typos, and binary/genomic sequences without vocabulary fragmentation."
     },
     {
@@ -177,10 +353,18 @@
       "type": "truefalse",
       "text": "In a Char-LM trained with Truncated BPTT, calling hidden.detach() between chunks is required to prevent unbounded VRAM growth.",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["true"],
+      "answer": [
+        "true"
+      ],
       "explanation": "Detaching hidden states severs the autograd graph at chunk boundaries while preserving forward state continuity."
     },
     {
@@ -188,12 +372,26 @@
       "type": "single",
       "text": "In BIO tagging, which tag sequence is valid for a two-word person name 'Ada Lovelace'?",
       "options": [
-        { "id": "a", "text": "I-PER, I-PER" },
-        { "id": "b", "text": "B-PER, I-PER" },
-        { "id": "c", "text": "O, I-PER" },
-        { "id": "d", "text": "B-PER, B-LOC" }
+        {
+          "id": "a",
+          "text": "B-PER, I-PER"
+        },
+        {
+          "id": "b",
+          "text": "O, I-PER"
+        },
+        {
+          "id": "c",
+          "text": "B-PER, B-LOC"
+        },
+        {
+          "id": "d",
+          "text": "I-PER, I-PER"
+        }
       ],
-      "answer": ["b"],
+      "answer": [
+        "a"
+      ],
       "explanation": "Every entity span starts with B-<TYPE> and continues with I-<TYPE>."
     },
     {
@@ -201,12 +399,26 @@
       "type": "single",
       "text": "In the Top-p (0.9) snippet with sorted probabilities, why does renormalization divide kept probabilities by their sum?",
       "options": [
-        { "id": "a", "text": "So the truncated nucleus probabilities sum to exactly 1.0 before categorical sampling" },
-        { "id": "b", "text": "To make them sum to 0.9" },
-        { "id": "c", "text": "To compute perplexity" },
-        { "id": "d", "text": "To enforce BIO transitions" }
+        {
+          "id": "a",
+          "text": "To enforce BIO transitions"
+        },
+        {
+          "id": "b",
+          "text": "So the truncated nucleus probabilities sum to exactly 1.0 before categorical sampling"
+        },
+        {
+          "id": "c",
+          "text": "To make them sum to 0.9"
+        },
+        {
+          "id": "d",
+          "text": "To compute perplexity"
+        }
       ],
-      "answer": ["a"],
+      "answer": [
+        "b"
+      ],
       "explanation": "After dropping tail tokens outside the nucleus, dividing by the kept sum restores a valid probability distribution."
     }
   ]
