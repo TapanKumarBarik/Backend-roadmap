@@ -26,8 +26,6 @@ After this lecture you will be able to:
 > [!key]
 > Shift every rolling/expanding window before aggregating, pair $\sin$ and $\cos$ for cyclical continuity in linear/neural models, and fit TF-IDF vocabularies strictly on training splits.
 
-<!-- play: ml-feature-leakage-lab -->
-
 ---
 
 ## Why This Matters, and a Constructed Production Incident

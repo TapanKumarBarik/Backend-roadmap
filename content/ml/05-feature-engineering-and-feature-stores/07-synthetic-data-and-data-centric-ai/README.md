@@ -26,8 +26,6 @@ After this lecture you will be able to:
 > [!key]
 > Fix the data before tuning the model: oversample strictly inside CV training folds, audit noisy labels with class-calibrated Confident Learning, and enforce $(\epsilon, \delta)$-DP + DCR gates on any synthetic tabular release.
 
-<!-- play: ml-feature-leakage-lab -->
-
 ---
 
 ## Why This Matters

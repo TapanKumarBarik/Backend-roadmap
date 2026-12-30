@@ -26,8 +26,6 @@ After this lecture you will be able to:
 > [!key]
 > Treat missingness as a first-class feature: fit imputers strictly inside training folds, emit explicit `MissingIndicator` flags for non-tree or MNAR-prone features, and match imputation complexity to your online serving SLA.
 
-<!-- play: ml-feature-leakage-lab -->
-
 ---
 
 ## Why This Matters, and a Constructed Production Incident

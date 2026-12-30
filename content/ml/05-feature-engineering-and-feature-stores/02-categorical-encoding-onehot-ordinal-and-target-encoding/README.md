@@ -26,8 +26,6 @@ After this lecture you will be able to:
 > [!key]
 > Never let a row's own label enter its encoded feature: use OOF folds + Empirical Bayes smoothing for batch target encoding, ordered permutations for CatBoost, and signed hashing for unbounded streaming vocabularies.
 
-<!-- play: ml-feature-leakage-lab -->
-
 ---
 
 ## Why This Matters, and a Constructed Production Incident

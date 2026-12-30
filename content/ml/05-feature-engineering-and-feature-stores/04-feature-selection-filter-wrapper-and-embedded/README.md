@@ -26,7 +26,7 @@ After this lecture you will be able to:
 > [!key]
 > Prune in stages—fast variance/collinearity clustering, then non-linear MI or surrogate TreeSHAP/PFI—and always nest feature selection strictly inside cross-validation folds.
 
-<!-- play: ml-feature-leakage-lab -->
+<!-- play: leak-lab -->
 
 ---
 

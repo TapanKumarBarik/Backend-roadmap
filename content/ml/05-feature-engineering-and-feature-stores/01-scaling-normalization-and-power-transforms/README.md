@@ -26,8 +26,6 @@ After this lecture you will be able to:
 > [!key]
 > Match your scaler to both the model family and the tail behavior of the feature: trees need no scaling, linear/neural models need well-conditioned or outlier-robust transforms, and unbounded streaming features should never use clipped `MinMaxScaler`.
 
-<!-- play: ml-feature-leakage-lab -->
-
 ---
 
 ## Why This Matters, and a Constructed Production Incident

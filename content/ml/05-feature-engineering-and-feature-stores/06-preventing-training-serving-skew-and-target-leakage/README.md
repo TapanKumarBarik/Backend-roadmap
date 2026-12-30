@@ -26,7 +26,7 @@ After this lecture you will be able to:
 > [!key]
 > Never reconstruct training features with retroactive joins or dual codebases: enforce $t_{\text{feature}} \le t_{\text{decision}}$ in historical tables, log live serving vectors, and gate deployments on univariate/PSI audits.
 
-<!-- play: ml-feature-leakage-lab -->
+<!-- play: leak-lab -->
 
 ---
 

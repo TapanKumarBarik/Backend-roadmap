@@ -26,7 +26,7 @@ After this lecture you will be able to:
 > [!key]
 > Combine Point-in-Time multi-entity joins, a hermetic serialized Scikit-learn `Pipeline`, a sharded Redis online store, and automated parity checks to guarantee zero leakage and zero skew at scale.
 
-<!-- play: ml-feature-leakage-lab -->
+<!-- play: leak-lab -->
 
 ---
 

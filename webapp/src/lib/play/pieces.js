@@ -325,7 +325,6 @@ export const PIECES = {
   'genai-utf8-stream': () => import('./widgets/genaiUtfStream.js'),
   'ml-tree-split-lab': () => import('./widgets/mlTreeSplitLab.js'),
   'ml-gbdt-residual-lab': () => import('./widgets/mlGbdtResidualLab.js'),
-  'ml-feature-leakage-lab': () => import('./widgets/mlFeatureLeakageLab.js'),
   'ml-kmeans-lab': () => import('./widgets/mlKmeansLab.js'),
   'ml-ts-split-lab': () => import('./widgets/mlTsSplitLab.js'),
   'ml-recsys-ndcg-lab': () => import('./widgets/mlRecsysNdcgLab.js'),

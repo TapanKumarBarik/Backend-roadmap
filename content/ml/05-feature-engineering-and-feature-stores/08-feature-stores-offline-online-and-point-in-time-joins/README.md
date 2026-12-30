@@ -26,8 +26,6 @@ After this lecture you will be able to:
 > [!key]
 > Centralize feature definitions in a declarative registry, enforce Point-in-Time ASOF joins with explicit TTLs for training, and serve soft-TTL-checked state from a `noeviction` online store.
 
-<!-- play: ml-feature-leakage-lab -->
-
 ---
 
 ## Why This Matters
