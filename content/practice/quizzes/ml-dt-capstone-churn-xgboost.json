@@ -3,209 +3,498 @@
   "topic": "ml",
   "difficulty": "advanced",
   "module": "ml/04-decision-trees-and-gradient-boosting/10-capstone-churn-prediction-with-xgboost-and-shap/README.md",
-  "description": "Point-in-time temporal feature windows, leak-free Optuna+XGBoost pipelines, Platt/Isotonic calibration, asymmetric dollar utility thresholding, Sleeping Dogs, and CRM SHAP playbooks.",
+  "description": "The churn assignment: a leaked column measured, four partitions and their jobs, calibration and scale_pos_weight, a threshold from a payoff table and its dollars on test, SHAP action cards, sleeping dogs and point-in-time features.",
   "questions": [
     {
       "id": "q1",
       "type": "single",
-      "text": "In the $2.4M retention budget burn post-mortem, what caused the churn model to achieve near-perfect offline AUC while failing to save customers in production?",
+      "text": "In the churn capstone, adding the column cancel_page_views_30d raised validation ROC-AUC from 0.820 to 0.912. Scored as on the score date, with that column at 0, the same model reached 0.809. What does this show?",
       "options": [
-        { "id": "a", "text": "Temporal/target leakage from post-intent features (such as cancellation support tickets) plus a naive 0.5 threshold that discounted customers who had already decided to leave or never intended to" },
-        { "id": "b", "text": "Using XGBoost instead of a single decision stump" },
-        { "id": "c", "text": "Calibrating probabilities with Platt scaling" },
-        { "id": "d", "text": "Using TreeSHAP in the CRM workflow" }
+        {
+          "id": "a",
+          "text": "The column is a leak: it is counted in the outcome window, so the offline gain disappears when the model is used"
+        },
+        {
+          "id": "b",
+          "text": "The column is a strong real signal and the drop on the score date is noise"
+        },
+        {
+          "id": "c",
+          "text": "The model overfits and needs more trees"
+        },
+        {
+          "id": "d",
+          "text": "The validation partition is too small to measure the difference"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Post-intent features leak the churn outcome without giving proactive lead time, and naive thresholding ignores asymmetric retention economics."
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page views are counted in the 30 days after the score date, so they are written by the decision to leave. The honest model scored 0.807 on the same test accounts, so the 0.10 offline gain was not real. It is not noise (b: the gap is large and the column holds 64% of the model's total gain), not overfitting (c: more trees would not remove a leak) and not a sample-size problem (d: the same gap appears on test)."
     },
     {
       "id": "q2",
       "type": "single",
-      "text": "How do you engineer leak-free features for a subscription churn model with observation cutoff t_obs and prediction horizon H?",
+      "text": "Which rule decides whether a column may be a feature of a churn model that is scored on date S?",
       "options": [
-        { "id": "a", "text": "Compute all behavioral features strictly from events <= t_obs and define the churn label strictly within (t_obs, t_obs + H]" },
-        { "id": "b", "text": "Use random 80/20 row splitting across all historical months" },
-        { "id": "c", "text": "Include features from t_obs + H/2 to improve recall" },
-        { "id": "d", "text": "Drop all behavioral time-series features" }
+        {
+          "id": "a",
+          "text": "Its value could have been computed from events before S, so it is known when the model is used"
+        },
+        {
+          "id": "b",
+          "text": "It correlates strongly with the churn label"
+        },
+        {
+          "id": "c",
+          "text": "It has no missing values"
+        },
+        {
+          "id": "d",
+          "text": "It is numeric rather than categorical"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Strict point-in-time cutoffs ensure zero future information leaks into feature windows."
+      "answer": [
+        "a"
+      ],
+      "explanation": "A feature must exist at scoring time. A strong correlation with the label (b) is the symptom of a leak, not a licence to use the column; missing values (c) are handled by the model or an imputer, and type (d) only decides the encoding."
     },
     {
       "id": "q3",
-      "type": "single",
-      "text": "Why is probability calibration (Platt Scaling or Isotonic Regression) required before optimizing a dollar-utility decision threshold?",
+      "type": "truefalse",
+      "text": "A threshold above 0.50 is the safer choice for a churn campaign, because it contacts fewer accounts.",
       "options": [
-        { "id": "a", "text": "Regularized GBDTs optimize ranking/log-loss under shrinkage and class weights, often distorting raw probability magnitudes needed for expected monetary value calculations" },
-        { "id": "b", "text": "Calibration increases ROC-AUC from 0.70 to 0.99" },
-        { "id": "c", "text": "XGBoost outputs negative numbers instead of probabilities" },
-        { "id": "d", "text": "Calibration eliminates the need for a validation set" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Expected dollar value p_hat * (SaveRate * LTV) - Cost requires p_hat to match true empirical churn frequencies."
+      "answer": [
+        "false"
+      ],
+      "explanation": "A threshold is safe when it matches the costs. With a contact cost of $400 and an expected save worth $4,000, accounts down to 0.10 are worth contacting. On the 1,200 test accounts 0.50 contacted 80 accounts and earned $156,000, while 0.09 contacted 610 and earned $404,000."
     },
     {
       "id": "q4",
       "type": "single",
-      "text": "Which metric directly measures both probability calibration and refinement (accuracy of predicted probabilities)?",
+      "text": "A saved account is worth $10,000, a contact costs $400 and a contacted churner stays with probability 0.40. For calibrated probabilities, at what churn probability does contacting an account break even?",
       "options": [
-        { "id": "a", "text": "Brier Score: (1/N) * sum((p_hat_i - y_i)^2)" },
-        { "id": "b", "text": "ROC-AUC" },
-        { "id": "c", "text": "Gini Impurity" },
-        { "id": "d", "text": "F1 Score at threshold 0.5" }
+        {
+          "id": "a",
+          "text": "0.10"
+        },
+        {
+          "id": "b",
+          "text": "0.04"
+        },
+        {
+          "id": "c",
+          "text": "0.40"
+        },
+        {
+          "id": "d",
+          "text": "0.50"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "ROC-AUC is rank-invariant and blind to calibration, whereas Brier Score penalizes squared error between predicted probabilities and binary outcomes."
+      "answer": [
+        "a"
+      ],
+      "explanation": "The expected gain of a contact is p x 0.40 x 10,000 - 400, which is zero at p = 400 / 4,000 = 0.10. 0.04 divides the cost by the value and forgets the save rate; 0.40 is the save rate itself; 0.50 is a default that ignores the payoffs."
     },
     {
       "id": "q5",
       "type": "single",
-      "text": "Why must a Platt Scaler or Isotonic Regressor NEVER be fit on the same training data used to train the XGBoost model?",
+      "text": "The contact cost doubles to $800 while the lifetime value (10,000) and the save rate (0.40) stay the same. What is the new break-even threshold?",
       "options": [
-        { "id": "a", "text": "XGBoost's in-sample predictions are overconfident (pushed toward 0 and 1), so fitting a calibrator on them fails to fix out-of-sample miscalibration" },
-        { "id": "b", "text": "Scikit-learn raises a RuntimeError if the same array is passed" },
-        { "id": "c", "text": "It doubles the inference latency of XGBoost" },
-        { "id": "d", "text": "It turns binary labels into continuous targets" }
+        {
+          "id": "a",
+          "text": "0.20"
+        },
+        {
+          "id": "b",
+          "text": "0.10"
+        },
+        {
+          "id": "c",
+          "text": "0.05"
+        },
+        {
+          "id": "d",
+          "text": "0.40"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Calibration must be fit on a held-out calibration split or out-of-fold predictions."
+      "answer": [
+        "a"
+      ],
+      "explanation": "The threshold is proportional to the cost: 800 / (0.40 x 10,000) = 0.20. It stays at 0.10 only if the cost does not move (b), falls if the cost falls (c), and 0.40 is the save rate, not a threshold (d)."
     },
     {
       "id": "q6",
       "type": "single",
-      "text": "When is Platt Scaling (sigmoid) preferred over Isotonic Regression for probability calibration?",
+      "text": "At some threshold 40 accounts are contacted and 12 of them are churners. A true positive adds $3,600 and a false positive costs $400. How many dollars does the campaign add?",
       "options": [
-        { "id": "a", "text": "When the calibration dataset is small (<1,000 samples) because Isotonic Regression is non-parametric and overfits small samples" },
-        { "id": "b", "text": "Only when the model is a Random Forest" },
-        { "id": "c", "text": "When probabilities are already perfectly calibrated" },
-        { "id": "d", "text": "When features have missing values" }
+        {
+          "id": "a",
+          "text": "$32,000"
+        },
+        {
+          "id": "b",
+          "text": "$43,200"
+        },
+        {
+          "id": "c",
+          "text": "$48,000"
+        },
+        {
+          "id": "d",
+          "text": "$11,200"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Platt scaling fits only 2 logistic parameters, avoiding the staircase overfitting of Isotonic Regression on small calibration sets."
+      "answer": [
+        "a"
+      ],
+      "explanation": "12 x 3,600 = 43,200 from the churners, minus 28 x 400 = 11,200 for the wasted contacts, gives 32,000. $43,200 forgets the wasted contacts, $48,000 forgets all contact costs, and $11,200 is only the cost of the wasted contacts."
     },
     {
       "id": "q7",
       "type": "single",
-      "text": "How should the optimal intervention threshold tau* be selected in an enterprise churn engine?",
+      "text": "Why does setting scale_pos_weight to negatives over positives hurt a churn model that feeds a dollar-utility rule?",
       "options": [
-        { "id": "a", "text": "By sweeping tau in (0, 1) on a validation set and selecting the cutoff maximizing Net Expected Dollar Utility given LTV, save rate, and intervention cost" },
-        { "id": "b", "text": "By always fixing tau = 0.5" },
-        { "id": "c", "text": "By setting tau = 0.01 to maximize Recall" },
-        { "id": "d", "text": "By choosing tau equal to the global churn rate" }
+        {
+          "id": "a",
+          "text": "It moves the scores up so they stop estimating frequencies (mean 0.398 against a churn rate of 0.153) while the ranking barely changes"
+        },
+        {
+          "id": "b",
+          "text": "It cuts ROC-AUC roughly in half"
+        },
+        {
+          "id": "c",
+          "text": "It makes the test partition unnecessary"
+        },
+        {
+          "id": "d",
+          "text": "It makes XGBoost ignore the minority class"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Asymmetric costs (losing LTV vs. paying a discount/CSM cost) mean the profit-maximizing cutoff is rarely 0.5."
+      "answer": [
+        "a"
+      ],
+      "explanation": "ROC-AUC went from 0.813 to 0.809, so the ranking survives (b is false), but the ECE went to 0.2448. The weight does the opposite of ignoring the minority class (d), and no setting removes the need for a test partition (c). Platt scaling on the calibration partition brought the ECE back to 0.0119."
     },
     {
       "id": "q8",
       "type": "single",
-      "text": "What is the 'Sleeping Dogs' trap in customer retention campaigns?",
+      "text": "On which data should the Platt calibrator of the reference solution be fitted?",
       "options": [
-        { "id": "a", "text": "Targeting customers whose churn probability actually increases when contacted (negative treatment uplift), causing self-inflicted churn" },
-        { "id": "b", "text": "Customers who never log in for 365 days" },
-        { "id": "c", "text": "Setting max_depth too small in XGBoost" },
-        { "id": "d", "text": "Using PR-AUC instead of ROC-AUC" }
+        {
+          "id": "a",
+          "text": "A calibration partition the model never saw, with the model frozen"
+        },
+        {
+          "id": "b",
+          "text": "The training rows, since the model is best known there"
+        },
+        {
+          "id": "c",
+          "text": "The test partition, so that it matches the final data"
+        },
+        {
+          "id": "d",
+          "text": "Any partition, as long as the same rows are also used to train the model"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "High churn risk does not guarantee positive intervention uplift; contacting dormant or sensitive accounts can trigger cancellations."
+      "answer": [
+        "a"
+      ],
+      "explanation": "The model's scores on rows it has seen are not what its scores on new accounts look like, so a calibrator fitted there learns the wrong correction (b). Using the test partition (c) spends the one honest evaluation, and sharing rows with training (d) is the same mistake as (b)."
     },
     {
       "id": "q9",
-      "type": "truefalse",
-      "text": "A model with ROC-AUC = 0.92 can still have a poor Brier Score and lose money under expected-value thresholding if its probabilities are uncalibrated.",
+      "type": "multiple",
+      "text": "Which two jobs does the validation partition have in the reference solution?",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "a",
+          "text": "Early stopping, which picks the number of trees"
+        },
+        {
+          "id": "b",
+          "text": "Choosing the dollar-utility threshold"
+        },
+        {
+          "id": "c",
+          "text": "Fitting the Platt calibrator"
+        },
+        {
+          "id": "d",
+          "text": "The single final report of the lesson"
+        }
       ],
-      "answer": ["true"],
-      "explanation": "ROC-AUC only evaluates ranking order, not whether predicted probabilities match true empirical event rates."
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "Validation is used for early stopping and for the threshold. The calibrator has its own 900 rows (c) so that it is fitted on data that influenced neither the trees nor the threshold, and the final report is the test partition's only job (d)."
     },
     {
       "id": "q10",
-      "type": "single",
-      "text": "Why should local SHAP explanations sent to Customer Success Managers (CSMs) filter out immutable features (like account_age or region) when choosing an intervention?",
+      "type": "truefalse",
+      "text": "In the reference run, calibrating the plain (unweighted) model changed its Brier score by only a hair, so the step was a check, not a large gain.",
       "options": [
-        { "id": "a", "text": "Immutable attributes cannot be acted upon by a CSM, whereas mutable behavioral drivers (like login_velocity_30d drop) map directly to concrete retention playbooks" },
-        { "id": "b", "text": "Immutable features have invalid SHAP values" },
-        { "id": "c", "text": "TreeSHAP cannot compute values for immutable features" },
-        { "id": "d", "text": "Filtering immutable features increases ROC-AUC" }
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Actionability requires routing CSMs to modifiable behavioral drivers rather than static firmographics."
+      "answer": [
+        "true"
+      ],
+      "explanation": "The Brier score was 0.1034 before and after Platt scaling, and the ECE moved from 0.0195 to 0.0122: the plain model was nearly calibrated already. The same step took the over-weighted model's ECE from 0.2448 to 0.0119, which is why the check is worth its partition."
     },
     {
       "id": "q11",
       "type": "single",
-      "text": "Why is PR-AUC (Average Precision) often more informative than ROC-AUC on a 3% monthly churn dataset?",
+      "text": "A deep, over-weighted model is calibrated with a calibrator fitted on its own training rows. What does the lesson measure on validation plus test?",
       "options": [
-        { "id": "a", "text": "PR-AUC focuses directly on Precision vs Recall of the rare 3% churners without being diluted by the 97% non-churning majority" },
-        { "id": "b", "text": "ROC-AUC is undefined when churn rate is below 10%" },
-        { "id": "c", "text": "PR-AUC automatically calibrates probabilities" },
-        { "id": "d", "text": "ROC-AUC ignores true positives" }
+        {
+          "id": "a",
+          "text": "An ECE of 0.1343, worse than the 0.1069 of the uncalibrated model"
+        },
+        {
+          "id": "b",
+          "text": "An ECE near 0.01, the same as with a calibration partition"
+        },
+        {
+          "id": "c",
+          "text": "A ROC-AUC of 0.5, because the scores are flattened"
+        },
+        {
+          "id": "d",
+          "text": "Exactly the same probabilities as the uncalibrated model"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "With large negative counts, FPR stays small even with many false alarms; PR-AUC immediately exposes precision collapse."
+      "answer": [
+        "a"
+      ],
+      "explanation": "The calibrator learns the model's in-sample overconfidence and pushes the mean probability down to 0.102 against a rate of 0.153. Fitted on the calibration rows the same model has an ECE of 0.0131 (b is what the right partition gives). A monotone calibrator keeps the ranking, so ROC-AUC does not fall to 0.5 (c), and it does change the numbers (d)."
     },
     {
       "id": "q12",
       "type": "single",
-      "text": "If an account has LTV = $10,000, a retention offer costs C = $500, and the offer succeeds with probability s = 0.40 when the account would otherwise churn, what is the breakeven churn probability p*?",
+      "text": "The threshold chosen on validation is 0.09 and the theory says 0.10. On the test accounts they earn $404,000 and $398,800. How should you read the difference?",
       "options": [
-        { "id": "a", "text": "p* = 500 / (0.40 * 10,000) = 0.125 (12.5%)" },
-        { "id": "b", "text": "p* = 0.50 (50%)" },
-        { "id": "c", "text": "p* = 500 / 10,000 = 0.05 (5%)" },
-        { "id": "d", "text": "p* = 0.40 (40%)" }
+        {
+          "id": "a",
+          "text": "It is 1.3%, within the noise of a plateau, and both are far above 0.50 ($156,000)"
+        },
+        {
+          "id": "b",
+          "text": "It proves that 0.09 is the true optimum"
+        },
+        {
+          "id": "c",
+          "text": "It shows the theory is wrong"
+        },
+        {
+          "id": "d",
+          "text": "It means the threshold should have been chosen on the test accounts"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Expected savings p * s * LTV exceeds cost C when p > C / (s * LTV) = 500 / 4,000 = 0.125."
+      "answer": [
+        "a"
+      ],
+      "explanation": "For calibrated probabilities the accounts near the threshold have an expected gain near zero, so the curve is flat there. One grid step (0.01) cannot be called better. Choosing on the test partition (d) would make the final number optimistic."
     },
     {
       "id": "q13",
-      "type": "truefalse",
-      "text": "In a temporal churn pipeline, using TimeSeriesSplit (or expanding-window forward splits) prevents future behavioral trends from leaking into past validation folds.",
+      "type": "single",
+      "text": "At 0.50 the team contacts 80 accounts and reaches 47 of 184 churners; at 0.09 it contacts 610 and reaches 162. Why does the larger campaign earn more?",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "a",
+          "text": "Every extra contact on an account with p of at least 0.09 has an expected gain of about zero or more, and the extra 530 contacts add $248,000 net"
+        },
+        {
+          "id": "b",
+          "text": "Contacting more accounts is always better"
+        },
+        {
+          "id": "c",
+          "text": "The 0.50 model is miscalibrated and the 0.09 model is not"
+        },
+        {
+          "id": "d",
+          "text": "All the extra accounts are churners"
+        }
       ],
-      "answer": ["true"],
-      "explanation": "Forward-in-time splits mirror real deployment where past cohorts predict future cohorts."
+      "answer": [
+        "a"
+      ],
+      "explanation": "The extra contacts reach 115 more churners (162 against 47) at $3,600 each and waste 415 contacts at $400 each: the net gain is 404,000 - 156,000 = $248,000. It is not true that more is always better (b: contacting everybody earned $256,000, less than 0.09), both thresholds use the same calibrated probabilities (c), and most extra accounts are stayers (d)."
     },
     {
       "id": "q14",
       "type": "single",
-      "text": "What is the purpose of adding a buffer gap (e.g., 7 days) between the feature window end t_obs and the churn label window start?",
+      "text": "What do the SHAP values of one account in action_card add up to?",
       "options": [
-        { "id": "a", "text": "To ensure operational lead time for CRM outreach and prevent boundary events from leaking immediate cancellation signals" },
-        { "id": "b", "text": "To reduce the number of trees in XGBoost" },
-        { "id": "c", "text": "To convert Platt scaling into Isotonic Regression" },
-        { "id": "d", "text": "To increase training set size" }
+        {
+          "id": "a",
+          "text": "The model's raw output in log-odds, once the baseline is added"
+        },
+        {
+          "id": "b",
+          "text": "The calibrated churn probability"
+        },
+        {
+          "id": "c",
+          "text": "The change in churn caused by contacting the account"
+        },
+        {
+          "id": "d",
+          "text": "Zero, because positive and negative values cancel"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "An actionability buffer guarantees predictions arrive early enough for a human or automated campaign to intervene."
+      "answer": [
+        "a"
+      ],
+      "explanation": "Baseline -1.7096 plus 3.3872 gives 1.6776 log-odds, a raw probability of 0.8426. The card shows 0.8678 because the calibrator sits on top of the raw model (b). SHAP describes the model, not the effect of a contact (c), and the values do not cancel to zero (d)."
     },
     {
       "id": "q15",
-      "type": "single",
-      "text": "When using scale_pos_weight in XGBoost for imbalanced churn data, what happens to the predicted probabilities?",
+      "type": "multiple",
+      "text": "Which two features may appear as drivers on the reference solution's action card?",
       "options": [
-        { "id": "a", "text": "They shift upward toward the reweighted pseudo-prior and MUST be recalibrated back to the true population churn rate before dollar-utility thresholding" },
-        { "id": "b", "text": "They become perfectly calibrated automatically" },
-        { "id": "c", "text": "They are clamped between 0 and 0.1" },
-        { "id": "d", "text": "They become invariant to threshold changes" }
+        {
+          "id": "a",
+          "text": "login_change_pct"
+        },
+        {
+          "id": "b",
+          "text": "open_tickets"
+        },
+        {
+          "id": "c",
+          "text": "tenure_months"
+        },
+        {
+          "id": "d",
+          "text": "last_nps"
+        }
       ],
-      "answer": ["a"],
-      "explanation": "Upweighting positives shifts log-odds by ln(scale_pos_weight), inflating raw probabilities above true base rates."
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "A customer-success team can act on a drop in logins (usage review) and on unresolved tickets (escalation). Tenure cannot be changed (c), and the survey score is a measurement, not a lever (d)."
     },
     {
       "id": "q16",
-      "type": "truefalse",
-      "text": "Deploying an enterprise churn model without monitoring feature drift and calibration drift over time can cause the dollar-utility threshold tau* to silently misallocate retention budget.",
+      "type": "single",
+      "text": "What is a sleeping dog in a retention campaign?",
       "options": [
-        { "id": "true", "text": "True" },
-        { "id": "false", "text": "False" }
+        {
+          "id": "a",
+          "text": "A customer who stays when left alone but cancels when contacted"
+        },
+        {
+          "id": "b",
+          "text": "A customer who cancels whether or not it is contacted"
+        },
+        {
+          "id": "c",
+          "text": "A customer who cancels unless it is contacted"
+        },
+        {
+          "id": "d",
+          "text": "A customer who stays whether or not it is contacted"
+        }
       ],
-      "answer": ["true"],
-      "explanation": "Macroeconomic shifts or product changes alter base churn rates and feature distributions, requiring ongoing calibration and utility monitoring."
+      "answer": [
+        "a"
+      ],
+      "explanation": "This is the definition used in the uplift-modelling literature (Gutierrez and Gerardy, 2017). (b) is a lost cause, (c) a persuadable, (d) a sure thing. Only persuadables pay back a contact, and a churn model cannot tell the four apart."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "A churn model's probability of leaving is enough to decide whom to contact, because the accounts with the highest risk always gain the most from a contact.",
+      "options": [
+        {
+          "id": "true",
+          "text": "True"
+        },
+        {
+          "id": "false",
+          "text": "False"
+        }
+      ],
+      "answer": [
+        "false"
+      ],
+      "explanation": "Risk is not uplift. A lost cause has high risk and no payback; a sleeping dog has high risk and a negative one. The threshold rule of this lesson holds only if a contact saves the same share of churners for every account, which needs a randomised experiment to check."
+    },
+    {
+      "id": "q18",
+      "type": "single",
+      "text": "The team can contact 200 accounts a month, but 610 test accounts are above the threshold. What should you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rank by expected gain p x p_save x LTV - C and contact the top 200"
+        },
+        {
+          "id": "b",
+          "text": "Raise the threshold to 0.50 and contact whoever is left"
+        },
+        {
+          "id": "c",
+          "text": "Contact a random 200 of the 610"
+        },
+        {
+          "id": "d",
+          "text": "Lower the contact cost until all 610 fit"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With a capacity the problem becomes a ranking, and the accounts with the largest expected gain go first. A threshold of 0.50 contacts only 80 accounts and gives up most of the money (b), a random choice wastes the ranking (c), and the cost is a fact of the business, not a dial (d)."
+    },
+    {
+      "id": "q19",
+      "type": "single",
+      "text": "In the point-in-time SQL of the lesson, why is the upper bound written e.event_ts < s.score_date with a strict inequality?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An event at the score date itself is not yet known when the model runs, so it must not be counted"
+        },
+        {
+          "id": "b",
+          "text": "SQL does not allow <= in a join"
+        },
+        {
+          "id": "c",
+          "text": "It makes the query faster"
+        },
+        {
+          "id": "d",
+          "text": "It removes duplicate events"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The rule is that a feature uses only what was known before the score date. The query returned 3 logins for account A, not 4, because the login on 1 March is at the score date. The inequality has nothing to do with SQL syntax (b), speed (c) or duplicates (d)."
     }
   ]
 }
