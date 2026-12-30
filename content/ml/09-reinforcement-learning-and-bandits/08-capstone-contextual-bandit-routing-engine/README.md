@@ -167,10 +167,10 @@ Where:
 ## 3. Production Implementation: Full Capstone Routing Engine
 
 The following complete, runnable Python engine implements the end-to-end routing system:
-1. `HighThroughputContextualBandit`: Fast $\mathcal{O}(K \cdot d)$ inference with online $\mathcal{O}(d^2)$ Sherman-Morrison rank-1 updates.
+1. `ProductionContextualBandit`: Fast $\mathcal{O}(K \cdot d)$ inference with online $\mathcal{O}(d^2)$ Sherman-Morrison rank-1 updates.
 2. `DelayedAttributionBuffer`: Time-indexed sliding window handling delayed conversion arrivals and preventing false negatives. It stores each impression's **propensity** and guardrail mask at decision time, so converted and expired impressions are logged with the same truthful values.
-3. `SafetyGuardrailFilter`: Hard business rule enforcement (channel rate limits, fatigue caps, and cost ceilings).
-4. `DoublyRobustEvaluator`: Automated continuous offline policy evaluation.
+3. `SafetyGuardrailFilter`: Hard business rule enforcement (a rolling 24-hour fatigue cap per user; channel rate limits and cost ceilings are described but not implemented in this demo).
+4. `OfflineCounterfactualEvaluator`: Automated continuous offline policy evaluation.
 5. An automated simulation harness verifying sub-millisecond execution and delayed attribution accuracy, which logs the same traffic under two routers (pure LinUCB, and LinUCB with 20% uniform exploration) and compares each Doubly Robust estimate with the simulator's true value.
 
 ```python
@@ -186,6 +186,7 @@ over the allowed channels and logs the resulting mixture probability.
 """
 
 from __future__ import annotations
+import heapq
 import numpy as np
 import time
 from typing import Dict, Any, List, Tuple, Optional
@@ -195,34 +196,44 @@ class SafetyGuardrailFilter:
     """
     Production Safety and SLA Guardrail Filter.
     Enforces business constraints prior to serving bandit actions:
-    - User contact fatigue limits (max 3 messages per 24 hours).
+    - User contact fatigue limits: at most max_daily_contacts contacts inside a rolling window
+      (default 24 hours). Contacts older than the window stop counting.
     - Cost budgets per channel.
     - Blackout period restrictions.
     """
 
-    def __init__(self, channel_costs: np.ndarray, max_daily_contacts: int = 3) -> None:
+    def __init__(
+        self,
+        channel_costs: np.ndarray,
+        max_daily_contacts: int = 3,
+        window_seconds: float = 86_400.0,
+    ) -> None:
         self.channel_costs = channel_costs
         self.max_contacts = max_daily_contacts
-        # In-memory tracking of recent user contact counts
-        self.user_contact_counts: Dict[str, int] = {}
+        self.window_seconds = window_seconds
+        # In-memory tracking of recent contact timestamps per user
+        self.user_contact_times: Dict[str, List[float]] = {}
 
-    def get_allowed_action_mask(self, user_id: str) -> np.ndarray:
+    def get_allowed_action_mask(self, user_id: str, now: float = 0.0) -> np.ndarray:
         """Returns boolean mask where True indicates an eligible action."""
         num_channels = len(self.channel_costs)
         mask = np.ones(num_channels, dtype=bool)
 
+        # Rolling window: forget contacts older than window_seconds
+        recent = [t for t in self.user_contact_times.get(user_id, []) if now - t < self.window_seconds]
+        self.user_contact_times[user_id] = recent
+
         # Check fatigue: if user already received max contacts, force channel 0 (SUPPRESS)
-        current_contacts = self.user_contact_counts.get(user_id, 0)
-        if current_contacts >= self.max_contacts:
+        if len(recent) >= self.max_contacts:
             mask.fill(False)
             mask[0] = True  # Action 0 is strictly SILENT_SUPPRESS
 
         return mask
 
-    def record_action(self, user_id: str, action: int) -> None:
-        """Updates contact counts if action represents an active contact."""
+    def record_action(self, user_id: str, action: int, now: float = 0.0) -> None:
+        """Records the contact time if the action represents an active contact."""
         if action != 0:  # If not suppressed
-            self.user_contact_counts[user_id] = self.user_contact_counts.get(user_id, 0) + 1
+            self.user_contact_times.setdefault(user_id, []).append(now)
 
 
 class ProductionContextualBandit:
@@ -274,7 +285,9 @@ class ProductionContextualBandit:
             otherwise take the argmax. P(a) = epsilon/|allowed| + (1 - epsilon) * 1[a = argmax].
         """
         # Vectorized exploitation: X @ theta^T -> shape (K,)
-        expected_returns = np.dot(self.theta_hat, x) - self.costs
+        # theta_hat is learned from NET rewards (payoff - cost, see update_online), so it already
+        # estimates the net margin. Do not subtract self.costs again here (that would count cost twice).
+        expected_returns = np.dot(self.theta_hat, x)
 
         # Vectorized exploration: alpha * sqrt(x^T A_inv x)
         # Compute A_inv @ x for all arms in parallel via tensordot: shape (K, d)
@@ -306,6 +319,7 @@ class ProductionContextualBandit:
     def update_online(self, action: int, x: np.ndarray, net_reward: float) -> None:
         """
         Online Sherman-Morrison rank-1 update of A_inv[action].
+        net_reward is payoff minus dispatch cost; this is the only place cost enters the learner.
         Complexity: O(d^2) FLOPs.
         """
         self.action_counts[action] += 1
@@ -489,6 +503,15 @@ def simulate(epsilon: float, n_requests: int = 2_000, seed: int = 42, context_di
     bandit = ProductionContextualBandit(num_actions=4, feature_dim=context_dim, alpha=0.4, channel_costs=COSTS)
     attribution_buffer = DelayedAttributionBuffer(window_seconds=1800.0)  # 30-minute attribution window
     log = {"x": [], "a": [], "r": [], "p": [], "m": []}
+    in_flight: List[Tuple[float, str]] = []   # min-heap of (arrival time, impression id) of conversions
+
+    def deliver_due_conversions(now: float) -> None:
+        """A conversion reaches the learner only when the clock reaches its arrival time."""
+        while in_flight and in_flight[0][0] <= now:
+            arrival, imp = heapq.heappop(in_flight)
+            conversion = attribution_buffer.log_conversion(imp, 1.0, arrival)  # $1.00 purchase
+            if conversion is not None:
+                learn_and_log(conversion)
 
     def learn_and_log(event) -> None:
         arm, ctx, reward, propensity, allowed = event
@@ -502,35 +525,36 @@ def simulate(epsilon: float, n_requests: int = 2_000, seed: int = 42, context_di
     current_sim_time = 10_000.0
     for step in range(n_requests):
         current_sim_time += rng.uniform(1.0, 5.0)
+        deliver_due_conversions(current_sim_time)
         user_id = f"user_{rng.integers(0, 500)}"
         x_ctx = rng.standard_normal(context_dim)
         x_ctx /= np.linalg.norm(x_ctx)
 
         # 1. Routing: the propensity returned here is the probability the router really used
-        mask = guardrail.get_allowed_action_mask(user_id)
+        mask = guardrail.get_allowed_action_mask(user_id, current_sim_time)
         chosen_arm, propensity, _ = bandit.score_and_route(x_ctx, mask, epsilon=epsilon, rng=rng)
-        guardrail.record_action(user_id, chosen_arm)
+        guardrail.record_action(user_id, chosen_arm, current_sim_time)
 
         imp_id = f"imp_{step}"
         attribution_buffer.log_impression(
             imp_id, chosen_arm, x_ctx, COSTS[chosen_arm], current_sim_time, propensity, mask
         )
 
-        # 2. Conversion simulation (every conversion here arrives 10-600 s after the impression,
-        #    inside the 1,800 s window, so an expired impression really is a non-conversion)
+        # 2. Conversion simulation: a converting impression's purchase is scheduled 10-600 s ahead and
+        #    only reaches the learner when the clock gets there (deliver_due_conversions). Every
+        #    conversion lands inside the 1,800 s window, so an expired impression really is a non-conversion.
         if chosen_arm != 0 and rng.random() < TRUE_CONVERSION[chosen_arm]:
-            conv_time = current_sim_time + rng.uniform(10.0, 600.0)
-            event = attribution_buffer.log_conversion(imp_id, 1.0, conv_time)  # $1.00 purchase
-            if event is not None:
-                learn_and_log(event)
+            heapq.heappush(in_flight, (current_sim_time + rng.uniform(10.0, 600.0), imp_id))
 
         # 3. Periodically flush expired impressions without conversion
         if step % 200 == 0:
             for event in attribution_buffer.flush_expired(current_sim_time):
                 learn_and_log(event)
 
-    # 4. Close the books: wait out the window so EVERY impression gets a label. Evaluating only the
+    # 4. Close the books: deliver the conversions still in flight, then wait out the window so EVERY
+    #    impression gets a label. Evaluating only the
     #    impressions that happened to be flushed already would silently drop recent non-conversions.
+    deliver_due_conversions(float("inf"))
     for event in attribution_buffer.flush_expired(current_sim_time + 2 * attribution_buffer.window_seconds):
         learn_and_log(event)
 
@@ -588,23 +612,23 @@ if __name__ == "__main__":
 ```text
 # Output (numpy 2.6.0; the latency line varies from run to run, everything else is seeded):
 Benchmarking real-time scoring latency (Context dim: 16, Channels: 4)...
-Scoring Latency P50: 0.0492 ms | P99: 0.2006 ms (SLA < 10.0 ms PASS)
+Scoring Latency P50: 0.0192 ms | P99: 0.1182 ms (SLA < 10.0 ms PASS)
 
 === Logging policy: deterministic LinUCB (epsilon = 0.0) ===
-Logged decisions: 2000 of 2000 | channel counts [1151  317  288  244]
+Logged decisions: 2000 of 2000 | channel counts [1158  318  241  283]
 Logged propensity: min 1.000, max 1.000, rows with propensity < 1: 0.0%
 Doubly Robust estimate of expected net utility per dispatch vs the simulator's true value:
-  candidate LinUCB policy DR = +0.0149 +/- 0.0047 | true value = +0.1230 | target==logged on 41.5% of rows
-  always SMS (channel 3) DR = +0.0049 +/- 0.0065 | true value = +0.2059 | target==logged on 38.6% of rows
-  always PUSH (channel 1) DR = +0.0067 +/- 0.0044 | true value = +0.1096 | target==logged on 42.3% of rows
+  candidate LinUCB policy DR = -0.0151 +/- 0.0042 | true value = +0.1277 | target==logged on 39.9% of rows
+  always SMS (channel 3) DR = +0.0045 +/- 0.0053 | true value = +0.2026 | target==logged on 41.8% of rows
+  always PUSH (channel 1) DR = +0.0081 +/- 0.0046 | true value = +0.1078 | target==logged on 43.5% of rows
 
 === Logging policy: LinUCB + exploration (epsilon = 0.2) ===
-Logged decisions: 2000 of 2000 | channel counts [1091  311  235  363]
-Logged propensity: min 0.050, max 1.000, rows with propensity < 1: 60.6%
+Logged decisions: 2000 of 2000 | channel counts [1117  331  213  339]
+Logged propensity: min 0.050, max 1.000, rows with propensity < 1: 63.6%
 Doubly Robust estimate of expected net utility per dispatch vs the simulator's true value:
-  candidate LinUCB policy DR = +0.0811 +/- 0.0293 | true value = +0.1045 | target==logged on 53.1% of rows
-  always SMS (channel 3) DR = +0.2044 +/- 0.0425 | true value = +0.1695 | target==logged on 57.6% of rows
-  always PUSH (channel 1) DR = +0.0854 +/- 0.0269 | true value = +0.0902 | target==logged on 55.0% of rows
+  candidate LinUCB policy DR = +0.1124 +/- 0.0267 | true value = +0.1117 | target==logged on 54.0% of rows
+  always SMS (channel 3) DR = +0.1276 +/- 0.0317 | true value = +0.1782 | target==logged on 53.3% of rows
+  always PUSH (channel 1) DR = +0.0926 +/- 0.0252 | true value = +0.0948 | target==logged on 52.9% of rows
 ```
 
 ### What the logged propensity is, and what it can and cannot support
@@ -613,9 +637,10 @@ Doubly Robust estimate of expected net utility per dispatch vs the simulator's t
 
 What the run above shows:
 
-- **Deterministic logger (`epsilon = 0.0`).** Every logged propensity is `1.0`, so the doubly robust correction can only fire on rows where the target policy happens to pick the same channel as the logger (the "target==logged" column). Everywhere else the estimate is the direct model's guess, and here the direct model (a ridge fit without an intercept) is a poor one. The result is the worst kind of wrong: "always SMS" is estimated at $+0.0049 \pm 0.0065$ while its true value is $+0.2059$, and the small standard error says nothing about the missing support. Off-policy evaluation can only say something about a policy that differs from the logger on contexts where the logger had a non-zero chance of making the other choice.
-- **Exploring logger (`epsilon = 0.2`).** Every allowed channel has probability at least $0.05$ (here $\epsilon / 4$) in contexts with four allowed channels, so the importance weights $1/p$ are at most $20$ and the estimates for all three target policies fall within about one standard error of the true value (for example $+0.2044 \pm 0.0425$ against a truth of $+0.1695$ for "always SMS"). The price is wider error bars and a small amount of deliberately sub-optimal traffic.
+- **Deterministic logger (`epsilon = 0.0`).** Every logged propensity is `1.0`, so the doubly robust correction can only fire on rows where the target policy happens to pick the same channel as the logger (the "target==logged" column). Everywhere else the estimate is the direct model's guess, and here the direct model (a ridge fit without an intercept) is a poor one. The result is the worst kind of wrong: "always SMS" is estimated at $+0.0045 \pm 0.0053$ while its true value is $+0.2026$, the candidate LinUCB policy at $-0.0151 \pm 0.0042$ against a truth of $+0.1277$, and the small standard errors say nothing about the missing support. Off-policy evaluation can only say something about a policy that differs from the logger on contexts where the logger had a non-zero chance of making the other choice.
+- **Exploring logger (`epsilon = 0.2`).** Every allowed channel has probability at least $0.05$ (here $\epsilon / 4$) in contexts with four allowed channels, so the importance weights $1/p$ are at most $20$ and the estimates for all three target policies fall within about 1.6 standard errors of the true value or closer (for example $+0.1276 \pm 0.0317$ against a truth of $+0.1782$ for "always SMS", and $+0.1124 \pm 0.0267$ against $+0.1117$ for the candidate policy). The price is wider error bars and a small amount of deliberately sub-optimal traffic.
 - **The guardrail is part of the policy.** Fatigued users are forced to `SUPPRESS` with propensity `1.0`, and the evaluator now scores the target policy under the same mask the logger saw. Without that, rows where the logger was forced to suppress would count as "target policy chose SMS, logger did not" and bias every estimate.
+- **Simplifications in the simulator, stated plainly.** (1) Cost enters the learner exactly once: `update_online` receives the net reward (payoff minus cost), so `theta_hat` already estimates the net margin and `score_and_route` does **not** subtract the channel cost again. (An earlier version did both, which counted every cost twice.) (2) Each conversion is scheduled 10-600 s after its impression and reaches the learner only when the simulated clock gets there. (An earlier version applied every conversion at the moment of the impression, although it was stamped up to 600 s later, so the learner saw rewards before they existed.) (3) The fatigue cap is a rolling window of contact timestamps (24 hours by default). The 2,000-request simulation spans only about 100 simulated minutes, so no contact ever ages out of the window here; the window logic is exercised only if you stretch the simulated clock. (An earlier version counted contacts forever and never reset them.) (4) The contexts are random unit vectors, the conversion rates are independent of the context, and neither LinUCB nor the direct reward model has an intercept, so the learner can pick up very little; the numbers show how evaluation behaves, not that the router is good.
 - **Expired impressions are logged explicitly.** An impression with no conversion by the end of the attribution window is emitted as `R = -cost` with the propensity and mask stored at decision time, and the run drains the buffer at the end so that every impression gets a label. (Logging only the converted rows and the impressions flushed so far silently drops recent non-conversions and inflates the estimate.) In this simulation every conversion arrives inside the 30-minute window, so "no conversion in the window" is a true non-conversion. In production some conversions arrive after the window and are lost; that biases the label for slow channels low, which is what the survival weighting of Section 2.2 is for.
 
 
