@@ -1,0 +1,228 @@
+{
+  "title": "Machine learning: parameters and loss",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/01-ml-foundations-and-evaluation/00-what-is-machine-learning/README.md",
+  "description": "Parameters against hyperparameters, loss against metric, Mitchell's task-experience-performance, scoring on samples never learned from, and why a baseline and a held-back set come first.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "In the lesson's logistic regression on the 30 breast-cancer measurements, which statement separates a parameter from a hyperparameter correctly?",
+      "options": [
+        { "id": "a", "text": "Everything inside the model is a parameter, and a hyperparameter is any number the data set contains" },
+        { "id": "b", "text": "The 30 weights and the intercept are parameters, learned from the examples; alpha=1.0 and max_iter=1000 are hyperparameters, chosen by a person before learning" },
+        { "id": "c", "text": "alpha=1.0 and max_iter=1000 are parameters because the optimizer reads them; the weights are hyperparameters because they can be inspected afterwards" },
+        { "id": "d", "text": "The weights are hyperparameters while fit is running and become parameters when fit returns" }
+      ],
+      "answer": ["b"],
+      "explanation": "A parameter is a number the optimizer picks because it makes the loss small on the examples: here 31 of them. A hyperparameter is a setting you choose before learning (alpha, max_iter, the learning rate, the depth of a tree). (c) reverses the two. (a) confuses a hyperparameter with the data. (d) invents a change of status; the difference is who sets the number, not when."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A team wants to estimate the minutes from order to door for a food order. Which choice of task T, experience E and performance measure P matches Mitchell's definition as the lesson uses it?",
+      "options": [
+        { "id": "a", "text": "T: predict the minutes; E: past orders with their actual delivery times; P: average absolute error in minutes on future orders" },
+        { "id": "b", "text": "T: reduce server cost; E: the orders in tomorrow's queue; P: accuracy on the training set" },
+        { "id": "c", "text": "T: minimise the loss; E: the optimizer; P: the number of training epochs" },
+        { "id": "d", "text": "T: predict the minutes; E: the model's source code; P: the mean squared error on the orders it was trained on" }
+      ],
+      "answer": ["a"],
+      "explanation": "T is what the model is asked to do, E is the examples it learns from, and P is how you judge it, on data it did not learn from. (d) uses the code as experience and judges on the training orders, which flatters the model. (c) names parts of the machinery, not a task, experience or measure. (b) judges on the training set and takes an unrelated task."
+    },
+    {
+      "id": "q3",
+      "type": "truefalse",
+      "text": "If the training loss keeps falling, the metric the business decides on is improving too.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "A loss is the smooth score that training lowers; a metric is what the decision uses, measured on unseen data. In the lesson's regularization sweep the training log loss fell from 0.0484 to 0.0005 while the loss on unseen samples rose from 0.0858 to 1.8053 and the unseen accuracy moved from 0.958 to 0.944."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "The rule is \"malignant if the mean radius is above t\". Eight samples, as (radius, diagnosis): (9.504, benign), (11.42, malignant), (13.03, benign), (13.08, benign), (13.48, malignant), (13.54, benign), (14.99, malignant), (15.34, malignant). How many does the rule get wrong at t = 12?",
+      "options": [
+        { "id": "a", "text": "2" },
+        { "id": "b", "text": "3" },
+        { "id": "c", "text": "5" },
+        { "id": "d", "text": "4" }
+      ],
+      "answer": ["d"],
+      "explanation": "Above 12 the rule says malignant: 13.03, 13.08 and 13.54 are benign, so 3 mistakes. Below 12 it says benign: 11.42 is malignant, so a 4th mistake. 9.504 is benign and correct, and 13.48, 14.99 and 15.34 are malignant and correct. (a) is the count at t = 14, where fewer benign samples sit above the line. (b) forgets the malignant 11.42 below the threshold. (c) counts a sample that the rule gets right."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The learned rule (radius > 15.05) scores 0.881 on the 143 samples it never saw. How many of those 143 samples does it get wrong?",
+      "options": [
+        { "id": "a", "text": "46" },
+        { "id": "b", "text": "126" },
+        { "id": "c", "text": "17" },
+        { "id": "d", "text": "1" }
+      ],
+      "answer": ["c"],
+      "explanation": "0.881 x 143 = 126 correct, so 143 - 126 = 17 wrong. (a) 46 is the number of mistakes on the 426 training samples (0.892). (b) 126 is the number correct. (d) would be an accuracy of 0.993. One sample is 1/143, about 0.007 of accuracy."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "The line y = w x + b starts at w = 0, b = 0, and the learning rate is 0.01. After one downhill step on the mean squared error over the ten examples b becomes 0.3108. Since db = (2/n) x sum of (w x + b - y), what is the mean of the ten y values?",
+      "options": [
+        { "id": "a", "text": "0.3108" },
+        { "id": "b", "text": "7.77" },
+        { "id": "c", "text": "15.54" },
+        { "id": "d", "text": "31.08" }
+      ],
+      "answer": ["c"],
+      "explanation": "At w = 0 and b = 0 the residual of each example is -y, so db = -2 x mean(y) and the step is b = 0 - 0.01 x (-2 x mean y) = 0.02 x mean y. 0.3108 / 0.02 = 15.54. (d) 31.08 forgets the factor 2 in the gradient. (b) 7.77 puts in a factor 4 instead of 2. (a) is the new value of b, not the mean of the y values."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A teammate writes this and reports the last line as the accuracy to expect in production. What is wrong with it? Code: for depth in (1, 2, 3, 5, 8): fit DecisionTreeClassifier(max_depth=depth) on X_train, y_train and store scores[depth] = model.score(X_test, y_test); then best = max(scores, key=scores.get) and print(\"expected accuracy:\", scores[best]).",
+      "options": [
+        { "id": "a", "text": "A tree cannot be fitted five times in one loop" },
+        { "id": "b", "text": "The depth was chosen by looking at the test samples, so the best score is no longer an honest statement about unseen samples; choose it on validation samples and use the test samples once" },
+        { "id": "c", "text": "The depth should be learned by gradient descent instead of tried out" },
+        { "id": "d", "text": "Nothing: a hyperparameter may be tuned on any samples as long as the model was fitted on training samples only" }
+      ],
+      "answer": ["b"],
+      "explanation": "The test samples took part in a choice, so the winning score is optimistic. In the lesson, choosing the threshold on the unseen samples averaged 0.900 over 20 splits against 0.891 when it was chosen on the training samples. (a) is harmless. (c) is not how a tree's depth is set; it is a hyperparameter. (d) is the mistake itself: tuning against the test set uses it to learn."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "Engel's households, mean absolute error in francs, by number of neighbours k (train error, test error): k=1 (0.2, 100.4), k=5 (69.2, 82.3), k=20 (92.9, 96.0), k=60 (203.5, 202.8). Which reading is right?",
+      "options": [
+        { "id": "a", "text": "k = 1 answers each household by itself, so its small training error says little; the lowest error on unseen households is at k = 5" },
+        { "id": "b", "text": "k = 1 is best because it has the lowest error on the households it learned from" },
+        { "id": "c", "text": "k = 60 is best because its gap between train and test error is smallest" },
+        { "id": "d", "text": "The test error should always fall as k falls, so the table must contain a mistake" }
+      ],
+      "answer": ["a"],
+      "explanation": "A small training error is what any model that follows its examples closely will show. On new households the error is lowest at k = 5 (82.3) and rises again to 100.4 at k = 1. (b) scores the model on the examples it memorised. (c) a model that predicts the average has nothing to overfit and nothing useful to say: its test error is 202.8, the largest here. (d) is false: the test error has a minimum between the two extremes."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A learner updates its parameters with this line, where dw and db come from the gradient function of the lesson: w, b = w + LEARNING_RATE * dw, b + LEARNING_RATE * db. Started at w = b = 0, the mean squared error is 315.85 at step 0. What do you expect to see?",
+      "options": [
+        { "id": "a", "text": "The error falls more slowly than with a minus sign but still reaches the same answer" },
+        { "id": "b", "text": "The parameters stay at 0, because the plus and the minus cancel" },
+        { "id": "c", "text": "The error falls faster, because adding the gradient is the larger move" },
+        { "id": "d", "text": "The error grows at every step (the lesson's data gives about 791.67 after one step), because each step moves uphill" }
+      ],
+      "answer": ["d"],
+      "explanation": "The gradient points in the direction in which the error grows, so the update has to subtract it. With a plus the line moves to w = -1.894, b = -0.311 and the error rises from 315.85 to 791.67, then 1,986.04 and 4,984.12. (a) and (c) assume the sign only changes the speed. (b) nothing cancels: the gradient is not zero at the start."
+    },
+    {
+      "id": "q10",
+      "type": "multiple",
+      "text": "Which of these are parameters in the sense of the lesson, learned from examples rather than chosen by a person? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The split threshold 106.100 on worst perimeter that the depth-1 tree found" },
+        { "id": "b", "text": "The learning rate 0.01 of the downhill search" },
+        { "id": "c", "text": "The number of neighbours k in the nearest-income model" },
+        { "id": "d", "text": "The threshold 15.05 found by sweeping every candidate on the training samples" },
+        { "id": "e", "text": "The 30 weights and the intercept of the logistic regression" }
+      ],
+      "answer": ["a","d","e"],
+      "explanation": "The weights, the swept threshold and the threshold the stump found are all numbers that a search chose because they make the loss or the count of mistakes small on the training samples. The learning rate (b) and k (c) are settings that a person fixes before the search starts, so they are hyperparameters. A hand-written rule such as radius > 15 has a number too, but nobody learned it."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "On the 143 unseen samples the hand-written rule (mean radius > 15) and the learned depth-1 tree both score 0.888, and the logistic regression with 31 parameters scores 0.958. A colleague says one more correct prediction would have separated the first two. Why is that true, and what does it tell you?",
+      "options": [
+        { "id": "a", "text": "Accuracy can only take the values 0.888 and 0.958, so the first two are tied for ever" },
+        { "id": "b", "text": "It is not true: a single prediction changes accuracy by about 0.1 on a set of 143" },
+        { "id": "c", "text": "One sample is 1/143, about 0.007 of accuracy, so differences of a few samples between methods mean little on a set this small; repeat over several splits" },
+        { "id": "d", "text": "It means the learned tree learned nothing, so a learned model can never beat a person's rule" }
+      ],
+      "answer": ["c"],
+      "explanation": "With 143 test samples every prediction moves accuracy by about 0.007, so a difference of a point or two is within what a different split could change. The 0.07 gap to the logistic regression is about ten samples, larger, though one split still does not settle it. (a) is false: accuracy takes 144 different values here. (b) is off by a factor of fourteen. (d) draws a general rule from one tie; both of those models use a single threshold."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "The same learner on 4, 20, 80 and 320 training samples scores a mean of 0.824, 0.920, 0.949 and 0.957 on the same unseen samples, with a standard deviation of 0.088, 0.029, 0.013 and 0.007 over 30 draws. What do the two sets of numbers tell you?",
+      "options": [
+        { "id": "a", "text": "The standard deviation falls because the test set shrinks as the training set grows" },
+        { "id": "b", "text": "A small training set gives a lucky or unlucky model (the spread is large), and once the mean is flat, more examples of the same kind add little: the limit is in the features or the model family" },
+        { "id": "c", "text": "Collecting ten times more samples of the same kind will lift the mean by about as much as the step from 4 to 20" },
+        { "id": "d", "text": "The model is getting worse as it sees more data, because the improvements get smaller" }
+      ],
+      "answer": ["b"],
+      "explanation": "The mean rises quickly and then flattens (0.949 to 0.957 for four times the data), and the spread shrinks because a large pool of examples averages out which ones were drawn. (d) mistakes smaller gains for a decline. (a) the 143 test samples were the same in every run. (c) ignores the flat part of the curve."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A product manager asks whether machine learning can catch fraudulent orders. There are two weeks of orders and 12 confirmed frauds. What should you propose first?",
+      "options": [
+        { "id": "a", "text": "A rules-and-heuristics baseline plus a pipeline that records every decision and its eventual outcome, evaluated on later weeks, with a measure such as frauds caught for the number of reviews the team can do" },
+        { "id": "b", "text": "Refuse: machine learning is never useful for fraud" },
+        { "id": "c", "text": "Train the largest model you can on the 12 frauds and report its accuracy on a random sample of the same orders" },
+        { "id": "d", "text": "Split the 12 frauds 80/20 and ship the model if its accuracy is above 90%" }
+      ],
+      "answer": ["a"],
+      "explanation": "With 12 positives there is too little to learn from and still hold some back, labels arrive late (chargebacks come weeks after the order) and a model that says \"not fraud\" every time already has very high accuracy, so accuracy is the wrong measure. A baseline and a log of decisions with outcomes is how labels accumulate. (c) and (d) rely on accuracy and tiny samples. (b) is too strong; the lesson says a model is added when baseline and data justify it."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "Regularization is weakened from alpha = 1 to alpha = 0.00001. The log loss on the samples learned from falls from 0.0484 to 0.0005, and on the 143 unseen samples it moves from 0.0858 to 1.8053, while the unseen accuracy moves from 0.958 to 0.944. Which statement fits?",
+      "options": [
+        { "id": "a", "text": "The model improved, because the training loss fell at every step" },
+        { "id": "b", "text": "Accuracy and loss always move together, so one of these tables must be wrong" },
+        { "id": "c", "text": "The unseen loss rose because the test set got harder as alpha fell" },
+        { "id": "d", "text": "The model became confidently wrong on some unseen samples, which the loss punishes heavily and the accuracy barely shows; a team watching only accuracy would miss it" }
+      ],
+      "answer": ["d"],
+      "explanation": "Log loss punishes confident wrong answers, and accuracy only counts which side of 0.5 a probability falls on. A change of 0.014 in accuracy is two samples out of 143. (a) reads the training loss, which the optimizer is told to lower. (b) is false: they measure different things. (c) the same 143 samples were used for every row."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which of these does the lesson take from the Google Flu Trends case, using the 2014 Science paper? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "GFT underestimated the 2012-2013 season, which shows it was too cautious" },
+        { "id": "b", "text": "Last week's errors predicted this week's errors, a sign that structure was missing from the model" },
+        { "id": "c", "text": "Once launched, a model that was accurate at fitting time needs no further evaluation" },
+        { "id": "d", "text": "Even 3-week-old CDC data did a better job of projecting current flu prevalence than GFT did, so a simple baseline should have been tried" },
+        { "id": "e", "text": "It matched the best of 50 million search terms to 1152 data points, so some terms fitted by chance: overfitting, including winter-only terms" }
+      ],
+      "answer": ["b","d","e"],
+      "explanation": "(e), (d) and (b) are statements from the paper as the lesson quotes it. (a) is reversed: GFT overestimated the 2012-2013 season and was high in 100 of 108 weeks from August 2011. (c) is the opposite of the lesson: the paper says combining sources is no substitute for ongoing evaluation and improvement, which is the monitoring arrow in the life of a model."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "On the lesson's gradient-boosting model, predicting one row at a time costs about the same per row as predicting 10,000 rows in one call.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "One prediction took 8.70 ms; 10,000 rows took 62 ms, which is 62 / 10,000 = 0.0062 ms, about 6.2 microseconds per row. Each call pays a fixed overhead, so batching is the serving lever. The timings are from the lesson's machine and move from run to run, but the gap is the point."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "Over 20 different splits, the threshold chosen on the training samples averaged 0.891 accuracy on the test samples, and the threshold chosen by looking at the test samples averaged 0.900. How should the second number be read?",
+      "options": [
+        { "id": "a", "text": "As the better method, because it scored higher on the same test samples" },
+        { "id": "b", "text": "As proof that the test set is too easy" },
+        { "id": "c", "text": "As higher only because the test samples took part in the choice; it is not an honest statement about samples the rule has not seen" },
+        { "id": "d", "text": "As noise: 0.009 is only about one sample, so the two procedures are identical" }
+      ],
+      "answer": ["c"],
+      "explanation": "Choosing t on the samples you then score on lets the choice fit their quirks, which flatters the score. (a) compares an honest procedure with one that has seen the answers. (b) nothing about the data changed between the two; only the way t was chosen. (d) a gap of 0.009 is about one sample out of 143, but the peeking procedure has seen the answers, so it can only gain: the direction is built in, it is not a random wobble."
+    }
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "title": "Framing a problem: task, metric, baseline",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/01-ml-foundations-and-evaluation/01-problem-framing-supervised-unsupervised-rl/README.md",
+  "description": "Deciding which task a request is (classify, regress, rank, cluster, bandit), why rating error and ranking quality disagree, how a threshold, a proxy label or your own logs change what a model can learn.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A product owner asks for \"the 10 customers most likely to churn\". Which question does the lesson tell you to ask before you choose a model?",
+      "options": [
+        { "id": "a", "text": "Which accuracy the model must reach before the product owner will accept it" },
+        { "id": "b", "text": "What will be done with those customers, and how many can be contacted? The answer fixes the task (ranking with a capacity) and the metric (precision at k, not accuracy)" },
+        { "id": "c", "text": "Which algorithm handles class imbalance best, so the model can be chosen first and the metric afterwards" },
+        { "id": "d", "text": "How many principal components keep 90% of the variance in the customer table" }
+      ],
+      "answer": ["b"],
+      "explanation": "The model comes last: first the decision the system supports, the target, the unit and moment of prediction, and the feedback you will get. Ten customers means a capacity, so the product is a short ranked list. (c) puts the algorithm first, which is the part with the most tooling and the least leverage. (a) accuracy hides the rare class. (d) is a dimensionality-reduction question that no one asked."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "What is the difference between a supervised problem and a bandit problem, in terms of the data?",
+      "options": [
+        { "id": "a", "text": "There is no difference once enough logs exist, because a classifier trained on the logs learns every option's outcome" },
+        { "id": "b", "text": "A bandit problem has more rows than a supervised one, because every option is recorded for every user" },
+        { "id": "c", "text": "Supervised data has features, and bandit data has none" },
+        { "id": "d", "text": "In supervised learning the labelled table exists before you begin and your model does not change it; in a bandit problem you only observe the outcome of the option you chose, so what you learn depends on what you try" }
+      ],
+      "answer": ["d"],
+      "explanation": "The click rate of a banner you never showed is not in the logs. (c) is false, bandits use context too. (b) is the opposite: only the shown option is recorded. (a) is the trap of Workflow 3: a learner that trusts the logs of the old policy never gathers evidence about the options it does not show."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The Netflix sources quoted in the lesson say that predicted ratings on their own, used as a ranking function, can go wrong. How?",
+      "options": [
+        { "id": "a", "text": "Ratings cannot be predicted at all, so a ranking cannot be built on them" },
+        { "id": "b", "text": "Predicted ratings are always identical for every member, so the same list is shown to everyone" },
+        { "id": "c", "text": "They can lead to items that are too niche or unfamiliar, and exclude items the member would want to watch even though they may not rate them highly" },
+        { "id": "d", "text": "A rating model gives numbers outside the range of 1 to 5, so it cannot be sorted" }
+      ],
+      "answer": ["c"],
+      "explanation": "The product decision is an ordered list, and a model that minimises rating error is not the same as a model that produces a good order. (a) overstates; the point is that error and order are different judgements. (b) describes the popularity baseline, which the sources call the opposite of personalization. (d) a number outside the range can still be sorted."
+    },
+    {
+      "id": "q4",
+      "type": "truefalse",
+      "text": "Adding the same constant, 100, to every score of a model changes its RMSE but leaves the share of correctly ordered pairs, and the patients it puts first, unchanged.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Scorer D is scorer C plus 100: its error is 117.9 against 56.5, while its pairs in the right order (0.786) and the 6 high patients among the first 11 are the same. An order depends on the differences between scores, not on their level."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Eight patients, as (patient, progression, ridge score C): (0, 321, 242), (67, 317, 226), (65, 302, 154), (83, 297, 206), (30, 217, 176), (4, 175, 188), (90, 137, 97), (57, 61, 120). High means progression above 218, and the clinic can follow up 4 patients, those with the highest C. How many of the 4 are high?",
+      "options": [
+        { "id": "a", "text": "3" },
+        { "id": "b", "text": "2" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "1" }
+      ],
+      "answer": ["a"],
+      "explanation": "The four highest scores of C are patient 0 (242), 67 (226), 83 (206) and 4 (188). Patients 0, 67 and 83 are high; patient 4, at 175, is not. (b) is the count for the three highest body-mass-index scores (patients 0, 67 and 4), a different scorer. (c) would need patient 65 (score 154), which C ranks only fifth. (d) forgets the first three."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "NDCG as the lesson defines it: each item counts for its relevance divided by log2(position + 1), and the sum is divided by the best possible sum. A model shows three items with true relevances 2, 3 and 0, in that order. What is NDCG at 3?",
+      "options": [
+        { "id": "a", "text": "0.667" },
+        { "id": "b", "text": "0.875" },
+        { "id": "c", "text": "1.000" },
+        { "id": "d", "text": "0.913" }
+      ],
+      "answer": ["d"],
+      "explanation": "DCG = 2/log2(2) + 3/log2(3) + 0/log2(4) = 2 + 1.893 = 3.893. The best order is 3, 2, 0: 3/1 + 2/1.585 = 4.262. 3.893 / 4.262 = 0.913. (c) is what you get if the discount is ignored (5 / 5). (b) divides by the position instead of by log2(position + 1): (2 + 1.5) / (3 + 1). (a) is 2/3, a share of the relevances that has nothing to do with the order."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "In Workflow 3 the learner that trusts the estimates from the old policy's logs and never tries anything else ended up preferring the best banner in 74% of the 200 runs. In how many runs did it prefer a wrong banner and never find out?",
+      "options": [
+        { "id": "a", "text": "74" },
+        { "id": "b", "text": "148" },
+        { "id": "c", "text": "52" },
+        { "id": "d", "text": "26" }
+      ],
+      "answer": ["c"],
+      "explanation": "26% of 200 runs is 52. (b) 148 is the number of runs that did end on the best banner (74% of 200). (d) 26 is the percentage, not a count of runs. (a) is the percentage that succeeded. The cause is the old policy: it showed the best banner only about 50 times, so its estimate was noisy."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A teammate scores 111 patients with the average of the training patients, the same number for everyone. The 11 patients they follow up (the first 11 of the list, because ties keep the list order) contain 4 high ones, and a random choice would contain 2.0 on average. The teammate says the model has skill. What is the right reading?",
+      "options": [
+        { "id": "a", "text": "Equal scores order nothing: the 4 of 11 is the order of the list, the pair share is 0.500, and a different list order would give a different count" },
+        { "id": "b", "text": "The model has skill, because 4 is twice the 2.0 expected from a random choice" },
+        { "id": "c", "text": "The model has skill, because its RMSE of 70.5 is lower than that of the body-mass-index scorer (143.6)" },
+        { "id": "d", "text": "The result is wrong, because a constant score cannot select any patients" }
+      ],
+      "answer": ["a"],
+      "explanation": "A constant score separates no one, so the \"selection\" is whatever the tie-break gives. A pair share of 0.500 is chance. (b) treats a tie-break as evidence. (c) mixes up the error of the numbers with the order: the body-mass index has the larger error and the better order (0.707). (d) the program does select 11 patients, by list position."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "After the logging period the learner does: arm = greedy, where greedy is the banner with the best click estimate so far. In 26% of 200 runs it ends on a wrong banner. Which change, from the lesson's own code, fixes that?",
+      "options": [
+        { "id": "a", "text": "arm = min(range(3), key=lambda a: estimates[a]), so the worst banner is shown and its estimate is corrected" },
+        { "id": "b", "text": "arm = int(other * 3) if explore < EPSILON else greedy, so about 10% of impressions try a banner at random" },
+        { "id": "c", "text": "Keep arm = greedy and double LOG_ROUNDS from the same old policy, which shows banner 2 only about 1% of the time" },
+        { "id": "d", "text": "arm = 0, so that the banner with the most data is always shown" }
+      ],
+      "answer": ["b"],
+      "explanation": "Epsilon-greedy found the best banner in 100% of runs and lost 248 clicks against 336 for the greedy learner, even though a tenth of its impressions were experiments. (a) throws away what is known. (c) gives more evidence about banner 0, not about banner 2, which the old policy barely shows. (d) is the old policy and cannot learn anything about the others."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "The diabetes score is turned into \"top 25% or not\" (score above 218). The model reaches accuracy 0.775 and always answering \"no\" reaches 0.820. What does that mean?",
+      "options": [
+        { "id": "a", "text": "By accuracy the model is worse than a constant, because the positive class is rare; judge it with precision, recall or a ranking metric against that baseline" },
+        { "id": "b", "text": "The threshold should be moved to 139 so that the accuracy looks better" },
+        { "id": "c", "text": "The test set is wrong, because no model can score below the always-no baseline" },
+        { "id": "d", "text": "The model is better than the baseline, because 0.775 is above 0.5" }
+      ],
+      "answer": ["a"],
+      "explanation": "At this cut the positive class is 18% of the judged patients, so always-no scores 0.820. Binning also throws away how far above the threshold a patient is. (d) compares with 0.5 instead of with the baseline. (c) a model can score below a constant, and this one does. (b) moving the cut changes the problem, and the median cut is a different question; the threshold has to be defended, not chosen to flatter the number."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A news app has click logs from its current feed, which is sorted by recency. The editor wants a \"recommended for you\" feed. What can the logs not teach you?",
+      "options": [
+        { "id": "a", "text": "Anything at all, because clicks are never a usable signal" },
+        { "id": "b", "text": "Which articles are popular, because popularity cannot be computed from clicks" },
+        { "id": "c", "text": "Nothing: the logs hold every article's click rate, so a classifier on them is enough" },
+        { "id": "d", "text": "Anything about articles the recency feed never showed, and how much of a click is due to a high position rather than the article; a ranker trained straight on these clicks would learn the old policy's habits" }
+      ],
+      "answer": ["d"],
+      "explanation": "Logs only exist for what was shown, and top positions get more clicks regardless of quality. The lesson's plan adds some randomization or exploration, corrects for position, keeps a recency and popularity baseline and builds the logging first. (a) overstates: a click is a proxy, not useless. (b) popularity is exactly what clicks give. (c) is the blind spot of Workflow 3."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Three rating models are judged on 12,000 new ratings, with lists of 30 items per user and NDCG at 10: A (user's average) has RMSE 0.778 and NDCG 0.748; B (item quality only) 0.997 and 0.947; C (both) 0.503 and 0.947. A random order scores 0.751. The product shows a ranked list of 10. Which reading is right?",
+      "options": [
+        { "id": "a", "text": "B is useless, because its RMSE of 0.997 is the largest" },
+        { "id": "b", "text": "C and B order the lists equally well, because the user's average adds the same amount to every item in a list; A has a smaller error than B and an order no better than random" },
+        { "id": "c", "text": "A is the best model for the product, because its RMSE is smaller than that of B" },
+        { "id": "d", "text": "C orders the lists better than B, because it has the smaller RMSE" }
+      ],
+      "answer": ["b"],
+      "explanation": "Within one user's list the user's average is a constant, so it cannot change the order: C = B for the order (0.947 each), while C is far better on the numbers. A's scores are all equal inside a list, so its order is random (0.748 against 0.751). (c) and (d) read RMSE as if it were order. (a) B orders well and is wrong only about the level."
+    },
+    {
+      "id": "q13",
+      "type": "multiple",
+      "text": "k-means is run on 1,797 digit images for k from 2 to 14 without showing it the digits. Which statements does the lesson support? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The lowest inertia (k = 14) shows that 14 is the right number of clusters" },
+        { "id": "b", "text": "The adjusted Rand index is highest at k = 10, the true number of digits" },
+        { "id": "c", "text": "The adjusted Rand index against the true digits can only be computed because this data happens to be labelled" },
+        { "id": "d", "text": "The silhouette needs no labels but is weak evidence: it stays between 0.118 and 0.189 and peaks at k = 9 while the digits are 10 classes" },
+        { "id": "e", "text": "The inertia falls at every step, so it cannot choose k (one cluster per image would give 0)" }
+      ],
+      "answer": ["c","d","e"],
+      "explanation": "(e), (d) and (c) are what the table shows: in a real clustering job there is no label column, so the groups have to be judged by whether they are useful and stable. (b) is false: the agreement peaks at k = 11 (0.731) and is 0.666 at k = 10. (a) mistakes a quantity that falls with every extra cluster for evidence about the right number."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which of these are true for the four scorers on the 111 held-out patients (A: average, B: body-mass index, C: ridge regression, D: ridge plus 100)? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A random choice of 11 patients would contain about 6 high ones" },
+        { "id": "b", "text": "C and D have the same RMSE because they order the patients the same way" },
+        { "id": "c", "text": "The slow double loop and roc_auc_score give the same share, which is the area under the ROC curve" },
+        { "id": "d", "text": "C and D have the same share of correctly ordered pairs (0.786) and the same 6 high patients among the first 11" },
+        { "id": "e", "text": "B has a larger RMSE than A (143.6 against 70.5) and a better order (0.707 against 0.500)" }
+      ],
+      "answer": ["c","d","e"],
+      "explanation": "(e), (d) and (c) are in the program's output; the program even asserts that the pair share equals the AUC. (b) is false: RMSE is 56.5 for C and 117.9 for D, because D is 100 higher on every patient. (a) is false: with 20 high patients among 111 a random choice of 11 contains 11 x 20/111 = about 2.0."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "Of the 111 judged patients 20 are high and 91 are not, so the share of pairs (one high, one not high) that a scorer puts in the right order is computed over 1,820 pairs, and with a share of 0.786 about 1,430 of them are in the right order.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "20 x 91 = 1,820 pairs, and 0.786 x 1,820 = 1,430.5, so about 1,430 pairs (a tie counts as half, which is why the count can be fractional). roc_auc_score reaches the same share from ranks without looping over the pairs."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "In Workflow 5 an isolation forest that never sees a label reaches a mean AUC of 0.936, and a logistic regression with 3, 12 or 20 labelled malignant samples reaches 0.987, 0.987 and 0.988. The judged set holds only 10 malignant samples. Why does the lesson say a model with 12 confirmed frauds can be built but not judged with confidence?",
+      "options": [
+        { "id": "a", "text": "Unsupervised detectors are always better than supervised ones when labels are rare" },
+        { "id": "b", "text": "AUC cannot be computed when the positive class is below 8% of the samples" },
+        { "id": "c", "text": "The number of positives in the judged data limits how well any difference can be measured: one misordered pair moves an AUC by a visible step" },
+        { "id": "d", "text": "A model cannot be fitted on fewer than 20 positive examples" }
+      ],
+      "answer": ["c"],
+      "explanation": "With 10 positives and 157 negatives there are only 1,570 pairs and a handful of positives, so the number is coarse; the worst draw of each method was 0.859, 0.909, 0.913 and 0.943. (d) the model was fitted with 3 labels. (b) the AUC was computed at a share of 7.8%. (a) is false here: 3 labels already beat the unsupervised score."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "A recommender uses clicks as its target because they are plentiful. According to the lesson's table of where supervision comes from, what is the hazard of implicit feedback?",
+      "options": [
+        { "id": "a", "text": "It arrives late, so the most recent examples have no label yet" },
+        { "id": "b", "text": "It needs no human labels, but the task is only a stand-in for the one you care about" },
+        { "id": "c", "text": "It is expensive and slow to collect, and sometimes biased by who bothers to label" },
+        { "id": "d", "text": "It is a proxy for what you want, and it is only collected for what was shown" }
+      ],
+      "answer": ["d"],
+      "explanation": "Each row of the table has its own hazard. (c) is the hazard of explicit labels. (a) is the hazard of outcomes that arrive late, such as chargebacks and churn. (b) is the hazard of self-supervision. Clicks are plentiful, but a click rewards a headline, not satisfaction, and an item that was never shown has no clicks."
+    }
+  ]
+}

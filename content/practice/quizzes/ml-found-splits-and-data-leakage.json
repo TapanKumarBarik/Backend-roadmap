@@ -1,0 +1,229 @@
+{
+  "title": "Splits, group splits and data leakage",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/02-train-validation-test-splits-and-data-leakage/README.md",
+  "description": "What training, validation and test sets are for, which leaks inflate a score (selection, duplicates, groups, time), how to detect them with shuffled labels, and how large a test set must be.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A team tries 50 models, looks at each one's score on the test set and reports the best score. What does the lesson say is wrong?",
+      "options": [
+        { "id": "a", "text": "The validation set should have been used to fit the parameters, and the training set to choose between models" },
+        { "id": "b", "text": "Nothing: the test set exists to be scored by every candidate, and reporting the maximum is the point" },
+        { "id": "c", "text": "The test set was used as a validation set: the best of many candidates is biased upwards, so choose on validation data and report the test score once" },
+        { "id": "d", "text": "Fifty models are too few, because the test set must be used at least a hundred times to be reliable" }
+      ],
+      "answer": ["c"],
+      "explanation": "Training fits the parameters, validation chooses models and settings (as often as you like), and the test set gives one final estimate. If you tune against it it becomes a second validation set and you have no test set. (b) confuses the test with the validation set. (a) swaps the jobs of the sets. (d) is the opposite of the rule: the more it is used, the less it means."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "On breast-cancer data the lesson fits a scaler on all rows before cross-validation and gets +0.0005 accuracy over a scaler inside the pipeline. Selecting features with the labels on pure noise gets 0.832 against a truth of 0.5. Why is the second leak so much bigger?",
+      "options": [
+        { "id": "a", "text": "Selection is a more complicated algorithm, and complicated algorithms always leak more" },
+        { "id": "b", "text": "Selection uses the labels and searches among many candidate columns, so it can find columns that line up with the test labels; a mean and a spread say little about individual rows and nothing about the label" },
+        { "id": "c", "text": "The scaler leak is zero, because a scaler does not look at the test rows when it is fitted on all rows" },
+        { "id": "d", "text": "Feature selection only leaks on random data; on real data it is harmless" }
+      ],
+      "answer": ["b"],
+      "explanation": "The price of a leak depends on how much the step looks at. The lesson still puts both in a pipeline because the habit that allows the small leak allows the large one, and a pipeline removes both at no cost. (a) complexity is not the reason. (c) the scaler fitted on all rows does see the test rows; its leak is small, not zero. (d) the lesson's real-pixel experiment (0.602 to 0.653 on shuffled labels) shows the leak is a property of the workflow."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the 20-visit example a time split holds out the last 6 visits, no training row comes after the first test day, and a model that only remembers patients still scores 1.00. What does that show?",
+      "options": [
+        { "id": "a", "text": "Time order and entity overlap are separate problems: five of the six patients appear on both sides, so a time split does not remove group leakage and needs its own check" },
+        { "id": "b", "text": "The memorizer is a good model, since it scores 1.00 on every split" },
+        { "id": "c", "text": "Time splits are always wrong and should be replaced by random splits" },
+        { "id": "d", "text": "The time split failed to keep the future out of the training set" }
+      ],
+      "answer": ["a"],
+      "explanation": "The report line for the time split shows 0 training rows after the first test day (so the future is kept out) and 5 patients in both sets. A group split (or group and time together) is what removes the entities. (c) a time split is right for a forecast. (b) it scores 1.00 only where it has seen the patient; on whole-patient splits it averages 0.46. (d) the count of training rows after the first test day was 0."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "An accuracy of 0.90 is measured on 400 test examples. Using SE = sqrt(p(1-p)/n), what is the standard error?",
+      "options": [
+        { "id": "a", "text": "0.00023, because 0.09 divided by 400 is the standard error" },
+        { "id": "b", "text": "0.0075, because the standard error is p(1-p) divided by n" },
+        { "id": "c", "text": "0.030, so a rough 95% interval is 0.90 plus or minus 0.06" },
+        { "id": "d", "text": "0.015, so a rough 95% interval is 0.90 plus or minus 0.03" }
+      ],
+      "answer": ["d"],
+      "explanation": "sqrt(0.9 x 0.1 / 400) = sqrt(0.000225) = 0.015; two standard errors are 3 points. (c) is the standard error for n = 100 (0.030). (a) forgets the square root: 0.09/400 = 0.000225 is the variance. (b) is not what the formula gives: it is half of 0.015."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "You expect an accuracy of about 0.90 and want to estimate it to within plus or minus 1 point (95%, taken as two standard errors). How many independent test examples do you need?",
+      "options": [
+        { "id": "a", "text": "360" },
+        { "id": "b", "text": "900" },
+        { "id": "c", "text": "1,800" },
+        { "id": "d", "text": "3,600" }
+      ],
+      "answer": ["d"],
+      "explanation": "Plus or minus 1 point is two standard errors, so SE = 0.005 and n = p(1-p) / SE^2 = 0.09 / 0.000025 = 3,600. (b) 900 is the answer for plus or minus 2 points (SE = 0.01), the lesson's exercise. (c) is double the answer for plus or minus 2 points, which treats the spread as falling in proportion to n; it falls with the square root of n, so halving it takes four times the samples. (a) is 0.09 / 0.00025, the answer for plus or minus 3.2 points, not 1."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Six images with shuffled labels, as (label, p32): (0, 0), (1, 1), (1, 0), (0, 0), (1, 16), (1, 15). The pixel p32 has class means 8 (label 1) and 0 (label 0). You call an image \"1\" when p32 is above the middle of the two means, which is 4. How many of the six labels does that get right?",
+      "options": [
+        { "id": "a", "text": "5" },
+        { "id": "b", "text": "3" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "6" }
+      ],
+      "answer": ["c"],
+      "explanation": "Above 4 only the last two images are called 1: both are labelled 1, so correct. The first and fourth are called 0 and are labelled 0, correct. The second and third are labelled 1 but have p32 of 1 and 0, so they are wrong: 4 of 6. (a) 5 of 6 is what a threshold just above 0 gets, which is still a fit to six labels that carry no information. (d) and (b) do not match the count."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Twenty visits by six patients (A to F) are split by time. The test rows are the last six visits, days 15 to 20, by patients C, F, D, B, E and F. The training rows are days 1 to 14, which include visits by A, B, C, D, E and F. How many distinct patients appear in both sets?",
+      "options": [
+        { "id": "a", "text": "6" },
+        { "id": "b", "text": "5" },
+        { "id": "c", "text": "4" },
+        { "id": "d", "text": "0" }
+      ],
+      "answer": ["b"],
+      "explanation": "The test rows hold five distinct patients: B, C, D, E and F (F twice). All five also appear in days 1 to 14. Patient A is only in the training rows, so 5, not 6. (c) is the count for a random split in the lesson (A, B, C, D). (d) is the count for a group split, which is the point of splitting by patient."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "With 143 test samples the standard deviation of the test accuracy over splits is 0.0120. Using the lesson's rule that the spread falls with the square root of n, about how many test samples would you need to halve it to 0.0060?",
+      "options": [
+        { "id": "a", "text": "About 572, which is more than the 569 samples in the whole data set" },
+        { "id": "b", "text": "About 72, because a smaller spread needs a smaller test set" },
+        { "id": "c", "text": "About 286, because halving the spread takes twice the samples" },
+        { "id": "d", "text": "About 1,144, because halving takes eight times the samples" }
+      ],
+      "answer": ["a"],
+      "explanation": "SE is proportional to 1/sqrt(n), so halving it takes four times the samples: 4 x 143 = 572. In the lesson going from 143 to 285 samples (twice) moved the spread from 0.0120 to 0.0079, a factor of 1.5, not 2. (c) forgets the square root. (b) goes the wrong way. (d) eight times would divide the spread by about 2.8."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is wrong with this code? X = StandardScaler().fit_transform(X); X = SelectKBest(f_classif, k=20).fit_transform(X, y); then train_test_split, then GridSearchCV(LogisticRegression(), {\"C\": [0.1, 1, 10]}).fit(X_train, y_train) and search.score(X_test, y_test).",
+      "options": [
+        { "id": "a", "text": "The scaler and the selector were fitted on all rows before the split, and the selector uses the labels, which is the worst kind; the test score is contaminated even though the search only saw the training rows. Fix: split first and put the scaler, selector and model in one pipeline passed to the search" },
+        { "id": "b", "text": "Nothing: scaling is fitted on all rows in standard practice, and the search is fitted on the training rows only" },
+        { "id": "c", "text": "GridSearchCV must never be used with a LogisticRegression" },
+        { "id": "d", "text": "The only problem is that C should be searched over a longer list" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every learned step has to be fitted on the training rows only, and inside each cross-validation fold when you tune. The pipeline's step names then reach the search as in logisticregression__C. (c) and (d) are not the issue. (b) is the claim the lesson warns against: the search is fitted on training rows, but the earlier steps had already seen the test rows."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "You shuffle the labels of your data and run your whole evaluation pipeline unchanged. It reports a cross-validated accuracy of 0.62 on a balanced two-class problem. What do you conclude?",
+      "options": [
+        { "id": "a", "text": "Cross-validation is biased downwards on shuffled labels, so 0.62 is really lower" },
+        { "id": "b", "text": "The pipeline leaks: with labels that carry no information the expected score is about 0.5, so a score above chance means something learned from the labels of the rows it was scored on" },
+        { "id": "c", "text": "The model is better than expected, and the shuffled labels are a good sign" },
+        { "id": "d", "text": "The data set is too small to say anything, so the score is meaningless either way" }
+      ],
+      "answer": ["b"],
+      "explanation": "In the lesson, selection inside the folds on shuffled labels gives 0.504 to 0.517, while selection before the folds gives 0.602 to 0.653. The shuffled-label test is a cheap check of a pipeline. (c) mistakes a leak for skill. (a) is invented. (d) with a few dozen samples the spread is larger (a standard deviation of 0.04 to 0.09 in the lesson), but 0.62 is still above where the honest runs sit."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A model is cross-validated with KFold(5, shuffle=True) on a table of 10 visits per person for 200 people, with a label that belongs to the person. It scores 0.900. The labels are in fact unrelated to the measurements. What is the fix, and what do you expect afterwards?",
+      "options": [
+        { "id": "a", "text": "Use more trees in the forest; the score stays at 0.900 because the forest is not the problem" },
+        { "id": "b", "text": "Use StratifiedKFold; the score falls to about 0.5 because the classes get balanced" },
+        { "id": "c", "text": "Use GroupKFold(5) with groups set to the person; the score falls to about 0.526, close to chance" },
+        { "id": "d", "text": "Nothing: 0.900 is the correct score, since 10 visits per person give the model plenty of evidence" }
+      ],
+      "answer": ["c"],
+      "explanation": "With visits split at random, each person has rows on both sides, so the forest recognises people instead of learning a relationship. Holding out whole people gave 0.526 in the lesson, which is the truth. (a) leaves the leak in place. (b) stratifying keeps the class ratio but does not keep a person on one side. (d) treats a memorised person as evidence."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "You must predict next week's demand per store. How should the train, validation and test sets be built?",
+      "options": [
+        { "id": "a", "text": "Shuffle the weeks and use 5-fold cross-validation, because every week has neighbours on both sides" },
+        { "id": "b", "text": "A random 70/15/15 split of store-weeks, since each row is one independent observation" },
+        { "id": "c", "text": "Train on the most recent weeks and test on the oldest, so the hardest data is used for training" },
+        { "id": "d", "text": "In time order (oldest weeks to train, later weeks to validate, the latest to test, no shuffling), with features known at the forecast date, and compared with a seasonal naive baseline" }
+      ],
+      "answer": ["d"],
+      "explanation": "The model will predict the future from the past, so the test must be later than the training. A shuffled split lets each test week have neighbours in training, so the model only interpolates (in Workflow 3 it gave 1.77 against 4.05 for forward chaining). Add a store hold-out as well if new stores appear. (b) and (a) are the shuffled split. (c) reverses time."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You predict house prices from listings, and the same house is often listed more than once. What should you do before you split?",
+      "options": [
+        { "id": "a", "text": "Deduplicate on the key that defines the same thing (or group by property id), so two listings of one house cannot end on both sides of the split" },
+        { "id": "b", "text": "Remove every house that is listed once, so the model sees only repeats" },
+        { "id": "c", "text": "Split first, then deduplicate the test set only" },
+        { "id": "d", "text": "Nothing: extra rows only add more training data" }
+      ],
+      "answer": ["a"],
+      "explanation": "A test row with an exact copy in training is answered by that copy, wrong label included. In the lesson the duplicated table gave 0.793 and the deduplicated one 0.647 for what to expect on new data. (d) is how the score inflates. (c) leaves the copies in training, so the test rows left may still have a twin there. (b) is the opposite of what generalisation needs."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which of these are leaks in the lesson's taxonomy? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A treatment-given column in a model that predicts the disease" },
+        { "id": "b", "text": "Shuffling the order of the training rows before fitting the model" },
+        { "id": "c", "text": "Trying 50 models and reporting the best test score" },
+        { "id": "d", "text": "A scaler, imputer, PCA or feature selector fitted before the split" },
+        { "id": "e", "text": "A random split of a time series" }
+      ],
+      "answer": ["a","c","d","e"],
+      "explanation": "(d) is preprocessing fitted on all data, (a) is target leakage (a feature known only after, or encoding, the outcome), (e) is temporal leakage (the future helps predict the past) and (c) is peeking at the test set. (b) is harmless: the test rows are untouched and the order of training rows carries no information from the test set."
+    },
+    {
+      "id": "q15",
+      "type": "truefalse",
+      "text": "In the daily-value example, a shuffled 5-fold test gives a mean absolute error of 1.77, close to the noise floor of about 1.6, so that is a trustworthy estimate of the error of forecasting future days.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "With shuffled days every test day has neighbours in the training set, so the model only interpolates. Forward-chaining splits, which always train on the past, gave 4.05, more than twice as high. A forecast has to extrapolate beyond the days it has seen."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "On the CO2 series, shuffled folds give 0.33 ppm and forward-chaining 5.74 ppm. On the last split the model's largest training value is 362.2 ppm and the test weeks run up to 373.9 ppm. The value 52 weeks earlier is off by 1.73 ppm, the model by 6.99. Why does the model fail on the last split?",
+      "options": [
+        { "id": "a", "text": "The model is overfitting to noise in the training weeks" },
+        { "id": "b", "text": "A tree-based model cannot extrapolate a trend: it repeats values it has seen, so it predicts a seasonal band that stops at its largest training value while the series keeps rising" },
+        { "id": "c", "text": "Forward-chaining splits are biased against gradient boosting, so the 5.74 should be ignored" },
+        { "id": "d", "text": "The test weeks have many missing values that were interpolated" }
+      ],
+      "answer": ["b"],
+      "explanation": "The model gets only the week number and the week of the year, and trees map new weeks to the values of the weeks they were trained on. The errors grow from 4.21 on the first split to 6.99 on the last as the series rises beyond what was seen. (a) is not what the shuffled result (0.33) shows. (d) the 59 missing weeks were interpolated in the whole series and are not the cause. (c) the forward split is the honest one."
+    },
+    {
+      "id": "q17",
+      "type": "single",
+      "text": "On the 20-visit data one group split (two patients held out, seed 7) lets the patient-remembering model score 1.00, but over 20 different shuffles of the group split it averages 0.46. How should the single 1.00 be read?",
+      "options": [
+        { "id": "a", "text": "As proof that a group split does not remove the leak" },
+        { "id": "b", "text": "As evidence that the memorizer learned something about medicine" },
+        { "id": "c", "text": "As luck: with two held-out patients the model's guess for unseen patients happens to match both; with a handful of groups one split is noise, so repeat the split" },
+        { "id": "d", "text": "As an error in the average, because a single split must be at least as good as the mean" }
+      ],
+      "answer": ["c"],
+      "explanation": "On a group split no patient is on both sides in any of the 20 shuffles, and the memorizer, which can only guess a 1 for a patient it has not seen, falls to about chance (0.46). (a) contradicts the 0 of 20 shared splits. (d) a single split can be far from the mean when the test set holds two patients. (b) the labels only encode who the patient is."
+    }
+  ]
+}
