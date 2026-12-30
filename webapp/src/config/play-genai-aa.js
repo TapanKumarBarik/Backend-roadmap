@@ -71,5 +71,27 @@ export const PLAY_GENAI_AA = {
     recordedRows: { independent: 'Independence from the same average (70.0%)', measured: 'Measured majority of n sampled calls' },
     recordedFact: (s) => `Of the ${s.never + s.some + s.most + s.always} questions, ${s.always} were right in all nine samples and ${s.never} in none, so for ${s.always + s.never} of them every sample agreed on whether the answer was right and a vote had nothing to change. The wrong answers fell on the same questions (phi 0.85, 0 means unrelated).`,
     recordedLoss: (pass, vote) => `Some sample was right on ${pass} of 40 questions; the majority of nine was right on ${vote}.`
+  },
+  shapes: {
+    toy: 'The Worked Example and Program 2 of lesson 14, computed here: a task of k independent subtasks, one model call of real work each. It prices the coordination structure and nothing else: no tool calls, no retries, and nothing about which shape gives a better answer. The seconds per call and the success per call are settings, not measurements of any model, and the calls are assumed independent.',
+    kLabel: 'Subtasks (k)',
+    secondsLabel: 'Seconds per call (a setting)',
+    p1Label: 'Success of one call, first column',
+    p2Label: 'Success of one call, second column',
+    resetLabel: 'The lesson\'s settings',
+    names: { single: 'single agent', pipeline: 'pipeline', fanout: 'fan-out + aggregate', orchestrator: 'orchestrator-workers', supervisor: 'supervisor', groupchat: 'group chat + selector', swarm: 'swarm (handoffs)' },
+    pct: (x) => `${Math.round(x * 100)}%`,
+    caption: (k, lo, fewest, hi, most) => `At k = ${k} the fewest levels are ${lo} (${fewest.join(', ')}) and the most are ${hi} (${most.join(', ')}). A level is a group of calls that cannot start before an earlier one ends.`,
+    countsTitle: 'Calls, levels and prompt tokens',
+    countsHead: ['Shape', 'Calls', 'Levels', 'Prompt tokens, recorded'],
+    noTokens: 'not counted',
+    tokensNote: (ks) => `The prompt tokens are Program 1's recorded run (the cl100k_base tokenizer on its fixed prompts); the lesson counted k = ${ks.join(', ')} only, so other k show no figure. Short fixed prompts make the absolute numbers mean little: read the growth.`,
+    budgetTitle: 'Waiting time and the chance that every call succeeds',
+    budgetHead: (p1, p2) => ['Shape', 'Seconds', `All ok at ${p1}`, `All ok at ${p2}`, 'Per-call success for 90%'],
+    budgetNote: 'Seconds are levels times seconds per call: calls in one level run together. The last column is 0.9 raised to 1 / calls, the success each call needs for a 90 percent chance that all of them succeed. Real failures are correlated, so this is a floor for how fast confidence falls, not a forecast.',
+    growthTitle: 'Prompt tokens as k doubles (recorded run)',
+    growthHead: ['Shape', ...[2, 4, 8, 16, 32].map((k) => `k = ${k}`)],
+    growthNote: 'Under each total, x and the ratio of it to the total before it. A linear design would show x 2.00 every time; fan-out and orchestrator-workers approach it from below, and the designs that re-read a shared history approach x 4.00, which is what quadratic means.',
+    ratio: (r) => `x ${r}`
   }
 };
