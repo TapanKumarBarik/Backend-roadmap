@@ -1,6 +1,6 @@
 # Module 03: The Forward Pass as Batched Matrix Multiplications
 
-> **Prerequisites:** [Track 00, Module 02: Activation Functions: Sigmoid, Tanh, ReLU, GELU, and SwiGLU](../02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md)  
+> **Prerequisites:** [Track 00, Module 02: Activation Functions: Sigmoid, Tanh, ReLU, GELU, and SwiGLU](../02-activation-functions-sigmoid-tanh-relu-gelu-swiglu/README.md) · Need a quick shapes & chain-rule refresher? Start with [Math Bridge for Neural Networks](../../../ml/02-math-for-machine-learning/10-math-bridge-for-neural-networks/README.md)  
 > **Estimated Reading Time:** 80 minutes with the lab and the programs  
 > **Target Audience:** Learners who call `model(x)` and want to know what happens inside it: deep learning engineers, ML engineers who size batches and memory, and backend engineers who serve models and have to explain why a bigger batch is faster per request and slower per answer
 

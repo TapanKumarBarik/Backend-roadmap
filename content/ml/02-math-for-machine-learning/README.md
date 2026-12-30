@@ -14,3 +14,4 @@ The linear algebra, multivariable calculus, optimization, probability, and infor
 8. [Maximum Likelihood (MLE) and MAP Estimation](07-maximum-likelihood-and-map-estimation/README.md)
 9. [Information Theory: Entropy, KL Divergence, and Cross-Entropy](08-information-theory-entropy-kl-and-cross-entropy/README.md)
 10. [Capstone: Gradient Descent Optimizer from Scratch](09-capstone-gradient-descent-from-scratch/README.md)
+11. [Math Bridge for Neural Networks: Shapes, Chain Rule & Numerical Stability](10-math-bridge-for-neural-networks/README.md)

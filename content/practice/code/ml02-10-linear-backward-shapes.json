@@ -1,0 +1,20 @@
+{
+  "title": "Linear Layer Backward Pass (dX, dW, db)",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/02-math-for-machine-learning/10-math-bridge-for-neural-networks/README.md",
+  "description": "Compute the exact parameter and input gradients (dX, dW, db) for a batched linear layer using shape-matched transposes.",
+  "statement": "Write `linear_backward(X, W, dZ)` where `X` has shape `(B, D_in)`, `W` has shape `(D_in, D_out)`, and `dZ` has shape `(B, D_out)` (each represented as a non-empty list of equal-length float lists).\n\nReturn `(dX, dW, db)` where:\n- `dX = dZ @ W.T` with shape `(B, D_in)`\n- `dW = X.T @ dZ` with shape `(D_in, D_out)`\n- `db` is the sum of `dZ` along the batch axis with length `D_out`.\n\nRaise `ValueError` if any input is empty or dimensions are incompatible.\n\n**Example**\n\n```python\ndX, dW, db = linear_backward([[1.0, 2.0]], [[0.5], [-1.0]], [[2.0]])\n# dX = [[1.0, -2.0]], dW = [[2.0], [4.0]], db = [2.0]\n```",
+  "starter": "def linear_backward(X, W, dZ):\n    ...\n",
+  "tests": [
+    "dX, dW, db = linear_backward([[1.0, 2.0]], [[0.5], [-1.0]], [[2.0]])\nassert dX == [[1.0, -2.0]] and dW == [[2.0], [4.0]] and db == [2.0]",
+    "X = [[1.0, 2.0, -1.0], [0.5, -1.0, 2.0]]\nW = [[0.5, -0.5], [1.0, 0.5], [-0.5, 1.0]]\ndZ = [[0.5, -0.5], [0.25, 0.25]]\ndX2, dW2, db2 = linear_backward(X, W, dZ)\nassert dW2 == [[0.625, -0.375], [0.75, -1.25], [0.0, 1.0]]\nassert dX2 == [[0.5, 0.25, -0.75], [0.0, 0.375, 0.125]]\nassert db2 == [0.75, -0.25]",
+    "try:\n    linear_backward([[1.0, 2.0]], [[1.0]], [[1.0]])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Check B = len(X) == len(dZ), D_in = len(X[0]) == len(W), and D_out = len(W[0]) == len(dZ[0]).",
+    "Compute dW[k][j] = sum(X[i][k] * dZ[i][j] for i in range(B))."
+  ],
+  "solution": "def linear_backward(X, W, dZ):\n    if not X or not W or not dZ or not X[0] or not W[0] or not dZ[0]:\n        raise ValueError(\"inputs must be non-empty\")\n    B = len(X)\n    D_in = len(X[0])\n    D_out = len(W[0])\n    if len(dZ) != B or len(W) != D_in or len(dZ[0]) != D_out:\n        raise ValueError(\"incompatible matrix dimensions\")\n    if any(len(r) != D_in for r in X) or any(len(r) != D_out for r in W) or any(len(r) != D_out for r in dZ):\n        raise ValueError(\"ragged matrices are not allowed\")\n    dX = [[sum(dZ[i][j] * W[k][j] for j in range(D_out)) for k in range(D_in)] for i in range(B)]\n    dW = [[sum(X[i][k] * dZ[i][j] for i in range(B)) for j in range(D_out)] for k in range(D_in)]\n    db = [sum(dZ[i][j] for i in range(B)) for j in range(D_out)]\n    return dX, dW, db\n",
+  "explanation": "Checking B, D_in, and D_out up front guarantees that X.T @ dZ has shape (D_in, D_out) and dZ @ W.T has shape (B, D_in)."
+}

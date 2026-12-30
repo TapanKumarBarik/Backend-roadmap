@@ -1,0 +1,211 @@
+{
+  "title": "Math Bridge for Neural Networks: Shapes, Chain Rule & Stability",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/02-math-for-machine-learning/10-math-bridge-for-neural-networks/README.md",
+  "description": "Batch matrix shapes, transpose rules in backpropagation, element-wise activation derivatives, fan-out gradient summation, and log-sum-exp stability.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "Given X of shape (32, 128) and W of shape (128, 64), what is the output shape of Z = X @ W?",
+      "options": [
+        { "id": "a", "text": "(32, 64)" },
+        { "id": "b", "text": "(128, 64)" },
+        { "id": "c", "text": "(64, 32)" },
+        { "id": "d", "text": "(32, 128)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Matrix multiplication (32, 128) @ (128, 64) cancels the inner dimension 128 and leaves the outer dimensions (32, 64)."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "If Z = X @ W has upstream gradient dZ of shape (32, 64) and X has shape (32, 128), which expression produces dW with shape (128, 64)?",
+      "options": [
+        { "id": "a", "text": "dZ @ X" },
+        { "id": "b", "text": "X.T @ dZ" },
+        { "id": "c", "text": "X @ dZ.T" },
+        { "id": "d", "text": "dZ.T @ X.T" }
+      ],
+      "answer": ["b"],
+      "explanation": "X.T has shape (128, 32) and dZ has shape (32, 64), so X.T @ dZ yields shape (128, 64), matching W."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "With dZ of shape (32, 64) and W of shape (128, 64), which expression gives dX of shape (32, 128)?",
+      "options": [
+        { "id": "a", "text": "W @ dZ" },
+        { "id": "b", "text": "dZ.T @ W" },
+        { "id": "c", "text": "dZ @ W.T" },
+        { "id": "d", "text": "W.T @ dZ.T" }
+      ],
+      "answer": ["c"],
+      "explanation": "dZ (32, 64) multiplied by W.T (64, 128) cancels 64 and produces (32, 128), matching X."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "How is the bias gradient db of shape (64,) computed from dZ of shape (32, 64)?",
+      "options": [
+        { "id": "a", "text": "Sum dZ across the feature axis (axis=1)" },
+        { "id": "b", "text": "Take the maximum of dZ along axis=0" },
+        { "id": "c", "text": "Multiply dZ element-wise by X" },
+        { "id": "d", "text": "Sum dZ across the batch axis (axis=0)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Because the bias vector b is broadcast across all 32 samples in the batch, its gradient sums dZ over the batch dimension (axis=0)."
+    },
+    {
+      "id": "q5",
+      "type": "truefalse",
+      "text": "An element-wise activation a = ReLU(z) requires multiplying by a full D x D Jacobian matrix during backpropagation.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Because each output a_i depends only on z_i, the Jacobian is diagonal and backprop reduces to element-wise multiplication: dL/dz = dL/da * sigma'(z)."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "If upstream gradient dL/da = [0.8, -0.4] and z = [1.2, -0.5] passes through ReLU, what is dL/dz?",
+      "options": [
+        { "id": "a", "text": "[0.8, 0.0]" },
+        { "id": "b", "text": "[0.0, -0.4]" },
+        { "id": "c", "text": "[0.8, -0.4]" },
+        { "id": "d", "text": "[0.0, 0.0]" }
+      ],
+      "answer": ["a"],
+      "explanation": "ReLU'(1.2) = 1 and ReLU'(-0.5) = 0, so element-wise multiplication yields [0.8 * 1, -0.4 * 0] = [0.8, 0.0]."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Suppose variable x feeds both u = 2x and v = 3x, and L = u + v. What is dL/dx?",
+      "options": [
+        { "id": "a", "text": "6" },
+        { "id": "b", "text": "5" },
+        { "id": "c", "text": "1" },
+        { "id": "d", "text": "2.5" }
+      ],
+      "answer": ["b"],
+      "explanation": "At a fan-out fork, gradients from all branches add: dL/dx = 1*2 + 1*3 = 5."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In a residual block y = x + F(x), what is the total gradient dL/dx?",
+      "options": [
+        { "id": "a", "text": "(dL/dy) * (dF/dx)" },
+        { "id": "b", "text": "(dL/dy) - (dL/dy)(dF/dx)" },
+        { "id": "c", "text": "dL/dy + (dL/dy)(dF/dx)" },
+        { "id": "d", "text": "dF/dx" }
+      ],
+      "answer": ["c"],
+      "explanation": "Because x splits into the identity skip path and F(x), backpropagation sums both gradients: dL/dy + (dL/dy)(dF/dx)."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does subtracting m = max(z) from every logit z_i leave Softmax(z) mathematically unchanged?",
+      "options": [
+        { "id": "a", "text": "Because exp(z_i - m) / sum(exp(z_j - m)) = exp(-m)exp(z_i) / (exp(-m)sum(exp(z_j))), and exp(-m) cancels" },
+        { "id": "b", "text": "Because max(z) is always equal to zero" },
+        { "id": "c", "text": "Because Softmax only depends on the smallest logit" },
+        { "id": "d", "text": "Because exp(a - b) = exp(a) - exp(b)" }
+      ],
+      "answer": ["a"],
+      "explanation": "Factoring out the positive constant exp(-m) from both numerator and denominator cancels it completely while keeping all exponents <= 0."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What happens in IEEE float64 if you compute exp(z) directly on z = [1000.0, 1001.0, 999.0] without shifting?",
+      "options": [
+        { "id": "a", "text": "It underflows to 0.0" },
+        { "id": "b", "text": "It overflows to Inf and Inf/Inf produces NaN" },
+        { "id": "c", "text": "It returns [0.33, 0.33, 0.33]" },
+        { "id": "d", "text": "It raises a ZeroDivisionError" }
+      ],
+      "answer": ["b"],
+      "explanation": "Float64 overflows around exp(709.78), turning exp(1000) into Inf and Inf / Inf into NaN."
+    },
+    {
+      "id": "q11",
+      "type": "truefalse",
+      "text": "In NumPy and PyTorch, the * operator performs matrix multiplication.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "* performs element-wise (Hadamard) multiplication with broadcasting; @ performs matrix multiplication."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "If you forget to call optimizer.zero_grad() between training batches, what happens to parameter gradients?",
+      "options": [
+        { "id": "a", "text": "They stay at zero" },
+        { "id": "b", "text": "They are automatically averaged" },
+        { "id": "c", "text": "They accumulate across iterations via fan-out addition" },
+        { "id": "d", "text": "They invert sign each step" }
+      ],
+      "answer": ["c"],
+      "explanation": "PyTorch adds newly computed gradients into .grad buffers, so forgetting zero_grad() sums gradients across batches."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "Why do frameworks divide batch loss by batch size B instead of summing it?",
+      "options": [
+        { "id": "a", "text": "To keep gradient scale and learning rate choices consistent across batch sizes" },
+        { "id": "b", "text": "Because summing loss is impossible in float32" },
+        { "id": "c", "text": "To make the bias gradient zero" },
+        { "id": "d", "text": "To eliminate the need for backpropagation" }
+      ],
+      "answer": ["a"],
+      "explanation": "Averaging by 1/B keeps gradient magnitudes independent of batch size B."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "If X has shape (4, 5) and W has shape (3, 5), why does X @ W fail?",
+      "options": [
+        { "id": "a", "text": "Because 4 != 3" },
+        { "id": "b", "text": "Because the inner dimensions (5 and 3) do not match" },
+        { "id": "c", "text": "Because 4 is even" },
+        { "id": "d", "text": "Because W must be square" }
+      ],
+      "answer": ["b"],
+      "explanation": "In (4, 5) @ (3, 5), the inner dimensions are 5 and 3, which must be equal (use X @ W.T instead)."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "What is the largest exponent evaluated in exp(z - max(z))?",
+      "options": [
+        { "id": "a", "text": "exp(1) = e" },
+        { "id": "b", "text": "exp(max(z))" },
+        { "id": "c", "text": "exp(0) = 1.0" },
+        { "id": "d", "text": "exp(-1)" }
+      ],
+      "answer": ["c"],
+      "explanation": "For the maximum entry z_max, z_max - z_max = 0, so exp(0) = 1.0 and every other term is <= 1.0."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "Checking that every tensor and gradient matrix has the expected shape catches most transpose bugs before training even starts.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Shape checking immediately flags mismatched inner dimensions or missing transposes in X^T dZ and dZ W^T."
+    }
+  ]
+}

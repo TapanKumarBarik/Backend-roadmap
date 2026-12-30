@@ -1,0 +1,20 @@
+{
+  "title": "Numerically Stable Softmax via Log-Sum-Exp Shift",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/02-math-for-machine-learning/10-math-bridge-for-neural-networks/README.md",
+  "description": "Implement stable_softmax(logits) using the max-subtraction trick so extreme logits never overflow to Inf or NaN.",
+  "statement": "Write `stable_softmax(logits)` that accepts a non-empty list of numbers `logits` and returns a list of probabilities summing to `1.0`, without overflowing even on large values like `[1000.0, 1001.0, 999.0]`.\n\nRaise `ValueError` if `logits` is empty.\n\n**Example**\n\n```python\np = stable_softmax([1000.0, 1001.0, 999.0])\n# [0.244728..., 0.665241..., 0.090031...]\n```",
+  "starter": "import math\n\ndef stable_softmax(logits):\n    ...\n",
+  "tests": [
+    "p = stable_softmax([1000.0, 1001.0, 999.0])\nassert abs(sum(p) - 1.0) < 1e-9 and abs(p[1] - 0.6652409557748219) < 1e-9",
+    "p2 = stable_softmax([0.0, 0.0, 0.0, 0.0])\nassert all(abs(v - 0.25) < 1e-9 for v in p2)",
+    "try:\n    stable_softmax([])\n    assert False\nexcept ValueError:\n    pass"
+  ],
+  "hints": [
+    "Compute m = max(logits) first, then exp(z - m) for every z in logits.",
+    "Divide each shifted exponential by the sum of shifted exponentials."
+  ],
+  "solution": "import math\n\ndef stable_softmax(logits):\n    if not logits:\n        raise ValueError(\"logits must be non-empty\")\n    m = max(logits)\n    exps = [math.exp(z - m) for z in logits]\n    total = sum(exps)\n    return [e / total for e in exps]\n",
+  "explanation": "Subtracting max(logits) keeps every exponent <= 0, so exp(z - m) <= 1.0 and never overflows float64."
+}

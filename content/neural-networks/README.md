@@ -22,6 +22,7 @@ If you are already comfortable with a topic below, skip straight ahead. Otherwis
 | **NumPy** | Arrays, tensor shapes, indexing, broadcasting | [Python Data Stack & EDA](../ml/00-python-data-stack-and-eda/README.md) |
 | **Linear Algebra** | Vectors, matrices, dot products, matrix multiplication | [Math for Machine Learning](../ml/02-math-for-machine-learning/README.md) |
 | **Calculus** | Derivatives, partial derivatives, the chain rule | [Math for Machine Learning](../ml/02-math-for-machine-learning/README.md) |
+| **NN Math Bridge** | Batch matrix shapes, transposes, $\odot$ scaling, log-sum-exp | [Math Bridge for Neural Networks](../ml/02-math-for-machine-learning/10-math-bridge-for-neural-networks/README.md) |
 | **ML Evaluation** | Train / validation / test splits, loss functions, overfitting | [ML Foundations & Evaluation](../ml/01-ml-foundations-and-evaluation/README.md) |
 | **Probability** | Expectation, variance, Gaussian & categorical distributions | [Probability & Statistics for ML](../ml/11-probability-and-statistics-for-ml/README.md) |
 

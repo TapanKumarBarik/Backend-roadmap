@@ -435,6 +435,7 @@
         "Building Micrograd & MLPs from Scratch in NumPy"
       ],
       "steps": [
+        "ml/02-math-for-machine-learning/10-math-bridge-for-neural-networks",
         "neural-networks/00-perceptrons-mlps-and-backpropagation",
         "neural-networks/01-optimization-regularization-and-pytorch"
       ],
