@@ -1,0 +1,228 @@
+{
+  "title": "Calibration and error analysis",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/06-probability-calibration-and-error-analysis/README.md",
+  "description": "Reliability tables, Brier score and expected calibration error, Platt scaling against isotonic regression by data size, why the calibrator needs unseen data, and slicing errors with honest intervals.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A model has an excellent ROC AUC but its probabilities are badly over-confident. How can both be true?",
+      "options": [
+        { "id": "a", "text": "ROC AUC is computed from the probabilities, so a high AUC proves they are calibrated, and one of the two numbers must be wrong" },
+        { "id": "b", "text": "Over-confidence lowers the AUC a little, but never enough to matter" },
+        { "id": "c", "text": "A model with a high AUC has only learned the easy cases, so its probabilities are exact there" },
+        { "id": "d", "text": "ROC AUC depends only on the order of the scores, while calibration depends on their values; a monotone distortion such as stretching scores towards 0 and 1 keeps the order and ruins the probabilities" }
+      ],
+      "answer": ["d"],
+      "explanation": "A model can rank perfectly and still say 0.97 when 83% are positive. That is why a decision that uses the number itself (an expected loss, a price, a threshold from costs) needs a reliability table, not just an AUC. (a) the AUC would not change if you stretched every score monotonically. (b) it does not change at all. (c) is not a property of the AUC."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "You have only 50 examples to calibrate on. Which calibrator does the lesson's measurement favour, and by how much?",
+      "options": [
+        { "id": "a", "text": "Platt scaling: log loss 0.5340 against 0.8096 for isotonic, whose staircase overfits; isotonic only wins from about 1,000 examples" },
+        { "id": "b", "text": "Isotonic regression, because it can fix any monotone distortion and so it is never worse" },
+        { "id": "c", "text": "Neither: with 50 examples calibration cannot improve on the raw scores (log loss 0.6235)" },
+        { "id": "d", "text": "Isotonic regression, because the sigmoid has only two parameters and cannot learn from 50 examples" }
+      ],
+      "answer": ["a"],
+      "explanation": "On the over-confident scorer the sigmoid beat isotonic up to about 500 examples, they were level at 500, and from 1,000 isotonic won (0.5129 against 0.5156). (b) flexibility is a liability on a small set. (c) the sigmoid reached 0.5340, better than the raw 0.6235. (d) two parameters are exactly why it works on little data."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "Why must the calibrator be fitted on data the model did not train on?",
+      "options": [
+        { "id": "a", "text": "It need not: the training predictions are the best available estimate of how the model behaves in production" },
+        { "id": "b", "text": "On its own training data a model is more confident, and more often right, than on new data, so a calibrator fitted there learns the wrong mapping" },
+        { "id": "c", "text": "Because the training data has no labels" },
+        { "id": "d", "text": "Because a calibrator can only be fitted on data with fewer than 1,000 rows" }
+      ],
+      "answer": ["b"],
+      "explanation": "Use a separate calibration set or out-of-fold predictions (CalibratedClassifierCV with cv=5), then evaluate on a third set used for nothing else. (d) the size is a different question (sigmoid or isotonic). (c) the training data has labels, that is how the model was fitted. (a) the training predictions are over-confident by construction."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "On the digits question \"is this an 8?\" the random forest has the best Brier score of the four raw models (0.0277) but an ECE of 0.0687 against 0.0244 for logistic regression. What does this show?",
+      "options": [
+        { "id": "a", "text": "The ECE is wrong, because the Brier score is the only proper measure of calibration" },
+        { "id": "b", "text": "The forest is perfectly calibrated, because its Brier score is the lowest" },
+        { "id": "c", "text": "The Brier score mixes calibration with discrimination, so a lower Brier does not mean better calibrated; report it together with the ECE and a reliability table" },
+        { "id": "d", "text": "Logistic regression must be badly calibrated, since it has the higher Brier score (0.0412)" }
+      ],
+      "answer": ["c"],
+      "explanation": "scikit-learn warns that a lower Brier loss could also mean a worse calibrated model with much more discriminatory power. The forest ranks very well but its probabilities are pulled towards the middle; isotonic calibration brought its ECE to 0.0123. (a) both numbers are valid but measure different things. (b) and (d) read the Brier score as if it were calibration."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "Three test patients get scores 0.9, 0.2 and 0.7, and what happened is 1, 0 and 0. What is the Brier score of these three?",
+      "options": [
+        { "id": "a", "text": "0.54" },
+        { "id": "b", "text": "0.33" },
+        { "id": "c", "text": "0.18" },
+        { "id": "d", "text": "0.02" }
+      ],
+      "answer": ["c"],
+      "explanation": "The squares of (score - what happened) are 0.01, 0.04 and 0.49, which sum to 0.54; the mean over three patients is 0.18. (a) is the sum, not the mean. (b) is the mean of the unsquared differences, (0.1 + 0.2 + 0.7) / 3. (d) leaves out the third patient's square, which is the largest. Note that one patient (the 0.7 who did not happen) gives 91% of the sum, as two patients gave 98.4% in the lesson's ten."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "Platt scaling with a = 2.313 and b = -1.025 maps a raw score s to sigmoid(a x s + b). What probability does a raw score of 0.9 get?",
+      "options": [
+        { "id": "a", "text": "About 1.06" },
+        { "id": "b", "text": "About 0.96" },
+        { "id": "c", "text": "About 0.89" },
+        { "id": "d", "text": "About 0.74" }
+      ],
+      "answer": ["d"],
+      "explanation": "2.313 x 0.9 - 1.025 = 1.057 and sigmoid(1.057) = 1 / (1 + e^-1.057) = 0.742. That is close to the 74.5% of the top raw bin that were really positive. (c) forgets the intercept b. (b) adds 1.025 instead of subtracting it. (a) is the value before the sigmoid, which is not a probability."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A test set of 100 examples is cut into three bins: 50 examples with mean score 0.1 and 20% positive, 30 with mean score 0.5 and 50% positive, 20 with mean score 0.9 and 60% positive. What is the expected calibration error?",
+      "options": [
+        { "id": "a", "text": "0.13" },
+        { "id": "b", "text": "0.11" },
+        { "id": "c", "text": "0.00" },
+        { "id": "d", "text": "0.40" }
+      ],
+      "answer": ["b"],
+      "explanation": "ECE is the sum over bins of (n_b / n) x |mean score - share positive|: 0.5 x 0.1 + 0.3 x 0 + 0.2 x 0.3 = 0.05 + 0 + 0.06 = 0.11. (a) is the unweighted mean of the three gaps, (0.1 + 0 + 0.3) / 3, which ignores bin sizes. (d) is the sum of the two nonzero gaps without weights. (c) the middle bin is calibrated but the other two are not."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the segment analysis of 600 test customers, segment 1 has 182 customers and 51 errors, and the total is 209 errors. What share of all the errors comes from segment 1, and how does it compare with its share of the data?",
+      "options": [
+        { "id": "a", "text": "24.4% of the errors from 30.3% of the customers, so it is better than average" },
+        { "id": "b", "text": "51% of the errors, because it has 51 mistakes" },
+        { "id": "c", "text": "30.3% of the errors from 24.4% of the customers, so it is worse than average" },
+        { "id": "d", "text": "28.0% of the errors from 30.3% of the customers" }
+      ],
+      "answer": ["a"],
+      "explanation": "51 / 209 = 0.244 and 182 / 600 = 0.303. Its error rate is 51 / 182 = 0.280, below the overall 0.348. (d) gives the segment's own error rate (0.280) as its share of errors. (c) swaps the two shares. (b) mistakes the count for a percentage. Segment 2, by contrast, is 34.7% of the data and 54.1% of the errors."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "What is wrong with this recipe? Fit a Platt calibrator with calibrator.fit(model.predict_proba(X_train)[:, 1], y_train), then report the ECE of the calibrated model on X_train.",
+      "options": [
+        { "id": "a", "text": "The calibrator learns from the model's training predictions, which are over-confident by construction, and the ECE is measured on the data it was fitted on; use a separate calibration set or out-of-fold predictions, and a third test set for the ECE" },
+        { "id": "b", "text": "The only problem is that isotonic regression should have been used" },
+        { "id": "c", "text": "Nothing: the training set is the largest set available, so it gives the best calibrator" },
+        { "id": "d", "text": "Platt scaling cannot take the probability of the positive class as its input" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both halves are wrong: fitting on training predictions teaches the wrong mapping, and an ECE computed where the calibrator was fitted says little about new data. In the lesson Platt is fitted on 146 other patients and judged on 146 more. (d) a score or probability is exactly what Platt takes. (c) size does not repair the bias. (b) the choice between the two methods depends on the size of the calibration set, not on this error."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "For logistic regression on the diabetes question the raw numbers are Brier 0.1553, log loss 0.4674, ECE 0.0875, and after Platt scaling 0.1575, 0.4811 and 0.0601. A colleague wants to ship the calibrated version. What is the right reading?",
+      "options": [
+        { "id": "a", "text": "Platt scaling always improves every metric, so one of the tables must be wrong" },
+        { "id": "b", "text": "Repairing a model that was already close can make it worse: the ECE fell but the Brier and log loss rose, and with 146 test patients ECEs of 0.04 to 0.06 cannot be told apart, so the raw model is the safer choice" },
+        { "id": "c", "text": "The ECE is the only metric that matters, so the calibrated model is clearly better" },
+        { "id": "d", "text": "The raw model is badly calibrated, because its ECE is above 0.05" }
+      ],
+      "answer": ["b"],
+      "explanation": "Logistic regression is fitted by minimising log loss and is usually close to calibrated; the best probabilities in the table are its raw ones (log loss 0.4674). The ECE has a noise floor: a model that is calibrated by construction measures about 0.06 on 146 patients with 10 bins. (a) is false: Platt scaling fixes a distortion, and there is none here to fix. (c) ignores the two proper scoring rules. (d) 0.0875 is not clearly outside what noise gives."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A loan model ranks well (ROC AUC 0.82 on last month's data), but finance reports that defaults are running at half the predicted rate. What do you do?",
+      "options": [
+        { "id": "a", "text": "Retrain the ranking model from scratch, because an AUC of 0.82 shows it has failed" },
+        { "id": "b", "text": "Do nothing: an AUC of 0.82 shows that the probabilities are right" },
+        { "id": "c", "text": "Treat it as calibration: a base-rate shift moves every probability without changing the order; confirm with a reliability table on recent loans whose outcomes are known, and recalibrate on matured loans, leaving the ranking model alone" },
+        { "id": "d", "text": "Recalibrate on the training data, which has the most examples" }
+      ],
+      "answer": ["c"],
+      "explanation": "A stable AUC with wrong rates is the signature of a calibration problem. Account for label delay (a loan's outcome is known months later), consider per-segment gaps, and monitor predicted against observed rates as outcomes mature. (a) is unnecessary work on a model whose order is fine. (b) ranking says nothing about the level. (d) training predictions are over-confident and old."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On 146 test patients the reliability table of naive Bayes has bins at 0.4-0.5, 0.5-0.6 and 0.6-0.7 with 2 patients each, whose shares positive are 0.500, 1.000 and 0.000. What do these three numbers tell you?",
+      "options": [
+        { "id": "a", "text": "The bins are mislabelled, because shares positive must increase with the score" },
+        { "id": "b", "text": "The model behaves badly in the middle and well at the ends" },
+        { "id": "c", "text": "The model is perfectly calibrated at 0.5 and perfectly wrong at 0.6" },
+        { "id": "d", "text": "Very little: with two patients per bin one patient decides the share, so the bins swing between extremes by chance and need a +/- or wider bins" }
+      ],
+      "answer": ["d"],
+      "explanation": "A share of 1.000 or 0.000 from two patients is not evidence of anything: the standard error of a share is sqrt(share x (1 - share) / n). The bins with 49 and 53 patients carry the information (gaps of -0.140 and +0.149). (c) and (b) read noise as structure. (a) a reliability table of a finite sample does not have to be monotone."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A slice of 20 patients has 8 mistakes (an error rate of 0.400) while the overall error rate is 0.251. Can you say that the slice is worse?",
+      "options": [
+        { "id": "a", "text": "No: a slice with fewer than 50 patients can never be analysed" },
+        { "id": "b", "text": "Yes, but only if the slice is defined by a sensitive attribute" },
+        { "id": "c", "text": "No: the 95% interval of 8 in 20 is 0.219 to 0.613, which contains 0.251; collect more data from that slice before drawing a conclusion" },
+        { "id": "d", "text": "Yes: 0.400 is higher than 0.251, and any higher value is evidence" }
+      ],
+      "answer": ["c"],
+      "explanation": "The gap would need to be far larger, or the slice much bigger, before it is more than chance: across 8 slices of the diabetes data, chance alone gave a best-to-worst gap as large as the observed one in 27.8% of shuffles. (d) ignores the interval. (b) the attribute does not change the arithmetic of the uncertainty. (a) a small slice is a lead to investigate, not forbidden."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which statements about calibration and ranking match the lesson's results on the diabetes data? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Platt scaling is monotone, so the order and ROC AUC do not change (boosted trees: 0.777 before and after)" },
+        { "id": "b", "text": "Isotonic regression can lower the AUC (boosted trees: 0.777 to 0.769), because it gives equal probabilities to groups of patients" },
+        { "id": "c", "text": "A calibrated model should have an ECE of exactly 0 on a test set of 146 patients" },
+        { "id": "d", "text": "Calibration does not turn the model into a better classifier: at a threshold of 0.5 naive Bayes made 36 errors raw and 35 calibrated out of 146" },
+        { "id": "e", "text": "Calibrating on the training predictions is acceptable when the training set is large" }
+      ],
+      "answer": ["a","b","d"],
+      "explanation": "(a), (b) and (d) are read from the outputs. (e) is the leak the lesson warns about. (c) is false: a model that is calibrated by construction measures an ECE of about 0.0639 on average with 10 bins at this size (5th to 95th percentile 0.0315 to 0.1034), because bins have few patients and labels are random."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "The lesson's generated scorer is over-confident and tells nothing for one of three segments. Which statements are supported by the output? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "In the top bin the scores average 0.977 but only 74.5% of those cases are positive" },
+        { "id": "b", "text": "Platt scaling cuts the ECE from 0.1966 to 0.0379 and the log loss from 0.9522 to 0.6293" },
+        { "id": "c", "text": "Segment 2 is 34.7% of the data and 54.1% of the errors, with an error rate of 0.543, close to a coin flip" },
+        { "id": "d", "text": "Calibration repairs segment 2, whose error rate falls from 0.543 to the level of the other segments" },
+        { "id": "e", "text": "The overall error rate of 0.348 shows that the model is mediocre for every customer in the same way" }
+      ],
+      "answer": ["a","b","c"],
+      "explanation": "(a), (b) and (c) are in the printed tables. (d) is false: calibration fixes what a score means and does not add information; the model has none about segment 2. (e) is the point of the slice: the average of 0.214, 0.280 and 0.543 hides a segment that is a coin flip."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "On 146 test patients, a model whose probabilities are exactly right (calibrated by construction) would still measure an expected calibration error above zero, and the value depends on how many bins you use.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "Redrawing the labels from the model's own probabilities gave a mean ECE of 0.0494, 0.0470, 0.0639, 0.0749 and 0.0877 with 3, 5, 10, 15 and 20 bins. With 1,000 test patients the 10-bin value fell to 0.0239. So report the ECE with its bins and sample size, and compare two ECEs only when they differ by more than this noise."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "An overall accuracy of 0.92 is enough to conclude that the model also works for a customer group that complains it is always wrong for them.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "An average is a summary, not a guarantee: the lesson's segment 2 was a coin flip behind a mediocre-looking average, and the hidden-stratification paper reports relative differences of over 20% on clinically important subsets. Slice the held-out errors by the attributes that describe the group, compute the error rate and share of errors per slice with an interval, and compare with the overall rate."
+    }
+  ]
+}

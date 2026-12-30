@@ -1,0 +1,228 @@
+{
+  "title": "Bias, variance and overfitting diagnosis",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/04-bias-variance-tradeoff-underfitting-overfitting/README.md",
+  "description": "Splitting error into bias squared, variance and noise, reading learning and validation curves, choosing a model's flexibility by validation error, and where double descent fits the picture.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "The expected squared error of a model splits into bias squared, variance and noise. Which part cannot be reduced by any model or by more data?",
+      "options": [
+        { "id": "a", "text": "The variance: the fit always moves from sample to sample, whatever the size of the sample" },
+        { "id": "b", "text": "The bias: a model that is too simple would be wrong in the same way even with infinite data, so it can never be reduced" },
+        { "id": "c", "text": "The noise: the part of y that is not a function of x at all" },
+        { "id": "d", "text": "None of them: with enough parameters all three parts reach zero" }
+      ],
+      "answer": ["c"],
+      "explanation": "Noise is the floor. Bias is a property of the model family and can be lowered by a richer model or better features. Variance falls with more data, a simpler model or regularization. (b) confuses a fixed bias with an irreducible one; a different model family changes it. (a) the spread of the fits shrinks as the sample grows. (d) a model with many parameters can have zero training error and still a large test error."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Naive Bayes on the digits has training accuracy 0.860 and validation accuracy 0.851 at the largest size, after 0.992 and 0.523 at 50 samples. What does this learning curve say?",
+      "options": [
+        { "id": "a", "text": "The model overfits, because its training accuracy is higher than its validation accuracy" },
+        { "id": "b", "text": "The curves have converged at a modest score, which is the sign of bias: more data will not help, a model with fewer assumptions will" },
+        { "id": "c", "text": "More data will lift the validation accuracy to 0.99, as it did for the SVC" },
+        { "id": "d", "text": "The model is done: a score of 0.85 is always good enough when the gap is small" }
+      ],
+      "answer": ["b"],
+      "explanation": "Both curves are flat and close together at a poor score, so the model family is too restrictive. A gap of 0.009 is no variance problem. (a) a gap of 0.009 is small; the large gap was at 50 samples (0.469). (d) a small gap does not tell you whether the score is good enough. (c) the SVC reached 0.990 with a different model, not with more data for naive Bayes."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "In the double-descent experiment (40 training samples, 300 candidate features, a linear model with the first p features), where is the peak in test error and why?",
+      "options": [
+        { "id": "a", "text": "At p = 5, where the classical minimum of the median error sits" },
+        { "id": "b", "text": "At p = 300, because the most flexible model always overfits the most" },
+        { "id": "c", "text": "At p = 1, because a model with one feature is the simplest and has the highest bias" },
+        { "id": "d", "text": "At p = 40, where the number of unknowns equals the number of samples: the system is nearly singular, so the noise in the data is amplified into the coefficients" }
+      ],
+      "answer": ["d"],
+      "explanation": "The median test error was 45.7 and the mean 32,522 at p = 40, then it fell again to about 0.88 to 0.90 from 120 to 300 features. (c) 0.861 at p = 1 is mild. (b) the error at 300 features is about 0.898. (a) p = 5 is where the error is lowest (0.750), the opposite of the peak."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "Learn from patients 0 to 3 with progressions 151, 75, 141 and 206, and predict the hidden patients 4 and 5 (true progressions 135 and 97) with a degree-0 model (one number for everyone, the mean of the four). What is the root-mean-square error on the two hidden patients?",
+      "options": [
+        { "id": "a", "text": "About 33.2" },
+        { "id": "b", "text": "About 46.5" },
+        { "id": "c", "text": "About 27.3" },
+        { "id": "d", "text": "About 8.3" }
+      ],
+      "answer": ["a"],
+      "explanation": "The mean is 143.25, so the errors are 8.25 and 46.25; the root of (8.25^2 + 46.25^2) / 2 = (68.1 + 2,139.1) / 2 = 1,103.6 is 33.2. (b) is the training error of the same model on the four patients it learned from. (c) is the mean of the two absolute errors, 27.25, not the root-mean-square. (d) is the error on patient 4 alone."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "In the lesson's carousel program (12 noisy points of a known curve, 100 different samples) a degree-9 polynomial has bias squared 0.0045 and variance 0.0126. By the identity for squared error, what is its test mean squared error?",
+      "options": [
+        { "id": "a", "text": "0.0171" },
+        { "id": "b", "text": "0.0081" },
+        { "id": "c", "text": "0.0126" },
+        { "id": "d", "text": "0.0045" }
+      ],
+      "answer": ["a"],
+      "explanation": "The error against the true curve is bias squared plus variance exactly: 0.0045 + 0.0126 = 0.0171, which is the test mse printed for degree 9. (b) is the difference of the two. (c) is the variance alone and (d) the bias squared alone: each leaves out one part of the sum. The identity held to four decimals on every row of the table."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "With noise level 0.1 the variance of a degree-11 polynomial fitted to 12 points is 0.3190. If the noise level is raised to 0.3, three times larger, what do you expect the variance to be, and why?",
+      "options": [
+        { "id": "a", "text": "About 0.32: variance does not depend on the noise level, only bias does" },
+        { "id": "b", "text": "About 0.035: more noise makes the fits agree more with each other" },
+        { "id": "c", "text": "About 0.96: the variance scales in proportion to the noise level, so three times larger" },
+        { "id": "d", "text": "About 2.87: the variance scales with the square of the noise level, so about nine times larger" }
+      ],
+      "answer": ["d"],
+      "explanation": "Each fit passes through its noisy points, so the noise enters the coefficients linearly and the variance of the prediction with its square: 0.3190 x 9 = 2.87, and the lesson's rerun gives 2.8708. The bias squared hardly moves (0.0808 to 0.0807 at degree 0). (c) confuses variance with standard deviation. (a) is the reverse of the true dependence. (b) more noise makes the fits differ more."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "On 20-patient samples the lesson reports a spread of the fits (variance part) of 84.3 and a bias-and-noise part of 71.4 for a degree-3 polynomial, with test error squared equal to spread squared plus bias-and-noise squared. About what is the test error?",
+      "options": [
+        { "id": "a", "text": "78" },
+        { "id": "b", "text": "12,204" },
+        { "id": "c", "text": "110" },
+        { "id": "d", "text": "156" }
+      ],
+      "answer": ["c"],
+      "explanation": "84.3^2 + 71.4^2 = 7,106 + 5,098 = 12,204, whose square root is 110.5; the lesson prints 110.4. (d) adds 84.3 and 71.4 without squaring. (a) is the mean of the two. (b) is the squared error, not the error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A script picks the polynomial degree for the body-mass-index model with: best = min(range(0, 7), key=lambda d: train_error[d]). What does it pick, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "Degree 0, because the flat line has the smallest error on new data" },
+        { "id": "b", "text": "Degree 6, because training error only falls with flexibility (74.3 to 50.0 in the lesson); choose by cross-validated or held-out error, where degree 1 was lowest at 65.1" },
+        { "id": "c", "text": "Degree 3, because it is the average of the range" },
+        { "id": "d", "text": "Degree 1, because training error is lowest for the simplest model" }
+      ],
+      "answer": ["b"],
+      "explanation": "Training error never rises as the model gets more flexible, so choosing by it always picks the most flexible model, which had a test error of 10,866.4. The five-fold cross-validated choice found degree 1 in 40 of 60 samples. (d) and (a) are not what training error does. (c) invents a rule."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "A decision tree with no depth limit has training accuracy 1.000 at every training size on the digits, and validation accuracy rising from 0.511 at 50 samples to 0.859 at 1,437 (a gap of 0.141). What do you do?",
+      "options": [
+        { "id": "a", "text": "Treat it as variance: more data helps it, and a simpler or averaged model (a pruned tree, a forest) would help more" },
+        { "id": "b", "text": "Stop: a training accuracy of 1.000 means the model is perfect" },
+        { "id": "c", "text": "Make the tree deeper, because the training accuracy cannot go higher but the validation accuracy can" },
+        { "id": "d", "text": "Switch to naive Bayes, because the tree has high bias" }
+      ],
+      "answer": ["a"],
+      "explanation": "A gap that is still wide with perfect training says the tree memorises. Validation was still rising at the largest size, so it is also data-limited. (c) a deeper tree has nothing left to learn on the training data. (b) the training score of an unlimited tree says little. (d) naive Bayes plateaued at 0.851 with high bias, and the tree has the opposite problem."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "On a validation curve for a regression tree, the validation R2 is 0.339 at depth 2 and 0.296 at depth 3, with a spread across the folds of 0.135 and 0.118. What can you conclude about depth 2 against depth 3?",
+      "options": [
+        { "id": "a", "text": "The curve is wrong, because validation R2 must increase with depth" },
+        { "id": "b", "text": "Not much: the spread across folds is as large as the difference, so do not read it as a precise ranking; the clear signal is that deeper trees fit training rows better and held-out rows worse" },
+        { "id": "c", "text": "Depth 3 is certainly better, because deeper trees always fit better" },
+        { "id": "d", "text": "Depth 2 is certainly better, because 0.339 is larger than 0.296" }
+      ],
+      "answer": ["b"],
+      "explanation": "The difference is 0.043 and the fold-to-fold spread is 0.12 to 0.14. What the curve does show is that training R2 climbs to 0.990 at depth 12 while validation R2 falls below zero (-0.166). (d) overreads a point difference. (c) confuses training and validation scores. (a) the validation score is supposed to peak and fall."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "A classifier has training AUC 0.99 and validation AUC 0.71, and a manager proposes buying ten times more labelled data. What does the lesson advise?",
+      "options": [
+        { "id": "a", "text": "Do not buy anything: a validation AUC of 0.71 is the noise floor" },
+        { "id": "b", "text": "Buy the data: a gap of 0.28 means the model needs ten times more examples, and nothing else can narrow it" },
+        { "id": "c", "text": "Draw a learning curve first: if validation is still rising steeply, more data may help, and cheaper levers (regularize, fewer features, bagging, a check for leakage and duplicates) come before buying labels" },
+        { "id": "d", "text": "Increase the model's capacity, because training AUC is not yet 1.00" }
+      ],
+      "answer": ["c"],
+      "explanation": "A gap that wide with near-perfect training is variance, so data can help in principle, but whether it helps by enough to matter is measured, not assumed. A small validation set or a shift between training and validation data can give a similar gap that more data of the old kind would not fix. (b) ignores the cheaper levers. (a) claims a floor without evidence. (d) adds capacity to a model that already overfits."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A model has training accuracy 0.85 and validation accuracy 0.84, and a human expert reaches 0.95. Which diagnosis fits?",
+      "options": [
+        { "id": "a", "text": "Variance: the model fits the training sample too closely" },
+        { "id": "b", "text": "Leakage: validation is too close to training" },
+        { "id": "c", "text": "Nothing is wrong: the two scores are close, so the model is as good as it can be" },
+        { "id": "d", "text": "Bias or missing information: the model and features do not capture what the expert uses, so try better features or a different model family, and check the labels" }
+      ],
+      "answer": ["d"],
+      "explanation": "A small gap with a large distance to a reachable score points to bias or to information that the features do not hold. (a) variance would show as a wide gap. (b) leakage makes validation look better than production, and here both scores are low. (c) the human result shows that a better score is possible."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "In the nearest-neighbour regression the training error at k = 1 is 44.6, not 0. Why?",
+      "options": [
+        { "id": "a", "text": "The training error is measured on the held-out patients" },
+        { "id": "b", "text": "k = 1 averages every patient, which smooths the fit" },
+        { "id": "c", "text": "The model is not flexible enough to memorise anything" },
+        { "id": "d", "text": "Patients with the same body-mass index have different progressions, so the single nearest patient is not always the patient itself with its own value" }
+      ],
+      "answer": ["d"],
+      "explanation": "With one input column ties happen: two patients with the same index but different progression cannot both be predicted exactly. The model is still the most flexible in the table (test error 87.4, spread of the fits 58.3). (b) describes k = 100. (c) k = 1 follows every wiggle. (a) the training error is on the samples learned from."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which of these changes lower the variance of a model, at the price of more bias? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "A larger ridge penalty" },
+        { "id": "b", "text": "A shallower decision tree" },
+        { "id": "c", "text": "A smaller min_samples_leaf" },
+        { "id": "d", "text": "More boosting rounds" },
+        { "id": "e", "text": "A larger k in k-nearest neighbours" }
+      ],
+      "answer": ["a","b","e"],
+      "explanation": "A larger k, a shallower tree and a larger penalty all make the model more rigid: the spread of the fits fell from 58.3 at k = 1 to 7.3 at k = 100, for example. (c) smaller leaves and (d) more rounds raise capacity: less bias, more variance."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which statements match the learning curves on the digits (naive Bayes, an RBF SVC with gamma 0.001, an unlimited decision tree)? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "The SVC: training stays near 1.000 and validation reaches 0.990, a gap of 0.009, a good fit" },
+        { "id": "b", "text": "Naive Bayes is the best of the three, because its gap is the smallest at 50 samples" },
+        { "id": "c", "text": "Naive Bayes: the curves meet at about 0.86 and 0.85, so more data will not help" },
+        { "id": "d", "text": "The tree: training is 1.000 at every size and the gap is still 0.141 at 1,437 samples, a variance problem" },
+        { "id": "e", "text": "The SVC would gain nothing from a simpler model, so its curves show it is at the noise floor" }
+      ],
+      "answer": ["a","c","d"],
+      "explanation": "(c), (a) and (d) are read straight from the tables. (b) is false: at 50 samples the SVC's gap (0.279) is smaller than that of naive Bayes (0.469), and at 1,437 samples naive Bayes has the lowest validation accuracy of the three (0.851 against 0.990 and 0.859). (e) the lesson does not claim a noise floor for the SVC; a gap of 0.009 at 0.990 only says it fits well."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "A cubic curve that passes exactly through the four patients it learned from has error 0.0 on them, so it is also the model with the smallest error on the two hidden patients.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The most flexible model always wins on the data it was fitted to, but on the two hidden patients the cubic is off by 36.3, worse than the flat line (33.2), and the straight line (19.8) is the best of the three."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "Because the second descent in the double-descent experiment reaches a test error of 0.883 with 200 features, the lesson concludes that the biggest model is the better choice for small, noisy tabular data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "The second minimum (0.883) is not better than the first (0.750 at 5 features), because the signal is thin and spread out. Double descent says that more capacity need not be disastrous past the interpolation peak, not that it is a free improvement; for tabular data of a few thousand rows the lesson keeps the classical advice of validating and regularizing."
+    }
+  ]
+}

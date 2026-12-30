@@ -1,0 +1,228 @@
+{
+  "title": "Cross-validation splitters, error bars",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/01-ml-foundations-and-evaluation/03-cross-validation-k-fold-stratified-and-time-based/README.md",
+  "description": "Picking KFold, StratifiedKFold, GroupKFold or TimeSeriesSplit from the data, why fold scores are correlated and the usual error bar too narrow, nested cross-validation and the corrected resampled t-test.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "What does k-fold cross-validation replace in the train/validation/test scheme, and what must still be kept apart?",
+      "options": [
+        { "id": "a", "text": "It replaces the fixed validation set, and a final test set is still kept apart for one honest estimate" },
+        { "id": "b", "text": "It replaces the training set, because every sample is used for testing" },
+        { "id": "c", "text": "It replaces the test set, so no data needs to be kept apart once cross-validation has been run" },
+        { "id": "d", "text": "It replaces the choice of splitter, because every splitter gives the same folds on any data" }
+      ],
+      "answer": ["a"],
+      "explanation": "Every sample is tested once by a model trained on the other folds, which makes a separate validation set unnecessary for comparing and tuning. The cross-validation scores were used to choose, so the final test set is still the one independent look. (c) confuses the two jobs. (b) the model still trains on k - 1 folds each time. (d) the splitter decides which question the score answers."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "Why is the usual error bar (the standard deviation of the k fold scores divided by the square root of k) too small?",
+      "options": [
+        { "id": "a", "text": "The formula divides by k instead of the square root of k" },
+        { "id": "b", "text": "The fold scores are correlated, because any two training sets share most of their rows (a fraction (k-2)/(k-1) of the data), but the formula treats them as independent" },
+        { "id": "c", "text": "Cross-validation uses too few samples in each test fold, which always shrinks the standard deviation to zero" },
+        { "id": "d", "text": "The error bar is correct; it only looks small because accuracy is a number between 0 and 1" }
+      ],
+      "answer": ["b"],
+      "explanation": "Bengio and Grandvalet showed that naive estimators grossly underestimate the variance. On real data the usual 95% bar held the truth in only 79% to 82% of the draws at 30 to 200 rows. (a) the square root is the standard formula, and the problem is the independence assumption. (c) invents an effect. (d) the measurement shows it is too narrow."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "On the iris data, sorted by species, KFold(3) without shuffling gives accuracies 0.0, 0.0 and 0.0 for the nearest-flower model. What happens in each fold?",
+      "options": [
+        { "id": "a", "text": "The model overfits, because three folds are too few to avoid overfitting" },
+        { "id": "b", "text": "The folds overlap, so the same flower is tested in two folds and the scores cancel" },
+        { "id": "c", "text": "Each fold tests one whole species while the training part holds only the other two, so the model is tested on a class it has never seen" },
+        { "id": "d", "text": "The folds contain all three species in equal shares, which makes the task too easy" }
+      ],
+      "answer": ["c"],
+      "explanation": "The file holds 50 setosa, 50 versicolor and 50 virginica in order, and KFold with shuffle=False cuts consecutive blocks. The same model scored 0.953 when each flower was left out alone. (a) it is a data-ordering problem, not overfitting. (b) KFold tests every sample exactly once. (d) the folds are one species each, which is the opposite of equal shares."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "KFold(4) without shuffling is used on 14 samples. The first n % k folds have one extra sample. Which are the test indices of the third fold?",
+      "options": [
+        { "id": "a", "text": "[7, 8, 9]" },
+        { "id": "b", "text": "[8, 9, 10, 11]" },
+        { "id": "c", "text": "[9, 10, 11]" },
+        { "id": "d", "text": "[8, 9, 10]" }
+      ],
+      "answer": ["d"],
+      "explanation": "14 // 4 = 3 and 14 % 4 = 2, so the fold sizes are 4, 4, 3, 3 and the test sets are [0..3], [4..7], [8..10], [11..13]. (a) starts too early, as if the first two folds had 3 and 4 samples. (b) gives the third fold a fourth sample, but the extra samples go to the first two folds only. (c) starts one too late."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "TimeSeriesSplit(3) is applied to 14 samples. The block size is 14 // 4 = 3 and the first training set has 14 - 3 x 3 = 5 samples (train 0..4, test 5..7). What are the train and test ranges of the second split?",
+      "options": [
+        { "id": "a", "text": "Train 5..7, test 8..10" },
+        { "id": "b", "text": "Train 0..4, test 8..10" },
+        { "id": "c", "text": "Train 0..7, test 8..10" },
+        { "id": "d", "text": "Train 0..10, test 8..10" }
+      ],
+      "answer": ["c"],
+      "explanation": "The training sets are expanding windows: each split trains on everything before its test block and tests on the next block of 3. So 0..4 | 5..7, then 0..7 | 8..10, then 0..10 | 11..13. (a) drops the early samples, which is a sliding window, not what TimeSeriesSplit does. (b) skips the block 5..7 as if it were unused. (d) lets the test block overlap the training set."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 5-fold cross-validation gives accuracies 0.88, 0.92, 0.90, 0.94 and 0.96. The usual 95% bar is 1.96 x the standard deviation (n - 1) divided by the square root of 5. What do you get?",
+      "options": [
+        { "id": "a", "text": "Mean 0.92, bar about plus or minus 0.028" },
+        { "id": "b", "text": "Mean 0.92, bar about plus or minus 0.062" },
+        { "id": "c", "text": "Mean 0.92, bar about plus or minus 0.014" },
+        { "id": "d", "text": "Mean 0.90, bar about plus or minus 0.028" }
+      ],
+      "answer": ["a"],
+      "explanation": "The deviations from 0.92 are -0.04, 0, -0.02, 0.02, 0.04, so the sum of squares is 0.004 and the standard deviation is sqrt(0.004 / 4) = 0.0316. The standard error is 0.0316 / sqrt(5) = 0.0141 and 1.96 times that is 0.028. (b) forgets to divide by the square root of 5. (c) is the standard error without the 1.96. (d) the mean is 4.60 / 5 = 0.92. The lesson adds that this bar is itself too narrow."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "Any two training sets of a k-fold cross-validation share a fraction (k-2)/(k-1) of the training data. For k = 5 the lesson gives three quarters. What is the fraction for k = 10?",
+      "options": [
+        { "id": "a", "text": "4/5, 0.80" },
+        { "id": "b", "text": "8/9, about 0.89" },
+        { "id": "c", "text": "9/10, 0.90" },
+        { "id": "d", "text": "1/9, about 0.11" }
+      ],
+      "answer": ["b"],
+      "explanation": "(10 - 2) / (10 - 1) = 8/9. More folds make the training sets overlap even more, so the fold scores stay correlated. (c) uses (k-1)/k, the share of the data each training set holds. (d) is the share of the training set that is not shared. (a) is the fraction for k = 6, (6-2)/(6-1)."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "In the corrected resampled t-test the standard error of the mean fold difference is sqrt((1/n + ratio) x variance), where ratio is the test size divided by the training size. You run 10-fold cross-validation repeated 10 times (n = 100 differences) and the differences have a standard deviation of 0.03. What is the corrected standard error?",
+      "options": [
+        { "id": "a", "text": "About 0.0030" },
+        { "id": "b", "text": "About 0.0153" },
+        { "id": "c", "text": "About 0.0300" },
+        { "id": "d", "text": "About 0.0104" }
+      ],
+      "answer": ["d"],
+      "explanation": "With 10 folds the test part is 1/9 of the size of the training part, so ratio = 0.1111 and sqrt((0.01 + 0.1111) x 0.0009) = 0.0104. (a) is the naive standard error 0.03 / sqrt(100): 3.5 times too small. (b) uses the ratio 0.25 of 5-fold cross-validation. (c) is the standard deviation of the differences, not a standard error."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "On the sorted iris data a teammate writes cross_val_score(model, X, y, cv=KFold(3)) and gets 0.000 in every fold. Which fix is right?",
+      "options": [
+        { "id": "a", "text": "Report the 0.000 as the model's honest accuracy, since it was measured on unseen species" },
+        { "id": "b", "text": "Switch to a more flexible model that can learn unseen species" },
+        { "id": "c", "text": "Raise k to 150 so that each fold holds one flower; the cost is irrelevant" },
+        { "id": "d", "text": "KFold(3, shuffle=True, random_state=0), or StratifiedKFold(3), or simply cv=3 with a classifier, which is stratified by default" }
+      ],
+      "answer": ["d"],
+      "explanation": "The problem is the cut of the folds, not the model. Shuffling gave 0.967, stratifying 0.973. (c) leave-one-out works (0.953) but costs 150 fits and is noisy; it is not the minimal fix. (b) no model can name a species it never saw in training. (a) the production data will contain all three species, so 0.000 does not describe it."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A teammate tunes an SVC with GridSearchCV over 25 settings on 80 samples and reports search.best_score_ as the expected accuracy. On pure noise the best of 25 scored 0.601 against a nested score of 0.510. What should the teammate do?",
+      "options": [
+        { "id": "a", "text": "Nothing: best_score_ is computed on held-out folds, so it is already unbiased" },
+        { "id": "b", "text": "Keep best_score_ but add more settings to the grid, so that the maximum is more reliable" },
+        { "id": "c", "text": "Report a nested score, cross_val_score(GridSearchCV(...), X, y, cv=outer), or confirm the chosen setting on a test set that the search never saw" },
+        { "id": "d", "text": "Lower the number of folds, because fewer folds reduce selection bias" }
+      ],
+      "answer": ["c"],
+      "explanation": "The winner was picked because its fold scores were high, so the best of many noisy scores is biased upwards (+0.09 to +0.10 on noise). Nested cross-validation repeats the search inside each outer fold so the outer score never took part in the choice. (b) more candidates means more chances to look good by luck. (d) the number of folds is not what causes selection bias. (a) the folds are held out for each fit, but the choice among 25 uses all of them."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Two models are compared on the same 50 folds (5 folds x 10 repeats). A plain t-test over the 50 differences gives p = 0.0001, and the corrected resampled t-test gives p = 0.2354, with a standard error 3.7 times larger. What do you conclude?",
+      "options": [
+        { "id": "a", "text": "The two models are identical, because the corrected p is above 0.05" },
+        { "id": "b", "text": "The plain test treats the folds as independent, but they share training rows and the repeats reuse the same 178 samples; on this evidence the data do not settle which model is better" },
+        { "id": "c", "text": "The corrected test shows the first model is worse than the second" },
+        { "id": "d", "text": "The plain test is right and the corrected one is wrong, because 50 folds are many observations" }
+      ],
+      "answer": ["b"],
+      "explanation": "Repeating the cross-validation adds folds without adding a single wine. The mean difference of +0.0181 is real in those folds (27 better, 17 equal, 6 worse), but its uncertainty was understated by a factor of 3.7. (d) treats 50 correlated folds as 50 independent samples. (a) a p of 0.2354 means no evidence of a difference, not evidence of none. (c) the correction widens the uncertainty; it does not reverse the sign of the mean difference."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "On the monthly CO2 series a forest that sees only the date scores 0.83 ppm on shuffled folds against 1.62 ppm for a line plus a yearly wave. With TimeSeriesSplit(5) the forest scores 5.89 and the line 2.98. Which statement is right?",
+      "options": [
+        { "id": "a", "text": "Shuffled folds rank the models the wrong way round: every test month has training months on both sides for the forest to copy, while a forest cannot follow a rising trend past its training data" },
+        { "id": "b", "text": "Time-ordered folds are unreliable, because the early folds train on only 91 months" },
+        { "id": "c", "text": "Both splitters answer the same question, so the two tables must disagree because of a bug" },
+        { "id": "d", "text": "The forest is the better model, because its shuffled error is the lowest" }
+      ],
+      "answer": ["a"],
+      "explanation": "The splitter decides which question the score answers. A forecast predicts later months from earlier ones, which only the time-ordered folds ask. On the last fold alone the forest was off by 8.99 ppm and the line by 3.66. (d) answers the interpolation question. (b) the unequal folds are on purpose and should be read one by one, but they do not reverse the ranking. (c) there is no bug; the two splits measure different things."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "You have 2,000 images from 180 patients collected over 18 months, 6% of them positive, and must report what the best of three model families should achieve on next year's patients. Which design fits the lesson?",
+      "options": [
+        { "id": "a", "text": "Leave-one-image-out cross-validation, because it uses the most training data" },
+        { "id": "b", "text": "A random 80/20 split of the images, repeated 100 times, with the best of the 100 scores reported" },
+        { "id": "c", "text": "Shuffled 5-fold cross-validation over all images, accuracy as the metric, and the fold standard deviation as the error bar" },
+        { "id": "d", "text": "StratifiedGroupKFold by patient on the earlier months for comparing and tuning (nested), a final test set of the most recent patients used once, average precision or recall at a fixed precision as the metric, and a wide error bar" }
+      ],
+      "answer": ["d"],
+      "explanation": "The unit is the patient, so images of one patient must not straddle a fold; the data may drift over 18 months, so the most recent patients are held out; with 6% positives, always answering no scores 94%, so accuracy is nearly meaningless; and with 180 patients the error bar is wide. (c) leaks patients and trusts accuracy. (a) leaves other images of the same patient in training. (b) is shuffled by image and reports the best of many."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which of these statements about splitters are correct? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "GroupKFold keeps whole entities (a patient, a speaker) on one side, so the same group is never in both training and test sets" },
+        { "id": "b", "text": "StratifiedKFold keeps each patient's rows together" },
+        { "id": "c", "text": "StratifiedKFold keeps about the same percentage of each class in every fold, which matters for a rare class" },
+        { "id": "d", "text": "TimeSeriesSplit trains on expanding windows that are always earlier than the test block" },
+        { "id": "e", "text": "KFold shuffles the rows by default, so sorted data needs no special care" }
+      ],
+      "answer": ["a","c","d"],
+      "explanation": "(c), (a) and (d) are the guarantees each splitter makes. (b) mixes up stratifying with grouping: a stratified split of grouped rows still puts the same entity on both sides, and StratifiedGroupKFold is the one that does both. (e) is false: by default no shuffling occurs, which is why sorted data gave folds of one class."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "A data set has 200 samples with 10 positives, and 5-fold cross-validation is used. Which statements match the lesson's measurements? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Shuffled KFold always puts exactly 2 positives in each fold, because the data has 10 positives and 5 folds" },
+        { "id": "b", "text": "A test fold without positives still gives a valid recall" },
+        { "id": "c", "text": "Shuffled KFold left at least one fold with no positive at all in about half of the shuffles (51%)" },
+        { "id": "d", "text": "Shuffled KFold over 200 shuffles gave from 0 to 7 positives per test fold" },
+        { "id": "e", "text": "StratifiedKFold puts exactly 2 positives in each test fold" }
+      ],
+      "answer": ["c","d","e"],
+      "explanation": "(e), (d) and (c) are the program's output. (b) is false: with no positives recall and precision cannot be scored. (a) is the guarantee that stratification gives and shuffling does not: 2 per fold is only the average."
+    },
+    {
+      "id": "q16",
+      "type": "truefalse",
+      "text": "With a classifier, passing a bare integer, cross_val_score(model, X, y, cv=3), uses stratified folds by default, which is why it is safer than constructing KFold(3) yourself on sorted data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["true"],
+      "explanation": "On the sorted iris data cv=3 gave fold accuracies 0.98, 0.96 and 0.98 (mean 0.973), the same as StratifiedKFold(3), while KFold(3) gave 0.0 in every fold. Passing the integer is still not enough for grouped or time-ordered data, where a group or time splitter is needed."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "Repeating the same cross-validation with many different shuffles removes the uncertainty about how well the model will do on new data.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "Repeating reduces the dependence on one shuffle (the score moved by 0.0041, from 0.9666 to 0.9824, across 40 shuffles of one data set) but not the dependence on the data you have: the repeats reuse the same samples. Small data sets keep a large real error bar, which is why the usual bar covered the truth in only about 80% of the draws."
+    }
+  ]
+}
