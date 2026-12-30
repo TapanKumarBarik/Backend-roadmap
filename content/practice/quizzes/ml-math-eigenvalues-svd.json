@@ -1,0 +1,241 @@
+{
+  "title": "Eigenvalues, eigenvectors and SVD",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/02-eigenvalues-eigenvectors-and-svd/README.md",
+  "description": "Eigenpairs and the spectral theorem, singular values, Eckart-Young low-rank copies, PCA as the SVD of centred data, and why forming X^T X squares the condition number.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A covariance matrix is C = [[5, 2], [2, 2]]. What are its eigenvalues?",
+      "options": [
+        { "id": "a", "text": "3 and 4, because the off-diagonal entry is 2" },
+        { "id": "b", "text": "7 and 6, the trace and the determinant" },
+        { "id": "c", "text": "6 and 1, from lambda^2 - 7 lambda + 6 = 0 (trace 7, determinant 6)" },
+        { "id": "d", "text": "5 and 2, the diagonal entries" }
+      ],
+      "answer": ["c"],
+      "explanation": "The characteristic equation is lambda^2 - (trace) lambda + det = 0, with trace 5 + 2 = 7 and determinant 5 x 2 - 2 x 2 = 6, so lambda = 6 or 1. (d) is only right for a diagonal matrix. (b) confuses the coefficients of the equation with its roots. (a) has no basis: the roots must multiply to 6 and add to 7."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "A = [[2, 0], [0, -3]] has eigenvalues 2 and -3. What are its singular values?",
+      "options": [
+        { "id": "a", "text": "2 and -3" },
+        { "id": "b", "text": "3 and 2: singular values are non-negative, here the absolute values of these eigenvalues, sorted in falling order" },
+        { "id": "c", "text": "4 and 9, the squares of the eigenvalues" },
+        { "id": "d", "text": "-3 and 2, in ascending order" }
+      ],
+      "answer": ["b"],
+      "explanation": "The singular values are the square roots of the eigenvalues of A^T A = diag(4, 9), so 3 and 2, listed in falling order. The sign of -3 is absorbed into one of the singular vectors. (a) allows a negative singular value, which cannot happen. (c) are the eigenvalues of A^T A, not the singular values. (d) is negative and ascending."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "The covariance matrix of a data set has eigenvalues 6, 3.5 and 0.5. What is the smallest number of principal components that keeps at least 90% of the variance?",
+      "options": [
+        { "id": "a", "text": "1, because 6 is the largest value" },
+        { "id": "b", "text": "0, because the mean direction already carries 90%" },
+        { "id": "c", "text": "3, because every direction must be kept for 90%" },
+        { "id": "d", "text": "2 (the first two carry 9.5 of 10, which is 95%)" }
+      ],
+      "answer": ["d"],
+      "explanation": "The eigenvalues are variances along the principal directions and the total is the trace, 10. One component keeps 60%, two keep 95%. (a) keeps only 60%. (c) keeps 100%, more than needed. (b) invents a mean direction: the data are centred, so the mean carries no variance."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "A matrix has singular values 10, 4, 2 and 1. What is the squared Frobenius error of its best rank-2 copy, and what share of the squared size is that?",
+      "options": [
+        { "id": "a", "text": "5 (the sum of the discarded 2^2 + 1^2), which is 5 / 121 = about 4.1% of the squared size" },
+        { "id": "b", "text": "3, the sum of the discarded singular values 2 + 1" },
+        { "id": "c", "text": "116, the sum of the squares that were kept" },
+        { "id": "d", "text": "21, the sum of the discarded squares 4^2 + 2^2 + 1^2" }
+      ],
+      "answer": ["a"],
+      "explanation": "Eckart-Young: the squared error of the best rank-k copy is the sum of the discarded sigma^2. Keeping 10 and 4 discards 2 and 1, giving 4 + 1 = 5, out of a total of 100 + 16 + 4 + 1 = 121. (b) forgets to square. (c) is the kept energy. (d) discards one term too many (it is the error of the best rank-1 copy)."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A rank-k copy of an image keeps 96% of the energy (the share of the squared size). What is its relative error, the norm of the difference divided by the norm of the original?",
+      "options": [
+        { "id": "a", "text": "0.0016, the square of the dropped share" },
+        { "id": "b", "text": "0.96, the energy kept" },
+        { "id": "c", "text": "0.04, because 4% was dropped" },
+        { "id": "d", "text": "0.2, because the relative error is sqrt(1 - 0.96)" }
+      ],
+      "answer": ["d"],
+      "explanation": "Energy is a share of the squared size, so the error is the square root of what was dropped: sqrt(0.04) = 0.2. The lesson's example: an energy of 0.8288 is an error of 0.4138, not 0.1712. (c) treats energy as error. (b) is the energy itself. (a) squares the share instead of taking its square root."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A 1,000 by 200 matrix is stored as a rank-10 copy from its SVD, keeping k(m + n + 1) numbers. How many numbers are stored, and what share of the original 200,000?",
+      "options": [
+        { "id": "a", "text": "12,010 numbers, about 6.0%" },
+        { "id": "b", "text": "120,100 numbers, about 60%" },
+        { "id": "c", "text": "12,000 numbers, because the +1 is not needed" },
+        { "id": "d", "text": "2,000 numbers, 1%, as k x n" }
+      ],
+      "answer": ["a"],
+      "explanation": "The copy keeps k left vectors (1,000 numbers each), k right vectors (200 each) and k singular values: 10 x (1,000 + 200 + 1) = 12,010, which is 6.0% of 200,000. (d) ignores the left vectors. (c) forgets the 10 singular values. (b) is off by a factor of 10."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "A data matrix with n = 101 rows is centred, and its largest singular value is 20. What is the variance of the data along the first principal direction?",
+      "options": [
+        { "id": "a", "text": "400, the squared singular value" },
+        { "id": "b", "text": "4, because the variance is sigma^2 / (n - 1) = 400 / 100" },
+        { "id": "c", "text": "0.2, because 20 / 100" },
+        { "id": "d", "text": "20, the singular value itself" }
+      ],
+      "answer": ["b"],
+      "explanation": "The eigenvalues of the covariance matrix equal the squared singular values of the centred data divided by n - 1 (the iris check agreed to 3.3e-16): 400 / 100 = 4. (d) mixes up a singular value with a variance. (a) forgets the division by n - 1. (c) divides without squaring."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A design matrix X has a largest singular value of 1000 and a smallest of 0.002. What are the condition numbers of X and of X^T X?",
+      "options": [
+        { "id": "a", "text": "5 x 10^5 for both, because the condition number does not depend on the matrix product" },
+        { "id": "b", "text": "5 x 10^5 for X and 1 for X^T X, since the product cleans up the matrix" },
+        { "id": "c", "text": "5 x 10^5 for X and 2.5 x 10^11 for X^T X, because forming X^T X squares the singular values and so the condition number" },
+        { "id": "d", "text": "5 x 10^5 for X and 1 x 10^6 for X^T X" }
+      ],
+      "answer": ["c"],
+      "explanation": "kappa(X) = 1000 / 0.002 = 5 x 10^5. X^T X has singular values sigma^2, so its condition number is kappa^2 = 2.5 x 10^11. The lesson saw this on Longley's data: 4.86e9 became 2.38e19. (a) ignores the squaring. (d) doubles instead of squaring. (b) has no basis: the product can only worsen the conditioning."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does power iteration (multiply by the matrix, rescale, repeat) turn a random starting vector toward the top eigenvector, and when is it useful?",
+      "options": [
+        { "id": "a", "text": "It requires the full matrix to be inverted first" },
+        { "id": "b", "text": "It works only on matrices with negative eigenvalues" },
+        { "id": "c", "text": "The top eigenvector is stretched the most each step, so it gradually dominates; it needs only matrix-vector products, which suits huge sparse matrices, and it converges faster when the second eigenvalue is far below the first" },
+        { "id": "d", "text": "It solves the characteristic equation exactly in one step" }
+      ],
+      "answer": ["c"],
+      "explanation": "Repeated multiplication amplifies the component along the largest stretch; on the iris covariance matrix it converged in 7 steps because 0.2427 is small next to 4.2282, and PageRank is the same loop on the web's link matrix. (d) describes a closed-form solution that does not exist for large matrices. (b) is false. (a) is the opposite of its appeal: no factorization or inverse is needed."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "A developer computes PCA with values, vectors = np.linalg.eigh(C) on a covariance matrix and uses vectors[:, 0] as the first principal component. What goes wrong?",
+      "options": [
+        { "id": "a", "text": "Nothing: eigh sorts in falling order" },
+        { "id": "b", "text": "eigh returns eigenvalues in ascending order, so column 0 belongs to the smallest variance; the first component is the last column, vectors[:, -1]" },
+        { "id": "c", "text": "eigh returns complex vectors, so they must be conjugated" },
+        { "id": "d", "text": "eigh cannot be used on symmetric matrices" }
+      ],
+      "answer": ["b"],
+      "explanation": "For a symmetric matrix eigh returns real values in ascending order, which is the opposite of the SVD's falling order of singular values. The top direction is the last column. (c) is false: eigh guarantees real results (eig may return complex ones). (a) is false. (d) is wrong: eigh is made for symmetric matrices such as covariances."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "U, s, Vt = np.linalg.svd(A, full_matrices=False). Which expression gives the best rank-k copy of A?",
+      "options": [
+        { "id": "a", "text": "s[:k] @ U[:, :k] @ Vt[:k]" },
+        { "id": "b", "text": "(U[:k] * s[:k]) @ Vt[:, :k]" },
+        { "id": "c", "text": "U[:, :k] @ Vt[:k]" },
+        { "id": "d", "text": "(U[:, :k] * s[:k]) @ Vt[:k]" }
+      ],
+      "answer": ["d"],
+      "explanation": "The copy is the sum of the first k terms sigma_i u_i v_i^T; U[:, :k] * s[:k] scales column i by sigma_i, and Vt[:k] holds the first k rows of V^T. (c) drops the singular values, so every direction would count equally. (b) slices the wrong axes (rows of U and columns of Vt), which fails or mixes shapes. (a) multiplies a vector of singular values in a shape that does not give a matrix."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A test asserts that the principal direction from np.linalg.eigh equals the first row of Vt from np.linalg.svd of the centred data, and it fails although both are correct. What is the likely cause and the fix?",
+      "options": [
+        { "id": "a", "text": "Eigenvectors and singular vectors are defined only up to sign (v and -v are both valid); compare absolute values or the products v v^T" },
+        { "id": "b", "text": "The two methods find different directions, so one of them is wrong" },
+        { "id": "c", "text": "np.linalg.svd returns its vectors in ascending order of singular value" },
+        { "id": "d", "text": "The test should compare the eigenvalues with the singular values directly, without squaring or dividing by n - 1" }
+      ],
+      "answer": ["a"],
+      "explanation": "Both libraries are free to pick the sign of each direction, and (u, v) and (-u, -v) give the same matrix. The lesson's check used np.abs. (b) is false: the right singular vectors of the centred data are the eigenvectors of the covariance up to sign. (c) is false: svd returns the largest singular value first; it is eigh that returns ascending order. (d) would fail for a different reason: eigenvalues equal sigma^2 / (n - 1)."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A regression on 16 yearly observations with near-collinear columns gives huge coefficients that swing with small changes in the data. What does the lesson suggest checking and doing?",
+      "options": [
+        { "id": "a", "text": "Compute inv(X.T @ X), because it is the exact solution" },
+        { "id": "b", "text": "Add more near-duplicate columns so that the model has more freedom" },
+        { "id": "c", "text": "Ignore the swings: unstable coefficients never affect predictions" },
+        { "id": "d", "text": "Look at the singular values of the design matrix (a tiny smallest one means near-collinear columns), fit with an SVD-based solver such as lstsq, and remove, combine or regularize the columns" }
+      ],
+      "answer": ["d"],
+      "explanation": "Near-collinearity shows up as a tiny smallest singular value and a huge condition number (4.86e9 on Longley's data). SVD-based least squares avoids squaring it, and ridge or dropping columns reduces the instability. (a) squares the condition number. (b) makes the problem worse. (c) is false: the individual coefficients are not interpretable and the model can behave badly away from the data."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A PCA written as 'form the covariance matrix, call eigh' on 4,000 features with several near-duplicates gives components that jump between runs and some slightly negative eigenvalues. A colleague says the library is buggy. What is the better diagnosis?",
+      "options": [
+        { "id": "a", "text": "The data must have been uncentred, which is the only cause of negative eigenvalues" },
+        { "id": "b", "text": "The library should be replaced by one that never has rounding error" },
+        { "id": "c", "text": "Near-duplicates make the data nearly rank-deficient; squaring tiny singular values pushes them below rounding noise, so a mathematically non-negative eigenvalue can come out slightly negative and its direction is arbitrary; use the SVD of the centred data and drop or merge duplicated features" },
+        { "id": "d", "text": "Covariance matrices can legitimately have negative eigenvalues of any size" }
+      ],
+      "answer": ["c"],
+      "explanation": "A covariance matrix is positive semi-definite, so a negative value is rounding, and eigenvalues that are equal up to rounding have no well-defined directions. That is not a library bug. (d) is false in exact arithmetic. (b) does not exist for floating point. (a) names a cause that would change the components but not make a positive semi-definite matrix indefinite."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "A is a real symmetric matrix, such as a covariance matrix. Which statements are true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "It can be written A = Q Lambda Q^T with Q orthogonal (the spectral theorem)" },
+        { "id": "b", "text": "Eigenvectors belonging to different eigenvalues are perpendicular" },
+        { "id": "c", "text": "It is always invertible" },
+        { "id": "d", "text": "All its eigenvalues are real" },
+        { "id": "e", "text": "All its eigenvalues are non-negative, whatever the matrix" }
+      ],
+      "answer": ["a","b","d"],
+      "explanation": "Real eigenvalues, perpendicular eigenvectors for distinct eigenvalues and the factorization Q Lambda Q^T are the spectral theorem. (e) is true only for positive semi-definite matrices such as covariance matrices; a symmetric matrix like [[0, 1], [1, 0]] has the eigenvalue -1. (c) is false: a symmetric matrix with a zero eigenvalue is singular."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Why does the lesson recommend the SVD of the centred data for PCA and least squares, instead of building X^T X or the covariance matrix? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "The SVD gives the principal directions, the variances (sigma^2 / (n - 1)) and the scores U Sigma from one factorization" },
+        { "id": "b", "text": "The normal equations are exact and the SVD is only an approximation" },
+        { "id": "c", "text": "Forming X^T X squares the condition number, costing digits (about 3.5 to 4.5 per coefficient on Longley's data)" },
+        { "id": "d", "text": "The SVD works only on square matrices, which X is" },
+        { "id": "e", "text": "Tiny singular values are not pushed below the rounding noise of the others" }
+      ],
+      "answer": ["a","c","e"],
+      "explanation": "The SVD avoids the squared conditioning, and one decomposition yields the directions, the variances and the coordinates. (b) is the reverse of the Longley result: the normal equations had 7.4 correct digits at worst against 11.0 for the SVD. (d) is false on both counts: the SVD works for every shape and X is generally not square."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "The singular values of a real matrix can be negative, just as its eigenvalues can.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Singular values are the square roots of the eigenvalues of A^T A, which are non-negative, and they are listed in falling order. Eigenvalues of a general matrix can be negative or even complex; for A = diag(2, -3) the eigenvalues are 2 and -3 but the singular values are 3 and 2."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "Replacing a matrix by its best rank-k copy always saves memory.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. A rank-k copy of an m by n matrix stores k(m + n + 1) numbers, which beats the mn of the original only when k < mn / (m + n + 1). For an 8 by 8 digit image that is k up to 3: at k = 4 the copy stores 68 numbers against the image's 64. For the 1,797 by 64 digits matrix the limit is k = 61."
+    }
+  ]
+}

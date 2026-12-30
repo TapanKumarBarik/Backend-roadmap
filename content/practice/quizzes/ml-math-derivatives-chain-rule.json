@@ -1,0 +1,241 @@
+{
+  "title": "Derivatives, gradients and chain rule",
+  "topic": "ml",
+  "difficulty": "intermediate",
+  "module": "ml/02-math-for-machine-learning/03-derivatives-partial-derivatives-and-chain-rule/README.md",
+  "description": "The derivative as a local linear map, the chain rule on a logistic unit, directional derivatives, finite-difference gradient checks and why reverse mode fits machine learning.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A logistic unit has one input x = 2, weight w = 1 and bias b = -1, so z = w x + b = 1 and p = sigmoid(z) = 0.7311. The label is y = 0 and the loss is L = -ln(1 - p). What is dL/dw?",
+      "options": [
+        { "id": "a", "text": "0.7311, which is dL/dz and so also dL/dw" },
+        { "id": "b", "text": "-1.462, because the label is 0 and the sign flips" },
+        { "id": "c", "text": "0.2689, which is 1 - p" },
+        { "id": "d", "text": "1.462, because dL/dz = p - y = 0.7311 and dL/dw = (p - y) x = 0.7311 x 2" }
+      ],
+      "answer": ["d"],
+      "explanation": "For the logistic loss, dL/dz = p - y for either label, and the chain rule multiplies it by the input each weight multiplies: dL/dw = (p - y) x = 0.7311 x 2 = 1.462. (a) forgets the factor x. (b) invents a sign change: with y = 0 the slope is positive, so raising w raises the loss. (c) is the probability of the other class, not a slope."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "f(x, y) = x^2 y + 3y. At the point (2, 1) the gradient is (4, 7). What is the directional derivative of f at that point in the direction of the unit vector u = (0.6, 0.8)?",
+      "options": [
+        { "id": "a", "text": "8.0, the dot product 4 x 0.6 + 7 x 0.8" },
+        { "id": "b", "text": "8.06, the length of the gradient" },
+        { "id": "c", "text": "4.0, the slope along x only" },
+        { "id": "d", "text": "11, the sum 4 + 7" }
+      ],
+      "answer": ["a"],
+      "explanation": "The directional derivative is the gradient dotted with the unit direction: 2.4 + 5.6 = 8.0. (d) uses the unnormalized direction (1, 1). (b) is the rate along the gradient itself, the largest possible value sqrt(4^2 + 7^2) = 8.06, which is only reached when u points along the gradient. (c) is the partial derivative with respect to x, a different direction."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "For f(x) = x^3 at x = 1 (true derivative 3) with h = 0.1, the forward difference gives 3.31. What does the central difference (f(x + h) - f(x - h)) / (2h) give?",
+      "options": [
+        { "id": "a", "text": "2.71, because it is on the other side of the truth" },
+        { "id": "b", "text": "6.02, because the central difference divides by h instead of 2h" },
+        { "id": "c", "text": "3.01, whose error 0.01 is about thirty times smaller than the forward error 0.31" },
+        { "id": "d", "text": "3.31, the same as the forward difference" }
+      ],
+      "answer": ["c"],
+      "explanation": "f(1.1) = 1.331 and f(0.9) = 0.729, so (1.331 - 0.729) / 0.2 = 3.01. The central difference cancels the h^2 term of the Taylor expansion, so its error is O(h^2) against O(h) for the forward difference. (d) would need the two to be equal, which only happens for a linear function. (b) misreads the denominator. (a) has no basis: the error is +0.01."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "L = u v with u = 3x and v = x^2. Using the path summation rule, what is dL/dx at x = 2?",
+      "options": [
+        { "id": "a", "text": "24, the path through v only" },
+        { "id": "b", "text": "36: the path through u gives v x 3 = 12 and the path through v gives u x 2x = 24, and the paths add" },
+        { "id": "c", "text": "288, the product of the two path values" },
+        { "id": "d", "text": "12, the path through u only" }
+      ],
+      "answer": ["b"],
+      "explanation": "x reaches L along two paths. Along each, multiply the local slopes; across paths, add: dL/du x du/dx = v x 3 = 4 x 3 = 12, and dL/dv x dv/dx = u x 2x = 6 x 4 = 24, total 36. Check: L = 3x^3, so dL/dx = 9x^2 = 36. (d) and (a) lose one path. (c) multiplies paths instead of adding them."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "A chain of 100 layers has one weight per layer, and a forward pass costs 100 multiplications. Roughly how many multiplications does a central-difference gradient of all weights cost, compared with one forward plus one backward pass (about 2d)?",
+      "options": [
+        { "id": "a", "text": "About 400 for the differences and 100 for the backward pass" },
+        { "id": "b", "text": "About 100 for the differences and 20,000 for the backward pass" },
+        { "id": "c", "text": "About 20,000 (two forward passes per weight), against about 200" },
+        { "id": "d", "text": "About 200 for both, because a pass costs the same either way" }
+      ],
+      "answer": ["c"],
+      "explanation": "Each of the 100 weights needs two forward passes of 100 multiplications: 2 x 100 x 100 = 20,000, growing with the square of the depth. One forward and one backward pass cost about 2 x 100 = 200. The lesson's count at 200 layers is 80,000 against 400. (d), (b) and (a) have the costs mixed up or invented."
+    },
+    {
+      "id": "q6",
+      "type": "single",
+      "text": "A softmax output s = (0.5, 0.3, 0.2) has the Jacobian J = diag(s) - s s^T. What is the entry J[0][1], the derivative of s_0 with respect to z_1?",
+      "options": [
+        { "id": "a", "text": "0.25, because it is s_0 (1 - s_0)" },
+        { "id": "b", "text": "-0.15, because off-diagonal entries are -s_0 s_1" },
+        { "id": "c", "text": "0.15, because the derivative of a probability with respect to another logit is positive" },
+        { "id": "d", "text": "0.3, the value of s_1" }
+      ],
+      "answer": ["b"],
+      "explanation": "For i different from j, the derivative of s_i with respect to z_j is -s_i s_j = -0.5 x 0.3 = -0.15: raising another logit takes probability away from s_0. (a) is the diagonal entry J[0][0]. (c) has the wrong sign. (d) is a probability, not a derivative. Each row of J sums to zero, since adding a constant to all logits changes nothing."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "You check a gradient in float64 with central differences. Which step size h is the sensible choice?",
+      "options": [
+        { "id": "a", "text": "About 1e-5, near the cube root of machine epsilon, where truncation and rounding errors balance" },
+        { "id": "b", "text": "1e-12, below which the formula is exact" },
+        { "id": "c", "text": "1e-1, as large as possible" },
+        { "id": "d", "text": "1e-16, as small as possible" }
+      ],
+      "answer": ["a"],
+      "explanation": "The total error is about h^2 f'''/6 plus epsilon / h, minimized near the cube root of epsilon, roughly 7e-6 for float64; the lesson's table has the best error (8e-12) at h = 1e-5. (d) and (b) let rounding dominate: at 1e-14 the error was 1.9e-3, worse than the 2.1e-4 at h = 1e-1. (c) is dominated by truncation error."
+    },
+    {
+      "id": "q8",
+      "type": "single",
+      "text": "A hand-written gradient entry is 0.48 and the central-difference value is 0.50. Using the relative error |a - n| / max(|a|, |n|) and the CS231n-style thresholds, how should you read it?",
+      "options": [
+        { "id": "a", "text": "The relative error is 0.02 in absolute terms, which is small enough to trust" },
+        { "id": "b", "text": "The relative error is 4e-9, which is excellent" },
+        { "id": "c", "text": "Relative errors are meaningless; only absolute differences count" },
+        { "id": "d", "text": "The relative error is 0.04, above 1e-2, so the gradient is probably wrong (or the check is not set up well): investigate" }
+      ],
+      "answer": ["d"],
+      "explanation": "0.02 / 0.50 = 0.04. The notes read an error above 1e-2 as probably wrong and 1e-7 or below as fine in double precision. (a) quotes the absolute difference, which is exactly what the relative error replaces. (b) is an arithmetic slip. (c) is the opposite of the advice: the same absolute difference means different things for a gradient of 1e-6 and one of 1e3."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Why does gradient descent step in the direction of -grad f, and not in some other direction?",
+      "options": [
+        { "id": "a", "text": "The directional derivative is grad f dotted with u, which by Cauchy-Schwarz is smallest (most negative) when u points opposite the gradient, so that direction lowers f the fastest locally" },
+        { "id": "b", "text": "Any direction lowers f as long as the step is small enough" },
+        { "id": "c", "text": "The negative gradient is perpendicular to the contour lines, so it never changes f" },
+        { "id": "d", "text": "The gradient points toward the minimum of every function" }
+      ],
+      "answer": ["a"],
+      "explanation": "D_u f = ||grad f|| cos(theta), so the steepest ascent is at theta = 0 and the steepest descent at 180 degrees, with a rate of -||grad f||. (d) is false: it is a local property, and the gradient may point away from the minimum. (b) is false: directions with positive slope raise f. (c) confuses perpendicular to the contours with a zero change; the gradient is perpendicular to them, and moving along it changes f the most."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "Why does backpropagation use reverse-mode differentiation rather than forward mode for a training loss?",
+      "options": [
+        { "id": "a", "text": "Reverse mode is less accurate but cheaper" },
+        { "id": "b", "text": "Forward mode cannot differentiate sigmoids" },
+        { "id": "c", "text": "A loss is one output of many parameters, and reverse mode returns all the parameter gradients in a single backward pass, while forward mode needs a pass per parameter" },
+        { "id": "d", "text": "Reverse mode needs no memory, because it stores nothing from the forward pass" }
+      ],
+      "answer": ["c"],
+      "explanation": "Forward mode gives one column of the Jacobian per pass, so n parameters need n passes; reverse mode gives a row per pass, and a scalar loss is a single row. The price is memory: reverse mode stores the forward values it needs, which makes (d) false. (a) is false: both are exact up to rounding. (b) is false: forward mode handles any elementary function."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "Which Python expression is a two-sided central-difference estimate of f'(x) with step h?",
+      "options": [
+        { "id": "a", "text": "(f(x + h) - f(x)) / h" },
+        { "id": "b", "text": "(f(x + h) - f(x - h)) / (2 * h)" },
+        { "id": "c", "text": "(f(x + h) - f(x - h)) / h" },
+        { "id": "d", "text": "(f(x + h) + f(x - h)) / (2 * h)" }
+      ],
+      "answer": ["b"],
+      "explanation": "The points x - h and x + h are 2h apart, so the denominator is 2h. (a) is the one-sided forward difference with an O(h) error. (c) forgets the 2 and returns twice the derivative. (d) adds instead of subtracting, which estimates something close to f(x) / h, not a slope."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "A scalar autograd node x is used twice in z = x * x. Its backward method does self.grad = upstream * local_derivative on each visit. For x = 3, dz/dx should be 6. What does this code produce, and what is the fix?",
+      "options": [
+        { "id": "a", "text": "0, because overwriting resets the gradient; call zero_grad() first" },
+        { "id": "b", "text": "9, because it multiplies the two paths; use a topological sort only" },
+        { "id": "c", "text": "6, because assignment and accumulation are equivalent on a single node" },
+        { "id": "d", "text": "3, because the second visit overwrites the first path's contribution; accumulate with self.grad += ..." }
+      ],
+      "answer": ["d"],
+      "explanation": "Each of the two paths contributes 3 (the value of the other factor), and the paths add: 3 + 3 = 6. Assigning keeps only the last contribution, 3. The path summation rule says to add across paths, so use += and visit nodes in reverse dependency order. (c) is false precisely when a node has two consumers. (b) multiplies across paths. (a) would not fix the lost path."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A teammate's custom loss passes unit tests that check the gradient's shape, that it is finite and that it is non-zero. Training makes the loss climb. What should you ask for?",
+      "options": [
+        { "id": "a", "text": "Nothing: a loss that climbs only means the model is too small" },
+        { "id": "b", "text": "A smaller learning rate; the gradient must be correct since it is finite" },
+        { "id": "c", "text": "More unit tests of the same three properties" },
+        { "id": "d", "text": "A comparison with central differences in float64 using a relative error: a flipped sign passes all three of those checks, and the sign-flipped gradient has the same norm as the correct one" }
+      ],
+      "answer": ["d"],
+      "explanation": "In the lesson's 31-parameter logistic regression a sign-flipped gradient had a norm of 1.6950, equal to the correct one, and 50 steps of 0.5 took the loss from 0.693 to 207.8, while the correct gradient reached 0.0793; its relative error against central differences was 2.00. (c) cannot see a sign. (b) treats the symptom. (a) is wrong: correct descent with a small enough step lowers the loss."
+    },
+    {
+      "id": "q14",
+      "type": "single",
+      "text": "A float32 gradient check of a correct gradient reports a relative error of 0.12 at h = 1e-5, but 7e-5 at h = 1e-2. What is the right reading?",
+      "options": [
+        { "id": "a", "text": "The gradient is wrong, because the error is above 1e-2 at the recommended step" },
+        { "id": "b", "text": "The gradient is right at h = 1e-2 and therefore wrong at h = 1e-5" },
+        { "id": "c", "text": "The gradient is not necessarily wrong: in float32 the loss changes by less than the precision can resolve at a tiny step; repeat in float64 or with a larger step" },
+        { "id": "d", "text": "Float32 cannot be used for training at all" }
+      ],
+      "answer": ["c"],
+      "explanation": "The lesson measured exactly this on a correct gradient: float32 gave 1.2e-01 at h = 1e-5 and 7.4e-05 at h = 1e-2, because rounding dominates the difference. (a) applies the float64 step to float32 arithmetic. (b) is incoherent: a gradient is not right at one step size and wrong at another. (d) confuses checking a gradient (which needs high precision) with training."
+    },
+    {
+      "id": "q15",
+      "type": "multiple",
+      "text": "Which statements about forward and central finite differences are true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "The forward difference has an error proportional to h; the central difference has an error proportional to h^2" },
+        { "id": "b", "text": "For a very small h rounding error takes over, so the error rises again" },
+        { "id": "c", "text": "The central difference is exact for every smooth function" },
+        { "id": "d", "text": "Making h smaller always makes the estimate more accurate" },
+        { "id": "e", "text": "A central-difference check costs two loss evaluations per parameter" }
+      ],
+      "answer": ["a","b","e"],
+      "explanation": "Taylor expansion shows O(h) against O(h^2); roundoff grows like 1 / h; and each parameter needs f(x + h) and f(x - h). (d) is the trap the lesson's table shows: the error was 8e-12 at 1e-5 and 1.9e-3 at 1e-14. (c) is false: it is exact only for polynomials up to degree 2, and its error includes the (h^2 / 6) f''' term."
+    },
+    {
+      "id": "q16",
+      "type": "multiple",
+      "text": "Which statements about the chain rule on a computation graph are true? (Select all that apply.)",
+      "options": [
+        { "id": "a", "text": "Along one path, the local derivatives on its edges are multiplied" },
+        { "id": "b", "text": "The contributions of different paths are multiplied together" },
+        { "id": "c", "text": "When several paths join at a node, their contributions add" },
+        { "id": "d", "text": "For a logistic unit with label y, dL/dz = p - y and dL/dw_j = (p - y) x_j" },
+        { "id": "e", "text": "Reverse mode needs one pass per parameter" }
+      ],
+      "answer": ["a","c","d"],
+      "explanation": "Multiply along a path, add across paths, and the logistic loss gives the compact 'prediction minus truth' form. (b) confuses the two operations. (e) is the cost of forward mode (or finite differences); reverse mode gets all gradients of a scalar loss in one backward pass."
+    },
+    {
+      "id": "q17",
+      "type": "truefalse",
+      "text": "A gradient that has the right shape, contains only finite numbers and is not all zeros must be correct.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. A gradient with every sign flipped has the right shape, is finite, is non-zero and even has the same norm as the correct one, yet gradient descent with it drives the loss up. Only a comparison of the numbers, for example against central differences, can see it."
+    },
+    {
+      "id": "q18",
+      "type": "truefalse",
+      "text": "In float64, a central-difference gradient check becomes more accurate each time the step h is made ten times smaller.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "False. Truncation error shrinks with h, but rounding error grows like 1 / h. In the lesson's table the central-difference error fell to 8e-12 at h = 1e-5 and rose again at smaller steps, reaching 1.9e-3 at h = 1e-14, worse than at h = 1e-1 (2.1e-4)."
+    }
+  ]
+}
