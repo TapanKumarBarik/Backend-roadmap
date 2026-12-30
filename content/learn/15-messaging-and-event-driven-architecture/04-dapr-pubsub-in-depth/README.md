@@ -1,7 +1,7 @@
 # Dapr Pub/Sub in Depth
 
 <!-- hero: hld -->
-**Track 15: Messaging & Event-Driven Architecture · Lesson 5 of 9** · Prerequisites: [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md), [05 - Revisions, Traffic & Dapr](../../06-azure-container-apps/05-revisions-traffic-and-dapr/README.md), [06 - Secrets & Managed Identity](../../06-azure-container-apps/06-secrets-and-managed-identity/README.md)
+**Track 15: Messaging & Event-Driven Architecture · Lesson 5 of 9** · Prerequisites: [02 - Azure Service Bus in Depth](../02-azure-service-bus-in-depth/README.md), [05 - Revisions, Traffic & Dapr](../../06-azure-container-apps/05-revisions-traffic-splitting-and-dapr/README.md), [06 - Secrets & Managed Identity](../../06-azure-container-apps/06-secrets-managed-identity-and-config/README.md)
 
 > [!sixty]
 > 1. **Swap brokers in YAML, never in application code.** Changing `componentType` from Redis to `pubsub.azure.servicebus.topics` switches the underlying broker with zero app-code edits.

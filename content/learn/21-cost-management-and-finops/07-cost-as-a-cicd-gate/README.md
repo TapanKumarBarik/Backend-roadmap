@@ -1,7 +1,7 @@
 # Cost as a CI/CD Gate
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 8 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [02-budgets-and-cost-alerts](../02-budgets-and-cost-alerts/README.md), [09-infrastructure-as-code-with-terraform](../../09-infrastructure-as-code-with-terraform/README.md), [10-ci-cd-pipelines](../../10-ci-cd-pipelines/README.md), [11-devsecops-and-policy-as-code](../../11-devsecops-and-policy-as-code/README.md), [17-governance-at-scale](../../17-governance-at-scale/README.md)
+**Track 21: Cost Management & FinOps · Lesson 8 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [02-budgets-and-cost-alerts](../02-budgets-and-alerts/README.md), [09-infrastructure-as-code-with-terraform](../../09-terraform-on-azure/README.md), [10-ci-cd-pipelines](../../10-cicd-and-gitops/README.md), [11-devsecops-and-policy-as-code](../../11-security-deep-dive/README.md), [17-governance-at-scale](../../17-governance-at-scale/README.md)
 
 > [!sixty]
 > 1. **Shift cost left into the pull request.** A monthly delta comment (`+$340/mo`) reaches engineers while a SKU or replica count is a one-line edit, before any money is spent.

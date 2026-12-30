@@ -1,7 +1,7 @@
 # Event-Driven Architecture Concepts
 
 <!-- hero: hld -->
-**Track 15: Messaging & Event-Driven Architecture · Lesson 1 of 9** · Prerequisites: [05 - Dapr Pub/Sub Basics](../../06-azure-container-apps/05-revisions-traffic-and-dapr/README.md), [06 - Pub/Sub Architecture](../../../backend/06-background-processing-and-realtime/08-pub-sub-architecture/README.md)
+**Track 15: Messaging & Event-Driven Architecture · Lesson 1 of 9** · Prerequisites: [05 - Dapr Pub/Sub Basics](../../06-azure-container-apps/05-revisions-traffic-splitting-and-dapr/README.md), [06 - Pub/Sub Architecture](../../../backend/06-background-processing-and-realtime/08-pub-sub-architecture/README.md)
 
 > [!sixty]
 > 1. **Commands are imperative; events are past-tense facts.** A command (`ChargeCard`) targets one handler and expects execution; an event (`CardCharged`) broadcasts that something happened to zero or more unknown subscribers.

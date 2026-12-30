@@ -1,7 +1,7 @@
 # Showback and Chargeback
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 7 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [02-budgets-and-cost-alerts](../02-budgets-and-cost-alerts/README.md), [16-identity-and-access-management](../../16-identity-and-access-management/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+**Track 21: Cost Management & FinOps · Lesson 7 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [02-budgets-and-cost-alerts](../02-budgets-and-alerts/README.md), [16-identity-and-access-management](../../16-identity-deep-dive/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
 
 > [!sixty]
 > 1. **Start with showback; graduate to chargeback only after trust is proven.** Showback reports spend to change behavior with zero accounting friction, whereas premature chargeback on shaky tags triggers finance-vs-engineering disputes.

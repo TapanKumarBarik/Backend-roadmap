@@ -1,7 +1,7 @@
 # Budgets and Alerts
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 3 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [07-aks/06](../../07-aks/06-monitoring-alerting-and-cost-guardrails/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+**Track 21: Cost Management & FinOps · Lesson 3 of 9** · Prerequisites: [01-azure-cost-management-fundamentals](../01-azure-cost-management-fundamentals/README.md), [07-aks/06](../../07-aks/06-monitoring-aks-azure-monitor-container-insights/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
 
 > [!sixty]
 > 1. **Azure budgets notify—they never cap spending.** Reaching 100% does not stop VMs or block deploys; to enforce a hard stop in dev, wire an Action Group to an Azure Automation Runbook or Function.

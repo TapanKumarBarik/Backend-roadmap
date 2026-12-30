@@ -1,7 +1,7 @@
 # Storage and Data Cost Optimization
 
 <!-- hero: hld -->
-**Track 21: Cost Management & FinOps · Lesson 5 of 9** · Prerequisites: [03-rightsizing-compute](../03-rightsizing-compute/README.md), [14-databases-and-state](../../14-databases-and-state/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
+**Track 21: Cost Management & FinOps · Lesson 5 of 9** · Prerequisites: [03-rightsizing-compute](../03-rightsizing-compute/README.md), [14-databases-and-state](../../14-databases-and-stateful-workloads/README.md), [12-observability-deep-dive](../../12-observability-deep-dive/README.md), [17-governance-at-scale/06](../../17-governance-at-scale/06-tagging-strategy-and-resource-organization/README.md)
 
 > [!sixty]
 > 1. **Storage waste is silent because it detaches from compute.** Unattached managed disks (`reclaimPolicy: Retain`), static public IPs, and stale snapshots never show up in CPU charts—find them with Azure Resource Graph sweeps.
