@@ -40,3 +40,4 @@ _work_files_ignore/
 # Scratch folders that appeared in the repository root before: a Windows cache folder created by a stray path (%SystemDrive%), PDF extraction output.
 /%SystemDrive%/
 /.tmp-pdf-extract/
+webapp/public/downloads/ml/notebook-replay.zip
