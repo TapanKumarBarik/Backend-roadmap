@@ -608,7 +608,9 @@ if __name__ == "__main__":
 
 ---
 
-## Production Incident Post-Mortem
+## A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### \$1.5M Revenue Drawdown: In-Place S3 Data Mutation & Irreproducible Recommendation Weights
 

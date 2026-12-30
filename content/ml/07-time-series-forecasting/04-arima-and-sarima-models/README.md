@@ -48,7 +48,9 @@ The Box-Jenkins class of models—**Autoregressive Integrated Moving Average (AR
 
 ---
 
-## Production Incident Post-Mortem: The \$1.6M Supply Chain Invertibility Oscillation Failure
+## A Constructed Production Incident: The \$1.6M Supply Chain Invertibility Oscillation Failure
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A nationwide omnichannel retailer deployed an automated stock replenishment service across 18 regional distribution centers. The service used an in-house numerical optimization package to fit $\text{ARIMA}(p, d, q)$ models nightly across 12,000 fast-moving consumer goods SKUs. Forecasted 14-day lead-time demand drove automated purchase orders sent to Tier-1 suppliers.

@@ -607,7 +607,9 @@ if __name__ == "__main__":
 
 ---
 
-## Production Incident Post-Mortem
+## A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Regulatory Audit Failure & \$800,000 Fine: Missing Credit Lineage
 

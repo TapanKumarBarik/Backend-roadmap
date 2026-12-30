@@ -30,11 +30,13 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 Temporal event streams and unstructured text fields represent the two highest-volume data types in modern production machine learning systems. Whether predicting credit default, e-commerce conversion, algorithmic trading alpha, or customer churn, systems fail most often at the boundary of time and text representation.
 
-Consider this actual post-mortem from a quantitative market-making fund:
+Consider this constructed post-mortem, set at a quantitative market-making fund:
 
 ```
 ================================================================================

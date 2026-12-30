@@ -34,7 +34,9 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 Supervised machine learning relies on objective, mathematically rigorous ground truth labels: loss functions (Cross-Entropy, Mean Squared Error) provide unambiguous gradients, and holdout test sets yield verifiable generalization metrics (AUC-ROC, F1-Score, RMSE).
 
@@ -690,7 +692,9 @@ $$\text{WCSS}(K) = \sum_{j=1}^K \sum_{x \in C_j} \|x - \mu_j\|^2$$
 
 ---
 
-## 9. Real-World Production Incident Post-Mortem
+## 9. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: The \$5.2M Churn Retention Disaster
 

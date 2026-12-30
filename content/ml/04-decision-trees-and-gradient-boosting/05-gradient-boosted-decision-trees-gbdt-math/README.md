@@ -48,7 +48,9 @@ Understanding these internals is essential for debugging convergence anomalies, 
 
 ---
 
-## Production Incident Post-Mortem: The \$4.8M Credit Default Miscalibration
+## A Constructed Production Incident: The \$4.8M Credit Default Miscalibration
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A consumer credit FinTech platform deployed an in-house GBDT model to predict the Probability of Default (PD) for personal loans up to \$50,000. The risk gateway used the predicted PD to price interest rates dynamically and reject applicants exceeding a 7.5% default threshold. The platform processed \$600M in annual origination volume.

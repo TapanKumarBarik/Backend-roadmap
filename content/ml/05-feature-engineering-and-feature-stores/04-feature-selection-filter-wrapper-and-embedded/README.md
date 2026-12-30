@@ -30,14 +30,16 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 In modern machine learning platforms, feature stores and automated feature engineering pipelines can easily generate thousands of candidate features: historical lags, rolling aggregations, cross-product interactions, text n-grams, and target-encoded categoricals. However, passing uncurated, high-dimensional feature spaces directly into machine learning models introduces severe pathologies:
 1. **Curse of Dimensionality:** Data points become equidistant in high-dimensional space ($\lim_{D \to \infty} \frac{\text{dist}_{\max} - \text{dist}_{\min}}{\text{dist}_{\min}} = 0$).
 2. **Variance Inflation & Overfitting:** The risk of fitting spurious noise correlations increases exponentially with feature count $D$.
 3. **Serving Latency & Financial Cost:** Every feature in the model graph incurs memory, network RPC serialization, and feature store computation costs at inference time.
 
-Consider this actual post-mortem from a regulated financial underwriting platform:
+Consider this constructed post-mortem, set at a regulated financial underwriting platform:
 
 ```
 ================================================================================

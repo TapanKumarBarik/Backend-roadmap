@@ -53,7 +53,9 @@ To govern risk under non-Gaussian, asymmetric, and heteroskedastic shocks, produ
 
 ---
 
-## Production Incident Post-Mortem: The \$5.1M Commercial Airline Overbooking Penalty Disaster
+## A Constructed Production Incident: The \$5.1M Commercial Airline Overbooking Penalty Disaster
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A major commercial airline operated 1,200 daily domestic and transcontinental flights. To maximize load factors and mitigate revenue loss from passenger no-shows, the airline used an automated passenger overbooking engine. The engine forecasted the expected number of passenger no-shows per flight, allowing revenue management to oversell flight seats up to the expected no-show count.

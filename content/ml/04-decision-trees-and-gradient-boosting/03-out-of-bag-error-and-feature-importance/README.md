@@ -35,6 +35,8 @@ After this lecture you will be able to:
 
 ## Why This Matters
 
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
+
 In real-world machine learning systems, deploying a high-performing model is only half the battle. Engineers must answer critical governance and architectural questions:
 1. *How can we validate ensemble generalization error without wasting precious labeled data on a dedicated validation split?*
 2. *Which features truly drive predictive signal, and which features can be pruned to minimize inference latency and telemetry ingest costs?*

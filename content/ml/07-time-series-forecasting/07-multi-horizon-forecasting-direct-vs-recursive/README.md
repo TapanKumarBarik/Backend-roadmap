@@ -53,7 +53,9 @@ Econometricians and ML engineers have developed four distinct architectural stra
 
 ---
 
-## Production Incident Post-Mortem: The \$1.8M Supply Chain Day-14 Stockout Collapse
+## A Constructed Production Incident: The \$1.8M Supply Chain Day-14 Stockout Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 An international online grocery delivery service operated 35 micro-fulfillment dark stores across five metropolitan regions. Suppliers required orders to be placed 14 days in advance ($H=14$).

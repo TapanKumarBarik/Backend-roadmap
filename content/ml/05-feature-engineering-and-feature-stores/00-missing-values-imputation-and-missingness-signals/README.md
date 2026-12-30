@@ -30,11 +30,13 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 In tabular data pipelines, missing values are unavoidable. Upstream schema changes, hardware sensor dropouts, third-party API rate limits, user opt-outs, and network timeouts continuously corrupt feature payloads. A naive approach—such as running `df.fillna(df.mean())` before splitting data—is one of the most persistent and costly architectural anti-patterns in production machine learning.
 
-Consider this actual post-mortem from a tier-1 fintech lending platform:
+Consider this constructed post-mortem, set at a tier-1 fintech lending platform:
 
 ```
 ================================================================================

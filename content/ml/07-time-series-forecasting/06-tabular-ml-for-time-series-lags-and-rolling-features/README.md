@@ -49,7 +49,9 @@ However, transforming an unrolled chronological sequence into a tabular matrix $
 
 ---
 
-## Production Incident Post-Mortem: The \$2.2M Logistics Fleet Scheduling Disaster
+## A Constructed Production Incident: The \$2.2M Logistics Fleet Scheduling Disaster
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A multinational third-party logistics (3PL) provider operated an automated fleet dispatching service managing 12,000 freight trucks across 85 metropolitan hubs. To optimize tractor-trailer deadhead miles (empty transit) and driver dispatch schedules, the engineering team deployed a LightGBM regressor to forecast hourly freight package volume 24 hours in advance for each hub.

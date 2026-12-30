@@ -523,7 +523,9 @@ $$\text{FinalScore} = \hat{p}_{\text{CTR}}^\alpha \times \hat{p}_{\text{CVR}}^\b
 
 ---
 
-## 5. Real-World Production Incident Post-Mortem
+## 5. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: \$2.1M Advertising Budget Collapse via Single-Task CTR Model Optimization
 

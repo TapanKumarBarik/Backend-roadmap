@@ -599,7 +599,9 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### The Context: Automated Datacenter Cooling Optimization Loop
 In mid-2023, a hyper-scale cloud infrastructure provider deployed an automated Reinforcement Learning controller to govern server intake fans, computer room air handlers (CRAH), and chiller compressor set-points across a 12,000-node flagship datacenter. 

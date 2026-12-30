@@ -628,7 +628,9 @@ where $Q(i)$ integrates return rates, average completion percentage, and author 
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: Streaming Video Platform User Churn Collapse via Recursive Genre Traps
 

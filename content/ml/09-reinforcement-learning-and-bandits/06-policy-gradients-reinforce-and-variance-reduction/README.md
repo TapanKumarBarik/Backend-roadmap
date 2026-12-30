@@ -502,7 +502,9 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### The Context: High-Speed Precision Robotic Pick-and-Place Assembly
 In Q3 2024, a robotics manufacturing firm deployed a 6-Degree-of-Freedom (6-DoF) robotic arm to perform high-speed microchip insertion on circuit boards. 

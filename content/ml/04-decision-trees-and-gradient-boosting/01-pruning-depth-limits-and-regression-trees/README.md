@@ -679,6 +679,8 @@ Because $L_2$ loss squares the error $(y_i - \bar{y})^2$, a single extreme outli
 A digital advertising Demand-Side Platform (DSP) evaluated real-time RTB bid requests from ad exchanges. The service operated on a cluster of $40$ c6i.4xlarge AWS instances, predicting conversion probability and expected transaction value to compute optimal CPM bids: $\text{Bid} = \text{pCTR} \times \text{eValue} \times 1000$.
 
 ### The Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 During an unexpected traffic spike, ad exchange request volume doubled to $320,000$ QPS. Concurrently, an automated retraining job deployed a new regression tree model whose pre-pruning constraints had been relaxed from `max_depth=12` to `max_depth=None` to capture "subtle publisher interactions."
 
 Within 3 minutes of deployment:

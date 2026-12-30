@@ -553,7 +553,9 @@ print(f"CUPED variance remaining (rho={rho}): {var_ratio:.2%} (speedup={1/var_ra
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: \$1.8M Revenue Loss via Offline NDCG Win Causing Popularity Bias Collapse
 

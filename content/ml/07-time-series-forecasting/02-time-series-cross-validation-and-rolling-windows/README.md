@@ -53,7 +53,9 @@ To build reliable forecasting infrastructure, engineers must employ temporal val
 
 ---
 
-## Production Incident Post-Mortem: The \$3.4M Quantitative Hedge Fund Alpha Collapse
+## A Constructed Production Incident: The \$3.4M Quantitative Hedge Fund Alpha Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A systematic quantitative hedge fund developed a high-frequency statistical arbitrage strategy trading equity indices and volatility futures. The strategy predicted 3-day forward volatility spikes using a gradient boosted decision tree (LightGBM) trained on 50 microstructural and order-book features sampled at 15-minute intervals over a 5-year historical dataset.

@@ -49,7 +49,9 @@ Modern high-scale forecasting architectures rely on these classical signal-proce
 
 ---
 
-## Production Incident Post-Mortem: The \$2.4M Churn Prediction Lag Leak & Deprovisioning Collapse
+## A Constructed Production Incident: The \$2.4M Churn Prediction Lag Leak & Deprovisioning Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A hyper-growth B2B enterprise SaaS cloud provider monitored daily API utilization across 40,000 corporate tenants. To optimize server cluster footprint and predict churn, an automated ML pipeline forecast individual tenant 90-day active API invocation volumes. Tenants forecast to drop below 5% utilization were flagged for automated account-executive intervention, while compute capacity was progressively deprovisioned in Kubernetes clusters to reduce idle compute costs.

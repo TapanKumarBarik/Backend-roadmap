@@ -519,7 +519,9 @@ if __name__ == "__main__":
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### The Context: Automated Fulfillment Center AGV Fleet Routing
 In Q1 2024, an e-commerce logistics conglomerate operating an 800,000 sq ft automated sorting facility managed a fleet of 600 Automated Guided Vehicles (AGVs). 

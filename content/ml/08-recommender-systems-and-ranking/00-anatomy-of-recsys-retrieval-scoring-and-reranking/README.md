@@ -643,7 +643,9 @@ print("Stage 3 MMR Slate:", [x["id"] for x in slate])
 
 ---
 
-## 7. Real-World Production Incident Post-Mortem
+## 7. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: \$3.8M E-Commerce Revenue Collapse During Black Friday Flash Sale
 

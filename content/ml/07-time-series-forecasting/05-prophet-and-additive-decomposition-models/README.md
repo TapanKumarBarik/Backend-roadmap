@@ -49,7 +49,9 @@ The **Facebook Prophet** architecture (Taylor & Letham, 2018) reframed time seri
 
 ---
 
-## Production Incident Post-Mortem: The \$2.1M Black Friday Multiplicative Holiday Interaction Failure
+## A Constructed Production Incident: The \$2.1M Black Friday Multiplicative Holiday Interaction Failure
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A major direct-to-consumer e-commerce brand with \$400M in annual gross merchandise value (GMV) relied on an automated Prophet forecasting pipeline to schedule cloud checkout server capacity, warehouse staffing, and fulfillment logistics during Q4. Over the preceding 2 years, the company's baseline sales volume had expanded $3.5\times$ due to viral growth.

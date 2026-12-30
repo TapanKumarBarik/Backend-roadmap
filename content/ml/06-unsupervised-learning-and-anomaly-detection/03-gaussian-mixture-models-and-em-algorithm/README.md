@@ -47,7 +47,9 @@ However, moving from K-Means to GMM introduces severe numerical hazards: singula
 
 ---
 
-## Production Incident Post-Mortem: The \$4.5M Volatility Singularity Crash in Derivative Pricing
+## A Constructed Production Incident: The \$4.5M Volatility Singularity Crash in Derivative Pricing
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A systematic derivative trading desk managed an automated option-market-making book with \$600M in gross notional exposure across foreign exchange (FX) options. To estimate the local volatility surface used in pricing exotics and calculating delta hedges, the desk deployed a 4-component Gaussian Mixture Model that retrained hourly on 5-minute implied volatility smiles.

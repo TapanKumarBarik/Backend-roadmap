@@ -35,6 +35,8 @@ After this lecture you will be able to:
 
 ## Why This Matters
 
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
+
 In 2021, an e-commerce ranking team launched an A/B test for a new neural reranker expecting a $+0.5\%$ relative lift in checkout conversion (from $4.00\%$ to $4.02\%$). On Day 3, the experimentation dashboard flashed $p = 0.028$ in favor of the new model. Eager to hit quarterly OKRs, the team shipped the model to $100\%$ of traffic.
 
 Two weeks later, finance noticed checkout revenue had actually *dropped* by $0.8\%$. A post-mortem uncovered three compounding statistical errors:

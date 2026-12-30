@@ -45,7 +45,9 @@ Understanding the architectural innovations of LightGBM and CatBoost enables eng
 
 ---
 
-## Production Incident Post-Mortem: The \$2.8M Surge Pricing Latency Collapse
+## A Constructed Production Incident: The \$2.8M Surge Pricing Latency Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A tier-1 global ride-sharing platform deployed a dynamic surge pricing engine serving 120,000 dispatch pricing requests per second across 85 metropolitan markets. The real-time pricing microservice maintained a hard p99 latency budget of $\le 12\text{ ms}$ to prevent checkout cart abandonment.

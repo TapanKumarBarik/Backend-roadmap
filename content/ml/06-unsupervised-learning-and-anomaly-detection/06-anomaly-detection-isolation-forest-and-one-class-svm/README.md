@@ -34,7 +34,9 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 In high-throughput distributed systems—payment processing gateways, cloud infrastructure telemetry, network intrusion detection, and industrial IoT—anomalies represent high-consequence events: financial fraud, DDoS attacks, zero-day exploits, and hardware burn-in.
 
@@ -741,7 +743,9 @@ In production, engineers often set `contamination=0.01` without calibration:
 
 ---
 
-## 7. Real-World Production Incident Post-Mortem
+## 7. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: The \$3.8M Fraud Surge via Masking
 

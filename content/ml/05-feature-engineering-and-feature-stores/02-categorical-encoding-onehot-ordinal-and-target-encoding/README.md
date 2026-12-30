@@ -30,11 +30,13 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 Categorical features—such as user device models, merchant IDs, postal codes, search queries, and medical diagnosis codes—carry high-entropy predictive signals in real-world tabular data. However, machine learning algorithms operate strictly on mathematical vectors over $\mathbb{R}^D$. Translating discrete symbol sets into continuous geometric coordinates is one of the most failure-prone operations in feature engineering.
 
-Consider this actual post-mortem from a tier-1 payment processor:
+Consider this constructed post-mortem, set at a tier-1 payment processor:
 
 ```
 ================================================================================

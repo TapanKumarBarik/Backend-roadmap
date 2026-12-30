@@ -360,7 +360,9 @@ for idx, (z, raw) in enumerate(zip(z_pts, custs)):
 
 ---
 
-## 3. Real-World Production Incident Post-Mortem
+## 3. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### The \$14M Silent Persona Drift and Marketing Budget Misallocation
 

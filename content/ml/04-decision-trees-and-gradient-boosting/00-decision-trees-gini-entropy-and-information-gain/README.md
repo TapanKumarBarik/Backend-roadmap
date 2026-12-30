@@ -35,6 +35,8 @@ After this lecture you will be able to:
 
 ## Why This Matters
 
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
+
 In modern production machine learning, tree-based models—ranging from single decision trees in interpretable clinical scoring to massive Gradient Boosted Decision Tree (GBDT) ensembles like XGBoost, LightGBM, and CatBoost—dominate tabular workloads. Beneath every ensemble lies the single binary decision tree constructed via recursive binary splitting.
 
 Engineering teams frequently treat decision trees as black-box heuristics or assume that library defaults (`criterion='gini'`) behave identically across scale. However, understanding the exact mathematical properties of impurity functions, candidate split selection, and floating-point boundary dynamics is critical when designing real-time feature evaluation engines, low-latency scoring runtimes, and automated retraining pipelines.

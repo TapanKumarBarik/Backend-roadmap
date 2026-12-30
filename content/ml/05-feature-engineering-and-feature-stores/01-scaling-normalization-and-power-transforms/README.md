@@ -30,11 +30,13 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 In modern machine learning systems, raw numeric inputs span wildly disparate physical units and orders of magnitude: microsecond network latencies ($10^{-6}$), dollar transaction amounts ($10^2$), user account IDs ($10^9$), and click-through rates ($10^{-3}$). Feeding uncalibrated, heterogeneously scaled features into gradient-based optimizers or distance-based kernels leads directly to numerical instability, slow training convergence, and catastrophic serving failures.
 
-Consider this actual post-mortem from a high-throughput programmatic ad-tech platform:
+Consider this constructed post-mortem, set at a high-throughput programmatic ad-tech platform:
 
 ```
 ================================================================================

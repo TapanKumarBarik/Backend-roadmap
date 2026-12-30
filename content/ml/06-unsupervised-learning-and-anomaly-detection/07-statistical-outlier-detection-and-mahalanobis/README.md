@@ -34,7 +34,9 @@ After this lecture you will be able to:
 
 ---
 
-## Why This Matters & Production Incident Post-Mortem
+## Why This Matters, and a Constructed Production Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 In mission-critical engineering systems—aerospace telemetry, industrial power turbines, chemical reactors, and quantitative high-frequency trading—outlier detection is the first line of defense against catastrophic physical failure and capital destruction.
 
@@ -752,7 +754,9 @@ The relationship $D_M^2(x) \sim \chi^2_p$ holds **strictly if and only if** the 
 
 ---
 
-## 8. Real-World Production Incident Post-Mortem
+## 8. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: The \$2.4M Turbine Compressor Burnout
 

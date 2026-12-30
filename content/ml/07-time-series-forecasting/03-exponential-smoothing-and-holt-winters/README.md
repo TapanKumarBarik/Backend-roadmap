@@ -51,7 +51,9 @@ However, naive implementations of exponential smoothing—particularly undamped 
 
 ---
 
-## Production Incident Post-Mortem: The \$820K Cloud Compute Autoscaler Runaway Cost
+## A Constructed Production Incident: The \$820K Cloud Compute Autoscaler Runaway Cost
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A multi-region SaaS platform operated an elastic Kubernetes autoscaler governed by a predictive horizon controller. The autoscaler predicted required EC2 compute nodes 72 hours ahead to reserve spot instances and pre-warm dedicated hardware clusters before enterprise traffic peaks.

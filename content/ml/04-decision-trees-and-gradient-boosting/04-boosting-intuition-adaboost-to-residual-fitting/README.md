@@ -47,7 +47,9 @@ Mastering this trajectory—from AdaBoost sample reweighting to function-space r
 
 ---
 
-## Production Incident Post-Mortem: The \$1.4M Outlier Detonation
+## A Constructed Production Incident: The \$1.4M Outlier Detonation
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 An algorithmic merchant risk platform processed \$120M in daily cross-border payments. The core risk pipeline utilized an AdaBoost ensemble comprising 300 decision stumps to classify transactions as legitimate ($y = -1$) or fraudulent ($y = +1$). A continuous rule engine routed high-risk transactions ($f(x) > 0$) to automated verification or immediate authorization rejection.

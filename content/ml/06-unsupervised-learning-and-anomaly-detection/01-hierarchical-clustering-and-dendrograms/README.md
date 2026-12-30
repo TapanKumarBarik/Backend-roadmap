@@ -47,7 +47,9 @@ However, the power of hierarchical clustering comes at a steep computational pri
 
 ---
 
-## Production Incident Post-Mortem: The \$850,000 Pipeline OOM Crash on 100K Customer Profiles
+## A Constructed Production Incident: The \$850,000 Pipeline OOM Crash on 100K Customer Profiles
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A fintech enterprise operating automated wealth-management portfolios ran a weekly behavioral segmentation job. The job clustered customer financial behavior across 100,000 active retail investors to construct dynamic risk tiers and regulatory Know-Your-Customer (KYC) cohorts. The data science team decided to replace K-Means with Ward's hierarchical agglomerative clustering to eliminate heuristic $K$ tuning and produce an interpretable executive dendrogram.

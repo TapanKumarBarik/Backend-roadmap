@@ -625,7 +625,9 @@ where $M_{\text{clip}} \in [20, 100]$, or utilize Self-Normalized IPS (SNIPS) to
 
 ---
 
-## 6. Real-World Production Incident Post-Mortem
+## 6. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: \$1.5M Inventory Write-Down via Collaborative Filtering Popularity Blindness
 

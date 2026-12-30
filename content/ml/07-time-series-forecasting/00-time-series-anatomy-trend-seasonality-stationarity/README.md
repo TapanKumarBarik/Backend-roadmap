@@ -50,7 +50,9 @@ Before training any model—whether classical ARIMA, gradient boosted trees, or 
 
 ---
 
-## Production Incident Post-Mortem: The \$1.9M Energy Grid Spurious Regression Failure
+## A Constructed Production Incident: The \$1.9M Energy Grid Spurious Regression Failure
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 An algorithmic energy trading desk in the ERCOT power market deployed an automated day-ahead bidding model to forecast next-day peak hourly load (MW) across the Houston load zone. The trading desk leveraged next-day forecasts to commit generation capacity into the day-ahead wholesale market and take speculative virtual swap positions.

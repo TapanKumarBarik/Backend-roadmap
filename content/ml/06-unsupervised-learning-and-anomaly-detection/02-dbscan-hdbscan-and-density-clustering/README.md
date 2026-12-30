@@ -47,7 +47,9 @@ However, density algorithms introduce new operational challenges: selecting neig
 
 ---
 
-## Production Incident Post-Mortem: The Ride-Hailing Airport Dispatch Collapse
+## A Constructed Production Incident: The Ride-Hailing Airport Dispatch Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A top-tier ride-hailing company operated a dynamic dispatch system managing tens of thousands of simultaneous driver-rider matching operations at a major international hub (handling 85,000 daily passenger arrivals). To optimize vehicle staging, an automated spatial micro-clustering pipeline ran every 30 seconds. The pipeline grouped rider app open events into localized "Pickup Zones" (e.g., *Terminal 1 Curbside*, *Terminal 2 Rideshare Lounge*, *Terminal 3 Baggage Area*). Each identified cluster was assigned a localized surge multiplier and a dedicated dispatch queue.

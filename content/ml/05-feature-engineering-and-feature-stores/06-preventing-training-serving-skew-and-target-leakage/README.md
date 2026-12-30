@@ -175,7 +175,9 @@ flowchart TD
 
 ---
 
-## 2. Real Production Incident Post-Mortem
+## 2. A Constructed Production Incident (Illustrative)
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Case Study: The Healthcare Clinical Sepsis Early Warning Disaster
 

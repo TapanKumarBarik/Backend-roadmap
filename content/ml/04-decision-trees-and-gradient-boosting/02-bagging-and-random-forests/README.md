@@ -639,6 +639,8 @@ As $k$ increases, this probability approaches $1.0$. The trees lose their decorr
 A major fintech payment processor authorized card-not-present (CNP) e-commerce transactions across international merchant accounts. The risk scoring engine operated under a hard contractual SLA: the entire risk assessment pipeline (feature retrieval, ML inference, rules engine) had to return a verdict within **$50\text{ ms}$**. If the SLA was breached, downstream payment switches aborted the authorization with an HTTP 504 Gateway Timeout.
 
 ### The Incident
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 During an off-season retraining cycle, an ML engineer noticed that increasing the Random Forest ensemble size from $100$ to $1,500$ trees reduced training log-loss on historical fraud by $0.004$. The new model was deployed to production Kubernetes pods serving $18,000$ requests per second.
 
 ```

@@ -45,7 +45,9 @@ High-dimensional feature representations present significant challenges across p
 
 ---
 
-## Production Incident Post-Mortem: The \$12M Subprime Credit Risk Collapse
+## A Constructed Production Incident: The \$12M Subprime Credit Risk Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A consumer credit fintech company deployed an automated underwriting pipeline processing 450,000 unsecured personal loan applications per month. To assess borrower default probability, the underwriting model consumed 60 tabular features spanning credit bureau history, banking transactions, and employment stability. 

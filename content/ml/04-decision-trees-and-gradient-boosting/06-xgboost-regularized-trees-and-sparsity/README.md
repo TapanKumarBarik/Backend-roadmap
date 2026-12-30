@@ -46,7 +46,9 @@ Mastering XGBoost's mathematical derivation from first principles is essential f
 
 ---
 
-## Production Incident Post-Mortem: The \$3.2M Black Friday Latency Collapse
+## A Constructed Production Incident: The \$3.2M Black Friday Latency Collapse
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A global e-commerce marketplace served personalized search rankings across 45 million active product listings. The real-time ranking gateway evaluated candidate products using an XGBoost model deployed via a C++ ONNX inference runtime, constrained to a strict p99 latency SLA of $\le 15\text{ ms}$.

@@ -47,7 +47,9 @@ Despite its ubiquity, standard K-Means is burdened by strict geometric priors: i
 
 ---
 
-## Production Incident Post-Mortem: The \$1.2M Ad Targeting Inefficiency & Budget Misallocation
+## A Constructed Production Incident: The \$1.2M Ad Targeting Inefficiency & Budget Misallocation
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A tier-1 programmatic advertising platform operates an automated Demand-Side Platform (DSP) bidding engine processing 850,000 ad auctions per second. To allocate real-time campaign pacing budgets across 250,000 advertiser accounts, an offline clustering pipeline ran nightly on Apache Spark. The pipeline extracted 24-dimensional behavioral vectors per advertiser, including daily impressions, click-through rates (CTR), conversion velocity, average cost-per-click (CPC), and historical budget volatility.
