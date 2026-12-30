@@ -53,7 +53,9 @@ This capstone module synthesizes all mathematical foundations established across
 
 ---
 
-## Production Incident Post-Mortem: The \$4.3M Flash-Sale Structural Break Inversion
+## A Constructed Production Incident: The \$4.3M Flash-Sale Structural Break Inversion
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 
 ### Incident Context
 A tier-1 luxury fashion e-commerce marketplace operating across North America and Europe deployed an automated demand forecasting and warehouse replenishment service. The service predicted 30-day forward demand across 250,000 designer SKUs to issue purchase orders to international luxury fashion houses.

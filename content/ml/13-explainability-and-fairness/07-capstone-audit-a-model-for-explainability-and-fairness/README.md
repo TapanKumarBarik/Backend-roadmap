@@ -314,6 +314,8 @@ Notes on reading this output:
 
 ### Case Study: Catching a Proxy-Driven Disparity Before Launch
 
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
+
 During a pre-launch capstone audit of a small-business loan model, global PFI revealed that `merchant_category_legacy_code` accounted for 31% of log-loss reduction. Disaggregated slicing showed a 19% TPR gap for minority-owned sole proprietorships concentrated in specific legacy codes. Removing the noisy legacy code, adding verified 12-month cash-flow stability features, and re-calibrating cutoffs cut the TPR gap to 3.1%, improved overall AUC by $+0.012$, and earned an unambiguous **GO** verdict in the Model Card.
 
 ---

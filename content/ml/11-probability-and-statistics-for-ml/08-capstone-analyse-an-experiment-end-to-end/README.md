@@ -35,6 +35,8 @@ After this lecture you will be able to:
 
 ## Why This Matters
 
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
+
 In 2023, a subscription ML team tested a personalized checkout upsell banner (`Treatment`) against the standard flow (`Control`) over 14 days with $100{,}000$ users. The initial automated dashboard looked like a slam dunk:
 - **Aggregate Conversion:** $+0.8\%$ relative lift ($p = 0.018$)
 - **Average Revenue per User (ARPU):** $+\$0.42$ ($p = 0.041$)

@@ -208,6 +208,8 @@ for k in (2.0, 100.0):
 ## 3. Common Pitfalls & Case Study
 
 ### Case Study: Unscaled Features Breaking Logistic Regression Convergence
+
+> **A constructed scenario, not a documented incident.** The company, system, dates, figures and quotes in this section are invented to make the failure concrete. No source backs them, so do not cite them as real. Take the failure mechanism from it, not the numbers.
 A fraud-scoring team replaced a tree model with $\ell_2$-regularised logistic regression for sub-millisecond inference. They fed raw features—`tx_amount_cents` (std $\approx 45{,}000$) and `account_age_days` (std $\approx 180$)—into a custom SGD trainer with learning rate $\eta = 10^{-3}$. Training loss exploded to `NaN` on iteration 4.
 
 - **Root Cause:** The Lipschitz constant $L$ of the logistic gradient scales with $\frac{1}{4}\|X\|_2^2 / N$. Because `tx_amount_cents` had variance $\sim 2 \times 10^9$, the curvature along that coordinate exceeded $1/\eta$, violating the stability bound $\eta < 2/L$.
