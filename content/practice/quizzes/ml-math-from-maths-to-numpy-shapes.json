@@ -1,0 +1,215 @@
+{
+  "title": "From maths to NumPy: shapes",
+  "topic": "ml",
+  "difficulty": "beginner",
+  "module": "ml/02-math-for-machine-learning/01-from-maths-to-numpy-matrix-shapes-and-translation/README.md",
+  "description": "The shape rule for a matrix product, reading NumPy shape and broadcast errors, writing the shape beside every symbol before coding, translating sums and formulas into NumPy, einsum, the shape bugs that raise no error, and the cost of the order of a chain of products.",
+  "questions": [
+    {
+      "id": "q1",
+      "type": "single",
+      "text": "A has shape (4, 3) and B has shape (3, 2). What is the shape of A @ B?",
+      "options": [
+        { "id": "a", "text": "(4, 2)" },
+        { "id": "b", "text": "(3, 3)" },
+        { "id": "c", "text": "(4, 3, 2)" },
+        { "id": "d", "text": "It raises an error" }
+      ],
+      "answer": ["a"],
+      "explanation": "The inner numbers (3 and 3) match and vanish; the outer numbers, 4 and 2, are the shape of the answer. (b) mixes up which numbers stay. (c) would be a product that keeps every axis, which a matrix product does not. (d) is wrong because the inner numbers do match."
+    },
+    {
+      "id": "q2",
+      "type": "single",
+      "text": "np.zeros((4, 3)) @ np.zeros((4, 3)) fails with: matmul: Input operand 1 has a mismatch in its core dimension 0 ... (size 4 is different from 3). What does the message say?",
+      "options": [
+        { "id": "a", "text": "The right-hand array has 4 rows where the left-hand array has 3 columns" },
+        { "id": "b", "text": "The left-hand array has 4 columns where the right has 3 rows" },
+        { "id": "c", "text": "Both arrays must be square" },
+        { "id": "d", "text": "The arrays hold zeros, which cannot be multiplied" }
+      ],
+      "answer": ["a"],
+      "explanation": "Operand 1 is the right-hand array and its core dimension 0 is its first matrix axis, the rows: 4 rows against the 3 columns of the left array. (b) reverses the two arrays. (c) is not a rule of matrix products. (d) is irrelevant: only the shapes matter, and zeros multiply fine."
+    },
+    {
+      "id": "q3",
+      "type": "single",
+      "text": "X has shape (100, 3). What is the shape of X.T @ X?",
+      "options": [
+        { "id": "a", "text": "(100, 100)" },
+        { "id": "b", "text": "(3, 3)" },
+        { "id": "c", "text": "(3, 100)" },
+        { "id": "d", "text": "(100, 3)" }
+      ],
+      "answer": ["b"],
+      "explanation": "X.T is (3, 100), so (3, 100) @ (100, 3) keeps the outer numbers 3 and 3. (a) is the shape of X @ X.T, one entry for every pair of rows. (c) is the shape of X.T alone. (d) is the shape of X."
+    },
+    {
+      "id": "q4",
+      "type": "single",
+      "text": "x is a NumPy array of shape (3,). What is x.T?",
+      "options": [
+        { "id": "a", "text": "An array of shape (1, 3)" },
+        { "id": "b", "text": "An array of shape (3, 1)" },
+        { "id": "c", "text": "The same array, shape (3,)" },
+        { "id": "d", "text": "An error, because a 1-D array cannot be transposed" }
+      ],
+      "answer": ["c"],
+      "explanation": "A 1-D array has no second axis to swap, so its transpose is itself. To get a column use x[:, None] (shape (3, 1)) and for a row x[None, :] (shape (1, 3)). (a) and (b) are those two, not x.T. (d) is wrong: the call is allowed and does nothing."
+    },
+    {
+      "id": "q5",
+      "type": "single",
+      "text": "The target y has shape (5, 1) and the prediction y_hat has shape (5,). What does ((y - y_hat) ** 2).mean() do?",
+      "options": [
+        { "id": "a", "text": "It raises a shape error" },
+        { "id": "b", "text": "It computes the usual mean squared error over 5 pairs" },
+        { "id": "c", "text": "It broadcasts to a (5, 5) difference and averages over 25 pairs, giving a different number with no error" },
+        { "id": "d", "text": "It returns nan" }
+      ],
+      "answer": ["c"],
+      "explanation": "NumPy compares the shapes from the right: (5, 1) against (5,) is compatible and gives (5, 5). In the lesson's example the right answer is 0.35 and this gives 4.55. (a) is what you would like and does not happen. (b) is what you meant, not what runs. (d) is wrong: every entry is a normal number."
+    },
+    {
+      "id": "q6",
+      "type": "multiple",
+      "text": "Which of these broadcast without an error? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "(4, 3) minus (3,)" },
+        { "id": "b", "text": "(4, 3) minus (4, 1)" },
+        { "id": "c", "text": "(4, 3) minus (4,)" },
+        { "id": "d", "text": "(4,) minus (4, 1)" }
+      ],
+      "answer": ["a", "b", "d"],
+      "explanation": "Shapes are compared from the right and each pair of sizes must be equal or one of them 1 (or missing). (a) 3 with 3 works. (b) 3 with 1 and 4 with 4 works. (d) works and gives (4, 4), the silent surprise. (c) compares 3 with 4, which fails: operands could not be broadcast together."
+    },
+    {
+      "id": "q7",
+      "type": "single",
+      "text": "X has shape (n, d). Which expression is the sum over i of X_ij, one number per column?",
+      "options": [
+        { "id": "a", "text": "X.sum(axis=0)" },
+        { "id": "b", "text": "X.sum(axis=1)" },
+        { "id": "c", "text": "X.sum()" },
+        { "id": "d", "text": "X.T.sum(axis=0)" }
+      ],
+      "answer": ["a"],
+      "explanation": "A sum over the row index i removes axis 0 and leaves one total per column, shape (d,). (b) sums along each row and leaves shape (n,). (c) sums everything into one number. (d) transposes first, so it gives one total per row."
+    },
+    {
+      "id": "q8",
+      "type": "truefalse",
+      "text": "For two matrices of the same square shape, A * B and A @ B give the same result.",
+      "options": [
+        { "id": "true", "text": "True" },
+        { "id": "false", "text": "False" }
+      ],
+      "answer": ["false"],
+      "explanation": "* multiplies entry by entry and @ multiplies row by column. For A = [[1, 2], [3, 4]] and B = [[0, 1], [1, 0]] the lesson gets [[0, 2], [3, 0]] from * and [[2, 1], [4, 3]] from @. Both run, so the mistake raises no error."
+    },
+    {
+      "id": "q9",
+      "type": "single",
+      "text": "Which is equal to (A @ B).T?",
+      "options": [
+        { "id": "a", "text": "A.T @ B.T" },
+        { "id": "b", "text": "B.T @ A.T" },
+        { "id": "c", "text": "A.T * B.T" },
+        { "id": "d", "text": "B @ A" }
+      ],
+      "answer": ["b"],
+      "explanation": "Transposing reverses a product: (AB)^T = B^T A^T, which the lesson checks to be True. (a) keeps the order and the lesson prints False for it. (c) is entry by entry. (d) is a different product."
+    },
+    {
+      "id": "q10",
+      "type": "single",
+      "text": "What does np.einsum('ij,jk->ik', A, B) compute?",
+      "options": [
+        { "id": "a", "text": "The entry-by-entry product of A and B" },
+        { "id": "b", "text": "The matrix product A @ B: j is not after the arrow, so it is summed" },
+        { "id": "c", "text": "The sum of all entries of A and B" },
+        { "id": "d", "text": "The transpose of A @ B" }
+      ],
+      "answer": ["b"],
+      "explanation": "Letters after the arrow stay (i and k) and the others are summed (j), which is the row-by-column rule. (a) would need the same letters on both inputs and in the output. (c) would be an empty output. (d) would be 'ij,jk->ki'."
+    },
+    {
+      "id": "q11",
+      "type": "single",
+      "text": "What does np.einsum('ii->', M) compute for a square matrix M?",
+      "options": [
+        { "id": "a", "text": "The sum of all entries" },
+        { "id": "b", "text": "The trace: the sum of the diagonal" },
+        { "id": "c", "text": "The determinant" },
+        { "id": "d", "text": "M itself" }
+      ],
+      "answer": ["b"],
+      "explanation": "A letter repeated within one input takes the diagonal, and the empty output sums it into a single number: the trace. (a) would be 'ij->'. (c) is not an einsum. (d) would be 'ij->ij'."
+    },
+    {
+      "id": "q12",
+      "type": "single",
+      "text": "Why is a square test table, such as (3, 3), a poor choice for testing code that averages over an axis?",
+      "options": [
+        { "id": "a", "text": "Square tables are slower" },
+        { "id": "b", "text": "Both axes have the same length, so a wrong axis still gives the right shape and no error" },
+        { "id": "c", "text": "NumPy forbids axis arguments on square tables" },
+        { "id": "d", "text": "Square tables always have a mean of zero" }
+      ],
+      "answer": ["b"],
+      "explanation": "On (3, 3) the standardising line (X - X.mean(axis=1)) / X.std(axis=1) runs and gives column means of -0.783, -0.64 and 1.403 instead of 0, while on (4, 3) it fails loudly. (a) and (d) are false. (c) is false: axis works on any shape."
+    },
+    {
+      "id": "q13",
+      "type": "single",
+      "text": "A (n, n) matrix times another (n, n) matrix times a vector of n entries: which order is cheaper, and by how much for n = 1000?",
+      "options": [
+        { "id": "a", "text": "(A @ B) @ v, by a factor of 500" },
+        { "id": "b", "text": "A @ (B @ v), by a factor of about 500: 2,000,000 against 1,001,000,000 multiply-adds" },
+        { "id": "c", "text": "They cost the same, since the answer is the same" },
+        { "id": "d", "text": "A @ (B @ v), by a factor of 2" }
+      ],
+      "answer": ["b"],
+      "explanation": "(A B) v builds an n by n matrix first, costing n cubed plus n squared multiply-adds; A (B v) is two matrix-vector products, 2 n squared. (a) has the direction reversed. (c) confuses the answer with the cost: the answers agree up to rounding, the costs do not. (d) understates the gap."
+    },
+    {
+      "id": "q14",
+      "type": "multiple",
+      "text": "Which steps belong to the method of this lesson? Select all that apply.",
+      "options": [
+        { "id": "a", "text": "Write the shape next to every symbol before coding" },
+        { "id": "b", "text": "Check each product: the inner numbers must match" },
+        { "id": "c", "text": "Assert the shape of each result while developing" },
+        { "id": "d", "text": "Run the code first and read the shape error afterwards" }
+      ],
+      "answer": ["a", "b", "c"],
+      "explanation": "The method is to reason about shapes on paper, check each product by the inner-number rule and assert the shapes in code. (d) reverses the order: it works for loud errors, but the silent ones, such as (n,) against (n, 1), give no error to read."
+    },
+    {
+      "id": "q15",
+      "type": "single",
+      "text": "The expanded squared distance s[:, None] + s[None, :] - 2 * P @ P.T returned a smallest entry of -8.9e-16 in the lesson. What should code that takes a square root of it do?",
+      "options": [
+        { "id": "a", "text": "Nothing: -8.9e-16 is a valid squared distance" },
+        { "id": "b", "text": "Clip at 0, for example np.maximum(D, 0), because a squared distance cannot be negative and rounding made it so" },
+        { "id": "c", "text": "Use P.T @ P instead" },
+        { "id": "d", "text": "Take the absolute value of P first" }
+      ],
+      "answer": ["b"],
+      "explanation": "The formula is exact in maths, but subtracting nearly equal numbers loses digits and can leave a tiny negative, whose square root is nan. Clipping at 0 fixes it. (a) is wrong: a squared distance is never negative. (c) is a (d, d) matrix, a different object. (d) does not touch the cause."
+    },
+    {
+      "id": "q16",
+      "type": "single",
+      "text": "A (n, d) matrix X is multiplied by w of shape (d,), and then b, a single number, is added. What is the shape of X @ w + b?",
+      "options": [
+        { "id": "a", "text": "(n,)" },
+        { "id": "b", "text": "(d,)" },
+        { "id": "c", "text": "(n, d)" },
+        { "id": "d", "text": "()" }
+      ],
+      "answer": ["a"],
+      "explanation": "The inner d matches and vanishes, leaving (n,): one prediction per row; adding a single number broadcasts to every entry and keeps (n,). (b) would be one number per feature, as in X.T @ y. (c) would be a table. (d) is a single number, as in v @ v."
+    }
+  ]
+}
