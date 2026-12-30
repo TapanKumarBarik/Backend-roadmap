@@ -46,5 +46,30 @@ export const PLAY_GENAI_AA = {
     labHead: ['Design', 'K', 'Steps needed', 'Steps run', 'Wasted steps', 'Wasted tokens'],
     labDesign: { cas: 'one row, version check', own: 'one row per agent' },
     labNote: 'The lesson assumed 800 tokens a step, a constructed number: set it to your own. The attempt counts are a recorded run and differ from Program 2\'s (611 against 581) because thread timing differs between runs.'
+  },
+  vote: {
+    toy: 'Program 1 of lesson 09, computed here: the chance that a majority of n calls is right on a question with two answers, when the calls are independent given the question. What changes between the rows is how much the questions differ in difficulty. It says nothing about any real model; the last table is the lesson\'s measurement of one.',
+    nLabel: 'Calls in the vote (n, odd)',
+    qLabel: 'Every question alike: chance one call is right',
+    shareLabel: 'Share of questions that are easy',
+    easyLabel: 'Chance one call is right on an easy question',
+    hardLabel: 'Chance one call is right on a hard question',
+    pct: (x) => `${Math.round(x * 100)}%`,
+    resetLabel: 'The lesson\'s settings',
+    title: 'The chance the majority is right, from the arithmetic',
+    head: (n) => ['Questions', 'n = 1', 'n = 3', 'n = 5', 'n = 9', `Your n = ${n}`],
+    sets: {
+      alike: (q) => `All alike, q = ${q}`,
+      mild: 'Mild spread of q (Beta(15, 5), about 0.09)',
+      wide: 'Wide spread of q (Beta(3, 1), 12.5% below 0.5)',
+      two: (share, easy, hard, mean) => `${share} easy at ${easy}, the rest at ${hard} (average ${mean})`
+    },
+    caption: (n, mean, one, vote) => `Two kinds of question, average ${mean}: one call is right ${one} percent of the time and a majority of ${n} is right ${vote} percent. ${Number(vote) < Number(one) ? 'The vote is worse than one call.' : Number(vote) > Number(one) ? 'The vote is better than one call.' : 'The vote is no better than one call.'}`,
+    note: 'Each cell is the average of the majority\'s chance over the questions. A vote makes a question\'s typical answer nearly certain: where that answer is right the vote helps, where it is wrong it does not, and when hard questions are common enough the vote loses to a single call.',
+    recordedTitle: 'Recorded run: Program 3, Qwen2.5-0.5B-Instruct on 40 constructed arithmetic questions, 9 samples each at temperature 0.7',
+    recordedHead: ['', 'n = 1', 'n = 3', 'n = 5', 'n = 9'],
+    recordedRows: { independent: 'Independence from the same average (70.0%)', measured: 'Measured majority of n sampled calls' },
+    recordedFact: (s) => `Of the ${s.never + s.some + s.most + s.always} questions, ${s.always} were right in all nine samples and ${s.never} in none, so for ${s.always + s.never} of them every sample agreed on whether the answer was right and a vote had nothing to change. The wrong answers fell on the same questions (phi 0.85, 0 means unrelated).`,
+    recordedLoss: (pass, vote) => `Some sample was right on ${pass} of 40 questions; the majority of nine was right on ${vote}.`
   }
 };

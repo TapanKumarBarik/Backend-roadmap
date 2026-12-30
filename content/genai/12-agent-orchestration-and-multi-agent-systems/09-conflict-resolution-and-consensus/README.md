@@ -274,6 +274,8 @@ error correlation between two sampled calls (phi, mean of 36 pairs): 0.85   (0 =
 
 The vote did nothing. One sampled call was right 70.0 percent of the time, and the majority of 3, 5 and 9 was right 69.9, 69.7 and 70.0 percent of the time; independence would have given 78.4, 83.7 and 90.1. The reason is in the next two lines. 25 questions were right in all nine samples and 7 were right in none, so for 32 of 40 questions (80 percent) every sample agreed on whether the answer was right and there was nothing for a vote to change. Only 8 questions were in between, and on them the vote is close to a coin flip: majority of 9 was right on 28 of 40, the same as the greedy answer. The phi of 0.85 says the same thing as one number: the questions that one sample gets wrong are nearly the same questions that another sample gets wrong. Meanwhile pass@9 is 33 of 40: **a right answer was in the pool for five more questions than the vote picked**. The information was there, and the vote could not tell which candidate to trust. Lab step 3 lists the questions.
 
+<!-- play: genai-ma-vote -->
+
 ### Program 4: escalate when the vote is not decisive
 
 Here the vote share is used as a confidence, and the threshold is chosen the way it should be chosen: on one set of questions (calibration), and scored on a different one (test). The rule is "if the winning answer has at least this share of the nine samples, accept it, otherwise ask a second opinion": the 1.5B model, one greedy call. The threshold is the one whose cascade is right most often on the calibration questions (fewest escalations on a tie).
